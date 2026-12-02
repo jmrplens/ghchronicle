@@ -6236,7 +6236,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off. Two workflows here fail on every single run, 108 of 108 and 86 of 86. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off. Two workflows here fail on every single run, 108 of 108 and 86 of 86. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6335,7 +6335,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!=\"success\",repo=~\"$repo\"}[$__range])) \u003e 3)",
+              "expr": "topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -6344,7 +6344,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!=\"success\",repo=~\"$repo\"}[$__range])) \u003e 3)",
+              "expr": "sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -6353,7 +6353,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (full_name, repo, workflow) (100 * (topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!=\"success\",repo=~\"$repo\"}[$__range])) \u003e 3)) / (sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!=\"success\",repo=~\"$repo\"}[$__range])) \u003e 3)))",
+              "expr": "sum by (full_name, repo, workflow) (100 * (topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)) / (sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)))",
               "format": "table",
               "instant": true,
               "range": false,
@@ -6443,7 +6443,7 @@
             "mode": "markdown"
           },
           "targets": [],
-          "title": "Workflows that never ran",
+          "title": "Workflows idle in the range",
           "type": "text"
         },
         {

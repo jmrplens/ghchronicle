@@ -35,8 +35,16 @@ type host struct {
 	appdata string
 }
 
+// anotherHost, when a test sets it, is the machine the setup takes this one
+// for, so that a conversation can be taken to its end: as root that end is
+// /etc and /var/lib, and otherwise it is the account's own unit.
+var anotherHost *host
+
 // thisHost is the machine this is running on.
 func thisHost() host {
+	if anotherHost != nil {
+		return *anotherHost
+	}
 	home, _ := os.UserHomeDir()
 	return host{
 		goos:    runtime.GOOS,
@@ -86,17 +94,17 @@ func (h host) servicePath() string {
 }
 
 // writeService writes it and says how to start it.
-func writeService(ask *asker, answers setupAnswers, configPath string) error {
+func writeService(ask *asker, configPath string) error {
 	path := servicePath()
 	if path == "" {
 		return nil
 	}
-	return writeServiceAt(ask, answers, configPath, path)
+	return writeServiceAt(ask, configPath, path)
 }
 
 // writeServiceAt is the same with the destination given, which is what lets a
 // test watch it refuse to replace one.
-func writeServiceAt(ask *asker, answers setupAnswers, configPath, path string) error {
+func writeServiceAt(ask *asker, configPath, path string) error {
 	// Before anything is written. A machine that already runs this has a unit
 	// at this path, and replacing it without asking is how a guided setup run
 	// to try something out takes down the thing it was trying it against.
@@ -115,8 +123,7 @@ func writeServiceAt(ask *asker, answers setupAnswers, configPath, path string) e
 	if err != nil {
 		binary = "ghchronicle"
 	}
-	envPath := filepath.Join(filepath.Dir(configPath), "ghchronicle.env")
-	body, start := serviceFile(binary, configPath, envPath, path)
+	body, start := serviceFile(binary, configPath, credentialsPath(configPath), path)
 	if mkErr := os.MkdirAll(filepath.Dir(path), configDirMode); mkErr != nil {
 		return mkErr
 	}
@@ -127,25 +134,6 @@ func writeServiceAt(ask *asker, answers setupAnswers, configPath, path string) e
 		return writeErr
 	}
 	ask.sayf("Wrote %s", path)
-
-	// The credentials go beside the configuration, not inside it, and only the
-	// account that runs this can read them.
-	if env, hasAny := setupEnvironment(answers); hasAny {
-		if writeErr := os.WriteFile(envPath, []byte(env), 0o600); writeErr != nil {
-			return writeErr
-		}
-		ask.sayf("Wrote %s, which holds the credentials.", envPath)
-		// Said only where it is true. Go asks the operating system for a mode
-		// and Windows does not keep one: the file lands readable by everyone
-		// on the machine, and a line claiming otherwise would be worse than
-		// no line, because somebody would believe it.
-		if runtime.GOOS == "windows" {
-			ask.sayf("Windows does not take the permissions this asked for, so restrict it")
-			ask.sayf("yourself: right-click, Properties, Security, and remove everyone else.")
-		} else {
-			ask.sayf("Only you can read it.")
-		}
-	}
 	ask.sayf("")
 	ask.sayf("Start it with:")
 	ask.sayf("")

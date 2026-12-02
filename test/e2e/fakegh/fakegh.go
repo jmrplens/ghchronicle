@@ -160,6 +160,8 @@ var rest = map[string]string{
 	"/search/issues":                 "search_issues.json",
 	"/search/commits":                "search_commits.json",
 	"/storage/2000000011.txt":        "job_log.txt",
+	repoPath + "/commits/HEAD":       "commit_head.txt",
+	sbomStorage:                      "sbom_report.json",
 	// The profile page beside the API: the one family no API answers reads
 	// its badges off it. Off every bucket, like storage.
 	profilePage: "achievements_page.html",
@@ -172,6 +174,14 @@ const profilePage = "/" + Login
 // jobLogPath is the one request the real API answers with a redirect to object
 // storage, which the collector following it is part of what the suites prove.
 const jobLogPath = repoPath + "/actions/jobs/2000000011/logs"
+
+// The two calls behind the dependency photograph, and the storage the second
+// redirects to. GitHub makes a report of its own for every generate-report,
+// answers fetch-report 202 until that report is built, and then redirects.
+const (
+	sbomPath    = repoPath + "/dependency-graph/sbom"
+	sbomStorage = storagePrefix + "sbom_report.json"
+)
 
 // graphQL picks a fixture from the query text, first marker wins.
 //
@@ -250,6 +260,9 @@ type Request struct {
 type Server struct {
 	tb  testing.TB
 	srv *httptest.Server
+	// storage is the object storage, on a host of its own as GitHub's is: a
+	// redirect that stays on the API keeps the token.
+	storage *httptest.Server
 	// bodies is the fixture directory, read once at start-up and keyed by file
 	// name. Nothing here opens a file named by a request: the names come from
 	// the directory, and a request only ever looks one up.
@@ -271,11 +284,14 @@ type Server struct {
 	// sweep's cost can be read the way it is read against api.github.com:
 	// from the answers, never by subtracting two readings.
 	used map[string]int
+	// reports is how often each SBOM report was asked after, by its id. The
+	// first ask is answered 202, which is what makes the collector wait.
+	reports map[string]int
 }
 
 // budgets is the limit of each bucket the fake prices. Search has its own
 // small budget, and the collector scales its reserve to it.
-var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30}
+var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30, "dependency_sbom": 100}
 
 // New starts a fake serving the fixtures in dir, which is testdata relative to
 // the calling suite's own directory. It stops when the test ends.
@@ -301,11 +317,13 @@ func New(tb testing.TB, dir string, overlays ...string) *Server {
 	}
 	s := &Server{
 		tb: tb, bodies: bodies, used: map[string]int{},
-		perRepo: len(overlays) > 0, failing: map[string]int{},
+		perRepo: len(overlays) > 0, failing: map[string]int{}, reports: map[string]int{},
 		now: func() time.Time { return time.Now().UTC() },
 	}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
 	tb.Cleanup(s.srv.Close)
+	s.storage = httptest.NewServer(http.HandlerFunc(s.serve))
+	tb.Cleanup(s.storage.Close)
 	return s
 }
 
@@ -401,6 +419,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if a.location != "" {
 		h.Set("Location", a.location)
 	}
+	if a.retryAfter != "" {
+		h.Set("Retry-After", a.retryAfter)
+	}
 	if a.contentType != "" {
 		h.Set("Content-Type", a.contentType)
 	}
@@ -408,29 +429,32 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(a.body)
 }
 
-// storagePrefix is where the job log redirect lands: object storage, which
-// is not api.github.com. It charges no bucket and carries neither the rate
-// headers nor a validator, and the client reads the budget off the redirect
-// on the way through rather than off this answer.
+// storagePrefix is where the job log and the SBOM report redirect to: object
+// storage, which is not api.github.com. It charges no bucket and carries
+// neither the rate headers nor a validator, and the client reads the budget
+// off the redirect on the way through rather than off this answer.
 const storagePrefix = "/storage/"
 
 // OffAPI says whether a path is served beside the API rather than by it:
-// the object storage a job log redirects to, and the public profile page the
-// achievements family reads. Neither is charged, validated, nor sent the
-// token, and the suites hold both to that.
+// the object storage a job log or a report redirects to, and the public
+// profile page the achievements family reads. Neither is charged, validated,
+// nor sent the token, and the suites hold both to that.
 func OffAPI(path string) bool {
 	return strings.HasPrefix(path, storagePrefix) || path == profilePage
 }
 
 // bucketOf names the budget a path is charged to, the way the client infers
-// it: GraphQL has its own, anything under /search has its own, everything
-// else on the API is core, and object storage is no bucket at all.
+// it: GraphQL has its own, anything under /search has its own, asking for an
+// SBOM report has its own, everything else on the API is core, the fetching of
+// that report included, and object storage is no bucket at all.
 func bucketOf(path string) string {
 	switch {
 	case path == "/graphql":
 		return "graphql"
 	case strings.HasPrefix(path, "/search/"):
 		return "search"
+	case path == sbomPath+"/generate-report":
+		return "dependency_sbom"
 	case OffAPI(path):
 		return ""
 	}
@@ -445,8 +469,9 @@ type answer struct {
 	body        []byte
 	// etag is the validator of the fixture behind the body, empty for an
 	// answer GitHub does not validate: a 404, a redirect, a GraphQL answer.
-	etag     string
-	location string
+	etag       string
+	location   string
+	retryAfter string
 	// cost is what the answer charges its bucket unless it becomes a 304.
 	cost int
 	// graphQL is the query text when the answer is to one, so the budget
@@ -470,7 +495,10 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		}
 	}
 	if r.URL.Path == jobLogPath {
-		return answer{status: http.StatusFound, location: "/storage/2000000011.txt", cost: 1}
+		return answer{status: http.StatusFound, location: s.storage.URL + "/storage/2000000011.txt", cost: 1}
+	}
+	if a, ok := s.report(r.URL.Path); ok {
+		return a
 	}
 	var query string
 	if r.URL.Path == "/graphql" {
@@ -518,6 +546,39 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 			}
 		}
 		return a
+	}
+}
+
+// report answers the two calls behind the dependency photograph, as measured
+// on api.github.com on 2026-12-02. The address of the report names that host
+// and not the fake's, which is what a client behind a proxy is handed too.
+func (s *Server) report(path string) (answer, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if path == sbomPath+"/generate-report" {
+		id := "report-" + strconv.Itoa(len(s.reports)+1)
+		s.reports[id] = 0
+		return answer{
+			status: http.StatusCreated, contentType: jsonType, cost: 1,
+			body: []byte(`{"sbom_url":"https://api.github.com` + sbomPath + "/fetch-report/" + id + `"}`),
+		}, true
+	}
+	id, ok := strings.CutPrefix(path, sbomPath+"/fetch-report/")
+	if !ok {
+		return answer{}, false
+	}
+	asked, made := s.reports[id]
+	switch {
+	case !made:
+		return answer{
+			status: http.StatusNotFound, contentType: jsonType, cost: 1,
+			body: []byte(`{"message":"SBOM report not found or has expired."}`),
+		}, true
+	case asked == 0:
+		s.reports[id]++
+		return answer{status: http.StatusAccepted, contentType: jsonType, cost: 1, body: []byte(`{}`), retryAfter: "1"}, true
+	default:
+		return answer{status: http.StatusFound, contentType: jsonType, cost: 1, body: []byte(`{}`), location: s.storage.URL + sbomStorage}, true
 	}
 }
 

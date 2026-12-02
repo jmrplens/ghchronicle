@@ -44,11 +44,11 @@ func TestTheAlertTableNamesNoColumnOnlyADismissalWouldWrite(t *testing.T) {
 // theQueues are the four panels that read as a list of what to do next. Each
 // was won outright by rows nothing can be done to on the account this was read
 // against: the eight oldest open pull requests were dependabot's in two
-// archived repositories, every workflow that had never run was in an archived
-// one, and 1,083 of 1,208 branches were a fork's.
+// archived repositories, every workflow with no run in the range was in an
+// archived one, and 1,083 of 1,208 branches were a fork's.
 var theQueues = []string{
 	"Open the longest", "Open issues the longest",
-	"Workflows that never ran", "Stale branches",
+	idleInRange, "Stale branches",
 }
 
 // TestTheListsOfWhatToDoNextLeaveOutTheUnactionable: the two SQL stores join

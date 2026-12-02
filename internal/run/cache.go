@@ -49,10 +49,13 @@ import (
 // other's way: each starts cold once, and nothing is misread.
 const cacheMagic = "GHCACHE1\n"
 
-// cacheSaveEvery is the least time between two saves while running, the
-// written-points ledger's own interval, for the same reason: what the file
-// is for is surviving a restart, and a lost few minutes of it cost those
+// cacheSaveEvery is the least time between two saves while running: what the
+// file is for is surviving a restart, and a lost few minutes of it cost those
 // minutes' answers once more. A stop saves it whatever the interval says.
+//
+// The written-points ledger waits longer, because its file is many times this
+// one's size and what it loses is rows a store takes again, where an answer
+// lost here is a request charged again.
 const cacheSaveEvery = 5 * time.Minute
 
 // The bounds on what the file keeps of the conditional cache, on top of the
@@ -67,11 +70,12 @@ const cacheSaveEvery = 5 * time.Minute
 // 10.3 MB of bodies, none over a megabyte, the largest the account's event
 // feed at 404 KB and then the failed runs of the last month and the releases
 // of the busiest repositories at 285 and 262 KB. The dependency graph's
-// SBOMs, up to 786 KB each as GitHub sends them once uncompressed, are kept
+// SBOMs, up to 786 KB each as GitHub sends them once uncompressed, were kept
 // as what their collector decodes of them, 1.4 to 12 KB for the four that
-// sweep stored. Written by writeCache, that is 1.6 MB on disk, written and
-// flushed to the NVMe disk of the machine the service runs on in 35 to 39 ms
-// and read back in 33 to 35, five times each.
+// sweep stored. The reports github.com answers with since 2.8.1 are not
+// cached: each one's address is used once. Written by writeCache, that is
+// 1.6 MB on disk, written and flushed to the NVMe disk of the machine the
+// service runs on in 35 to 39 ms and read back in 33 to 35, five times each.
 //
 // Over days the cache grows by the answers that carry a moving window in the
 // query string, which is what the horizon is for. The production proxy's log

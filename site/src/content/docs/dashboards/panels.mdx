@@ -366,18 +366,18 @@ most rows, which in a repository with more open items than that could be any.
 </Aside>
 
 <Aside type="note" title="The lists of what to do next leave out what cannot be done">
-  "Open the longest", "Open issues the longest", "Workflows that never ran" and
-  "Stale branches" are the four panels that read as a queue of work. On an
-  account with 17 archived repositories and 22 forks of other people's
-  projects, all four were won by rows nothing can be done to: the eight oldest
-  open pull requests were dependabot's in two archived repositories, every
-  workflow that had never run was in an archived one, and 1,083 of 1,208
-  branches were a fork's. So the two SQL dashboards join each row's repository
-  to `gh_repo`, the one measurement carrying the fork and archived flags, and
-  leave the archived out of the first three and both the archived and the forks
-  out of the branches; the first three keep a Fork column, because a fork's
-  pull request is still one that can be merged. Prometheus, Graphite and
-  Elasticsearch have no join, so there the rows stay and each panel says so.
+  "Open the longest", "Open issues the longest", "Workflows idle in the range"
+  and "Stale branches" are the four panels that read as a queue of work. On an
+  account with 17 archived repositories and 22 forks of other people's projects,
+  all four were won by rows nothing can be done to: the eight oldest open pull
+  requests were dependabot's in two archived repositories, every workflow with
+  no run in the range was in an archived one, and 1,083 of 1,208 branches were a
+  fork's. So the two SQL dashboards join each row's repository to `gh_repo`, the
+  one measurement carrying the fork and archived flags, and leave the archived
+  out of the first three and both the archived and the forks out of the
+  branches; the first three keep a Fork column, because a fork's pull request is
+  still one that can be merged. Prometheus, Graphite and Elasticsearch have no
+  join, so there the rows stay and each panel says so.
 </Aside>
 
 Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
@@ -391,8 +391,8 @@ artifact storage and cache size, all seven as one group; then the same figures
 over time, the workflows, the slowest jobs and the slowest steps, and then the
 six that say what to do about it: minutes spent on runs that failed, the
 workflows that keep failing, the steps that fail rather than the jobs, the
-workflows declared and never run, the artifacts created over time, and how much
-of the artifact storage was actually counted.
+workflows declared with no run in the range, the artifacts created over time,
+and how much of the artifact storage was actually counted.
 
 ![The Continuous integration section: a tile group reading 1.51 thousand runs, a 90.2 percent success rate, 84 undecided runs, 15.2 minutes per run, 34 seconds of queue wait, 141 mebibytes of artifacts and 3.08 gibibytes of cache, runs per day by outcome, run duration and queue wait over time, artifact storage over time with a line per repository, and the workflows, slowest jobs, slowest steps, minutes spent on failed runs, repeatedly failing workflows, failing steps and artifact tables](../../../assets/dashboards/continuous-integration.png)
 
@@ -411,10 +411,16 @@ is not about flakiness: measured, two workflows had failed on every single run
 they ever had, dozens of runs apiece, and nobody had switched them off. It
 lists a workflow once it has failed more than three times in the range, a
 failure being any conclusion but success, and all five stores ask that same
-question.
-"Workflows that never ran" is the other side of the same question, and it needs
-both `gh_workflow` and `gh_workflow_run`, which is why it is the one panel here
-that only the two SQL stores can answer.
+question. A run canceled by concurrency or skipped by its own condition decided
+nothing and is left out of both counts: until 2.8.1 it was a failure, and a
+workflow skipped 349 times in 350 and never failed read 99.7 %.
+"Workflows idle in the range" is the other side of the same question. It follows
+the dashboard's range, so a workflow that runs on a release or once a month is
+listed whenever the range holds no run of it, and widening the range is what
+tells an idle workflow from one that does not run. It goes back only as far as
+the runs collected, and a reusable workflow has no run of its own when another
+workflow calls it. It needs both `gh_workflow` and `gh_workflow_run`, which is
+why it is the one panel here that only the two SQL stores can answer.
 
 "Artifact storage counted" exists because the total is a floor. GitHub reports how many artifacts a repository has, the collector
 records how many it actually walked, and when the second is smaller the live
@@ -450,9 +456,13 @@ state" is not the same claim as a workflow run failing: a run says one job
 failed, the rollup says the commit itself came out red, and on the measured
 account twenty seven of fifty commits on the default branch did. "Checks that
 are not Actions" holds what the two sections above cannot see, the code quality
-service and the dependency bot. And "Commits behind a red branch" joins
-the two by commit hash, which is the one panel that justifies storing
-`oid` and `head_sha` at all.
+service and the dependency bot. And "Commits behind a red branch" joins the
+commits and the runs by commit hash, which is the one panel that justifies
+storing `oid` and `head_sha` at all. GitHub marks a commit red when a check was
+only canceled, so that table lists a commit only where a run failed: it ended in
+any conclusion but success, canceled or skipped, or it was canceled with a
+failed job in it. A run counts once however often it was re-run. Each row opens
+the commit, and its Run link and run number are the newest failed run's.
 
 <Aside type="caution" title="This section keeps its own range">
   The six panels over `gh_commit` are pinned to ninety days whatever the range
@@ -465,7 +475,8 @@ the two by commit hash, which is the one panel that justifies storing
   growing.
 </Aside>
 
-Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run` and `gh_repo_activity`.
+Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` and
+`gh_repo_activity`.
 
 ## Planning and community
 
@@ -575,21 +586,24 @@ The alert counts are current state, rewritten on every sweep, so every panel
 that counts open alerts takes the newest row of each series and adds those up
 rather than summing the range. Summing the range counts each alert once per
 sweep: before this was fixed the tile read 3.61 thousand where the account had a
-few dozen. A series is a repository by its full name, so two owners'
-repositories of one name are two, as they are in the artifact and cache bytes of
-"Runs in range" and in "Downloads", which add up their newest readings the same
-way. The feature table and the four tables at the foot of the section, the
-settings, the code scanning setup, the token permissions and the secrets, are
-current state too, and read each repository's newest row, so a feature switched
-off or an alert fixed inside the range reads as it stands and not as it was at
-its highest. Elasticsearch does the same by narrowing each series to its newest
-document and reading that, and is the exception in one place, which says so in
-its description: its curve of open alerts takes the largest series of each
-severity in a bucket rather than adding them. Graphite is the exception in
-three, and says so in each: its settings, code scanning setup and token
-permissions name each row from the path, of which a setting's `status`, the
-setup's `state`, `query_suite` and `schedule`, and the `permissions` are part,
-so a change inside the range is two rows, the old one and the new.
+few dozen. A group among the alerts a sweep reads, with none of them open, has a
+row of 0, so the two breakdowns draw it as a bar of 0; the [measurements
+page](/ghchronicle/collectors/measurements/) says which groups get none. A
+series is a repository by its full name, so two owners' repositories of one name
+are two, as they are in the artifact and cache bytes of "Runs in range" and in
+"Downloads", which add up their newest readings the same way. The feature table
+and the four tables at the foot of the section, the settings, the code scanning
+setup, the token permissions and the secrets, are current state too, and read
+each repository's newest row, so a feature switched off or an alert fixed inside
+the range reads as it stands and not as it was at its highest. Elasticsearch
+does the same by narrowing each series to its newest document and reading that,
+and is the exception in one place, which says so in its description: its curve
+of open alerts takes the largest series of each severity in a bucket rather than
+adding them. Graphite is the exception in three, and says so in each: its
+settings, code scanning setup and token permissions name each row from the path,
+of which a setting's `status`, the setup's `state`, `query_suite` and
+`schedule`, and the `permissions` are part, so a change inside the range is two
+rows, the old one and the new.
 
 Two panels are new information rather than a different view. Time to
 resolve a code scanning alert comes from dates that were being downloaded and
@@ -961,12 +975,12 @@ description.
 Top paths, the contribution calendar, the two commit punch cards and the two
 per-repository splits of the calendar, the largest pull requests, pull requests
 by author, the issues open the longest, the review debt, the slowest steps, the
-steps that fail, the workflows that never ran, the artifacts created over time,
-the commits that left the branch red, the latest discussions and the answers
-left elsewhere, release assets, what each asset gained, the oldest open alerts,
-events by repository, the latest notifications, container tags and the
-configuration that changed. The exporter either skips the measurement, drops
-the identity the panel is about, or the panel is a join between two of them.
+steps that fail, the workflows idle in the range, the artifacts created over
+time, the commits that left the branch red, the latest discussions and the
+answers left elsewhere, release assets, what each asset gained, the oldest open
+alerts, events by repository, the latest notifications, container tags and the
+configuration that changed. The exporter either skips the measurement, drops the
+identity the panel is about, or the panel is a join between two of them.
 
 Where failure output went is a text panel in every store, this one included:
 it is a note about where to look, not a query.

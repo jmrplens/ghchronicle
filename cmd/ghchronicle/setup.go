@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/grafana"
 )
@@ -228,39 +227,85 @@ func askService(ask *asker, answers *setupAnswers) error {
 	return nil
 }
 
-// writeSetup puts the configuration where it was asked for, and says what to
-// do next.
+// writeSetup puts the configuration where it was asked for, the credentials
+// beside it, and says what to do next.
 func writeSetup(ask *asker, answers setupAnswers, path string, now time.Time) error {
-	if path == "" {
-		path = defaultConfigPath()
-	}
-	if _, err := os.Stat(path); err == nil {
-		keep, askErr := ask.yes(path+" is already there. Replace it?", false)
-		if askErr != nil {
-			return askErr
-		}
-		if !keep {
-			return errors.New("nothing was written")
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(path), configDirMode); err != nil {
+	if err := mayReplace(ask, path, credentialsPath(path)); err != nil {
 		return err
+	}
+	// The state's directory as well as the configuration's: a unit names it as
+	// the one place it may write, and systemd refuses to start one whose place
+	// is not there.
+	for _, dir := range []string{filepath.Dir(path), filepath.Dir(defaultStatePath())} {
+		if err := os.MkdirAll(dir, configDirMode); err != nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(path, []byte(setupConfig(answers, now)), 0o600); err != nil {
 		return err
 	}
 	ask.sayf("Wrote %s", path)
+	if err := writeCredentials(ask, answers, path); err != nil {
+		return err
+	}
 
 	if answers.Service {
-		if err := writeService(ask, answers, path); err != nil {
+		if err := writeService(ask, path); err != nil {
 			return err
 		}
 	}
-	ask.sayf("")
-	ask.sayf("Try it once, before anything runs on a timer:")
-	ask.sayf("")
-	ask.sayf("  %s -config %s -once", exeName(), config.QuotePath(path))
+	sayNext(ask, path)
 	return nil
+}
+
+// mayReplace asks once about whatever is already where the setup is about to
+// write. The credentials file too: one written by hand may hold what no
+// question here asks for.
+func mayReplace(ask *asker, paths ...string) error {
+	var there []string
+	for _, path := range paths {
+		if _, err := os.Stat(path); err == nil {
+			there = append(there, path)
+		}
+	}
+	if len(there) == 0 {
+		return nil
+	}
+	question := there[0] + " is already there. Replace it?"
+	if len(there) > 1 {
+		question = strings.Join(there, " and ") + " are already there. Replace them?"
+	}
+	replace, err := ask.yes(question, false)
+	if err != nil {
+		return err
+	}
+	if !replace {
+		return errors.New("nothing was written")
+	}
+	return nil
+}
+
+// sayNext says how to run one sweep by hand, with the credentials the
+// configuration only names, and where every other command finds it.
+func sayNext(ask *asker, path string) {
+	where := "Try it once, before anything runs on a timer"
+	switch h := thisHost(); {
+	case h.goos == "windows":
+		where += ", in PowerShell"
+	case h.root:
+		// The credentials are root's alone, so this run by anybody else
+		// answers that it may not read them.
+		where += ", as root"
+	}
+	ask.sayf("")
+	ask.sayf("%s:", where)
+	ask.sayf("")
+	for _, line := range tryOnce(thisHost().goos, path) {
+		ask.sayf("  %s", line)
+	}
+	ask.sayf("")
+	ask.sayf("Every other command needs that -config too. Without it, it reads")
+	ask.sayf("%s in the directory it is run from.", configName)
 }
 
 // exeName is how to call this from a shell, which is its name and not its
@@ -272,12 +317,37 @@ func exeName() string {
 	return "ghchronicle"
 }
 
-// reported wiring, so -setup can be run the way -list and -backfill-status are.
+// setupFrom is -setup from the command line, which needs a terminal to ask in.
 func setupFrom(ctx context.Context, o options, stdin *os.File, stdout io.Writer) error {
 	if !interactive(stdin) {
 		return errNotATerminal
 	}
 	ask := newAsker(stdin, stdout)
 	ask.hidden = hiddenReader(stdin)
-	return runSetup(ctx, ask, strings.TrimSpace(o.path), "", time.Now())
+	return setupAs(ctx, ask, o, "", time.Now())
+}
+
+// setupAs is the guided setup as a command line asked for it, once there is
+// somebody to answer. Apart from setupFrom, which refuses anything but a
+// terminal, so that a test starts from the flags as they are parsed: every
+// path a test passed by hand was absolute, and the one a plain -setup gets was
+// not.
+func setupAs(ctx context.Context, ask *asker, o options, apiBase string, now time.Time) error {
+	return runSetup(ctx, ask, strings.TrimSpace(o.path), apiBase, now)
+}
+
+// setupPath is where -setup writes the configuration: the path -config gives,
+// or the system's own place when it gives none. The flag has a default of its
+// own for every other run, so whether it was given is asked rather than read
+// off its value.
+//
+// Absolute either way, because what is written from it is read from somewhere
+// else: a service starts in a directory of its own, and systemd ignores an
+// EnvironmentFile that is not absolute.
+func setupPath(path string, given bool) (string, error) {
+	path = strings.TrimSpace(path)
+	if !given || path == "" {
+		path = defaultConfigPath()
+	}
+	return filepath.Abs(path)
 }

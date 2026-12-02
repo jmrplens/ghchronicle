@@ -1,10 +1,14 @@
 package collect
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -245,12 +249,20 @@ func TestASweepThatFailedKeepsTheJobsItHadAlreadyCollected(t *testing.T) {
 	if len(only(t, points, "gh_workflow_job")) == 0 {
 		t.Error("the 502 on the second run threw away the jobs of the first")
 	}
-	if _, kept := expanded[RunKey{ID: 1000163135, Attempt: 1}]; !kept || len(expanded) != 1 {
-		t.Errorf("remembered %v, want the one run whose jobs were written", expanded)
+	if _, refused := expanded[RunKey{ID: 1000163134, Attempt: 2}]; refused || len(expanded) != 2 {
+		t.Errorf("remembered %v, want the two runs whose jobs were written and not the one that answered 502", expanded)
+	}
+	// One run that cannot list its jobs loses its jobs and nothing else: every
+	// run keeps its row, and so does the repository's total.
+	if n := len(only(t, points, "gh_workflow_run")); n != 3 {
+		t.Errorf("%d runs written beside the one whose jobs answered 502, want all 3", n)
+	}
+	if n := len(only(t, points, "gh_workflow_run_total")); n != 1 {
+		t.Errorf("%d totals, want the repository's one", n)
 	}
 
-	// Every job listing answers now and the cache totals do not: the two runs
-	// left are expanded, and their rows survive the later failure as well.
+	// Every job listing answers now and the cache totals do not: the run left
+	// is expanded, and its rows survive the later failure as well.
 	f.file("/repos/octocat/hello-world/actions/runs/1000163134/jobs", "actions_jobs.json")
 	f.status("/repos/octocat/hello-world/actions/cache/usage", http.StatusBadGateway, "boom")
 	points, err = sweep.Collect(ctx(t), f.Client, testRepo, testNow)
@@ -270,6 +282,70 @@ func TestASweepThatFailedKeepsTheJobsItHadAlreadyCollected(t *testing.T) {
 	}
 	if len(expanded) != 3 {
 		t.Errorf("the sweep that succeeded remembered %d runs, want its 3", len(expanded))
+	}
+}
+
+// TestActionsStopsAskingForJobsThatKeepBeingRefused: each refusal costs two
+// requests and twenty seconds of GitHub's, so a repository that refuses every
+// run is asked about three, and a failure about the client rather than the run
+// about one. Every run keeps its row either way.
+func TestActionsStopsAskingForJobsThatKeepBeingRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status int
+		asked  int
+	}{
+		{"each run refused", http.StatusNotImplemented, maxRefusedRuns},
+		{"the token refused", http.StatusUnauthorized, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			all := make([]runRow, 5)
+			for i := range all {
+				all[i] = runRow{
+					ID: int64(50 - i), RunAttempt: 1, Status: "completed", Conclusion: "success",
+					UpdatedAt: testNow.Add(-time.Duration(i) * time.Hour),
+				}
+				f.status(fmt.Sprintf("/repos/octocat/hello-world/actions/runs/%d/jobs", all[i].ID), tc.status, "no")
+			}
+			points, expanded, err := Actions{Jobs: true}.runPoints(ctx(t), f.Client, testRepo, all, nil)
+			if err == nil {
+				t.Error("every job listing was refused and nothing failed")
+			}
+			if len(points) != len(all) || len(expanded) != 0 {
+				t.Errorf("%d rows and %d runs remembered, want %d and none", len(points), len(expanded), len(all))
+			}
+			asked := 0
+			for i := range all {
+				asked += len(f.calls(fmt.Sprintf("/repos/octocat/hello-world/actions/runs/%d/jobs", all[i].ID)))
+			}
+			if asked != tc.asked {
+				t.Errorf("%d job listings asked for, want %d", asked, tc.asked)
+			}
+		})
+	}
+}
+
+// TestARunRefusedBesideASpentBudgetIsNotAboutTheRunAlone: the two arrive as
+// one error, and the cache is only worth asking when neither is the client's.
+func TestARunRefusedBesideASpentBudgetIsNotAboutTheRunAlone(t *testing.T) {
+	t.Parallel()
+	refused := &ghapi.StatusError{Code: http.StatusBadGateway}
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"one run":               {refused, true},
+		"two runs":              {errors.Join(errors.Join(nil, refused), refused), true},
+		"a run and a budget":    {errors.Join(refused, &ghapi.RateLimitedError{}), false},
+		"a run and a cancel":    {errors.Join(refused, context.Canceled), false},
+		"a run and a bad token": {errors.Join(refused, &ghapi.StatusError{Code: http.StatusUnauthorized}), false},
+	} {
+		if got := runAlone(tc.err); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
 
@@ -1090,6 +1166,144 @@ func TestOnlyAJobThatRanToAnEndHasItsEmptyStepsWithheld(t *testing.T) {
 		// A listed step is GitHub still serving them, whatever the job did.
 		if stepsWithheld(conclusion, 1) {
 			t.Errorf("a job concluded %q that lists a step had its count withheld", conclusion)
+		}
+	}
+}
+
+// runsListing serves a run listing of as many completed runs as finished says,
+// one per instant, and fails the pages fails names.
+func runsListing(t *testing.T, finished []time.Time, fails map[string]int) *fixtureServer {
+	t.Helper()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world/actions/runs", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		if code := fails[q.Get("page")]; code != 0 {
+			http.Error(w, "{}", code)
+			return
+		}
+		per, _ := strconv.Atoi(q.Get("per_page"))
+		page, _ := strconv.Atoi(q.Get("page"))
+		rows := []map[string]any{}
+		for i := (page - 1) * per; i < page*per && i < len(finished); i++ {
+			rows = append(rows, map[string]any{
+				"id": i + 1, "run_attempt": 1, "path": "ci.yml", "status": "completed", "conclusion": "success",
+				"created_at": finished[i], "run_started_at": finished[i], "updated_at": finished[i],
+			})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(finished), "workflow_runs": rows})
+	})
+	return f
+}
+
+// TestActionsKeepsTheNewestRunsAndDropsTheOldBehindThem: a page of a hundred
+// asked for in order to reach back to the last run must not write the old runs
+// it happens to hold. The newest few are kept however old, as every pass keeps
+// them, and an old run that was run again inside the window is inside it.
+func TestActionsKeepsTheNewestRunsAndDropsTheOldBehindThem(t *testing.T) {
+	t.Parallel()
+	since := testNow.Add(-6 * time.Hour)
+	finished := make([]time.Time, 80)
+	for i := range finished {
+		finished[i] = since.AddDate(0, 0, -40).Add(-time.Duration(i) * time.Hour)
+	}
+	finished[70] = testNow.Add(-time.Hour)
+	for _, tc := range []struct{ older, want int }{{0, 80}, {30, 31}, {75, 75}, {200, 80}} {
+		f := runsListing(t, finished, nil)
+		points, err := Actions{Since: since, Older: tc.older}.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := only(t, points, "gh_workflow_run")
+		if len(runs) != tc.want {
+			t.Errorf("older %d: %d runs, want %d", tc.older, len(runs), tc.want)
+		}
+		if !slices.ContainsFunc(runs, func(p sink.Point) bool { return p.Time.Equal(finished[70]) }) {
+			t.Errorf("older %d: the run that was run again is not there", tc.older)
+		}
+	}
+}
+
+// TestActionsKeepsThePagesBeforeTheOneThatFailed: the runs of the pages that
+// were read are written, with their jobs and the repository's total, and the
+// failure says that the listing is what failed.
+func TestActionsKeepsThePagesBeforeTheOneThatFailed(t *testing.T) {
+	t.Parallel()
+	finished := make([]time.Time, 150)
+	for i := range finished {
+		finished[i] = testNow.Add(-time.Duration(i) * time.Minute)
+	}
+	f := runsListing(t, finished, map[string]int{"2": http.StatusBadGateway})
+	points, err := Actions{Walk: Walk{Pages: -1}, Since: testNow.AddDate(0, 0, -1)}.Collect(ctx(t), f.Client, testRepo, testNow)
+	unread, ok := errors.AsType[*RunsUnreadError](err)
+	if !ok || !strings.Contains(unread.Error(), "502") {
+		t.Fatalf("err = %v, want the listing's 502", err)
+	}
+	if runs, totals := len(only(t, points, "gh_workflow_run")), len(only(t, points, "gh_workflow_run_total")); runs != 100 || totals != 1 {
+		t.Errorf("%d runs and %d totals, want page 1's 100 and one", runs, totals)
+	}
+
+	f = runsListing(t, finished, map[string]int{"1": http.StatusBadGateway})
+	points, err = Actions{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if _, ok = errors.AsType[*RunsUnreadError](err); !ok || len(points) != 0 {
+		t.Errorf("page 1 refused: %d points and %v", len(points), err)
+	}
+}
+
+// TestActionsAsksForNoJobsOnceTheListingLostTheClient: a listing cut short by
+// the token leaves the runs it read, and asks nothing more with that token.
+func TestActionsAsksForNoJobsOnceTheListingLostTheClient(t *testing.T) {
+	t.Parallel()
+	finished := make([]time.Time, 150)
+	for i := range finished {
+		finished[i] = testNow.Add(-time.Duration(i) * time.Minute)
+	}
+	f := runsListing(t, finished, map[string]int{"2": http.StatusUnauthorized})
+	points, err := Actions{Jobs: true, Walk: Walk{Pages: -1}}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil || len(only(t, points, "gh_workflow_run")) != 100 {
+		t.Errorf("err %v and %d points, want page 1's runs and the 401", err, len(points))
+	}
+	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/1/jobs")) + len(f.calls("/repos/octocat/hello-world/actions/cache/usage")); n != 0 {
+		t.Errorf("%d more requests after the listing was refused", n)
+	}
+}
+
+// TestActionsSaysWhenItNeverAskedForSomeJobs: a run that was asked and refused
+// alone is not one of them, and neither is an old run, which only the newest
+// page of a quiet repository holds.
+func TestActionsSaysWhenItNeverAskedForSomeJobs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		status  int
+		refuses int
+		since   time.Duration
+		want    bool
+	}{
+		{"one run refused, the rest answered", http.StatusNotImplemented, 1, 10 * time.Hour, false},
+		{"three runs refused, two never asked", http.StatusNotImplemented, 3, 10 * time.Hour, true},
+		{"three runs refused, the two behind them old", http.StatusNotImplemented, 3, 150 * time.Minute, false},
+		{"the token refused at the only run since", http.StatusUnauthorized, 1, 30 * time.Minute, true},
+		{"the token refused at an old run", http.StatusUnauthorized, 1, -time.Hour, false},
+	} {
+		f := newFixtureServer(t)
+		all := make([]runRow, 5)
+		for i := range all {
+			all[i] = runRow{
+				ID: int64(50 - i), RunAttempt: 1, Status: "completed", Conclusion: "success",
+				UpdatedAt: testNow.Add(-time.Duration(i) * time.Hour),
+			}
+			if i < tc.refuses {
+				f.status(fmt.Sprintf("/repos/octocat/hello-world/actions/runs/%d/jobs", all[i].ID), tc.status, "no")
+			}
+		}
+		a := Actions{Jobs: true, Since: testNow.Add(-tc.since)}
+		_, _, err := a.runPoints(ctx(t), f.Client, testRepo, all, nil)
+		unasked, got := errors.AsType[*JobsUnaskedError](err)
+		if got != tc.want {
+			t.Errorf("%s: %t, want %t (%v)", tc.name, got, tc.want, err)
+		}
+		if got && (!strings.Contains(unasked.Error(), strconv.Itoa(tc.status)) || runAlone(unasked) != (tc.status >= 500)) {
+			t.Errorf("%s: the failure behind it is lost: %v", tc.name, unasked)
 		}
 	}
 }

@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -26,10 +27,13 @@ type Actions struct {
 	Jobs bool
 	// MaxJobRuns caps that expansion. Zero means every run in the sweep.
 	//
-	// It bounds what one sweep pays, not which runs get their jobs: a run an
-	// earlier sweep already expanded (see Expanded) does not count, so a
-	// window with more runs than the cap fills in over successive sweeps at
-	// MaxJobRuns listings each, and then costs nothing until a new run lands.
+	// It bounds what one sweep pays. A run an earlier sweep already expanded
+	// (see Expanded) does not count, so a window with more runs than the cap
+	// fills in over successive sweeps at MaxJobRuns listings each, and then
+	// costs nothing until a new run lands. That gives every run its jobs only
+	// while it stays in the window: the pass that reads back to the last run
+	// after a stop is followed by one whose window is two hours again, so the
+	// runs past its cap keep their own row and get no jobs but from a backfill.
 	MaxJobRuns int
 	// Expanded is the set of runs whose jobs an earlier sweep already wrote.
 	// A run in it is not listed again, and every run expanded now is added.
@@ -58,6 +62,13 @@ type Actions struct {
 	// it, so nothing is lost; what changes is how many runs the exporter,
 	// which holds only the last sweep, shows between builds.
 	PerPage int
+	// Older is how many of the newest runs are kept however old they are; past
+	// them, one that finished before Since is dropped. Zero keeps every run on
+	// the pages that were read. Since only says where to stop paging, so the
+	// pass that reads back to the last run, with its pages of a hundred, would
+	// write and list the jobs of seventy old runs of every quiet repository
+	// that no ordinary pass shows, and the exporter would count them as new.
+	Older int
 	// Walk bounds the run list. Its default is two pages; a backfill asks for
 	// everything and bounds itself by date instead.
 	Walk Walk
@@ -77,6 +88,25 @@ type RunKey struct {
 	ID      int64
 	Attempt int
 }
+
+// RunsUnreadError is a run listing that did not answer to its end, whatever of
+// it came back. It is told apart from the other failures of a repository
+// because those leave every run its row: a run that was not listed has none,
+// and once it is behind the window no sweep asks for it again.
+type RunsUnreadError struct{ Err error }
+
+func (e *RunsUnreadError) Error() string { return "run listing: " + e.Err.Error() }
+func (e *RunsUnreadError) Unwrap() error { return e.Err }
+
+// JobsUnaskedError is a repository whose job listings stopped with runs that
+// finished since Since still to ask about. It is told apart because a run that
+// was asked, and refused on its own account, is asked again for as long as it
+// is on the pages a sweep reads and may never answer, while the ones behind it
+// would have answered.
+type JobsUnaskedError struct{ Err error }
+
+func (e *JobsUnaskedError) Error() string { return "job listings stopped: " + e.Err.Error() }
+func (e *JobsUnaskedError) Unwrap() error { return e.Err }
 
 // runRow is one row of the run list. It is package level rather than local to
 // Collect because jobsFor needs the run a job belongs to: the job listing
@@ -162,11 +192,16 @@ func actorTag(r *runRow) string {
 func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
 	base := repoTags(repo.Owner, repo.Name)
 
-	runs, declared, listed, err := a.runList(ctx, c, repo)
-	if err != nil {
-		return nil, err
+	runs, declared, listed, unread := a.runList(ctx, c, repo)
+	if unread != nil && !listed {
+		return nil, unread
 	}
+	// The pages before the one that failed are in hand, and are rendered as
+	// any others. Their jobs are asked for when what failed is that page
+	// alone, and not with a token or a budget that has just been refused.
+	a.Jobs = a.Jobs && (unread == nil || runAlone(unread))
 	points, expanded, err := a.runPoints(ctx, c, repo, runs, base)
+	err = errors.Join(unread, err)
 	// Remembered here, beside the points that carry those jobs, and not on
 	// the way out: the runner keeps what a collector that failed returned, so
 	// a run whose jobs are in points has been written whether or not a later
@@ -186,9 +221,6 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 			}
 		}
 	}
-	if err != nil {
-		return points, err
-	}
 	// How many runs the repository has ever had. The walk sees the newest few
 	// hundred by design, so this is the only place the whole history is
 	// counted, and it saves a dashboard from scanning the entire table to
@@ -202,11 +234,25 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 			Time:        now,
 		})
 	}
+	if err != nil && !runAlone(err) {
+		// The client or the budget, not one request: the cache would only be
+		// refused the same way.
+		return points, err
+	}
 	// The cache totals are the last call of the family and the least of it:
 	// a repository's whole run and job history is already in points, so a
 	// failure here goes back with them rather than instead of them.
-	cache, err := cachePoints(ctx, c, repo, base, now, a.CacheWalk)
-	return append(points, cache...), err
+	cache, cacheErr := cachePoints(ctx, c, repo, base, now, a.CacheWalk)
+	return append(points, cache...), errors.Join(err, cacheErr)
+}
+
+// walk is the bound of the run listing, Since included.
+func (a Actions) walk() Walk {
+	w := a.Walk
+	if w.Since.IsZero() {
+		w.Since = a.Since
+	}
+	return w
 }
 
 // runList walks the run listing newest first and says how many the repository
@@ -225,17 +271,15 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 // seven hours and reported it as a month.
 //
 // listed says whether the listing answered at all, which is what decides
-// whether declared is a count or an absence.
+// whether declared is a count or an absence. An error is a *RunsUnreadError,
+// and the runs of the pages before it come back with it.
 func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all []runRow, declared int, listed bool, err error) {
 	perPage := a.PerPage
 	if perPage <= 0 {
 		perPage = 100
 	}
 	path := fmt.Sprintf("/repos/%s/actions/runs?per_page=%d", repo.FullName, perPage)
-	w := a.Walk
-	if w.Since.IsZero() {
-		w.Since = a.Since
-	}
+	w := a.walk()
 	most := w.limit(2)
 	for page := 1; page <= most; page++ {
 		var runs struct {
@@ -246,7 +290,8 @@ func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all [
 			if isSkippable(e) || isPaginationLimit(e) {
 				break
 			}
-			return nil, 0, false, e
+			err = &RunsUnreadError{e}
+			break
 		}
 		listed = true
 		declared = runs.TotalCount
@@ -258,7 +303,51 @@ func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all [
 			break
 		}
 	}
-	return all, declared, listed, nil
+	return a.recent(all, w), declared, listed, err
+}
+
+// recent is the runs of a listing that the pass keeps: see Older. Each is
+// judged by its own date and not by its place, because the listing is in the
+// order the runs were created, and an old one that was run again finished when
+// its last attempt did.
+func (a Actions) recent(all []runRow, w Walk) []runRow {
+	if a.Older <= 0 || len(all) <= a.Older {
+		return all
+	}
+	kept := all[:a.Older]
+	for i := a.Older; i < len(all); i++ {
+		if !w.past(all[i].UpdatedAt) {
+			kept = append(kept, all[i])
+		}
+	}
+	return kept
+}
+
+// maxRefusedRuns is how many runs of one repository may refuse to list their
+// jobs before the pass stops asking for any more. Each one is asked twice and
+// each answer takes GitHub its ten seconds, so a repository every run of which
+// refuses costs a minute and not an hour.
+const maxRefusedRuns = 3
+
+// runAlone reports whether a failed job listing says something about that run
+// alone: GitHub answered, and what it answered is a server error that a second
+// request met too. A spent budget, a bad token, a canceled sweep or a request
+// with no answer is about every run that follows. Of several failures joined
+// into one, every one has to be.
+func runAlone(err error) bool {
+	if joined, ok := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err); ok {
+		for _, e := range joined.Unwrap() {
+			if !runAlone(e) {
+				return false
+			}
+		}
+		return true
+	}
+	status, ok := errors.AsType[*ghapi.StatusError](err)
+	return ok && status.Code >= 500
 }
 
 // runPoints renders one point per finished run, and the jobs of as many of
@@ -266,7 +355,21 @@ func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all [
 // were, for Collect to remember, and it says it on the failing path too: the
 // points rendered before the failure are kept, so the runs behind them have
 // been written.
+//
+// A run whose jobs could not be listed costs its jobs and nothing else. Every
+// run here is already in hand, so each is rendered whatever the listings
+// answered, and the runs behind the one that failed are still asked for
+// theirs. It used to end the walk there: GitHub answered 502 to the job
+// listing of one run for 41 hours (2026-11-24 to 26, 326 answers, each after
+// ten seconds), and for as long as it did that run had no row, the runs behind
+// it were not read and the repository's total and cache went unwritten. A
+// backfill would have stopped at it every time. It is still a failure, joined
+// and returned, and the run is not remembered, so the next sweep asks again.
+// When it ends the listings with other runs unasked, or is not about its run at
+// all, the error is a *JobsUnaskedError.
 func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all []runRow, base map[string]string) (points []sink.Point, expanded []RunKey, err error) {
+	refused, unasked := 0, false
+	jobs, w := a.Jobs, a.walk()
 	for i := range all {
 		r := &all[i]
 		if r.Status != "completed" {
@@ -274,18 +377,24 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 		}
 		key := RunKey{ID: r.ID, Attempt: r.RunAttempt}
 		_, written := a.Expanded[key]
-		if a.Jobs && !written && (a.MaxJobRuns == 0 || len(expanded) < a.MaxJobRuns) {
+		wanted := a.Jobs && !written && (a.MaxJobRuns == 0 || len(expanded) < a.MaxJobRuns)
+		if wanted && !jobs {
+			unasked = unasked || !w.past(r.UpdatedAt)
+		} else if wanted {
 			jp, listErr := a.jobsFor(ctx, c, repo, r, base)
-			if listErr != nil {
-				// The runs and jobs already rendered go back with the error,
-				// and so do the runs they belong to: both are kept now.
-				return points, expanded, listErr
+			if listErr == nil {
+				points = append(points, jp...)
+				// Counted even when the listing answered nothing, and so
+				// remembered: a run whose jobs are gone stays gone, and asking
+				// again every sweep is the round trip the memory exists to save.
+				expanded = append(expanded, key)
+			} else {
+				err = errors.Join(err, listErr)
+				refused++
+				alone := runAlone(listErr)
+				jobs = alone && refused < maxRefusedRuns
+				unasked = unasked || (!alone && !w.past(r.UpdatedAt))
 			}
-			points = append(points, jp...)
-			// Counted even when the listing answered nothing, and so
-			// remembered: a run whose jobs are gone stays gone, and asking
-			// again every sweep is the round trip the memory exists to save.
-			expanded = append(expanded, key)
 		}
 		points = append(points, sink.Point{
 			Measurement: "gh_workflow_run",
@@ -297,7 +406,10 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 			Time:   r.UpdatedAt, // when it finished
 		})
 	}
-	return points, expanded, nil
+	if unasked {
+		err = &JobsUnaskedError{err}
+	}
+	return points, expanded, err
 }
 
 // workflowRunFields is everything about one run that is a value to read rather

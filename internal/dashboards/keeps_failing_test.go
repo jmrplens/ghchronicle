@@ -13,8 +13,8 @@ import (
 // suite's runs; Graphite listed a workflow with one failure, counting the
 // `failure` conclusion alone; Elasticsearch listed every workflow that ran,
 // with a success rate beside it. Each store is held here to the same
-// question: a failure is any conclusion but success, and a workflow is listed
-// past keepsFailing of them.
+// question: a failure is any conclusion but success and the two that decided
+// nothing, and a workflow is listed past keepsFailing of them.
 func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, store := range AllStores() {
@@ -23,16 +23,21 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 		var want []string
 		switch store.Name {
 		case "influxdb", "postgres":
-			want = []string{fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing)}
+			want = []string{
+				"conclusion NOT IN ('" + cancelledRun + "', 'skipped')",
+				fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing),
+			}
 		case "prometheus":
-			want = []string{`conclusion!="success"`, fmt.Sprintf("> %d", keepsFailing)}
+			want = []string{
+				`conclusion!~"success|` + cancelledRun + `|skipped"`, `conclusion!~"` + cancelledRun + `|skipped"`, fmt.Sprintf("> %d", keepsFailing),
+			}
 		case "graphite":
 			want = []string{
-				fmt.Sprintf(`exclude(%s, "%s")`, rp(ciRun, "duration_seconds"), notSucceeded()),
+				fmt.Sprintf(`exclude(%s, "%s")`, rp(ciRun, "duration_seconds"), didNotFail()),
 				fmt.Sprintf(`"sum", ">", %d)`, keepsFailing),
 			}
 			if strings.Contains(text, ".failure.") {
-				t.Errorf("graphite counts the failure conclusion alone, not every one but success:\n%s", text)
+				t.Errorf("graphite counts the failure conclusion alone, not every one that failed:\n%s", text)
 			}
 		case "elasticsearch":
 			continue // evaluated below, on documents
@@ -62,9 +67,9 @@ func queriesOf(p map[string]any) string {
 }
 
 // TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing evaluates the
-// Elasticsearch twin over the runs of two workflows: one that failed four
-// times in five, once of them canceled, and one that failed once in two. The
-// first is the only row, with the failures and the share the SQL stores
+// Elasticsearch twin over the runs of three workflows: one that failed four
+// times in five and was canceled once besides, one that failed once in two,
+// and one skipped every time. The first is the only row, with the failures and the share the SQL stores
 // select.
 func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 	t.Parallel()
@@ -75,11 +80,14 @@ func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 			"conclusion": conclusion, "success": conclusion == "success",
 		})
 	}
-	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "success"} {
+	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success"} {
 		run("ci.yml", c)
 	}
 	run("pages.yml", "failure")
 	run("pages.yml", "success")
+	for range keepsFailing + 1 {
+		run("triage.yml", "skipped")
+	}
 	rows := evalESPanel(t, mustPanel(t, rendered(t, "elasticsearch"), "Workflows that keep failing"), docs)
 	if len(rows) != 1 {
 		t.Fatalf("Elasticsearch lists %d workflows, want the one past %d failures: %v", len(rows), keepsFailing, rows)
@@ -93,13 +101,13 @@ func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 	}
 }
 
-// TestGraphiteCountsEveryConclusionButSuccessAsAFailure holds the expression
-// Graphite's exclude() drops the successful runs by to the conclusion's own
+// TestGraphiteDropsTheRunsThatDidNotFail holds the expression
+// Graphite's exclude() drops runs by to the conclusion's own
 // node: a path is built the way the sink builds one, from the tag table, and
 // a workflow that happens to be called success is not a successful run.
-func TestGraphiteCountsEveryConclusionButSuccessAsAFailure(t *testing.T) {
+func TestGraphiteDropsTheRunsThatDidNotFail(t *testing.T) {
 	t.Parallel()
-	re := regexp.MustCompile(notSucceeded())
+	re := regexp.MustCompile(didNotFail())
 	path := func(conclusion, workflow string) string {
 		values := map[string]string{
 			"actor": "alice", "conclusion": conclusion, "event": "push", "full_name": "alice_site",
@@ -112,7 +120,7 @@ func TestGraphiteCountsEveryConclusionButSuccessAsAFailure(t *testing.T) {
 		return strings.Join(append(parts, "duration_seconds"), ".")
 	}
 	for conclusion, dropped := range map[string]bool{
-		"success": true, "failure": false, cancelledRun: false, "timed_out": false, "skipped": false,
+		"success": true, "failure": false, cancelledRun: true, "timed_out": false, "skipped": true,
 	} {
 		if p := path(conclusion, "ci"); re.MatchString(p) != dropped {
 			t.Errorf("%s: dropped %v, want %v", p, !dropped, dropped)

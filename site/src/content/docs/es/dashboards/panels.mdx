@@ -401,20 +401,19 @@ repositorio con más elementos abiertos podían ser cualesquiera.
 </Aside>
 
 <Aside type="note" title="Las listas de qué hacer ahora dejan fuera lo que no se puede hacer">
-  "Open the longest", "Open issues the longest", "Workflows that never ran" y
+  "Open the longest", "Open issues the longest", "Workflows idle in the range" y
   "Stale branches" son los cuatro paneles que se leen como una cola de trabajo.
   En una cuenta con 17 repositorios archivados y 22 forks de proyectos de otras
   personas, los cuatro los encabezaban filas sobre las que no se puede hacer
   nada: las ocho pull requests abiertas más antiguas eran de dependabot en dos
-  repositorios archivados, todos los workflows que nunca se habían ejecutado
+  repositorios archivados, todos los workflows sin ejecuciones en el rango
   estaban en uno archivado, y 1.083 de 1.208 ramas eran de un fork. Así que los
   dos dashboards SQL unen el repositorio de cada fila con `gh_repo`, la única
   medida que lleva las marcas de fork y archivado, y dejan fuera los archivados
-  en los tres primeros y tanto los archivados como los forks en el de ramas;
-  los tres primeros conservan una columna Fork, porque la pull request de un
-  fork sigue siendo una que se puede fusionar. Prometheus, Graphite y
-  Elasticsearch no tienen join, así que allí esas filas se quedan y cada panel
-  lo dice.
+  en los tres primeros y tanto los archivados como los forks en el de ramas; los
+  tres primeros conservan una columna Fork, porque la pull request de un fork
+  sigue siendo una que se puede fusionar. Prometheus, Graphite y Elasticsearch
+  no tienen join, así que allí esas filas se quedan y cada panel lo dice.
 </Aside>
 
 Lee `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
@@ -428,7 +427,7 @@ cola, almacenamiento de artefactos y tamaño de la caché, las siete como un sol
 grupo; luego las mismas cifras en el tiempo, los workflows, los jobs y los pasos
 más lentos, y luego los seis que dicen qué hacer al respecto: minutos gastados
 en ejecuciones que fallaron, los workflows que fallan siempre, el paso que falla
-en vez del job, los workflows declarados que nunca se han ejecutado, los
+en vez del job, los workflows declarados sin ejecuciones en el rango, los
 artefactos creados en el tiempo y cuánto del almacenamiento de artefactos se
 llegó a contar.
 
@@ -450,10 +449,17 @@ no va de flakiness: medido, dos workflows habían fallado en todas y cada una de
 sus ejecuciones, decenas de ejecuciones cada uno, y nadie los había apagado.
 Lista un workflow en cuanto ha fallado más de tres veces en el rango, siendo un
 fallo cualquier conclusión que no sea success, y los cinco almacenes hacen esa
-misma pregunta.
-"Workflows that never ran" es la otra cara de lo mismo, y necesita
-`gh_workflow` y `gh_workflow_run` a la vez, que es por lo que es el único panel
-aquí que solo pueden responder los dos almacenes SQL.
+misma pregunta. Una ejecución cancelada por concurrencia o saltada por su propia
+condición no decidió nada y queda fuera de las dos cuentas: hasta 2.8.1 era un
+fallo, y un workflow saltado 349 veces de 350 y que nunca falló marcaba 99,7 %.
+"Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del
+dashboard, así que un workflow que se ejecuta con cada release o una vez al mes
+aparece siempre que el rango no tenga ninguna ejecución suya, y ampliar el rango
+es lo que distingue un workflow parado de uno que no se ejecuta. Solo llega
+hasta donde llegan las ejecuciones recogidas, y un workflow reutilizable no
+tiene ejecución propia cuando lo llama otro. Necesita `gh_workflow` y
+`gh_workflow_run` a la vez, que es por lo que es el único panel aquí que solo
+pueden responder los dos almacenes SQL.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda
@@ -491,8 +497,13 @@ falló un job, el rollup dice que el commit salió en rojo, y en la cuenta medid
 veintisiete de cincuenta commits de la rama principal salieron así. "Checks that
 are not Actions" guarda lo que las dos secciones anteriores no ven, el servicio
 de calidad de código y el bot de dependencias. Y "Commits behind a red branch"
-une los dos por el hash del commit, que es el único panel que
-justifica guardar `oid` y `head_sha`.
+une los commits y las ejecuciones por el hash del commit, que es el único panel
+que justifica guardar `oid` y `head_sha`. GitHub marca un commit en rojo cuando
+un check solo se canceló, así que esa tabla lista un commit únicamente si una
+ejecución falló: acabó con cualquier conclusión que no sea correcta, cancelada u
+omitida, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
+por muchas veces que se relance. Cada fila abre el commit, y su enlace Run y su
+número de ejecución son los de la ejecución fallida más reciente.
 
 <Aside type="caution" title="Esta sección tiene su propio rango">
   Los seis paneles sobre `gh_commit` están fijados a noventa días diga lo que
@@ -505,7 +516,8 @@ justifica guardar `oid` y `head_sha`.
   creciendo.
 </Aside>
 
-Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run` y `gh_repo_activity`.
+Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` y
+`gh_repo_activity`.
 
 ## Planning and community
 
@@ -620,23 +632,27 @@ Los recuentos de alertas son estado actual, reescritos en cada pasada, así que
 todos los paneles que cuentan alertas abiertas toman la fila más reciente de
 cada serie y suman esas, no el rango. Sumar el rango cuenta cada alerta una vez
 por pasada: antes de arreglarlo la tarjeta marcaba 3,61 mil donde la cuenta
-tiene unas pocas decenas. Una serie es un repositorio por su nombre completo,
-así que dos repositorios de dos propietarios con el mismo nombre son dos, como
-lo son en los bytes de artefactos y de caché de "Runs in range" y en
-"Downloads", que suman sus lecturas más recientes del mismo modo. La tabla de
-funciones y las cuatro tablas del final de la sección, los ajustes, la
-configuración de code scanning, los permisos del token y los secretos, también
-son estado actual, y leen la fila más reciente de cada repositorio, así que una
-función apagada o una alerta arreglada dentro del rango se leen como están y no
-como estaban en su punto más alto. Elasticsearch hace lo mismo reduciendo cada
-serie a su documento más reciente y leyendo ese, y es la excepción en un sitio,
-que lo dice en su descripción: su curva de alertas abiertas toma la serie más
-grande de cada severidad en un bucket en vez de sumarlas. Graphite es la
-excepción en tres, y lo dice en cada una: sus ajustes, su configuración de code
-scanning y sus permisos del token nombran cada fila a partir de la ruta, de la
-que forman parte el `status` de un ajuste, el `state`, la `query_suite` y el
-`schedule` de la configuración, y los `permissions`, así que un cambio dentro
-del rango son dos filas, la vieja y la nueva.
+tiene unas pocas decenas. Un grupo que está entre las alertas que lee una pasada
+y no tiene ninguna abierta tiene una fila de 0, así que los dos desgloses lo
+dibujan como una barra de 0; la [página de
+medidas](/ghchronicle/es/collectors/measurements/) dice qué grupos no la
+reciben. Una serie es un repositorio por su nombre completo, así que dos
+repositorios de dos propietarios con el mismo nombre son dos, como lo son en los
+bytes de artefactos y de caché de "Runs in range" y en "Downloads", que suman
+sus lecturas más recientes del mismo modo. La tabla de funciones y las cuatro
+tablas del final de la sección, los ajustes, la configuración de code scanning,
+los permisos del token y los secretos, también son estado actual, y leen la fila
+más reciente de cada repositorio, así que una función apagada o una alerta
+arreglada dentro del rango se leen como están y no como estaban en su punto más
+alto. Elasticsearch hace lo mismo reduciendo cada serie a su documento más
+reciente y leyendo ese, y es la excepción en un sitio, que lo dice en su
+descripción: su curva de alertas abiertas toma la serie más grande de cada
+severidad en un bucket en vez de sumarlas. Graphite es la excepción en tres, y
+lo dice en cada una: sus ajustes, su configuración de code scanning y sus
+permisos del token nombran cada fila a partir de la ruta, de la que forman parte
+el `status` de un ajuste, el `state`, la `query_suite` y el `schedule` de la
+configuración, y los `permissions`, así que un cambio dentro del rango son dos
+filas, la vieja y la nueva.
 
 Dos paneles son información nueva, no otra vista. El tiempo hasta
 resolver una alerta de code scanning sale de unas fechas que se descargaban y se
@@ -1027,12 +1043,12 @@ descripción.
 Top paths, el calendario de contribuciones, los dos punch cards de commits y los
 dos repartos por repositorio del calendario, las pull requests más grandes, pull
 requests por autor, las issues abiertas más tiempo, la deuda de revisión, los
-pasos más lentos, los pasos que fallan, los workflows que nunca se ejecutaron,
-los artefactos creados a lo largo del tiempo, los commits que dejaron la rama en
-rojo, las últimas discusiones y las respuestas dejadas fuera, los assets de
-release, lo que ganó cada asset, las alertas abiertas más antiguas, los eventos
-por repositorio, las últimas notificaciones, las etiquetas de contenedor y la
-configuración que cambió. El exportador o se salta la medida, o descarta la
+pasos más lentos, los pasos que fallan, los workflows sin ejecuciones en el
+rango, los artefactos creados a lo largo del tiempo, los commits que dejaron la
+rama en rojo, las últimas discusiones y las respuestas dejadas fuera, los assets
+de release, lo que ganó cada asset, las alertas abiertas más antiguas, los
+eventos por repositorio, las últimas notificaciones, las etiquetas de contenedor
+y la configuración que cambió. El exportador o se salta la medida, o descarta la
 identidad de la que trata el panel, o el panel es un cruce entre dos medidas.
 
 Adónde fue la salida de los fallos es un panel de texto en todos los almacenes,

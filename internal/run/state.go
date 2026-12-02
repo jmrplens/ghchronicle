@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/collect"
@@ -18,8 +19,8 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Ten things, and deleting the file costs a different thing for each of
-// them. Seven of the ten cost only rate limit, because what is collected
+// Eleven things, and deleting the file costs a different thing for each of
+// them. Seven of the eleven cost only rate limit, because what is collected
 // again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
@@ -31,7 +32,9 @@ import (
 // shape. Nothing reads that history back until a backfill of its families.
 //
 //   - last_run: when each family last ran, so a restart does not re-collect
-//     everything at once.
+//     everything at once. Beside them, actions/unfinished is when the actions
+//     pass after a stop last had to be left unmarked for the first time: see
+//     leftBehind. One older than last_run's actions means nothing any more.
 //   - first_saw: when each repository's one full walk of the stargazer list
 //     came back, so that walk happens once instead of every sweep. Written
 //     after the walk and only when it returned no error, so a walk a 502 cut
@@ -42,6 +45,17 @@ import (
 //     the first sweep after an upgrade read every history whole.
 //   - last_head: the commit each repository was on when the dependency diff
 //     last ran. Without it the next sweep has only the photograph, no diff.
+//   - commit_head: the default branch head each repository's commits were
+//     last read up to and delivered, which is how a push is noticed whatever
+//     its commits are dated, and the commits of the last thirty days that
+//     reached the stores. Absent reads the repository's last thirty days once
+//     and writes them all again, which leaves a second row of a commit whose
+//     branch, author or signature is another than when it was first written.
+//     A repository renamed or transferred is absent under its new name, so
+//     its thirty days are written once more under it, as its star history is.
+//     Nothing is recorded until every sink took the rows, so while one
+//     refuses them a repository that is absent is read and offered again on
+//     every pass, its whole month to every sink.
 //   - last_full: when each family that normally reads what changed last took
 //     the day's read, which for issues is every open item and what moved since
 //     the day's read before it, recorded per repository under
@@ -75,6 +89,13 @@ type State struct {
 	// LastHead is the commit each repository was on when the dependency diff
 	// last ran, which is what makes the next diff a range rather than a guess.
 	LastHead map[string]string `json:"last_head"`
+	// CommitHead is the default branch head each repository's commits were
+	// last read up to, recorded once the walk reached its end and every sink
+	// took its rows. It is here and not in the cache file because it is a
+	// claim that a store holds those commits: the cache file only makes a
+	// pass cheaper, and a head kept there past rows that never arrived would
+	// leave them unread for good. See Runner.commitHistory.
+	CommitHead map[string]ReadHead `json:"commit_head"`
 	// LastFull is when each family that normally reads what changed last took
 	// the day's read as well: see Runner.openPulls. Absent in an older state
 	// file, which reads as due, so the first sweep after an upgrade takes it.
@@ -104,6 +125,38 @@ type State struct {
 	// loaded is Stores as this process read them, which is what Save tells
 	// this process's changes from another's by.
 	loaded map[string]*StoreRecord
+}
+
+// ReadHead is a default branch head whose commits were read and delivered.
+type ReadHead struct {
+	OID string `json:"oid"`
+	// Pushed is the sweep that found it in place of another, and zero for the
+	// first head a repository has on record, which says nothing about when it
+	// was pushed. The checks of a push finish after it, and for a commit
+	// pushed late this is the only sign that the push is recent.
+	Pushed time.Time `json:"pushed,omitzero"`
+	// Commits is the `sha` tag of every commit of the last thirty days that
+	// was delivered, under this head or an earlier one, with the day it was
+	// made: sha@2026-12-02, separated by spaces. The walk of the next push
+	// writes the ones that are not here and leaves the rest. A row written
+	// again is not always the same row: the branch, the author and the
+	// signature of a commit are tags, and a commit read again after one of
+	// them changed is a second row of it for good. It is added to and never
+	// replaced, since a commit the default branch lost is still stored and may
+	// come back, and the day is what lets an old one go. In one string because
+	// a list is a line a commit in this file, and the busiest repository
+	// measured has two thousand of them.
+	Commits string `json:"commits,omitempty"`
+}
+
+// delivered reports whether the commit of this id is one of Commits.
+func (h ReadHead) delivered(oid string) bool {
+	for entry := range strings.FieldsSeq(h.Commits) {
+		if sha, _, _ := strings.Cut(entry, "@"); sha != "" && strings.HasPrefix(oid, sha) {
+			return true
+		}
+	}
+	return false
 }
 
 // ReportedMemory is the reported family's memory between runs.
@@ -212,6 +265,9 @@ func decodeState(b []byte) *State {
 	}
 	if s.LastHead == nil {
 		s.LastHead = map[string]string{}
+	}
+	if s.CommitHead == nil {
+		s.CommitHead = map[string]ReadHead{}
 	}
 	if s.LastFull == nil {
 		s.LastFull = map[string]time.Time{}

@@ -81,16 +81,19 @@ sinks:
     dedupe: true # the default, here and for telegraf, graphite, sql and elasticsearch
 ```
 
-The ledger stores two 64 bit hashes and a day per point, so a large account
-costs a few megabytes. It is keyed by sink, so a store that was unreachable
-still receives everything on its next write. Losing it, or setting
+The ledger stores two 64 bit hashes and a day per point, 20 bytes in the file.
+The author's account had 3.38 million points in it, a file of 67 MB, on
+2026-12-02. It is saved every five minutes for the first hour after a start,
+hourly from then on, and once more at a clean stop, so a process killed outright
+offers again about the last hour's rows at most. A row already known whose value
+changes is added to the file at once. It is keyed by sink, so a store that was
+unreachable still receives everything on its next write. Losing it, or setting
 `dedupe_file: off`, costs one sweep of rewriting and nothing else, which is
-exactly what a store that has been wiped and needs filling again wants. The
-jobs of the workflow runs the
-[cache file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remembers come
-with it: a start that finds no ledger lists them again. It is the second file
-worth putting on a persistent path, next to the
-[state file](https://docs.jmrp.io/ghchronicle/configuration/).
+exactly what a store that has been wiped and needs filling again wants. The jobs
+of the workflow runs the [cache
+file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remembers come with it: a
+start that finds no ledger lists them again. It is the second file worth putting
+on a persistent path, next to the [state file](https://docs.jmrp.io/ghchronicle/configuration/).
 
 A run that ends when its sweep does never opens the ledger at all. `-once`,
 `-backfill` and a card render write once and exit, so there is nothing to save
@@ -1265,10 +1268,12 @@ before it asks whose rows an index holds, so a template that maps strings as
 InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
-Set the datasource's time field to `@timestamp`. A per-item table there is the
-newest documents themselves, or the newest document of each item where an item
-has several; everything else is a bucket aggregation. OpenSearch works through
-the same plugin.
+The panels read the default prefix, `ghchronicle`, and no other: with another
+prefix the dashboard is empty, and publishing it prints a warning. Set the
+datasource's time field to `@timestamp`; the one ghchronicle creates has it. A
+per-item table there is the newest documents themselves, or the newest document
+of each item where an item has several; everything else is a bucket aggregation.
+OpenSearch works through the same plugin.
 
 Two things a query cannot do there, and the panels that need them say so. It
 cannot join two indices, so Work elsewhere has no Stars column and the

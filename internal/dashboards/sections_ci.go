@@ -341,7 +341,7 @@ func whereTheTimeGoes(b *builder) []Panel {
 	// The file name without its directory: every workflow lives under
 	// .github/workflows/, and the column showed that prefix and nothing else.
 	// The workflow's own page comes from gh_workflow, joined on the file
-	// path the way "Workflows that never ran" joins it; a run carries the
+	// path the way "Workflows idle in the range" joins it; a run carries the
 	// file and never the declaration's url.
 	// In each of the three the column the table is sorted by comes second,
 	// beside the name: on a phone the two are what fits on the screen.
@@ -496,13 +496,21 @@ func whereTheTimeGoes(b *builder) []Panel {
 // that ran in Elasticsearch.
 const keepsFailing = 3
 
-// notSucceeded is the regular expression Graphite's exclude() drops the
-// successful runs of gh_workflow_run by: a path whose conclusion node, counted
-// the way gn counts it, reads success.
-func notSucceeded() string {
+// decidedNothing is the two conclusions of a run that neither passed nor
+// failed, which "Workflows that keep failing" reads in no store: canceled by
+// concurrency, or skipped by its own condition. The success rate has always
+// left them out, and this table counted them as failures until 2.8.1: a
+// workflow whose condition skipped 349 of its 350 runs and that never failed
+// headed it at 99.7%, above the ones that do fail.
+var decidedNothing = []string{cancelledRun, "skipped"}
+
+// didNotFail is the regular expression Graphite's exclude() drops the runs of
+// gh_workflow_run by that did not fail: a path whose conclusion node, counted
+// the way gn counts it, reads success or one of decidedNothing.
+func didNotFail() string {
 	before := gn(ciRun, "conclusion") - 2 // the prefix and the measurement
 	return `^github\.` + strings.TrimPrefix(ciRun, "gh_") + `\.` +
-		strings.Repeat(`[^.]+\.`, before) + `success\.`
+		strings.Repeat(`[^.]+\.`, before) + `(success|` + strings.Join(decidedNothing, "|") + `)\.`
 }
 
 // ciSucceeded is the column the Elasticsearch twin adds up the `success` flag
@@ -511,7 +519,7 @@ const ciSucceeded = "Succeeded"
 
 // failingESRows turns the runs and successes of each workflow, the two numbers
 // an Elasticsearch bucket can count, into the columns the SQL stores select:
-// the failures, every conclusion but success, and their share of the runs. It
+// the failures, what is left of the decided runs, and their share of them. It
 // keeps the workflows past keepsFailing and, as the SQL ORDER BY and LIMIT
 // do, the twenty with the highest share.
 func failingESRows() []any {
@@ -573,7 +581,7 @@ func wastedESTable(b *builder) (targets []Target, tf []any) {
 
 // whatKeepsFailing is the cost of the failures: the minutes spent on runs
 // that failed, the workflows and steps that keep failing, and the workflows
-// that never ran at all.
+// with no run in the range.
 func whatKeepsFailing(b *builder) []Panel {
 	wastedGR, wastedGRtf := gTbl(grGroupBy(rp(ciRun, "duration_seconds"), ciRun, "sum", "repo"),
 		"Repository", []col{{"sum", "Total"}})
@@ -583,12 +591,12 @@ func whatKeepsFailing(b *builder) []Panel {
 	// group. Not countOf, which adds every run into one series first: a
 	// grouping after it had one series to group and drew one row, named
 	// after whichever run came first, with every failure in it. A failure is
-	// any conclusion but success, as in the other stores, which a glob
-	// cannot say and exclude() can, on the conclusion's own node.
+	// any conclusion but success and decidedNothing, as in the other stores,
+	// which a glob cannot say and exclude() can, on the conclusion's own node.
 	failingGR, failingGRtf := gTbl(fmt.Sprintf(`limit(sortBy(filterSeries(%s, "sum", ">", %d), "sum", true), 20)`,
 		// Concatenated rather than quoted with %q, which would double every
 		// backslash of the expression and leave it matching nothing.
-		grGroupBy(counted(`exclude(`+rp(ciRun, "duration_seconds")+`, "`+notSucceeded()+`")`),
+		grGroupBy(counted(`exclude(`+rp(ciRun, "duration_seconds")+`, "`+didNotFail()+`")`),
 			ciRun, "sum", "repo", "workflow"),
 		keepsFailing,
 	), "Repository, workflow", []col{{"sum", "Failures"}})
@@ -599,7 +607,7 @@ func whatKeepsFailing(b *builder) []Panel {
 			{"workflow.keyword", "Workflow"},
 			{"n", "Runs"},
 			{"s", ciSucceeded},
-		}, []string{ESF}, failingESRows()...)
+		}, []string{ESF, "NOT conclusion:" + strings.Join(decidedNothing, " AND NOT conclusion:")}, failingESRows()...)
 
 	// Minutes as a count of runs times their mean duration, which is what the
 	// exporter keeps of them.
@@ -669,16 +677,18 @@ func whatKeepsFailing(b *builder) []Panel {
 				" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
 				ciOnWorkflowPath +
 				" WHERE $__timeFilter(time) AND r." + RF +
+				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "')" +
 				" GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > " +
 				strconv.Itoa(keepsFailing) + " ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
 		)}, &P{
 			Prom: func() []Target {
 				rank := fmt.Sprintf(
-					`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!="success",%s}[$__range])) > %d`,
-					PF, keepsFailing,
+					`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~"success|%s",%s}[$__range])) > %d`,
+					strings.Join(decidedNothing, "|"), PF, keepsFailing,
 				)
 				failures, runs := promTop(20, rank), promWithin(20, fmt.Sprintf(
-					"sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{%s}[$__range]))", PF,
+					`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~%q,%s}[$__range]))`,
+					strings.Join(decidedNothing, "|"), PF,
 				), rank, "full_name", "repo", "workflow")
 				return []Target{
 					promTbl(failures, "A"),
@@ -696,7 +706,9 @@ func whatKeepsFailing(b *builder) []Panel {
 
 			Opts: Opts{"sort": "Failures"},
 			Desc: "Not the ones that fail sometimes: the ones nobody has switched off. Two " +
-				"workflows here fail on every single run, 108 of 108 and 86 of 86.",
+				"workflows here fail on every single run, 108 of 108 and 86 of 86. A run " +
+				"canceled by concurrency or skipped by its own condition did not fail, and " +
+				"is in neither column.",
 			PromDesc: sinceStart,
 			Overrides: []any{
 				unitOf(ciFailureRate, "percent", 120), barCell("Failures", "short", 110),
@@ -729,9 +741,9 @@ func whatKeepsFailing(b *builder) []Panel {
 		// file. gh_workflow_run tags only the file, under the name `workflow`,
 		// because a run's own name is the pull request title on a dynamic run.
 		// Joining name to path matched nothing, and a LEFT JOIN that matches
-		// nothing reports every workflow in the account as never run, which
+		// nothing reports every workflow in the account as having no run, which
 		// looks like data rather than like a broken query.
-		panel("table", "Workflows that never ran", box{W: 12, H: 8, X: 12, Y: 46}, []Target{sqlT(
+		panel("table", "Workflows idle in the range", box{W: 12, H: 8, X: 12, Y: 46}, []Target{sqlT(
 			`SELECT w.repo AS "Repository", w.workflow AS "Workflow",` +
 				` w.state AS "State", f.fork AS "Fork", w.url AS "Link" FROM (` +
 				"SELECT DISTINCT full_name, repo, workflow, path, state, url FROM gh_workflow" +
@@ -751,16 +763,20 @@ func whatKeepsFailing(b *builder) []Panel {
 					"file and the declaration's the human name, and the file path that "+
 					"would match is not exported at all: the declaration keeps the "+
 					"repository, `workflow` and `state` and nothing else."),
-			GRNote: cannot("the workflows declared and never run, a join between two "+
-				"measurements.",
+			GRNote: cannot("the workflows declared in a repository with no run in the range, a join "+
+				"between two measurements.",
 				"Graphite has paths, not rows, and no operation that removes the "+
 					"series present in one tree from another.", "graphite"),
-			ESNote: cannot("the workflows declared and never run, a join between two "+
-				"measurements.",
+			ESNote: cannot("the workflows declared in a repository with no run in the range, a join "+
+				"between two measurements.",
 				"Elasticsearch aggregations run inside one index, and these are two.",
 				"elasticsearch"),
-			Desc: "A workflow that never runs is either dead or waiting on a trigger that " +
-				"no longer fires, and nothing else in the dashboard would say so. " +
+			Desc: "Workflows declared at some point in the range that have no run in it. The " +
+				"list follows the dashboard's range, so a workflow that runs on a release or " +
+				"once a month is here whenever the range holds no run of it: widen the range " +
+				"to tell an idle workflow from one that does not run. It goes back only as " +
+				"far as the runs collected, and a reusable workflow has no run of its own " +
+				"when another workflow calls it. " +
 				archivedLeftOut + " A workflow in an archived repository cannot run at all, " +
 				"which is why every row of this table was one of those until they came out. " +
 				"A fork's workflows stay, since a fork can be given one that runs, and Fork " +

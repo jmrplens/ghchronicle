@@ -772,14 +772,11 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 //     position, which is why the panel's own description names the setting.
 //   - gh_dependency and gh_dependency_change are the seventh and eighth, beside
 //     gh_dependency_license above and for one reason shared by all three:
-//     `deps` is the one family fakegh.NotCollected leaves out, because there is
-//     no SBOM or dependency-diff fixture to switch it on for, so no sweep here
-//     creates the tables. gh_dependency_change could not be written by this suite even
-//     with one: the diff runs from the previous sweep's head, which a fresh
-//     state file does not have, so a first sweep resolves a head and writes
-//     nothing. Closing this gap is an SBOM fixture and a two-sweep fixture,
-//     not a change to the panels, and any account that switches the family on
-//     has both tables.
+//     `deps` is the one family fakegh.NotCollected leaves out, so no sweep here
+//     creates the tables, which is what a default configuration's store looks
+//     like: the family is off until it is asked for by name. The fake answers
+//     it, and the end-to-end suite collects it on its own; any account that
+//     switches the family on has the tables from its first sweep.
 //
 // The last two are real: on InfluxDB and PostgreSQL a panel about something you
 // do not have is an error message, not an empty panel. Graphite and

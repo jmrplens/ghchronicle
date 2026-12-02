@@ -1,7 +1,9 @@
 package collect
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -12,12 +14,15 @@ func jobLogRoutes(t *testing.T, f *fixtureServer) {
 	f.file("/repos/octocat/hello-world/actions/runs", "actions_runs_failed.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163134/jobs", "actions_jobs_failed.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163100/jobs", "actions_jobs_failed.json")
-	// GitHub answers the log request with a redirect to object storage.
+	// GitHub answers the log request with a redirect to object storage, which
+	// is another host.
+	storage := httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(storage.Close)
 	f.handle("/repos/octocat/hello-world/actions/jobs/2000000011/logs", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/storage/2000000011.txt", http.StatusFound)
+		http.Redirect(w, r, storage.URL+"/storage/2000000011.txt", http.StatusFound)
 	})
 	f.handle("/repos/octocat/hello-world/actions/jobs/2000000010/logs", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/storage/2000000010.txt", http.StatusFound)
+		http.Redirect(w, r, storage.URL+"/storage/2000000010.txt", http.StatusFound)
 	})
 	f.file("/storage/2000000011.txt", "job_log.txt")
 	f.file("/storage/2000000010.txt", "job_log.txt")
@@ -331,5 +336,75 @@ func TestSplitLogLine(t *testing.T) {
 				t.Errorf("splitLogLine(%q) = (%s, %q), want (%s, %q)", tc.in, at, msg, tc.wantTime, tc.wantMsg)
 			}
 		})
+	}
+}
+
+// failedJobsServer serves runs failed runs of perRun failed jobs each, all
+// finished an hour before testNow, every job with a log of one line.
+func failedJobsServer(t *testing.T, runs, perRun int) *fixtureServer {
+	t.Helper()
+	f := newFixtureServer(t)
+	finished := testNow.Add(-time.Hour).Format(time.RFC3339)
+	var list []string
+	for run := 1; run <= runs; run++ {
+		list = append(list, fmt.Sprintf(`{"id":%d,"path":".github/workflows/ci.yml","status":"completed",`+
+			`"conclusion":"failure","updated_at":%q}`, run, finished))
+		var jobs []string
+		for job := 1; job <= perRun; job++ {
+			id := run*1000 + job
+			jobs = append(jobs, fmt.Sprintf(`{"id":%d,"name":"job","conclusion":"failure","completed_at":%q}`, id, finished))
+			f.handle(fmt.Sprintf("/repos/octocat/hello-world/actions/jobs/%d/logs", id), func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte("boom\n"))
+			})
+		}
+		body := `{"jobs":[` + strings.Join(jobs, ",") + `]}`
+		f.handle(fmt.Sprintf("/repos/octocat/hello-world/actions/runs/%d/jobs", run), func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		})
+	}
+	f.handle("/repos/octocat/hello-world/actions/runs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"workflow_runs":[` + strings.Join(list, ",") + `]}`))
+	})
+	return f
+}
+
+// TestASweepReadsFiftyFailedJobsAndSaysWhenItStopsThere: ten was too few, 43
+// failed jobs of the eleven days to 2026-12-02 were never read behind it, and
+// nothing said so. Fifty are read now, and one line says when older failures
+// of the window were left, which is when there were any and not when the last
+// one was the fiftieth.
+func TestASweepReadsFiftyFailedJobsAndSaysWhenItStopsThere(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                 string
+		runs, perRun, max    int
+		lines, warned, limit int
+	}{
+		{"the worst pass measured", 33, 1, 0, 33, 0, 0},
+		{"exactly the limit", 10, 5, 0, 50, 0, 0},
+		{"a run past it", 11, 5, 0, 50, 1, 50},
+		{"a job past it", 1, 51, 0, 50, 1, 50},
+		{"a limit of its own", 3, 1, 2, 2, 1, 2},
+	} {
+		f := failedJobsServer(t, tc.runs, tc.perRun)
+		var warned [][]any
+		points, err := JobLogs{
+			Since: testNow.Add(-2 * time.Hour), MaxJobs: tc.max,
+			Warn: func(_ string, args ...any) { warned = append(warned, args) },
+		}.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(points) != tc.lines || len(warned) != tc.warned {
+			t.Errorf("%s: %d jobs read and %d lines logged, want %d and %d", tc.name, len(points), len(warned), tc.lines, tc.warned)
+		}
+		if tc.warned > 0 && fmt.Sprint(warned[0]) != fmt.Sprintf("[repo octocat/hello-world limit %d]", tc.limit) {
+			t.Errorf("%s: the line says %v", tc.name, warned)
+		}
+	}
+	// Nobody to tell is not a crash.
+	f := failedJobsServer(t, 2, 1)
+	if points, err := (JobLogs{MaxJobs: 1}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil || len(points) != 1 {
+		t.Errorf("without Warn: %d points, %v", len(points), err)
 	}
 }

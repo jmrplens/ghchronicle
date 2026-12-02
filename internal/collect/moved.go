@@ -9,8 +9,8 @@ import (
 
 // Movements asks every repository, in one aliased query per batch, when it
 // last moved in the two ways three families can be told about in advance:
-// the newest commit of its default branch, and the newest update to any of
-// its issues or pull requests.
+// the head of its default branch, by id and by date, and the newest update to
+// any of its issues or pull requests.
 //
 // Those three, commits, issueevents and the incremental pass of issues, read
 // only what moved since a window of their own, one query per repository, and
@@ -52,7 +52,7 @@ const movedBatch = 25
 // first.
 const movedFragment = `
 fragment moved on Repository {
-  defaultBranchRef { target { ... on Commit { committedDate } } }
+  defaultBranchRef { target { oid ... on Commit { committedDate } } }
   issues(first: 1, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { updatedAt } }
   pullRequests(first: 1, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { updatedAt } }
 }`
@@ -64,6 +64,11 @@ type Movement struct {
 	// and zero for a repository with no default branch, which is an empty
 	// one: the commits query finds no history there either.
 	Head time.Time
+	// OID is the id of that commit, and empty with it. It changes with every
+	// push, whatever the commits of the push are dated, which is what Head
+	// cannot say: a commit made in the morning and pushed in the evening is a
+	// head older than the window of every sweep that could have read it.
+	OID string
 	// Items is when the most recently updated issue or pull request was
 	// updated, and zero for a repository that has neither.
 	Items time.Time
@@ -78,7 +83,9 @@ type Movement struct {
 // second the history held the head, one second later it held nothing, and
 // since the day before it held the commits committed that day whatever their
 // author date. The walk stops at the first commit older than since, so a head
-// older than since is an empty history.
+// older than since is an empty history. It says nothing about when the commits
+// were pushed, so the runner asks it against the two cadences only while the
+// head is the one it last read, and against a month once OID has changed.
 func (m Movement) CommitsSince(since time.Time) bool { return !m.Head.Before(since) }
 
 // ItemsSince reports whether an issue or a pull request was updated at or
@@ -103,6 +110,7 @@ type movedNode struct {
 // repository with no commits, which is why movedNode holds it by pointer.
 type branchHead struct {
 	Target struct {
+		OID           string    `json:"oid"`
 		CommittedDate time.Time `json:"committedDate"`
 	} `json:"target"`
 }
@@ -125,6 +133,7 @@ func (n *movedNode) movement() Movement {
 	var m Movement
 	if n.DefaultBranchRef != nil {
 		m.Head = n.DefaultBranchRef.Target.CommittedDate
+		m.OID = n.DefaultBranchRef.Target.OID
 	}
 	m.Items = n.Issues.at()
 	if pr := n.PullRequests.at(); pr.After(m.Items) {

@@ -151,3 +151,42 @@ func TestTheActionsWindowIsTwiceTheCadenceAndNeverUnderTwoHours(t *testing.T) {
 		t.Errorf("a three hour cadence reads from %s, want two cadences back", got.Since)
 	}
 }
+
+// TestActionsAfterAStopReachesBackToTheLastRun: a pass whose last run is older
+// than its window starts a cadence before that run, never past the first
+// sweep's month, with the first sweep's pages and a cap on the job listings
+// wide enough for the runs of a night. A pass that is merely late is the
+// ordinary one, pages of thirty and twenty job listings, whatever the cadence.
+//
+// Over the ten days to 2026-12-02, 28 of the 32 eight hour windows of the
+// production store held a repository with more than thirty runs, the most 294.
+func TestActionsAfterAStopReachesBackToTheLastRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, every             string
+		stopped                 time.Duration
+		since                   time.Time
+		pages, perPage, jobRuns int
+	}{
+		{"on time", "15m", 15 * time.Minute, now.Add(-2 * time.Hour), 7, 30, 20},
+		{"late", "15m", time.Hour, now.Add(-2 * time.Hour), 7, 30, 20},
+		{"late to the second", "15m", 2 * time.Hour, now.Add(-2 * time.Hour), 7, 30, 20},
+		{"late by a slow cadence", "3h", 5 * time.Hour, now.Add(-6 * time.Hour), 7, 30, 20},
+		{"ten hours", "15m", 10 * time.Hour, now.Add(-10*time.Hour - 15*time.Minute), 10, 100, 300},
+		{"ten hours at a slow cadence", "3h", 10 * time.Hour, now.Add(-13 * time.Hour), 10, 100, 300},
+		{"sixty days", "15m", 60 * 24 * time.Hour, now.AddDate(0, 0, -30), 10, 100, 300},
+	} {
+		r := pullsRunner(t)
+		r.Cfg.Every = config.Every{Families: map[string]string{"actions": tc.every}}
+		if err := r.Cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		r.State.Mark("actions", now.Add(-tc.stopped))
+		got := r.actions(now)
+		if !got.Since.Equal(tc.since) || got.Walk.Pages != tc.pages || got.PerPage != tc.perPage || got.MaxJobRuns != tc.jobRuns {
+			t.Errorf("%s: since %s, %d pages of %d, %d job listings; want since %s, %d of %d, %d", tc.name,
+				got.Since, got.Walk.Pages, got.PerPage, got.MaxJobRuns, tc.since, tc.pages, tc.perPage, tc.jobRuns)
+		}
+	}
+}

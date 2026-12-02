@@ -296,16 +296,24 @@ func (t Totals) accountCounts(ctx context.Context, c *ghapi.Client) (map[string]
 
 	counts := t.searchCounts()
 	if err := t.readCounts(ctx, c, counts, fields); err != nil {
-		failed = errors.Join(failed, fmt.Errorf("search counts: %w", err))
 		// GraphQL answers one errors array for the whole query when a single
 		// alias fails, and the client drops the data with it, so the nine
 		// that answered are asked again on their own: one refused search
 		// loses one number, as it did when the eleven were REST. Ten points,
 		// spent only by the sweep that needed them, and never when the
 		// budget is what refused.
-		if retryOneByOne(ctx, err) {
+		//
+		// What is reported is what the second asking came to. The query that
+		// failed is not a failure when every count it held was read after all:
+		// production logged GitHub's timeout on it twice on 2026-12-02, with
+		// the ten numbers written both times.
+		if !retryOneByOne(ctx, err) {
+			failed = errors.Join(failed, fmt.Errorf("search counts: %w", err))
+		} else {
 			for _, sc := range counts {
-				failed = errors.Join(failed, t.readCounts(ctx, c, []searchCount{sc}, fields))
+				if oneErr := t.readCounts(ctx, c, []searchCount{sc}, fields); oneErr != nil {
+					failed = errors.Join(failed, fmt.Errorf("search count %s: %w", sc.field, oneErr))
+				}
 			}
 		}
 	}

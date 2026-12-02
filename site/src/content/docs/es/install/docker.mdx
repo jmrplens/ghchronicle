@@ -275,6 +275,39 @@ una sola pasada que lanza un planificador, más abajo, no tiene ningún bloqueo
 mientras hace su pasada, así que pausa el planificador mientras duran las dos
 ejecuciones.
 
+## De PostgreSQL 18 a 19
+
+El PostgreSQL del fichero compose es el 19 desde 2.8.1. Una instalación nueva no
+tiene que hacer nada. PostgreSQL no abre los ficheros que escribió una versión
+mayor anterior: sobre un volumen de la 18, el contenedor de la 19 sale con
+`there appears to be PostgreSQL data in: /var/lib/postgresql/18/docker` y deja
+los datos como estaban. Volver a poner `postgres:18-alpine` lo arranca otra vez,
+y quedarse en la 18 está bien.
+
+Para cambiar, saca una copia de la base con el fichero antiguo aún puesto:
+
+```sh
+docker compose stop ghchronicle
+docker compose exec -T postgres pg_dump -U ghchronicle ghchronicle > ghchronicle.sql
+grep 'PostgreSQL database dump complete' ghchronicle.sql
+```
+
+Sigue solo si la última orden imprimió su línea: el paso siguiente borra el
+volumen antiguo, y desde ahí ese fichero es la única copia. Luego pon
+`postgres:19-alpine` en el fichero, o toma el nuevo, y ejecuta:
+
+```sh
+docker compose down
+docker volume rm ghchronicle_postgres
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U ghchronicle ghchronicle < ghchronicle.sql
+docker compose up -d
+```
+
+Solo se arranca `postgres` antes de volver a leer la copia, para que el
+recolector no cree antes las tablas. Medido con estas órdenes de la 18.7 a la
+19.0: una tabla de 100.000 filas volvió con todas sus filas y su clave primaria.
+
 ## Una pasada y salir
 
 El contenedor acepta las mismas opciones que el binario, así que un planificador

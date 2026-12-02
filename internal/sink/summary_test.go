@@ -1285,3 +1285,28 @@ func TestOnlyASumTakesTheHighest(t *testing.T) {
 		}
 	}
 }
+
+// TestAPastRowIsNeitherCountedNorAveraged: history read again is for the
+// stores that keep rows. Counted, a month of commits read back by a process
+// that had just started raised github_commits_total by all of them.
+func TestAPastRowIsNeitherCountedNorAveraged(t *testing.T) {
+	t.Parallel()
+	commit := func(sha string, additions int, past bool) Point {
+		return Point{
+			Measurement: "gh_commit", Time: time.Unix(1, 0), Past: past,
+			Tags:   map[string]string{"full_name": "o/r", "sha": sha, "author": "o"},
+			Fields: map[string]any{"additions": additions, "gate": "SUCCESS"},
+		}
+	}
+	rd := NewReducer()
+	gauges, taken := rd.Reduce([]Point{commit("a", 900, true), commit("b", 5, false), commit("c", 700, true)})
+	if taken != 1 || len(gauges) != 1 {
+		t.Fatalf("%d points taken into %d series, want the one that is not past", taken, len(gauges))
+	}
+	if f := gauges[0].Fields; f["total"] != 1 || f["count"] != 1 || f["additions_mean"] != 5.0 {
+		t.Errorf("published %v, want a total and a count of one and its five lines", f)
+	}
+	if gauges, taken = rd.Reduce([]Point{commit("a", 900, true)}); taken != 0 || len(gauges) != 0 {
+		t.Errorf("a batch of history alone published %v", gauges)
+	}
+}

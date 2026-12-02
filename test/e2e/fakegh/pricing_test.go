@@ -137,7 +137,11 @@ func TestObjectStorageIsOffTheAPI(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("x-ratelimit-used") != "1" {
 		t.Errorf("the redirect answered %d used=%s, want 302 charged one", resp.StatusCode, resp.Header.Get("x-ratelimit-used"))
 	}
-	stored := get(t, s, resp.Header.Get("Location"), "")
+	path, elsewhere := strings.CutPrefix(resp.Header.Get("Location"), s.storage.URL)
+	if !elsewhere {
+		t.Fatalf("the log redirects to %s, want storage on a host of its own", resp.Header.Get("Location"))
+	}
+	stored := get(t, s, path, "")
 	if stored.StatusCode != http.StatusOK || len(stored.Body) == 0 {
 		t.Fatalf("storage answered %d with %d bytes", stored.StatusCode, len(stored.Body))
 	}
@@ -150,7 +154,7 @@ func TestObjectStorageIsOffTheAPI(t *testing.T) {
 		t.Errorf("after the redirect, the download and one more call, core reports used=%s: the download must not have been charged", next.Header.Get("x-ratelimit-used"))
 	}
 	reqs := s.Requests()
-	if len(reqs) != 3 || reqs[1].Cost != 0 || reqs[1].Path != resp.Header.Get("Location") {
+	if len(reqs) != 3 || reqs[1].Cost != 0 || reqs[1].Path != path {
 		t.Errorf("recorded %+v, want the download recorded at no cost", reqs)
 	}
 }

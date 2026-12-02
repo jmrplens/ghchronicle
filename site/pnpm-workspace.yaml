@@ -33,6 +33,14 @@ overrides:
   # v4-legacy tag: the 4.x line is what Astro depends on, and pinning 5.x onto
   # it is a major bump an advisory fix should not drag in.
   "js-yaml@>=4.0.0 <4.3.2": 4.3.2
+  # htmlhint's own glob and the minimatch under it (GHSA-c859-jr93-m5j4 and
+  # the advisory on glob 13.0.5 to 14.0.5), and the katex mermaid renders math
+  # with (GHSA-238p-pmpm-9mq7). Lint and build tools only, and each is the
+  # first fixed release; a newer htmlhint or mermaid that asks for it makes the
+  # line match nothing and it can go.
+  "glob@>=13.0.5 <14.0.6": 14.0.6
+  "minimatch@>=7.0.0 <11.0.8": 11.0.8
+  "katex@<0.18.2": 0.18.2
 
 peerDependencyRules:
   allowedVersions:

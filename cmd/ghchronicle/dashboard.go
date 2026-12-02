@@ -194,7 +194,21 @@ func publishOne(ctx context.Context, client grafana.Client, cfg *config.Config,
 		return err
 	}
 	fmt.Fprintf(out, "dashboard %s published at %s\n", at, client.URL+path)
+	notePrefix(cfg, store, out)
 	return nil
+}
+
+// notePrefix says that an Elasticsearch dashboard reads nothing this writes,
+// which is what any prefix but the panels' own comes to: the datasource
+// answers and every panel is empty.
+func notePrefix(cfg *config.Config, store *dashboards.Store, out io.Writer) {
+	es := cfg.Sinks.Elasticsearch
+	// In any case, as the sink lowercases the name of an index.
+	if store.Name != "elasticsearch" || es == nil || strings.EqualFold(es.Prefix, dashboards.ElasticsearchPrefix) {
+		return
+	}
+	fmt.Fprintf(out, "warning: sinks.elasticsearch.prefix is %q and every panel reads %s-<measurement>, "+
+		"so the dashboard finds nothing\n", es.Prefix, dashboards.ElasticsearchPrefix)
 }
 
 // reconcileDatasource makes the datasource the dashboard will read from exist
@@ -486,8 +500,13 @@ func datasourceFor(cfg *config.Config, store *dashboards.Store,
 		sink := cfg.Sinks.Elasticsearch
 		want.URL = firstNonEmpty(override.URL, sink.URL)
 		want.JSON = map[string]any{
-			"index":     sink.Prefix + "*",
-			"timeField": "time",
+			// Lowercased as the sink does to every index it names, which is
+			// what the pattern is matched against.
+			"index": strings.ToLower(sink.Prefix) + "*",
+			// The field the sink dates a document by. Grafana filters every
+			// query on it, so a name no document carries is an empty
+			// dashboard whatever the panels ask for.
+			"timeField": "@timestamp",
 		}
 		want.Secret = elasticSecret(sink)
 	case store.Name == "prometheus" && override.URL != "":

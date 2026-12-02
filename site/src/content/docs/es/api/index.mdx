@@ -11,24 +11,24 @@ cuál acaba de cargar en la cabecera `x-ratelimit-resource`.
 
 ## Los tres que importan aquí
 
-| Cubo      | Límite               | Lo gasta                                                         |
-| --------- | -------------------- | ---------------------------------------------------------------- |
-| `core`    | 5000 por hora        | Toda llamada REST                                                |
+| Cubo      | Límite               | Lo gasta                                                                                                                                                                                                                                                                |
+| --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`    | 5000 por hora        | Toda llamada REST                                                                                                                                                                                                                                                       |
 | `graphql` | 5000 puntos por hora | Toda consulta GraphQL: las pull requests e issues, la cuenta, los commits, las discusiones, los despliegues y el resto, a los que la [tabla de coste](/ghchronicle/es/api/cost/) pone precio familia a familia, y la consulta que pregunta qué repositorios se movieron |
-| `search`  | 30 por minuto        | El contador de commits de `totals`, y nada más: la búsqueda GraphQL no tiene tipo COMMIT |
+| `search`  | 30 por minuto        | El contador de commits de `totals`, y nada más: la búsqueda GraphQL no tiene tipo COMMIT                                                                                                                                                                                |
 
 Dos más los carga una familia cada uno: `webhook_deliveries` (500 por minuto)
 por la lista de entregas de cada hook en `settings`, y `dependency_sbom` (100
-por minuto) por el SBOM en `deps`. Ninguno de los dos está entre los quince que
-informa `/rate_limit`; existen solo en las cabeceras de los endpoints que los
-cargan, y los dos se nombran en la [tabla de coste](/ghchronicle/es/api/cost/)
-donde aplican. El freno mira los tres de arriba, no el cubo que se cargó en
-último lugar, lo que importa por la razón de abajo.
+por minuto) por pedir un informe SBOM en `deps`. Ninguno de los dos está entre
+los quince que informa `/rate_limit`; existen solo en las cabeceras de los
+endpoints que los cargan, y los dos se nombran en la [tabla de
+coste](/ghchronicle/es/api/cost/) donde aplican. El freno mira los tres de
+arriba, no el cubo que se cargó en último lugar, lo que importa por la razón de
+abajo.
 
 ## El freno
 
-`github.reserve_rate` es cuántas llamadas no se gastan nunca. Por omisión son
-500. El colector detiene una familia antes que cruzar esa línea, para que lo
+`github.reserve_rate` es cuántas llamadas no se gastan nunca. Por omisión son 500. El colector detiene una familia antes que cruzar esa línea, para que lo
 demás que use el mismo token siga funcionando.
 
 ```yaml
@@ -65,8 +65,10 @@ rápidas para el número de repositorios; ver
 
 ## Los ETags, y por qué un 304 es gratis
 
-Cada respuesta se cachea por su ETag. Una petición repetida envía
-`If-None-Match`, y GitHub responde 304 Not Modified cuando nada ha cambiado.
+Cada respuesta se cachea por su ETag, salvo un informe SBOM, que GitHub hace de
+nuevo cada vez que se le pide, y lo que se lee del almacenamiento de objetos.
+Una petición repetida envía `If-None-Match`, y GitHub responde 304 Not Modified
+cuando nada ha cambiado.
 
 **Un 304 no cuesta cuota en absoluto.** Eso no es un detalle de optimización, es
 lo que hace asequibles las cadencias cortas. La mayor parte de lo que esto
@@ -183,11 +185,14 @@ lo mismo que el de un `502`. Esa segunda petición cumple tres cosas:
   petición que falla dos veces se registra y se deja para la pasada siguiente,
   como antes. Lo que el colector leyó antes se conserva en cualquier caso.
 
-El log de un job fallido son dos peticiones: la API responde con una
-redirección, que se cobra, y el almacenamiento de objetos envía el texto. Cuando
-el almacenamiento responde uno de los cuatro, se vuelve a preguntar solo al
-almacenamiento, en la misma URL firmada y sin freno, porque no es la API de
-GitHub y no gasta presupuesto. A la API no se le pide una redirección nueva.
+El log de un job fallido, y un informe SBOM cuando está listo, son dos
+peticiones: la API responde con una redirección, que se cobra, y el
+almacenamiento de objetos envía el contenido. Cuando el almacenamiento responde
+uno de los cuatro, se vuelve a preguntar solo al almacenamiento, en la misma URL
+firmada y sin freno, porque no es la API de GitHub y no gasta presupuesto. A la API no se le pide una redirección nueva.
+Si no se puede llegar al almacenamiento, el error nombra la ruta de la API y no
+la URL firmada, con la que quien lea el log o un destino podría descargar el
+documento mientras siga viva.
 
 Una consulta GraphQL se vuelve a preguntar una vez más del mismo modo, dos
 segundos después y pasando por el freno, con una respuesta excluida. GitHub

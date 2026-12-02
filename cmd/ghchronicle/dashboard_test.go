@@ -8,11 +8,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/dashboards"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // grafanaStub answers everything the publisher asks and keeps what it was
@@ -628,8 +633,9 @@ func TestTheElasticsearchSinkDescribesItsOwnDatasource(t *testing.T) {
 				t.Errorf("url = %v, want the sink's", ds["url"])
 			}
 			settings, _ := ds["jsonData"].(map[string]any)
-			if settings["index"] != "ghc-*" || settings["timeField"] != "time" {
-				t.Errorf("jsonData = %v, want the sink's prefix as the index", settings)
+			if settings["index"] != "ghc-*" || settings["timeField"] != "@timestamp" {
+				t.Errorf("jsonData = %v, want the sink's prefix as the index and the time field its documents carry",
+					settings)
 			}
 			secret, _ := ds["secureJsonData"].(map[string]any)
 			if tc.secret == "" {
@@ -642,6 +648,111 @@ func TestTheElasticsearchSinkDescribesItsOwnDatasource(t *testing.T) {
 				t.Errorf("secureJsonData[%s] = %v, want %q", tc.secret, secret[tc.secret], tc.value)
 			}
 		})
+	}
+}
+
+// elasticStub is a cluster that takes every bulk request, and keeps the index
+// and the document of the first point of each.
+type elasticStub struct {
+	index string
+	doc   map[string]any
+}
+
+func (e *elasticStub) serve(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lines := json.NewDecoder(r.Body)
+		var action struct {
+			Index struct {
+				Index string `json:"_index"`
+			} `json:"index"`
+		}
+		if err := lines.Decode(&action); err != nil {
+			t.Error(err)
+		}
+		if err := lines.Decode(&e.doc); err != nil {
+			t.Error(err)
+		}
+		e.index = action.Index.Index
+		_, _ = w.Write([]byte(`{"errors":false,"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestTheElasticsearchSetupIsTheOneItsDashboardReads, from the answers to the
+// panels. Each end was tested alone and the three did not meet: the setup
+// wrote a prefix ending in the hyphen the sink adds, so the index was
+// ghchronicle--gh_repo and the panels ask for ghchronicle-gh_repo, and the
+// datasource filtered on a field called time that no document carries.
+func TestTheElasticsearchSetupIsTheOneItsDashboardReads(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "t")
+	cluster := &elasticStub{}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	written := setupConfig(setupAnswers{User: "u", Sink: "elasticsearch", SinkURL: cluster.serve(t)}, time.Now())
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, written)
+	}
+	es := cfg.Sinks.Elasticsearch
+	into := sink.NewElasticsearch(es.URL, es.Prefix, "", "", "", 0, time.Second)
+	if _, err = into.Write(t.Context(), []sink.Point{{
+		Measurement: "gh_repo", Fields: map[string]any{"stars": 1}, Time: time.Now(),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	store, ok := dashboards.ByName("elasticsearch")
+	if !ok {
+		t.Fatal("no dashboard is built for elasticsearch")
+	}
+	board, err := json.Marshal(dashboards.Publishable(store, "uid", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(board), "_index:"+cluster.index+" ") {
+		t.Errorf("the sink writes to %q and no panel reads it", cluster.index)
+	}
+	cfg.Grafana = &config.Grafana{}
+	ds, err := datasourceFor(cfg, store, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if field, _ := ds.JSON["timeField"].(string); cluster.doc[field] == nil {
+		t.Errorf("the datasource reads the time from %q, which no document carries: %v", field, cluster.doc)
+	}
+}
+
+// TestAPrefixNoPanelReadsIsSaid. Every panel names its index whole, under the
+// default prefix, so a datasource that answers is followed by a dashboard that
+// is empty, with nothing anywhere to say why.
+func TestAPrefixNoPanelReadsIsSaid(t *testing.T) {
+	t.Parallel()
+	for prefix, noted := range map[string]bool{
+		"ghchronicle": false, "GHChronicle": false, "ghchronicle-": true, "metrics": true,
+	} {
+		g := &grafanaStub{missing: true}
+		cfg := &config.Config{
+			Sinks:   config.Sinks{Elasticsearch: &config.ElasticsearchSink{URL: "http://es:9200", Prefix: prefix}},
+			Grafana: &config.Grafana{URL: g.serve(t), Token: "grafana-token"},
+		}
+		var said strings.Builder
+		if err := publishDashboards(t.Context(), cfg, &said); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(said.String(), "sinks.elasticsearch.prefix"); got != noted {
+			t.Errorf("prefix %q noted = %v, want %v:\n%s", prefix, got, noted, said.String())
+		}
+		// Lowercased as the sink does to the name of an index, which is what
+		// makes the silence about GHChronicle right.
+		store, _ := dashboards.ByName("elasticsearch")
+		ds, err := datasourceFor(cfg, store, io.Discard)
+		if want := strings.ToLower(prefix) + "*"; err != nil || ds.JSON["index"] != want {
+			t.Errorf("prefix %q: the datasource reads %v (%v), want %s", prefix, ds.JSON["index"], err, want)
+		}
 	}
 }
 
@@ -1057,7 +1168,7 @@ func TestARefusedLokiDatasourceStillPublishesEveryDashboard(t *testing.T) {
 			"two stores, and only the Loki one refused",
 			&grafanaStub{missing: true, refuse: refuseLokiWrites},
 			func(cfg *config.Config) {
-				cfg.Sinks.Elasticsearch = &config.ElasticsearchSink{URL: "http://es:9200", Prefix: "ghc-"}
+				cfg.Sinks.Elasticsearch = &config.ElasticsearchSink{URL: "http://es:9200", Prefix: "ghchronicle"}
 			},
 			"datasources:create",
 		},

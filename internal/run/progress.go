@@ -678,6 +678,7 @@ func (p *Progress) Restore(s *State) {
 		maps.Copy(s.LastRun, p.Learned.LastRun)
 		maps.Copy(s.FirstSaw, p.Learned.FirstSaw)
 		maps.Copy(s.LastHead, p.Learned.LastHead)
+		maps.Copy(s.CommitHead, p.Learned.CommitHead)
 		maps.Copy(s.LastFull, p.Learned.LastFull)
 		if p.Learned.LastNotified.After(s.LastNotified) {
 			s.LastNotified = p.Learned.LastNotified

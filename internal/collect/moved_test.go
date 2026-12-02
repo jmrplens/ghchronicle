@@ -9,7 +9,7 @@ import (
 )
 
 // movedRepos are the four repositories graphql_moved.json answers for, in
-// alias order, read live on 2026-09-27: one that moved in every way, a fork
+// alias order, read live on 2026-09-27, the ids of their heads made up since: one that moved in every way, a fork
 // with no issue and no pull request, one with pull requests and no issue, and
 // one with neither.
 var movedRepos = []Repo{
@@ -52,11 +52,11 @@ func TestMovementsSayWhenEachRepositoryLastMoved(t *testing.T) {
 	}
 	want := map[string]Movement{
 		// The newest of the two lists is the one that counts: here the issue.
-		"jmrplens/ghchronicle": {Head: rfc3339(t, "2026-09-25T13:53:26Z"), Items: rfc3339(t, "2026-09-26T21:00:16Z")},
-		"jmrplens/acme.sh":     {Head: rfc3339(t, "2026-09-04T08:23:49Z")},
+		"jmrplens/ghchronicle": {Head: rfc3339(t, "2026-09-25T13:53:26Z"), OID: "f12bb58cf9f6ce0f7f1ff6f6ebb0ecafd0dfd4f7", Items: rfc3339(t, "2026-09-26T21:00:16Z")},
+		"jmrplens/acme.sh":     {Head: rfc3339(t, "2026-09-04T08:23:49Z"), OID: "0c4f2a7be9f34b6c8d5f1a2e3b4c5d6e7f809102"},
 		// No issue at all, so the pull request is the newest item.
-		"jmrplens/kleidos":      {Head: rfc3339(t, "2026-09-27T03:17:37Z"), Items: rfc3339(t, "2026-09-22T09:34:50Z")},
-		"jmrplens/homebrew-tap": {Head: rfc3339(t, "2026-09-23T18:28:56Z")},
+		"jmrplens/kleidos":      {Head: rfc3339(t, "2026-09-27T03:17:37Z"), OID: "4b1d9e3a6c8f70512e4d6b8a9c0f1e2d3c4b5a69", Items: rfc3339(t, "2026-09-22T09:34:50Z")},
+		"jmrplens/homebrew-tap": {Head: rfc3339(t, "2026-09-23T18:28:56Z"), OID: "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807"},
 	}
 	for name, w := range want {
 		got, ok := moved[name]
@@ -64,7 +64,7 @@ func TestMovementsSayWhenEachRepositoryLastMoved(t *testing.T) {
 			t.Errorf("no answer for %s", name)
 			continue
 		}
-		if !got.Head.Equal(w.Head) || !got.Items.Equal(w.Items) {
+		if !got.Head.Equal(w.Head) || got.OID != w.OID || !got.Items.Equal(w.Items) {
 			t.Errorf("%s = %+v, want %+v", name, got, w)
 		}
 	}
@@ -73,7 +73,7 @@ func TestMovementsSayWhenEachRepositoryLastMoved(t *testing.T) {
 	for _, part := range []string{
 		"issues(first: 1, orderBy: {field: UPDATED_AT, direction: DESC})",
 		"pullRequests(first: 1, orderBy: {field: UPDATED_AT, direction: DESC})",
-		"defaultBranchRef { target { ... on Commit { committedDate } } }",
+		"defaultBranchRef { target { oid ... on Commit { committedDate } } }",
 	} {
 		if !strings.Contains(queries[0], part) {
 			t.Errorf("the query does not ask %s", part)

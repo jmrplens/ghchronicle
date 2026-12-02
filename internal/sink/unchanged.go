@@ -46,11 +46,26 @@ type Ledger struct {
 	// of that measurement's points in that sink.
 	salts map[string]map[string]string
 
+	// sweep is the instant the sweep in hand dates its current state by, and
+	// passing the identities recorded at exactly that instant: see BeginSweep.
+	sweep   time.Time
+	passing []uint64
+
 	path       string
 	horizon    time.Duration
 	maxEntries int
+	started    time.Time
 	saved      time.Time
 	dirty      bool
+	// failed is set while the file lags because writing it did not work.
+	failed bool
+	// timer saves what a batch recorded once its wait is over.
+	timer *time.Timer
+
+	// file is held by whatever writes to path, and taken before mu: a record
+	// added while a whole save is being renamed into place would go to the
+	// file that save replaces.
+	file sync.Mutex
 }
 
 // entry is the last value seen for one point identity, and the day it was last
@@ -62,6 +77,12 @@ type entry struct {
 	// four bytes the file holds, so the record round trips without a
 	// conversion in either direction.
 	day uint32
+}
+
+// change is one point's new entry, as Reserve hands it to its commit.
+type change struct {
+	id uint64
+	e  entry
 }
 
 const (
@@ -124,7 +145,11 @@ func LoadLedger(path string, horizon time.Duration, maxEntries int) *Ledger {
 	if maxEntries <= 0 {
 		maxEntries = defaultMaxLen
 	}
-	l := &Ledger{seen: map[uint64]entry{}, path: path, horizon: horizon, maxEntries: maxEntries, saved: time.Now()}
+	now := time.Now()
+	l := &Ledger{
+		seen: map[uint64]entry{}, path: path, horizon: horizon, maxEntries: maxEntries,
+		started: now, saved: now,
+	}
 	if path == "" {
 		return l
 	}
@@ -195,6 +220,32 @@ func (l *Ledger) Salt(sink, measurement, salt string) {
 	l.salts[sink][measurement] = salt
 }
 
+// BeginSweep tells the ledger the instant a sweep dates its current state by,
+// and forgets what it recorded at the instant of the sweep before.
+//
+// A row stamped with the sweep's own clock has an identity no later sweep can
+// offer, so remembering it for the horizon spares no write and costs its place
+// in memory, in the file and under the entry cap. They were half of it:
+// measured on 2026-12-02, 3.38 million entries of a cap of four million, a
+// file of 67 MB, and about 55,000 of the 110,000 rows a day were such rows.
+// Until the next sweep they are kept, so a family that offers one twice is
+// still answered.
+//
+// Safe on a nil ledger, which is a run that keeps none.
+func (l *Ledger) BeginSweep(now time.Time) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, id := range l.passing {
+		delete(l.seen, id)
+	}
+	l.dirty = l.dirty || len(l.passing) > 0
+	l.passing = l.passing[:0]
+	l.sweep = now
+}
+
 // Reserve splits points into the ones that carry something new and a commit
 // function that records them.
 //
@@ -209,11 +260,9 @@ func (l *Ledger) Reserve(sink string, points []Point) (keep []Point, commit func
 		}
 	}
 	day := dayNumber(time.Now())
-	type change struct {
-		id uint64
-		e  entry
-	}
 	changes := make([]change, 0, len(points))
+	var moved []change
+	var passing []uint64
 
 	l.mu.Lock()
 	salts := l.salts[sink]
@@ -230,6 +279,12 @@ func (l *Ledger) Reserve(sink string, points []Point) (keep []Point, commit func
 		}
 		keep = append(keep, p)
 		changes = append(changes, change{id, entry{value, day}})
+		switch {
+		case !l.sweep.IsZero() && p.Time.Equal(l.sweep):
+			passing = append(passing, id)
+		case ok:
+			moved = append(moved, change{id, entry{value, day}})
+		}
 	}
 	l.mu.Unlock()
 
@@ -238,21 +293,131 @@ func (l *Ledger) Reserve(sink string, points []Point) (keep []Point, commit func
 		for _, c := range changes {
 			l.seen[c.id] = c.e
 		}
+		l.passing = append(l.passing, passing...)
 		l.dirty = len(changes) > 0 || l.dirty
 		l.mu.Unlock()
+		l.add(moved)
 		l.maybeSave()
 	}
 }
 
-// maybeSave writes the ledger at most every five minutes. The file is only
-// there to survive a restart, so a lost minute of it costs one rewrite.
+// How long the ledger waits between two saves while running: ledgerSaveEarly
+// for the first ledgerSettles after a start, and ledgerSaveEvery from then on.
+//
+// Every save is the whole file, so the interval is what the file costs the
+// disk. Measured on 2026-12-02 in production: at five minutes throughout, 67
+// MB written about 120 times a day, 8.1 GB of the 8.4 GB a day the process
+// wrote, to keep about 2 MB of new records.
+//
+// What a longer wait costs is a crash: a process killed outright, which a stop
+// is not, offers again the rows it wrote first since the last save, and a
+// store that keys a row by its identity takes them as the same rows. That is
+// all it costs because a row already known whose value changed does not wait;
+// see add. The first hour keeps the short wait because the first sweep after a
+// start is the one with the most to remember, and because a process that never
+// lives an hour, one killed by the out-of-memory killer and started again,
+// would otherwise save nothing at all and offer everything at each start.
+const (
+	ledgerSaveEarly = 5 * time.Minute
+	ledgerSaveEvery = time.Hour
+	ledgerSettles   = time.Hour
+)
+
+// maybeSave writes the ledger if anything changed and its wait is over, and
+// leaves it to a timer otherwise. The file is only there to survive a restart,
+// so what it lags behind by costs those rewrites once more. Close saves it
+// whatever the wait says, and after a write that failed the wait is the short
+// one again.
+//
+// A timer, because the next batch may be as far off as the next family due:
+// the first batch of a sweep would save the file and the rest of the sweep
+// would wait for the next one, which is six hours under every.default: 6h.
 func (l *Ledger) maybeSave() {
-	l.mu.Lock()
-	due := l.dirty && time.Since(l.saved) >= 5*time.Minute
-	l.mu.Unlock()
-	if due {
-		_ = l.Save()
+	if l.saveOrWait() && l.Save() != nil {
+		l.saveOrWait()
 	}
+}
+
+// saveOrWait reports whether a save is due now, and sets the timer for one
+// that is due later.
+func (l *Ledger) saveOrWait() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.path == "" || !l.dirty {
+		return false
+	}
+	wait := ledgerSaveEvery
+	if l.failed || time.Since(l.started) < ledgerSettles {
+		wait = ledgerSaveEarly
+	}
+	left := wait - time.Since(l.saved)
+	if left <= 0 {
+		return true
+	}
+	if l.timer == nil {
+		l.timer = time.AfterFunc(left, l.maybeSave)
+	} else {
+		l.timer.Reset(left)
+	}
+	return false
+}
+
+// add puts rows already known, whose value changed, at the end of the file
+// without waiting for the next whole save. The loader lets a later record of a
+// point win, so the format is the same.
+//
+// A file that lags is safe for a row it does not hold, which is only sent
+// again. One it holds at the value before the last is the other way around: a
+// process killed after writing 2 over 3, and offered 3 again, would read that
+// 3 was sent already, hold it back, and leave the store with 2 until the value
+// moved again, which for a row of a past day is never.
+//
+// A file that is not there holds nothing, and one that ends in part of a
+// record would make every record after it read from the wrong byte. That one,
+// like one that cannot be written, is left to the next whole save.
+func (l *Ledger) add(moved []change) {
+	if l.path == "" || len(moved) == 0 {
+		return
+	}
+	l.file.Lock()
+	err := appendRecords(l.path, moved)
+	l.file.Unlock()
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	l.mu.Lock()
+	l.failed = true
+	l.mu.Unlock()
+}
+
+// appendRecords adds records to the ledger at path.
+func appendRecords(path string, records []change) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, ledgerMode)
+	if err != nil {
+		return err
+	}
+	st, err := f.Stat()
+	if err == nil && (st.Size()-int64(len(ledgerMagic)))%ledgerRecord != 0 {
+		err = errTornLedger
+	}
+	if err == nil {
+		out := make([]byte, 0, len(records)*ledgerRecord)
+		for _, c := range records {
+			out = appendRecord(out, c.id, c.e)
+		}
+		_, err = f.Write(out)
+	}
+	return errors.Join(err, f.Close())
+}
+
+// errTornLedger is a file whose last record is not whole.
+var errTornLedger = errors.New("the ledger ends in part of a record")
+
+// appendRecord is one entry as the file holds it.
+func appendRecord(out []byte, id uint64, e entry) []byte {
+	out = binary.LittleEndian.AppendUint64(out, id)
+	out = binary.LittleEndian.AppendUint64(out, e.value)
+	return binary.LittleEndian.AppendUint32(out, e.day)
 }
 
 // Save writes the ledger through a temporary file, pruning entries nothing has
@@ -261,6 +426,8 @@ func (l *Ledger) Save() error {
 	if l == nil || l.path == "" {
 		return nil
 	}
+	l.file.Lock()
+	defer l.file.Unlock()
 	l.mu.Lock()
 	cutoff := dayNumber(time.Now().Add(-l.horizon))
 	for id, e := range l.seen {
@@ -273,16 +440,24 @@ func (l *Ledger) Save() error {
 	}
 	out := make([]byte, 0, len(ledgerMagic)+len(l.seen)*ledgerRecord)
 	out = append(out, ledgerMagic...)
-	buf := make([]byte, ledgerRecord)
 	for id, e := range l.seen {
-		binary.LittleEndian.PutUint64(buf[0:8], id)
-		binary.LittleEndian.PutUint64(buf[8:16], e.value)
-		binary.LittleEndian.PutUint32(buf[16:20], e.day)
-		out = append(out, buf...)
+		out = appendRecord(out, id, e)
 	}
+	// Before the file is written, so that what is recorded meanwhile counts
+	// as not saved.
 	l.saved, l.dirty = time.Now(), false
 	l.mu.Unlock()
 
+	err := l.replace(out)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.failed = err != nil
+	l.dirty = l.dirty || l.failed
+	return err
+}
+
+// replace puts a whole ledger in the place of the one there.
+func (l *Ledger) replace(out []byte) error {
 	if dir := filepath.Dir(l.path); dir != "." {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return err

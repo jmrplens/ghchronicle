@@ -102,13 +102,13 @@ github:
   # web_url: https://github.example.com
 ```
 
-| Key            | Default              | Meaning                                                                                                                                     |
-| -------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `token`        | required             | A classic or fine-grained personal access token                                                                                             |
-| `reserve_rate` | `500`                | Calls never spent, so whatever else uses the token keeps working. A non-positive value falls back to the default                            |
-| `timeout`      | `30s`                | Per request. GraphQL over a large account can be slow. A Go duration; anything unparseable or not positive falls back to the default        |
+| Key            | Default              | Meaning                                                                                                                                                                                                                                                       |
+| -------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`        | required             | A classic or fine-grained personal access token                                                                                                                                                                                                               |
+| `reserve_rate` | `500`                | Calls never spent, so whatever else uses the token keeps working. A non-positive value falls back to the default                                                                                                                                              |
+| `timeout`      | `30s`                | Per request. GraphQL over a large account can be slow. A Go duration; anything unparseable or not positive falls back to the default                                                                                                                          |
 | `base_url`     | api.github.com       | A GitHub Enterprise instance uses `https://<host>/api/v3`. GitHub Enterprise Server does not serve the daily star history, so there [`gh_star_day`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks) and the star-count panels drawn from it stay empty |
-| `web_url`      | derived from the API | The site the profile page is on, read by `achievements` without the token. Needed only when `base_url` is a proxy in front of the API |
+| `web_url`      | derived from the API | The site the profile page is on, read by `achievements` without the token. Needed only when `base_url` is a proxy in front of the API                                                                                                                         |
 
 The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchronicle/api/).
 
@@ -118,12 +118,16 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Ten things, and deleting the file costs a different one for each:
+Eleven things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
-  of six hours or more
-  [one a sweep](https://docs.jmrp.io/ghchronicle/configuration/cadences/#the-slow-families-take-turns).
+  of six hours or more [one a
+  sweep](https://docs.jmrp.io/ghchronicle/configuration/cadences/#the-slow-families-take-turns).
+  Beside them, `actions/unfinished` is when the `actions` pass after the last
+  stop that needed it first had to be taken again; a day later that pass is
+  marked as run whatever it still lacks. It stays in the file, and means nothing
+  once it is older than `actions`.
 - `first_saw`, when each repository's stargazer list was first walked whole.
   It is written only after a walk that came back without an error. Without it
   the one-off full walk of the stargazer list is done again.
@@ -135,6 +139,17 @@ Ten things, and deleting the file costs a different one for each:
 - `last_head`, the commit each repository was on when the dependency diff last
   ran. Without it the dependency changes in the gap are gone: the next sweep
   has the photograph and no diff.
+- `commit_head`, the default branch head each repository's commits were last
+  read up to and delivered, when it took the place of another, and the short id
+  and day of every commit of the last thirty days that reached the stores, under
+  that head or an earlier one. It is how a push is noticed whatever its commits
+  are dated, and how the next push writes only its own. Without it the last
+  thirty days of every repository that has commits in them are read and written
+  once more, and a commit whose branch, author or signature changed since it was
+  first written gets a second row. A repository renamed or transferred is in
+  that case once, under its new name. Nothing is recorded until every sink took
+  the rows, so while one refuses them a repository without it is read and
+  offered again on every pass.
 - `last_full`, when each family that normally reads what changed last took
   the day's read: for `issues`, every open item and what moved since the day's
   read before it, recorded for each repository, so one that failed takes it
@@ -170,13 +185,16 @@ Ten things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the nine cost only quota, because what is collected again is keyed by
+Seven of the eleven cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
-`last_head` loses something: the dependency changes between the head it held
-and the next one are read from a range that nothing can name once the head is
-gone. So does `stores`: which release first wrote a store that cannot be asked
-what its rows are keyed by, and a refill a migration still owes, are questions
-nothing can answer afterwards.
+`last_head` loses something: the dependency changes between the head it held and
+the next one are read from a range that nothing can name once the head is gone.
+So does `reported`: a repository only an inbox thread named, once the thread has
+gone, is found again only when one of its advisories moves. `commit_head` can
+leave a second row of a commit, as its entry says. `stores` loses something too:
+which release first wrote a store that cannot be asked what its rows are keyed
+by, and a refill a migration still owes, are questions nothing can answer
+afterwards.
 
 A file that is there and cannot be read or parsed is not taken for a new one:
 a run that writes to the stores stops and names it, since read as new it would
@@ -187,7 +205,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the nine. Its points reach [the
+A run with `-card-only` writes none of the eleven. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.
@@ -200,10 +218,10 @@ sinks:
   dedupe_horizon: 720h
 ```
 
-| Key                    | Default                                     | Meaning                                                                    |
-| ---------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
-| `sinks.dedupe_file`    | beside `state_file`, as `<name>-written.bin` | The ledger of what has already been written. `off` disables it for every sink |
-| `sinks.dedupe_horizon` | `720h`                                      | How long the ledger remembers a point nothing offers any more. A Go duration; anything unparseable or not positive falls back to the default |
+| Key                    | Default                                      | Meaning                                                                                                                                      |
+| ---------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sinks.dedupe_file`    | beside `state_file`, as `<name>-written.bin` | The ledger of what has already been written. `off` disables it for every sink                                                                |
+| `sinks.dedupe_horizon` | `720h`                                       | How long the ledger remembers a point nothing offers any more. A Go duration; anything unparseable or not positive falls back to the default |
 
 Losing it costs one sweep of rewriting and nothing else, which is exactly what a
 store that has been wiped and needs filling again wants. Both files want a
@@ -357,10 +375,10 @@ store an earlier release left in a shape this one no longer writes. `-migrate`
 prints what each configured store holds of every such change; see
 [Migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations).
 
-| Value  | What a start does                                                                                                   |
-| ------ | ------------------------------------------------------------------------------------------------------------------- |
+| Value  | What a start does                                                                                                                                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `auto` | The default. Applies on its own a pending change that loses nothing, says so at `WARN`, reads back what it cleared, and what an earlier run cleared and did not finish reading, and warns about every other one at every start |
-| `warn` | Applies nothing and reads nothing back, and warns about every pending change, and every store still owed its history, at every start |
+| `warn` | Applies nothing and reads nothing back, and warns about every pending change, and every store still owed its history, at every start                                                                                           |
 
 A change loses nothing when all three hold: GitHub still serves the whole
 history, so reading it again brings back every row the store holds; the old
@@ -928,7 +946,7 @@ the same membership.
 | `security`  | `analyses`     | `1h`    | GitHub prunes code scanning analyses and every scanned push adds some, and a pass is one conditional request per repository with code scanning, three of them charged in the median pass measured, the refusals of the rest remembered for a day                                                                                                           |
 | `security`  | `security`     | `1h`    | an alert is something to act on today, and the list of open ones is short                                                                                                                                                                                                                                                                                  |
 | `security`  | `reported`     | `1h`    | a maintainer's answer moves a report, and every repository whose list has not moved answers 304 at no cost                                                                                                                                                                                                                                                 |
-| `work`      | `commits`      | `1h`    | one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted                                                                                     |
+| `work`      | `commits`      | `1h`    | one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, one per fifty commits of the last month in each that was pushed to, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted                 |
 | `work`      | `discussions`  | `1h`    | a discussion is answered over hours or days and few repositories have a forum, and a pass is two GraphQL points for each that does and nothing for the rest                                                                                                                                                                                                |
 | `work`      | `issueevents`  | `1h`    | the timeline of what moved in two cadences, one GraphQL point for each repository where an issue or a pull request moved and nothing for the rest, so the hour is how soon a transition is worth seeing                                                                                                                                                    |
 | `work`      | `issues`       | `1h`    | one or two GraphQL points per repository whose issues or pull requests moved in two cadences, nothing for the rest, and once a day a point or more for its open items and up to four a page for what moved in the day, so the hour is how soon a review or a merge is charted                                                                              |
@@ -987,16 +1005,16 @@ Naming any group turns the rest off: their families are never requested and
 their measurements are never written. `ghchronicle -groups` prints the list,
 which is:
 
-| Group       | Families                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| `audience`  | `forks`, `stars`, `traffic`                                                              |
+| Group       | Families                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `audience`  | `forks`, `stars`, `traffic`                                                                      |
 | `account`   | `account`, `achievements`, `billing`, `history`, `keys`, `orgs`, `outbound`, `profile`, `totals` |
-| `repos`     | `branches`, `deps`, `inventory`, `policyfiles`, `repo`, `rulesets`, `settings`           |
-| `work`      | `commits`, `discussions`, `issueevents`, `issues`, `planning`, `stats`                   |
-| `ci`        | `actions`, `artifacts`, `deployments`, `joblogs`                                         |
-| `security`  | `advisories`, `analyses`, `reported`, `security`                                         |
-| `feeds`     | `activity`, `events`, `notifs`                                                           |
-| `collector` | `ratelimit`                                                                              |
+| `repos`     | `branches`, `deps`, `inventory`, `policyfiles`, `repo`, `rulesets`, `settings`                   |
+| `work`      | `commits`, `discussions`, `issueevents`, `issues`, `planning`, `stats`                           |
+| `ci`        | `actions`, `artifacts`, `deployments`, `joblogs`                                                 |
+| `security`  | `advisories`, `analyses`, `reported`, `security`                                                 |
+| `feeds`     | `activity`, `events`, `notifs`                                                                   |
+| `collector` | `ratelimit`                                                                                      |
 
 The top-level `groups` and `every.groups` are different questions about the
 same eight names: the first decides whether a group is collected at all, the
@@ -1349,9 +1367,9 @@ Debug adds these lines, and no more:
 There is no per-request log: the client in `internal/ghapi` carries no logger,
 so which endpoint was called and which answer came back 304 are not visible at
 any level. That includes its one retry: a REST request answered 500, 502, 503
-or 504 is asked again two seconds later, silently, and so is a job log's
-download from storage, so a `collector failed` naming one of those four has
-already failed twice.
+or 504 is asked again two seconds later, silently, and so is the download of a
+job log or an SBOM report from storage, so a `collector failed` naming one of
+those four has already failed twice.
 
 > **JSON for a shipper, text for a person**
 >

@@ -117,7 +117,7 @@ var (
 		"days_since_rotation", "days_since_update", "days_since_use", "downloads",
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",
 		"position", "price_per_unit", "progress", "queued_seconds", "remaining", "repos",
-		"rules", "run_number", "runs", "seconds_open", "size_bytes", "stars", "time",
+		"rules", "run_id", "runs", "seconds_open", "size_bytes", "stars", "time",
 		"tier_number", "upvotes", "used", "used_ratio", "versions",
 	}
 )

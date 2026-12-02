@@ -222,8 +222,9 @@ func openAlerts(b *builder) []Panel {
 			Overrides: []any{
 				fieldThresholds("Dependabot", "short", alertThresholds),
 				fieldThresholds(securityCodeScanning, "short", alertThresholds),
-				// The collector writes a row per group of alerts that are open
-				// and none for a group with none, so no row is none open.
+				// The collector writes a row per group of alerts it read, 0 for
+				// one with none open, so no row at all is a range in which
+				// GitHub served no alert to count.
 				noValueOf("Dependabot", "none open"), noValueOf(securityCodeScanning, "none open"),
 			},
 		}),

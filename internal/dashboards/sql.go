@@ -210,8 +210,8 @@ instead of this note.
 // pull request in one cannot be merged; a branch of a fork is upstream's
 // history and not the account's. Measured on 2026-09-17: the eight oldest open
 // pull requests were dependabot's in two archived repositories, every workflow
-// in "Workflows that never ran" was in an archived one, and 1,083 of the 1,208
-// branches in "Stale branches" were a fork's.
+// in "Workflows idle in the range" was in an archived one, and 1,083 of
+// the 1,208 branches in "Stale branches" were a fork's.
 // The lookup takes wholeHistory and never the page's range, which is the whole
 // difference between a fix and a fix that switches itself off. gh_repo is a
 // snapshot, so a repository's flags are only knowable where a sweep landed: on

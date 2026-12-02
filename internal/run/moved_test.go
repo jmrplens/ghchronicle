@@ -84,9 +84,11 @@ func (f *movedFake) serve(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// movement is one repository's answer to the movement query.
+// movement is one repository's answer to the movement query. The head is the
+// one movedRunner has on record, so what moves commits here is its date alone;
+// commithead_test.go has the pushes.
 func movement(head, items time.Time) string {
-	return fmt.Sprintf(`{"defaultBranchRef":{"target":{"committedDate":%q}},`+
+	return fmt.Sprintf(`{"defaultBranchRef":{"target":{"oid":"head","committedDate":%q}},`+
 		`"issues":{"nodes":[{"updatedAt":%q}]},"pullRequests":{"nodes":[]}}`,
 		head.UTC().Format(time.RFC3339), items.UTC().Format(time.RFC3339))
 }
@@ -114,6 +116,9 @@ func movedRunner(t *testing.T, fake *movedFake, now time.Time, daily bool, names
 		for _, repo := range r.repos {
 			r.State.MarkFull(dayReadKey("issues", repo), now)
 		}
+	}
+	for _, repo := range r.repos {
+		r.State.CommitHead[repo.FullName] = ReadHead{OID: "head"}
 	}
 	return r
 }
@@ -324,8 +329,8 @@ func TestABackfillAsksEverythingAndNotWhatMoved(t *testing.T) {
 
 // TestTheFakeAccountIsAskedWhatMoved runs the query against the fake GitHub
 // both end-to-end suites collect from, whose one repository's newest commit is
-// four days old: the first sweep reads the month and finds it, and the next
-// ordinary pass, whose window is two cadences of a minute, asks what moved and
+// four days old: the first sweep reads the month, finds it and records its
+// head, and the next ordinary pass, whose window is two cadences of a minute, asks what moved and
 // not the history.
 func TestTheFakeAccountIsAskedWhatMoved(t *testing.T) {
 	t.Parallel()

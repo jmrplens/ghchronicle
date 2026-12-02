@@ -107,10 +107,12 @@ de InfluxDB, como filtros Lucene y agregaciones sobre **un solo** datasource
 apuntando a `<prefijo>-*`, porque cada objetivo nombra su propio índice en su
 consulta.
 
-Pon el campo de tiempo del datasource a `@timestamp`. Una tabla por elemento
-allí son los documentos más nuevos en sí, o el más nuevo de cada elemento
-cuando un elemento tiene varios; todo lo demás es una agregación por cubos.
-OpenSearch funciona con el mismo plugin.
+Los paneles leen el prefijo por omisión, `ghchronicle`, y ningún otro: con otro
+prefijo el dashboard sale vacío, y publicarlo imprime un aviso. Pon el campo de
+tiempo del datasource a `@timestamp`; el que crea ghchronicle ya lo lleva. Una
+tabla por elemento allí son los documentos más nuevos en sí, o el más nuevo de
+cada elemento cuando un elemento tiene varios; todo lo demás es una agregación
+por cubos. OpenSearch funciona con el mismo plugin.
 
 Hay dos cosas que una consulta no puede hacer allí, y los paneles que las
 necesitan lo dicen. No puede unir dos índices, así que Work elsewhere no tiene

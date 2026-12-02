@@ -11,19 +11,19 @@ says which one it just charged in the `x-ratelimit-resource` header.
 
 ## The three that matter here
 
-| Bucket    | Limit                | Spent by                                                         |
-| --------- | -------------------- | ---------------------------------------------------------------- |
-| `core`    | 5000 per hour        | Every REST call                                                  |
+| Bucket    | Limit                | Spent by                                                                                                                                                                                                                                 |
+| --------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`    | 5000 per hour        | Every REST call                                                                                                                                                                                                                          |
 | `graphql` | 5000 points per hour | Every GraphQL query: the pull requests and issues, the account, commits, discussions, deployments and the rest, which the [cost table](/ghchronicle/api/cost/) prices family by family, and the query that asks which repositories moved |
-| `search`  | 30 per minute        | The commit count of `totals`, and nothing else: GraphQL search has no COMMIT type |
+| `search`  | 30 per minute        | The commit count of `totals`, and nothing else: GraphQL search has no COMMIT type                                                                                                                                                        |
 
 Two more are charged by one family each: `webhook_deliveries` (500 a minute) by
 the delivery list of every hook in `settings`, and `dependency_sbom` (100 a
-minute) by the SBOM in `deps`. Neither is one of the fifteen `/rate_limit`
-reports; they exist only in the headers of the endpoints that charge them, and
-both are named in the [cost table](/ghchronicle/api/cost/) where they apply.
-The brake looks at the three above, not at whichever bucket was charged last,
-which matters for the reason below.
+minute) by asking for an SBOM report in `deps`. Neither is one of the fifteen
+`/rate_limit` reports; they exist only in the headers of the endpoints that
+charge them, and both are named in the [cost table](/ghchronicle/api/cost/)
+where they apply. The brake looks at the three above, not at whichever bucket
+was charged last, which matters for the reason below.
 
 ## The brake
 
@@ -61,8 +61,10 @@ lengthen first.
 
 ## ETags, and why a 304 is free
 
-Every response is cached by its ETag. A repeat request sends `If-None-Match`,
-and GitHub answers 304 Not Modified when nothing has changed.
+Every response is cached by its ETag, except an SBOM report, which GitHub makes
+anew each time it is asked, and anything read from object storage. A repeat
+request sends `If-None-Match`, and GitHub answers 304 Not Modified when nothing
+has changed.
 
 **A 304 costs no quota at all.** That is not an optimisation detail, it is the
 thing that makes short cadences affordable. Most of what this collects barely
@@ -171,11 +173,14 @@ attempt:
   a request that fails twice is logged and left to the next sweep as before.
   What the collector read before it is kept either way.
 
-A failed job's log is two requests: the API answers with a redirect, which is
-charged, and object storage sends the text. When storage answers one of the
-four, storage alone is asked again, on the same signed URL and without the
-brake, because it is not GitHub's API and spends no budget. The API is not
-asked for a new redirect.
+A failed job's log, and an SBOM report once it is ready, are two requests: the
+API answers with a redirect, which is charged, and object storage sends the
+contents. When storage answers one of the four, storage alone is asked again, on
+the same signed URL and without the brake, because it is not GitHub's API and
+spends no budget. The API is not asked for a new redirect.
+If storage cannot be reached, the error names the API path and not the signed
+URL, which would let whoever reads the log or a store download the document for
+as long as it lives.
 
 A GraphQL query is asked once more the same way, two seconds later and
 through the brake, with one answer left out. GitHub documents its GraphQL

@@ -31,13 +31,12 @@ the OTLP payload.
 The fake also prices its answers the way api.github.com does: one ETag per
 REST fixture and none on a GraphQL answer, a 304 charged nothing for a request
 that presents it, one for every other answer on the API, nothing for the object
-storage a job log redirects to, and the budget block on every GraphQL answer.
-That is what lets `TestTheSecondSweepIsPricedByTheCache` run two
-sweeps in a single process and hold that every URL answered 200 the first
-time came back 304 the second, that the second sweep charged fewer than
-half the core requests of the first, and that `own_cost` on the
-`gh_rate_limit` row is the number of queries the process made rather than
-zero.
+storage a job log or an SBOM report redirects to, and the budget block on every
+GraphQL answer. That is what lets `TestTheSecondSweepIsPricedByTheCache` run two
+sweeps in a single process and hold that every URL answered 200 the first time
+came back 304 the second, that the second sweep charged fewer than half the core
+requests of the first, and that `own_cost` on the `gh_rate_limit` row is the
+number of queries the process made rather than zero.
 
 It searches the way GitHub does, too. Each of the five outbound searches asks
 for one kind in one state, `is:pr is:merged` or `is:issue is:open`, and the
@@ -194,7 +193,7 @@ changing a payload, retiring an endpoint or throttling differently. That is
 what `ghchronicle -once` against a real token is for.
 
 They also prove nothing about a store the suite does not start. The answer
-covers InfluxDB 3 Core, PostgreSQL 18, Elasticsearch 9, Graphite 1.1,
+covers InfluxDB 3 Core, PostgreSQL 19, Elasticsearch 9, Graphite 1.1,
 Prometheus 3, Loki 3, the OpenTelemetry collector and Telegraf, at the pinned
 versions. OpenSearch, TimescaleDB and anything behind the Telegraf or OTLP hop
 are still an inference from the format.

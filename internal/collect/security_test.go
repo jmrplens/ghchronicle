@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -186,18 +187,33 @@ func checkClosedDependabotAlerts(t *testing.T, points []sink.Point) {
 	}
 }
 
+// checkOpenCounts holds the open counts of one list to exactly these groups,
+// by severity and the other tag the counts are kept by, each stamped at the
+// sweep: a row too many is a group counted that should not be.
+func checkOpenCounts(t *testing.T, points []sink.Point, measurement, tag string, want map[[2]string]int64) {
+	t.Helper()
+	got := map[[2]string]int64{}
+	rows := byMeasurement(points)[measurement]
+	for _, p := range rows {
+		got[[2]string{p.Tags["severity"], p.Tags[tag]}] = fieldInt(t, p, "open")
+		if !p.Time.Equal(testNow) {
+			t.Errorf("%s %v stamped %s: a count is current state, stamped at the sweep", measurement, p.Tags, p.Time)
+		}
+	}
+	if len(rows) != len(want) || !maps.Equal(got, want) {
+		t.Errorf("%s = %v in %d rows, want %v", measurement, got, len(rows), want)
+	}
+}
+
 // checkDependabotGauges reads the by-severity counts and the feature row,
 // which between them say how many alerts are open and how many exist.
 func checkDependabotGauges(t *testing.T, points []sink.Point) {
 	t.Helper()
-	// Only the open alerts count towards the by-severity gauge.
-	gauges := only(t, points, "gh_dependabot_alert")
-	if len(gauges) != 1 {
-		t.Errorf("got %d severity gauges, want 1 (one open alert)", len(gauges))
-	}
-	if g := gauges[0]; g.Tags["severity"] != "high" || g.Tags["ecosystem"] != "go" || fieldInt(t, g, "open") != 1 {
-		t.Errorf("gauge = %v %v", g.Tags, g.Fields)
-	}
+	// Only the open alerts count towards a group, and a group whose alerts are
+	// all closed, whichever way they closed, is a zero rather than no row.
+	checkOpenCounts(t, points, "gh_dependabot_alert", "ecosystem", map[[2]string]int64{
+		{"high", "go"}: 1, {"critical", "npm"}: 0, {"low", "pip"}: 0, {"medium", "npm"}: 0,
+	})
 	dep := find(t, points, "gh_security_feature", map[string]string{"feature": "dependabot"})
 	if dep.Fields["enabled"] != true || fieldInt(t, dep, "open_alerts") != 1 || fieldInt(t, dep, "alerts") != 4 {
 		t.Errorf("dependabot feature = %v", dep.Fields)
@@ -208,15 +224,9 @@ func checkDependabotGauges(t *testing.T, points []sink.Point) {
 // the rule severity when the alert has no security severity.
 func checkCodeScanningGauges(t *testing.T, points []sink.Point) {
 	t.Helper()
-	scan := only(t, points, "gh_code_scanning_alert")
-	if len(scan) != 2 {
-		t.Fatalf("got %d code scanning gauges, want 2", len(scan))
-	}
-	high := find(t, points, "gh_code_scanning_alert", map[string]string{"severity": "high"})
-	if high.Tags["tool"] != "CodeQL" || fieldInt(t, high, "open") != 1 {
-		t.Errorf("high = %v %v", high.Tags, high.Fields)
-	}
-	find(t, points, "gh_code_scanning_alert", map[string]string{"severity": "warning", "tool": "CodeQL"})
+	checkOpenCounts(t, points, "gh_code_scanning_alert", "tool", map[[2]string]int64{
+		{"high", "CodeQL"}: 1, {"warning", "CodeQL"}: 1, {"critical", "CodeQL"}: 0, {"medium", "CodeQL"}: 0,
+	})
 	cs := find(t, points, "gh_security_feature", map[string]string{"feature": "code_scanning"})
 	if cs.Fields["enabled"] != true || fieldInt(t, cs, "open_alerts") != 2 || fieldInt(t, cs, "alerts") != 4 {
 		t.Errorf("code scanning feature = %v", cs.Fields)
@@ -882,6 +892,162 @@ func TestSecurityARefusalDeeperInTheOpenWalkKeepsItsFirstPage(t *testing.T) {
 		if p.Fields["enabled"] != true || fieldInt(t, p, "open_alerts") != 100 {
 			t.Errorf("%s = %v, want enabled with the 100 open alerts of the open walk's first page", feature, p.Fields)
 		}
+	}
+}
+
+// TestSecurityAGroupWhoseLastAlertIsFixedReadsZero is the count that could not
+// come down. A group was written only while it had an open alert, so when its
+// last one was fixed nothing was written again, and the newest row of the
+// group, which is what every panel reads and every Prometheus gauge keeps,
+// went on saying it was open. Measured on 2026-12-02 over thirty days: 68
+// Dependabot and 76 code scanning alerts drawn, where 43 and 3 were open.
+func TestSecurityAGroupWhoseLastAlertIsFixedReadsZero(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	state := "open"
+	serve := func(name string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(repeat(t, name, "", 1, func(_ int, row map[string]any) {
+				row["state"] = state
+			}))
+		}
+	}
+	f.handle(dependabotPath, serve("dependabot_alerts.json"))
+	f.handle(scanningPath, serve("code_scanning_alerts.json"))
+
+	for _, sweep := range []struct {
+		state string
+		open  int64
+	}{{"open", 1}, {"fixed", 0}, {"open", 1}, {"dismissed", 0}} {
+		state = sweep.state
+		points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkPoints(t, points)
+		checkOpenCounts(t, points, "gh_dependabot_alert", "ecosystem", map[[2]string]int64{{"high", "go"}: sweep.open})
+		checkOpenCounts(t, points, "gh_code_scanning_alert", "tool", map[[2]string]int64{{"high", "CodeQL"}: sweep.open})
+		for _, feature := range []string{"dependabot", "code_scanning"} {
+			p := find(t, points, "gh_security_feature", map[string]string{"feature": feature})
+			if fieldInt(t, p, "open_alerts") != sweep.open {
+				t.Errorf("%s with its alert %s reads %v open", feature, sweep.state, p.Fields["open_alerts"])
+			}
+		}
+	}
+}
+
+// fixedAheadOfOpen serves both lists full, with more behind them: the newest
+// hundred are fixed and of another group, critical in npm or Semgrep, than the
+// fixtures' first row, high in go or CodeQL, which is what open has to serve
+// the open alerts from. link is the Link header of a page with another after
+// it, empty where the list pages by number.
+func fixedAheadOfOpen(t *testing.T, f *fixtureServer, open func(w http.ResponseWriter, r *http.Request, name, link string)) {
+	t.Helper()
+	list := func(name, link string, group func(row map[string]any)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Get("state") == "open" {
+				open(w, r, name, link)
+				return
+			}
+			if link != "" {
+				w.Header().Set("Link", link)
+			}
+			_, _ = w.Write(repeat(t, name, "", 100, func(i int, row map[string]any) {
+				row["number"] = 1000 - i
+				row["state"] = "fixed"
+				group(row)
+			}))
+		}
+	}
+	f.handle(dependabotPath, list("dependabot_alerts.json",
+		`<https://api.github.com/repositories/1/dependabot/alerts?per_page=100&after=cursor-2>; rel="next"`,
+		func(row map[string]any) {
+			row["security_advisory"] = map[string]any{"severity": "critical"}
+			row["dependency"] = map[string]any{"package": map[string]any{"ecosystem": "npm", "name": "vite"}}
+		}))
+	f.handle(scanningPath, list("code_scanning_alerts.json", "", func(row map[string]any) {
+		row["rule"] = map[string]any{"id": "js/xss", "severity": "error", "security_severity_level": "critical"}
+		row["tool"] = map[string]any{"name": "Semgrep"}
+	}))
+}
+
+// TestSecurityPastAHundredAGroupOfTheRowsReadIsZero is the same on a list
+// past a hundred alerts, whose counts come from the open alerts alone and so
+// name no group without one. The groups come from the rows read as well, and
+// the open alert behind them, in a group none of them is of, still counts.
+func TestSecurityPastAHundredAGroupOfTheRowsReadIsZero(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	fixedAheadOfOpen(t, f, func(w http.ResponseWriter, _ *http.Request, name, _ string) {
+		_, _ = w.Write(repeat(t, name, "", 1, func(_ int, row map[string]any) { row["number"] = 7 }))
+	})
+
+	points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	checkOpenCounts(t, points, "gh_dependabot_alert", "ecosystem",
+		map[[2]string]int64{{"critical", "npm"}: 0, {"high", "go"}: 1})
+	checkOpenCounts(t, points, "gh_code_scanning_alert", "tool",
+		map[[2]string]int64{{"critical", "Semgrep"}: 0, {"high", "CodeQL"}: 1})
+	for _, path := range []string{dependabotPath, scanningPath} {
+		if lists, open := len(listCalls(f, path)), len(openCalls(f, path)); lists != 1 || open != 1 {
+			t.Errorf("%s: the list was asked %d times and its open alerts %d, want one of each: a zero costs no request", path, lists, open)
+		}
+	}
+}
+
+// TestSecurityAnOpenListNotReadToItsEndWritesNoZero. A zero says every open
+// alert was looked at and none is of that group. With the open alerts refused,
+// whole or from their second page on, that was not looked at, and an open
+// alert nobody read would be a zero over the true count a sweep wrote before.
+// So only the groups with an open alert in hand are written.
+func TestSecurityAnOpenListNotReadToItsEndWritesNoZero(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		firstPage bool
+		want      map[[2]string]int64
+		scanning  map[[2]string]int64
+	}{
+		{name: "refused whole"},
+		{
+			name: "refused on its second page", firstPage: true,
+			want:     map[[2]string]int64{{"high", "go"}: 100},
+			scanning: map[[2]string]int64{{"high", "CodeQL"}: 100},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			fixedAheadOfOpen(t, f, func(w http.ResponseWriter, r *http.Request, name, link string) {
+				q := r.URL.Query()
+				if second := q.Get("after") != "" || q.Get("page") == "2"; second || !tc.firstPage {
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`{"message":"Resource not accessible"}`))
+					return
+				}
+				if link != "" {
+					w.Header().Set("Link", link)
+				}
+				_, _ = w.Write(repeat(t, name, "", 100, func(i int, row map[string]any) { row["number"] = 500 - i }))
+			})
+
+			points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+			if err != nil {
+				t.Fatalf("a refused open walk failed the collector: %v", err)
+			}
+			checkPoints(t, points)
+			checkOpenCounts(t, points, "gh_dependabot_alert", "ecosystem", tc.want)
+			checkOpenCounts(t, points, "gh_code_scanning_alert", "tool", tc.scanning)
+			for _, path := range []string{dependabotPath, scanningPath} {
+				if len(openCalls(f, path)) == 0 {
+					t.Errorf("%s: the open alerts were never asked for, so nothing was refused", path)
+				}
+			}
+		})
 	}
 }
 

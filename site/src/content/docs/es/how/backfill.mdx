@@ -323,7 +323,9 @@ los cien de cada uno que lee una pasada.
 - Las cien entregas de webhook más recientes de cada hook, donde una pasada lee
   treinta.
 - Como mucho 500 logs de jobs fallidos por repositorio, ninguno de hace más de
-  noventa días, si `joblogs` tiene cadencia; una pasada lee como mucho diez.
+  noventa días, si `joblogs` tiene cadencia; una pasada lee los cincuenta más
+  nuevos de su ventana, y los demás no los lee ninguna pasada posterior; una
+  línea del log dice dónde se detuvo.
 
 Dos cosas que una pasada recuerda, un relleno las deja de lado. Un 403 o 404
 que una pasada [recuerda durante un día](/ghchronicle/es/api/#un-rechazo-también-se-recuerda)

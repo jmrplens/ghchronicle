@@ -499,11 +499,27 @@ func TestPullsGraphQLErrorIsReturned(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
-		_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository"}]}`))
+		// About something below the repository, so the repository is there.
+		_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a User"}]}`))
 	})
 	_, err := Pulls{}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err == nil || !strings.Contains(err.Error(), "NOT_FOUND") {
 		t.Fatalf("err = %v, want the GraphQL error", err)
+	}
+}
+
+// TestPullsOfARepositoryDeletedSinceTheListing: the list of repositories is an
+// hour old at most, and production logged a failure each of the three times
+// one was deleted inside that hour.
+func TestPullsOfARepositoryDeletedSinceTheListing(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository with the name 'octocat/hello-world'."}]}`))
+	})
+	points, err := Pulls{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil || len(points) != 0 {
+		t.Fatalf("points = %d, err = %v, want none of either", len(points), err)
 	}
 }
 

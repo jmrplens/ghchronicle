@@ -367,7 +367,7 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 				page--
 				continue
 			}
-			return points, err
+			return points, unlessGone(err, page)
 		}
 		if withPRs {
 			points = append(points, p.pullPoints(res.Repository.PullRequests.Nodes, base, now)...)
@@ -385,6 +385,19 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 		res.Repository.Issues.Nodes = nil
 	}
 	return points, nil
+}
+
+// unlessGone is err, or nothing when the first page says the repository itself
+// is not there: deleted or hidden since the list of repositories was last
+// rebuilt, an hour ago at most. Every other family reads that as nothing here.
+// Read off the whole sentence and not through isSkippableGraphQL, because the
+// client keeps the type of an error and not the path it is about, and the page
+// asks for a great deal below the repository that can be refused on its own.
+func unlessGone(err error, page int) error {
+	if page == 1 && strings.HasPrefix(err.Error(), "graphql: NOT_FOUND: Could not resolve to a Repository") {
+		return nil
+	}
+	return err
 }
 
 // pullPoints renders one page of pull requests and their reviews.

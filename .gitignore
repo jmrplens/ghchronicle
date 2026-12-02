@@ -4,6 +4,7 @@
 
 # Local configuration and credentials
 config.yaml
+ghchronicle.env
 .env
 *.token
 
