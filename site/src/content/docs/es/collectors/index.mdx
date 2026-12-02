@@ -137,7 +137,11 @@ la única lectura que reescribe una pull request abierta que nadie ha tocado.
 que sustituye a `stats/code_frequency`, que responde 202 con cuerpo vacío para
 siempre en una cuenta personal. GraphQL da líneas añadidas y quitadas por
 commit, atribuidas a un autor y fechadas en el commit y no en una semana, y la
-firma viene con la misma consulta.
+firma viene con la misma consulta. Un push se nota por el id de la cabeza de la
+rama, así que un commit hecho horas o días antes de subirse también se lee,
+hasta treinta días atrás; uno más antiguo necesita un backfill de `commits`.
+Loki deja fuera lo más antiguo que su `max_age`, así que un commit tardío puede
+no llegarle.
 
 **`issueevents`** recoge las transiciones en lugar del estado. `issues` dice en
 qué acabó una pull request; esto dice cuándo se etiquetó, se cerró, se reabrió,
@@ -157,15 +161,16 @@ lista ve y esto no es un commit que referencia una issue que nadie ha tocado,
 tres eventos de 2.217.
 
 Las tres preguntan solo donde algo se movió. Una consulta GraphQL por cada
-veinticinco repositorios pregunta antes a cada uno cuándo se hizo el commit de
-la cabeza de su rama por defecto y cuándo se actualizaron su issue y su pull
-request más recientes, y una familia no pregunta nada a un repositorio donde
-nada se movió desde su propia ventana: en la cuenta donde se midió, cerca de la
-mitad de las consultas de `issues` y de `issueevents` y el 96 por ciento de las
-de `commits`. La lectura diaria de cada elemento abierto de `issues` y un
-backfill se leen en todas partes.
-[Coste de una pasada](/ghchronicle/es/api/cost/#preguntar-primero-qué-se-movió)
-tiene la cuenta.
+veinticinco repositorios pregunta antes a cada uno qué commit encabeza su rama
+por defecto, cuándo se hizo y cuándo se actualizaron su issue y su pull request
+más recientes, y una familia no pregunta nada a un repositorio donde nada se
+movió desde su propia ventana, que para `commits` son treinta días donde la
+cabeza no es la última que leyó: en la cuenta donde se midió, cerca de la mitad
+de las consultas de `issues` y de `issueevents` y el 96 por ciento de las de
+`commits`. La lectura diaria de cada elemento abierto de `issues` y un backfill
+se leen en todas partes. [Coste de una
+pasada](/ghchronicle/es/api/cost/#preguntar-primero-qué-se-movió) tiene la
+cuenta.
 
 **`deps`** recoge el grafo de dependencias, apagado por defecto. Dos formas del
 mismo asunto: el SBOM como fotografía, que es un histograma de licencias, y el
@@ -212,8 +217,9 @@ caducidad.
 
 **`joblogs`** recoge el texto que imprimió un job fallido. Es lo único aquí que
 es un log y no una medida, y responde la pregunta que una gráfica nunca puede:
-no "la compilación falló" sino por qué. Solo los fallos, y solo sus últimas
-cuarenta líneas. Apagado por omisión.
+no "la compilación falló" sino por qué. Solo los fallos, como mucho cincuenta
+por repositorio y pasada, y solo sus últimas cuarenta líneas. Apagado por
+omisión.
 
 **`deployments`** recoge los despliegues más recientes de cada repositorio, que
 es la superficie que lee un dashboard de entregas. Un punto de GraphQL por cada

@@ -31,10 +31,14 @@ See [a refusal is remembered too](https://docs.jmrp.io/ghchronicle/api/#a-refusa
 endpoints asynchronously and answers 202 with an empty body while it works. The
 next sweep usually gets the numbers.
 
-Two of them never do. On a personal account `stats/code_frequency` and
-`stats/contributors` return 202 with an empty body indefinitely, which is why
-this project does not call them: the lines added and removed come from the
-commits collector instead.
+In a `collector failed` line of the `deps` family it is an SBOM report GitHub
+had not built after fifteen seconds. Nothing is lost: the family's next pass
+asks for the same report, and the repository's change rows wait with it.
+
+Two of the `stats/*` endpoints never answer. On a personal account
+`stats/code_frequency` and `stats/contributors` return 202 with an empty body
+indefinitely, which is why this project does not call them: the lines added and
+removed come from the commits collector instead.
 
 **`pagination is limited for this resource` (422).** The end of an activity
 feed, not a failure. GitHub serves three pages of the event feed and refuses
@@ -277,16 +281,20 @@ log:
 
 A family that is not due yet simply does not appear.
 
-> **Deleting the state file costs quota, and two things more**
+> **Deleting the state file costs quota, and four things more**
 >
-> It remembers nine things, and seven of them cost only quota when they go: what
-> is collected again is keyed by measurement, tags and timestamp and overwrites.
-> `last_head` is the commit each dependency diff started from, and without it
-> the next sweep has the photograph and no diff. `stores` is what the file
-> records of each store, a refill a migration still owes among it, and without
-> it nothing reads that history back until a `-backfill -families` does. See
-> [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file
-> beside it costs quota and nothing more: see [the cache beside
+> It remembers eleven things, and seven of them cost only quota when they go:
+> what is collected again is keyed by measurement, tags and timestamp and
+> overwrites. `last_head` is the commit each dependency diff started from, and
+> without it the next sweep has the photograph and no diff. `reported` holds
+> repositories that only an inbox thread since gone had named. `commit_head`
+> holds which commits were written: without it the last thirty days are written
+> again, and one whose branch, author or signature changed gets a second row.
+> `stores` is what the file records of each store, a refill a migration still
+> owes among it, and without it nothing reads that history back until a
+> `-backfill -families` does. See [the state
+> file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
+> quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 
 ## Why does Loki drop entries?

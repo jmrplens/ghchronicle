@@ -132,7 +132,11 @@ pull request nobody touched.
 is what replaces `stats/code_frequency`, which answers 202 with an empty body
 forever on a personal account. GraphQL gives lines added and removed per
 commit, attributed to an author and dated to the commit rather than to a week,
-and the signature comes with it for the same query.
+and the signature comes with it for the same query. A push is noticed by the id
+of the branch's head, so a commit made hours or days before it was pushed is
+read too, up to thirty days back; an older one needs a backfill of `commits`.
+Loki leaves out what is older than its `max_age`, so a late commit may not reach
+it.
 
 **`issueevents`** collects the transitions rather than the state. `issues` says
 what a pull request ended up as; this says when it was labelled, closed,
@@ -151,13 +155,14 @@ no timeline type, and the one thing the list sees that this does not is a
 commit referencing an issue nobody has touched, three events in 2,217.
 
 The three of them ask only where something moved. One GraphQL query per
-twenty-five repositories first asks each when the head of its default branch
-was committed and when its newest issue and its newest pull request were
-updated, and a family asks nothing of a repository where nothing moved since
-its own window: on the account this was measured on, about half of the `issues`
-and `issueevents` queries and 96 per cent of the `commits` ones. The day's read
-of every open item of `issues` and a backfill are read everywhere.
-[Cost of a sweep](/ghchronicle/api/cost/#asking-first-what-moved) has the count.
+twenty-five repositories first asks each which commit heads its default branch,
+when it was committed and when its newest issue and its newest pull request were
+updated, and a family asks nothing of a repository where nothing moved since its
+own window, which for `commits` is thirty days where the head is not the one it
+last read: on the account this was measured on, about half of the `issues` and
+`issueevents` queries and 96 per cent of the `commits` ones. The day's read of
+every open item of `issues` and a backfill are read everywhere. [Cost of a
+sweep](/ghchronicle/api/cost/#asking-first-what-moved) has the count.
 
 **`deps`** collects the dependency graph, off by default. Two shapes of the
 same subject: the SBOM as a photograph, which is a licence histogram, and the
@@ -202,8 +207,8 @@ expiry.
 
 **`joblogs`** collects the text a failed job printed. It is the one thing here
 that is a log rather than a measurement, and it answers the question a chart
-never can: not "the build failed" but why. Only failures, and only their last
-forty lines. Off by default.
+never can: not "the build failed" but why. Only failures, at most fifty a
+repository in a sweep, and only their last forty lines. Off by default.
 
 **`deployments`** collects the newest deployments of every repository, which is
 the surface a delivery dashboard reads. One GraphQL point per five

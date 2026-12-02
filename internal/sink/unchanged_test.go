@@ -452,9 +452,10 @@ func TestSaveReportsWhereItCannotWrite(t *testing.T) {
 }
 
 // TestTheLedgerSavesOnlyWhenSomethingChangedAndAWhileHasPassed writes the file
-// from a commit only once five minutes have gone by since the last save and
-// the commit had something to record, so a sweep does not rewrite eighty
-// megabytes per family.
+// from a commit only once the interval has gone by since the last save and the
+// commit had something to record, so a sweep does not rewrite the whole file
+// per family: five minutes for the first hour after a start, and an hour from
+// then on.
 func TestTheLedgerSavesOnlyWhenSomethingChangedAndAWhileHasPassed(t *testing.T) {
 	at := time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)
 	saved := func(l *Ledger) bool {
@@ -462,23 +463,31 @@ func TestTheLedgerSavesOnlyWhenSomethingChangedAndAWhileHasPassed(t *testing.T) 
 		return err == nil
 	}
 
-	recent := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
-	_, commit := recent.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
-	commit()
-	if saved(recent) {
-		t.Error("a commit saved the ledger a moment after it was loaded")
-	}
-
-	due := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
-	due.saved = due.saved.Add(-6 * time.Minute)
-	_, commit = due.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
-	commit()
-	if !saved(due) {
-		t.Error("a commit with a change did not save a ledger last saved six minutes ago")
+	for _, tc := range []struct {
+		name                string
+		sinceStart, sinceIt time.Duration
+		want                bool
+	}{
+		{"a moment after it was loaded", 0, 0, false},
+		{"four minutes into a start", 4 * time.Minute, 4 * time.Minute, false},
+		{"six minutes into a start, which a process killed early keeps", 6 * time.Minute, 6 * time.Minute, true},
+		{"again within the first hour", 50 * time.Minute, 6 * time.Minute, true},
+		{"six minutes after a save, past the first hour", 2 * time.Hour, 6 * time.Minute, false},
+		{"just under an hour after a save", 2 * time.Hour, 59 * time.Minute, false},
+		{"an hour after a save", 2 * time.Hour, 61 * time.Minute, true},
+	} {
+		l := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
+		l.started = l.started.Add(-tc.sinceStart)
+		l.saved = l.saved.Add(-tc.sinceIt)
+		_, commit := l.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+		commit()
+		if saved(l) != tc.want {
+			t.Errorf("%s: saved = %v, want %v", tc.name, saved(l), tc.want)
+		}
 	}
 
 	idle := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
-	_, commit = idle.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+	_, commit := idle.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
 	commit()
 	if err := idle.Save(); err != nil {
 		t.Fatal(err)
@@ -492,6 +501,135 @@ func TestTheLedgerSavesOnlyWhenSomethingChangedAndAWhileHasPassed(t *testing.T) 
 	if len(keep) != 0 || saved(idle) {
 		t.Errorf("a commit with nothing new kept %d points and saved %v, want neither", len(keep), saved(idle))
 	}
+}
+
+// TestAValueThatChangedAndChangedBackIsSentAfterACrash. The file waits up to
+// an hour for its next save, and one that still held the value before the
+// last would hold the row back: a process killed after writing 2 over 3,
+// offered 3 again, has to send it or the store keeps 2.
+func TestAValueThatChangedAndChangedBackIsSentAfterACrash(t *testing.T) {
+	at := time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "written.bin")
+	offer := func(l *Ledger, value int) int {
+		keep, commit := l.Reserve("influxdb", []Point{point("gh_star_day", "a", value, at), point("gh_star_day", "b", 1, at)})
+		commit()
+		return len(keep)
+	}
+	l := LoadLedger(path, 0, 0)
+	l.started = l.started.Add(-5 * time.Hour)
+	offer(l, 3)
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := offer(l, 2); n != 1 {
+		t.Fatalf("a changed value sent %d points, want 1", n)
+	}
+	// Killed here: nothing is saved or closed.
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grown := after.Size() - whole.Size(); grown != ledgerRecord {
+		t.Errorf("one changed value added %d bytes to the file, want one record of %d", grown, ledgerRecord)
+	}
+	killed := LoadLedger(path, 0, 0)
+	if killed.Len() != 2 {
+		t.Errorf("the file remembers %d points, want 2", killed.Len())
+	}
+	if n := offer(killed, 3); n != 1 {
+		t.Errorf("the value it changed back to sent %d points, want 1, or the store keeps the other", n)
+	}
+	// The next whole save leaves one record a point again.
+	if err = killed.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if after, err = os.Stat(path); err != nil || after.Size() != whole.Size() {
+		t.Errorf("a whole save left %v bytes (%v), want %d", after.Size(), err, whole.Size())
+	}
+}
+
+// TestAChangeIsNeverAddedToATornFile. A record added after half of one would
+// be read from the wrong byte, and so would every record after it.
+func TestAChangeIsNeverAddedToATornFile(t *testing.T) {
+	at := time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)
+	l := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
+	l.started = l.started.Add(-5 * time.Hour)
+	offer := func(value int) {
+		_, commit := l.Reserve("influxdb", []Point{point("gh_star_day", "a", value, at)})
+		commit()
+	}
+	offer(3)
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	torn := int64(len(ledgerMagic) + ledgerRecord - 3)
+	if err := os.Truncate(l.path, torn); err != nil {
+		t.Fatal(err)
+	}
+	offer(2)
+	if st, err := os.Stat(l.path); err != nil || st.Size() != torn {
+		t.Errorf("the torn file of %d bytes is now %v (%v), want it left alone", torn, st, err)
+	}
+	// And written whole after the short wait, not the long one.
+	l.saved = l.saved.Add(-6 * time.Minute)
+	offer(4)
+	killed := LoadLedger(l.path, 0, 0)
+	if keep, _ := killed.Reserve("influxdb", []Point{point("gh_star_day", "a", 4, at)}); len(keep) != 0 {
+		t.Error("the file was not written whole six minutes after it could not be added to")
+	}
+}
+
+// TestASaveThatFailedIsTriedAgainSoon, since an hour more without the file is
+// what the hour between two saves was never meant to cost.
+func TestASaveThatFailedIsTriedAgainSoon(t *testing.T) {
+	at := time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)
+	l := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
+	l.started = l.started.Add(-5 * time.Hour)
+	l.saved = l.saved.Add(-2 * time.Hour)
+	if err := os.Mkdir(l.path+".tmp", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	_, commit := l.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+	commit()
+	if err := os.Remove(l.path + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing new to record: what is unsaved is what the failed save held.
+	_, commit = l.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+	commit()
+	if _, err := os.Stat(l.path); err == nil {
+		t.Error("a failed save was tried again at once, which on a full disk is every batch")
+	}
+	l.saved = l.saved.Add(-6 * time.Minute)
+	commit()
+	if _, err := os.Stat(l.path); err != nil {
+		t.Errorf("a failed save was not tried again six minutes later: %v", err)
+	}
+}
+
+// TestWhatABatchLeftUnsavedIsSavedWithNoOtherBatch. The batch that finds the
+// wait over saves what came before it, and the rest of its sweep had to wait
+// for another: six hours, when every family is six hours apart.
+func TestWhatABatchLeftUnsavedIsSavedWithNoOtherBatch(t *testing.T) {
+	at := time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)
+	l := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
+	l.started = l.started.Add(-5 * time.Hour)
+	l.saved = l.saved.Add(50*time.Millisecond - ledgerSaveEvery)
+	_, commit := l.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+	commit()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(l.path); err == nil {
+			// Taken so that the save is over before its directory goes.
+			l.file.Lock()
+			defer l.file.Unlock()
+			return
+		}
+	}
+	t.Error("nothing was saved once the wait was over, with no other batch to do it")
 }
 
 // TestAFieldTheLineProtocolDropsIsNotAChange hashes the value the way the line
@@ -608,4 +746,38 @@ func TestAnUnsaltedIdentityIsWhatItWasBefore(t *testing.T) {
 	if id, _ := digest("influxdb", p, "x"); id == was {
 		t.Error("a salt left the identity as it was")
 	}
+}
+
+// TestARowOfTheSweepsOwnInstantIsForgottenByTheNextSweep: no later sweep can
+// offer it again, so it is kept only while its own sweep might. A row with a
+// date of its own stays, and so does the memory of a sink told of no sweep.
+func TestARowOfTheSweepsOwnInstantIsForgottenByTheNextSweep(t *testing.T) {
+	t.Parallel()
+	l := LoadLedger(filepath.Join(t.TempDir(), "written.bin"), 0, 0)
+	first := time.Date(2026, 12, 2, 10, 0, 0, 123, time.UTC)
+	offer := func(at time.Time) int {
+		keep, commit := l.Reserve("influxdb", []Point{{
+			Measurement: "gh_repo", Tags: map[string]string{"repo": "r"}, Fields: map[string]any{"stars": 1}, Time: at,
+		}})
+		commit()
+		return len(keep)
+	}
+	dated := first.Add(-time.Hour)
+	l.BeginSweep(first)
+	if offer(first) != 1 || offer(first) != 0 {
+		t.Error("within its sweep the row is new once and unchanged after")
+	}
+	offer(dated)
+	if l.Len() != 2 {
+		t.Fatalf("%d entries, want the sweep's row and the dated one", l.Len())
+	}
+	l.BeginSweep(first.Add(time.Minute))
+	if l.Len() != 1 {
+		t.Errorf("%d entries after the next sweep began, want the dated row alone", l.Len())
+	}
+	if offer(dated) != 0 {
+		t.Error("the dated row was forgotten with the sweep's")
+	}
+	var none *Ledger
+	none.BeginSweep(first)
 }

@@ -765,24 +765,22 @@ func TestGetTextDropsAuthorizationOnRedirect(t *testing.T) {
 	t.Parallel()
 	var storageAuth, apiAuth string
 	var storageHits int32
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/repos/o/n/actions/jobs/1/logs":
-			apiAuth = r.Header.Get("Authorization")
-			rateHeaders(w, "core", 5000, 4998, time.Time{})
-			// Object storage: the signed URL carries its own credentials.
-			http.Redirect(w, r, "/storage/blob?sig=signed", http.StatusFound)
-		case "/storage/blob":
-			atomic.AddInt32(&storageHits, 1)
-			storageAuth = r.Header.Get("Authorization")
-			if r.URL.Query().Get("sig") != "signed" {
-				t.Errorf("signature lost on redirect: %s", r.URL.RawQuery)
-			}
-			w.Header().Set("Content-Type", "text/plain")
-			_, _ = w.Write([]byte("2026-09-06T14:05:55Z line one\nline two\n"))
-		default:
-			http.NotFound(w, r)
+	// Object storage, on a host of its own: the signed URL carries its own
+	// credentials.
+	blob := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&storageHits, 1)
+		storageAuth = r.Header.Get("Authorization")
+		if r.URL.Query().Get("sig") != "signed" {
+			t.Errorf("signature lost on redirect: %s", r.URL.RawQuery)
 		}
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("2026-09-06T14:05:55Z line one\nline two\n"))
+	}))
+	t.Cleanup(blob.Close)
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		apiAuth = r.Header.Get("Authorization")
+		rateHeaders(w, "core", 5000, 4998, time.Time{})
+		http.Redirect(w, r, blob.URL+"/storage/blob?sig=signed", http.StatusFound)
 	})
 	text, err := c.GetText(context.Background(), "/repos/o/n/actions/jobs/1/logs")
 	if err != nil {

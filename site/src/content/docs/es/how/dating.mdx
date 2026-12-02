@@ -155,6 +155,11 @@ distintos vistos por serie. Eso es lo que permite que un dashboard de
 Prometheus responda "por día", mediante `increase()` sobre un contador
 monótono, ya que no tiene filas que contar.
 
+Un commit leído mucho después de ocurrir por una pasada que no puede saber si es
+nuevo, que es un repositorio sin `commit_head` anotado, va a los almacenes que
+guardan filas y queda fuera de la reducción: contado, un mes de historial
+parecería el trabajo de una hora.
+
 ### Las doce que no se sirven nunca
 
 Doce de las medidas llevan `skip`, así que un exportador de Prometheus y un

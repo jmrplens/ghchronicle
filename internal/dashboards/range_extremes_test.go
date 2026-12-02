@@ -32,8 +32,6 @@ var rangeExtremes = map[string]string{
 	"Slowest steps":        "the slowest run of each step, a peak by design.",
 	"Largest merged pull requests": "a merged pull request's size no longer changes, " +
 		"and the largest are what the table lists.",
-	"Commits behind a red branch": "MAX(run_number) is the latest of one commit's failed " +
-		"runs: the rows are runs, events and not readings.",
 	"Comments left": "whether any comment of a repository was left elsewhere: the rows are " +
 		"comments, events and not readings.",
 	"Webhooks configured": "MAX(events) is taken over one row per hook, its newest.",

@@ -31,12 +31,25 @@ type JobLogs struct {
 	// means 40.
 	Tail int
 	// MaxJobs caps how many failed jobs are fetched per repository per sweep.
+	// Zero means sweepJobs.
 	MaxJobs int
 	// Walk bounds the failed-run list. GitHub keeps logs for the repository's
 	// retention period, ninety days by default, so walking further is paying
 	// for 410s.
 	Walk Walk
+	// Warn, when set, is told that a pass stopped at MaxJobs with failed runs
+	// of its window still to look at. No later sweep reads them: each starts
+	// again from the newest, and they are out of its window soon after. A
+	// backfill does.
+	Warn func(msg string, args ...any)
 }
+
+// sweepJobs is how many failed jobs a sweep reads per repository.
+//
+// It was ten up to 2.8.0. Between 2026-11-21 and 2026-12-02, 28 passes stopped
+// at ten, and 43 failed jobs near one of them were never read; the worst pass
+// had about 33 in its window, so fifty would have read them all.
+const sweepJobs = 50
 
 // jobRef is the part of a run's job listing this collector needs: which job it
 // was, and when it finished, which is the date a log line falls back to when
@@ -55,7 +68,7 @@ func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time
 	}
 	maxJobs := j.MaxJobs
 	if maxJobs <= 0 {
-		maxJobs = 10
+		maxJobs = sweepJobs
 	}
 	runs, err := j.failedRuns(ctx, c, repo)
 	if err != nil {
@@ -71,6 +84,7 @@ func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time
 			continue
 		}
 		if fetched >= maxJobs {
+			j.limitReached(repo, maxJobs)
 			break
 		}
 		jobs, listErr := failedJobs(ctx, c, repo, run.ID)
@@ -79,7 +93,8 @@ func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time
 		}
 		for k := range jobs {
 			if fetched >= maxJobs {
-				break
+				j.limitReached(repo, maxJobs)
+				return points, nil
 			}
 			fetched++
 			pts, logErr := logTailPoints(ctx, c, repo, run, &jobs[k], base, tail)
@@ -90,6 +105,15 @@ func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time
 		}
 	}
 	return points, nil
+}
+
+// limitReached says that the rest of the window was not looked at. Whether it
+// held a failed job is not known without the listing the limit saves.
+func (j JobLogs) limitReached(repo Repo, limit int) {
+	if j.Warn != nil {
+		j.Warn("job log limit reached, the rest of this window is not looked at",
+			"repo", repo.FullName, "limit", limit)
+	}
 }
 
 // failedRuns lists the runs that failed, newest first.

@@ -325,3 +325,75 @@ func TestAForksHistoryStartsWhenItWasForked(t *testing.T) {
 		}
 	}
 }
+
+// TestCommitsSayWhichHeadTheyReadDownFrom: the head is handed over by a walk
+// that came to its end and by no other, because whoever records it will not
+// ask for those commits again.
+func TestCommitsSayWhichHeadTheyReadDownFrom(t *testing.T) {
+	t.Parallel()
+	const head = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+	for _, tc := range []struct {
+		name  string
+		walk  Walk
+		page2 string
+		want  string
+	}{
+		{"the whole history", Unbounded, "", head},
+		{"as many pages as it took", Walk{Pages: 2}, "", head},
+		{"stopped at its pages", Walk{Pages: 1}, "", ""},
+		{"a page that failed", Unbounded, `{"errors":[{"type":"INTERNAL","message":"boom"}]}`, ""},
+		{"a branch deleted between pages", Unbounded, `{"data":{"repository":{"defaultBranchRef":null}}}`, ""},
+		{"a page with nothing here", Unbounded, `{"data":null,"errors":[{"type":"NOT_FOUND","message":"gone"}]}`, ""},
+	} {
+		f := newFixtureServer(t)
+		f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, vars map[string]any) {
+			switch {
+			case vars["after"] == nil:
+				f.write(w, "graphql_commits_page1.json")
+			case tc.page2 != "":
+				_, _ = w.Write([]byte(tc.page2))
+			default:
+				f.write(w, "graphql_commits_page2.json")
+			}
+		})
+		got := ""
+		_, _ = Commits{Walk: tc.walk, Head: &got}.Collect(ctx(t), f.Client, testRepo, testNow)
+		if got != tc.want {
+			t.Errorf("%s: head %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	f := newFixtureServer(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"defaultBranchRef":null}}}`))
+	})
+	got := "before"
+	if _, err := (Commits{Walk: Unbounded, Head: &got}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil || got != "before" {
+		t.Errorf("an empty repository: head %q, err %v, want nothing handed over", got, err)
+	}
+}
+
+// TestABranchDeletedMidWalkEndsIt: GitHub answers a null ref once the branch
+// has gone. Decoded over the page before, the null left that page's commits
+// and its cursor in place, and the walk read it again on every page it was
+// allowed.
+func TestABranchDeletedMidWalkEndsIt(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	asked := 0
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, vars map[string]any) {
+		asked++
+		if vars["after"] == nil {
+			f.write(w, "graphql_commits_page1.json")
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"repository":{"defaultBranchRef":null}}}`))
+	})
+	points, err := Commits{Walk: Walk{Pages: 4}}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(only(t, points, "gh_commit")); asked != 2 || n != 2 {
+		t.Errorf("%d queries and %d commits, want the page that answered and the one that ended it", asked, n)
+	}
+}

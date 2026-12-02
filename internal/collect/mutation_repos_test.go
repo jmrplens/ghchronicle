@@ -136,25 +136,23 @@ func TestPagesStopAtAnEmptyPageAndReportARealFailure(t *testing.T) {
 func TestTheSBOMIsAPhotographOfTheDay(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
-	f.handle("/repos/octocat/hello-world/dependency-graph/sbom", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sbom": map[string]any{"packages": []any{
-			// No license at all, which counts with NOASSERTION as a blind spot.
-			map[string]any{
-				"name": "left-pad", "licenseConcluded": "",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
-			},
-			// A purl with no namespace separator names its ecosystem whole.
-			map[string]any{
-				"name": "blob", "licenseConcluded": "MIT",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:generic"}},
-			},
-			// A reference that is not a purl says nothing about an ecosystem.
-			map[string]any{
-				"name": "vendored", "licenseConcluded": "MIT",
-				"externalRefs": []any{map[string]any{"referenceLocator": "https://example.com/vendored.tar.gz"}},
-			},
-		}}})
-	})
+	sbomRoutes(f, 0,
+		// No license at all, which counts with NOASSERTION as a blind spot.
+		map[string]any{
+			"name": "left-pad", "licenseConcluded": "",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
+		},
+		// A purl with no namespace separator names its ecosystem whole.
+		map[string]any{
+			"name": "blob", "licenseConcluded": "MIT",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:generic"}},
+		},
+		// A reference that is not a purl says nothing about an ecosystem.
+		map[string]any{
+			"name": "vendored", "licenseConcluded": "MIT",
+			"externalRefs": []any{map[string]any{"referenceLocator": "https://example.com/vendored.tar.gz"}},
+		},
+	)
 
 	// The head is given, so nothing asks the default branch for it.
 	d := &Dependencies{Head: "head1234", SBOM: true}
@@ -189,7 +187,6 @@ func TestDependenciesReportWhatBrokeAndSkipWhatIsOff(t *testing.T) {
 	t.Parallel()
 	const (
 		head    = "/repos/octocat/hello-world/commits/HEAD"
-		sbom    = "/repos/octocat/hello-world/dependency-graph/sbom"
 		compare = "/repos/octocat/hello-world/dependency-graph/compare/base9876...head1234"
 	)
 	for _, tc := range []struct {
@@ -198,11 +195,11 @@ func TestDependenciesReportWhatBrokeAndSkipWhatIsOff(t *testing.T) {
 		wantErr bool
 	}{
 		{"the default branch fails", func(f *fixtureServer) { reposFail(f, head) }, true},
-		{"the SBOM fails", func(f *fixtureServer) { headRoute(f); reposFail(f, sbom) }, true},
+		{"the SBOM fails", func(f *fixtureServer) { headRoute(f); reposFail(f, sbomGenerate) }, true},
 		{"the compare fails", func(f *fixtureServer) { headRoute(f); reposFail(f, compare) }, true},
 		{"the compare is off", func(f *fixtureServer) {
 			headRoute(f)
-			f.status(sbom, http.StatusNotFound, "Not Found")
+			f.status(sbomGenerate, http.StatusNotFound, "Not Found")
 			f.status(compare, http.StatusForbidden, "Dependency graph is disabled")
 		}, false},
 	} {
@@ -226,20 +223,18 @@ func TestDependenciesWithABaseAndNoHeadStillPhotograph(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
 	f.status("/repos/octocat/hello-world/commits/HEAD", http.StatusNotFound, "Not Found")
-	f.handle("/repos/octocat/hello-world/dependency-graph/sbom", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sbom": map[string]any{"packages": []any{
-			map[string]any{
-				"name": "left-pad", "licenseConcluded": "MIT",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
-			},
-		}}})
-	})
+	sbomRoutes(f, 0,
+		map[string]any{
+			"name": "left-pad", "licenseConcluded": "MIT",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
+		},
+	)
 	d := &Dependencies{Base: "base9876", SBOM: true}
 	points, err := d.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(f.calls("/repos/octocat/hello-world/dependency-graph/sbom")); n != 1 {
+	if n := len(f.calls(sbomGenerate)); n != 1 {
 		t.Errorf("%d SBOM reads, want the photograph", n)
 	}
 	if got := byMeasurement(points)["gh_dependency_change"]; len(got) != 0 {

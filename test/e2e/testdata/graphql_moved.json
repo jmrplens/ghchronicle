@@ -3,6 +3,7 @@
     "r0": {
       "defaultBranchRef": {
         "target": {
+          "oid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
           "committedDate": "@DAYS_AGO_4@T09:14:53Z"
         }
       },

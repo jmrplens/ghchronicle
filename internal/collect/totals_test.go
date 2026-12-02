@@ -861,6 +861,32 @@ func TestTotalsAsksTheCountsOneByOneWhenTheQueryIsRefused(t *testing.T) {
 	}
 }
 
+// TestTotalsReportsNoFailureWhenEveryCountWasReadOneByOne: the query of ten
+// meets GitHub's timeout, each of the ten answers on its own, and nothing is
+// missing, so nothing failed.
+func TestTotalsReportsNoFailureWhenEveryCountWasReadOneByOne(t *testing.T) {
+	t.Parallel()
+	f := totalsFixture(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		switch {
+		case !isCountsQuery(query):
+			answerTotals(t, w, query)
+		case len(countsAlias.FindAllStringSubmatch(query, -1)) > 1:
+			_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"SERVICE_UNAVAILABLE","message":"search timed out"}]}`))
+		default:
+			answerCounts(t, w, query)
+		}
+	})
+	points, err := Totals{Login: "octocat", Repos: []Repo{testRepo}}.Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Errorf("every count was read and the family failed: %v", err)
+	}
+	account := find(t, points, "gh_account_total", map[string]string{"user": "octocat"})
+	if fieldInt(t, account, "pulls_opened") != 1799 {
+		t.Errorf("pulls_opened = %v, want 1799", account.Fields["pulls_opened"])
+	}
+}
+
 // A spent GraphQL budget refuses the ten-alias query too, and ten more
 // queries would only be refused ten more times.
 func TestTotalsDoesNotRetryTheCountsOnASpentBudget(t *testing.T) {

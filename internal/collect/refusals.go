@@ -56,17 +56,31 @@ type refusal struct {
 // here as one: the client types it apart precisely so nobody reads it as a
 // feature that is off.
 func (m *Refusals) GetJSON(ctx context.Context, c *ghapi.Client, path string, out any, accept string) (link string, cached bool, err error) {
+	err = m.ask(path, func() error {
+		link, cached, err = c.GetJSON(ctx, path, out, accept)
+		return err
+	})
+	return link, cached, err
+}
+
+// GetFresh is ghapi.Client.GetFresh with the same memory in front of it.
+func (m *Refusals) GetFresh(ctx context.Context, c *ghapi.Client, path string, out any) error {
+	return m.ask(path, func() error { return c.GetFresh(ctx, path, out) })
+}
+
+// ask makes a request unless its path stands refused, and remembers a refusal.
+func (m *Refusals) ask(path string, request func() error) error {
 	if m == nil {
-		return c.GetJSON(ctx, path, out, accept)
+		return request()
 	}
 	if remembered := m.lookup(path); remembered != nil {
-		return "", false, remembered
+		return remembered
 	}
-	link, cached, err = c.GetJSON(ctx, path, out, accept)
+	err := request()
 	if unavailable, ok := errors.AsType[*ghapi.UnavailableError](err); ok {
 		m.remember(path, unavailable)
 	}
-	return link, cached, err
+	return err
 }
 
 // lookup answers the refusal still standing for a path, or nil.

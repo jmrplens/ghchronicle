@@ -47,6 +47,16 @@ type Commits struct {
 	// fork's creation the same page took 3.0 s and held the same eleven
 	// commits.
 	Author string
+	// Head, when not nil, is given the oid of the branch head this walk read
+	// down from, once the walk has reached its end: the last page, or Since.
+	// A walk that failed, that GitHub answered with nothing here, or that
+	// stopped at the pages it was allowed leaves it alone, because the commits
+	// past where it stopped were not read. It is the head GitHub answered this
+	// walk with, and not the one another query named a moment before: a push
+	// or a lagging replica between the two would otherwise record a head whose
+	// commits nobody read. Every later page is of that same head, whose oid is
+	// part of the cursor.
+	Head *string
 }
 
 const commitsQuery = `
@@ -55,6 +65,7 @@ query($owner: String!, $name: String!, $first: Int!, $since: GitTimestamp, $afte
     defaultBranchRef {
       name
       target {
+        oid
         ... on Commit {
           history(first: $first, since: $since, after: $after, author: $author) {
             totalCount
@@ -115,6 +126,7 @@ type checkSuite struct {
 type commitRef struct {
 	Name   string `json:"name"`
 	Target struct {
+		OID     string        `json:"oid"`
 		History commitHistory `json:"history"`
 	} `json:"target"`
 }
@@ -167,32 +179,26 @@ func (cm Commits) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 	if first > 50 {
 		first = 50
 	}
-	var res struct {
-		Repository struct {
-			DefaultBranchRef commitRef `json:"defaultBranchRef"`
-		} `json:"repository"`
-	}
-
 	w := cm.Walk
 	if w.Since.IsZero() {
 		w.Since = cm.Since
 	}
 	base := repoTags(repo.Owner, repo.Name)
 	var points []sink.Point
-	after := ""
+	after, head := "", ""
 	// What the walk may read is counted in commits rather than in pages, so a
 	// page halved below reads the span it was given in more requests: a sweep
 	// asks one page, and at twenty-five that is two.
 	for left := w.limit(1) * first; left > 0; {
-		vars := map[string]any{"owner": repo.Owner, "name": repo.Name, "first": first}
-		if cm.Author != "" {
-			vars["author"] = map[string]any{"id": cm.Author}
-		}
-		if since := cm.floor(repo); !since.IsZero() {
-			vars["since"] = since.UTC().Format(time.RFC3339)
-		}
-		if after != "" {
-			vars["after"] = after
+		vars := cm.variables(repo, first, after)
+		// A new value for every page. Decoded over the page before, a branch
+		// deleted between the two, which GitHub answers with a null ref, would
+		// leave that page and its cursor in place, and a walk with no page
+		// limit would go round on it.
+		var res struct {
+			Repository struct {
+				DefaultBranchRef commitRef `json:"defaultBranchRef"`
+			} `json:"repository"`
 		}
 		if err := c.GraphQL(ctx, commitsQuery, vars, &res); err != nil {
 			if _, tooLarge := errors.AsType[*ghapi.TooLargeError](err); tooLarge && first > 10 {
@@ -222,16 +228,48 @@ func (cm Commits) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 			return points, err
 		}
 		left -= first
+		if after == "" {
+			head = res.Repository.DefaultBranchRef.Target.OID
+		}
 		pts, next := commitPoints(res.Repository.DefaultBranchRef, base)
 		points = append(points, pts...)
 		// The since argument already bounds the server side; this stops the
 		// walk once a page has clearly gone past it, which saves the request.
 		if next == "" || (len(pts) > 0 && w.past(pts[len(pts)-1].Time)) {
+			if res.Repository.DefaultBranchRef.Target.OID == "" {
+				// The branch went away between two pages, so what was behind
+				// this one was not read.
+				head = ""
+			}
+			cm.reached(head)
 			break
 		}
 		after = next
 	}
 	return points, nil
+}
+
+// variables is what one page of the history is asked with.
+func (cm Commits) variables(repo Repo, first int, after string) map[string]any {
+	vars := map[string]any{"owner": repo.Owner, "name": repo.Name, "first": first}
+	if cm.Author != "" {
+		vars["author"] = map[string]any{"id": cm.Author}
+	}
+	if since := cm.floor(repo); !since.IsZero() {
+		vars["since"] = since.UTC().Format(time.RFC3339)
+	}
+	if after != "" {
+		vars["after"] = after
+	}
+	return vars
+}
+
+// reached hands the head of a walk that came to its end to whoever asked for
+// it. An empty repository has none.
+func (cm Commits) reached(head string) {
+	if cm.Head != nil && head != "" {
+		*cm.Head = head
+	}
 }
 
 // floor is the earliest commit the history is read from: Since, or for a

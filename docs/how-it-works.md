@@ -118,7 +118,7 @@ level=WARN msg="family failed everywhere, not marking it as run" family=security
 
 ### The state file
 
-`state_file` holds [nine things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
+`state_file` holds [eleven things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 
@@ -311,6 +311,11 @@ that it has a field at all, whose mean is 1.0 for ever.
 The reducer also publishes `total`, a running count of distinct items seen per
 series. That is what lets a Prometheus dashboard answer "per day" at all, through
 `increase()` over a monotonic counter, since it has no rows to count.
+
+A commit read long after it happened by a sweep that cannot tell whether it is
+new, which is a repository with no `commit_head` on record, goes to the stores
+that keep rows and is left out of the reduction: counted, a month of history
+would look like one hour's work.
 
 #### The twelve that are never served
 
@@ -681,7 +686,8 @@ that a sweep reads.
   row, where a sweep reads two.
 - The newest hundred webhook deliveries per hook, where a sweep reads thirty.
 - At most 500 failed job logs per repository, none older than ninety days,
-  once `joblogs` has a cadence; a sweep reads at most ten.
+  once `joblogs` has a cadence; a sweep reads the newest fifty of its window,
+  and no later sweep reads the rest; a line in the log says where it stopped.
 
 Two things a sweep remembers, a backfill leaves alone. A 403 or 404 that a
 sweep [remembers for a day](https://docs.jmrp.io/ghchronicle/api/#a-refusal-is-remembered-too) is

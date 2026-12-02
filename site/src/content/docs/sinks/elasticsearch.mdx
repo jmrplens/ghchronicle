@@ -101,10 +101,12 @@ before it asks whose rows an index holds, so a template that maps strings as
 InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
-Set the datasource's time field to `@timestamp`. A per-item table there is the
-newest documents themselves, or the newest document of each item where an item
-has several; everything else is a bucket aggregation. OpenSearch works through
-the same plugin.
+The panels read the default prefix, `ghchronicle`, and no other: with another
+prefix the dashboard is empty, and publishing it prints a warning. Set the
+datasource's time field to `@timestamp`; the one ghchronicle creates has it. A
+per-item table there is the newest documents themselves, or the newest document
+of each item where an item has several; everything else is a bucket aggregation.
+OpenSearch works through the same plugin.
 
 Two things a query cannot do there, and the panels that need them say so. It
 cannot join two indices, so Work elsewhere has no Stars column and the

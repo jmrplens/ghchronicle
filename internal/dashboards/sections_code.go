@@ -1,6 +1,9 @@
 package dashboards
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // The SQL every commit query opens with, the column titles each panel
 // here shares with its Elasticsearch, Graphite and Prometheus twins (a twin
@@ -249,6 +252,34 @@ func commitsAndChurn(b *builder) []Panel {
 	}
 }
 
+// failedRunsPerCommit is the runs that failed on each commit, newest first in
+// rn, with how many there were. The url and the run number are taken by rn and
+// never by two maximums, which can name two different runs of one commit.
+//
+// GitHub marks a commit FAILURE when a check was only canceled, so the gate
+// does not say that anything failed: on 2026-12-02 no run had failed in 12 of
+// the 25 rows the table showed. A run of decidedNothing is not a failure here
+// either, with one exception: a canceled run that holds a failed job did fail
+// before it was canceled.
+//
+// A run is counted once however often it was re-run, since each attempt is a
+// row of its own. The jobs are matched by run and not by attempt, because the
+// row of an earlier attempt may never have been stored while its jobs were.
+func failedRunsPerCommit() string {
+	return "SELECT full_name, head_sha, url, run_number," +
+		" COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures," +
+		" ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn" +
+		" FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time," +
+		" ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest" +
+		" FROM " + ciRun + " r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM " + ciJob +
+		codeInRange + RF + " AND conclusion IN ('failure', 'timed_out')) j" +
+		" ON j.full_name = r.full_name AND j.run_id = r.run_id" +
+		codeInRange + "r." + RF +
+		" AND (r.conclusion NOT IN ('success', '" + strings.Join(decidedNothing, "', '") + "')" +
+		" OR (r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL))) f" +
+		" WHERE newest = 1"
+}
+
 // commitChecks is what the gates said about those commits: whether each came
 // out green, what ran besides Actions, and which commits left a branch red.
 func commitChecks(b *builder) []Panel {
@@ -335,9 +366,8 @@ func commitChecks(b *builder) []Panel {
 			`SELECT c.repo AS "Repository", c.time AS "When",` +
 				` c.author AS "Author", c.headline AS "Commit",` +
 				// The run's url beside the commit's: the commit is what went in,
-				// the run is the page that says why it went red, and MAX picks
-				// one of the failed runs where several share the commit. Its
-				// number is the "#1483" a person names a run by.
+				// the run is the page that says why it went red. Its number is
+				// the "#1483" a person names a run by.
 				` r.failures AS "Failed runs", r.run_number AS "Run number",` +
 				` c.url AS "Link", r.url AS "Run" FROM (` +
 				// Matched in the repository of the same full name: a fork and
@@ -345,11 +375,8 @@ func commitChecks(b *builder) []Panel {
 				// owners' repositories of one name met on the short name.
 				"SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit" +
 				codeInRange + RF + " AND gate = 'FAILURE') c" +
-				" JOIN (SELECT full_name, head_sha, COUNT(*) AS failures, MAX(url) AS url," +
-				" MAX(run_number) AS run_number FROM gh_workflow_run" +
-				codeInRange + RF + " AND conclusion <> 'success'" +
-				" GROUP BY 1, 2) r" +
-				" ON c.full_name = r.full_name AND c.oid = r.head_sha" +
+				" JOIN (" + failedRunsPerCommit() + ") r" +
+				" ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1" +
 				// Newest first: the cap is 25 rows, and ordered by the first
 				// column it kept the alphabetically last repositories instead.
 				" ORDER BY 2 DESC, c.full_name, c.oid LIMIT 25",
@@ -370,7 +397,12 @@ func commitChecks(b *builder) []Panel {
 			Opts: bounded(),
 			Desc: "This is the panel that `oid`, `head_sha` and the gate state were stored for. " +
 				"Each of the three on its own says nothing; together they answer the question " +
-				"a red branch actually raises, which is which commit did it. " + commitBound,
+				"a red branch actually raises, which is which commit did it. GitHub marks a " +
+				"commit red when a check was only canceled, so a commit is listed only where a " +
+				"run failed: it ended in any conclusion but success, canceled or skipped, or it " +
+				"was canceled with a failed job in it. Failed runs counts a run once however " +
+				"often it was re-run, and Run and Run number are the newest of those runs. " +
+				commitBound,
 			Overrides: []any{
 				when("When"), repoColumn(), width("Author", 130),
 				width("Failed runs", 110), width("Run number", 110),

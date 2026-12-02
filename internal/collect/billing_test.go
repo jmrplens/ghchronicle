@@ -1,7 +1,10 @@
 package collect
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +203,121 @@ func TestAnOrganizationsBillIsReadBesideTheAccounts(t *testing.T) {
 	}
 	if n := len(f.calls("/organizations/strangers/settings/billing/usage")); n != 1 {
 		t.Errorf("asked the refused report %d times, want once for the one month", n)
+	}
+}
+
+// TestTwoChargesOfOneRowAreAddedUp: a repository deleted and created again
+// under its name is two lines of the report with one name, and one row.
+func TestTwoChargesOfOneRowAreAddedUp(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.handle("/users/octocat/settings/billing/usage", func(w http.ResponseWriter, _ *http.Request) {
+		const line = `{"date":"2026-09-%s","product":"actions","sku":"Actions storage","unitType":"GigabyteHours",` +
+			`"pricePerUnit":0.5,"repositoryName":"meter","quantity":%s,"grossAmount":%s,"discountAmount":0.25,"netAmount":0}`
+		_, _ = fmt.Fprintf(w, `{"usageItems":[`+line+`,`+line+`,`+line+`]}`, "01", "2", "1", "01", "4", "2", "02", "8", "4")
+	})
+	points, err := Billing{Login: "octocat", Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 2 {
+		t.Fatalf("%d rows, want one a day", len(points))
+	}
+	for name, want := range map[string]float64{"quantity": 6, "gross": 3, "discount": 0.5, "net": 0, "price_per_unit": 0.5} {
+		if got := points[0].Fields[name]; got != want {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+	if got := points[1].Fields["quantity"]; got != 8.0 {
+		t.Errorf("the next day's quantity = %v, want its own 8", got)
+	}
+}
+
+// TestBillingReadsEveryMonthOnceWhateverTheDay: a month is counted back from
+// the first of its own, not from the day of the walk. Go reads November 31 as
+// December 1, so counted back from 31 December the walk asked for December
+// twice, October twice, and never for November, September, June, April or
+// February: a backfill wrote nothing of those and reported success. The month
+// asked for twice is also a batch that carries its rows twice, and an empty one
+// counts twice towards the three that end the walk.
+func TestBillingReadsEveryMonthOnceWhateverTheDay(t *testing.T) {
+	t.Parallel()
+	// Two years, so that a walk from any of these days goes back past two
+	// Februaries, and the three empty months that say there is nothing older.
+	const withRows, empty = 24, 3
+	for _, now := range []time.Time{
+		time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC),
+		time.Date(2027, 1, 31, 12, 0, 0, 0, time.UTC),
+		time.Date(2027, 3, 29, 12, 0, 0, 0, time.UTC),
+		time.Date(2027, 3, 30, 12, 0, 0, 0, time.UTC),
+		time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		t.Run(now.Format("2006-01-02"), func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			index := func(q map[string]string) int {
+				year, _ := strconv.Atoi(q["year"])
+				month, _ := strconv.Atoi(q["month"])
+				return year*12 + month - 1
+			}
+			newest := now.Year()*12 + int(now.Month()) - 1
+			f.handle("/users/octocat/settings/billing/usage", func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				asked := map[string]string{"year": q.Get("year"), "month": q.Get("month")}
+				if newest-index(asked) >= withRows {
+					_, _ = w.Write([]byte(`{"usageItems":[]}`))
+					return
+				}
+				_, _ = fmt.Fprintf(w, `{"usageItems":[{"date":"%s-%02s-01","product":"Actions","sku":"Actions Linux",`+
+					`"unitType":"Minutes","quantity":1,"repositoryName":"hello-world"}]}`, asked["year"], asked["month"])
+			})
+			points, err := Billing{Login: "octocat", Months: 2, Walk: Unbounded}.Collect(ctx(t), f.Client, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkPoints(t, points)
+			calls := f.calls("/users/octocat/settings/billing/usage")
+			if len(calls) != withRows+empty {
+				t.Errorf("asked for %d months, want the %d with rows and %d empty ones", len(calls), withRows, empty)
+			}
+			for i, c := range calls {
+				if back := newest - index(c.Query); back != i {
+					t.Errorf("request %d asked for %s-%s, %d months back", i, c.Query["year"], c.Query["month"], back)
+				}
+			}
+			if len(points) != withRows {
+				t.Errorf("wrote %d rows, want one for each of %d months", len(points), withRows)
+			}
+		})
+	}
+}
+
+// TestBillingReadsEveryMonthWhereMidnightIsSkipped: the first of a month is a
+// date, not an instant of the reader's own time zone. Clocks in Paraguay went
+// forward at midnight on 2023-10-01, so that midnight does not exist there and
+// Go gives 23:00 of 30 September for it: the walk asked for September twice and
+// never for October.
+func TestBillingReadsEveryMonthWhereMidnightIsSkipped(t *testing.T) {
+	t.Parallel()
+	zone, err := time.LoadLocation("America/Asuncion")
+	if err != nil {
+		t.Skipf("no time zone data: %v", err)
+	}
+	f := newFixtureServer(t)
+	f.handle("/users/octocat/settings/billing/usage", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"usageItems":[{"date":"2023-10-01","product":"Actions","sku":"Actions Linux","unitType":"Minutes","quantity":1}]}`))
+	})
+	now := time.Date(2024, 1, 15, 12, 0, 0, 0, zone)
+	if _, err = (Billing{Login: "octocat", Months: 6}).Collect(ctx(t), f.Client, now); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	for _, c := range f.calls("/users/octocat/settings/billing/usage") {
+		asked = append(asked, c.Query["year"]+"-"+c.Query["month"])
+	}
+	want := []string{"2024-1", "2023-12", "2023-11", "2023-10", "2023-9", "2023-8"}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
 	}
 }

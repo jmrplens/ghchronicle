@@ -95,10 +95,10 @@ COVERAGE_COVERPKG := ./cmd/...,./internal/...
 # `make test-race`, so the bound is the same there.
 RACE_TIMEOUT ?= 60m
 
-# markdownlint-cli2 is the release DavidAnson/markdownlint-cli2-action v25.0.0
+# markdownlint-cli2 is the release DavidAnson/markdownlint-cli2-action v25.1.0
 # bundles, so `make mdlint` and the Markdown job in CI are the same linter.
 # Bump the two together.
-MARKDOWNLINT_CLI2_VERSION := 0.24.0
+MARKDOWNLINT_CLI2_VERSION := 0.24.2
 
 # Version from the VERSION file (single source of truth); commit and date from
 # git. Use shell `cat` (portable to GNU Make 3.81 on macOS; `$(file ...)` needs
@@ -372,7 +372,7 @@ coverage-conditions: ## Report the boolean conditions of PKG never evaluated bot
 
 coverage-mutants: ## Mutation-test PKG with gremlins, INVERT_LOGICAL on (gate: Lived 0, Not covered 0)
 	@test -n "$(PKG)" || { echo "usage: make coverage-mutants PKG=./cmd/gen_dashboards"; exit 2; }
-	go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash --invert-logical --workers 4 $(GREMLINS_FLAGS) $(PKG)
+	go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0 unleash --invert-logical --workers 4 $(GREMLINS_FLAGS) $(PKG)
 
 ##@ Static analysis
 

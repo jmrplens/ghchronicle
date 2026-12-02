@@ -118,13 +118,15 @@ ago. The collector records what it is told.
 
 ## What this means for a sweep
 
-None of the above is treated as a failure. `ghapi.UnavailableError` (403 or
-404: the feature is switched off) and `ghapi.NotReadyError` (202: GitHub is
-still computing) both mean "there is nothing here", and the sweep continues to
-the next
-repository. The activity feeds have their own version of this: past their
-ceiling GitHub answers **422 "pagination is limited for this resource"**, which
-is read as the end of the data rather than as an error.
+None of the above is treated as a failure. `ghapi.UnavailableError` (403 or 404:
+the feature is switched off) and `ghapi.NotReadyError` (202: GitHub is still
+computing) both mean "there is nothing here", and the sweep continues to the
+next repository. The SBOM in `deps` is the exception: a report still being built
+after the wait, or one GitHub named and then refuses, is a failure, so a
+photograph nobody took is not read as a repository with no dependency graph. The
+activity feeds have their own version of this: past their ceiling GitHub answers
+**422 "pagination is limited for this resource"**, which is read as the end of
+the data rather than as an error.
 
 ## Where to go next
 

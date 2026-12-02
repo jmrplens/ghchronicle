@@ -6102,7 +6102,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off. Two workflows here fail on every single run, 108 of 108 and 86 of 86.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off. Two workflows here fail on every single run, 108 of 108 and 86 of 86. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6232,7 +6232,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", workflow AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
+              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", workflow AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND conclusion NOT IN ('cancelled', 'skipped') GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -6346,7 +6346,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "A workflow that never runs is either dead or waiting on a trigger that no longer fires, and nothing else in the dashboard would say so. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A workflow in an archived repository cannot run at all, which is why every row of this table was one of those until they came out. A fork's workflows stay, since a fork can be given one that runs, and Fork says which they are.",
+          "description": "Workflows declared at some point in the range that have no run in it. The list follows the dashboard's range, so a workflow that runs on a release or once a month is here whenever the range holds no run of it: widen the range to tell an idle workflow from one that does not run. It goes back only as far as the runs collected, and a reusable workflow has no run of its own when another workflow calls it. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A workflow in an archived repository cannot run at all, which is why every row of this table was one of those until they came out. A fork's workflows stay, since a fork can be given one that runs, and Fork says which they are.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6456,7 +6456,7 @@
               "refId": "A"
             }
           ],
-          "title": "Workflows that never ran",
+          "title": "Workflows idle in the range",
           "type": "table"
         },
         {
@@ -7455,7 +7455,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
+          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled or skipped, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7630,7 +7630,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, COUNT(*) AS failures, MAX(url) AS url, MAX(run_number) AS run_number FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion \u003c\u003e 'success' GROUP BY 1, 2) r ON c.full_name = r.full_name AND c.oid = r.head_sha ORDER BY 2 DESC, c.full_name, c.oid LIMIT 25",
+              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND (r.conclusion NOT IN ('success', 'cancelled', 'skipped') OR (r.conclusion = 'cancelled' AND j.run_id IS NOT NULL))) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name, c.oid LIMIT 25",
               "refId": "A"
             }
           ],

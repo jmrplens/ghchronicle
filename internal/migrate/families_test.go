@@ -44,7 +44,7 @@ func sweepEachFamily(t *testing.T) {
 		writers := map[string][]string{}
 		byFamily := map[string]map[string][]string{}
 		t.Run("sweep", func(t *testing.T) {
-			for _, family := range fakegh.Families() {
+			for _, family := range sweptFamilies() {
 				t.Run(family, func(t *testing.T) {
 					t.Parallel()
 					shapes := sweepFake(t, []string{family})
@@ -133,7 +133,7 @@ func familyMismatches(registry []Migration, writers map[string][]string) []strin
 	var out []string
 	for _, m := range registry {
 		for _, f := range m.Families {
-			if why, left := fakegh.NotCollected[f]; left {
+			if why, left := fakegh.NotCollected[f]; left && !slices.Contains(sweptFamilies(), f) {
 				out = append(out, fmt.Sprintf("%s names %s, which the fake cannot answer (%s), so nothing "+
 					"here can say whether it writes %s", m.ID, f, why, m.Measurement))
 			}

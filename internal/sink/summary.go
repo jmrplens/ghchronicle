@@ -503,15 +503,17 @@ func (rd *Reducer) Reduce(points []Point) (gauges []Point, taken int) {
 // gone there, and the union is the answer of the other three.
 //
 // Taken counts every point with a rule, the repeated ones too, the way a
-// store accepts a write that rewrites a row it already has.
+// store accepts a write that rewrites a row it already has. A point that is
+// Past is not taken: a month of commits read again after a restart, with the
+// identities this process had counted gone, would raise total by all of them.
 func rows(points []Point) (out []Point, taken int) {
 	at := map[string]int{}
 	for _, p := range points {
-		if r, known := promRules[p.Measurement]; !known || r.mode == skip {
+		if r, known := promRules[p.Measurement]; !known || r.mode == skip || p.Past {
 			continue
 		}
 		taken++
-		id := identity(p)
+		id := Identity(p)
 		i, seen := at[id]
 		if !seen {
 			at[id] = len(out)
@@ -528,13 +530,13 @@ func rows(points []Point) (out []Point, taken int) {
 	return out, taken
 }
 
-// identity is what makes a point one row in a store: its measurement, the
+// Identity is what makes a point one row in a store: its measurement, the
 // tags that are set, and its own time. A tag with an empty value is no tag in
 // the line protocol, in PostgreSQL, whose tag column reads the empty string
 // either way, and in Elasticsearch's document id. Graphite writes it as the
 // node `none`, so there the point with it and the point without it are two
 // paths, and the identity is the other three's.
-func identity(p Point) string {
+func Identity(p Point) string {
 	return p.Measurement + "|" + tagKey(presentTags(p.Tags)) + "@" + strconv.FormatInt(p.Time.UnixNano(), 10)
 }
 
@@ -644,7 +646,7 @@ func promote(tags map[string]string, fields map[string]any, labels []string) {
 // weight it was seen with, so a row rewritten with a larger count corrects
 // the total rather than adding to it.
 func (rd *Reducer) countDistinct(key string, p Point) int {
-	ident := identity(p)
+	ident := Identity(p)
 	if rd.seen[key] == nil {
 		rd.seen[key] = map[string]int{}
 	}

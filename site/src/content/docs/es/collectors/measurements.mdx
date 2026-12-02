@@ -627,6 +627,11 @@ ahora para todos los intentos y no solo para el último. Sin ella los dos
 intentos de una reejecución son una sola serie, distinguibles solo por el
 segundo en que terminaron, y un test inestable no se puede separar de uno roto.
 
+Una ejecución cuyos jobs GitHub no puede listar conserva su propia fila y pierde
+solo sus jobs, que el barrido siguiente vuelve a pedir. Una respondió `502` a ese
+listado durante 41 horas, y hasta 2.8.1 impedía escribir las que iban detrás, y
+el total y la caché del repositorio.
+
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un
 segundo intento la distancia hasta `run_started_at` es el tiempo que tardó una
@@ -654,8 +659,9 @@ repositorio activo cada cuarto de hora, el cuarenta y seis por ciento de todo
 lo que se descarga en un día. Los almacenes no pierden nada: el recorrido sigue
 pasando de página mientras una página venga llena de ejecuciones más nuevas que
 la ventana, hasta siete páginas, que son las doscientas diez ejecuciones a las
-que llegaban dos páginas de cien, y la primera pasada tras el arranque y un
-backfill siguen pidiendo cien. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
+que llegaban dos páginas de cien, y la primera pasada de un fichero de estado
+nuevo, un backfill y la pasada tras una parada más larga que la ventana piden
+cien. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
 recogió la última pasada y muestra las treinta ejecuciones más nuevas entre
 builds en vez de las cien.
 
@@ -669,15 +675,18 @@ estado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado), así que un
 reinicio solo pregunta por ejecuciones e intentos nuevos, como habría hecho la
 pasada anterior; un backfill las lista todas igualmente. Una reejecución
 conserva el id de la ejecución y es un intento nuevo, así que se lista otra
-vez. El tope de veinte acota lo que paga una pasada, no qué ejecuciones reciben
-jobs: una ventana con más ejecuciones que eso se completa a veinte por pasada.
-Una ejecución queda recordada solo cuando todos los almacenes aceptaron la
-pasada que listó sus jobs: una pasada que un almacén rechazó olvida sus
-ejecuciones, y la siguiente las vuelve a listar y a escribir. El fichero guarda
-una ejecución mientras el listado la siga devolviendo, y la olvida con el mismo
-horizonte que una respuesta que ya nadie pide. Un arranque que no encuentra un
-registro de escrituras que diga lo que tienen los almacenes, o que encuentra un
-almacén añadido desde entonces, no recupera ninguna y vuelve a listar sus jobs.
+vez. El tope de veinte acota lo que paga una pasada: una ventana con más
+ejecuciones que eso se completa a veinte por pasada. La pasada tras una parada
+más larga que la ventana lista hasta trescientas por repositorio, porque la
+siguiente vuelve a las dos horas: las ejecuciones que quedan fuera conservan su
+propia fila y solo reciben jobs de un backfill. Una ejecución queda recordada
+solo cuando todos los almacenes aceptaron la pasada que listó sus jobs: una
+pasada que un almacén rechazó olvida sus ejecuciones, y la siguiente las vuelve
+a listar y a escribir. El fichero guarda una ejecución mientras el listado la
+siga devolviendo, y la olvida con el mismo horizonte que una respuesta que ya
+nadie pide. Un arranque que no encuentra un registro de escrituras que diga lo
+que tienen los almacenes, o que encuentra un almacén añadido desde entonces, no
+recupera ninguna y vuelve a listar sus jobs.
 
 Los jobs de una ejecución duran más que sus pasos. Medido el 24 de septiembre de
 2026, GitHub listaba todos los jobs de una ejecución de hace 278 días, con sus
@@ -872,6 +881,16 @@ cualquier estado, y cuando esa página vuelve llena la lista se lee otra vez con
 `state=open`, hasta el final, y las cuentas salen de ahí. Una alerta que sigue
 abierta detrás de cien más recientes ya corregidas se cuenta; hasta la 2.5.2 no
 se contaba.
+
+Cada grupo que una pasada ve en las alertas que lee, en el estado que sea, tiene
+una fila, así que uno cuya última alerta abierta se corrigió da 0 en la pasada
+siguiente. Hasta la 2.8.0 no escribía nada, y su fila más reciente seguía
+diciendo que la alerta estaba abierta. Un grupo sin ninguna alerta entre las
+cien más recientes, una alerta cuyo aviso cambió de severidad y un repositorio
+con la función apagada no reciben ese 0, y tampoco ningún grupo de un
+repositorio con más de cien alertas en una pasada en la que GitHub rechaza la
+lista de las abiertas. Su último recuento se queda hasta que sale del rango o,
+por OTLP con `repeat`, hasta el siguiente reinicio.
 
 `alerts` no es el mismo número en las dos funciones. En code scanning es el
 total del repositorio: cuando la página vuelve llena es la última página que
@@ -1292,10 +1311,10 @@ pasarela respondió a la fila de toda la vida de cincuenta repositorios
 archivados una vez en 9,2 segundos y la rechazó dos veces pasados unos once, y
 respondió a veinticinco en menos de siete.
 
-Las tres medidas de dependencias están apagadas por omisión. El SBOM es una
-llamada y un mega o dos por repositorio, y solo se guarda el agregado: una sola
-subida de dependencia son trescientos setenta cambios, y lo que se almacena son
-seis filas.
+Las tres medidas de dependencias están apagadas por omisión. El SBOM es un
+informe que GitHub prepara cuando se le pide, un mega o dos por repositorio, y
+solo se guarda el agregado: una sola subida de dependencia son trescientos
+setenta cambios, y lo que se almacena son seis filas.
 
 El commit en el que termina un diff, y del que parte el siguiente, se lee como
 el SHA desnudo de `HEAD` bajo el media type `application/vnd.github.sha`:
@@ -1303,9 +1322,13 @@ cuarenta bytes, donde el listado de un commit que leía antes eran cinco
 kilobytes y medio. La respuesta lleva ETag y se pide de forma condicional, así
 que en un repositorio al que nadie ha hecho push la lectura del día es un 304
 gratuito, como lo era la del listado. El SBOM solo se lee cuando esa cabeza se
-movió: GitHub lo regenera en cada petición, así que su ETag nunca acierta y
-cada lectura se cobra de su propio cubo, y un repositorio sin commit tiene los
-paquetes que tenía.
+movió: GitHub hace un informe nuevo en cada petición y cobra cada uno de su
+propio cubo, y un repositorio sin commit tiene los paquetes que tenía. Al
+informe se le espera quince segundos como máximo. El que no esté listo para
+entonces se registra como un fallo y se vuelve a pedir en la siguiente pasada de
+la familia, una vez y sin espera, y las filas de cambios esperan con él. A
+GitHub Enterprise Server, cuya documentación hasta la 3.21 no tiene ese informe,
+se le pregunta con la llamada única que github.com está cerrando.
 
 `gh_rate_limit` y `gh_collector_family` son lo que el colector mide de sí
 mismo. La primera es lo que le queda por gastar: GitHub lleva quince

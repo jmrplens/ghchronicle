@@ -870,7 +870,7 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)
-	if got := r.jobLogs(now); !got.Since.Equal(now.Add(-2*time.Hour)) || got.Walk.Pages != 0 || got.MaxJobs != 0 {
+	if got := r.jobLogs(now); !got.Since.Equal(now.Add(-2*time.Hour)) || got.Walk.Pages != 0 || got.MaxJobs != 0 || got.Warn == nil {
 		t.Errorf("a sweep = %+v, want two hours back on the collector's own page", got)
 	}
 	ninety := now.AddDate(0, 0, -90)
@@ -885,7 +885,7 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 	} {
 		r.BackfillSince = tc.since
 		got := r.jobLogs(now)
-		if !got.Since.Equal(tc.reach) || !got.Walk.Since.Equal(tc.reach) || got.Walk.Pages != -1 || got.MaxJobs != 500 {
+		if !got.Since.Equal(tc.reach) || !got.Walk.Since.Equal(tc.reach) || got.Walk.Pages != -1 || got.MaxJobs != 500 || got.Warn == nil {
 			t.Errorf("a backfill with %s = %+v, want every page back to %s, five hundred jobs", tc.name, got, tc.reach)
 		}
 	}
@@ -932,8 +932,10 @@ func TestTheDependencyDiffStartsWhereTheLastOneEnded(t *testing.T) {
 		switch path := req.URL.Path; {
 		case strings.HasSuffix(path, "/commits/HEAD") && head != "":
 			_, _ = w.Write([]byte(head))
-		case strings.HasSuffix(path, "/dependency-graph/sbom"):
-			_, _ = w.Write([]byte(`{"sbom":{"packages":[]}}`))
+		case strings.HasSuffix(path, "/sbom/generate-report"):
+			answerSBOMRequest(w)
+		case strings.HasSuffix(path, "/sbom/fetch-report/1"):
+			_, _ = w.Write([]byte(`{"packages":[]}`))
 		case strings.Contains(path, "/dependency-graph/compare/"):
 			_, after, _ := strings.Cut(path, "/compare/")
 			compared = append(compared, after)
@@ -971,6 +973,67 @@ func TestTheDependencyDiffStartsWhereTheLastOneEnded(t *testing.T) {
 	sweep(start.Add(4*time.Minute), "")
 	if got := r.State.LastHead["o/n"]; got != "bbb" {
 		t.Errorf("a sweep that could not read the head left %q, want bbb kept", got)
+	}
+}
+
+// answerSBOMRequest is GitHub's answer to being asked for a report.
+func answerSBOMRequest(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusCreated)
+	_, _ = w.Write([]byte(`{"sbom_url":"https://api.github.com/repos/o/n/dependency-graph/sbom/fetch-report/1"}`))
+}
+
+// TestAPhotographThatIsNotReadyKeepsTheHeadItHad: the head is what says the
+// photograph of it was taken. Recorded for a report GitHub had not built yet,
+// it would keep the repository from being asked again until its next commit,
+// and nothing would say the photograph is missing.
+func TestAPhotographThatIsNotReadyKeepsTheHeadItHad(t *testing.T) {
+	t.Parallel()
+	var ready atomic.Bool
+	var reports atomic.Int32
+	r := sweepRunner(t, func(w http.ResponseWriter, req *http.Request) {
+		switch path := req.URL.Path; {
+		case strings.HasSuffix(path, "/commits/HEAD"):
+			_, _ = w.Write([]byte("bbb"))
+		case strings.HasSuffix(path, "/sbom/generate-report"):
+			reports.Add(1)
+			answerSBOMRequest(w)
+		case strings.HasSuffix(path, "/sbom/fetch-report/1") && ready.Load():
+			_, _ = w.Write([]byte(`{"packages":[]}`))
+		case strings.HasSuffix(path, "/sbom/fetch-report/1"):
+			// Longer than the family waits for, so the test does not wait
+			// for it either.
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusAccepted)
+		case strings.Contains(path, "/dependency-graph/compare/aaa...bbb"):
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		}
+	})
+	r.Cfg.Every = everyOnly("deps")
+	if err := r.Cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.State.LastHead = map[string]string{"o/n": "aaa"}
+	start := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	if err := r.repoFamilies(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.State.LastHead["o/n"]; got != "aaa" {
+		t.Errorf("a report that was not ready left the head at %q, want aaa kept", got)
+	}
+	if _, marked := r.State.LastRun["deps"]; marked {
+		t.Error("the family was marked as run with no photograph taken anywhere")
+	}
+	ready.Store(true)
+	if err := r.repoFamilies(t.Context(), start.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.State.LastHead["o/n"]; got != "bbb" {
+		t.Errorf("the next sweep read the report and left the head at %q, want bbb", got)
+	}
+	if n := reports.Load(); n != 1 {
+		t.Errorf("%d reports asked for over two sweeps, want the late one read by the second", n)
 	}
 }
 

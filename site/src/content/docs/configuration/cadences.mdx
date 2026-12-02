@@ -105,7 +105,7 @@ the same membership.
 | `security`  | `analyses`     | `1h`    | GitHub prunes code scanning analyses and every scanned push adds some, and a pass is one conditional request per repository with code scanning, three of them charged in the median pass measured, the refusals of the rest remembered for a day                                                                                                           |
 | `security`  | `security`     | `1h`    | an alert is something to act on today, and the list of open ones is short                                                                                                                                                                                                                                                                                  |
 | `security`  | `reported`     | `1h`    | a maintainer's answer moves a report, and every repository whose list has not moved answers 304 at no cost                                                                                                                                                                                                                                                 |
-| `work`      | `commits`      | `1h`    | one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted                                                                                     |
+| `work`      | `commits`      | `1h`    | one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, one per fifty commits of the last month in each that was pushed to, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted                 |
 | `work`      | `discussions`  | `1h`    | a discussion is answered over hours or days and few repositories have a forum, and a pass is two GraphQL points for each that does and nothing for the rest                                                                                                                                                                                                |
 | `work`      | `issueevents`  | `1h`    | the timeline of what moved in two cadences, one GraphQL point for each repository where an issue or a pull request moved and nothing for the rest, so the hour is how soon a transition is worth seeing                                                                                                                                                    |
 | `work`      | `issues`       | `1h`    | one or two GraphQL points per repository whose issues or pull requests moved in two cadences, nothing for the rest, and once a day a point or more for its open items and up to four a page for what moved in the day, so the hour is how soon a review or a merge is charted                                                                              |
@@ -164,16 +164,16 @@ Naming any group turns the rest off: their families are never requested and
 their measurements are never written. `ghchronicle -groups` prints the list,
 which is:
 
-| Group       | Families                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| `audience`  | `forks`, `stars`, `traffic`                                                              |
+| Group       | Families                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `audience`  | `forks`, `stars`, `traffic`                                                                      |
 | `account`   | `account`, `achievements`, `billing`, `history`, `keys`, `orgs`, `outbound`, `profile`, `totals` |
-| `repos`     | `branches`, `deps`, `inventory`, `policyfiles`, `repo`, `rulesets`, `settings`           |
-| `work`      | `commits`, `discussions`, `issueevents`, `issues`, `planning`, `stats`                   |
-| `ci`        | `actions`, `artifacts`, `deployments`, `joblogs`                                         |
-| `security`  | `advisories`, `analyses`, `reported`, `security`                                         |
-| `feeds`     | `activity`, `events`, `notifs`                                                           |
-| `collector` | `ratelimit`                                                                              |
+| `repos`     | `branches`, `deps`, `inventory`, `policyfiles`, `repo`, `rulesets`, `settings`                   |
+| `work`      | `commits`, `discussions`, `issueevents`, `issues`, `planning`, `stats`                           |
+| `ci`        | `actions`, `artifacts`, `deployments`, `joblogs`                                                 |
+| `security`  | `advisories`, `analyses`, `reported`, `security`                                                 |
+| `feeds`     | `activity`, `events`, `notifs`                                                                   |
+| `collector` | `ratelimit`                                                                                      |
 
 The top-level `groups` and `every.groups` are different questions about the
 same eight names: the first decides whether a group is collected at all, the

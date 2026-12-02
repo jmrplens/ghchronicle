@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
 var updateIdentity = flag.Bool("update", false,
@@ -38,7 +36,7 @@ const identityPath = "identity.json"
 // pinned entry never changes, and -update pins every entry it accepts.
 func TestEveryChangeOfIdentityIsRegistered(t *testing.T) {
 	t.Parallel()
-	got := sweepFake(t, fakegh.Families())
+	got := sweepFake(t, sweptFamilies())
 	want := identity()
 	pinned := readPins(t)
 	for _, problem := range pinsBroken(Registry, pinned) {

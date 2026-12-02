@@ -35,6 +35,7 @@ func githubStub(t *testing.T, login string, status int) string {
 // converse runs the setup with a scripted set of answers.
 func converse(t *testing.T, answers, path, base string) (string, error) {
 	t.Helper()
+	onItsOwnMachine(t)
 	var said strings.Builder
 	ask := newAsker(strings.NewReader(answers), &said)
 	err := runSetup(t.Context(), ask, path, base, time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC))
@@ -53,7 +54,7 @@ func TestTheGuidedSetupWritesAConfigurationThatLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	if try := " -config " + config.QuotePath(path) + " -once\n"; !strings.Contains(said, try) {
+	if try := " -config " + config.QuotePath(path) + " -once"; !strings.Contains(said, try) {
 		t.Errorf("the command it says to try is not %q:\n%s", try, said)
 	}
 	written, err := os.ReadFile(path)
@@ -230,8 +231,7 @@ func TestItWillNotReplaceAServiceThatIsAlreadyThere(t *testing.T) {
 	var said strings.Builder
 	// The answer to "replace it?" is the default, which is no.
 	ask := newAsker(strings.NewReader("\n"), &said)
-	if err := writeServiceAt(ask, setupAnswers{Token: "t"},
-		filepath.Join(dir, "config.yaml"), existing); err != nil {
+	if err := writeServiceAt(ask, filepath.Join(dir, "config.yaml"), existing); err != nil {
 		t.Fatal(err)
 	}
 	kept, _ := os.ReadFile(existing)
@@ -358,14 +358,17 @@ func TestAQuestionWithNoDefaultIsAskedAgain(t *testing.T) {
 // read by the init system and names nothing secret; the file beside it holds
 // every credential and is readable by nobody else.
 func TestTheServiceFileAndItsCredentialsLandWithTheRightPermissions(t *testing.T) {
-	t.Parallel()
+	onItsOwnMachine(t)
 	dir := t.TempDir()
 	unit := filepath.Join(dir, "ghchronicle.service")
 	var said strings.Builder
 	ask := newAsker(strings.NewReader(""), &said)
-	err := writeServiceAt(ask, setupAnswers{Token: "ghp_token", Sink: "influxdb", SinkKey: "influxsecret"},
-		filepath.Join(dir, "config.yaml"), unit)
-	if err != nil {
+	answers := setupAnswers{Token: "ghp_token", Sink: "influxdb", SinkKey: "influxsecret"}
+	configPath := filepath.Join(dir, "config.yaml")
+	if err := writeCredentials(ask, answers, configPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeServiceAt(ask, configPath, unit); err != nil {
 		t.Fatal(err)
 	}
 	// Only where a mode means something. Windows keeps no POSIX permissions

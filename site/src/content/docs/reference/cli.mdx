@@ -18,33 +18,33 @@ ghchronicle -config /etc/ghchronicle/config.yaml
 
 ## Every flag
 
-| Flag              | Default       | What it does                                                                                                                               |
-| ----------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-setup`          | off           | Ask what a working configuration needs, check each answer against the thing it names, and write it                                          |
-| `-config`         | `config.yaml` | Path to the configuration file                                                                                                             |
-| `-once`           | off           | Run one sweep and exit instead of scheduling; a family that is not due by its cadence is still skipped                                     |
-| `-list`           | off           | Print the repositories that would be collected, and which are set aside, then exit                                                         |
-| `-version`        | off           | Print the version, the commit and the build date, then exit                                                                                |
-| `-groups`         | off           | Print the groups with the families in each, then exit                                                                                      |
-| `-backfill`       | off           | Reach as far back as each surface allows, waiting for the rate limit to reset rather than stopping                                         |
-| `-backfill-since` | none          | Bound the backfill: a date (`2024-01-01`), a duration (`720h`), days (`90d`) or years (`2y`)                                               |
-| `-backfill-status` | off          | Print how far the backfill in progress, and a migration's refill, have got, then exit; it asks GitHub nothing, writes nothing, and needs no token |
-| `-backfill-retry` | `0`           | After a backfill, or a migration's refill, ends with families left, wait this long and go back for them, until a pass records nothing new; `0` does not go back |
-| `-families`       | none          | With `-backfill`, walk only these families, comma separated, the names `-groups` prints; a name that is not a family, or the flag without `-backfill`, is refused with 2 |
-| `-publish-dashboard` | off        | Publish the Grafana dashboard and the datasource it reads from, then exit; it needs the `grafana` section, asks GitHub nothing and needs no token |
-| `-uninstall`      | none          | Remove what this put in place and exit: `dashboard`, `data`, `state`, `all`, comma separated; it lists and removes nothing without `-yes` |
-| `-yes`            | off           | Go ahead with `-uninstall` or `-migrate` rather than only listing what it would do                                                         |
-| `-migrate`        | off           | Print, for every configured store, what an earlier release left there in a shape this one no longer writes and what bringing it along would take, then exit; it changes nothing without `-yes`, and with it applies every pending change and reads what it cleared again |
-| `-migrate-others` | off           | With `-migrate -yes`, also apply a change to a store holding rows of accounts this configuration does not collect, or whose rows could not be compared with it; without `-migrate` it is refused with 2 |
-| `-card`           | none          | Run one sweep and write a summary SVG to this path; that sweep runs every family, whatever the cadences say                                |
-| `-card-only`      | off           | With `-card`, write the SVG and nothing else: no sink is needed, none is written to, and the state file is left as it was                  |
-| `-card-theme`     | `auto`        | `dark`, `light`, `auto`, or `both`: the light card at `-card` and the dark one beside it with `_dark` before the extension, from one sweep |
-| `-card-motion`    | `once`        | `once`, `loop` or `off`; `loop` changes only `terminal` and `ticker`                                                                            |
-| `-card-layout`    | `summary`     | Which of the thirteen [layouts](/ghchronicle/card/layouts/) to draw                                                                             |
-| `-card-fields`    | none          | Comma-separated fields the card shows, from [the fields](/ghchronicle/card/#the-fields); empty means the layout's own default              |
-| `-card-width`     | the layout's  | Card width in pixels. Each layout draws between two ends of its own, which its [section](/ghchronicle/card/layouts/) and `-card-layouts` both state; `badge-row` ignores it, its width following its pills |
-| `-card-speed`     | `0.5`         | How fast an animated layout plays, as a decimal from 0 to 1. `0` is the slowest animation and `1` the fastest; `0.5` is the pace every card has always been drawn at. `0` is not a still card, `-card-motion off` is |
-| `-card-layouts`   | off           | Print the layouts with the fields and the widths each draws, then exit                                                                     |
+| Flag                 | Default       | What it does                                                                                                                                                                                                                                                             |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-setup`             | off           | Ask what a working configuration needs, check each answer against the thing it names, and write it                                                                                                                                                                       |
+| `-config`            | `config.yaml` | Path to the configuration file; `-setup` without it writes to the system's own place instead                                                                                                                                                                             |
+| `-once`              | off           | Run one sweep and exit instead of scheduling; a family that is not due by its cadence is still skipped                                                                                                                                                                   |
+| `-list`              | off           | Print the repositories that would be collected, and which are set aside, then exit                                                                                                                                                                                       |
+| `-version`           | off           | Print the version, the commit and the build date, then exit                                                                                                                                                                                                              |
+| `-groups`            | off           | Print the groups with the families in each, then exit                                                                                                                                                                                                                    |
+| `-backfill`          | off           | Reach as far back as each surface allows, waiting for the rate limit to reset rather than stopping                                                                                                                                                                       |
+| `-backfill-since`    | none          | Bound the backfill: a date (`2024-01-01`), a duration (`720h`), days (`90d`) or years (`2y`)                                                                                                                                                                             |
+| `-backfill-status`   | off           | Print how far the backfill in progress, and a migration's refill, have got, then exit; it asks GitHub nothing, writes nothing, and needs no token                                                                                                                        |
+| `-backfill-retry`    | `0`           | After a backfill, or a migration's refill, ends with families left, wait this long and go back for them, until a pass records nothing new; `0` does not go back                                                                                                          |
+| `-families`          | none          | With `-backfill`, walk only these families, comma separated, the names `-groups` prints; a name that is not a family, or the flag without `-backfill`, is refused with 2                                                                                                 |
+| `-publish-dashboard` | off           | Publish the Grafana dashboard and the datasource it reads from, then exit; it needs the `grafana` section, asks GitHub nothing and needs no token                                                                                                                        |
+| `-uninstall`         | none          | Remove what this put in place and exit: `dashboard`, `data`, `state`, `all`, comma separated; it lists and removes nothing without `-yes`                                                                                                                                |
+| `-yes`               | off           | Go ahead with `-uninstall` or `-migrate` rather than only listing what it would do                                                                                                                                                                                       |
+| `-migrate`           | off           | Print, for every configured store, what an earlier release left there in a shape this one no longer writes and what bringing it along would take, then exit; it changes nothing without `-yes`, and with it applies every pending change and reads what it cleared again |
+| `-migrate-others`    | off           | With `-migrate -yes`, also apply a change to a store holding rows of accounts this configuration does not collect, or whose rows could not be compared with it; without `-migrate` it is refused with 2                                                                  |
+| `-card`              | none          | Run one sweep and write a summary SVG to this path; that sweep runs every family, whatever the cadences say                                                                                                                                                              |
+| `-card-only`         | off           | With `-card`, write the SVG and nothing else: no sink is needed, none is written to, and the state file is left as it was                                                                                                                                                |
+| `-card-theme`        | `auto`        | `dark`, `light`, `auto`, or `both`: the light card at `-card` and the dark one beside it with `_dark` before the extension, from one sweep                                                                                                                               |
+| `-card-motion`       | `once`        | `once`, `loop` or `off`; `loop` changes only `terminal` and `ticker`                                                                                                                                                                                                     |
+| `-card-layout`       | `summary`     | Which of the thirteen [layouts](/ghchronicle/card/layouts/) to draw                                                                                                                                                                                                      |
+| `-card-fields`       | none          | Comma-separated fields the card shows, from [the fields](/ghchronicle/card/#the-fields); empty means the layout's own default                                                                                                                                            |
+| `-card-width`        | the layout's  | Card width in pixels. Each layout draws between two ends of its own, which its [section](/ghchronicle/card/layouts/) and `-card-layouts` both state; `badge-row` ignores it, its width following its pills                                                               |
+| `-card-speed`        | `0.5`         | How fast an animated layout plays, as a decimal from 0 to 1. `0` is the slowest animation and `1` the fastest; `0.5` is the pace every card has always been drawn at. `0` is not a still card, `-card-motion off` is                                                     |
+| `-card-layouts`      | off           | Print the layouts with the fields and the widths each draws, then exit                                                                                                                                                                                                   |
 
 ## The five that print and exit
 
@@ -85,11 +85,16 @@ does about it under the [`migrate`](/ghchronicle/configuration/#migrate)
 setting.
 
 That command, and every other one ghchronicle prints for you to run next (the
-resume line of `-backfill-status`, the warnings of a start, the last line of
-`-setup`), names the configuration as it was given, quoted when a shell would
-read part of the path: in single quotes on Linux and macOS, and in double
-quotes on Windows, the one form PowerShell and `cmd` both read as a single
-argument.
+resume line of `-backfill-status`, the warnings of a start, the command `-setup`
+ends with), names the configuration as it was given, or by its full path in the
+case of `-setup`, quoted when a shell would read part of the path: in single
+quotes on Linux and macOS, and in double quotes on Windows, the one form
+PowerShell and `cmd` both read as a single argument.
+
+`-setup` without `-config` writes to the system's own place:
+`/etc/ghchronicle/config.yaml` as root, the account's own configuration
+directory otherwise, `%APPDATA%\ghchronicle` on Windows. No other command looks
+there, so give it that path with `-config`.
 
 ```sh
 ghchronicle -config config.yaml -migrate -yes
@@ -115,11 +120,11 @@ standard error, so standard output is the SQL alone.
 What it applies is recorded as it goes, so running it again after a failure
 carries on without doing anything twice.
 
-| Exit | When                                                                                                                  |
-| ---- | --------------------------------------------------------------------------------------------------------------------- |
-| `0`  | `-migrate`, whatever it finds; `-migrate -yes` when everything pending was applied and read again, or nothing was    |
+| Exit | When                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | `-migrate`, whatever it finds; `-migrate -yes` when everything pending was applied and read again, or nothing was                           |
 | `1`  | `-migrate -yes` left something: a store that refused or did not answer, one held back, a refill that did not finish; or it refused to start |
-| `2`  | A command line that does not parse, `-migrate-others` without `-migrate` among them                                   |
+| `2`  | A command line that does not parse, `-migrate-others` without `-migrate` among them                                                         |
 
 ## The three ways to run a sweep
 

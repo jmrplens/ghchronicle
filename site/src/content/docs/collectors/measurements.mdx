@@ -602,6 +602,11 @@ asked for every attempt rather than the last one. Without it the two tries of a
 re-run are one series, told apart only by the second they finished in, and a
 flaky test cannot be distinguished from a broken one.
 
+A run whose jobs GitHub cannot list keeps its own row and loses only its jobs,
+which the next sweep asks for again. One run answered `502` to that listing for
+41 hours, and until 2.8.1 it kept the runs behind it, and the repository's
+total and cache, from being written.
+
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to
 `run_started_at` is the time a person took to press the button, not a runner
@@ -626,10 +631,11 @@ hundred bytes, and at a hundred runs it was a megabyte and a half per active
 repository every quarter of an hour, forty six percent of everything a day
 downloads. The stores lose nothing: the walk still pages on while a page is
 full of runs newer than the window, up to seven pages, which is the two
-hundred and ten runs two pages of a hundred reached, and the first sweep after
-start and a backfill still ask for a hundred. What changes is the Prometheus exporter,
-which holds only what the last sweep collected and shows the newest thirty runs
-between builds rather than the newest hundred.
+hundred and ten runs two pages of a hundred reached, and the first sweep of a
+new state file, a backfill and the pass after a stop longer than the window ask
+for a hundred. What changes is the Prometheus exporter, which holds only what
+the last sweep collected and shows the newest thirty runs between builds rather
+than the newest hundred.
 
 The jobs of a run are listed once. The jobs of a completed attempt never
 change, and listing them again every sweep was a request per run in the window,
@@ -639,14 +645,16 @@ it wrote, and keeps that memory with the ETag cache in [the file beside the
 state file](/ghchronicle/configuration/#the-cache-beside-it), so a restart asks
 only for new runs and new attempts, as the sweep before it would have; a
 backfill lists every run regardless. A re-run keeps the run's id and is a new
-attempt, so it is listed again. The cap of twenty bounds what a sweep pays, not
-which runs get jobs: a window with more runs than that fills in twenty a sweep.
-A run is remembered only once every store has taken the pass that listed its
-jobs: a pass a store refused forgets its runs, and the next one lists and
-writes them again. The file keeps a run while the listing keeps returning it,
-and forgets it on the same horizon as an answer nobody asks for any more. A
-start that finds no write ledger to say what the stores hold, or a store added
-since, recalls none of them and lists their jobs again.
+attempt, so it is listed again. The cap of twenty bounds what a sweep pays: a
+window with more runs than that fills in twenty a sweep. The pass after a stop
+longer than the window lists up to three hundred a repository, because the one
+after it is back to two hours: the runs past those keep their own row and get
+jobs only from a backfill. A run is remembered only once every store has taken
+the pass that listed its jobs: a pass a store refused forgets its runs, and the
+next one lists and writes them again. The file keeps a run while the listing
+keeps returning it, and forgets it on the same horizon as an answer nobody asks
+for any more. A start that finds no write ledger to say what the stores hold, or
+a store added since, recalls none of them and lists their jobs again.
 
 A run's jobs outlive their steps. Measured on 24 September 2026, GitHub listed
 every job of a run 278 days old, with its times and its runner, and gave every
@@ -830,6 +838,15 @@ reads the newest page of each list, a hundred alerts in every state, and when
 that page comes back full the list is read again with `state=open`, to its end,
 and the counts are taken from that. An alert still open behind a hundred newer
 ones that were fixed is counted; up to 2.5.2 it was not.
+
+Each group a sweep sees in the alerts it reads, in whatever state, has a row, so
+one whose last open alert was fixed reads 0 in the next sweep. Up to 2.8.0 it
+wrote nothing, and its newest row went on saying the alert was open. A group
+none of whose alerts is among the newest hundred, an alert whose advisory
+changed severity, and a repository whose feature was switched off, get no 0, and
+neither does any group of a repository past a hundred alerts in a sweep where
+GitHub refuses the list of open ones. Their last count stays until it leaves the
+range or, through OTLP with `repeat`, until the next restart.
 
 `alerts` is not the same number for both features. For code scanning it is the
 repository's total: when the page comes back full it is the last page GitHub
@@ -1232,19 +1249,23 @@ the gateway answered the lifetime row of fifty archived repositories once in
 9.2 seconds and refused it twice after about eleven, and answered twenty five
 in under seven.
 
-The three dependency measurements are off by default. The SBOM is one call and
-a megabyte or two per repository, and only the aggregate is kept: a single
-dependency bump is three hundred and seventy changes, and what is stored is six
-rows.
+The three dependency measurements are off by default. The SBOM is a report
+GitHub builds when it is asked for one, a megabyte or two per repository, and
+only the aggregate is kept: a single dependency bump is three hundred and
+seventy changes, and what is stored is six rows.
 
 The commit a diff ends at, and the next one starts from, is read as the bare
 SHA of `HEAD` under the `application/vnd.github.sha` media type: forty bytes,
 where the one-commit listing it used to read was five and a half kilobytes.
 The answer carries an ETag and is asked for conditionally, so on a repository
-nobody pushed to the day's read is a free 304, as the listing's was. The SBOM
-is read only when that head moved: GitHub regenerates it on every request, so
-its ETag never matches and each read is charged from its own bucket, and a
-repository without a commit has the packages it had.
+nobody pushed to the day's read is a free 304, as the listing's was. The SBOM is
+read only when that head moved: GitHub makes a new report on every request and
+charges each from its own bucket, and a repository without a commit has the
+packages it had. The report is waited for at most fifteen seconds. One that is
+not ready by then is logged as a failure and asked for again at the family's
+next pass, once and without a wait, and the change rows wait with it. GitHub
+Enterprise Server, whose documentation up to 3.21 has no such report, is asked
+with the single call github.com is closing.
 
 `gh_rate_limit` and `gh_collector_family` are what the collector measures of
 itself. The first is what it has left to spend: GitHub runs fifteen independent

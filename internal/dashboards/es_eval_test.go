@@ -97,8 +97,8 @@ func evalESPanel(t *testing.T, p map[string]any, docs []esDoc) []map[string]any 
 }
 
 // matching is the documents a query's Lucene filter keeps, for the clauses a
-// panel narrows its documents by: a field holding one value, and a field that
-// is there at all. The index and the repository picker select every document
+// panel narrows its documents by: a field holding one value, a field not
+// holding it, and a field that is there at all. The index and the repository picker select every document
 // a test hands over, and any other clause is one this evaluator cannot read,
 // which fails the test rather than answering over documents the query would
 // have left out.
@@ -107,19 +107,20 @@ func matching(t *testing.T, target map[string]any, docs []esDoc) []esDoc {
 	query, _ := target["query"].(string)
 	var keep []func(esDoc) bool
 	for clause := range strings.SplitSeq(query, " AND ") {
-		field, value, ok := strings.Cut(clause, ":")
+		rest, not := strings.CutPrefix(clause, "NOT ")
+		field, value, ok := strings.Cut(rest, ":")
 		switch {
 		case !ok:
 			t.Fatalf("no evaluator for the clause %q of %q", clause, query)
 		case field == "_index" || strings.Contains(value, "${"):
 		case field == "_exists_":
 			keep = append(keep, func(d esDoc) bool { _, has := d[value]; return has })
-		case strings.ContainsAny(clause, `()[]*\"`) || strings.HasPrefix(field, "NOT "):
+		case strings.ContainsAny(clause, `()[]*\"`):
 			t.Fatalf("no evaluator for the clause %q of %q", clause, query)
 		default:
 			keep = append(keep, func(d esDoc) bool {
 				v, has := d[strings.TrimSuffix(field, ".keyword")]
-				return has && fmt.Sprint(v) == value
+				return (has && fmt.Sprint(v) == value) != not
 			})
 		}
 	}

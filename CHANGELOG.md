@@ -13,6 +13,284 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.8.1 - 2026-12-02
+
+- **A commit pushed long after it was made is collected.** A sweep read the
+  commits made in the last two hours, going by each commit's own date, and one
+  page of fifty at most. A commit pushed later than that was never read by any
+  sweep, and a repository whose newest commit was older was skipped. Measured on
+  2026-12-02 for one repository: GitHub listed 227 commits since 2026-11-22
+  and production held 27. A sweep now goes by the id of the default branch's
+  head. The state file keeps the last head each repository was read up to, and a
+  head that changed is read back thirty days, however many pages that takes. The
+  head is recorded only when the walk reached its end and no sink failed. A head
+  that replaced another is read again for the two cadences after, so the checks
+  of a late push do not stay as pending as the push found them. Loki still
+  leaves out what is older than its `max_age`, one hour by default, so a late
+  commit reaches the stores that keep rows and not Loki.
+- **A push writes the commits no pass delivered, and not the month it was read
+  in.** The state file keeps the short id and the day of every commit of the
+  last thirty days that was delivered, under the head on record or an earlier
+  one. So stdout, the file sink and a run without the write ledger get a commit
+  older than the two-cadence window once, as long as no sink refuses it and the
+  push that brought it is more than two cadences old. A commit newer than that
+  goes out on every pass that reads it, as before, for the checks that finished
+  since. The exporter and OTLP do not count an old month as new after a restart,
+  and a renamed branch, a default branch switched to one that is behind and
+  brought level later, or a commit whose author or signature changed does not
+  get a second row because of a later push. A commit made in the last two
+  cadences can still get a second row when the default branch is switched, as in
+  2.8.0. A repository renamed or transferred has no head on record under its new
+  name, so its last thirty days are written once more under it, as its star
+  history already was. No row changes its key.
+- **After upgrading, the first pass of `commits` reads and writes the last
+  thirty days of every repository that has commits in them**, because no head is
+  on record yet. That fills the last month of the hole. The exporter and OTLP do
+  not count those rows as new. A commit already stored under another branch
+  name, author or signature gets a second row, as with a backfill. One
+  `-backfill -families commits` fills the rest, and is also what a commit needs
+  when it is more than thirty days old as it reaches the default branch. By the
+  account's commit counts on 2026-12-02 (28 repositories, about 5,060 commits)
+  the pass is about 120 GraphQL points and, at the 4.2 seconds measured for one
+  busy page, about eight minutes. It is once only where the state file is kept:
+  a run that starts with a new one, such as an Action that keeps none, pays it
+  every time. While any sink keeps refusing the rows no head is recorded, so a
+  repository with no head on record has its month read again and offered to
+  every sink on each pass: the stores behind the write ledger skip what they
+  hold, and stdout and the file sink print the month again each time. A
+  `-card-only` run still reads one page a repository. Later, each sweep that
+  finds a push reads that repository's month again, at a point per fifty
+  commits.
+- **`commits` and `actions` read back to their last run after a stop**, as
+  `issues`, `outbound` and `issueevents` already did. `actions` never goes past
+  thirty days. On that pass it reads up to ten pages of a hundred runs, keeps
+  the newest thirty of each repository and, past those, only the runs that
+  finished since, and lists the jobs of up to 300 runs a repository. All the job
+  listings of one such pass together spend at most half of the budget above the
+  reserve, with twenty a repository always allowed. The pass is not marked as
+  run when it reaches the rate limit reserve, when a run listing fails, when a
+  failure ends the job listings of a repository with runs still to ask about, or
+  when a sink refuses its rows, and the next one reads the same span again. In
+  the service it also goes on for the jobs it left. After a day of that it is
+  marked as run, with a warning: what is still missing then needs a backfill of
+  `actions`. A `-once` that meets the bound on job listings marks the family and
+  logs a warning: every run listed has its row, and the jobs past the bound come
+  only from a backfill. A repository with more than a thousand runs since the
+  last pass has rows for the newest thousand, and the older ones come only from
+  a backfill, with no warning. Before, it read runs of the last two hours: over
+  the ten days to 2026-12-02, 28 of 32 eight hour windows held a repository with
+  more runs than one page of thirty, up to 294.
+- **A run listing that fails part way keeps the pages before it.** A `502` on
+  the second page of a repository's runs discarded the first. The runs of the
+  pages read are written now, and the failure is still reported.
+- **A run whose jobs GitHub cannot list costs its jobs and nothing else.** The
+  `actions` family reads a repository's runs newest first and stopped at the
+  first one whose job listing failed. GitHub answered `502` to that listing for
+  one run of kleidos-dev/meter 326 times, from 2026-11-24 to 2026-11-26, and for
+  those 41 hours that run had no row, the runs behind it were not read, and the
+  repository's `gh_workflow_run_total` and cache were not written. A backfill
+  would have stopped there every time. Every run listed is written now, and the
+  jobs of the others are still read; after three refusals in one repository the
+  pass stops asking for jobs. It is still reported as a failure and the run is
+  asked for again by the next sweep.
+- **A sweep reads fifty failed job logs per repository, not ten, and says when
+  it stops there.** Between 2026-11-21 and 2026-12-02, 28 passes stopped at ten
+  and 43 failed jobs near them were never read, with nothing in the log.
+- **An alert that was fixed stops counting as open.** `gh_dependabot_alert` and
+  `gh_code_scanning_alert` had a row for a group only while it had an open
+  alert, so when its last one was fixed nothing was written again and the newest
+  row, which the tile and the two bar charts read, went on saying it was open.
+  Measured on 2026-12-02 over thirty days: "Open alerts" read 68 Dependabot and
+  76 code scanning alerts where 43 and 3 were open. Each group seen in the
+  alerts a sweep reads now gets a row, 0 when none of them is open, at no extra
+  request: about 72 rows a sweep on that account where there were 6. "Alerts by
+  severity" and "Alerts by ecosystem" draw those groups as a bar of 0, and a
+  severity with nothing open is drawn as 0 in "Open alerts over time" from the
+  first sweep after upgrading; what is already stored keeps its gaps.
+- **A charge listed twice is added up.** A repository deleted and created again
+  under its name is two lines of GitHub's usage report with one name, and
+  `gh_billing_usage` and `gh_org_billing_usage` kept one of the two. Measured on
+  kleidos-dev/meter: four rows of November 2026, one of them 645 Actions minutes
+  beside another of 767. The two months a sweep reads are corrected by the first
+  one; older ones need a backfill of `billing`.
+- **A billing walk reads every month once, whatever the day.** Months were
+  counted back from the day of the walk, and Go reads November 31 as December 1:
+  from the 31st of December a walk asked for December and October twice and
+  never for November, September, June, April or February, and from the 29th or
+  30th of any month it skipped February. A backfill run on one of those days
+  wrote nothing of the months it skipped and recorded itself complete: run
+  `-backfill -families billing` again. A sweep reads two months, and on the 31st
+  of May, July, October or December, or from 29 March (30 March in a leap year)
+  to the end of that month, it read the current one twice and the month before
+  not at all; the next month's sweeps never read it again. A service already
+  running had read that month until then and can lack only its late corrections;
+  one first started on such a day needs the same backfill for the whole month.
+- **The dependency photograph is read as a report.** The `deps` family, off by
+  default, read the SBOM with one call that GitHub said would not be accessible
+  after 2026-11-13. It still answered on 2026-12-02, but a 404 from it would
+  have read as a repository with no dependency graph, and nothing would have
+  said so. The family now asks for a report and fetches it, waiting at most
+  fifteen seconds. Measured on 2026-12-02: the reports of three repositories
+  were ready within two seconds, and for jmrplens/phonometry the report held the
+  same 1,018 packages as the old call, the same number in each ecosystem and
+  under each license. The report is downloaded from storage without the token.
+  One that is not ready, or cannot be read, is a failure in the log, where a 202
+  used to be taken as read. The family's next pass asks for the late report
+  again, or for a new one if the repository moved, GitHub no longer holds it, a
+  day has passed or the service was restarted. GitHub Enterprise Server, whose
+  documentation up to 3.21 has only the old call, is still asked that way. The
+  rows are the same. A photograph costs one core request or more on top of its
+  one of `dependency_sbom`.
+- **A renamed repository listed by its old name is read with the token.** GitHub
+  answers a read under an old name with a 301 to the repository's number, on its
+  own host. The dependency family's read of the head and the job logs followed
+  it without the token, so a private repository was a 404 and a public one was
+  read from the anonymous budget of sixty requests an hour, which the client
+  then kept as its own budget. Measured on github/hub on 2026-12-02: the 301s,
+  and the limit of sixty. A redirect that stays on the API now keeps the token.
+  One to storage is still followed without it. Behind a proxy that is the base
+  URL and leaves GitHub's own address in the redirect, that read still goes
+  without the token, as it has to, and the anonymous budget in its answer is no
+  longer kept as the token's.
+- **A failed download no longer puts its signed address in the log and the
+  stores.** A job log, and since this release an SBOM report, is read from an
+  address in object storage that is its own credential for a few minutes. When
+  storage could not be reached, the error quoted that address whole, and the
+  error goes to the log and to the `error` field of `gh_collector_family` in
+  every store. It now names the path that was asked for, and the cause as
+  before. A redirect to an address that does not parse, and an answer whose
+  status line or headers do not parse, are no longer quoted, and a refusal of an
+  SBOM report by storage is reported by its status alone, since storage may
+  quote the signature in its explanation. For job logs this was so in 2.8.0 too.
+  An address already written has expired.
+- **"Workflows that keep failing" lists workflows that fail.** It counted every
+  conclusion but success, so a workflow its own condition skipped 349 times in
+  350, and that never failed, headed the table at 99.7%. A run canceled by
+  concurrency or skipped decided nothing, as the success rate has always read
+  it, and is now in neither column, in all five dashboards.
+- **"Commits behind a red branch" lists commits where a run failed.** GitHub
+  marks a commit red when a check was only canceled, and the table counted every
+  run that was not a success, so in 12 of the 25 rows it showed on 2026-12-02 no
+  run had failed. A run canceled or skipped is not counted now, except a
+  canceled one that holds a failed job. A run that was re-run is one failed run,
+  where each attempt used to count. The Run link and the run number were taken
+  apart from each other, and could name two different runs: over thirty days
+  they did in 105 of the 194 commits the query matched with more than one run.
+  Both are now the newest failed run's. This is in the InfluxDB and PostgreSQL
+  dashboards, the two that draw the table.
+- **"Workflows that never ran" is now "Workflows idle in the range".** The query
+  has always read the dashboard's range alone, and 43 of the 79 workflow files
+  it listed over thirty days had runs in the same store: a release workflow is
+  there in any range without a release. The description said each was dead or
+  waiting on a trigger that no longer fires. It now says that the list follows
+  the range, that it goes back only as far as the runs collected, and that a
+  reusable workflow has no run of its own when another one calls it. The rows
+  are the same.
+- **`-setup` writes a service that can start.** `-config` has a default of its
+  own, `config.yaml`, so a plain `ghchronicle -setup` wrote in the directory it
+  was run from and named that relative file in the unit. A system service starts
+  in `/`, and systemd 257 says it ignores an `EnvironmentFile` that is not
+  absolute. Without `-config`, the file now goes where the system keeps it:
+  `/etc/ghchronicle` as root, the account's own configuration directory
+  otherwise, `%APPDATA%\ghchronicle` on Windows. A path given with `-config` is
+  made absolute. The directory of the state file is created as well: systemd 257
+  refuses to start a unit that names a missing one as writable (exit 226).
+- **`-setup` keeps the credentials that were typed.** They were written only
+  along with a new service, so answering no to it, or to replacing the one
+  already there, threw them away. `ghchronicle.env` is now always written, after
+  asking if one is there, and always as a new file that only its owner can read
+  (Windows keeps no such mode, and `-setup` says so there). Its values are
+  quoted when they need it, so that a shell and systemd read the same thing: a
+  connection string with an `&` or a `$` in it used to break in a shell. The
+  command `-setup` ends with now loads that file; before, it failed with
+  `GITHUB_TOKEN is unset`. Every other command still reads `config.yaml` in the
+  current directory unless `-config` is given, and `-setup` now says so.
+- **An Elasticsearch dashboard published by the binary has data.** The
+  datasource it creates filtered on a field called `time`, and the documents
+  carry `@timestamp`. Its index pattern is now lowercased, as the sink does to
+  every index it names. The next publish corrects the datasource; one named in
+  `grafana.datasource.uid` is left as it is.
+- **`-setup` writes an Elasticsearch prefix the dashboard reads.** It wrote
+  `ghchronicle-`, the sink adds its own hyphen, and the panels never read the
+  index that made, `ghchronicle--gh_repo`. It now writes `ghchronicle`, and
+  publishing with any other prefix prints a warning (capital letters do not
+  count: the sink lowercases them). **If `-setup` wrote your configuration,
+  changing the prefix is not enough**: the write ledger would not send the rows
+  already written again. Stop the service, reindex each `ghchronicle--X` into
+  `ghchronicle-X` (that keeps the document ids), change the prefix and start it.
+  Until then the dashboard stays empty.
+- **The write ledger forgets what no later sweep can offer.** A row stamped with
+  the sweep's own clock was remembered for thirty days though its identity never
+  comes back. They were about half of it: 3.38 million entries in production
+  against a limit of four million, in memory and in a 67 MB file rewritten up to
+  every five minutes. Within one process each sweep now forgets those of the
+  sweep before; the last sweep before a stop, and a one-shot run, still leave
+  theirs for the thirty days. What an older release left in the file ages out
+  over the month after upgrading, so the file shrinks over that month, and the
+  memory at the first restart after it.
+- **The write ledger is saved hourly.** Rewriting that file whole was about 120
+  times and 8.1 GB a day, to keep about 2 MB of new records. It is now saved
+  every five minutes for the first hour after a start and hourly from then on,
+  and once more at a clean stop. A save that fails is tried again after five
+  minutes. A process killed outright offers again about the last hour's rows at
+  most. A store that keeps one row per identity takes them as the same rows; the
+  SQL file, which appends, holds them twice. The cache file still saves every
+  five minutes.
+- **A value that changes and changes back around a crash is sent.** The ledger
+  file could still hold the value before the last one when the process was
+  killed. If GitHub's value then went back to it, the row was held back as
+  already sent and the store kept the wrong one. A row already known whose value
+  changes is now added to the end of the file at once.
+- **Two failures that were not are no longer reported.** `totals` logged an
+  error when its query of ten counts met GitHub's timeout, with all ten read one
+  by one right after; and `issues` logged one for a repository deleted since the
+  hourly listing, which every other family reads as nothing there.
+- The migration check that compares every measurement's tags with the recorded
+  ones now covers `gh_dependency`, `gh_dependency_license` and
+  `gh_dependency_change`. No tag changed.
+- Dependencies are at their latest releases: the GitHub Actions, GoReleaser
+  2.20.3, cosign 3.1.6, govulncheck 1.10.0, markdownlint-cli2 0.24.2, Node
+  26.14.0, pnpm 12.25.1, the site's packages, the base image, and the stores of
+  the containerised suite, which now runs PostgreSQL 19. TypeScript stays at 6,
+  the newest `astro check` accepts. Three overrides close the four advisories
+  `pnpm audit` listed, all in tools that build or lint the site.
+- **The compose file's PostgreSQL is 19.** A volume that 18 wrote is refused by
+  19 and left as it was, so a file already in use keeps working until its image
+  is changed. The [Docker
+  page](https://docs.jmrp.io/ghchronicle/install/docker/#from-postgresql-18-to-19)
+  has the commands that carry the data over, run as written from 18.7 to 19.0.
+- Known and not changed: two runs of one workflow with one actor and one
+  conclusion that finish in the same second are one row, since GitHub dates a
+  run to the second and the tags do not name it. Measured on 2026-12-02: 185 of
+  the 9,757 runs a first sweep of this account reads, and 5 of 1,789 over the
+  three and a half days before. Telling them apart changes what a stored row is
+  keyed by, which needs a migration of its own. Of the security alerts, a group
+  none of whose alerts is among the newest hundred, an alert whose advisory
+  changed severity, and a repository whose feature was switched off, get no 0,
+  and neither does any group of a repository past a hundred alerts in a sweep
+  where GitHub refuses the list of open ones. Their last count stays until it
+  leaves the range or, through OTLP with `repeat`, until the next restart.
+  `joblogs` keeps no memory of what it read, so about half of its downloads are
+  repeats, and a failure GitHub lists after it has left the window (twice the
+  cadence) is not read. The launchd agent and the Windows task that `-setup`
+  writes do not load `ghchronicle.env`, so on those two systems the service
+  still needs the token set another way. An SBOM report that takes longer than
+  fifteen seconds is asked for again by the next pass only if the repository's
+  head has not moved; a repository whose head moves between every two passes and
+  whose reports are all that slow is reported as a failure each time and gets no
+  dependency rows.
+- Not verified: the new reading of commits and of runs against production; for
+  the SBOM, the fallback to the old call against a real GitHub Enterprise
+  Server, what GitHub will answer to that call once it is closed and a report
+  that takes longer than fifteen seconds, which was only tested with the fake; a
+  private renamed repository on GitHub itself; the Elasticsearch fixes against a
+  live Elasticsearch and Grafana, the PowerShell command on a Windows machine
+  and the quoting in a real zsh; and a run whose jobs GitHub refuses, against
+  GitHub itself, since the run above was deleted with its repository, so only
+  the fake one answers that way; object storage quoting a signature in a
+  refusal, which is taken from S3's and Azure's documented error fields and was
+  only tested with a fake.
+
 ## 2.8.0 - 2026-11-21
 
 - **A section of the dashboard for organisations.** Listing an organisation in

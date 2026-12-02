@@ -519,6 +519,18 @@ back on every pass stops with it, unless a pull request's remaining commits
 really could not be read. See
 [`gh_achievement_progress`](/ghchronicle/collectors/measurements/).
 
+## To 2.8.1
+
+### `commits` reads the last thirty days once
+
+The first pass of `commits` after upgrading to 2.8.1 reads and writes the last
+thirty days of every repository that has commits in them, once per state file: a
+run that keeps none does it every time. Releases up to 2.8.0 missed commits
+pushed more than two hours after they were made; run
+`-backfill -families commits` once to fill what is older than thirty days. A
+commit already stored under another branch name, author or signature gets a
+second row, from that pass and from the backfill alike.
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).

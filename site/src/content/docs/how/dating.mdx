@@ -148,6 +148,11 @@ The reducer also publishes `total`, a running count of distinct items seen per
 series. That is what lets a Prometheus dashboard answer "per day" at all, through
 `increase()` over a monotonic counter, since it has no rows to count.
 
+A commit read long after it happened by a sweep that cannot tell whether it is
+new, which is a repository with no `commit_head` on record, goes to the stores
+that keep rows and is left out of the reduction: counted, a month of history
+would look like one hour's work.
+
 ### The twelve that are never served
 
 Twelve of the measurements carry `skip`, so a Prometheus exporter and an OTLP

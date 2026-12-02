@@ -821,7 +821,11 @@ func gTbl(expr, name string, cols []col) (targets []Target, tf []any) {
 
 // ── Elasticsearch ───────────────────────────────────────────────────────────
 
-func idx(m string) string { return "ghchronicle-" + m }
+// ElasticsearchPrefix is the sink prefix the panels read. They name their
+// index whole, so what another prefix wrote is on no panel.
+const ElasticsearchPrefix = "ghchronicle"
+
+func idx(m string) string { return ElasticsearchPrefix + "-" + m }
 
 // lq is the Lucene query of a target: the index that holds the measurement, so
 // one datasource over ghchronicle-* serves every panel, then the filters.

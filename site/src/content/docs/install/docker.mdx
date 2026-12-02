@@ -262,6 +262,38 @@ named volume: a `flock` one of them held was refused to the other, and granted
 once the first had gone. A one-shot container a scheduler runs, below, holds
 no lock while it sweeps, so pause the scheduler for the length of the two runs.
 
+## From PostgreSQL 18 to 19
+
+The compose file's PostgreSQL is 19 since 2.8.1. A new installation has nothing
+to do. PostgreSQL does not open the files an older major version wrote: over a
+volume from 18, the 19 container exits with `there appears to be PostgreSQL data
+in: /var/lib/postgresql/18/docker` and leaves the data as it was. Writing
+`postgres:18-alpine` back starts it again, and staying on 18 is fine.
+
+To move, take a copy of the database with the old file still in place:
+
+```sh
+docker compose stop ghchronicle
+docker compose exec -T postgres pg_dump -U ghchronicle ghchronicle > ghchronicle.sql
+grep 'PostgreSQL database dump complete' ghchronicle.sql
+```
+
+Go on only if the last command printed its line: the next step deletes the old
+volume, and from there on that file is the only copy. Then put `postgres:19-alpine`
+in the file, or take the new one, and run:
+
+```sh
+docker compose down
+docker volume rm ghchronicle_postgres
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U ghchronicle ghchronicle < ghchronicle.sql
+docker compose up -d
+```
+
+Only `postgres` is started before the copy is read back, so that the collector
+does not make the tables first. Measured with these commands from 18.7 to 19.0:
+a table of 100,000 rows came back with every row and its primary key.
+
 ## One sweep, then exit
 
 The container takes the same flags as the binary, so a scheduler can run it

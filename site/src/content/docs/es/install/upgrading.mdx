@@ -546,6 +546,18 @@ cada pasada deja de salir con ello, salvo que de verdad no se pudieran leer los
 commits que le quedaban a una pull request. Ver
 [`gh_achievement_progress`](/ghchronicle/es/collectors/measurements/).
 
+## A la 2.8.1
+
+### `commits` lee una vez los últimos treinta días
+
+La primera pasada de `commits` tras actualizar a la 2.8.1 lee y escribe los
+últimos treinta días de cada repositorio que tiene commits en ellos, una vez por
+fichero de estado: una ejecución que no lo conserva lo hace cada vez. Las
+versiones hasta la 2.8.0 perdían los commits subidos más de dos horas después de
+hacerse; ejecuta `-backfill -families commits` una vez para completar lo
+anterior a treinta días. Un commit ya guardado con otro nombre de rama, autor o
+firma tiene una segunda fila, tanto por esa pasada como por el backfill.
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

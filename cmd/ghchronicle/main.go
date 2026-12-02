@@ -272,6 +272,14 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 		fmt.Fprintln(stderr, err)
 		return o, err
 	}
+	if o.setup {
+		given := false
+		fs.Visit(func(f *flag.Flag) { given = given || f.Name == "config" })
+		if o.path, err = setupPath(o.path, given); err != nil {
+			fmt.Fprintln(stderr, err)
+			return o, err
+		}
+	}
 	return o, nil
 }
 
@@ -398,6 +406,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 
 	runner := newRunner(cfg, api, sinks, logger, &o)
 	runner.State = state
+	runner.OnSweep = ledger.BeginSweep
 	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
 	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
 	switch {
@@ -1320,10 +1329,25 @@ func writeCard(path string, c *render.Card, opts *render.Options) error {
 // `..` before it looks at the disk, while Linux and macOS walk every step and
 // fail on one that does not exist; read as written, `out/../card.svg` is the
 // card beside out on all three, whether or not out is there.
+//
+// The temporary file is always a new one. A mode is only asked for when a file
+// is created, so one left there readable by everyone would keep its own and
+// the rename would carry it over, to a card and to the credentials alike.
 func replaceFile(path string, data []byte) error {
 	path = filepath.Clean(path)
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

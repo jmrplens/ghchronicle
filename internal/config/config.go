@@ -688,7 +688,7 @@ var defaultEvery = map[string]family{
 	},
 	"commits": {
 		every: 1 * time.Hour, group: "work",
-		why: "one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted",
+		why: "one GraphQL point per repository whose default branch has a commit from the last two cadences, which 38 of 999 answers measured had, one per fifty commits of the last month in each that was pushed to, and one per twenty-five repositories, shared with issues and issueevents, to ask which, so the hour is how soon a push is charted",
 	},
 	"activity": {
 		every: 15 * time.Minute, group: "feeds",

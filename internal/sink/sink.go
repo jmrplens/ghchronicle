@@ -28,6 +28,12 @@ type Point struct {
 	Tags        map[string]string
 	Fields      map[string]any
 	Time        time.Time
+	// Past says the row is history read again, or for the first time long
+	// after it happened, and not something this sweep found to have just
+	// happened. A store that keeps rows takes it like any other, at its own
+	// date. The Reducer leaves it out: it publishes what a sweep found and a
+	// running total that says when, and has no date to put history at.
+	Past bool
 }
 
 // Distinct keeps one point of each identity, the last one given, in the
@@ -41,7 +47,7 @@ func Distinct(points []Point) []Point {
 	at := make(map[string]int, len(points))
 	out := make([]Point, 0, len(points))
 	for _, p := range points {
-		id := identity(p)
+		id := Identity(p)
 		if i, seen := at[id]; seen {
 			out[i] = p
 			continue

@@ -2,6 +2,9 @@ package collect
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,9 +17,10 @@ import (
 // Two endpoints that answer different questions:
 //
 //   - The SBOM is a photograph: every package present today, with its license.
-//     It is one call and 1.8 MB on a repository with two thousand packages, so
-//     only the aggregate is kept. A row per package would be a series per
-//     package version and would say nothing a license histogram does not.
+//     It is a report asked for and then fetched (see photograph), 1.8 MB on a
+//     repository with two thousand packages, so only the aggregate is kept. A
+//     row per package would be a series per package version and would say
+//     nothing a license histogram does not.
 //   - The dependency diff is the change: which packages entered and left
 //     between two commits, with the license each brought and the advisory each
 //     one carried. A single dependency bump measured 370 changes, one of them
@@ -24,7 +28,7 @@ import (
 //     kept, six rows per range rather than three hundred and seventy.
 //
 // Both are off by default. The SBOM has its own rate limit bucket of a hundred
-// an hour, and neither is worth a call on an account that does not care about
+// a minute, and neither is worth a call on an account that does not care about
 // its dependency graph.
 type Dependencies struct {
 	// Base is the commit the diff starts from, usually the head of the last
@@ -42,6 +46,22 @@ type Dependencies struct {
 	// minute rather than on every sweep. The compare endpoint is not
 	// remembered: its path names a fresh range each time. Nil asks every time.
 	Refusals *Refusals
+	// Pending is the report an earlier pass left unread because it was not
+	// ready in time, and after Collect the one to hand the next pass. Empty
+	// when there is none.
+	Pending PendingReport
+	// Pause is how long to leave a report before the first ask for it. Zero
+	// means reportPause; see fetchReport.
+	Pause time.Duration
+}
+
+// PendingReport is a report GitHub was still building when the wait for it
+// ended. Losing one costs asking for another.
+type PendingReport struct {
+	ID string
+	// Head is the commit the report was asked for at, and Asked is when.
+	Head  string
+	Asked time.Time
 }
 
 func (d *Dependencies) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
@@ -59,20 +79,21 @@ func (d *Dependencies) Collect(ctx context.Context, c *ghapi.Client, repo Repo, 
 	moved := d.Base == "" || head == "" || d.Base != head
 
 	// The photograph is read when the default branch moved, and on the first
-	// sweep, which has no base to compare against. GitHub regenerates the SBOM
-	// on every request, so its ETag never matches and each read is charged
-	// from that bucket of a hundred a minute, while the head is a 40 byte
-	// answer that is a free 304 when nothing changed: a repository without a
-	// commit since the last sweep has the same packages it had, and asking
-	// again would only spend the bucket to be told so. ResolvedHead stays
-	// empty until the photograph is taken, so a failed read is asked again
-	// next sweep.
+	// sweep, which has no base to compare against. GitHub makes a new report
+	// on every request, so each read is charged from that bucket of a hundred
+	// a minute, while the head is a 40 byte answer that is a free 304 when
+	// nothing changed: a repository without a commit since the last sweep has
+	// the same packages it had, and asking again would only spend the bucket
+	// to be told so. ResolvedHead stays empty until the photograph is taken,
+	// so a read that failed, or a report that was not ready in time, is asked
+	// for again at the family's next pass. The range waits with it: written
+	// now and again from the same base next time, it would be counted twice.
 	if d.SBOM && moved {
-		pts, err := sbomPoints(ctx, c, d.Refusals, repo, base, now.UTC().Truncate(24*time.Hour))
+		packages, err := d.photograph(ctx, c, repo, head, now)
 		if err != nil {
 			return points, err
 		}
-		points = append(points, pts...)
+		points = append(points, sbomPoints(packages, base, now.UTC().Truncate(24*time.Hour))...)
 	}
 
 	d.ResolvedHead = head
@@ -128,23 +149,205 @@ type sbomPackage struct {
 	} `json:"externalRefs"`
 }
 
-// sbomPoints is the photograph: how many packages there are, by ecosystem and
-// by license. A repository with no dependency graph yields none of it.
-func sbomPoints(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base map[string]string, day time.Time) ([]sink.Point, error) {
-	var res struct {
-		SBOM struct {
-			Packages []sbomPackage `json:"packages"`
-		} `json:"sbom"`
+// sbomDocument is the part of an SPDX document this reads. Packages stays nil
+// when the document has no such list, which is not a list of none.
+type sbomDocument struct {
+	Packages []sbomPackage `json:"packages"`
+}
+
+// photograph reads the SBOM. A repository with no dependency graph has none,
+// which is not an error.
+//
+// It is two calls: generate-report answers 201 with the address of a report,
+// and fetch-report answers 202 until that report is built and then redirects
+// to it. The one call that answered with the SBOM itself is closing down:
+// GitHub said it would not be accessible after 2026-11-13. On 2026-12-02 it
+// still answered, with a Sunset header of that date, and for
+// jmrplens/phonometry it held the same 1,018 packages as the report, the same
+// number in each ecosystem and under each license.
+//
+// Measured the same day: every generate-report makes a new report, asked
+// conditionally or not, and charges dependency_sbom; every fetch-report
+// charges core. The report is the bare SPDX document, without the "sbom" key
+// the one call wraps it in. A repository with no dependency graph answers
+// generate-report 404, which is what Refusals remembers.
+//
+// GitHub Enterprise Server, up to 3.21 by its documentation, has only the one
+// call, so there a 404 is asked again of it. Not on github.com, where the 404
+// already means there is no graph and a second call would say nothing more.
+//
+// A report an earlier pass left unread is asked for first, once and with no
+// wait. A pass that only ever asked for a report of its own would never read
+// one that takes longer than a pass waits, and would hold the family for that
+// long every time.
+func (d *Dependencies) photograph(ctx context.Context, c *ghapi.Client, repo Repo, head string, now time.Time) ([]sbomPackage, error) {
+	path := repoPathPrefix + repo.FullName + "/dependency-graph/sbom"
+	if packages, done, err := d.lateReport(ctx, c, path, head, now); done {
+		return packages, err
 	}
-	if _, _, err := m.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/dependency-graph/sbom", &res, ""); err != nil {
-		if isSkippable(err) {
-			return nil, nil
+	var report struct {
+		URL string `json:"sbom_url"`
+	}
+	err := d.Refusals.GetFresh(ctx, c, path+"/generate-report", &report)
+	if isRefusal(err) {
+		if c.EnterpriseServer() {
+			return d.exportSBOM(ctx, c, path)
 		}
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
+	// Only the id is taken from the address. The host is the one this client
+	// was pointed at, never one an answer names: it is sent the token, and the
+	// address says api.github.com through a proxy too.
+	_, id, found := strings.Cut(report.URL, fetchReportPath)
+	if !found || id == "" || strings.ContainsAny(id, "/?#%") {
+		return nil, fmt.Errorf("%s/generate-report: no report in the answer: %q", path, report.URL)
+	}
+	doc, err := d.fetchReport(ctx, c, path+fetchReportPath+id)
+	if isNotReady(err) {
+		d.Pending = PendingReport{ID: id, Head: head, Asked: now}
+	}
+	return packagesOf(doc, path, err)
+}
+
+// fetchReportPath is what comes between the SBOM's path and a report's id.
+const fetchReportPath = "/fetch-report/"
+
+// pendingFor is how long a report that is still being built is asked for
+// before another is. GitHub keeps a report for up to a week, and one a day old
+// and not built is more likely lost than slow.
+const pendingFor = 24 * time.Hour
+
+// lateReport asks for the report an earlier pass left unread. Not done is that
+// there is none, or none that can still be this head's photograph: another
+// commit may have other packages, GitHub answers a report it no longer holds
+// 404, and one past pendingFor is given up on.
+func (d *Dependencies) lateReport(ctx context.Context, c *ghapi.Client, path, head string, now time.Time) (packages []sbomPackage, done bool, err error) {
+	late := d.Pending
+	d.Pending = PendingReport{}
+	if late.ID == "" || head == "" || late.Head != head {
+		return nil, false, nil
+	}
+	var doc sbomDocument
+	err = c.GetReport(ctx, path+fetchReportPath+late.ID, &doc)
+	if isRefusal(err) {
+		return nil, false, nil
+	}
+	if isNotReady(err) {
+		if now.Sub(late.Asked) >= pendingFor {
+			return nil, false, nil
+		}
+		d.Pending = late
+	}
+	packages, err = packagesOf(doc, path, err)
+	return packages, true, err
+}
+
+// packagesOf is what a report listed, or why there is no report to read.
+func packagesOf(doc sbomDocument, path string, err error) ([]sbomPackage, error) {
+	if err != nil {
+		return nil, err
+	}
+	if doc.Packages == nil {
+		// Counting this as no packages would store the head over a document
+		// nobody read.
+		return nil, fmt.Errorf("%s/fetch-report: the report has no list of packages", path)
+	}
+	return doc.Packages, nil
+}
+
+// isNotReady reports whether GitHub is still building the answer.
+func isNotReady(err error) bool {
+	_, ok := errors.AsType[*ghapi.NotReadyError](err)
+	return ok
+}
+
+// exportSBOM is the single call the reports replaced.
+func (d *Dependencies) exportSBOM(ctx context.Context, c *ghapi.Client, path string) ([]sbomPackage, error) {
+	var res struct {
+		SBOM sbomDocument `json:"sbom"`
+	}
+	_, _, err := d.Refusals.GetJSON(ctx, c, path, &res, "")
+	if isRefusal(err) {
+		return nil, nil
+	}
+	return res.SBOM.Packages, err
+}
+
+const (
+	// reportPause is how long a report is left before the first ask for it.
+	// Measured on 2026-12-02: a fetch made at once was answered 202 with
+	// Retry-After: 1, and the reports of three repositories, cli/cli among
+	// them, were each there within two seconds of being asked for.
+	reportPause = time.Second
+	// reportPatience bounds the whole wait, in first pauses: four asks, after
+	// 1, 2, 4 and 8 of them.
+	reportPatience = 15
+)
+
+// fetchReport asks for a report until it is built, for as long as it is worth
+// holding the family for it.
+//
+// What comes back after that is the NotReadyError, as a failure. The pass goes
+// on to the next repository, and a repository whose report never comes is seen
+// to have no photograph, rather than taken for one with no graph.
+func (d *Dependencies) fetchReport(ctx context.Context, c *ghapi.Client, path string) (sbomDocument, error) {
+	var doc sbomDocument
+	first := d.Pause
+	if first <= 0 {
+		first = reportPause
+	}
+	var waited time.Duration
+	for pause := first; ; {
+		select {
+		case <-ctx.Done():
+			return doc, ctx.Err()
+		case <-time.After(pause):
+		}
+		waited += pause
+		err := c.GetReport(ctx, path, &doc)
+		pending, ok := errors.AsType[*ghapi.NotReadyError](err)
+		if !ok {
+			return doc, missingReport(err)
+		}
+		pause = max(2*pause, pending.RetryAfter)
+		if waited+pause > reportPatience*first {
+			return doc, fmt.Errorf("after %s: %w", waited, err)
+		}
+	}
+}
+
+// missingReport turns a refusal of a report GitHub has just named into the
+// failure it is. The same 403 or 404 from generate-report says there is no
+// dependency graph, and read that way here it would store the head of a
+// repository whose photograph nobody took.
+func missingReport(err error) error {
+	refused, ok := errors.AsType[*ghapi.UnavailableError](err)
+	if !ok {
+		return err
+	}
+	return &ghapi.StatusError{
+		Path: refused.Path, Code: refused.Status,
+		Status: fmt.Sprintf("%d %s", refused.Status, http.StatusText(refused.Status)),
+		Body:   refused.Reason,
+	}
+}
+
+// isRefusal reports whether the answer was that there is nothing here. A 202
+// is not one: a photograph GitHub is still making is one to ask for again.
+func isRefusal(err error) bool {
+	_, ok := errors.AsType[*ghapi.UnavailableError](err)
+	return ok
+}
+
+// sbomPoints is the photograph: how many packages there are, by ecosystem and
+// by license.
+func sbomPoints(packages []sbomPackage, base map[string]string, day time.Time) []sink.Point {
 	byEcosystem, byLicense := map[string]int{}, map[string]int{}
-	for i := range res.SBOM.Packages {
-		p := &res.SBOM.Packages[i]
+	for i := range packages {
+		p := &packages[i]
 		byEcosystem[ecosystemOf(p.ExternalRefs)]++
 		license := p.LicenseConcluded
 		if license == "" || license == "NOASSERTION" {
@@ -172,7 +375,7 @@ func sbomPoints(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, ba
 			Time:        day,
 		})
 	}
-	return points, nil
+	return points
 }
 
 // shaMediaType asks the commit endpoint for the bare SHA. It is the one

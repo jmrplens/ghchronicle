@@ -42,10 +42,12 @@ Concretely, and in rough order of interest:
   `sinks.dedupe_file` names another; `sinks.file.path`, `sinks.sql.path` and
   `log.file`; the card at `-card`, and its `_dark` twin with
   `-card-theme both`; and what `-setup` writes: the configuration, at
-  `-config` or the system's default path, and when a service is asked for,
-  its unit, plist or task file and `ghchronicle.env` beside the
-  configuration. The state, the cache, the checkpoint, the ledger and the
-  card are each written to a `.tmp` beside them first and renamed into place.
+  `-config` or the system's default path, `ghchronicle.env` beside it, the
+  directory the state goes in, and when a service is asked for, its unit,
+  plist or task file. The state, the cache, the checkpoint, the ledger, the
+  card and `ghchronicle.env` are each written to a `.tmp` beside them first and
+  renamed into place; between two of those, the ledger also takes records at
+  its end.
 - Anything in a GitHub response that changes what the process executes, opens
   or writes, rather than only what it records.
 - A dependency advisory that this project's use actually reaches.

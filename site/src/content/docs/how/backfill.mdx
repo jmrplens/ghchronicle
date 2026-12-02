@@ -306,7 +306,8 @@ that a sweep reads.
   row, where a sweep reads two.
 - The newest hundred webhook deliveries per hook, where a sweep reads thirty.
 - At most 500 failed job logs per repository, none older than ninety days,
-  once `joblogs` has a cadence; a sweep reads at most ten.
+  once `joblogs` has a cadence; a sweep reads the newest fifty of its window,
+  and no later sweep reads the rest; a line in the log says where it stopped.
 
 Two things a sweep remembers, a backfill leaves alone. A 403 or 404 that a
 sweep [remembers for a day](/ghchronicle/api/#a-refusal-is-remembered-too) is

@@ -91,8 +91,18 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 	}
 	var points []sink.Point
 	empty := 0
+	// Counted back from the first of the month: Go reads November 31 as
+	// December 1, so counted back from the 31st the walk asked for five months
+	// of the year twice and for the five before them never, and from the 29th
+	// or the 30th it skipped February. A backfill wrote nothing of the skipped
+	// months and recorded itself complete. A sweep reads two months, and the
+	// days it skipped the earlier one on are the last of their month, so no
+	// later sweep read it either. In UTC, whatever zone now is in: it is a date
+	// to count from, and a zone whose clocks go forward at midnight on a first
+	// has no such instant, which Go gives as the day before.
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for i := range months {
-		t := now.AddDate(0, -i, 0)
+		t := first.AddDate(0, -i, 0)
 		if b.Walk.past(time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC)) {
 			break
 		}
@@ -129,6 +139,11 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 		} else {
 			empty = 0
 		}
+		// Where in points each row of the month is. GitHub lists a repository
+		// deleted and created again under its name as two, with one name: on
+		// 2026-12-02 kleidos-dev/meter had two lines on four days of one SKU,
+		// and the store kept whichever was written last of the two.
+		rows := make(map[string]int, len(res.UsageItems))
 		// k, not i: i is the month this page belongs to, and it is still
 		// live here.
 		for k := range res.UsageItems {
@@ -152,7 +167,7 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 			// SKU, one day, so it is stamped at the day, and a re-read
 			// rewrites it whatever minute GitHub reports next time.
 			day = day.UTC().Truncate(24 * time.Hour)
-			points = append(points, r.point(
+			p := r.point(
 				merge(billingRepoTags(r.who, u.OrgName, u.RepositoryName), map[string]string{
 					"product": u.Product, "sku": u.SKU, "unit": u.UnitType,
 				}),
@@ -164,10 +179,30 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 					"url": r.page,
 				},
 				day,
-			))
+			)
+			points = addCharge(points, rows, p)
 		}
 	}
 	return points, nil
+}
+
+// addCharge appends a charge, or adds its amounts to the row it shares with one
+// already there. rows is where in points each row of the month is.
+func addCharge(points []sink.Point, rows map[string]int, p sink.Point) []sink.Point {
+	id := sink.Identity(p)
+	at, again := rows[id]
+	if !again {
+		rows[id] = len(points)
+		return append(points, p)
+	}
+	for _, name := range []string{"quantity", "gross", "discount", "net"} {
+		so, had := points[at].Fields[name].(float64)
+		more, has := p.Fields[name].(float64)
+		if had && has {
+			points[at].Fields[name] = so + more
+		}
+	}
+	return points
 }
 
 // billingRepoTags names the repository a charge belongs to, in the one shape

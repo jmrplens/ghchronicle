@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/collect"
@@ -99,7 +100,8 @@ type Runner struct {
 	// which no later sweep does again; history_read would do the same to the
 	// one whole read of its daily star history, leaving every later sweep on
 	// the newest page; last_head would move the dependency diff's
-	// base past changes no range can name afterwards; last_full would spend
+	// base past changes no range can name afterwards; commit_head would call
+	// a push read whose commits no store holds; last_full would spend
 	// the day's read of the pull requests nobody touched;
 	// last_notified would cut the inbox window past threads the stores never
 	// saw; last_event would stop the next feed read at an event they never
@@ -197,6 +199,11 @@ type Runner struct {
 	// health.go.
 	health health
 
+	// OnSweep is told the instant each sweep dates its current state by,
+	// before any family runs. The command hands it the write ledger's
+	// BeginSweep.
+	OnSweep func(now time.Time)
+
 	// Now is the clock the sweep reads, for the one test that needs two of
 	// them. Nil is time.Now, which is what everything but that test uses.
 	Now func() time.Time
@@ -224,6 +231,18 @@ type Runner struct {
 	// takes as it did before the batch. Rebuilt by every forks batch.
 	forkOverflow map[string]bool
 
+	// late is the actions pass after a stop that is under way, and nil in any
+	// other pass: see latePass.
+	late *latePass
+	// lateRefused is whether the last actions pass was one after a stop and a
+	// sink refused its rows.
+	lateRefused bool
+
+	// lateReports is, per repository, the SBOM report GitHub had not built
+	// when the last pass of deps stopped waiting for it. In memory alone: a
+	// restart costs asking for another.
+	lateReports map[string]collect.PendingReport
+
 	// moved is what this sweep's movement query said of each repository, and
 	// movedAsked whether it has been asked; unmoved counts, per family, the
 	// repositories this sweep left unread on its answer. All three are per
@@ -233,6 +252,12 @@ type Runner struct {
 	accountNodeID string
 	movedAsked    bool
 	unmoved       map[string]int
+
+	// headsRead is the default branch heads whose commits this sweep has read
+	// to the end and not yet delivered, by full name. settleHead and
+	// settleHeads move them into the state file once every sink took the rows,
+	// and drop them when one did not.
+	headsRead map[string]ReadHead
 }
 
 // walk is the pagination bound for the current sweep: the collector's own
@@ -310,9 +335,14 @@ func (r *Runner) Once(ctx context.Context) error {
 		}
 		r.Log.Info(why)
 	}
+	if r.OnSweep != nil {
+		r.OnSweep(now)
+	}
 	r.openProgress(now)
 	r.beginHealth()
-	r.moved, r.movedAsked, r.unmoved = nil, false, nil
+	// headsRead with them: a sweep canceled between reading a repository and
+	// delivering it leaves a head nothing may record.
+	r.moved, r.movedAsked, r.unmoved, r.headsRead = nil, false, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -596,23 +626,10 @@ func (r *Runner) repoFamilies(ctx context.Context, now time.Time) error {
 			r.Log.Info("nothing moved since the window, repositories left unread", "family", family, "repos", n)
 		}
 		delivered := r.emit(ctx, family, pass.points)
-		if family == "actions" {
-			r.settleExpanded(delivered)
-		}
+		r.settlePass(family, delivered, now)
 		r.noteFamily(family, pass.covered+written, pass.failed, pass.written)
 		r.saveCacheSoon()
-		// A family where every repository failed has not run. Marking it would
-		// hide the outage until its next cadence, which for the slow families
-		// is half a day.
-		//
-		// Counted against the repositories this pass covers rather than against
-		// every repository there is, because a resumed walk covers only the
-		// ones the checkpoint does not already hold. Without a checkpoint the
-		// two are the same number, and settled before the loop rather than by
-		// it, so a pass that stopped early for want of budget is read as it
-		// always was: some repositories failed, not all of them.
-		if pass.failed > 0 && pass.failed == pass.covered {
-			r.Log.Warn("family failed everywhere, not marking it as run", "family", family, "repos", pass.failed)
+		if r.unfinished(family, pass, delivered, now) {
 			continue
 		}
 		// Recorded complete only when every repository of this walk is
@@ -631,6 +648,93 @@ func (r *Runner) repoFamilies(ctx context.Context, now time.Time) error {
 		r.markRun(family, due, now)
 	}
 	return nil
+}
+
+// settlePass ends what a pass learned that depends on its rows arriving.
+func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
+	switch family {
+	case "actions":
+		r.settleExpanded(delivered)
+		r.lateRefused = !delivered && r.late != nil
+	case "commits":
+		r.settleHeads(delivered, now)
+	}
+}
+
+// unfinished reports whether a pass must be left unmarked, for the next sweep
+// to take the family again, and says why.
+//
+// A family where every repository failed has not run. Marking it would
+// hide the outage until its next cadence, which for the slow families
+// is half a day.
+//
+// Counted against the repositories this pass covers rather than against
+// every repository there is, because a resumed walk covers only the
+// ones the checkpoint does not already hold. Without a checkpoint the
+// two are the same number, and settled before the loop rather than by
+// it, so a pass that stopped early for want of budget is read as it
+// always was: some repositories failed, not all of them.
+//
+// The actions pass after a stop of the service is read on its own terms: see
+// leftBehind.
+func (r *Runner) unfinished(family string, pass familyPass, delivered bool, now time.Time) bool {
+	if pass.failed > 0 && pass.failed == pass.covered && (pass.written == 0 || !r.actionsCatchUp(family, now)) {
+		r.Log.Warn("family failed everywhere, not marking it as run", "family", family, "repos", pass.failed)
+		return true
+	}
+	return r.actionsCatchUp(family, now) && r.leftBehind(pass, delivered, now)
+}
+
+// catchUpFor is how long the actions pass after a stop is taken again for what
+// it left behind.
+const catchUpFor = 24 * time.Hour
+
+// actionsUnfinished is the key of LastRun that says when the first of those
+// passes ended.
+const actionsUnfinished = "actions/unfinished"
+
+// leftBehind reports whether the actions pass after a stop must be taken again.
+//
+// It is the only pass that reads back to the last run. Marked, the next is back
+// to a window of two hours, and what this one did not get stays out of the
+// stores until a backfill: the repositories it had no budget for, the runs of a
+// listing that failed, the jobs never asked for behind a failure that ended the
+// job listings of a repository, every row when a sink refused them, and, in the
+// loop, the jobs it left for the next tick to ask for (see latePass). A run that
+// was asked for its jobs and alone refused them has its row and is not one of
+// these, since one such run was refused for 41 hours. Unmarked, the next pass
+// reads back to the same run, past the runs whose jobs this one wrote.
+//
+// For a day and no longer, so that a sink that refuses every old row, or a
+// repository GitHub cannot list, does not hold the family unmarked for ever. The
+// day is counted in the state file, because a run started by cron is a process of
+// its own each time; a run that comes less often than daily takes it twice. A
+// record no newer than the last run is of an earlier stop.
+func (r *Runner) leftBehind(pass familyPass, delivered bool, now time.Time) bool {
+	jobs := r.late != nil && r.late.capped
+	if !pass.short && pass.unread == 0 && pass.unasked == 0 && delivered && (!jobs || !r.serving) {
+		if jobs {
+			r.Log.Warn("actions: the jobs of some runs since the last pass were left unlisted to keep budget for the other families, "+
+				"a backfill of actions lists them", "family", "actions")
+		}
+		return false
+	}
+	first, tried := r.State.LastRun[actionsUnfinished]
+	if !tried || !first.After(r.State.LastRun["actions"]) {
+		first = now
+		r.State.LastRun[actionsUnfinished] = now
+	}
+	what := []any{
+		"family", "actions", "short_of_budget", pass.short, "repos_unread", pass.unread,
+		"repos_jobs_unasked", pass.unasked, "delivered", delivered, "jobs_left", jobs, "since", first.Format(time.RFC3339),
+	}
+	if now.Sub(first) >= catchUpFor {
+		r.Log.Warn("actions: some runs since the last pass are still not collected after a day, marking it as run, "+
+			"a backfill of actions reads them", what...)
+		return false
+	}
+	r.Log.Warn("actions: some runs since the last pass are not collected yet, not marking it as run", what...)
+	return true
 }
 
 // runs says whether this run collects a family at all: see Only.
@@ -724,6 +828,14 @@ type familyPass struct {
 	written int
 	failed  int
 	covered int
+	// short says the reserve was reached with repositories still to ask.
+	short bool
+	// unread counts the repositories whose run listing failed, whole or past
+	// some page. Only actions has any: see collect.RunsUnreadError.
+	unread int
+	// unasked counts the ones whose job listings stopped with runs still to
+	// ask about: see collect.JobsUnaskedError.
+	unasked int
 }
 
 // collectFamily runs one family over every repository and reports what it
@@ -734,6 +846,7 @@ type familyPass struct {
 // feature must not stop the other forty.
 func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time) (familyPass, error) {
 	pass := familyPass{covered: r.reposToCover(family)}
+	r.late = r.newLatePass(family, now)
 	// Some families begin with one batched query for every repository at
 	// once, which is what turns a REST call per repository into a shared
 	// GraphQL point. It is not a per-repository failure if it fails: the
@@ -759,7 +872,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 		r.noteFamilyFailure(family, batchErr)
 		pass.failed = batchFailures(batchAnswered(batch, batchErr), r.batched(family))
 	}
-	for _, repo := range r.repos {
+	for i, repo := range r.repos {
 		// A shutdown cancels the sweep. Without this every remaining
 		// repository logs its own "context canceled" and the family is
 		// then marked as done, which is exactly backwards.
@@ -815,6 +928,8 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			// only by a backfill carrying a checkpoint; an ordinary sweep
 			// gathers the family and writes it once.
 			delivered := r.emit(ctx, family, pts, "repo", repo.FullName)
+			// Before the checkpoint, which saves the state with it.
+			r.settleHead(family, repo, err == nil && delivered, now)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}
@@ -829,20 +944,33 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 				r.Log.Warn("budget spent mid-family", "family", family,
 					"at", repo.FullName, "resets", limited.Reset.Format(time.TimeOnly))
 				r.noteFamilyFailure(family, err)
-				pass.failed = pass.covered
+				pass.failed, pass.short = pass.covered, true
 				return pass, nil
 			}
 			pass.failed++
+			pass.noteLeft(err)
 			r.Log.Error("collector failed", "family", family, "repo", repo.FullName, "err", err)
 			r.noteRepoFailure(family, repo, err)
 			continue
 		}
 		if !r.awaitBudget(ctx, family) {
 			r.Log.Warn("stopping this family here", "family", family, "at", repo.FullName)
+			pass.short = i < len(r.repos)-1
 			break
 		}
 	}
 	return pass, nil
+}
+
+// noteLeft counts a repository of actions that failed with runs unread, or with
+// jobs unasked for.
+func (p *familyPass) noteLeft(err error) {
+	if _, unread := errors.AsType[*collect.RunsUnreadError](err); unread {
+		p.unread++
+	}
+	if _, unasked := errors.AsType[*collect.JobsUnaskedError](err); unasked {
+		p.unasked++
+	}
 }
 
 // batchFailures is what a failed batch counts as: how many repositories it
@@ -957,10 +1085,12 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		// reads every repository's daily star history here, batched or not,
 		// because that is where the dated star counts come from.
 		return r.audienceWalk(ctx, family, repo, now)
-	case "issues", "issueevents", "commits":
+	case "commits":
+		return r.commitHistory(ctx, repo, now)
+	case "issues", "issueevents":
 		return r.sinceWindow(ctx, family, repo, now)
 	case "actions":
-		return r.actions(now).Collect(ctx, r.API, repo, now)
+		return r.workflowRuns(ctx, repo, now)
 	case "artifacts":
 		return collect.Artifacts{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
 	case "security":
@@ -999,9 +1129,10 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 	return nil, nil
 }
 
-// sinceWindow runs one of the three families that read only what moved
-// since a window of their own, and nothing for a repository the movement
-// query says has not moved since it: see stayedPut.
+// sinceWindow runs one of the two families that read the issues and pull
+// requests that moved since a window of their own, and nothing for a
+// repository the movement query says none moved in since it: see stayedPut.
+// commitHistory is the third that asks it.
 func (r *Runner) sinceWindow(ctx context.Context, family string, repo collect.Repo, now time.Time) ([]sink.Point, error) {
 	var (
 		since time.Time
@@ -1018,19 +1149,9 @@ func (r *Runner) sinceWindow(ctx context.Context, family string, repo collect.Re
 			every := r.openPulls(repo)
 			open = &every
 		}
-	case "issueevents":
+	default:
 		events := r.issueEvents(now)
 		since, read = events.From(now), events
-	default:
-		commits := r.commits(now)
-		if repo.Fork {
-			id, err := r.accountID(ctx)
-			if err != nil {
-				return nil, err
-			}
-			commits.Author = id
-		}
-		since, read = commits.Since, commits
 	}
 	var (
 		points  []sink.Point
@@ -1305,6 +1426,19 @@ func (r *Runner) noteCounts(points []sink.Point) {
 // repository still stops at the first page, whose oldest run is already
 // past the window.
 //
+// A sweep whose last run is older than that window, after a stop, a token that
+// expired or a budget spent for hours, reaches back to a cadence before that
+// run, as issues and issueevents do, and never past the first sweep's month.
+// It asks for the first sweep's ten pages of a hundred, because seven of thirty
+// end at two hundred and ten runs: over the ten days to 2026-12-02 the busiest
+// repository of the account had 294 in eight hours and 479 in a day. Past the
+// newest thirty, which an ordinary sweep shows however old they are, it keeps
+// only the runs that finished since. It lists the jobs of up to lateJobRuns runs
+// a repository rather than twenty, as far as latePass lets it: the runs past the
+// cap are behind the window of the sweep after it, which is two hours again, so
+// what this pass leaves nobody lists. A cron that runs once every few hours with
+// its state file kept takes this pass each time.
+//
 // A backfill lists the jobs of every run, whatever this process remembers;
 // a sweep skips the runs whose jobs this process already wrote, which after
 // the first sweep is nearly all of them. The memory starts empty with the
@@ -1322,19 +1456,116 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// about five and a half months back, listed them with no steps.
 		return collect.Actions{Since: r.BackfillSince, Jobs: true, MaxJobRuns: 0, Walk: r.walk()}
 	}
-	every, _ := r.Cfg.Interval("actions")
-	since := now.Add(-max(2*every, 2*time.Hour))
-	pages, perPage := 7, 30
-	if _, ran := r.State.LastRun["actions"]; !ran {
-		since, pages, perPage = now.AddDate(0, 0, -30), 10, 100
+	every, since := r.actionsWindow(now)
+	pages, perPage, jobRuns, older := 7, 30, 20, 0
+	month := now.AddDate(0, 0, -30)
+	switch last, ran := r.State.LastRun["actions"]; {
+	case !ran:
+		since, pages, perPage = month, 10, 100
+	case r.actionsCatchUp("actions", now):
+		since, pages, perPage, older = last.Add(-every), 10, 100, 30
+		jobRuns = r.late.jobRuns()
+		if since.Before(month) {
+			since = month
+		}
 	}
 	if r.expanded == nil {
 		r.expanded = map[collect.RunKey]time.Time{}
 	}
 	return collect.Actions{
-		Since: since, Jobs: true, MaxJobRuns: 20, Expanded: r.expanded,
-		PerPage: perPage, Walk: collect.Walk{Pages: pages},
+		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded,
+		PerPage: perPage, Older: older, Walk: collect.Walk{Pages: pages},
 	}
+}
+
+// workflowRuns reads the runs of one repository, and counts what it listed the
+// jobs of against the pass.
+func (r *Runner) workflowRuns(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	actions, before := r.actions(now), len(r.expanded)
+	points, err := actions.Collect(ctx, r.API, repo, now)
+	r.late.listed(actions.MaxJobRuns, len(r.expanded)-before)
+	return points, err
+}
+
+// actionsWindow is the cadence of actions and the start of an ordinary pass.
+func (r *Runner) actionsWindow(now time.Time) (every time.Duration, since time.Time) {
+	every, _ = r.Cfg.Interval("actions")
+	return every, now.Add(-max(2*every, 2*time.Hour))
+}
+
+// actionsCatchUp reports whether this pass of family is the one of actions
+// that reads back past its window to its last run. A card-only run never takes
+// it: it saves no state, so each would take it again, and the runs it would
+// read back to reach no store.
+func (r *Runner) actionsCatchUp(family string, now time.Time) bool {
+	last, ran := r.State.LastRun[family]
+	_, since := r.actionsWindow(now)
+	return family == "actions" && !r.Backfill && !r.CardOnly && ran && last.Before(since)
+}
+
+// lateJobRuns is how many runs of one repository the first actions pass after
+// a stop lists the jobs of, one request each. Three hundred covers eight hours
+// of the busiest repository measured, 294 runs. Not every run: at the 670 a day
+// this account has, ten days off would be near seven thousand listings, and an
+// hour's budget is five thousand.
+const lateJobRuns = 300
+
+// latePass bounds the job listings of one actions pass after a stop over the
+// whole account: half of the core budget above the reserve when it began.
+//
+// Without it twenty repositories with three hundred new runs each were six
+// thousand requests. The pass ended at the reserve with the last repositories
+// unread and nothing left for the families after it, and a -once on a schedule,
+// which meets as many new runs each time, ended there every time: over five
+// simulated weeks the same five of twenty repositories never got a row and the
+// next family never ran. Bounded, every repository still lists the twenty an
+// ordinary sweep does, so every run gets its row.
+//
+// What it leaves, the loop takes up on its next tick, where the runs already
+// listed cost nothing, until a pass meets no bound or a day has passed: see
+// leftBehind. A -once has no next tick, so it marks the family and those jobs
+// wait for a backfill.
+//
+// The first of them lists as much as that whatever the pass before the stop met,
+// so that one sink that always refuses does not keep the jobs from the sinks
+// that take them. A pass whose rows a sink refused forgets its jobs (see
+// settleExpanded), so the ones after it start with nothing above the twenty
+// until the sinks take their rows: a store that is down for hours would have had
+// half of what was left of the budget listed again every tick.
+type latePass struct {
+	left   int
+	capped bool
+}
+
+// newLatePass opens one, for the pass of actions after a stop. Nil in any other
+// pass, and where the core bucket has no limit to keep half of.
+func (r *Runner) newLatePass(family string, now time.Time) *latePass {
+	rate, seen := r.API.RateFor("core")
+	if !seen || rate.Limit == 0 || !r.actionsCatchUp(family, now) {
+		return nil
+	}
+	if r.lateRefused {
+		return &latePass{}
+	}
+	return &latePass{left: (rate.Remaining - r.reserveFor(rate)) / 2}
+}
+
+// jobRuns is how many runs the next repository may list the jobs of.
+func (p *latePass) jobRuns() int {
+	if p == nil {
+		return lateJobRuns
+	}
+	return min(lateJobRuns, max(20, p.left))
+}
+
+// listed takes what a repository listed, which met the bound when it used all
+// it was allowed and was allowed less than lateJobRuns.
+func (p *latePass) listed(allowed, runs int) {
+	if p == nil {
+		return
+	}
+	p.left -= runs
+	p.capped = p.capped || (allowed < lateJobRuns && runs >= allowed)
 }
 
 // accountID is the account's GraphQL node id, which a fork's commit history
@@ -1371,15 +1602,281 @@ func (r *Runner) commits(now time.Time) collect.Commits {
 		// wider: without it the lines-changed series starts at install.
 		return collect.Commits{Since: r.BackfillSince, Walk: r.walk()}
 	}
-	// Twice the cadence so a late sweep still overlaps, and a month on the
-	// first run so a fresh install does not chart a history that starts an
-	// hour ago.
+	// Twice the cadence so a late sweep still overlaps, further back when the
+	// family last ran earlier than that, as issues and issueevents do, and a
+	// month on the first run so a fresh install does not chart a history that
+	// starts an hour ago.
 	every, _ := r.Cfg.Interval("commits")
 	since := now.Add(-2 * every)
-	if _, ran := r.State.LastRun["commits"]; !ran {
-		since = now.AddDate(0, 0, -30)
+	switch last, ran := r.State.LastRun["commits"]; {
+	case !ran:
+		since = pushReach(now)
+	case last.Before(since):
+		since = last.Add(-every)
 	}
 	return collect.Commits{Since: since}
+}
+
+// pushReach is how far back the commits of a push are read: thirty days.
+//
+// history(since:) filters by when each commit was made, and GitHub dates no
+// commit by its push, so the bound is a guess at how old a commit may be when
+// it is pushed. Of the 295 commits of two repositories the two hour window
+// missed in production between 2026-11-22 and 2026-12-02, half had waited under
+// seven hours in one and under thirteen in the other; thirty days is what a
+// first sweep reads, and it holds a branch that took a month to merge. A commit
+// older than that when it reaches the default branch needs a backfill of
+// commits.
+func pushReach(now time.Time) time.Time { return now.AddDate(0, 0, -30) }
+
+// commitHistory reads the commits of one repository, and nothing for one the
+// movement query says has none this pass has to read.
+//
+// Whether there is a push to read is decided by the id of the head and not by
+// its date. Up to 2.8.0 a sweep read the commits made in the last two hours and
+// skipped a repository whose head was older, and a commit pushed more than two
+// hours after it was made fell between every two sweeps: on 2026-12-02
+// production held 27 of the 227 commits GitHub listed for one repository
+// since 2026-11-22. So the state file keeps the head each repository was last
+// read up to, and:
+//
+//   - While the head is the recorded one, the pass is what it was: the window
+//     of two cadences, one page, and nothing when the head is older than it.
+//     Every commit is stored by then. What the read brings up to date is the
+//     checks of the newest, which finish after the commit does. A head that
+//     took the place of another in the last two cadences opens the window at
+//     its own date, so the checks of a commit pushed late are not left as
+//     pending as the push found them.
+//   - When it is another, or none is recorded, every page back to pushReach is
+//     read. A force push is a head that changed, and needs no case of its own.
+//     It costs a point and about four seconds per fifty commits, so a push to
+//     a repository with two thousand commits in the month is forty points. The
+//     walk cannot stop at the recorded head: the history is in date order, and
+//     a commit pushed late sits behind it.
+//   - When the window reaches further back than that, after a stop longer than
+//     a month, the read does too.
+//
+// The gate is put to whichever bound was chosen, so it is still the condition
+// that empties the read. A head that changed and is older than pushReach is
+// therefore recorded without a request: there is nothing there to read.
+//
+// No head on record is every repository on the first sweep after upgrading to
+// 2.8.1, a repository seen for the first time, and every run on a new state
+// file, the Action's among them. It is read even when the movement query said
+// nothing about it, since there is no head to compare either way. On the
+// upgrade it is also what fills the last month of the hole the two hour window
+// left; what is older needs one backfill of commits. With a head on record and
+// no answer, the pass is the ordinary one and the head stays as it was, so the
+// sweep that gets an answer reads the push.
+//
+// The walk reads far more than it writes: see undelivered. A backfill's window
+// is all it reads, so it writes all of it.
+func (r *Runner) commitHistory(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	commits, head := r.commits(now), ""
+	window := commits.Since
+	if r.headUnread(ctx, repo, now) {
+		commits.Head = &head
+		if reach := pushReach(now); !r.Backfill && reach.Before(commits.Since) {
+			commits.Since = reach
+		}
+		commits.Walk.Pages = -1
+	} else if from, recent := r.recentHead(repo, now); recent && from.Before(commits.Since) {
+		commits.Since = from
+	}
+	if r.stayedPut(ctx, "commits", repo, commits.Since) {
+		r.noteHead(repo, ReadHead{OID: r.moved[repo.FullName].OID})
+		return nil, nil
+	}
+	if repo.Fork {
+		id, err := r.accountID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		commits.Author = id
+	}
+	points, err := commits.Collect(ctx, r.API, repo, now)
+	// A page that moved under the walk can carry a commit twice, and a batch
+	// carries each row once.
+	points = sink.Distinct(points)
+	r.noteHead(repo, ReadHead{OID: head, Commits: commitIDs(points, pushReach(now))})
+	return r.undelivered(points, repo, window, now), err
+}
+
+// commitIDs is the sha tag of every commit made since since and the day it was
+// made, as ReadHead keeps them.
+func commitIDs(points []sink.Point, since time.Time) string {
+	var ids []string
+	for i := range points {
+		if p := &points[i]; p.Measurement == "gh_commit" && !p.Time.Before(since) {
+			ids = append(ids, p.Tags["sha"]+"@"+p.Time.UTC().Format(time.DateOnly))
+		}
+	}
+	return strings.Join(ids, " ")
+}
+
+// undelivered is what a pass writes of the commits it read, each with its
+// checks. What is inside the pass's own window goes out whatever is known of
+// it, as it always did, for the checks that finished since. Of what is older:
+//
+//   - A commit no pass delivered, which is what a push brought, goes out.
+//   - One an earlier pass delivered is left out: see ReadHead.Commits. Unless
+//     it is no older than the head a push brought within the last two cadences,
+//     whose checks are still being read again. It goes out then as history the
+//     exporter has already counted.
+//   - With no head on record there is nothing to tell a push from the month
+//     before it, so all of it goes out and none of it counts as new. A first
+//     sweep's window is the month itself.
+func (r *Runner) undelivered(points []sink.Point, repo collect.Repo, window, now time.Time) []sink.Point {
+	recorded, known := r.State.CommitHead[repo.FullName]
+	delivered := map[string]bool{}
+	for entry := range strings.FieldsSeq(recorded.Commits) {
+		sha, _, _ := strings.Cut(entry, "@")
+		delivered[sha] = true
+	}
+	reread := window
+	if at, read := commitDate(points, recorded.OID); read && r.recentPush(repo, now) && at.Before(window) {
+		reread = at
+	}
+	left, past := map[string]bool{}, map[string]bool{}
+	out := make([]sink.Point, 0, len(points))
+	for _, p := range points {
+		sha := p.Tags["sha"]
+		// A check follows its commit, and goes with it whatever its own date.
+		if p.Measurement == "gh_commit" && p.Time.Before(window) {
+			left[sha] = delivered[sha] && p.Time.Before(reread)
+			past[sha] = !known || delivered[sha]
+		}
+		if left[sha] {
+			continue
+		}
+		p.Past = past[sha]
+		out = append(out, p)
+	}
+	return out
+}
+
+// commitDate is when the commit of this id was made, when points hold it.
+func commitDate(points []sink.Point, oid string) (time.Time, bool) {
+	for i := range points {
+		p := &points[i]
+		if p.Measurement == "gh_commit" && strings.HasPrefix(oid, p.Tags["sha"]) && oid != "" {
+			return p.Time, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// headUnread reports whether this pass reads a repository's commits as far
+// back as a head it has not read needs, and so may record the head it finds:
+// when the head is not the one on record, or none is. Every backfill does but
+// one bounded inside the span a push is read back to, which reads less than a
+// sweep would and says nothing about the push.
+func (r *Runner) headUnread(ctx context.Context, repo collect.Repo, now time.Time) bool {
+	if r.Backfill {
+		return !r.BackfillSince.After(pushReach(now))
+	}
+	if r.CardOnly {
+		// No card draws a commit and no card-only run saves a head, so each
+		// would read the month of every repository for nobody.
+		return false
+	}
+	moved, answered := r.movements(ctx)[repo.FullName]
+	recorded, known := r.State.CommitHead[repo.FullName]
+	return !known || (answered && moved.OID != recorded.OID)
+}
+
+// recentHead is the date of the head on record when the push that brought it
+// was read in the last two cadences, so that its checks, still running then,
+// are read again. Never from before pushReach, where a head is recorded
+// without its commits having been read. A backfill has asked no movement
+// query, so it has none.
+func (r *Runner) recentHead(repo collect.Repo, now time.Time) (time.Time, bool) {
+	moved, answered := r.moved[repo.FullName]
+	if !answered || !r.recentPush(repo, now) {
+		return time.Time{}, false
+	}
+	return moved.Head, !moved.Head.Before(pushReach(now))
+}
+
+// recentPush reports whether the head on record took the place of another in
+// the last two cadences.
+func (r *Runner) recentPush(repo collect.Repo, now time.Time) bool {
+	every, _ := r.Cfg.Interval("commits")
+	return now.Sub(r.State.CommitHead[repo.FullName].Pushed) <= 2*every+r.slack()
+}
+
+// noteHead remembers a head whose commits were read to the end, until the
+// rows are delivered.
+func (r *Runner) noteHead(repo collect.Repo, head ReadHead) {
+	if head.OID == "" {
+		return
+	}
+	if r.headsRead == nil {
+		r.headsRead = map[string]ReadHead{}
+	}
+	r.headsRead[repo.FullName] = head
+}
+
+// settleHead records the head one repository was read up to, for a walk that
+// delivers a repository at a time, or drops it when its rows did not arrive.
+func (r *Runner) settleHead(family string, repo collect.Repo, delivered bool, now time.Time) {
+	if family != "commits" {
+		return
+	}
+	if head, read := r.headsRead[repo.FullName]; read && delivered {
+		r.recordHead(repo.FullName, head, now)
+	}
+	delete(r.headsRead, repo.FullName)
+}
+
+// settleHeads ends a commits pass: the heads it read up to are recorded when
+// every sink took its rows, and left as they were when one did not, so the
+// next pass reads those pushes again.
+func (r *Runner) settleHeads(delivered bool, now time.Time) {
+	if delivered {
+		for full, head := range r.headsRead {
+			r.recordHead(full, head, now)
+		}
+	}
+	r.headsRead = nil
+}
+
+// recordHead puts a head on record, dated this sweep when it took the place of
+// another and is a commit no pass delivered. One already delivered is a branch
+// moved to where another was, a default switched or a push undone, and dated
+// as a push it would be written again for its checks, which under another
+// branch name is a second row.
+func (r *Runner) recordHead(full string, head ReadHead, now time.Time) {
+	before, known := r.State.CommitHead[full]
+	if before.OID == head.OID {
+		return
+	}
+	if known && !before.delivered(head.OID) {
+		head.Pushed = now
+	}
+	head.Commits = keepDelivered(head.Commits, before.Commits, pushReach(now))
+	r.State.CommitHead[full] = head
+}
+
+// keepDelivered is the commits of the head just read and, after them, the ones
+// an earlier head had that this one lacks, down to the day of since. Those are
+// as stored as ever: a branch that gets them back, a default switched to one
+// behind it and brought level later, brings nothing new.
+func keepDelivered(read, before string, since time.Time) string {
+	kept := strings.Fields(read)
+	have := make(map[string]bool, len(kept))
+	for _, entry := range kept {
+		have[entry] = true
+	}
+	oldest := since.UTC().Format(time.DateOnly)
+	for entry := range strings.FieldsSeq(before) {
+		// No day, which only builds before 2.8.1 was released wrote, sorts
+		// before every day and is dropped: nothing would ever expire it.
+		if _, day, _ := strings.Cut(entry, "@"); day >= oldest && !have[entry] {
+			kept = append(kept, entry)
+		}
+	}
+	return strings.Join(kept, " ")
 }
 
 // stayedPut reports whether a repository has nothing for this pass of family
@@ -1387,8 +1884,9 @@ func (r *Runner) commits(now time.Time) collect.Commits {
 // sweep, so that the family leaves it unread.
 //
 // Three families ask: commits by when the default branch head was committed,
-// and issueevents and the incremental pass of issues by when an issue or a
-// pull request was last updated. Each of them was one GraphQL query per
+// against a bound that depends on whether that head was read before (see
+// commitHistory), and issueevents and the incremental pass of issues by when
+// an issue or a pull request was last updated. Each of them was one GraphQL query per
 // repository on every pass whatever had moved, and most of those answers were
 // empty: see collect.Movements for the count. The skip is the same condition
 // that makes the read come back empty, not a guess at it, so what it gives up
@@ -1452,8 +1950,15 @@ func (r *Runner) movements(ctx context.Context) map[string]collect.Movement {
 // the ranges join up instead of overlapping or leaving a gap, and remembers
 // where this one ended for the next.
 func (r *Runner) dependencies(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
-	deps := &collect.Dependencies{Base: r.State.LastHead[repo.FullName], SBOM: true, Refusals: r.refusalsFor("deps")}
+	deps := &collect.Dependencies{
+		Base: r.State.LastHead[repo.FullName], SBOM: true, Refusals: r.refusalsFor("deps"),
+		Pending: r.lateReports[repo.FullName],
+	}
 	points, err := deps.Collect(ctx, r.API, repo, now)
+	if r.lateReports == nil {
+		r.lateReports = map[string]collect.PendingReport{}
+	}
+	r.lateReports[repo.FullName] = deps.Pending
 	if deps.ResolvedHead != "" {
 		r.State.LastHead[repo.FullName] = deps.ResolvedHead
 	}
@@ -1473,7 +1978,7 @@ func (r *Runner) settings() collect.Settings {
 func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
 	if !r.Backfill {
 		every, _ := r.Cfg.Interval("joblogs")
-		return collect.JobLogs{Since: now.Add(-2 * every)}
+		return collect.JobLogs{Since: now.Add(-2 * every), Warn: r.Log.Warn}
 	}
 	// GitHub keeps logs for the repository's retention period, ninety days
 	// by default, at most ninety on a public repository and up to four
@@ -1486,7 +1991,7 @@ func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
 	if r.BackfillSince.After(since) {
 		since = r.BackfillSince
 	}
-	return collect.JobLogs{Since: since, MaxJobs: 500, Walk: collect.Walk{Pages: -1, Since: since}}
+	return collect.JobLogs{Since: since, MaxJobs: 500, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn}
 }
 
 // warnOnce logs one line per distinct warning a collector hands back through

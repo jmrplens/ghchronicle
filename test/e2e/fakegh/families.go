@@ -15,9 +15,9 @@ import (
 // one is a subset with a reason, so it has to be written down, and the tests
 // beside it fail when a new family is neither collected nor excused here.
 var NotCollected = map[string]string{
-	"deps": "there is no SBOM fixture to answer the dependency graph with, and no " +
-		"commits/HEAD route either, which is what gh_dependency_change writes its zero " +
-		"row against: a head the fake cannot answer is a range that never opens",
+	"deps": "the containerized dashboards suite holds its three panels to a store whose tables " +
+		"were never created, which is a default configuration's, since the family is off until it is " +
+		"asked for by name; TestTheDependencyPhotographIsAReport collects it on its own",
 }
 
 // Families is every family the suites switch on, so a config can put each one

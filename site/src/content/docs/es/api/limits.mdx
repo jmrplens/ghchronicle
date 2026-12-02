@@ -120,13 +120,15 @@ puede terminar hace semanas. El colector anota lo que le dicen.
 
 ## Qué significa esto para una pasada
 
-Nada de lo anterior se trata como un fallo. `ghapi.UnavailableError` (403 o
-404: la función está apagada) y `ghapi.NotReadyError` (202: GitHub aún está
+Nada de lo anterior se trata como un fallo. `ghapi.UnavailableError` (403 o 404:
+la función está apagada) y `ghapi.NotReadyError` (202: GitHub aún está
 calculando) significan ambos "aquí no hay nada", y la pasada sigue con el
-siguiente
-repositorio. Los feeds de actividad tienen su propia versión de esto: pasado su
-techo GitHub responde **422 "pagination is limited for this resource"**, que se
-lee como el final de los datos y no como un error.
+siguiente repositorio. El SBOM de `deps` es la excepción: un informe que sigue
+en preparación tras la espera, o que GitHub nombró y luego niega, es un fallo,
+para que una fotografía que nadie tomó no se lea como un repositorio sin grafo
+de dependencias. Los feeds de actividad tienen su propia versión de esto: pasado
+su techo GitHub responde **422 "pagination is limited for this resource"**, que
+se lee como el final de los datos y no como un error.
 
 ## Por dónde seguir
 

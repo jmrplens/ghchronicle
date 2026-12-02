@@ -424,22 +424,20 @@ func headRoute(f *fixtureServer) {
 func TestDependenciesAggregateRatherThanListing(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
-	f.handle("/repos/octocat/hello-world/dependency-graph/sbom", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sbom": map[string]any{"packages": []any{
-			map[string]any{
-				"name": "left-pad", "licenseConcluded": "MIT",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
-			},
-			map[string]any{
-				"name": "qs", "licenseConcluded": "BSD-3-Clause",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/qs@6.15.3"}},
-			},
-			map[string]any{
-				"name": "actions/checkout", "licenseConcluded": "NOASSERTION",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:githubactions/actions/checkout@v7"}},
-			},
-		}}})
-	})
+	sbomRoutes(f, 0,
+		map[string]any{
+			"name": "left-pad", "licenseConcluded": "MIT",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
+		},
+		map[string]any{
+			"name": "qs", "licenseConcluded": "BSD-3-Clause",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/qs@6.15.3"}},
+		},
+		map[string]any{
+			"name": "actions/checkout", "licenseConcluded": "NOASSERTION",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:githubactions/actions/checkout@v7"}},
+		},
+	)
 	headRoute(f)
 	f.handle("/repos/octocat/hello-world/dependency-graph/compare/base9876...head1234", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{
@@ -490,14 +488,12 @@ func TestDependenciesAggregateRatherThanListing(t *testing.T) {
 func TestDependenciesSkipTheSBOMWhenTheHeadDidNotMove(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
-	f.handle("/repos/octocat/hello-world/dependency-graph/sbom", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sbom": map[string]any{"packages": []any{
-			map[string]any{
-				"name": "left-pad", "licenseConcluded": "MIT",
-				"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
-			},
-		}}})
-	})
+	sbomRoutes(f, 0,
+		map[string]any{
+			"name": "left-pad", "licenseConcluded": "MIT",
+			"externalRefs": []any{map[string]any{"referenceLocator": "pkg:npm/left-pad@1.3.0"}},
+		},
+	)
 	headRoute(f)
 
 	// The base is the head the route answers: nothing moved, and the one
@@ -508,7 +504,7 @@ func TestDependenciesSkipTheSBOMWhenTheHeadDidNotMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantNoDependencyChange(t, points, "head1234", "head1234")
-	if n := len(f.calls("/repos/octocat/hello-world/dependency-graph/sbom")); n != 0 {
+	if n := len(f.calls(sbomGenerate)); n != 0 {
 		t.Errorf("%d SBOM reads for a head that did not move, want none", n)
 	}
 	if n := len(f.calls("/repos/octocat/hello-world/dependency-graph/compare/head1234...head1234")); n != 0 {
@@ -524,12 +520,12 @@ func TestDependenciesSkipTheSBOMWhenTheHeadDidNotMove(t *testing.T) {
 		f.handle("/repos/octocat/hello-world/dependency-graph/compare/base9876...head1234", func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode([]map[string]any{})
 		})
-		before := len(f.calls("/repos/octocat/hello-world/dependency-graph/sbom"))
+		before := len(f.calls(sbomGenerate))
 		d := &Dependencies{Base: base, SBOM: true}
 		if _, collectErr := d.Collect(ctx(t), f.Client, testRepo, testNow); collectErr != nil {
 			t.Fatalf("base %q: %v", base, collectErr)
 		}
-		if n := len(f.calls("/repos/octocat/hello-world/dependency-graph/sbom")) - before; n != 1 {
+		if n := len(f.calls(sbomGenerate)) - before; n != 1 {
 			t.Errorf("base %q: %d SBOM reads, want the photograph", base, n)
 		}
 	}

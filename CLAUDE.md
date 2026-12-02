@@ -27,7 +27,7 @@ cmd/probe           development aid, runs collectors and prints line protocol, w
 internal/ghapi      REST and GraphQL client, ETag cache, per-bucket rate state, typed
                     errors, and the one retry of a REST 500, 502, 503 or 504,
                     of a GraphQL failure that is not GitHub's timeout, and of
-                    a job log's storage
+                    a job log's or an SBOM report's storage
 internal/collect    one file per family of metrics, Walk (the pagination bound),
                     Refusals (the memory of 403 and 404), Movements (the gate)
 internal/sink       Point, line protocol, twelve sink types, the Unchanged wrapper
@@ -175,13 +175,25 @@ store is recreated, and the registry starts at what a 2.x store can hold.
 **Unavailable is not a failure.** `ghapi.UnavailableError` (403/404: the
 feature is switched off) and `ghapi.NotReadyError` (202: GitHub is still
 computing) mean "there is nothing here". `collect.isSkippable` recognises both.
-A repository with Dependabot switched off must not stop the sweep for the other
-forty. A 403 or 404 carries no ETag, so an endpoint that refuses by design is
-charged in full every time it is asked: it goes through `collect.Refusals`,
-handed out by `r.refusalsFor(family)`, which answers a path refused within the
-day without asking, keeps each refusal across restarts in the cache file, and
-is nil in a backfill, which asks everything. A fork's community profile is the
-newest case.
+The SBOM is the exception: a 202 from its calls, and a 403 or 404 for a report
+GitHub has just named, are failures, because the head stored beside the
+photograph is what says it was taken. Only generate-report's 403 or 404 means
+there is no graph. A repository with Dependabot switched off must not stop the
+sweep for the other forty. A 403 or 404 carries no ETag, so an endpoint that
+refuses by design is charged in full every time it is asked: it goes through
+`collect.Refusals`, handed out by `r.refusalsFor(family)`, which answers a path
+refused within the day without asking, keeps each refusal across restarts in the
+cache file, and is nil in a backfill, which asks everything. A fork's community
+profile is the newest case.
+
+**A redirect keeps the token only while it stays on the API.** GitHub answers a
+read under a repository's old name with a 301 to `/repositories/<id>/...` on its
+own host, and without the token a private repository there is a 404 and a public
+one is charged to the anonymous sixty an hour, whose headers the client would
+keep as its own budget. `ghapi.follow` keeps the token under the base URL, not
+the whole host, since an Enterprise Server may serve storage beside its API, and
+never sends it again once a hop has left the API. A fake's storage is therefore
+on a second server.
 
 **The activity feeds end with a 422.** Past their ceiling GitHub answers 422
 "pagination is limited for this resource". `isPaginationLimit` treats that as
@@ -192,21 +204,27 @@ of 100 and refuses the fourth.
 `collect.Walk{Pages, Since}`: zero pages means its own small default, a
 negative count means until the API runs out, and `Since` stops the walk once
 a newest-first list has gone past it. The runner hands `Walk{}` to a sweep and
-`Walk{Pages: -1, Since: BackfillSince}` to a backfill. Three endpoints needed
-their own handling, found by running it: Dependabot refuses `page=` and pages
-by cursor, and the GraphQL gateway answers a hundred pull requests with their
-reviews, and fifty commits of a busy repository with their checks, with an
-HTML 502 after ten seconds (`ghapi.TooLargeError`), so `Pulls` and `Commits`
-halve their page and retry on the same cursor; `Commits` counts what it may
-read in commits, so a sweep's one page of fifty is two of twenty-five. A walk
-the timeout stops is a failure, never the end of the data: it returns the rows
-it read with the error, and a backfill leaves that repository out of its
-checkpoint. The star history is handed `collect.Unbounded` instead until the
-state file records `history_read` for the repository, which only a walk that
-reached the end of the history sets (`StarHistory.Read` says whether it did),
-so the first sweep after upgrading and any walk cut short, by an error or by a
-403 or 404 past page one, read the whole history once. A 404 on page one, which is every repository on GitHub
-Enterprise Server, leaves it unset too.
+`Walk{Pages: -1, Since: BackfillSince}` to a backfill. `commits` is the
+exception: a head not yet on record is walked whole back to its thirty days, on
+a sweep too, and of that month it writes only what `commit_head` does not list
+as delivered and what is inside its ordinary window. The month goes out whole
+when no head is on record, marked `Past`, a flag on the point and no part of the
+row: the Reducer leaves such a point out, because its running total cannot date
+history. Three endpoints needed their own handling, found by running it:
+Dependabot refuses `page=` and pages by cursor, and the GraphQL gateway answers
+a hundred pull requests with their reviews, and fifty commits of a busy
+repository with their checks, with an HTML 502 after ten seconds
+(`ghapi.TooLargeError`), so `Pulls` and `Commits` halve their page and retry on
+the same cursor; `Commits` counts what it may read in commits, so a sweep's one
+page of fifty is two of twenty-five. A walk the timeout stops is a failure,
+never the end of the data: it returns the rows it read with the error, and a
+backfill leaves that repository out of its checkpoint. The star history is
+handed `collect.Unbounded` instead until the state file records `history_read`
+for the repository, which only a walk that reached the end of the history sets
+(`StarHistory.Read` says whether it did), so the first sweep after upgrading and
+any walk cut short, by an error or by a 403 or 404 past page one, read the whole
+history once. A 404 on page one, which is every repository on GitHub Enterprise
+Server, leaves it unset too.
 
 **A gateway error means one thing in REST and another in GraphQL.** A REST 502
 or 504 is the gateway giving up after about ten seconds, intermittently and
@@ -214,33 +232,38 @@ whatever the page size, a 500 the application giving up on the same slow
 listing a step further in, and a 503 a server that could not take the request
 just then, so `ghapi` asks a GET once more two seconds later, through the brake
 and with the same `If-None-Match`, and a `collector failed` naming one has
-already failed twice. A job log's object storage answering one of the four is
-asked again on its own, without the brake, since it spends no budget. A 4xx, a
-501 or 505, and a request that got no answer at all are never asked again. A
-collector must not add a retry of its own. In GraphQL only a 502 or 504 that
-took GitHub's documented ten seconds (`ghapi.GraphQLTimeoutWindow`; all 51 in
-the production proxy's log came after 10.45 to 11.23 s) is the query being too
-large (`TooLargeError`), which the same query would only time out on again, so
-`Pulls`, `Commits`, the co-authored walk and every other paged walk (through
-`collect.smallerPage`, since 2.7.1) halve their page on the same cursor while
-it is larger than ten (fifty is asked again at 25, 12 and 6), and an aliased
-batch (`aliasBatch`, `Branches`' own and the co-authored commits) halves the
-batch down to one. A query that pages nothing and is made of parts that answer
-on their own (`collect.partedQuery`: the account's, a year of history, the
-achievement counts) asks each half of its parts on its own, down to a part a
-query, decoding every answer into one value; the totals' counts are asked one
-by one. A new query takes one of these shapes. What still times out at the
-smallest hands `TooLargeError` up with what it read: a failure the
-runner writes, reports as `query too large` and keeps out of a backfill's
-checkpoint. Up to 2.6.3 `collect.isSkippableGraphQL` read it as "nothing
-here", and twelve commit walks in production ended at it as though the history
-had run out and reported success; that function is for NOT_FOUND, FORBIDDEN,
-403, 404 and 202 alone. Any other 500, 502, 503 or 504 to a query is asked
-once more like a GET, on the same page: the log's three 503s came after
+already failed twice. The object storage of a job log or an SBOM report
+answering one of the four is asked again on its own, without the brake, since it
+spends no budget. A 4xx, a 501 or 505, and a request that got no answer at all
+are never asked again. A collector must not add a retry of its own.
+A failed request's error never carries an address a redirect named, because
+storage's is a credential and an error's text reaches every store:
+`ghapi.withoutAddress` puts the path in its place and drops what net/http quotes
+of an answer it could not parse, and `GetReport` drops the body of a refusal by
+storage. In GraphQL
+only a 502 or 504 that took GitHub's documented ten seconds
+(`ghapi.GraphQLTimeoutWindow`; all 51 in the production proxy's log came after
+10.45 to 11.23 s) is the query being too large (`TooLargeError`), which the same
+query would only time out on again, so `Pulls`, `Commits`, the co-authored walk
+and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
+their page on the same cursor while it is larger than ten (fifty is asked again
+at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own and the
+co-authored commits) halves the batch down to one. A query that pages nothing
+and is made of parts that answer on their own (`collect.partedQuery`: the
+account's, a year of history, the achievement counts) asks each half of its
+parts on its own, down to a part a query, decoding every answer into one value;
+the totals' counts are asked one by one. A new query takes one of these shapes.
+What still times out at the smallest hands `TooLargeError` up with what it read:
+a failure the runner writes, reports as `query too large` and keeps out of a
+backfill's checkpoint. Up to 2.6.3 `collect.isSkippableGraphQL` read it as
+"nothing here", and twelve commit walks in production ended at it as though the
+history had run out and reported success; that function is for NOT_FOUND,
+FORBIDDEN, 403, 404 and 202 alone. Any other 500, 502, 503 or 504 to a query is
+asked once more like a GET, on the same page: the log's three 503s came after
 0.70 to 1.08 s, and each, read as too large, ended a commit walk as though the
-history had run out and reported success. A query that fails twice, or an
-answer that is not JSON and not that timeout, is a `StatusError`, a failure.
-Do not port either remedy to the other.
+history had run out and reported success. A query that fails twice, or an answer
+that is not JSON and not that timeout, is a `StatusError`, a failure. Do not
+port either remedy to the other.
 
 **Three families read only what moved, and the gate is exact, not a guess.**
 `commits`, `issueevents` and the incremental pass of `issues` leave unread a
@@ -248,10 +271,14 @@ repository that `collect.Movements`, one aliased query per 25 repositories
 asked once a sweep, says has not moved since the family's window
 (`stayedPut`). That loses no row only because the gate asks the condition that
 empties the read: the default branch head's `committedDate` is what
-`history(since:)` filters on, and the newest `updatedAt` of issues and pull
-requests is what the other two order by and stop at. Change a collector's
-window or filter and change the gate with it. Never gated: a backfill, the
-day's read of every open item of `issues`, and a repository the query did not answer for.
+`history(since:)` filters on (`commits` first compares the head's id with
+`commit_head` in the state file: the same id is asked against two cadences,
+another or none against thirty days, because a commit is dated when it was made
+and not when it was pushed, and up to 2.8.0 a commit pushed two hours late was
+never read), and the newest `updatedAt` of issues and pull requests is what the
+other two order by and stop at. Change a collector's window or filter and change
+the gate with it. Never gated: a backfill, the day's read of every open item of
+`issues`, and a repository the query did not answer for.
 
 **The slow families take turns, in the loop only.** The running service starts
 one family of six hours or more a sweep at the built-in cadences (`takeTurns`),
@@ -268,17 +295,17 @@ state file, keeps the client's conditional answers, the workflow runs whose
 jobs were written, the standing refusals and the page sizes `totals` set.
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
-today, belongs in the state file, never here. An answer is keyed by its URL
-and a digest of the shape of the type it was decoded into (`decodingName`), so
-a struct that gains a field asks again unconditionally rather than replaying a
-body stored without it. Three versions are raised by hand, since nothing
-derives them: `cacheMagic` for the file's layout, `ledgerMagic` for the write
-ledger's record, and `coauthoredRule` for what the Pair Extraordinaire tally
-counts, raised with any change to its search, its trailer or the commits it
-reads. A file or tally of another version is ignored and rebuilt once. A
-card-only run and a backfill read the file and never write it: the card
-delivered no jobs to a store, and a backfill's pages would push the sweeps'
-own out.
+today, or that claims a store holds rows, which is `commit_head`, belongs in the
+state file, never here. An answer is keyed by its URL and a digest of the shape
+of the type it was decoded into (`decodingName`), so a struct that gains a field
+asks again unconditionally rather than replaying a body stored without it. Three
+versions are raised by hand, since nothing derives them: `cacheMagic` for the
+file's layout, `ledgerMagic` for the write ledger's record, and `coauthoredRule`
+for what the Pair Extraordinaire tally counts, raised with any change to its
+search, its trailer or the commits it reads. A file or tally of another version
+is ignored and rebuilt once. A card-only run and a backfill read the file and
+never write it: the card delivered no jobs to a store, and a backfill's pages
+would push the sweeps' own out.
 
 **A batch carries each row once.** Two points with one identity in one batch
 both reach every sink: the write ledger reserves the whole batch before it
@@ -290,6 +317,37 @@ merges before it returns: the entries of one Actions cache on one ref are
 summed into their row, an answer both comment walks read is rendered once, and
 the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
+
+**One item GitHub refuses never ends a walk whose other items are in hand.**
+`Actions` renders every run it listed, whatever the job listings answered, and hands the failures up joined (`runAlone`).
+A listing that fails part way keeps the pages before it and says so with
+`collect.RunsUnreadError`; job listings that stop with runs still to ask about
+say so with `collect.JobsUnaskedError`. What is an amount and arrives twice
+for one row is added up: GitHub's usage report lists a repository deleted and
+created again under its name as two lines with one name. Two runs of one
+workflow that finish in the same second are one row (185 of the 9,757 of a first sweep), and
+dating them apart by their place in the listing was tried and dropped: a re-run
+or a deletion changes the place, and the row left moves onto its neighbor's
+instant while its old one stays, counted twice for good.
+
+**The actions pass after a stop is the only one that reads those runs.** It is
+left unmarked while it lacks rows (the reserve, a run listing, job listings a
+failure ended early, a sink that refused, and in the loop the jobs it left) and
+for one day at most, counted in the state file as
+`last_run["actions/unfinished"]`, so nothing that never comes right holds the
+family unmarked for ever. Nothing deletes that record: one no newer than the
+last run is of an earlier stop. A pass that wrote no row at all is not bounded
+by that day: it has not run. Its job listings are bounded over the account
+(`latePass`), or a `-once` on a schedule stops at the same repository every
+time; after one whose rows a sink refused, the next ones in the same process
+list twenty a repository until the sinks take their rows. What a head's
+`ReadHead.Commits` holds is added to and never replaced: a commit the default
+branch lost is still stored.
+
+**The ledger keeps a sweep's own instant for that sweep only.** A row stamped
+now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
+`Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
+dated, never stamped now.
 
 **A `url` field is absolute or it is absent.** 70 of the 99 measurements
 carry one (the measurements page says which), and a table listing the rows of
@@ -343,14 +401,17 @@ returns plus the day's index, never to the clock.
 **A panel reads what can go down from its newest row.** Open alerts, whether
 a feature is on, stars: each series' newest row inside the range, never
 `MAX()` over the range, which counts a fixed alert at its peak and a feature
-switched off as on. Archived repositories are the other trap. One set aside by
-the filter gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated
-now and `gh_repo_archived` dated at its archive, read with no repository
-filter. The SQL stores let the first through with `RFA`, under All and only
-when it has a row inside the picker's seven days (`setAsideCollected`), and
-Elasticsearch and Graphite hold the same seven days (`esCollectedWindow`,
-`grCollected`), so a store's leftovers from a repository nobody collects any
-more count nowhere.
+switched off as on. So a count that can reach zero owes a row of 0 when it does
+(`openByGroup`): a group of alerts that wrote nothing once its last one was
+fixed left its last count as the newest row. And a 0 is written only when what
+it counts was read to its end (`openAlerts`), or a refusal overwrites a true
+count. Archived repositories are the other trap. One set aside by the filter
+gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
+`gh_repo_archived` dated at its archive, read with no repository filter. The SQL
+stores let the first through with `RFA`, under All and only when it has a row
+inside the picker's seven days (`setAsideCollected`), and Elasticsearch and
+Graphite hold the same seven days (`esCollectedWindow`, `grCollected`), so a
+store's leftovers from a repository nobody collects any more count nowhere.
 
 **A PostgreSQL table is declared in two steps.** `CREATE TABLE IF NOT EXISTS`
 declares `time` and the tags, which are the primary key and the one thing a
@@ -487,6 +548,17 @@ Verified, so nobody spends an afternoon on it again:
   pages by cursor and ignores `page=`, and none of the five published
   repository advisories looked up there (three received, two reported) was in
   it.
+- The SBOM in one call, for much longer. GitHub said `dependency-graph/sbom`
+  would not be accessible after 2026-11-13; on 2026-12-02 it still answered,
+  with a Sunset header. `generate-report` answers 201 with a new report's
+  address, conditional or not, charged to `dependency_sbom`, and 404 where there
+  is no graph. `fetch-report` answers 202 with `Retry-After: 1` and then a 302
+  to a URL signed for five minutes, charged to core, and 404 for an id it does
+  not know. The report is the bare SPDX document, without the `sbom` key. The
+  storage answers an Authorization header 401. GitHub Enterprise Server's
+  documentation has only the one call up to 3.21, so `Dependencies` falls back
+  to it when an answer carried `X-GitHub-Enterprise-Version`. A late report's id
+  is kept in memory for the next pass, which asks for it once.
 
 ## Working here
 

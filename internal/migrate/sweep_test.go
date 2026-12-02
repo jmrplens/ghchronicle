@@ -57,6 +57,14 @@ func (s *tagSink) shapes() map[string][]string {
 	return out
 }
 
+// sweptFamilies is every family the fake answers: the ones the suites collect,
+// and deps, which they leave out for what its tables would be in the stores
+// (see fakegh.NotCollected). No store is written here, and a tag of its
+// measurements that went away would be a new identity like any other.
+func sweptFamilies() []string {
+	return append(fakegh.Families(), "deps")
+}
+
 // sweepFake runs one sweep of the fake GitHub the end-to-end suites collect
 // from, in this process, with the named families on and every other family
 // off, and returns the tag keys of every measurement the sweep wrote.

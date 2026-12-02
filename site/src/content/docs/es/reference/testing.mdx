@@ -31,13 +31,13 @@ Graphite, la carga OTLP.
 El falso además cobra sus respuestas como lo hace api.github.com: un ETag por
 fixture REST y ninguno en las respuestas GraphQL, un 304 sin coste para la
 petición que lo presenta, uno por cada otra respuesta de la API, nada por el
-almacenamiento de objetos al que redirige un log de job, y el bloque de
-presupuesto en cada respuesta GraphQL. Eso es lo que permite que
-`TestTheSecondSweepIsPricedByTheCache` ejecute dos pasadas en un mismo proceso
-y sostenga que cada URL respondida 200
-la primera vez volvió 304 la segunda, que la segunda pasada cobró menos de la
-mitad de las peticiones core de la primera, y que `own_cost` en la fila
-`gh_rate_limit` es el número de consultas que hizo el proceso y no cero.
+almacenamiento de objetos al que redirige un log de job o un informe SBOM, y el
+bloque de presupuesto en cada respuesta GraphQL. Eso es lo que permite que
+`TestTheSecondSweepIsPricedByTheCache` ejecute dos pasadas en un mismo proceso y
+sostenga que cada URL respondida 200 la primera vez volvió 304 la segunda, que
+la segunda pasada cobró menos de la mitad de las peticiones core de la primera,
+y que `own_cost` en la fila `gh_rate_limit` es el número de consultas que hizo
+el proceso y no cero.
 
 También busca como GitHub. Cada una de las cinco búsquedas salientes pide un
 tipo en un estado, `is:pr is:merged` o `is:issue is:open`, y el falso le sirve
@@ -206,7 +206,7 @@ que GitHub cambie una carga, retire un endpoint o limite de otra manera. Para
 eso está `ghchronicle -once` contra un token real.
 
 Tampoco demuestran nada sobre un almacén que la suite no levanta. La respuesta
-cubre InfluxDB 3 Core, PostgreSQL 18, Elasticsearch 9, Graphite 1.1,
+cubre InfluxDB 3 Core, PostgreSQL 19, Elasticsearch 9, Graphite 1.1,
 Prometheus 3, Loki 3, el colector de OpenTelemetry y Telegraf, en las versiones
 fijadas. OpenSearch, TimescaleDB y todo lo que quede detrás del salto de
 Telegraf o de OTLP siguen siendo una inferencia a partir del formato.

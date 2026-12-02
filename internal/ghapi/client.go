@@ -15,6 +15,8 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/textproto"
+	neturl "net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -77,6 +79,10 @@ type Client struct {
 	// timeoutWindow is how long a query must have run before a 502 or a 504
 	// is read as GitHub giving up on it; see graphql.
 	timeoutWindow time.Duration
+
+	// enterprise is whether an answer has said it came from GitHub Enterprise
+	// Server; see EnterpriseServer.
+	enterprise bool
 }
 
 // RateState is the budget as GitHub last reported it.
@@ -199,6 +205,19 @@ func (c *Client) RateFor(resource string) (RateState, bool) {
 	defer c.mu.Unlock()
 	r, ok := c.rates[resource]
 	return r, ok
+}
+
+// EnterpriseServer reports whether any answer so far came from GitHub
+// Enterprise Server, which names its version in a header github.com does not
+// send. The header and not the base URL, because a base URL that is not
+// github.com may be a proxy in front of it.
+//
+// It is what tells a 404 for an endpoint this server does not have yet from a
+// 404 that is the answer.
+func (c *Client) EnterpriseServer() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.enterprise
 }
 
 // Rates returns a copy of every bucket seen so far.
@@ -629,8 +648,14 @@ func (e *StatusError) Error() string {
 // NotReadyError means GitHub accepted the request and is computing the answer.
 // The four /stats/* endpoints do this: the first call returns 202 with an
 // empty body and the numbers appear on a later call. Collectors skip the
-// metric this round rather than blocking.
-type NotReadyError struct{ Path string }
+// metric this round rather than blocking. A report GitHub builds on request
+// does it too, and says when to ask again; see GetReport.
+type NotReadyError struct {
+	Path string
+	// RetryAfter is how long GitHub asked to be left alone for, zero where it
+	// did not say.
+	RetryAfter time.Duration
+}
 
 func (e *NotReadyError) Error() string { return e.Path + ": still being computed by GitHub (202)" }
 
@@ -640,24 +665,11 @@ func (e *NotReadyError) Error() string { return e.Path + ": still being computed
 // stored with the body when the answer is a 304 that brought none, and
 // reports whether the answer came from the ETag cache.
 func (c *Client) GetJSON(ctx context.Context, path string, out any, accept string) (link string, cached bool, err error) {
-	url := path
-	if strings.HasPrefix(path, "/") {
-		url = c.base + path
-	}
-	if stopped := c.brake(ctx, path); stopped != nil {
-		return "", false, stopped
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	req, err := c.jsonRequest(ctx, path, accept)
 	if err != nil {
 		return "", false, err
 	}
-	req.Header.Set("Authorization", authScheme+c.token)
-	req.Header.Set(userAgentHeader, userAgent)
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if accept == "" {
-		accept = "application/vnd.github+json"
-	}
-	req.Header.Set("Accept", accept)
+	url := c.urlOf(path)
 
 	// The ETag and the body it belongs to are read together, once, and the
 	// body is held for the rest of the call. Asking conditionally is a promise
@@ -682,8 +694,7 @@ func (c *Client) GetJSON(ctx context.Context, path string, out any, accept strin
 	}
 	defer resp.Body.Close()
 
-	switch resp.StatusCode {
-	case http.StatusNotModified:
+	if resp.StatusCode == http.StatusNotModified {
 		// Nothing changed and no quota was spent. Replay the body stored with
 		// the ETag this asked with, so the caller still gets a value to
 		// publish. A 304 nothing was stored for can only come from an
@@ -703,31 +714,10 @@ func (c *Client) GetJSON(ctx context.Context, path string, out any, accept strin
 			return link, true, nil
 		}
 		return link, true, json.Unmarshal(saved, out)
-	case http.StatusAccepted:
-		return "", false, &NotReadyError{Path: path}
-	case http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests:
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		if limit := c.rateLimited(resp, path); limit != nil {
-			return "", false, limit
-		}
-		return "", false, &UnavailableError{Path: path, Status: resp.StatusCode, Reason: reasonOf(b)}
 	}
-	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", false, &StatusError{
-			Path: path, Code: resp.StatusCode, Status: resp.Status,
-			Body: string(bytes.TrimSpace(b)),
-		}
-	}
-
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := c.readJSON(resp, path, out)
 	if err != nil {
 		return "", false, err
-	}
-	if out != nil && len(raw) > 0 {
-		if err = json.Unmarshal(raw, out); err != nil {
-			return "", false, fmt.Errorf("%s: %w", path, err)
-		}
 	}
 	link = resp.Header.Get("Link")
 	if fresh := resp.Header.Get("ETag"); fresh != "" {
@@ -736,6 +726,137 @@ func (c *Client) GetJSON(ctx context.Context, path string, out any, accept strin
 		c.mu.Unlock()
 	}
 	return link, false, nil
+}
+
+// GetFresh is GetJSON without the cache in either direction: nothing is asked
+// conditionally and nothing is stored.
+//
+// It is for a GET whose answer names something GitHub made for this request
+// and takes away again, which is the SBOM's generate-report. Its 201 carries
+// an ETag and names a report kept for up to a week, so a 304 to it would be
+// answered from memory with a report that may be gone by then.
+func (c *Client) GetFresh(ctx context.Context, path string, out any) error {
+	req, err := c.jsonRequest(ctx, path, "")
+	if err != nil {
+		return err
+	}
+	resp, err := c.send(ctx, path, req, c.http.Do)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, err = c.readJSON(resp, path, out)
+	return err
+}
+
+// GetReport fetches a document GitHub builds on request and keeps in object
+// storage, which is the SBOM's fetch-report: a 202 while it is being built,
+// which is a NotReadyError with what GitHub said about asking again, and then
+// a redirect to a signed URL.
+//
+// The redirect is followed as a job log's is, without the token and without
+// the brake (see follow). Measured on 2026-12-02: the storage answers a
+// request that brings an Authorization header 401, and the signed URL lives
+// five minutes. Nothing is cached: a report's address is used once.
+//
+// A 201 is read as a 202 is, since it says the report was created and carries
+// none of it. GitHub documents 202 alone here and 202 is all that was
+// measured.
+func (c *Client) GetReport(ctx context.Context, path string, out any) error {
+	req, err := c.jsonRequest(ctx, path, "")
+	if err != nil {
+		return err
+	}
+	do := c.unfollowed().Do
+	resp, err := c.send(ctx, path, req, do)
+	if err != nil {
+		return err
+	}
+	if resp, err = c.follow(ctx, path, req, resp, do); err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && !withToken(resp) {
+		// Storage explains a refusal by quoting the request back, its
+		// signature too: S3 in SignatureProvided, Azure in
+		// QueryParameterValue. The status is enough to report.
+		resp.Body = http.NoBody
+	}
+	if resp.StatusCode == http.StatusCreated {
+		return notReady(resp, path)
+	}
+	_, err = c.readJSON(resp, path, out)
+	return err
+}
+
+// urlOf is the URL of a path relative to the REST base, or the URL itself.
+func (c *Client) urlOf(path string) string {
+	if strings.HasPrefix(path, "/") {
+		return c.base + path
+	}
+	return path
+}
+
+// jsonRequest is a GET for JSON, once the brake has let it through.
+func (c *Client) jsonRequest(ctx context.Context, path, accept string) (*http.Request, error) {
+	if err := c.brake(ctx, path); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.urlOf(path), http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", authScheme+c.token)
+	req.Header.Set(userAgentHeader, userAgent)
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if accept == "" {
+		accept = "application/vnd.github+json"
+	}
+	req.Header.Set("Accept", accept)
+	return req, nil
+}
+
+// readJSON decodes an answer into out and returns its body, or says which of
+// this package's errors the answer is. A 304 is not its business: only a
+// caller that asked conditionally has anything to answer one with.
+func (c *Client) readJSON(resp *http.Response, path string, out any) ([]byte, error) {
+	switch resp.StatusCode {
+	case http.StatusAccepted:
+		return nil, notReady(resp, path)
+	case http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests:
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		if limit := c.rateLimited(resp, path); limit != nil {
+			return nil, limit
+		}
+		return nil, &UnavailableError{Path: path, Status: resp.StatusCode, Reason: reasonOf(b)}
+	}
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, &StatusError{
+			Path: path, Code: resp.StatusCode, Status: resp.Status,
+			Body: string(bytes.TrimSpace(b)),
+		}
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if out != nil && len(raw) > 0 {
+		if err = json.Unmarshal(raw, out); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return raw, nil
+}
+
+// notReady is the error for an answer GitHub is still computing, with the
+// wait it asked for.
+func notReady(resp *http.Response, path string) *NotReadyError {
+	e := &NotReadyError{Path: path}
+	if sec, err := strconv.Atoi(resp.Header.Get("retry-after")); err == nil && sec > 0 {
+		e.RetryAfter = time.Duration(sec) * time.Second
+	}
+	return e
 }
 
 // replayable is the body stored beside an ETag: what the caller decoded,
@@ -842,9 +963,9 @@ func (c *Client) send(ctx context.Context, path string, req *http.Request, do fu
 // however long they took.
 func restAgain(code int, _ time.Duration) bool { return askedAgain(code) }
 
-// fromStorage is send for a request to the object storage a job log
-// redirects to. The same answers are asked again, after the same pause, but
-// not through the brake: storage is not GitHub's API and spends no budget.
+// fromStorage is send for a request to the object storage a job log or a
+// report redirects to. The same answers are asked again, after the same pause,
+// but not through the brake: storage is not GitHub's API and spends no budget.
 func (c *Client) fromStorage(ctx context.Context, path string, req *http.Request, do func(*http.Request) (*http.Response, error)) (*http.Response, error) {
 	resp, _, err := c.sendTwice(ctx, path, req, do, false, restAgain)
 	return resp, err
@@ -858,7 +979,7 @@ func (c *Client) fromStorage(ctx context.Context, path string, req *http.Request
 func (c *Client) sendTwice(ctx context.Context, path string, req *http.Request, do func(*http.Request) (*http.Response, error), charged bool, again func(code int, took time.Duration) bool) (*http.Response, time.Duration, error) {
 	resp, took, err := timed(do, req)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, c.withoutAddress(path, err)
 	}
 	c.readRate(resp)
 	if !again(resp.StatusCode, took) {
@@ -895,10 +1016,59 @@ func (c *Client) sendTwice(ctx context.Context, path string, req *http.Request, 
 	}
 	resp, took, err = timed(do, retry)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, c.withoutAddress(path, err)
 	}
 	c.readRate(resp)
 	return resp, took, nil
+}
+
+// errBadRedirect stands for the parser's own error, which quotes the address
+// it could not read; see withoutAddress.
+var errBadRedirect = errors.New("redirected to an address that does not parse")
+
+// errBadAnswer stands for net/http's own error, which quotes the line it could
+// not read; see withoutAddress.
+var errBadAnswer = errors.New("the answer's status line or headers do not parse")
+
+// withoutAddress takes a redirect's address out of a failed request's error
+// and puts the path that was asked for in its place.
+//
+// net/http names the address it could not reach, and the one a job log or a
+// report redirects to is signed: whoever has it can read the document, of a
+// private repository too, until it expires. The message goes to the log and,
+// as the error of the family's health row, to every store. Until 2.8.1 it took
+// the signature there. The cause is kept, since it says what failed and is
+// what a caller asks about.
+//
+// The address that was asked for stays. It is no secret, and it is how a wrong
+// base URL shows.
+func (c *Client) withoutAddress(path string, err error) error {
+	failed, ok := errors.AsType[*neturl.Error](err)
+	if !ok {
+		return err
+	}
+	if failed.URL != c.urlOf(path) {
+		failed.URL = path
+	}
+	// net/http reads a Location before it asks whether to follow it, so this
+	// one names the address that was asked for and quotes the other inside.
+	// It has no type to tell it by.
+	switch text := failed.Err.Error(); {
+	case strings.Contains(text, "Location header"):
+		failed.Err = errBadRedirect
+	case notHTTP(failed.Err, text):
+		failed.Err = errBadAnswer
+	}
+	return err
+}
+
+// notHTTP reports whether a request failed on a line of the answer that does
+// not parse. The message quotes the line, and in a redirect a proxy mangled it
+// can be the one with the address. What is wrong with a header has a type;
+// what is wrong with the status line is told by its text alone.
+func notHTTP(err error, text string) bool {
+	_, header := errors.AsType[textproto.ProtocolError](err)
+	return header || strings.Contains(text, "malformed HTTP")
 }
 
 // timed makes one request and says how long its answer took to arrive: until
@@ -944,10 +1114,7 @@ func (c *Client) GetText(ctx context.Context, path string) (string, error) {
 // blob is up to eight megabytes, is read once per failed job, and its
 // storage ETag is not the API's to honor.
 func (c *Client) GetTextAs(ctx context.Context, path, accept string) (string, error) {
-	url := path
-	if strings.HasPrefix(path, "/") {
-		url = c.base + path
-	}
+	url := c.urlOf(path)
 	if err := c.brake(ctx, path); err != nil {
 		return "", err
 	}
@@ -973,19 +1140,7 @@ func (c *Client) GetTextAs(ctx context.Context, path, accept string) (string, er
 		req.Header.Set("If-None-Match", tag)
 	}
 
-	client := &http.Client{
-		Timeout: c.http.Timeout,
-		// The same pool as the client this request belongs to, rather than a
-		// nil Transport, which would send it through the process-wide
-		// default: a new client is built here for every request that may
-		// redirect, and each one would be borrowing connections from
-		// whatever else in the process is using that default.
-		Transport: c.http.Transport,
-		// Every redirect comes back to follow rather than being followed
-		// inside Do, because the two ends of one are asked again in two
-		// different ways; see follow.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := c.unfollowed()
 	resp, err := c.send(ctx, path, req, client.Do)
 	if err != nil {
 		return "", err
@@ -1026,6 +1181,24 @@ func (c *Client) GetTextAs(ctx context.Context, path, accept string) (string, er
 	return string(b), nil
 }
 
+// unfollowed is the client a request that may redirect to object storage is
+// made with.
+func (c *Client) unfollowed() *http.Client {
+	return &http.Client{
+		Timeout: c.http.Timeout,
+		// The same pool as the client this request belongs to, rather than a
+		// nil Transport, which would send it through the process-wide
+		// default: a new client is built here for every request that may
+		// redirect, and each one would be borrowing connections from
+		// whatever else in the process is using that default.
+		Transport: c.http.Transport,
+		// Every redirect comes back to follow rather than being followed
+		// inside Do, because the two ends of one are asked again in two
+		// different ways; see follow.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 // maxHops is how many redirects follow walks before it gives up. A job log
 // takes one. Four is the limit this client kept when net/http followed the
 // redirects for it, and a chain that long is already a loop: a hop back to
@@ -1033,7 +1206,9 @@ func (c *Client) GetTextAs(ctx context.Context, path, accept string) (string, er
 const maxHops = 4
 
 // follow walks the redirects an answer names to the answer at the end of them,
-// which for a job log is one hop, to a signed URL in object storage.
+// which for a job log, and for a report (see GetReport), is one hop, to a
+// signed URL in object storage. A repository asked for by a name it no longer
+// has is one hop more, first, to its number on the API itself.
 //
 // It is here and not inside the client's Do because the two ends of that hop
 // fail differently and are asked again differently. The redirect is the API's
@@ -1045,9 +1220,19 @@ const maxHops = 4
 // as the answer to the API request, and send paid for a new redirect through
 // the brake to get a second signed URL for the same log.
 //
-// Every hop goes without the token: the signed URL carries its own credentials
-// and the storage endpoint rejects a request that arrives with both.
+// A hop to storage goes without the token: the signed URL carries its own
+// credentials and the storage endpoint rejects a request that arrives with
+// both. A hop that stays on the API is the same request under another address
+// and is sent as the first was, braked and with the token. Until 2.8.1 it was
+// sent without one, so a renamed private repository was a 404, and a public
+// one was read from the anonymous budget of sixty an hour (measured on
+// github/hub on 2026-12-02), which readRate then kept as this token's.
+//
+// The API is what lies under the base URL and not its whole host, because an
+// Enterprise Server may serve its storage beside the API on one host. Past a
+// hop off the API nothing is sent the token again, whatever it redirects to.
 func (c *Client) follow(ctx context.Context, path string, asked *http.Request, resp *http.Response, do func(*http.Request) (*http.Response, error)) (*http.Response, error) {
+	onAPI := true
 	for hops := 0; ; hops++ {
 		target, err := redirectTarget(resp)
 		if err != nil {
@@ -1065,14 +1250,27 @@ func (c *Client) follow(ctx context.Context, path string, asked *http.Request, r
 		}
 		hop, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			// The error quotes the address.
+			return nil, fmt.Errorf("%s: %w", path, errBadRedirect)
 		}
 		hop.Header = asked.Header.Clone()
-		hop.Header.Del("Authorization")
-		if resp, err = c.fromStorage(ctx, path, hop, do); err != nil {
+		onAPI = onAPI && strings.HasPrefix(target, c.base+"/")
+		if resp, err = c.hop(ctx, path, hop, do, onAPI); err != nil {
 			return nil, err
 		}
 	}
+}
+
+// hop makes one request of a chain of redirects; see follow.
+func (c *Client) hop(ctx context.Context, path string, req *http.Request, do func(*http.Request) (*http.Response, error), onAPI bool) (*http.Response, error) {
+	if !onAPI {
+		req.Header.Del("Authorization")
+		return c.fromStorage(ctx, path, req, do)
+	}
+	if err := c.brake(ctx, path); err != nil {
+		return nil, err
+	}
+	return c.send(ctx, path, req, do)
 }
 
 // redirectTarget is where a redirect sends the request, resolved against the
@@ -1093,7 +1291,7 @@ func redirectTarget(resp *http.Response) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", errBadRedirect
 	}
 	return loc.String(), nil
 }
@@ -1330,10 +1528,27 @@ func (c *Client) brake(ctx context.Context, path string) error {
 	}
 }
 
+// withToken reports whether the request that was answered carried the token,
+// which it does not past a redirect off the API: to storage, or from a proxy
+// that is the base URL to the API behind it, for a repository asked for by a
+// name it no longer has. The last request of a chain is the one asked about,
+// whether follow walked the chain or net/http did.
+func withToken(resp *http.Response) bool {
+	return resp.Request == nil || resp.Request.Header.Get("Authorization") != ""
+}
+
 func (c *Client) readRate(resp *http.Response) {
 	atoi := func(h string) int { n, _ := strconv.Atoi(resp.Header.Get(h)); return n }
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if resp.Header.Get("x-github-enterprise-version") != "" {
+		c.enterprise = true
+	}
+	if !withToken(resp) {
+		// The budget of whoever asks without a token, sixty an hour, and not
+		// this token's. Kept, it would stop every read until it resets.
+		return
+	}
 	if resp.Header.Get("x-ratelimit-limit") != "" {
 		resource := resp.Header.Get("x-ratelimit-resource")
 		if resource == "" {
