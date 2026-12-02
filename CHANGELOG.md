@@ -51,8 +51,10 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `-backfill -families commits` fills the rest, and is also what a commit needs
   when it is more than thirty days old as it reaches the default branch. By the
   account's commit counts on 2026-12-02 (28 repositories, about 5,060 commits)
-  the pass is about 120 GraphQL points and, at the 4.2 seconds measured for one
-  busy page, about eight minutes. It is once only where the state file is kept:
+  the pass was estimated at about 120 GraphQL points and eight minutes, and on
+  this account in production it took under nine, wrote the 594 commits of that
+  month the store lacked out of 5,274, and gave one commit a second row. It is
+  once only where the state file is kept:
   a run that starts with a new one, such as an Action that keeps none, pays it
   every time. While any sink keeps refusing the rows no head is recorded, so a
   repository with no head on record has its month read again and offered to
@@ -279,7 +281,7 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   head has not moved; a repository whose head moves between every two passes and
   whose reports are all that slow is reported as a failure each time and gets no
   dependency rows.
-- Not verified: the new reading of commits and of runs against production; for
+- Not verified: the pass of `actions` after a long stop against production; for
   the SBOM, the fallback to the old call against a real GitHub Enterprise
   Server, what GitHub will answer to that call once it is closed and a report
   that takes longer than fifteen seconds, which was only tested with the fake; a
