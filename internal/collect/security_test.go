@@ -1024,7 +1024,7 @@ func TestSecurityAnOpenListNotReadToItsEndWritesNoZero(t *testing.T) {
 			f := newFixtureServer(t)
 			fixedAheadOfOpen(t, f, func(w http.ResponseWriter, r *http.Request, name, link string) {
 				q := r.URL.Query()
-				if second := q.Get("after") != "" || q.Get("page") == "2"; second || !tc.firstPage {
+				if q.Get("after") != "" || q.Get("page") == "2" || !tc.firstPage {
 					w.WriteHeader(http.StatusForbidden)
 					_, _ = w.Write([]byte(`{"message":"Resource not accessible"}`))
 					return
