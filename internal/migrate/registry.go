@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
@@ -243,9 +244,16 @@ func (m Migration) noteOnly() bool {
 	return m.Kind == Value || m.Kind == Identity && m.Reach == Current
 }
 
-// spec is what a store is asked about an Instant entry.
-func (m Migration) spec() teardown.MoveSpec {
-	return teardown.MoveSpec{Measurement: m.Measurement, Moved: m.Moved, MovedFrom: m.MovedFrom}
+// spec is what a store is asked about an Instant entry, and how a store
+// moved writes its rows back: with the tags this release writes, and the
+// spool InfluxDB 3 writes every row to first beside the state file.
+func (m Migration) spec(cfg *config.Config) teardown.MoveSpec {
+	tags, _ := Tags(m.Measurement)
+	spec := teardown.MoveSpec{Measurement: m.Measurement, Moved: m.Moved, MovedFrom: m.MovedFrom, Tags: tags}
+	if cfg != nil {
+		spec.Spool = cfg.MoveFile(m.Measurement)
+	}
+	return spec
 }
 
 // writtenBy says whether a store first written by release was written in the

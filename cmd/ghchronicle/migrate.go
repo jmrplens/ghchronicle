@@ -74,7 +74,7 @@ var storeWays = func(m migration) (map[string]migrate.Applier, migrate.Refiller)
 		"telegraf": migrate.Instructions{},
 	}
 	for _, c := range teardown.Clearers(m.cfg) {
-		clearing := migrate.Clearing{Store: c}
+		clearing := migrate.Clearing{Store: c, Config: m.cfg}
 		if pg, ok := sinkOf[*sink.Postgres](m.sinks); ok && c.Name() == pg.Name() {
 			clearing.Forget = pg.Forget
 		}

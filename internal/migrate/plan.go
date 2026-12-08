@@ -93,6 +93,10 @@ type Item struct {
 	// destroyed, and every row is this configuration's. Unsafe is why not.
 	Safe   bool
 	Unsafe []string
+	// Unfinished says a move set the store's table aside and has not
+	// written every row back yet: the store holds only rows at their own
+	// instants, and what is missing is in the spool.
+	Unfinished bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -443,13 +447,16 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a move would move"
 		return false
 	}
-	w, err := asks.Whole(ctx, m.spec())
+	w, err := asks.Whole(ctx, m.spec(in.Config))
 	if err != nil {
 		it.Status, it.Evidence = Unreachable, err.Error()
 		return false
 	}
 	when, applied := appliedOn(rec, m.ID)
 	switch {
+	case w.Unfinished != "":
+		it.Evidence, it.Unfinished = w.Unfinished, true
+		return true
 	case !w.Exists:
 		it.Status, it.Evidence = NotNeeded, "the store holds no "+m.Measurement
 	case w.Movable:

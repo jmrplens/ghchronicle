@@ -20,6 +20,9 @@ type MoveSpec struct {
 	// id in, at the end of a url: ".../job/<id>". Empty when every row
 	// carries Moved.
 	MovedFrom string
+	// Tags is the tags this release writes on the measurement, which a
+	// store that does not keep tags apart from fields is written back with.
+	Tags []string
 	// Spool is where InfluxDB 3 writes every row before it touches the table.
 	Spool string
 }
@@ -39,6 +42,9 @@ type Whole struct {
 	// Unmovable is how many rows dated on a whole second carry no id, which
 	// no move can give an instant of their own; -1 when not counted.
 	Unmovable int64
+	// Unfinished says why a move that set the table aside is not over: its
+	// spool still holds rows to write back. Empty for any other store.
+	Unfinished string
 }
 
 // WholeAsker is a store that can say whether it holds rows dated on a whole
@@ -90,6 +96,20 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	}
 	if i.v2 {
 		return Whole{}, fmt.Errorf("%w: InfluxDB 2 is not asked about a move it cannot make", ErrUntouched)
+	}
+	if spec.Spool != "" {
+		// A move cut short after the table was set aside: the table may
+		// hold nothing to move, and still be missing every row the spool
+		// has not written back.
+		st, err := readSpoolState(spec.Spool, spec.Measurement)
+		if err != nil {
+			return Whole{}, err
+		}
+		if st != nil && !st.ClearSent.IsZero() {
+			return Whole{Exists: true, Movable: true, Unmovable: -1, Unfinished: fmt.Sprintf(
+				"a move set the table aside on %s and has not written all of %s back yet: %d rows",
+				st.ClearSent.Format(time.DateTime), spec.Spool, st.Rows)}, nil
+		}
 	}
 	tags, err := i.catalog(ctx, spec.Measurement)
 	if err != nil || len(tags) == 0 {

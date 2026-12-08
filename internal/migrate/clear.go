@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
@@ -15,6 +16,9 @@ import (
 // a name of their own, and InfluxDB 2 deletes them.
 type Clearing struct {
 	Store teardown.Clearer
+	// Config is where a move of InfluxDB 3 writes its spool, beside the
+	// state file.
+	Config *config.Config
 	// Forget, when set, is told the measurement once the store no longer
 	// holds it, for the sink of this process to forget the table it
 	// declared: PostgreSQL's would otherwise write to the copy's old name
@@ -56,6 +60,40 @@ func (c Clearing) Apply(ctx context.Context, it Item) (Outcome, error) {
 		out.Did = "set " + m + " aside, and ghchronicle purges the copy once 24 hours have passed"
 	}
 	out.Kept = kept(it, aside)
+	return out, nil
+}
+
+// Move moves the item's rows to their own instants, in a store that can:
+// any other is left as it was.
+func (c Clearing) Move(ctx context.Context, it Item) (Outcome, error) {
+	m := it.Migration
+	mover, ok := c.Store.(teardown.Mover)
+	if !ok {
+		return Outcome{}, fmt.Errorf("%w: %s cannot move a row", teardown.ErrUntouched, c.Store.Name())
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	aside, err := mover.Move(ctx, m.spec(c.Config), now())
+	out := Outcome{Aside: aside.Name, Kept: kept(it, aside)}
+	if err != nil {
+		return out, err
+	}
+	if c.Forget != nil {
+		c.Forget(m.Measurement)
+	}
+	switch {
+	case aside.Name == "":
+		out.Did = "the store held nothing of " + m.Measurement + " left to move"
+	case aside.ByServer:
+		out.Did = "every row of " + m.Measurement + " was written back at its own instant; InfluxDB keeps the " +
+			"table as it was as " + aside.Name + " until " +
+			PurgedFrom(run.Aside{At: aside.At, ByServer: true, Until: aside.Until}).UTC().Format(timeLayout)
+	default:
+		out.Did = "every row of " + m.Measurement + " on a whole second was moved to its own instant; the " +
+			"rows as they were are kept as " + aside.Name + ", which ghchronicle purges once 24 hours have passed"
+	}
 	return out, nil
 }
 
@@ -109,7 +147,7 @@ type Dropping struct {
 // does nothing where the table is not there.
 func (d Dropping) Move(_ context.Context, it Item) (Outcome, error) {
 	m := it.Migration
-	if err := d.Sink.Statement(teardown.MoveBlock(m.spec())); err != nil {
+	if err := d.Sink.Statement(teardown.MoveBlock(m.spec(nil))); err != nil {
 		return Outcome{}, err
 	}
 	return Outcome{Did: fmt.Sprintf("wrote the move of every row of %s on a whole second to its own instant into %s",

@@ -55,11 +55,12 @@ func Instants(p Plan, state *run.State) map[string]map[string]bool {
 }
 
 // settledFor says the plan found the store holds nothing an entry would
-// change, or that the change was applied there.
+// change, that the change was applied there, or that a move set the table
+// aside and is writing it back, which leaves only rows at their own instants.
 func settledFor(items []Item, id string) bool {
 	for _, it := range items {
 		if it.Migration.ID == id {
-			return it.Status == NotNeeded || it.Status == Applied
+			return it.Status == NotNeeded || it.Status == Applied || it.Unfinished
 		}
 	}
 	return false

@@ -1002,6 +1002,17 @@ func (c *Config) BackfillProgressFile() string {
 	return strings.TrimSuffix(c.StateFile, ".json") + "-progress.json"
 }
 
+// MoveFile is where a move of InfluxDB 3's rows to their own instants writes
+// every row of the measurement before it sets the table aside: beside the
+// state file, since the state file is what a run that resumes the move reads.
+// Empty when there is no state file, and InfluxDB 3 is then not moved.
+func (c *Config) MoveFile(measurement string) string {
+	if c.StateFile == "" {
+		return ""
+	}
+	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + ".lp.gz"
+}
+
 // RefillProgressFile is where the refill of a migration keeps its checkpoint:
 // beside the state file, and apart from a backfill's. The two are different
 // walks, one of every family into every store and one of the families that
