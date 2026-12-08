@@ -90,16 +90,21 @@ func (r *Runner) keepHolding(repo collect.Repo, h *collect.Holding, now time.Tim
 
 // holdRuns adds runs to those kept under key, each once.
 func (r *Runner) holdRuns(key string, runs []collect.HeldRun) {
+	holdIn(r.State.HeldRuns, key, runs)
+}
+
+// holdIn adds runs to those held keeps under key, each once.
+func holdIn(held map[string][]collect.HeldRun, key string, runs []collect.HeldRun) {
 	if len(runs) == 0 {
 		return
 	}
-	kept := r.State.HeldRuns[key]
+	kept := held[key]
 	for _, run := range runs {
 		if !slices.ContainsFunc(kept, func(k collect.HeldRun) bool { return k.ID == run.ID }) {
 			kept = append(kept, run)
 		}
 	}
-	r.State.HeldRuns[key] = kept
+	held[key] = kept
 }
 
 // forgetHeld lets go of the runs named, and of the key once it holds none.
