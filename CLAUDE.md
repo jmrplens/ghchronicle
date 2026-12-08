@@ -188,12 +188,18 @@ the runs GitHub no longer serves. Only a `teardown.Mover` applies one,
 PostgreSQL in place in one transaction after a copy, Elasticsearch writing each
 document with create before it deletes the one it came from, InfluxDB 3 through
 a spool of line protocol beside the state file (`<state>-move-<measurement>.lp.gz`)
-that is written and synced before the table is set aside and removed only once
-every day is back, and the SQL file one DO block; InfluxDB 2 is a note. A store
-receives each item at its own instant only once the plan finds no row of it on
-the second, or its record says the move was applied (`migrate.Instants`,
-handed to each `sink.Settled` after the start's plan); until then it gets the
-second, as before. The 2.0.0
+that is read a day at a time against the server's count of each day, from the
+oldest row the server names (unnamed, the move is refused, never floored) to
+the newest whatever its date, written and synced before the table is set aside
+and removed only once every day is back, and the SQL file one DO block; InfluxDB
+2 is a note. A row 2.10.0 already wrote at an item's own instant wins over the
+row moved onto it, in every store. A store receives each item at its own
+instant only once the plan finds no row of it on the second, or its record says
+the move was applied or a start found it not needed (`migrate.Instants`, handed
+to each `sink.Settled` after the start's plan); the SQL file and Telegraf, which
+cannot be asked, only once the move is recorded applied there, whatever wrote
+them first, since what they feed may be a store 2.9.0 wrote. Until then a store
+gets the second, as before. The 2.0.0
 renaming of the repository tags is not in the registry, on purpose: a 1.x
 store is recreated, and the registry starts at what a 2.x store can hold.
 

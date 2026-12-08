@@ -239,7 +239,9 @@ row already at that instant over the moved one. A table with nothing on the
 second is not copied. ghchronicle drops the copy 24 hours later, as it drops any.
 Into the SQL file the move is one `DO` block naming the one table, which moves
 it where the file is replayed and does nothing where the table does not exist.
-**Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
+Until `-migrate -yes` has written it, a SQL file is written each run and job at
+its second, a new file too, since it may be replayed into a database 2.9.0
+wrote. **Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
 second, a second move changed nothing, and the other tables were untouched.
 
 ## TimescaleDB

@@ -640,6 +640,15 @@ de que existiera ese campo, y un job cuya `url` no nombra ningún job se quedan
 en su segundo. Un job escrito antes de la 2.10.0 no tiene `job_id`; el
 movimiento lo lee del final de su `url` y lo escribe.
 
+Un almacén en el que no se encontró ninguno sigue recibiendo cada ejecución en
+su instante propio en un arranque posterior en el que no responde. A un fichero
+SQL y a Telegraf no se les puede preguntar, así que reciben el instante nuevo
+solo cuando `-migrate -yes` ha registrado allí el movimiento, aunque el fichero
+o el fichero de estado sean nuevos: un fichero nuevo puede cargarse en una base
+de datos que escribió la 2.9.0, Telegraf puede alimentar una, y la Action
+empieza cada ejecución con un fichero de estado nuevo. Hasta entonces el plan
+los muestra con el movimiento pendiente en cada arranque.
+
 Toda instancia que escribe en un almacén tiene que correr la 2.10.0 antes del
 movimiento. Una que siga en la 2.9.0 escribe las ejecuciones que vuelve a leer en
 su segundo, junto a las movidas, y el plan muestra entonces el movimiento
@@ -649,7 +658,7 @@ pendiente otra vez; otro `-migrate -yes` lo arregla.
 
 | Almacén                                                                          | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                          |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)        | Lee la tabla un mes cada vez, empezando por el más reciente, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)        | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
 | InfluxDB 2                                                                       | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                             |
 | [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)        | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                       |
 | [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                  |
@@ -661,8 +670,9 @@ Para el servicio antes de aplicarlo: `-migrate -yes` toma el cerrojo del fichero
 de estado, y un movimiento de InfluxDB 3 aparta la tabla mientras la reescribe.
 Un movimiento cortado después del borrado conserva el fichero, y el siguiente
 `-migrate -yes` sigue desde él, así que el historial solo se pierde si se pierden
-a la vez el fichero y la copia de la tabla que guarda el servidor. Un segundo
-movimiento no encuentra nada en el segundo y no mueve nada.
+a la vez el fichero y la copia de la tabla que guarda el servidor. Un arranque
+no lo reanuda, y avisa hasta entonces. Un segundo movimiento no encuentra nada
+en el segundo y no mueve nada.
 
 ### Volver a leer las ejecuciones
 

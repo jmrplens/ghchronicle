@@ -251,7 +251,9 @@ salió, y conserva una fila que ya estaba en ese instante frente a la movida. Un
 tabla sin nada en el segundo no se copia. ghchronicle borra la copia 24 horas
 después, como borra cualquiera. En el fichero SQL el movimiento es un bloque
 `DO` que nombra la única tabla, que la mueve donde se reproduzca el fichero y no
-hace nada donde la tabla no existe. **Probado contra PostgreSQL 17**: el job
+hace nada donde la tabla no existe. Hasta que `-migrate -yes` lo ha escrito, un
+fichero SQL recibe cada ejecución y cada job en su segundo, también uno nuevo,
+porque puede reproducirse en una base de datos que escribió la 2.9.0. **Probado contra PostgreSQL 17**: el job
 55001234567 quedó en `.291567` de su segundo, un segundo movimiento no cambió
 nada, y las demás tablas no se tocaron.
 

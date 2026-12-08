@@ -96,7 +96,9 @@ El movimiento de la 2.10.0, una ejecución o un job de su segundo a un instante
 propio, se dice igual: `-migrate -yes` imprime el instante que ghchronicle da a
 una fila, su segundo más 1 ms y su id módulo 999.000 en microsegundos, para el
 almacén que hay detrás de Telegraf, y una vez registrado Telegraf recibe cada
-ejecución y cada job en ese instante. Ver [A la
+ejecución y cada job en ese instante. Hasta entonces recibe cada uno en su
+segundo, aunque el fichero de estado sea nuevo: el almacén de detrás puede ser
+uno que escribió la 2.9.0. Ver [A la
 2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100).
 
 ## Por dónde seguir

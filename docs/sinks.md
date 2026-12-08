@@ -391,17 +391,29 @@ hours later by default, so a carry still failing then loses those rows.
 **The move of 2.10.0 is spooled.** A run or a job keyed at its second is moved
 to an instant of its own (see [To 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100))
 by `-migrate -yes` alone, never by a start. InfluxDB 3 cannot change a row's
-time in place, so the move reads the table a month at a time, newest first,
-each value typed by its catalog, into a gzipped line protocol file beside the
-state file, `<state>-move-<measurement>.lp.gz`, written and synced before
-anything is deleted; deletes the table, which InfluxDB keeps aside like any
-other; writes the file back through the write API; and counts each day's rows
-again, removing the file only when every day holds at least as many as it
-spooled. A record beside the file, `.json`, says how far it got, so a move cut
-short after the delete was sent writes the file back first at the next
-`-migrate -yes`, whatever the table holds by then, and never writes over it.
-Before anything is read, the move asks
-a month at a time whether any row is on the second, one `LIMIT 1` query each,
+time in place, so the move counts the table's rows by day a month at a time,
+newest first, from the oldest row the server names to the newest whatever its
+date, and reads each day on its own, each value typed by its catalog, into a
+gzipped line protocol file beside the state file,
+`<state>-move-<measurement>.lp.gz`, written and synced before anything is
+deleted. A day of production's jobs is at most 9,739 rows, 5.5 MB of JSON
+answered in 0.08 s. A day that answers fewer rows than the server counted in
+it, or a table whose oldest row the server will not name, which Core refuses
+past its query file limit, stops the move before anything is deleted, so such
+a store keeps receiving runs and jobs at their second. A run 2.10.0 already
+wrote at its own instant keeps its values over the row moved onto it, as in the
+other stores. Then the move deletes the table, which InfluxDB keeps aside like
+any other, 72 hours by default; writes the file back through the write API;
+and counts each day's rows again, removing the file once every day holds at
+least as many as it spooled: what the file held is then in the table, and the
+server's copy of the table as it was is the one kept. A record beside the file,
+`.json`, says how far it got, so a move cut short after the delete was sent
+writes the file back first at the next `-migrate -yes`, whatever the table
+holds by then, and never writes over it. A start does not resume it: until
+that `-migrate -yes`, the table holds what was written back and what the
+service wrote since, at each item's own instant, and the start warns that the
+move is pending and names the file. Before anything is read, the move asks a
+month at a time whether any row is on the second, one `LIMIT 1` query each,
 which answered in 15 to 50 ms in production. InfluxDB 2 is not asked and not
 moved: a delete there is final, so the plan carries it as a note and the bucket
 keeps receiving runs and jobs at their second.
@@ -990,7 +1002,9 @@ row already at that instant over the moved one. A table with nothing on the
 second is not copied. ghchronicle drops the copy 24 hours later, as it drops any.
 Into the SQL file the move is one `DO` block naming the one table, which moves
 it where the file is replayed and does nothing where the table does not exist.
-**Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
+Until `-migrate -yes` has written it, a SQL file is written each run and job at
+its second, a new file too, since it may be replayed into a database 2.9.0
+wrote. **Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
 second, a second move changed nothing, and the other tables were untouched.
 
 ### TimescaleDB
@@ -1229,7 +1243,10 @@ start never applies this on its own.
 
 The move of 2.10.0, a run or a job from its second to an instant of its own,
 has nothing to do here: a path holds one value a second, and no panel reads a
-single run from Graphite, so it is recorded as not needed.
+single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
+writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
+quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
+suite keep the paths they always had.
 
 ### Where to go next
 
@@ -1762,7 +1779,9 @@ The move of 2.10.0, a run or a job from its second to an instant of its own, is
 said the same way: `-migrate -yes` prints the instant ghchronicle gives a row,
 its second plus 1 ms and its id modulo 999,000 in microseconds, for the store
 behind Telegraf, and once it is recorded Telegraf is sent each run and job at
-that instant. See [To 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
+that instant. Until then it is sent each at its second, even on a new state
+file: the store behind it may be one 2.9.0 wrote. See [To
+2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
 
 ### Where to go next
 
