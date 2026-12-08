@@ -2177,6 +2177,26 @@ it downloads a release binary and calls it.
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
 | `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.8.1` and `v2.8.1` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
 
+### How the binary is installed
+
+The Action downloads the archive for the runner's system and processor from
+the release `version` names, and the `checksums.txt` published beside it, and
+installs the binary only when the archive's SHA-256 matches the line that file
+has for it, as `install.sh` does. That catches a download that was damaged, or
+that is not the file the release lists. It is no defence against someone able
+to replace a release's files, because `checksums.txt` comes from the same
+release: only the signature bundle beside it covers that, which `install.sh`
+checks when cosign is installed and the Action does not.
+
+With `version: latest` the step first asks the GitHub API for the ten newest
+releases, to find the newest whose tag has a version in three parts. On
+github.com it asks with the workflow's own `GITHUB_TOKEN`, never the `token`
+input, and asks again without it if that is refused; on GitHub Enterprise Server
+it sends no token, since that one belongs to another host. Without a token the
+API allows sixty requests an hour, shared by every job on the runner's address,
+and a lookup refused for that fails the step with a message that says so.
+Naming a release in `version`, such as `2.8.1`, skips the lookup.
+
 ### The four modes
 
 - **once**

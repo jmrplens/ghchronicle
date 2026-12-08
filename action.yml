@@ -98,6 +98,12 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+        # The workflow's own token, never the one given to the Action, and only
+        # on github.com: on GitHub Enterprise Server it belongs to another host
+        # and is not to be sent to api.github.com. Without a token the lookup
+        # below has sixty requests an hour, shared by every job on the runner's
+        # address.
+        LOOKUP_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
       run: |
         set -euo pipefail
         # A release binary rather than `go install`, so the Action needs no Go
@@ -110,14 +116,34 @@ runs:
           # for the moving major tag. That release holds no binaries and took
           # the flag by date, so the download below asked for
           # ghchronicle_1_linux_amd64.tar.gz and every run of this Action
-          # failed on its first step. grep rather than sed because the list
-          # arrives as one line and a greedy expression would read the last
-          # tag on it rather than the first.
-          VERSION=$(curl -fsSL "https://api.github.com/repos/jmrplens/ghchronicle/releases?per_page=100" \
-            | grep -o '"tag_name": *"v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"' \
-            | sed 's/.*"\(v[^"]*\)"$/\1/' | head -1)
+          # failed on its first step. Ten releases, because the major tag's is
+          # the only one without such a tag: on 2026-12-08 a hundred came to
+          # 1,046,086 bytes to read one tag, and ten to 570,437. grep rather
+          # than sed because the list arrives as one line and a greedy
+          # expression would read the last tag on it rather than the first.
+          releases="https://api.github.com/repos/jmrplens/ghchronicle/releases?per_page=10"
+          listing=
+          if [ -n "$LOOKUP_TOKEN" ]; then
+            # On stdin rather than among curl's arguments, which any process on
+            # the runner can read. A refusal is asked again without it.
+            listing=$(printf 'Authorization: Bearer %s\n' "$LOOKUP_TOKEN" | curl -fsL -H @- "$releases") || {
+              listing=
+              echo "the release lookup with the workflow's token was refused; asking without it" >&2
+            }
+          fi
+          if [ -z "$listing" ]; then
+            listing=$(curl -fsSL "$releases") || {
+              echo "the list of ghchronicle releases could not be read from api.github.com. Without a token it allows sixty requests an hour, shared by every job on the runner's address, and they may be spent. Set the Action's version: input to a release such as 2.8.1 to skip this lookup." >&2
+              exit 1
+            }
+          fi
+          # `|| true` because a grep that matches nothing ends the step under
+          # pipefail before the sentence below can say why.
+          VERSION=$(printf '%s' "$listing" \
+            | { grep -o '"tag_name": *"v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"' || true; } \
+            | sed 's/.*"\(v[^"]*\)"$/\1/' | sed -n 1p)
           if [ -z "$VERSION" ]; then
-            echo "no ghchronicle release with a three part tag was found" >&2
+            echo "no ghchronicle release with a three part tag was found. Set the Action's version: input to a release such as 2.8.1." >&2
             exit 1
           fi
         fi
@@ -134,15 +160,47 @@ runs:
         esac
         os=$(uname -s | tr '[:upper:]' '[:lower:]')
         arch=$(uname -m); case "$arch" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; esac
-        url="https://github.com/jmrplens/ghchronicle/releases/download/${VERSION}/ghchronicle_${VERSION#v}_${os}_${arch}.tar.gz"
+        base="https://github.com/jmrplens/ghchronicle/releases/download/${VERSION}"
+        archive="ghchronicle_${VERSION#v}_${os}_${arch}.tar.gz"
+        dir=$(mktemp -d "$RUNNER_TEMP/ghchronicle-download.XXXXXX")
         # To a file and then unpacked, rather than piped into tar, so a release
         # that does not exist is reported as that and not as a gzip error.
-        curl -fsSL -o "$RUNNER_TEMP/ghchronicle.tar.gz" "$url" || {
-          echo "no archive at $url. Check the version against https://github.com/jmrplens/ghchronicle/releases" >&2
+        curl -fsSL -o "$dir/$archive" "$base/$archive" || {
+          echo "no archive at $base/$archive. Check the version against https://github.com/jmrplens/ghchronicle/releases" >&2
           exit 1
         }
-        tar -xzf "$RUNNER_TEMP/ghchronicle.tar.gz" -C "$RUNNER_TEMP" ghchronicle
-        rm -f "$RUNNER_TEMP/ghchronicle.tar.gz"
+        curl -fsSL -o "$dir/checksums.txt" "$base/checksums.txt" || {
+          echo "no checksums.txt at $base/checksums.txt, so the archive cannot be checked and was not installed" >&2
+          exit 1
+        }
+        # Checked as install.sh checks it. The name is compared as a whole
+        # field and not with grep, because every archive's name is a prefix of
+        # its SBOM's, and a lookup that finds nothing must not read as nothing
+        # wrong. This catches a damaged download, or one that is not the file
+        # the release lists. checksums.txt comes from the same release, so it
+        # is no defence against someone able to replace that release's files.
+        line=$(awk -v want="$archive" '$2 == want { print; found = 1 } END { exit !found }' "$dir/checksums.txt" || true)
+        if [ -z "$line" ]; then
+          echo "$archive is not named in the release's checksums.txt, so it was not installed" >&2
+          exit 1
+        fi
+        (
+          cd "$dir"
+          # A macOS runner has shasum and no sha256sum.
+          if command -v sha256sum >/dev/null 2>&1; then
+            printf '%s\n' "$line" | sha256sum --check --status -
+          elif command -v shasum >/dev/null 2>&1; then
+            printf '%s\n' "$line" | shasum -a 256 --check --status -
+          else
+            echo "this step needs sha256sum or shasum to check the download, and the runner has neither" >&2
+            exit 3
+          fi
+        ) || {
+          [ $? -eq 3 ] || echo "$archive does not match the checksum its release published, so it was not installed" >&2
+          exit 1
+        }
+        tar -xzf "$dir/$archive" -C "$RUNNER_TEMP" ghchronicle
+        rm -rf "$dir"
         echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
     - name: Write a default configuration
