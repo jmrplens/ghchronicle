@@ -71,7 +71,7 @@ var promqlCases = map[string]promqlCase{
 		want:   map[string]float64{"{}": 0},
 	},
 	"minutes wasted by a repository whose runs all succeeded": {
-		title: "Minutes spent on failed runs", ref: "A",
+		title: "Time on unsuccessful runs", ref: "A",
 		series: map[string]string{
 			`github_workflow_runs_total{conclusion="success",full_name="a/r",repo="r"}`: "0+1x12",
 			`github_workflow_runs_duration_seconds_mean{full_name="a/r",repo="r"}`:      "60x12",
@@ -79,7 +79,7 @@ var promqlCases = map[string]promqlCase{
 		want: map[string]float64{`{full_name="a/r", repo="r"}`: 0},
 	},
 	"the share wasted by a repository whose runs all succeeded": {
-		title: "Minutes spent on failed runs", ref: "C",
+		title: "Time on unsuccessful runs", ref: "C",
 		series: map[string]string{
 			`github_workflow_runs_total{conclusion="success",full_name="a/r",repo="r"}`: "0+1x12",
 			`github_workflow_runs_duration_seconds_mean{full_name="a/r",repo="r"}`:      "60x12",

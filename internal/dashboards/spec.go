@@ -244,6 +244,10 @@ type P struct {
 	// column a row is named by is placed without it.
 	PromAt map[string]string
 
+	// SQLDesc is appended to Desc in the two SQL stores, for a panel whose
+	// SQL draws a quantity the other three cannot, so that each store says
+	// which one it draws. PGDesc, when set, follows it in PostgreSQL.
+	SQLDesc string
 	SQLTF   []any
 	SQLOver []any
 	SQLOpts Opts
@@ -301,13 +305,13 @@ func panel(kind, title string, at box, sql []Target, p *P) Panel {
 		pgOver = p.SQLOver
 	}
 	stores := map[string]*store{
-		"influxdb": {Q: sql, TF: p.SQLTF, Overrides: orEmptyList(p.SQLOver), Opts: orEmpty(p.SQLOpts)},
+		"influxdb": {Q: sql, Desc: p.SQLDesc, TF: p.SQLTF, Overrides: orEmptyList(p.SQLOver), Opts: orEmpty(p.SQLOpts)},
 		"prometheus": {
 			Q: p.Prom, Desc: p.PromDesc, Note: p.PromNote, TF: p.PromTF,
 			Overrides: orEmptyList(p.PromOver), Opts: orEmpty(p.PromOpts),
 		},
 		"postgres": {
-			Q: pg, Desc: p.PGDesc, TF: pgTF,
+			Q: pg, Desc: strings.TrimSpace(p.SQLDesc + " " + p.PGDesc), TF: pgTF,
 			Overrides: orEmptyList(pgOver), Opts: pgOpts,
 		},
 		"graphite": {

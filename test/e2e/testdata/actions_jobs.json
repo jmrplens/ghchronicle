@@ -4,6 +4,7 @@
     {
       "id": 2000000001,
       "run_id": 1000163135,
+      "html_url": "https://github.com/octocat/hello-world/actions/runs/1000163135/job/2000000001",
       "name": "build",
       "status": "completed",
       "conclusion": "success",
@@ -21,6 +22,7 @@
     {
       "id": 2000000002,
       "run_id": 1000163135,
+      "html_url": "https://github.com/octocat/hello-world/actions/runs/1000163135/job/2000000002",
       "name": "lint",
       "status": "completed",
       "conclusion": "failure",

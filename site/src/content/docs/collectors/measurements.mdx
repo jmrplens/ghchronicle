@@ -603,7 +603,8 @@ the API itself calls `head_branch`.
 `attempt` is a tag on the job and on the step because the job listing is now
 asked for every attempt rather than the last one. Without it the two tries of a
 re-run are one series, told apart only by the second they finished in, and a
-flaky test cannot be distinguished from a broken one.
+flaky test cannot be distinguished from a broken one. "Jobs that passed on a
+re-run", in the Continuous integration section, is the table that reads it.
 
 A run whose jobs GitHub cannot list keeps its own row and loses only its jobs,
 which the next sweep asks for again. One run answered `502` to that listing for
