@@ -419,13 +419,32 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 	if p["type"] != "stat" {
 		t.Errorf("the success rate is a %v, and a gauge four units tall loses its arc on a phone", p["type"])
 	}
-	if !strings.Contains(sql, "conclusion IN ('"+cancelledRun+"', 'skipped')") {
-		t.Errorf("the undecided runs are not counted apart: %s", sql)
+	// Undecided is the runs every other panel leaves out of the failures,
+	// written out here rather than built from decidedNothing, so that a
+	// conclusion added to that list and not to this tile fails. Until 2.11.0
+	// the tile read canceled and skipped alone, and a run stored while it
+	// waited for approval was in no count but Runs.
+	if !strings.Contains(sql, "conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required')") {
+		t.Errorf("the undecided runs are not the ones that decided nothing: %s", sql)
 	}
 	prom := mustPanel(t, rendered(t, "prometheus"), ciStats)
 	raw := asJSON(t, prom["targets"])
 	if !strings.Contains(raw, `conclusion=~\"success|failure\"`) {
 		t.Errorf("the Prometheus denominator is every run: %s", raw)
+	}
+	for store, want := range map[string]string{
+		"prometheus":    `conclusion=~\"` + cancelledRun + `|skipped|action_required\"`,
+		"graphite":      `.{` + cancelledRun + `,skipped,action_required}.`,
+		"elasticsearch": `conclusion:(` + cancelledRun + ` OR skipped OR action_required)`,
+	} {
+		if got := asJSON(t, mustPanel(t, rendered(t, store), ciStats)["targets"]); !strings.Contains(got, want) {
+			t.Errorf("%s does not count the runs that decided nothing as undecided, want %s in %s", store, want, got)
+		}
+	}
+	for _, store := range Names() {
+		if d := descriptionOf(mustPanel(t, rendered(t, store), ciStats)); !strings.Contains(d, "waited for approval") {
+			t.Errorf("%s does not say a run that waited for approval is undecided: %s", store, d)
+		}
 	}
 }
 

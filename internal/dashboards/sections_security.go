@@ -407,6 +407,11 @@ func raisedInRange(store string) string {
 		"resolve is not here."
 }
 
+// noResolvedColumn is what "Time to resolve an alert" says in the two stores
+// that read the alerts raised in the range: the column the SQL stores sort on
+// is the same sum, which neither can compute.
+const noResolvedColumn = "Nor is there a Resolved column, which is that sum."
+
 // securityOldestDesc is what the table of open alerts says about itself, out
 // here for the reason securityResolveDesc is.
 const securityOldestDesc = "The alerts still open, oldest first, whatever the dashboard range: an alert " +
@@ -623,7 +628,7 @@ func scanningAndResolution(b *builder) []Panel {
 			Desc:   securityResolveDesc,
 			PromDesc: "Prometheus keeps the severity only, so this is the alerts resolved per " +
 				"severity, the worst mean score and the mean time, and no alert's Package, " +
-				"Raised, Repository, Advisory, CVSS or Outcome survives the exporter. " +
+				"Resolved, Raised, Repository, Advisory, CVSS or Outcome survives the exporter. " +
 				sinceStart + " " + lastSweep,
 			Overrides: []any{
 				when(securityResolved), when("Raised"), repoColumn(), width("Severity", 90),
@@ -638,8 +643,8 @@ func scanningAndResolution(b *builder) []Panel {
 			GRDesc: "Graphite names each row repository and package from the path and keeps " +
 				"no text, so the advisory and the severity are missing: the severity moves " +
 				"after an alert is raised, so it is a field, which Graphite does not keep as " +
-				"text. " + raisedInRange("Graphite") + " " + grRows + " " + grSlot,
-			ES: resES, ESTF: resEStf, ESDesc: raisedInRange("Elasticsearch") + " " + esNewest,
+				"text. " + raisedInRange("Graphite") + " " + noResolvedColumn + " " + grRows + " " + grSlot,
+			ES: resES, ESTF: resEStf, ESDesc: raisedInRange("Elasticsearch") + " " + noResolvedColumn + " " + esNewest,
 		}),
 		scanResultsByTool(b),
 		panel("table", "Oldest open alerts", box{W: 24, H: 7, X: 0, Y: 34}, []Target{sqlT(oldest)}, &P{

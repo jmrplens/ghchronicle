@@ -973,13 +973,6 @@ func dashboardCheckStale(t *testing.T, run *dashboardRun, store string, list map
 const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, and the panel lists " +
 	"the ones that failed more than three times"
 
-// resolvedOutsideTheRange is why "Time to resolve an alert" answers nothing in
-// the two SQL stores, which read every alert and keep the ones resolved in the
-// range. Graphite and Elasticsearch read the alerts raised in it, the one open
-// alert, and say so beside it.
-const resolvedOutsideTheRange = "the fixture's two resolved Dependabot alerts were resolved 70 and 92 " +
-	"days back, outside the range, and the one raised inside it is open"
-
 // dashboardKnownEmpty is every panel that answers nothing although the sweep
 // wrote something inside the dashboard range for the measurement it reads. Each
 // one is a claim about why, checked by hand against the sweep's own points and
@@ -1007,7 +1000,6 @@ const resolvedOutsideTheRange = "the fixture's two resolved Dependabot alerts we
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
-		105: resolvedOutsideTheRange,
 		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
@@ -1020,7 +1012,6 @@ var dashboardKnownEmpty = map[string]map[int]string{
 		55:  keepsFailingEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
 		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		105: resolvedOutsideTheRange,
 		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},

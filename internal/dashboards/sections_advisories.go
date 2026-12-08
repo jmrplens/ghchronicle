@@ -62,10 +62,9 @@ func advisoryFixTable(b *builder, y int) Panel {
 		GRNote: cannot("each fix, newest first, with its state and a link to its advisory.",
 			"Graphite keeps no strings, and a fix is its state and its title.", "graphite"),
 		ESOpts: Opts{"time_from": esWholeHistory},
-		Desc: "The pull requests this account opened in the temporary private fork of an " +
-			"advisory it reported, whatever the dashboard range, where a fix waits under " +
-			"embargo until the maintainers merge " +
-			"it from the advisory. Merged or closed is when the fork said so. Publishing an " +
+		Desc: "The pull requests this account opened, whatever the dashboard range, in the " +
+			"temporary private fork of an advisory it reported, where a fix waits under " +
+			"embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an " +
 			"advisory deletes its fork, and a fix still open when the fork went is settled by " +
 			"asking the repository whether its head reached the branch it was for, merged if it " +
 			"did and unknown if not: the row is then dated when the advisory was published or " +

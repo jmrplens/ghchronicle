@@ -124,8 +124,11 @@ func runOutcomes(b *builder) []Panel {
 	success := "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END)" +
 		" / NULLIF(SUM(CASE WHEN " + decided + " THEN 1 ELSE 0 END), 0) AS value" +
 		ciFromRuns + RF
+	// The runs of decidedNothing, the list every panel that leaves runs out
+	// of the failures reads, so a run stored while it waited for approval is
+	// undecided here rather than in no count but Runs.
 	undecided := "SELECT COUNT(*) AS value FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
-		" AND conclusion IN ('" + cancelledRun + "', 'skipped')"
+		" AND conclusion IN ('" + strings.Join(decidedNothing, "', '") + "')"
 	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value FROM gh_workflow_run" +
 		ciInRange + RF
 	queue := "SELECT median(CAST(queued_seconds AS DOUBLE)) AS value FROM gh_workflow_job" +
@@ -182,8 +185,8 @@ func runOutcomes(b *builder) []Panel {
 					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion=~"success|failure",%s}[$__range]))`, PF),
 				)),
 				promCounted("C", ciUndecidedRuns, fmt.Sprintf(
-					`sum(increase(github_workflow_runs_total{conclusion=~"%s|skipped",%s}[$__range]))`,
-					cancelledRun, PF,
+					`sum(increase(github_workflow_runs_total{conclusion=~%q,%s}[$__range]))`,
+					strings.Join(decidedNothing, "|"), PF,
 				)),
 				promAggregated("D", ciRunTime, fmt.Sprintf(
 					"avg(github_workflow_runs_duration_seconds_mean{%s})", PF,
@@ -202,7 +205,8 @@ func runOutcomes(b *builder) []Panel {
 				"the runs that succeeded as a share of the runs that succeeded or failed: " +
 				"a run canceled by a newer push under a concurrency group, or skipped by " +
 				"its own condition, decided nothing and is counted beside it as undecided " +
-				"rather than as a failure. The run duration is the median over the range " +
+				"rather than as a failure, and so is a run stored while it waited for " +
+				"approval, which ran nothing. The run duration is the median over the range " +
 				"and the queue wait is the time a job spent waiting for a runner, which " +
 				"only exists at job level, the run-level number folding the wait into the " +
 				"duration. " + expanded + " Last come the bytes the runs left behind, which " +
@@ -218,7 +222,7 @@ func runOutcomes(b *builder) []Panel {
 					countTotal(rp(ciRun, "attempt", "conclusion", "success")),
 					countTotal(rp(ciRun, "attempt", "conclusion", "{success,failure}")))),
 				grNamed("C", ciUndecidedRuns, countTotal(
-					rp(ciRun, "attempt", "conclusion", "{"+cancelledRun+",skipped}"),
+					rp(ciRun, "attempt", "conclusion", "{"+strings.Join(decidedNothing, ",")+"}"),
 				)),
 				grNamed("D", ciRunTime, medianTotal(runSeconds)),
 				grNamed("E", ciQueueWait, medianTotal(jobQueued)),
@@ -236,7 +240,7 @@ func runOutcomes(b *builder) []Panel {
 				out := []Target{
 					b.esNamedTotal("A", ciRunCount, ciRun, b.mCount(), ESF),
 					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR failure)"),
-					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF, "conclusion:("+cancelledRun+" OR skipped)"),
+					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF, "conclusion:("+strings.Join(decidedNothing, " OR ")+")"),
 					b.esNamedTotal("D", ciRunTime, ciRun, b.mPct("duration_seconds", 50), ESF),
 					b.esNamedTotal("E", ciQueueWait, ciJob, b.mPct("queued_seconds", 50), ESF),
 				}

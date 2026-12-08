@@ -735,7 +735,8 @@ Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 ### Continuous integration
 
 Fifteen panels: run count, success rate over the runs that succeeded or
-failed, the canceled and skipped runs beside it, run duration, queue wait,
+failed, the canceled and skipped runs beside it with any an earlier release
+stored while it waited for approval, run duration, queue wait,
 artifact storage and cache size, all seven as one group; then the same figures
 over time, the workflows, the slowest jobs and the slowest steps, and then the
 seven that say what to do about it: the time spent on runs that did not
