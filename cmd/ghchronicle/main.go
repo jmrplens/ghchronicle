@@ -413,10 +413,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 
 	publishOnStart(ctx, cfg, o, logger)
 
-	runner := newRunner(cfg, api, sinks, logger, &o)
-	runner.State = state
-	runner.OnSweep = ledger.BeginSweep
-	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
 	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
 	switch {
 	case o.backfill:
@@ -551,6 +548,19 @@ func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
 		return o, false
 	}
 	return o, !printOnly(&o, stdout)
+}
+
+// sweepRunner is the runner execute sweeps with: newRunner's, holding the
+// state openState read and telling the ledger each sweep's instant, which is
+// the runner's own clock and so a frozen build's instant.
+func sweepRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink, ledger *sink.Ledger,
+	state *run.State, logger *slog.Logger, o *options,
+) *run.Runner {
+	runner := newRunner(cfg, api, sinks, logger, o)
+	runner.State = state
+	runner.OnSweep = ledger.BeginSweep
+	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	return runner
 }
 
 // newRunner is the sweep scheduler for the run the command line asked for,

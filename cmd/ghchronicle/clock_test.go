@@ -137,6 +137,97 @@ func TestAFrozenBuildHandsEveryRunnerItsInstant(t *testing.T) {
 		t.Errorf("the sweep stamped %v, which asks nothing of the rows stamped now", stamped)
 	}
 	wantLastRunAt(t, filepath.Join(dir, "state.json"), at)
+	wantLedgerToldTheInstant(t, gh.URL(), at)
+	wantProgressAtTheInstant(t, at)
+}
+
+// wantLedgerToldTheInstant runs one sweep through the runner execute wires,
+// in service mode's shape since a one-shot run opens no ledger, and fails
+// unless the ledger was told the frozen instant. The ledger forgets, at the
+// next sweep, exactly what it recorded at the instant it was last told; so if
+// it was told another one, the rows the sweep stamped at the frozen instant
+// stay remembered, the next sweep's copies of them are dropped as unchanged,
+// and a store keeps a single row stamped now for ever.
+func wantLedgerToldTheInstant(t *testing.T, github string, at time.Time) {
+	t.Helper()
+	dir := t.TempDir()
+	path := writeConfig(t, dir, github, fmt.Sprintf(
+		"sinks:\n  dedupe_file: %s\n  sql:\n    dialect: postgres\n    path: %s\n",
+		filepath.Join(dir, "ledger.bin"), filepath.Join(dir, "points.sql")))
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sinks, ledger, err := buildSinks(cfg, quiet, false)
+	if err != nil || ledger == nil {
+		t.Fatalf("no ledger to ask: %v", err)
+	}
+	defer func() {
+		for _, s := range sinks {
+			_ = s.Close()
+		}
+	}()
+	o := &options{}
+	state, err := openState(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := sweepRunner(cfg, newAPI(cfg, false, quiet), sinks, ledger, state, quiet, o)
+	if err = runner.Once(t.Context()); err != nil {
+		t.Fatalf("the sweep failed: %v", err)
+	}
+	remembered := ledger.Len()
+	if remembered == 0 {
+		t.Fatal("the sweep left the ledger empty, which asks it nothing")
+	}
+	ledger.BeginSweep(at.Add(time.Hour))
+	if forgot := remembered - ledger.Len(); forgot == 0 {
+		t.Errorf("the ledger forgot none of the %d rows it remembered at the next sweep, so it was not "+
+			"told the sweep's instant %s", remembered, at.Format(time.RFC3339))
+	}
+}
+
+// wantProgressAtTheInstant fails unless the checkpoints a backfill and a
+// refill open, and what -backfill-status says of them, are dated against the
+// frozen instant: read from the wall clock beside a frozen runner, a refill's
+// checkpoint would be opened after every mark it records, and its time
+// running would come out negative.
+func wantProgressAtTheInstant(t *testing.T, at time.Time) {
+	t.Helper()
+	dir := t.TempDir()
+	path := writeConfig(t, dir, "http://127.0.0.1:1", "sinks:\n  stdout: true\n")
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	refill, err := openRefill(cfg.RefillProgressFile(), run.ScopeOf(cfg, ""), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !refill.Started.Equal(at) || !refill.Updated.Equal(at) {
+		t.Errorf("the refill's checkpoint opened at %v, last written %v, want the instant %v",
+			refill.Started, refill.Updated, at)
+	}
+
+	// A walk begun ninety minutes before the instant and last written thirty
+	// before it: what -backfill-status reports is measured to the instant.
+	backfill, err := run.OpenProgress(cfg.BackfillProgressFile(), version, run.ScopeOf(cfg, ""),
+		at.Add(-90*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = backfill.WroteRepo("stars", fakegh.Login+"/hello", 1, at.Add(-30*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got := runCommand(t, "-config", path, "-backfill-status")
+	for _, want := range []string{"(1h30m0s ago)", "last written 30m0s ago"} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("-backfill-status of a frozen build does not say %q, so it measured from another clock:\n%s",
+				want, got.stdout)
+		}
+	}
 }
 
 // wantLastRunAt fails unless every family the state file at path marks was
