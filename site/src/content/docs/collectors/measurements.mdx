@@ -1292,8 +1292,13 @@ read only when that head moved: GitHub makes a new report on every request and
 charges each from its own bucket, and a repository without a commit has the
 packages it had. The report is waited for at most fifteen seconds. One that is
 not ready by then is logged as a failure and asked for again at the family's
-next pass, once and without a wait, and the change rows wait with it. GitHub
-Enterprise Server, whose documentation up to 3.21 has no such report, is asked
+next pass, once and without a wait, and the change rows wait with it. It is
+read even when the head has moved since: it is the photograph of the commit it
+was asked for at, dated the day it was asked, and the change rows end at that
+commit. A report for the new head is then asked for without a wait, for the
+pass after to read, so a repository whose report is always slow and whose head
+moves between every two passes is photographed one pass late rather than
+never. GitHub Enterprise Server, whose documentation up to 3.21 has no such report, is asked
 with the single call github.com is closing.
 
 `gh_rate_limit` and `gh_collector_family` are what the collector measures of

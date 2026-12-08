@@ -3,6 +3,7 @@ package ghchronicle
 import (
 	"encoding/json"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -738,29 +739,37 @@ func TestTheActionInstallsTheReleaseItIsGivenWithOrWithoutItsV(t *testing.T) {
 // installStep is the Action's install step written out to run, with the
 // stand-ins and the fake release it runs against.
 type installStep struct {
-	script, stubs, releases, archive string
+	script, stubs, releases, archive, checksums string
 	// want is the one download URL every accepted spelling must end at.
 	want string
+	// rel is the fake release, for a test that publishes other checksums.
+	rel fakeRelease
 }
+
+// releaseBase is where the fake release's files hang from.
+const releaseBase = "https://github.com/jmrplens/ghchronicle/releases/download/v" + fakeVersion + "/"
 
 func newInstallStep(t *testing.T) installStep {
 	t.Helper()
 	work := t.TempDir()
 	rel := buildFakeReleaseFor(t, "linux", "amd64")
 	step := installStep{
-		script:   filepath.Join(work, "install-step.sh"),
-		stubs:    writeInstallStepStubs(t),
-		releases: filepath.Join(work, "releases.json"),
-		archive:  filepath.Join(work, rel.archiveName),
-		want:     "https://github.com/jmrplens/ghchronicle/releases/download/v" + fakeVersion + "/" + rel.archiveName,
+		script:    filepath.Join(work, "install-step.sh"),
+		stubs:     writeInstallStepStubs(t),
+		releases:  filepath.Join(work, "releases.json"),
+		archive:   filepath.Join(work, rel.archiveName),
+		checksums: filepath.Join(work, "checksums.txt"),
+		want:      releaseBase + rel.archiveName,
+		rel:       rel,
 	}
 	// The trap the latest branch exists for: a release named after the moving
 	// major tag, newest by date, with nothing attached.
 	listing := `[{"tag_name": "v9", "assets": []}, {"tag_name": "v` + fakeVersion + `"}, {"tag_name": "v9.9.8"}]`
 	for path, body := range map[string][]byte{
-		step.script:   []byte(actionStep(t, "Install ghchronicle")),
-		step.releases: []byte(listing),
-		step.archive:  rel.archive,
+		step.script:    []byte(actionStep(t, "Install ghchronicle")),
+		step.releases:  []byte(listing),
+		step.archive:   rel.archive,
+		step.checksums: []byte(rel.checksums),
 	} {
 		if err := os.WriteFile(path, body, 0o600); err != nil {
 			t.Fatal(err)
@@ -775,14 +784,20 @@ type installRun struct {
 	code               int
 	// fetched is every URL the stand-in curl was asked for, in order.
 	fetched []string
+	// headers is, per request in the same order, the URL and the header the
+	// stand-in curl was handed, tab separated, or the URL alone.
+	headers []string
 	// onPath is what the step added to the job's PATH.
 	onPath string
 }
 
-func (s installStep) run(t *testing.T, version string) installRun {
+// run runs the step for a version. env is added last, so it overrides what
+// the step is run with by default: a token, other checksums, a refusal.
+func (s installStep) run(t *testing.T, version string, env ...string) installRun {
 	t.Helper()
 	temp := t.TempDir()
 	fetched := filepath.Join(temp, "fetched")
+	headers := filepath.Join(temp, "headers")
 	githubPath := filepath.Join(temp, "github_path")
 	// Built up rather than passed to the call, as runInstaller does: the path
 	// is this test's own temporary file either way.
@@ -791,21 +806,256 @@ func (s installStep) run(t *testing.T, version string) installRun {
 	cmd.Env = append(os.Environ(),
 		"PATH="+s.stubs+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"VERSION="+version,
+		"LOOKUP_TOKEN=",
 		"RUNNER_TEMP="+temp,
 		"GITHUB_PATH="+githubPath,
 		"FETCHED="+fetched,
+		"HEADERS="+headers,
 		"RELEASES="+s.releases,
 		"ARCHIVE="+s.archive,
-		"ARCHIVE_URL="+s.want)
+		"ARCHIVE_URL="+s.want,
+		"CHECKSUMS="+s.checksums,
+		"CHECKSUMS_URL="+releaseBase+"checksums.txt")
+	cmd.Env = append(cmd.Env, env...)
 	out, _ := cmd.CombinedOutput()
 	asked, _ := os.ReadFile(fetched)
+	sent, _ := os.ReadFile(headers)
 	onPath, _ := os.ReadFile(githubPath)
 	return installRun{
 		version: version, out: string(out), temp: temp,
 		code:    cmd.ProcessState.ExitCode(),
 		fetched: strings.Fields(string(asked)),
+		headers: strings.Split(strings.TrimSuffix(string(sent), "\n"), "\n"),
 		onPath:  strings.TrimSpace(string(onPath)),
 	}
+}
+
+// checkNotInstalled holds a refusal to leaving nothing behind it: no binary,
+// nothing added to the job's PATH, and a reason that says what was wrong.
+func (r installRun) checkNotInstalled(t *testing.T, reason string) {
+	t.Helper()
+	if r.code == 0 {
+		t.Fatalf("exit 0, want a refusal:\n%s", r.out)
+	}
+	if !strings.Contains(r.out, reason) {
+		t.Errorf("the refusal does not say %q:\n%s", reason, r.out)
+	}
+	if _, err := os.Stat(filepath.Join(r.temp, "ghchronicle")); err == nil {
+		t.Errorf("a binary was unpacked into RUNNER_TEMP:\n%s", r.out)
+	}
+	if r.onPath != "" {
+		t.Errorf("the job's PATH gained %q", r.onPath)
+	}
+}
+
+// curlRequest is one request the stand-in curl recorded: its URL and, when it
+// was handed one, the header and where it came from, "argument" or "stdin".
+type curlRequest struct {
+	url, source, header string
+}
+
+// requests is every request the stand-in curl recorded, in order.
+func (r installRun) requests() []curlRequest {
+	var reqs []curlRequest
+	for _, line := range r.headers {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 3)
+		req := curlRequest{url: parts[0]}
+		if len(parts) == 3 {
+			req.source, req.header = parts[1], parts[2]
+		}
+		reqs = append(reqs, req)
+	}
+	return reqs
+}
+
+// checkListingAsks holds the requests for the release listing to one per
+// entry of want, each carrying the token exactly when want says and then on
+// curl's standard input, and each asking for exactly ten releases. No request
+// at all may carry the token among curl's arguments, where any process on the
+// runner can read it.
+func (r installRun) checkListingAsks(t *testing.T, token string, want []bool) {
+	t.Helper()
+	var asks []curlRequest
+	for _, req := range r.requests() {
+		if strings.Contains(req.header, token) && req.source != "stdin" {
+			t.Errorf("%s was handed the token as %q, want it on standard input", req.url, req.source)
+		}
+		if strings.HasPrefix(req.url, "https://api.github.com/") {
+			asks = append(asks, req)
+		}
+	}
+	if len(asks) != len(want) {
+		t.Fatalf("asked for the listing %d times, want %d: %+v", len(asks), len(want), asks)
+	}
+	for i, ask := range asks {
+		if got := ask.header == "Authorization: Bearer "+token; got != want[i] {
+			t.Errorf("request %d for the listing carried the token: %v, want %v (%+v)", i+1, got, want[i], ask)
+		}
+		u, err := url.Parse(ask.url)
+		if err != nil {
+			t.Fatalf("the listing was asked at %q: %v", ask.url, err)
+		}
+		if got := u.Query()["per_page"]; len(got) != 1 || got[0] != "10" {
+			t.Errorf("the listing was asked as %q, per_page %q, want exactly 10", ask.url, got)
+		}
+	}
+}
+
+// TestTheActionChecksTheArchiveAgainstTheReleasesChecksums: the step hands
+// the binary the user's token and store secrets, so it installs only what
+// matches the line checksums.txt has for that archive, as install.sh does.
+// The name is matched as a whole field: every archive's name is a prefix of
+// its SBOM's, whose line a substring match would take instead.
+func TestTheActionChecksTheArchiveAgainstTheReleasesChecksums(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("the Action's steps run in bash, and there is none here")
+	}
+	step := newInstallStep(t)
+	name := step.rel.archiveName
+	sum := strings.Fields(step.rel.checksums)[0]
+	for _, tc := range []struct {
+		name, checksums, reason string
+	}{
+		{"another file's digest", strings.Repeat("0", 64) + "  " + name + "\n", "does not match the checksum"},
+		{"only its SBOM's line", sum + "  " + name + ".spdx.json\n", "is not named in the release's checksums.txt"},
+		{"no checksums.txt", "", "no checksums.txt at " + releaseBase + "checksums.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			published := ""
+			if tc.checksums != "" {
+				published = filepath.Join(t.TempDir(), "checksums.txt")
+				if err := os.WriteFile(published, []byte(tc.checksums), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			step.run(t, fakeVersion, "CHECKSUMS="+published).checkNotInstalled(t, tc.reason)
+		})
+	}
+}
+
+// TestTheActionChecksWithShasumWhenThereIsNoSha256sum is a macOS runner,
+// which has shasum and no sha256sum. Forced by a PATH that holds everything
+// the step needs except that one.
+func TestTheActionChecksWithShasumWhenThereIsNoSha256sum(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("the Action's steps run in bash, and there is none here")
+	}
+	if _, err := exec.LookPath("shasum"); err != nil {
+		t.Skip("this machine has no shasum, which is the program being stood in for")
+	}
+	step := newInstallStep(t)
+	// The stand-ins first, then everything else the run touches, by name, so
+	// what is left out is left out on purpose rather than by accident.
+	shims := t.TempDir()
+	for _, tool := range []string{
+		"bash", "env", "cat", "tar", "gzip", "awk", "grep", "sed",
+		"shasum", "mktemp", "tr", "rm",
+	} {
+		path, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("this machine has no %s, so the trimmed PATH cannot be built", tool)
+		}
+		if err = os.Symlink(path, filepath.Join(shims, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := step.run(t, fakeVersion, "PATH="+step.stubs+string(os.PathListSeparator)+shims)
+	run.checkInstalled(t, step.want)
+
+	// And the same PATH refuses a download that does not match, so the
+	// install above was a check that passed and not one that was skipped.
+	bad := filepath.Join(t.TempDir(), "checksums.txt")
+	if err := os.WriteFile(bad, []byte(strings.Repeat("0", 64)+"  "+step.rel.archiveName+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	step.run(t, fakeVersion, "PATH="+step.stubs+string(os.PathListSeparator)+shims, "CHECKSUMS="+bad).
+		checkNotInstalled(t, "does not match the checksum")
+}
+
+// TestTheActionLooksUpTheLatestReleaseWithTheWorkflowsToken: without a token
+// the releases listing is sixty requests an hour shared by every job on the
+// runner's address, and a refusal used to end the step on curl's bare 403.
+// The token goes on curl's standard input, never among its arguments or in
+// the step's output; a refusal of it is asked again without it; and a lookup
+// that cannot be made says why and how to skip it.
+func TestTheActionLooksUpTheLatestReleaseWithTheWorkflowsToken(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("the Action's steps run in bash, and there is none here")
+	}
+	step := newInstallStep(t)
+	const token = "ghs_workflowtoken"
+	for _, tc := range []struct {
+		name string
+		env  []string
+		// asks is, per request for the listing, whether it carried the token.
+		asks     []bool
+		installs bool
+	}{
+		{"with the workflow's token", []string{"LOOKUP_TOKEN=" + token}, []bool{true}, true},
+		{"with no token", nil, []bool{false}, true},
+		{"with a token that is refused", []string{"LOOKUP_TOKEN=" + token, "REFUSE_TOKEN=1"}, []bool{true, false}, true},
+		{"refused either way", []string{"LOOKUP_TOKEN=" + token, "REFUSE_LISTING=1"}, []bool{true, false}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := step.run(t, "latest", tc.env...)
+			run.checkListingAsks(t, token, tc.asks)
+			if strings.Contains(run.out, token) {
+				t.Errorf("the token is in the step's output:\n%s", run.out)
+			}
+			if tc.installs {
+				run.checkInstalled(t, step.want)
+				return
+			}
+			run.checkNotInstalled(t, "sixty requests an hour")
+			if !strings.Contains(run.out, "version:") {
+				t.Errorf("the refusal does not name the version: input that skips the lookup:\n%s", run.out)
+			}
+			if len(run.fetched) != len(tc.asks) {
+				t.Errorf("it went on to download after the lookup failed: %v", run.fetched)
+			}
+		})
+	}
+}
+
+// TestTheActionSendsTheLookupOnlyTheWorkflowsTokenAndOnlyOnGitHubCom: the
+// user's personal access token is for the collector and is not spent on a
+// public listing, and on GitHub Enterprise Server the workflow's token is
+// another host's and must not reach api.github.com.
+func TestTheActionSendsTheLookupOnlyTheWorkflowsTokenAndOnlyOnGitHubCom(t *testing.T) {
+	raw, err := os.ReadFile("action.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Runs struct {
+			Steps []struct {
+				Name string            `yaml:"name"`
+				Env  map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	if err = yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("action.yml: %v", err)
+	}
+	for _, step := range doc.Runs.Steps {
+		if step.Name != "Install ghchronicle" {
+			continue
+		}
+		const want = "${{ github.server_url == 'https://github.com' && github.token || '' }}"
+		if got := step.Env["LOOKUP_TOKEN"]; got != want {
+			t.Errorf("LOOKUP_TOKEN is %q, want %q", got, want)
+		}
+		for name, value := range step.Env {
+			if strings.Contains(value, "inputs.token") {
+				t.Errorf("%s hands the install step the user's token: %q", name, value)
+			}
+		}
+		return
+	}
+	t.Fatal("action.yml has no step named Install ghchronicle")
 }
 
 // checkRefused holds a refusal to naming both spellings that would have
@@ -825,15 +1075,19 @@ func (r installRun) checkRefused(t *testing.T) {
 	}
 }
 
-// checkInstalled holds a run to the one URL, the binary in RUNNER_TEMP and
-// RUNNER_TEMP on the job's PATH.
+// checkInstalled holds a run to the one archive URL and the checksums beside
+// it, the binary in RUNNER_TEMP and RUNNER_TEMP on the job's PATH.
 func (r installRun) checkInstalled(t *testing.T, want string) {
 	t.Helper()
 	if r.code != 0 {
 		t.Fatalf("version %q: exit %d, want 0\n%s\nfetched: %v", r.version, r.code, r.out, r.fetched)
 	}
-	if got := r.fetched[len(r.fetched)-1]; got != want {
-		t.Errorf("version %q downloaded %s, want %s", r.version, got, want)
+	checksums := want[:strings.LastIndex(want, "/")+1] + "checksums.txt"
+	if n := len(r.fetched); n < 2 || r.fetched[n-2] != want || r.fetched[n-1] != checksums {
+		t.Errorf("version %q downloaded %v, want %s and then %s", r.version, r.fetched, want, checksums)
+	}
+	if entries, _ := filepath.Glob(filepath.Join(r.temp, "ghchronicle-download.*")); len(entries) != 0 {
+		t.Errorf("the download was left behind in RUNNER_TEMP: %v", entries)
 	}
 	if _, err := os.Stat(filepath.Join(r.temp, "ghchronicle")); err != nil {
 		t.Errorf("no binary in RUNNER_TEMP: %v\n%s", err, r.out)
@@ -845,9 +1099,15 @@ func (r installRun) checkInstalled(t *testing.T, want string) {
 
 // writeInstallStepStubs puts a stand-in curl and uname on a PATH directory of
 // their own. uname answers as a Linux x86_64 runner whatever this machine is.
-// curl records every URL it is asked for to $FETCHED and answers the releases
-// listing with $RELEASES, $ARCHIVE_URL with $ARCHIVE, and anything else with
-// the 404 a tag that does not exist gets, to a file after -o or to stdout.
+// curl records every URL it is asked for to $FETCHED, and to $HEADERS with
+// the header it was handed and where from: "argument" for -H with a value,
+// "stdin" for -H @-, so a test can tell a token kept out of the process list
+// from one put back in it. It answers
+// the releases listing with $RELEASES, unless $REFUSE_LISTING is set or
+// $REFUSE_TOKEN is and the request carries a header, $ARCHIVE_URL with
+// $ARCHIVE, $CHECKSUMS_URL with $CHECKSUMS when that names a file, and
+// anything else with the 404 a tag that does not exist gets, to a file after
+// -o or to stdout.
 func writeInstallStepStubs(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -856,19 +1116,27 @@ func writeInstallStepStubs(t *testing.T) string {
 case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac
 `,
 		"curl": `#!/usr/bin/env bash
-out= url=
+out= url= header= source=
 while [ $# -gt 0 ]; do
   case $1 in
     -o) out=$2; shift 2 ;;
+    -H|--header) header=$2; source=argument; shift 2 ;;
     -*) shift ;;
     *) url=$1; shift ;;
   esac
 done
+if [ "$header" = @- ]; then IFS= read -r header; source=stdin; fi
 printf '%s\n' "$url" >> "$FETCHED"
+printf '%s%s\n' "$url" "${header:+	$source	$header}" >> "$HEADERS"
+refuse() { echo "curl: (22) The requested URL returned error: $1" >&2; exit 22; }
 case $url in
-  https://api.github.com/repos/jmrplens/ghchronicle/releases*) body=$RELEASES ;;
+  https://api.github.com/repos/jmrplens/ghchronicle/releases*)
+    [ -n "${REFUSE_LISTING:-}" ] && refuse 403
+    [ -n "${REFUSE_TOKEN:-}" ] && [ -n "$header" ] && refuse 401
+    body=$RELEASES ;;
   "$ARCHIVE_URL") body=$ARCHIVE ;;
-  *) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
+  "$CHECKSUMS_URL") [ -n "$CHECKSUMS" ] || refuse 404; body=$CHECKSUMS ;;
+  *) refuse 404 ;;
 esac
 if [ -n "$out" ]; then cat "$body" > "$out"; else cat "$body"; fi
 `,

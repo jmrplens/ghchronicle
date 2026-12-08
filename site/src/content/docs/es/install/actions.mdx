@@ -39,6 +39,27 @@ cadena de herramientas de Go: descarga un binario de release y lo llama.
 | `include-private` | `false`                  | `true` cuenta los repositorios privados cuando no se da fichero de configuración. Ver el aviso más abajo |
 | `version`         | `latest`                 | La release que instalar: `latest` para la más nueva, o una release con o sin su `v`, así que `__VERSION__` y `v__VERSION__` son la misma. La etiqueta mayor `v2` es lo que toma `uses:`, no una release, y se rechaza |
 
+## Cómo se instala el binario
+
+La Action descarga el archivo para el sistema y el procesador del runner de la
+release que nombra `version`, y el `checksums.txt` publicado junto a él, e
+instala el binario solo cuando el SHA-256 del archivo coincide con la línea que
+ese fichero tiene para él, como hace `install.sh`. Eso detecta una descarga
+dañada, o que no es el fichero que lista la release. No protege frente a quien
+pueda sustituir los ficheros de una release, porque `checksums.txt` sale de la
+misma release: eso solo lo cubre el paquete de firma que la acompaña, que
+`install.sh` comprueba cuando cosign está instalado y la Action no.
+
+Con `version: latest` el paso pregunta antes a la API de GitHub por las diez
+releases más recientes, para encontrar la más nueva cuya etiqueta tiene una
+versión en tres partes. En github.com pregunta con el `GITHUB_TOKEN` propio del
+workflow, nunca con la entrada `token`, y vuelve a preguntar sin él si se
+rechaza; en GitHub Enterprise Server no envía ningún token, porque ese es de
+otro host. Sin token la API permite sesenta peticiones por hora, compartidas por
+todos los jobs de la dirección del runner, y una consulta rechazada por eso hace
+fallar el paso con un mensaje que lo dice. Nombrar una release en `version`,
+como `__VERSION__`, se salta la consulta.
+
 ## Los cuatro modos
 
 <Tabs syncKey="action-mode">

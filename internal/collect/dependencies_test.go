@@ -249,10 +249,10 @@ func TestALateReportIsAskedOnceAPass(t *testing.T) {
 	}
 }
 
-// TestALateReportThatCannotServeIsReplaced: a report of another head is not
-// this head's photograph, one GitHub no longer holds cannot be read, and one
-// still not built after a day is not coming. Each makes way for a new one in
-// the same pass.
+// TestALateReportThatCannotServeIsReplaced: a report asked when the head could
+// not be read is of no commit a range could end at, one GitHub no longer holds
+// cannot be read, and one still not built after a day is not coming. Each
+// makes way for a new one in the same pass.
 func TestALateReportThatCannotServeIsReplaced(t *testing.T) {
 	t.Parallel()
 	const late = "/repos/octocat/hello-world/dependency-graph/sbom/fetch-report/late"
@@ -262,7 +262,6 @@ func TestALateReportThatCannotServeIsReplaced(t *testing.T) {
 		status  int
 		asked   int
 	}{
-		{"of another head", PendingReport{ID: "late", Head: "head0000", Asked: testNow}, http.StatusAccepted, 0},
 		{"of a head nobody could read", PendingReport{ID: "late", Asked: testNow}, http.StatusAccepted, 0},
 		{"expired", PendingReport{ID: "late", Head: "head1234", Asked: testNow}, http.StatusNotFound, 1},
 		{"a day old", PendingReport{ID: "late", Head: "head1234", Asked: testNow.Add(-25 * time.Hour)}, http.StatusAccepted, 1},
@@ -280,6 +279,119 @@ func TestALateReportThatCannotServeIsReplaced(t *testing.T) {
 		if n := len(f.calls(sbomGenerate)); n != 1 {
 			t.Errorf("%s: %d reports asked for, want a new one", tc.name, n)
 		}
+	}
+}
+
+// TestALateReportOfAHeadThatMovedIsRead: on a repository whose head moves
+// between every two passes and whose report takes longer than a pass waits,
+// a report kept only for the head it was asked at was dropped by every pass,
+// and neither a photograph nor a range was ever written. The late report is
+// the photograph of the commit it was asked at, dated the day it was asked,
+// and the range ends there; a report for the new head is asked for and not
+// waited for, and the next pass reads that one the same way.
+func TestALateReportOfAHeadThatMovedIsRead(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	sbomRoutes(f, 0, leftPad)
+	for _, r := range []string{"base9876...head0000", "head0000...head1234"} {
+		f.handle("/repos/octocat/hello-world/dependency-graph/compare/"+r, func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `[{"change_type":"added","ecosystem":"npm","name":"left-pad"}]`)
+		})
+	}
+	asked := testNow.Add(-20 * time.Hour)
+	d := photographer(&Refusals{})
+	d.Pending = PendingReport{ID: sbomReportID, Head: "head0000", Asked: asked}
+
+	points, err := d.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	npm := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"})
+	if want := asked.Truncate(24 * time.Hour); !npm.Time.Equal(want) {
+		t.Errorf("photograph dated %s, want %s, the day its commit was the head", npm.Time, want)
+	}
+	added := find(t, points, "gh_dependency_change", map[string]string{"change": "added"})
+	if added.Fields["base"] != "base9876" || added.Fields["head"] != "head0000" {
+		t.Errorf("range %v...%v, want it to end where the photograph was taken", added.Fields["base"], added.Fields["head"])
+	}
+	if d.ResolvedHead != "head0000" {
+		t.Errorf("ResolvedHead = %q, want the photograph's head", d.ResolvedHead)
+	}
+	if want := (PendingReport{ID: sbomReportID, Head: "head1234", Asked: testNow}); d.Pending != want {
+		t.Errorf("Pending = %+v, want %+v", d.Pending, want)
+	}
+	if g, r := len(f.calls(sbomGenerate)), len(f.calls(sbomFetch)); g != 1 || r != 1 {
+		t.Errorf("%d reports asked for and %d asks for one, want the new one asked and not waited for", g, r)
+	}
+
+	// The head moves again before the next pass, which reads the report the
+	// last one asked for.
+	next := &Dependencies{
+		Base: d.ResolvedHead, Head: "head5678", SBOM: true,
+		Refusals: d.Refusals, Pause: time.Millisecond, Pending: d.Pending,
+	}
+	points, err = next.Collect(ctx(t), f.Client, testRepo, testNow.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"}); !again.Time.Equal(testNow.Truncate(24 * time.Hour)) {
+		t.Errorf("second photograph dated %s, want the day of the pass that asked for it", again.Time)
+	}
+	if next.ResolvedHead != "head1234" || next.Pending.Head != "head5678" {
+		t.Errorf("ResolvedHead %q and a report pending for %q, want head1234 and head5678", next.ResolvedHead, next.Pending.Head)
+	}
+}
+
+// TestALateReportOfTheSameHeadIsToday: a report asked the day before for the
+// head that is still the head holds today's packages, so it is today's
+// photograph and not the day before's. Dated when it was asked, today would
+// have no row at all.
+func TestALateReportOfTheSameHeadIsToday(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	compareRoute(f)
+	sbomRoutes(f, 0, leftPad)
+	d := photographer(&Refusals{})
+	asked := testNow.Add(-20 * time.Hour)
+	if asked.Truncate(24 * time.Hour).Equal(testNow.Truncate(24 * time.Hour)) {
+		t.Fatalf("the fixture asked for the report on %s, which is not the day before %s", asked, testNow)
+	}
+	d.Pending = PendingReport{ID: sbomReportID, Head: "head1234", Asked: asked}
+	points, err := d.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	npm := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"})
+	if want := testNow.Truncate(24 * time.Hour); !npm.Time.Equal(want) {
+		t.Errorf("photograph dated %s, want %s, today, since its commit is still the head", npm.Time, want)
+	}
+	if d.ResolvedHead != "head1234" || d.Pending != (PendingReport{}) {
+		t.Errorf("ResolvedHead %q and %+v pending, want head1234 and nothing", d.ResolvedHead, d.Pending)
+	}
+	if g, r := len(f.calls(sbomGenerate)), len(f.calls(sbomFetch)); g != 0 || r != 1 {
+		t.Errorf("%d reports asked for and %d asks for one, want the late one read and no other", g, r)
+	}
+}
+
+// TestALateReportOfAHeadThatMovedIsWaitedFor: one not built yet is still the
+// nearest photograph, so it is kept for the next pass and no other is asked
+// for, as for a head that did not move.
+func TestALateReportOfAHeadThatMovedIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	compareRoute(f)
+	sbomRoutes(f, 100, leftPad)
+	d := photographer(&Refusals{})
+	late := PendingReport{ID: sbomReportID, Head: "head0000", Asked: testNow.Add(-time.Hour)}
+	d.Pending = late
+	if err := wantNothingRead(t, d, f); !isNotReady(err) {
+		t.Errorf("err = %v, want not ready", err)
+	}
+	if d.Pending != late {
+		t.Errorf("Pending = %+v, want %+v kept", d.Pending, late)
+	}
+	if g, r := len(f.calls(sbomGenerate)), len(f.calls(sbomFetch)); g != 0 || r != 1 {
+		t.Errorf("%d reports asked for and %d asks for one, want none and one", g, r)
 	}
 }
 

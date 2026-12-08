@@ -88,12 +88,18 @@ func (d *Dependencies) Collect(ctx context.Context, c *ghapi.Client, repo Repo, 
 	// so a read that failed, or a report that was not ready in time, is asked
 	// for again at the family's next pass. The range waits with it: written
 	// now and again from the same base next time, it would be counted twice.
+	//
+	// A report an earlier pass left is of the head it was asked at, which may
+	// not be this one, and the range ends where the photograph was taken: the
+	// next pass opens it from there, so the ranges still join up.
 	if d.SBOM && moved {
-		packages, err := d.photograph(ctx, c, repo, head, now)
+		shot, err := d.photograph(ctx, c, repo, head, now)
 		if err != nil {
 			return points, err
 		}
-		points = append(points, sbomPoints(packages, base, now.UTC().Truncate(24*time.Hour))...)
+		points = append(points, sbomPoints(shot.packages, base, shot.at.UTC().Truncate(24*time.Hour))...)
+		head = shot.head
+		moved = d.Base == "" || d.Base != head
 	}
 
 	d.ResolvedHead = head
@@ -177,39 +183,78 @@ type sbomDocument struct {
 // already means there is no graph and a second call would say nothing more.
 //
 // A report an earlier pass left unread is asked for first, once and with no
-// wait. A pass that only ever asked for a report of its own would never read
-// one that takes longer than a pass waits, and would hold the family for that
-// long every time.
-func (d *Dependencies) photograph(ctx context.Context, c *ghapi.Client, repo Repo, head string, now time.Time) ([]sbomPackage, error) {
+// wait, and read whatever the head did since. A pass that only ever asked for
+// a report of its own would never read one that takes longer than a pass
+// waits, and would hold the family for that long every time; and one that
+// read only a report of the head it found would never read any on a
+// repository whose head moves between every two passes, nor write its range,
+// which waits for the photograph.
+//
+// A late report read for a head that has moved since is followed by a new one
+// for this head, asked for and not waited for: the repository has shown it
+// takes longer than the wait, and the next pass reads it. Without it every
+// other pass would wait the whole fifteen seconds and fail.
+func (d *Dependencies) photograph(ctx context.Context, c *ghapi.Client, repo Repo, head string, now time.Time) (sbomShot, error) {
 	path := repoPathPrefix + repo.FullName + "/dependency-graph/sbom"
-	if packages, done, err := d.lateReport(ctx, c, path, head, now); done {
-		return packages, err
+	if shot, done, err := d.lateReport(ctx, c, path, now); done {
+		if err == nil && shot.head == head {
+			// The same commit's packages are today's.
+			shot.at = now
+		}
+		if err == nil && shot.head != head && head != "" {
+			// A failure here costs this pass nothing it has not read: the next
+			// one asks for a report of its own, and waits for it.
+			if id, askErr := d.generateReport(ctx, c, path); askErr == nil {
+				d.Pending = PendingReport{ID: id, Head: head, Asked: now}
+			}
+		}
+		return shot, err
 	}
+	shot := sbomShot{head: head, at: now}
+	id, err := d.generateReport(ctx, c, path)
+	if isRefusal(err) {
+		if c.EnterpriseServer() {
+			shot.packages, err = d.exportSBOM(ctx, c, path)
+			return shot, err
+		}
+		return shot, nil
+	}
+	if err != nil {
+		return shot, err
+	}
+	doc, err := d.fetchReport(ctx, c, path+fetchReportPath+id)
+	if isNotReady(err) {
+		d.Pending = PendingReport{ID: id, Head: head, Asked: now}
+	}
+	shot.packages, err = packagesOf(doc, path, err)
+	return shot, err
+}
+
+// sbomShot is a photograph read: the packages, and the commit and the time
+// they are of.
+type sbomShot struct {
+	packages []sbomPackage
+	head     string
+	at       time.Time
+}
+
+// generateReport asks GitHub to build a report and answers with its id. A
+// refusal comes back as it came, for the caller to read as no graph.
+func (d *Dependencies) generateReport(ctx context.Context, c *ghapi.Client, path string) (string, error) {
 	var report struct {
 		URL string `json:"sbom_url"`
 	}
-	err := d.Refusals.GetFresh(ctx, c, path+"/generate-report", &report)
-	if isRefusal(err) {
-		if c.EnterpriseServer() {
-			return d.exportSBOM(ctx, c, path)
-		}
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
+	if err := d.Refusals.GetFresh(ctx, c, path+"/generate-report", &report); err != nil {
+		return "", err
 	}
 	// Only the id is taken from the address. The host is the one this client
 	// was pointed at, never one an answer names: it is sent the token, and the
 	// address says api.github.com through a proxy too.
 	_, id, found := strings.Cut(report.URL, fetchReportPath)
 	if !found || id == "" || strings.ContainsAny(id, "/?#%") {
-		return nil, fmt.Errorf("%s/generate-report: no report in the answer: %q", path, report.URL)
+		return "", fmt.Errorf("%s/generate-report: no report in the answer: %q", path, report.URL)
 	}
-	doc, err := d.fetchReport(ctx, c, path+fetchReportPath+id)
-	if isNotReady(err) {
-		d.Pending = PendingReport{ID: id, Head: head, Asked: now}
-	}
-	return packagesOf(doc, path, err)
+	return id, nil
 }
 
 // fetchReportPath is what comes between the SBOM's path and a report's id.
@@ -220,29 +265,31 @@ const fetchReportPath = "/fetch-report/"
 // and not built is more likely lost than slow.
 const pendingFor = 24 * time.Hour
 
-// lateReport asks for the report an earlier pass left unread. Not done is that
-// there is none, or none that can still be this head's photograph: another
-// commit may have other packages, GitHub answers a report it no longer holds
-// 404, and one past pendingFor is given up on.
-func (d *Dependencies) lateReport(ctx context.Context, c *ghapi.Client, path, head string, now time.Time) (packages []sbomPackage, done bool, err error) {
+// lateReport asks for the report an earlier pass left unread, which is the
+// photograph of the head it was asked at, dated when it was asked. Not done is
+// that there is none, or none that can be read: one asked when the head could
+// not be read is of no commit a range could end at, GitHub answers a report it
+// no longer holds 404, and one past pendingFor is given up on.
+func (d *Dependencies) lateReport(ctx context.Context, c *ghapi.Client, path string, now time.Time) (shot sbomShot, done bool, err error) {
 	late := d.Pending
 	d.Pending = PendingReport{}
-	if late.ID == "" || head == "" || late.Head != head {
-		return nil, false, nil
+	if late.ID == "" || late.Head == "" {
+		return shot, false, nil
 	}
 	var doc sbomDocument
 	err = c.GetReport(ctx, path+fetchReportPath+late.ID, &doc)
 	if isRefusal(err) {
-		return nil, false, nil
+		return shot, false, nil
 	}
 	if isNotReady(err) {
 		if now.Sub(late.Asked) >= pendingFor {
-			return nil, false, nil
+			return shot, false, nil
 		}
 		d.Pending = late
 	}
-	packages, err = packagesOf(doc, path, err)
-	return packages, true, err
+	shot = sbomShot{head: late.Head, at: late.Asked}
+	shot.packages, err = packagesOf(doc, path, err)
+	return shot, true, err
 }
 
 // packagesOf is what a report listed, or why there is no report to read.
