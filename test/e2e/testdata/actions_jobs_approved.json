@@ -1,0 +1,25 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 2000000140,
+      "run_id": 1000163140,
+      "run_attempt": 2,
+      "workflow_name": "CI",
+      "head_branch": "patch-1",
+      "head_sha": "d4e5f60718293a4b5c6d7e8f9012345678901a2b",
+      "name": "test",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "@DAYS_AGO_1@T10:00:00Z",
+      "started_at": "@DAYS_AGO_1@T10:00:20Z",
+      "completed_at": "@DAYS_AGO_1@T10:04:40Z",
+      "runner_name": "GitHub Actions 1000163140",
+      "runner_group_name": "GitHub Actions",
+      "labels": ["ubuntu-latest"],
+      "steps": [
+        {"name": "go test ./...", "status": "completed", "conclusion": "success", "number": 1, "started_at": "@DAYS_AGO_1@T10:00:20Z", "completed_at": "@DAYS_AGO_1@T10:04:40Z"}
+      ]
+    }
+  ]
+}

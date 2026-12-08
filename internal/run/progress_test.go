@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
@@ -877,6 +878,7 @@ func TestAResumedWalkGetsBackEverythingTheStoppedOneLearned(t *testing.T) {
 	learned.FirstSaw["octocat/one"] = walkClock
 	learned.LastNotified = walkClock
 	learned.LastEvent = "4711"
+	learned.HeldRuns["4242"] = []collect.HeldRun{{ID: 7000, Repo: "octocat/one", Created: walkClock}}
 	// Any write saves the checkpoint, which is what carries it.
 	if err := r.Progress.WroteRepo("dependencies", "octocat/one", 0, walkClock); err != nil {
 		t.Fatal(err)
@@ -905,6 +907,10 @@ func TestAResumedWalkGetsBackEverythingTheStoppedOneLearned(t *testing.T) {
 	}
 	if fresh.LastEvent != "4711" {
 		t.Errorf("the event cursor came back as %q, want %q; the resume reads the whole feed", fresh.LastEvent, "4711")
+	}
+	if held := fresh.HeldRuns["4242"]; len(held) != 1 || held[0].ID != 7000 {
+		t.Errorf("the runs held for approval came back as %v; the resume skips the repository that held them, "+
+			"and one closed before the day's listing reads it gets no row", fresh.HeldRuns)
 	}
 }
 

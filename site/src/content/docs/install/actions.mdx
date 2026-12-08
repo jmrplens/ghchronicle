@@ -323,6 +323,15 @@ beside the state, nothing is asked with an ETag, so no answer is a free 304. On
 a small account that is a handful of calls; on an account with many stars, old
 repositories or a long history, cache it.
 
+It also keeps the workflow runs [waiting for
+approval](/ghchronicle/collectors/measurements/#continuous-integration), which
+are written only once they conclude. Each run reads the day's listing of the
+runs still waiting and holds them again, but a run closed without an approval
+between two runs of the Action, once it is behind the pages a run reads, is
+asked about by nothing and gets no row. It ran nothing; up to 2.10.0 its
+waiting row was kept instead. With the state file cached it is asked about by
+id until it concludes, and written.
+
 Caching needs a `config:` file. Without one the Action writes a configuration
 of its own and puts the state in a new temporary directory under `RUNNER_TEMP`
 on every run, which no cache step can name. With one, point `state_file` at the

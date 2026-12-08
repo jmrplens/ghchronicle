@@ -131,7 +131,7 @@ La reserva se escala por cubo; ver [límites de la API](/ghchronicle/es/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Catorce cosas, y borrar el fichero cuesta una distinta por cada una:
+Quince cosas, y borrar el fichero cuesta una distinta por cada una:
 
 - `last_run`, cuándo corrió cada familia por última vez. Sin él todas las
   familias vencen a la vez, así que la pasada siguiente es completa, salvo que
@@ -180,7 +180,10 @@ Catorce cosas, y borrar el fichero cuesta una distinta por cada una:
   solo lo que ha cambiado: para `issues`, cada elemento abierto y lo que se
   movió desde la lectura del día anterior, anotada por repositorio, así que uno
   que falló la repite y ningún otro. Sin él un repositorio se lee como vencido,
-  así que la pasada siguiente la hace, llegando un mes atrás.
+  así que la pasada siguiente la hace, llegando un mes atrás. Para `actions`, el
+  listado del día de las ejecuciones que esperan aprobación, anotado también
+  por repositorio: sin él la pasada siguiente vuelve a leer ese listado, una
+  petición condicional por repositorio.
 - `last_notified`, por dónde se cortó la ventana del buzón. Sin él a cero pide
   el buzón entero.
 - `last_event`, el evento más reciente que tenía el feed. Sin él vacío lee el
@@ -231,6 +234,15 @@ Catorce cosas, y borrar el fichero cuesta una distinta por cada una:
   listado es lo que hace que una entrada de `exclude` que nombra el nombre
   antiguo siga excluyendo el repositorio, con un aviso que nombra los dos. Sin
   él esa entrada deja de excluirlo.
+- `held_runs`, las ejecuciones de workflow que esperan aprobación, por el id de
+  su repositorio, cada una con cuándo se creó. Una ejecución se retiene en
+  cuanto una pasada la encuentra esperando, y se suelta cuando todos los
+  destinos aceptaron la fila de cómo concluyó y sus jobs, cuando GitHub responde
+  que ya no está o a los 35 días que puede durar una ejecución, acepten lo que
+  acepten los destinos para entonces. Sin él una ejecución aprobada o cerrada
+  mientras el fichero no está, una vez fuera de la página más nueva de su
+  listado, no se vuelve a preguntar y no recibe fila: el listado diario de las
+  ejecuciones que esperan vuelve a retener solo las que siguen esperando.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -242,7 +254,7 @@ Catorce cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las catorce cuestan solo cuota, porque lo que se vuelve a recoger se
+Siete de las quince cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -252,11 +264,12 @@ se mueve uno de sus avisos, y un arreglo cuyo fork ya no está no se resuelve
 nunca. Y
 `open_alerts`: una alerta que GitHub retira mientras el fichero no está sale
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
-dice abierta para siempre. `repo_ids` y `renames` cuestan lo que costaba un
-renombrado antes de guardarse: un repositorio renombrado mientras el fichero no
-está se lee como uno nuevo con su nombre nuevo, sus marcas se quedan con el
-antiguo, y una entrada de `exclude` que nombra el nombre antiguo deja de
-excluirlo. `commit_head` puede dejar una segunda fila de un
+dice abierta para siempre. También `held_runs`: una ejecución que dejó de
+esperar mientras el fichero no estaba no tiene fila. `repo_ids` y `renames`
+cuestan lo que costaba un renombrado antes de guardarse: un repositorio
+renombrado mientras el fichero no está se lee como uno nuevo con su nombre
+nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
+el nombre antiguo deja de excluirlo. `commit_head` puede dejar una segunda fila de un
 commit, como dice su entrada. También pierde algo `stores`: qué versión escribió
 primero en un almacén al que no se le puede preguntar cuál es la clave de sus
 filas, y una relectura que una migración aún debe, son preguntas que nada puede
@@ -272,7 +285,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las catorce. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las quince. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

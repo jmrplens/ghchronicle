@@ -1,0 +1,18 @@
+{
+  "id": 1000163140,
+  "run_number": 140,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "in_progress",
+  "conclusion": null,
+  "head_branch": "patch-1",
+  "head_sha": "d4e5f60718293a4b5c6d7e8f9012345678901a2b",
+  "head_repository": {"full_name": "someone/hello-world"},
+  "actor": {"login": "someone"},
+  "triggering_actor": {"login": "octocat"},
+  "run_attempt": 2,
+  "created_at": "@DAYS_AGO_2@T09:00:00Z",
+  "run_started_at": "@DAYS_AGO_1@T10:00:00Z",
+  "updated_at": "@DAYS_AGO_1@T10:00:00Z"
+}

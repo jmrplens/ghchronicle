@@ -277,6 +277,9 @@ type Runner struct {
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
 	pending []pendingMark
+	// released is the held runs the actions pass under way wrote the row of,
+	// let go of only once every sink took it: see settleHeld.
+	released []pendingMark
 }
 
 // pendingMark is one mark a family's pass has learned and may not keep until
@@ -435,7 +438,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
 	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
-	r.forgetFixes = nil
+	r.forgetFixes, r.released = nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -890,6 +893,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 	switch family {
 	case "actions":
 		r.settleExpanded(delivered)
+		r.settleHeld("", delivered)
+		r.forgetStale(now)
 		r.lateRefused = !delivered && r.late != nil
 	case "commits":
 		r.settleHeads(delivered, now)
@@ -1277,6 +1282,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			// Before the checkpoint, which saves the state with it.
 			r.settleHead(family, repo, err == nil && delivered, now)
 			r.settleRepoMarks(repo.FullName, delivered)
+			r.settleHeld(repo.FullName, delivered)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}
@@ -1715,7 +1721,9 @@ func dayReadKey(family string, repo collect.Repo) string {
 
 // dayReadDue reports whether this sweep takes the day's read of family for
 // repo: every open item, and what moved since the day's read before it. Only
-// issues has one, and a backfill takes none.
+// issues has one, and a backfill takes none. The day's listing of the runs
+// waiting for approval is recorded beside it, under "actions/<full_name>",
+// and decided by seedDue.
 //
 // Due once per UTC day, not once every twenty-four hours. An open pull
 // request nobody touches is stamped at the start of the UTC day and this read
@@ -1860,8 +1868,11 @@ func (r *Runner) workflowRuns(ctx context.Context, repo collect.Repo, now time.T
 		r.Log.Warn("actions: more runs since the window than a pass lists, the older ones are left without a row, "+
 			"a backfill of actions reads them", "repo", repo.FullName, "runs", listed, "since", actions.Since.Format(time.RFC3339))
 	}
+	holding := &collect.Holding{}
+	actions.Held, actions.Seed, actions.Holding = r.heldRuns(repo), r.seedDue(repo, now), holding
 	points, err := actions.Collect(ctx, r.API, repo, now)
 	r.late.listed(actions.MaxJobRuns, len(r.expanded)-before)
+	r.keepHolding(repo, holding, now)
 	return points, err
 }
 

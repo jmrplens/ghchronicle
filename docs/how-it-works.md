@@ -181,7 +181,7 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ### The state file
 
-`state_file` holds [fourteen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
+`state_file` holds [fifteen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 
@@ -211,8 +211,8 @@ deleting it costs one full-price pass of each family and loses nothing.
 > A [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) runs every family too, because
 > reaching as far back as GitHub allows is the whole point of asking for one,
 > and so does a run drawing [a card](https://docs.jmrp.io/ghchronicle/card/), because every number
-> on the card comes from that one sweep and a family skipped as not due would
-> be a zero on the picture.
+> on the card comes from that one sweep and a family skipped as not due would be
+> a zero on the picture.
 
 ### The brake
 
@@ -233,7 +233,8 @@ Source: <https://docs.jmrp.io/ghchronicle/how/dating/>
 **A point carries the date the thing happened, not the date it was collected.**
 
 That is the one rule everything else follows from. A workflow run is stamped
-when it finished. A star is stamped when it was given. A traffic day is stamped
+when it finished, and one waiting for approval has not finished, or even run,
+so it is written only once it concludes. A star is stamped when it was given. A traffic day is stamped
 at that day's own date. A pull request is stamped when it closed. None of them
 is stamped at the instant the collector noticed.
 

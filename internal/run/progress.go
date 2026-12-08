@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
 
@@ -713,6 +714,16 @@ func (p *Progress) Restore(s *State) {
 		maps.Copy(s.LastHead, p.Learned.LastHead)
 		maps.Copy(s.CommitHead, p.Learned.CommitHead)
 		maps.Copy(s.LastFull, p.Learned.LastFull)
+		// Added to, run by run, rather than copied over: a run the stopped
+		// walk let go and the state file still holds is asked about once
+		// more and written again on its own identity, which costs a request,
+		// where a run it held and this one dropped would lose its row.
+		if s.HeldRuns == nil {
+			s.HeldRuns = map[string][]collect.HeldRun{}
+		}
+		for key, runs := range p.Learned.HeldRuns {
+			holdIn(s.HeldRuns, key, runs)
+		}
 		if p.Learned.LastNotified.After(s.LastNotified) {
 			s.LastNotified = p.Learned.LastNotified
 		}

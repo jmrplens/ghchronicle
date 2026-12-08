@@ -38,38 +38,39 @@ mano o quiera saber a qué acaba de decir que sí.
 
 <Steps>
 
-1. **Instala el binario.**
+1.  **Instala el binario.**
 
     <Tabs syncKey="install">
-      <TabItem label="Script">
-        ```sh
-        curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | bash
-        ```
+  <TabItem label="Script">
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | bash
+    ```
 
         En Windows, desde PowerShell:
 
         ```powershell
         irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1 | iex
         ```
-      </TabItem>
-      <TabItem label="Release">
-        Coge el archivo de tu plataforma en la [página de
-        releases](https://github.com/jmrplens/ghchronicle/releases) y pon
-        `ghchronicle` en el `PATH`.
-      </TabItem>
-      <TabItem label="Contenedor">
-        ```sh
-        docker pull ghcr.io/jmrplens/ghchronicle
-        ```
-      </TabItem>
-      <TabItem label="Go">
-        ```sh
-        go install github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle@latest
-        ```
-      </TabItem>
-    </Tabs>
 
-2. **Crea un token** en `https://github.com/settings/tokens` y expórtalo.
+      </TabItem>
+  <TabItem label="Release">
+    Coge el archivo de tu plataforma en la [página de
+    releases](https://github.com/jmrplens/ghchronicle/releases) y pon
+    `ghchronicle` en el `PATH`.
+  </TabItem>
+  <TabItem label="Contenedor">
+    ```sh
+    docker pull ghcr.io/jmrplens/ghchronicle
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```sh
+    go install github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle@latest
+    ```
+  </TabItem>
+</Tabs>
+
+2.  **Crea un token** en `https://github.com/settings/tokens` y expórtalo.
 
     ```sh
     export GITHUB_TOKEN=github_pat_...
@@ -81,7 +82,7 @@ mano o quiera saber a qué acaba de decir que sí.
     [página del token](/ghchronicle/es/start/token/) explica qué permiso compra
     qué familia, y por qué el `GITHUB_TOKEN` automático de una Action no basta.
 
-3. **Escribe la configuración.** Dos decisiones, y este es el fichero entero:
+3.  **Escribe la configuración.** Dos decisiones, y este es el fichero entero:
 
     ```yaml
     # config.yaml
@@ -105,7 +106,7 @@ mano o quiera saber a qué acaba de decir que sí.
     curl -O https://raw.githubusercontent.com/jmrplens/ghchronicle/main/config.example.yaml
     ```
 
-4. **Mira qué se recogería**, antes de gastar cuota en ello.
+4.  **Mira qué se recogería**, antes de gastar cuota en ello.
 
     ```sh
     ghchronicle -config config.yaml -list
@@ -115,7 +116,7 @@ mano o quiera saber a qué acaba de decir que sí.
     fuera por omisión. Si falta algo que esperabas, esta es la orden que te lo
     dice.
 
-5. **Ejecuta una pasada.**
+5.  **Ejecuta una pasada.**
 
     ```sh
     ghchronicle -config config.yaml -once
@@ -125,7 +126,7 @@ mano o quiera saber a qué acaba de decir que sí.
     en vez de ir a una base de datos, que es la forma más barata de ver la forma
     de lo que estás a punto de guardar.
 
-6. **Déjalo corriendo.**
+6.  **Déjalo corriendo.**
 
     ```sh
     ghchronicle -config config.yaml
@@ -183,20 +184,21 @@ después; [la página del relleno](/ghchronicle/es/how/backfill/) dice hasta
 dónde llega y lo que cuesta.
 
 <Aside type="caution" title="Conserva el fichero de estado">
-  `state_file` es lo que recuerda por dónde iba cada familia, y
-  [dentro viven catorce cosas](/ghchronicle/es/configuration/#state_file). Bórralo
-  y la siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y nada más
-  en siete de las catorce. Las otras siete son el commit desde el que arranca
-  cada diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
+  `state_file` es lo que recuerda por dónde iba cada familia, y [dentro viven
+  quince cosas](/ghchronicle/es/configuration/#state_file). Bórralo y la
+  siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y nada más en
+  siete de las quince. Las otras ocho son el commit desde el que arranca cada
+  diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
   repositorios que solo nombró un hilo de la bandeja que ya no está; qué commits
   se escribieron, cuyo último mes se escribe entonces otra vez; las alertas de
   Dependabot leídas abiertas por última vez, de modo que una que GitHub retire
   en el hueco sigue abierta; el id de cada repositorio y los renombrados
   encontrados, de modo que un repositorio renombrado en el hueco se lee como uno
   nuevo y una entrada de `exclude` que nombra su nombre antiguo deja de
-  excluirlo; y lo que el
-  fichero registra de cada almacén, entre ello una relectura que una migración
-  aún debe, que entonces nada vuelve a leer.
+  excluirlo; las ejecuciones que esperan aprobación, de modo que una aprobada o
+  cerrada en el hueco no recibe fila; y lo que el fichero registra de cada
+  almacén, entre ello una relectura que una migración aún debe, que entonces
+  nada vuelve a leer.
 </Aside>
 
 ## Por dónde seguir

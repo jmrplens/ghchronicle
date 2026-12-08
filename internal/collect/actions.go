@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,41 @@ type Actions struct {
 	// are read: the listing is what is stored now, not a history, so there
 	// is no date to stop at and a backfill has no more of it to read.
 	CacheWalk Walk
+	// Held is the runs of this repository an earlier pass held, waiting for
+	// approval: see HeldRun. Each one the pages do not return is asked about
+	// on its own, conditionally, which costs nothing while it waits.
+	Held []HeldRun
+	// Seed asks the day's listing of the runs waiting for approval, which
+	// holds the ones no pass saw on its pages: see seed.
+	Seed bool
+	// Holding, when not nil, is told what this pass did with the runs
+	// waiting for approval, for the runner to keep. Nil holds them all the
+	// same and remembers nothing.
+	Holding *Holding
+}
+
+// Holding is what one pass did with the runs waiting for approval.
+type Holding struct {
+	// Held is the runs this pass found waiting that Held did not name.
+	Held []HeldRun
+	// Released is the held runs this pass wrote the row of, and the jobs of
+	// unless jobs are not read, which stay held until every sink has taken
+	// them: see settle.
+	Released []int64
+	// Final is the held runs past runLifetime whose row this pass wrote at
+	// their last ask, and Expired the ones it wrote none of. Neither is asked
+	// about again whatever the sinks say, which is what bounds a hold.
+	Final   []int64
+	Expired []HeldRun
+	// Gone is the held runs GitHub answered 404 or 410 for: deleted while
+	// they waited, they ran nothing and have no row to write.
+	Gone []HeldRun
+	// Seeded says the day's listing was read to its end.
+	Seeded bool
+
+	// decided is the held runs this pass had an answer about, which is what
+	// lets one past its lifetime go: see settle.
+	decided map[int64]bool
 }
 
 // RunKey is the identity of one attempt of a workflow run. The attempt is
@@ -225,9 +261,23 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 	// The pages before the one that failed are in hand, and are rendered as
 	// any others. Their jobs are asked for when what failed is that page
 	// alone, and not with a token or a budget that has just been refused.
-	a.Jobs = a.Jobs && (unread == nil || runAlone(unread))
-	points, expanded, err := a.runPoints(ctx, c, repo, runs, base)
-	err = errors.Join(unread, err)
+	ask := unread == nil || runAlone(unread)
+	concluded, holding, heldErr := a.held(ctx, c, repo, runs, now, ask)
+	listsJobs := a.Jobs
+	a.Jobs = a.Jobs && ask && (heldErr == nil || runAlone(heldErr))
+	// The held runs that concluded off the pages go first, so that a cap on
+	// the job listings reaches them last.
+	points, expanded, err := a.runPoints(ctx, c, repo, append(concluded, runs...), base)
+	holding.settle(a.Held, points, now, func(key RunKey) bool {
+		if _, before := a.Expanded[key]; before || !listsJobs {
+			return true
+		}
+		return slices.Contains(expanded, key)
+	})
+	if a.Holding != nil {
+		*a.Holding = *holding
+	}
+	err = errors.Join(unread, heldErr, err)
 	// Remembered here, beside the points that carry those jobs, and not on
 	// the way out: the runner keeps what a collector that failed returned, so
 	// a run whose jobs are in points has been written whether or not a later
@@ -403,8 +453,11 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 	jobs, w, timing := a.Jobs, a.walk(), true
 	for i := range all {
 		r := &all[i]
-		if r.Status != "completed" {
-			continue // an unfinished run has no duration yet; it will be caught next sweep
+		if r.Status != "completed" || awaitingApproval(r) {
+			// An unfinished run has no duration yet, and a later sweep
+			// catches it. One waiting for approval has not run: it is held
+			// (see HeldRun) and written once it concludes.
+			continue
 		}
 		end, lasted, known, endErr := a.ended(ctx, c, repo, r, timing)
 		if endErr != nil {
