@@ -97,7 +97,7 @@
     {
       "section": "Continuous integration",
       "image": "continuous-integration.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-08",
       "shown": [
         "Runs in range",
         "Runs by outcome over time",
@@ -107,25 +107,15 @@
         "Workflows",
         "Slowest jobs",
         "Slowest steps",
+        "Time on unsuccessful runs",
         "Workflows that keep failing",
+        "Jobs that passed on a re-run",
         "Steps that fail",
+        "Workflows idle in the range",
         "Artifacts created over time",
         "Artifact storage counted"
       ],
-      "missing": [
-        {
-          "title": "Time on unsuccessful runs",
-          "why": "the image predates 2.9.0 and shows this panel's predecessor, \"Minutes spent on failed runs\"; retake it"
-        },
-        {
-          "title": "Jobs that passed on a re-run",
-          "why": "added in 2.9.0, after the image; retake it"
-        },
-        {
-          "title": "Workflows idle in the range",
-          "why": "the image predates 2.8.1 and shows the table under its old title, \"Workflows that never ran\", over the data that listed every workflow as idle; retake it"
-        }
-      ]
+      "missing": []
     },
     {
       "section": "Code",
@@ -165,7 +155,7 @@
     {
       "section": "Delivery and access",
       "image": "delivery-and-access.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-08",
       "shown": [
         "Webhook failure rate",
         "Deliveries by status code",
@@ -182,8 +172,7 @@
         "Deployments over time",
         "Deployments by environment"
       ],
-      "missing": [],
-      "stale": "the image shows \"Where failure output went\" telling the reader to set `every.joblogs`, which the loader has refused since 2.6.0, and \"Stale branches\" listing draft/redesign, which the newest-snapshot query of 2.9.0 drops; retake it"
+      "missing": []
     },
     {
       "section": "Releases",
@@ -200,7 +189,7 @@
     {
       "section": "Security",
       "image": "security.png",
-      "captured": "2026-11-17",
+      "captured": "2026-12-08",
       "shown": [
         "Open alerts",
         "Alerts by severity",
@@ -217,70 +206,40 @@
         "Workflow token permissions",
         "Secret rotation",
         "Security advisories",
-        "Advisories reported"
+        "Advisories reported",
+        "Fixes sent for advisories",
+        "Rules bypassed"
       ],
-      "missing": [
-        {
-          "title": "Fixes sent for advisories",
-          "why": "added in 2.9.0, after the image; retake it"
-        },
-        {
-          "title": "Rules bypassed",
-          "why": "added in 2.9.0, after the image; retake it"
-        }
-      ]
+      "missing": []
     },
     {
       "section": "Cost",
       "image": "cost.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-08",
       "shown": [
         "Spend in range",
         "Cost over time by product",
         "Actions minutes over time",
         "Usage by repository",
+        "AI credits by model",
         "Cache entries by key",
         "Cache against the ceiling"
       ],
-      "missing": [
-        {
-          "title": "AI credits by model",
-          "why": "added in 2.9.0, after the image; retake it"
-        }
-      ]
+      "missing": []
     },
     {
       "section": "Organizations",
-      "image": null,
-      "captured": "",
-      "why": "the section was added in 2.8.0 and has had no image since; capture it and add its image line to both panels pages",
-      "shown": [],
-      "missing": [
-        {
-          "title": "Organizations: people",
-          "why": "the section has no image yet"
-        },
-        {
-          "title": "Organizations: machinery",
-          "why": "the section has no image yet"
-        },
-        {
-          "title": "Organization spend in range",
-          "why": "the section has no image yet"
-        },
-        {
-          "title": "Organization cost over time",
-          "why": "the section has no image yet"
-        },
-        {
-          "title": "Organization Actions minutes",
-          "why": "the section has no image yet"
-        },
-        {
-          "title": "Organization usage by repo",
-          "why": "the section has no image yet"
-        }
-      ]
+      "image": "organizations.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Organizations: people",
+        "Organizations: machinery",
+        "Organization spend in range",
+        "Organization cost over time",
+        "Organization Actions minutes",
+        "Organization usage by repo"
+      ],
+      "missing": []
     },
     {
       "section": "Activity",
@@ -342,21 +301,14 @@
     {
       "section": "The collector itself",
       "image": "the-collector-itself.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-08",
       "shown": [
         "Rate budget used",
-        "Every bucket"
+        "Every bucket",
+        "Every family",
+        "What failed, and where"
       ],
-      "missing": [
-        {
-          "title": "Every family",
-          "why": "added after the image of 2026-09-15; retake it"
-        },
-        {
-          "title": "What failed, and where",
-          "why": "added after the image of 2026-09-15; retake it"
-        }
-      ]
+      "missing": []
     }
   ]
 }
