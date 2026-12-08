@@ -309,20 +309,20 @@ A family that is not due yet simply does not appear.
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
 > repositories that only an inbox thread since gone had named, and the fixes
-> whose merge is read upstream once the advisory's fork is deleted.
-> `commit_head` holds which commits were written: without it the last thirty
-> days are written again, and one whose branch, author or signature changed gets
-> a second row. `stores` is what the file records of each store, a refill a
-> migration still owes among it, and without it nothing reads that history back
-> until a `-backfill -families` does. `open_alerts` holds the Dependabot alerts
-> last seen open: one GitHub withdraws while the file is gone is never asked
-> about by number, and its row stays open. `repo_ids` and `renames` are each
-> repository's id and the renames found: a repository renamed while the file is
-> gone is read as a new one under its new name, and an `exclude` entry naming
-> its old name no longer excludes it. `held_runs` are the runs waiting for
-> approval: one approved or closed while the file is gone gets no row. See [the
-> state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it
-> costs quota and nothing more: see [the cache beside
+> whose merge is read upstream once the advisory's fork is deleted. `commit_head`
+> holds which commits were written: without it the last thirty days are written
+> again, and one whose branch, author or signature changed gets a second row.
+> `stores` is what the file records of each store, a refill a migration still
+> owes among it, and without it nothing reads that history back until a
+> `-backfill -families` does. `open_alerts` holds the Dependabot alerts last
+> seen open: one GitHub withdraws while the file is gone is never asked about by
+> number, and its row stays open. `repo_ids` and `renames` are each
+> repository's id and the renames found: a repository renamed while the file
+> is gone is read as a new one under its new name, and an `exclude` entry
+> naming its old name no longer excludes it. `held_runs` are the runs waiting
+> for approval: one approved or closed while the file is gone gets no row. See
+> [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
+> quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 
 ## Why does Loki drop entries?

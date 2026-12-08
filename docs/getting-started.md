@@ -97,7 +97,7 @@ themselves or wants to know what they just agreed to.
 
 ### Zero to a first sweep
 
-1.  **Install the binary.**
+1. **Install the binary.**
 
     - **Script**
 
@@ -105,11 +105,11 @@ themselves or wants to know what they just agreed to.
       curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | bash
       ```
 
-          On Windows, in PowerShell:
+      On Windows, in PowerShell:
 
-          ```powershell
-          irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1 | iex
-          ```
+      ```powershell
+      irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1 | iex
+      ```
 
     - **Release**
 
@@ -129,7 +129,7 @@ themselves or wants to know what they just agreed to.
       go install github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle@latest
       ```
 
-2.  **Create a token** at `https://github.com/settings/tokens` and export it.
+2. **Create a token** at `https://github.com/settings/tokens` and export it.
 
     ```sh
     export GITHUB_TOKEN=github_pat_...
@@ -141,7 +141,7 @@ themselves or wants to know what they just agreed to.
     [token page](https://docs.jmrp.io/ghchronicle/start/token/) explains which scope buys which
     family, and why the automatic `GITHUB_TOKEN` of an Action is not enough.
 
-3.  **Write the configuration.** Two decisions, and this is the whole file:
+3. **Write the configuration.** Two decisions, and this is the whole file:
 
     ```yaml
     # config.yaml
@@ -165,7 +165,7 @@ themselves or wants to know what they just agreed to.
     curl -O https://raw.githubusercontent.com/jmrplens/ghchronicle/main/config.example.yaml
     ```
 
-4.  **See what would be collected**, before spending any quota on it.
+4. **See what would be collected**, before spending any quota on it.
 
     ```sh
     ghchronicle -config config.yaml -list
@@ -175,7 +175,7 @@ themselves or wants to know what they just agreed to.
     excluded by default. If something you expected is missing, this is the
     command that tells you.
 
-5.  **Run one sweep.**
+5. **Run one sweep.**
 
     ```sh
     ghchronicle -config config.yaml -once
@@ -185,7 +185,7 @@ themselves or wants to know what they just agreed to.
     instead of to a database, which is the cheapest way to see the shape of what
     you are about to store.
 
-6.  **Leave it running.**
+6. **Leave it running.**
 
     ```sh
     ghchronicle -config config.yaml
@@ -239,19 +239,20 @@ it costs.
 
 > **Keep the state file**
 >
-> `state_file` is what remembers where each family got to, and [fifteen things
-> live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it and the next
-> sweep re-collects everything, which costs quota and nothing else for seven of
-> the fifteen. The other eight are the commit each dependency diff starts from,
-> whose changes in the gap are not collected again; the repositories only an
-> inbox thread since gone had named; which commits were written, whose last
-> month is then written again; the Dependabot alerts last read open, one of
-> which GitHub withdraws in the gap then staying open; each repository's id and
-> the renames found, so that a repository renamed in the gap is read as a new
-> one and an `exclude` entry naming its old name no longer excludes it; the runs
-> waiting for approval, one of which approved or closed in the gap then gets no
-> row; and what the file records of each store, a refill a migration still owes
-> among it, which nothing then reads back.
+> `state_file` is what remembers where each family got to, and
+> [fifteen things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
+> and the next sweep re-collects everything, which costs quota and nothing else
+> for seven of the fifteen. The other eight are the commit each dependency diff
+> starts from, whose changes in the gap are not collected again; the
+> repositories only an inbox thread since gone had named; which commits were
+> written, whose last month is then written again; the Dependabot alerts last
+> read open, one of which GitHub withdraws in the gap then staying open; each
+> repository's id and the renames found, so that a repository renamed in the
+> gap is read as a new one and an `exclude` entry naming its old name no longer
+> excludes it; the runs waiting for approval, one of which approved or closed
+> in the gap then gets no row; and what the file records of
+> each store, a refill a migration still owes among it, which nothing then reads
+> back.
 
 ### Where to go next
 
