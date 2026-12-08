@@ -24,10 +24,11 @@ type retiredTitle struct {
 // retiredTitles is every panel title a release renamed, by the old title. A
 // rename that grepped for the old title found it in the prose of the panels
 // pages and missed the rest: 2.9.0's left the old name in a screenshot's alt
-// text in both languages, translated in the Spanish one, and in four Go
-// comments that no longer said what the panel is called now. The captures
-// test sends a rename here: a title its record lists that is no panel of the
-// section any more is either retired or a mistake.
+// text in both languages, translated in the Spanish one, and in three Go
+// comments that no longer said what the panel is called now, beside a fourth
+// that 2.8.1's rename had left the same way. The captures test sends a
+// rename here: a title its record lists that is no panel of the section any
+// more is either retired or a mistake.
 var retiredTitles = map[string]retiredTitle{
 	"Minutes spent on failed runs": {
 		now: ciWastedTitle, constant: "ciWastedTitle", since: "2.9.0",
@@ -165,39 +166,59 @@ func goCommentParagraphs(path string, src any) ([]string, error) {
 // a translation worded otherwise passes.
 func TestNoRetiredPanelTitleOutsideItsHistory(t *testing.T) {
 	t.Parallel()
-	read := 0
-	report := func(where string, issues []string) {
-		for _, issue := range issues {
-			t.Errorf("%s %s", where, issue)
-		}
+	read := retiredInDashboards(t) + retiredInGoComments(t) + retiredInPages(t)
+	if read < 1000 {
+		t.Fatalf("read %d paragraphs, which is too few to have read the repository", read)
 	}
+}
 
+// reportRetired fails the test once per issue found at where.
+func reportRetired(t *testing.T, where string, issues []string) {
+	t.Helper()
+	for _, issue := range issues {
+		t.Errorf("%s %s", where, issue)
+	}
+}
+
+// panelText is the prose a rendered panel carries: its description, and a
+// text panel's content.
+func panelText(t *testing.T, p map[string]any) []string {
+	t.Helper()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic struct {
+		Description string `json:"description"`
+		Options     struct {
+			Content string `json:"content"`
+		} `json:"options"`
+	}
+	if err = json.Unmarshal(raw, &generic); err != nil {
+		t.Fatal(err)
+	}
+	return []string{generic.Description, generic.Options.Content}
+}
+
+// retiredInDashboards holds every store's dashboard: no panel keeps a
+// retired title, every successor is a panel, and no panel's own text names a
+// retired title alone. It returns the paragraphs it read.
+func retiredInDashboards(t *testing.T) int {
+	t.Helper()
+	read := 0
 	for _, store := range Names() {
 		titles := map[string]bool{}
 		for _, p := range renderedPanels(t, store) {
 			title, _ := p["title"].(string)
 			titles[title] = true
-			raw, err := json.Marshal(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var generic struct {
-				Description string `json:"description"`
-				Options     struct {
-					Content string `json:"content"`
-				} `json:"options"`
-			}
-			if err := json.Unmarshal(raw, &generic); err != nil {
-				t.Fatal(err)
-			}
-			for _, text := range []string{generic.Description, generic.Options.Content} {
+			for _, text := range panelText(t, p) {
 				paragraphs, alts := markdownParagraphs(text)
 				for _, para := range paragraphs {
 					read++
-					report(store+": the panel "+quote(title), paragraphIssues(para, false))
+					reportRetired(t, store+": the panel "+quote(title), paragraphIssues(para, false))
 				}
 				for _, alt := range alts {
-					report(store+": the panel "+quote(title), altIssues(alt, false))
+					reportRetired(t, store+": the panel "+quote(title), altIssues(alt, false))
 				}
 			}
 		}
@@ -210,37 +231,50 @@ func TestNoRetiredPanelTitleOutsideItsHistory(t *testing.T) {
 			}
 		}
 	}
+	return read
+}
 
+// retiredInGoComments holds every comment under internal/, cmd/ and test/.
+func retiredInGoComments(t *testing.T) int {
+	t.Helper()
+	read := 0
 	for _, root := range []string{"../../internal", "../../cmd", "../../test"} {
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		walked := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 				return err
 			}
-			paragraphs, err := goCommentParagraphs(path, nil)
-			if err != nil {
-				return err
+			paragraphs, perr := goCommentParagraphs(path, nil)
+			if perr != nil {
+				return perr
 			}
 			for _, para := range paragraphs {
 				read++
-				report(path+": a comment", paragraphIssues(para, false))
+				reportRetired(t, path+": a comment", paragraphIssues(para, false))
 			}
 			return nil
 		})
-		if err != nil {
-			t.Fatal(err)
+		if walked != nil {
+			t.Fatal(walked)
 		}
 	}
+	return read
+}
 
+// retiredInPages holds the README and every page of the site, English and
+// Spanish, their paragraphs and their images' alt texts.
+func retiredInPages(t *testing.T) int {
+	t.Helper()
 	pages := []string{"../../README.md"}
-	err := filepath.WalkDir("../../site/src/content/docs", func(path string, d fs.DirEntry, err error) error {
+	walked := filepath.WalkDir("../../site/src/content/docs", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && (strings.HasSuffix(path, ".md") || strings.HasSuffix(path, ".mdx")) {
 			pages = append(pages, path)
 		}
 		return err
 	})
-	if err != nil {
-		t.Fatal(err)
+	if walked != nil {
+		t.Fatal(walked)
 	}
+	read := 0
 	for _, path := range pages {
 		body, err := os.ReadFile(path)
 		if err != nil {
@@ -250,16 +284,14 @@ func TestNoRetiredPanelTitleOutsideItsHistory(t *testing.T) {
 		paragraphs, alts := markdownParagraphs(string(body))
 		for _, para := range paragraphs {
 			read++
-			report(path+":", paragraphIssues(para, spanish))
+			reportRetired(t, path+":", paragraphIssues(para, spanish))
 		}
 		for _, alt := range alts {
 			read++
-			report(path+":", altIssues(alt, spanish))
+			reportRetired(t, path+":", altIssues(alt, spanish))
 		}
 	}
-	if read < 1000 {
-		t.Fatalf("read %d paragraphs, which is too few to have read the repository", read)
-	}
+	return read
 }
 
 // TestTheRetiredTitleCheckReadsWhatItMeans runs the checks above on the texts

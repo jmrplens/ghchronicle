@@ -89,32 +89,11 @@ func sectionTitles(t *testing.T) (order []string, titles map[string][]string) {
 // and records what it no longer matches in the entry's "stale".
 func TestEverySectionCaptureShowsItsPanels(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(capturesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct {
-		Sections []sectionCapture `json:"sections"`
-	}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&manifest); err != nil {
-		t.Fatalf("%s: %v", capturesFile, err)
-	}
 	order, titles := sectionTitles(t)
-
-	pages := make([]string, len(capturesPages))
-	for i, path := range capturesPages {
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pages[i] = string(body)
-	}
-
+	pages := capturePages(t)
 	named := map[string]string{}
 	entries := map[string]bool{}
-	for _, e := range manifest.Sections {
+	for _, e := range loadCaptures(t) {
 		if entries[e.Section] {
 			t.Errorf("%q has two entries in %s", e.Section, capturesFile)
 		}
@@ -128,21 +107,8 @@ func TestEverySectionCaptureShowsItsPanels(t *testing.T) {
 		if e.Stale != "" {
 			t.Logf("%s: the image is recorded as stale: %s", e.Section, e.Stale)
 		}
-		if e.Image == nil {
-			continue
-		}
-		image := *e.Image
-		if other, twice := named[image]; twice {
-			t.Errorf("%q and %q both name %s", other, e.Section, image)
-		}
-		named[image] = e.Section
-		if _, err := os.Stat(filepath.Join(capturesDir, image)); err != nil {
-			t.Errorf("%s: its image %s is not in %s", e.Section, image, capturesDir)
-		}
-		for i, page := range pages {
-			if !strings.Contains(page, "assets/dashboards/"+image+")") {
-				t.Errorf("%s: %s does not show %s", e.Section, capturesPages[i], image)
-			}
+		if e.Image != nil {
+			checkCaptureImage(t, e.Section, *e.Image, pages, named)
 		}
 	}
 	for _, section := range order {
@@ -150,7 +116,65 @@ func TestEverySectionCaptureShowsItsPanels(t *testing.T) {
 			t.Errorf("the section %q has no entry in %s: say which image shows it, or that none does and why", section, capturesFile)
 		}
 	}
+	checkEveryImageNamed(t, named)
+}
 
+// loadCaptures reads capturesFile, refusing a key it does not know, so a
+// misspelled "missing" is not read as an empty list.
+func loadCaptures(t *testing.T) []sectionCapture {
+	t.Helper()
+	raw, err := os.ReadFile(capturesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Sections []sectionCapture `json:"sections"`
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err = dec.Decode(&manifest); err != nil {
+		t.Fatalf("%s: %v", capturesFile, err)
+	}
+	return manifest.Sections
+}
+
+// capturePages is the text of each page in capturesPages, in that order.
+func capturePages(t *testing.T) []string {
+	t.Helper()
+	pages := make([]string, len(capturesPages))
+	for i, path := range capturesPages {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages[i] = string(body)
+	}
+	return pages
+}
+
+// checkCaptureImage holds one section's image: one section to an image, the
+// file on disk, and an image line for it on both pages. named collects the
+// images seen, by the section that named them.
+func checkCaptureImage(t *testing.T, section, image string, pages []string, named map[string]string) {
+	t.Helper()
+	if other, twice := named[image]; twice {
+		t.Errorf("%q and %q both name %s", other, section, image)
+	}
+	named[image] = section
+	if _, err := os.Stat(filepath.Join(capturesDir, image)); err != nil {
+		t.Errorf("%s: its image %s is not in %s", section, image, capturesDir)
+	}
+	for i, page := range pages {
+		if !strings.Contains(page, "assets/dashboards/"+image+")") {
+			t.Errorf("%s: %s does not show %s", section, capturesPages[i], image)
+		}
+	}
+}
+
+// checkEveryImageNamed fails on an image in capturesDir that no entry names:
+// a section's image nobody keeps a record of goes stale unseen.
+func checkEveryImageNamed(t *testing.T, named map[string]string) {
+	t.Helper()
 	pngs, err := filepath.Glob(filepath.Join(capturesDir, "*.png"))
 	if err != nil {
 		t.Fatal(err)
