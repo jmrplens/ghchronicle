@@ -133,6 +133,10 @@ func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardow
 // changed.
 func (p Purging) purge(ctx context.Context, store string, rec *run.StoreRecord, s teardown.Purger, a run.Aside) bool {
 	switch {
+	case backs(rec, a):
+		// The rows a refill has yet to carry over are only here.
+		p.Log.Info("set-aside copy kept: the refill it backs is still owed", "sink", store, "aside", a.Name)
+		return false
 	case a.ForGood:
 		p.Log.Debug("set-aside copy forgotten: the store keeps it for good, and -migrate asks the store for it",
 			"sink", store, "aside", a.Name)
@@ -155,4 +159,15 @@ func (p Purging) purge(ctx context.Context, store string, rec *run.StoreRecord, 
 	}
 	rec.DropAside(a.Name)
 	return true
+}
+
+// backs says a copy is of what a store is still owed a refill of.
+func backs(rec *run.StoreRecord, a run.Aside) bool {
+	if rec == nil || rec.Refill == nil {
+		return false
+	}
+	if a.Migration != "" {
+		return slices.Contains(rec.Refill.Migrations, a.Migration)
+	}
+	return slices.Contains(rec.Refill.Measurements, a.Measurement)
 }

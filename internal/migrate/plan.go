@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -691,12 +692,21 @@ func action(st store, server string, m Migration) (what string, commands []strin
 	case "sql":
 		return `write DROP TABLE IF EXISTS "` + m.Measurement + `"; into the file, ahead of the rows read again`, nil
 	case "graphite":
-		return "on the Graphite host, remove the old paths, one node deeper than the new ones:", graphiteCommands(st, m)
+		return "on the Graphite host, remove the old paths, " + deeper(len(m.OldTags)) + " than the new ones:",
+			graphiteCommands(st, m)
 	case "telegraf":
 		return "drop " + m.Measurement + " in the store behind Telegraf, then read " + quoted(m.Families) +
 			" again through it with -backfill -families " + strings.Join(m.Families, ","), nil
 	}
 	return "", nil
+}
+
+// deeper is how much deeper the old paths are, in words.
+func deeper(nodes int) string {
+	if nodes == 1 {
+		return "one node deeper"
+	}
+	return strconv.Itoa(nodes) + " nodes deeper"
 }
 
 // graphiteCommands removes the whisper files of the old shape and nothing

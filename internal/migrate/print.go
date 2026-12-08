@@ -3,6 +3,7 @@ package migrate
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -144,9 +145,16 @@ func (r *Refilled) print(w io.Writer) {
 	for _, c := range r.Reconciled {
 		id := c.Measurement + " in " + c.Store
 		switch {
+		case c.Owed:
+			fmt.Fprintf(w, "  %-*s%s: %s, so the refill is still owed and %s is kept: %s\n", statusWidth, "reconciled", id,
+				"what GitHub no longer serves was not carried over", firstOf(c.Aside, "its copy"), oneLine(c.Err.Error()))
 		case c.Err != nil:
 			fmt.Fprintf(w, "  %-*s%s: not compared with %s: %s\n", statusWidth, "reconciled", id, firstOf(c.Aside, "its copy"),
 				oneLine(c.Err.Error()))
+		case c.Carried > 0:
+			fmt.Fprintf(w, "  %-*s%s: %d %s in %s, %d now; %d GitHub no longer serves, carried over from the copy "+
+				"in the new shape, %d %s: %s\n", statusWidth, "reconciled", id, c.Before, plural(c.Before, "item", "items"),
+				c.Aside, c.After, len(c.Gone), c.Carried, plural(c.Carried, "row", "rows"), sample(c.Gone))
 		case len(c.Gone) == 0:
 			fmt.Fprintf(w, "  %-*s%s: %d %s in %s, %d now; GitHub served every one again\n", statusWidth,
 				"reconciled", id, c.Before, plural(c.Before, "item", "items"), c.Aside, c.After)
@@ -261,6 +269,21 @@ func printItem(w io.Writer, it Item) {
 	if len(it.Refill) > 0 {
 		detail("read again: ", fmt.Sprintf("%s, %s, writing %s only", quoted(it.Refill), bound(it.Since),
 			it.Migration.Measurement))
+	}
+	if carry := it.Migration.Carry; len(carry) > 0 && len(it.Refill) > 0 {
+		// Only from a copy, which only a store that sets the rows aside
+		// keeps.
+		if strings.HasPrefix(it.Action, "set aside") {
+			moved := make([]string, 0, len(carry))
+			for _, old := range slices.Sorted(maps.Keys(carry)) {
+				moved = append(moved, old+" as "+carry[old])
+			}
+			detail("carried over: ", "the rows of what GitHub no longer serves, from the copy, with "+
+				strings.Join(moved, ", "))
+		} else {
+			detail("not coming back: ", "the rows of what GitHub no longer serves, which only a store "+
+				"that keeps a copy carries over")
+		}
 	}
 	for _, lost := range it.Lost {
 		detail("not coming back: ", lost)

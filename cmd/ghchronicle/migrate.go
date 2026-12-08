@@ -200,7 +200,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) {
 		// rest of its history from the next start.
 		_, _ = migrate.Applying{
 			Config: m.cfg, State: m.state, Save: m.state.Save, Appliers: ways, Refill: refill,
-			Readers: itemReaders(m), Cleared: forgetCleared(m), Log: m.log,
+			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: m.log,
 			Resume: "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
 		}.Apply(ctx, chosen)
 	}
@@ -366,7 +366,7 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 		ways, refill := storeWays(m)
 		done, _ := migrate.Applying{
 			Config: cfg, State: state, Save: state.Save, Appliers: ways, Refill: refill,
-			Readers: itemReaders(m), Cleared: forgetCleared(m), Log: logger, Resume: report.Resume,
+			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: logger, Resume: report.Resume,
 		}.Apply(ctx, chosen)
 		report.Results, report.Refill = done.Results, done.Refill
 	}

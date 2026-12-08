@@ -120,7 +120,7 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Eleven things, and deleting the file costs a different one for each:
+Twelve things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -190,6 +190,12 @@ Eleven things, and deleting the file costs a different one for each:
   reads both whole, and a fix whose fork the advisory's publication deleted
   stays open in the stores, since nothing else remembers which head to ask
   about.
+- `open_alerts`, every Dependabot alert each repository's list last said was
+  open, kept whole, so that one GitHub withdraws, which then leaves every list,
+  is asked for by number and written as `withdrawn`. An alert is forgotten only
+  once every sink took the row that closed it; a read a sink refused adds what
+  it found open and forgets nothing. Without it an alert withdrawn before the
+  next read is never asked about, and its row stays open.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -200,13 +206,15 @@ Eleven things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the eleven cost only quota, because what is collected again is keyed by
+Seven of the twelve cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
 So does `reported`: a repository only an inbox thread named, once the thread has
 gone, is found again only when one of its advisories moves, and a fix whose fork
-has gone is never settled. `commit_head` can
+has gone is never settled. And
+`open_alerts`: an alert GitHub withdraws while the file is gone leaves every
+list before a read keeps it again, and its row says open for good. `commit_head` can
 leave a second row of a commit, as its entry says. `stores` loses something too:
 which release first wrote a store that cannot be asked what its rows are keyed
 by, and a refill a migration still owes, are questions nothing can answer
@@ -221,7 +229,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the eleven. Its points reach [the
+A run with `-card-only` writes none of the twelve. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.

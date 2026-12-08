@@ -37,7 +37,7 @@ const migrateNamespace = "migrate96"
 // instant, once per value of is_answer, and one comment of another account.
 const oldComments = `gh_discussion_comment,author=a,comment=1,full_name=o/r,is_answer=false,is_reply=false,number=1,own=true,owner=o,repo=r,user=octocat answers=0i,comments=1i 1700000000
 gh_discussion_comment,author=a,comment=1,full_name=o/r,is_answer=true,is_reply=false,number=1,own=true,owner=o,repo=r,user=octocat answers=1i,comments=1i 1700000000
-gh_dependabot_alert_item,full_name=o/r,number=1,owner=o,repo=r,severity=high alerts=1i,alert_state="open" 1705000000
+gh_dependabot_alert_item,full_name=o/r,number=1,owner=o,repo=r alerts=1i,alert_state="open",alert_severity="high" 1705000000
 `
 
 func TestThePlanFindsTheOldShapeInEveryStoreAndChangesNothing(t *testing.T) {

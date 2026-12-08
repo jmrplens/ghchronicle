@@ -439,8 +439,8 @@ func oldPoints() []sink.Point {
 	}
 	return append(out, sink.Point{
 		Measurement: "gh_dependabot_alert_item",
-		Tags:        map[string]string{"full_name": "o/r", "number": "1", "owner": "o", "repo": "r", "severity": "high"},
-		Fields:      map[string]any{"alerts": 1, "alert_state": "open"}, Time: time.Unix(1705000000, 0).UTC(),
+		Tags:        map[string]string{"full_name": "o/r", "number": "1", "owner": "o", "repo": "r"},
+		Fields:      map[string]any{"alerts": 1, "alert_state": "open", "alert_severity": "high"}, Time: time.Unix(1705000000, 0).UTC(),
 	})
 }
 

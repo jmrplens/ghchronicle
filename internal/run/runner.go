@@ -262,6 +262,12 @@ type Runner struct {
 	// and drop them when one did not.
 	headsRead map[string]ReadHead
 
+	// alertsRead is the open Dependabot alerts each repository's security
+	// pass left, which settleHead and settlePass move into the state file on
+	// the same terms: a withdrawn alert is forgotten only once the row that
+	// says so reached every sink.
+	alertsRead map[string][]collect.DependabotAlert
+
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
 	pending []pendingMark
@@ -291,9 +297,9 @@ type pendingMark struct {
 // the store up. Each mark is still learned the way it was and only applied
 // later, so what a mark says is unchanged; what changed is when.
 //
-// Not every mark in State is held. commit_head and the runs whose jobs were
-// listed are settled by their own rules (settleHeads, settleExpanded), which
-// predate this and are stricter. coauthored is a running total the state file
+// Not every mark in State is held. commit_head, the runs whose jobs were
+// listed and the open Dependabot alerts are settled by their own rules
+// (settleHeads, settleExpanded, settleAlerts), which are stricter. coauthored is a running total the state file
 // itself holds, rewritten whole by every pass, so a pass whose row was refused
 // leaves nothing for the next to read back. reported's repositories only widen
 // a read, and are kept at once.
@@ -409,7 +415,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// headsRead with them: a sweep canceled between reading a repository and
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
-	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending = nil, false, nil, nil, nil
+	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -733,6 +739,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.lateRefused = !delivered && r.late != nil
 	case "commits":
 		r.settleHeads(delivered, now)
+	case "security":
+		r.settleAlerts("", delivered)
 	}
 }
 
@@ -1279,7 +1287,7 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 	case "artifacts":
 		return collect.Artifacts{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
 	case "security":
-		return collect.Security{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
+		return r.security(ctx, repo, now)
 	case "advisories":
 		return collect.Advisories{
 			Walk: r.walk(), Refusals: r.refusalsFor(family), Details: r.Cfg.Advisories.UnpublishedDetails,
@@ -2009,9 +2017,51 @@ func (r *Runner) noteHead(repo collect.Repo, head ReadHead) {
 	r.headsRead[repo.FullName] = head
 }
 
+// security reads the alerts with the open Dependabot alerts the state file
+// keeps for the repository, and holds what the read leaves until its rows are
+// delivered: see collect.AlertMemory.
+func (r *Runner) security(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	open := &collect.AlertMemory{Alerts: r.State.OpenAlerts[repo.FullName]}
+	points, err := collect.Security{Walk: r.walk(), Refusals: r.refusalsFor("security"), Open: open}.
+		Collect(ctx, r.API, repo, now)
+	if open.Settled {
+		if r.alertsRead == nil {
+			r.alertsRead = map[string][]collect.DependabotAlert{}
+		}
+		r.alertsRead[repo.FullName] = open.Alerts
+	}
+	return points, err
+}
+
+// settleAlerts moves the open alerts the security pass left into the state
+// file, for one repository or, with full empty, for all of them.
+//
+// When every sink took the rows, what the pass left is the memory. When one
+// did not, nothing may be forgotten, since the row that closed an alert did
+// not arrive everywhere, but what the pass found open is added all the same:
+// a sink that did take an alert's open row keeps it open for ever if GitHub
+// withdraws it before a pass delivers, and only the memory would ask.
+func (r *Runner) settleAlerts(full string, delivered bool) {
+	for name, alerts := range r.alertsRead {
+		if full != "" && name != full {
+			continue
+		}
+		if !delivered {
+			alerts = collect.UnionOfAlerts(alerts, r.State.OpenAlerts[name])
+		}
+		r.State.KeepOpenAlerts(name, alerts)
+		delete(r.alertsRead, name)
+	}
+}
+
 // settleHead records the head one repository was read up to, for a walk that
 // delivers a repository at a time, or drops it when its rows did not arrive.
+// The security pass's open alerts are settled here on the same terms.
 func (r *Runner) settleHead(family string, repo collect.Repo, delivered bool, now time.Time) {
+	if family == "security" {
+		r.settleAlerts(repo.FullName, delivered)
+		return
+	}
 	if family != "commits" {
 		return
 	}

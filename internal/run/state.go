@@ -19,13 +19,15 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Eleven things, and deleting the file costs a different thing for each of
-// them. Seven of the eleven cost only rate limit, because what is collected
+// Twelve things, and deleting the file costs a different thing for each of
+// them. Seven of the twelve cost only rate limit, because what is collected
 // again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
 // repository only an inbox thread named, once the thread has gone, is found
-// again only when one of its advisories moves. So does stores: which
+// again only when one of its advisories moves. So does open_alerts: an alert
+// GitHub withdraws while the file is gone leaves every list before a read
+// keeps it again, and its row says open for good. So does stores: which
 // release first wrote a store that cannot be asked what shape its rows are
 // in, and the history a migration cleared out of a store and has not read
 // back, which the store, asked, shows as a store that never held the old
@@ -80,6 +82,12 @@ import (
 //     database named, with when it was first seen; and where the inbox and
 //     the global database were last read to, so the next pass reads what
 //     changed since. See ReportedMemory.
+//   - open_alerts: every Dependabot alert each repository's list last said
+//     was open, kept whole, so that one GitHub withdraws, which leaves every
+//     list and answers 410 by number, has its row written again as
+//     withdrawn. See collect.AlertMemory. Absent keeps nothing, which is
+//     every repository after an upgrade to 2.9.0: what was withdrawn before
+//     is put right by the migration's refill, not by this.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -124,6 +132,12 @@ type State struct {
 	// would find again. Zero, which is what an older state file reads as,
 	// reads the last month of the inbox and of the global database.
 	Reported ReportedMemory `json:"reported,omitzero"`
+	// OpenAlerts is each repository's open Dependabot alerts as the last
+	// read that saw all of them left them, by full name, recorded once every
+	// sink took that read's rows. A repository no longer collected keeps its
+	// entry, which nothing reads, so one collected again asks about what it
+	// left open.
+	OpenAlerts map[string][]collect.DependabotAlert `json:"open_alerts,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -493,3 +507,17 @@ func (s *State) HistoryDue(full string) bool {
 // MarkHistory records that a repository's daily star history was read back to
 // its first week. Only a walk that got there calls it.
 func (s *State) MarkHistory(full string, now time.Time) { s.HistoryRead[full] = now }
+
+// KeepOpenAlerts records a repository's open Dependabot alerts, and forgets
+// the repository when it has none, so a file does not keep a key for every
+// repository ever swept.
+func (s *State) KeepOpenAlerts(full string, alerts []collect.DependabotAlert) {
+	if len(alerts) == 0 {
+		delete(s.OpenAlerts, full)
+		return
+	}
+	if s.OpenAlerts == nil {
+		s.OpenAlerts = map[string][]collect.DependabotAlert{}
+	}
+	s.OpenAlerts[full] = alerts
+}

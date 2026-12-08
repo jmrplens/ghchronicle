@@ -50,6 +50,28 @@ func checkAlertListsAreNotFilteredByState(t *testing.T, f *fixtureServer) {
 	}
 }
 
+// checkMovedAlertTags: severity, relationship and scope move after the
+// row's date, as the state does: GitHub re-rates an advisory and resolves a
+// relationship it raised as unknown. Fields under new names, since a store
+// that holds the tag column refuses a field of the same name.
+func checkMovedAlertTags(t *testing.T, open sink.Point) {
+	t.Helper()
+	for tag, field := range map[string]string{
+		"severity": "alert_severity", "relationship": "alert_relationship", "scope": "alert_scope",
+	} {
+		if _, isTag := open.Tags[tag]; isTag || hasField(open, tag) {
+			t.Errorf("%s is still written under its old name: %v %v", tag, open.Tags, open.Fields)
+		}
+		if _, ok := open.Fields[field].(string); !ok {
+			t.Errorf("%s is not a field: %v", field, open.Fields)
+		}
+	}
+	if open.Fields["alert_severity"] != "high" || open.Fields["alert_relationship"] != "direct" ||
+		open.Fields["alert_scope"] != "runtime" {
+		t.Errorf("open alert fields = %v", open.Fields)
+	}
+}
+
 // checkDependabotAlertItems reads the row of an alert that is still open:
 // every field the listing carries and the collector used to drop.
 func checkDependabotAlertItems(t *testing.T, points []sink.Point) {
@@ -59,9 +81,10 @@ func checkDependabotAlertItems(t *testing.T, points []sink.Point) {
 		t.Fatalf("got %d alert items, want one per alert in every state", len(items))
 	}
 	open := find(t, points, "gh_dependabot_alert_item", map[string]string{"number": "3"})
-	if open.Tags["severity"] != "high" || open.Tags["ecosystem"] != "go" || open.Tags["package"] != "golang.org/x/net" {
+	if open.Tags["ecosystem"] != "go" || open.Tags["package"] != "golang.org/x/net" {
 		t.Errorf("open alert tags = %v", open.Tags)
 	}
+	checkMovedAlertTags(t, open)
 	// The state moves after the date the row carries, so as a tag it opened
 	// a second series at the same instant when the alert was fixed.
 	if _, isTag := open.Tags["state"]; isTag {
@@ -85,8 +108,7 @@ func checkDependabotAlertItems(t *testing.T, points []sink.Point) {
 		t.Errorf("cvss = %v, cvss_v4 = %v", open.Fields["cvss"], open.Fields["cvss_v4"])
 	}
 	// The listing already carried all of this and the collector dropped it.
-	if open.Tags["ghsa"] != "GHSA-aaaa-bbbb-cccc" || open.Tags["scope"] != "runtime" ||
-		open.Tags["relationship"] != "direct" || open.Tags["manifest"] != "go.mod" {
+	if open.Tags["ghsa"] != "GHSA-aaaa-bbbb-cccc" || open.Tags["manifest"] != "go.mod" {
 		t.Errorf("open alert tags = %v", open.Tags)
 	}
 	checkAlertAdvisoryText(t, open)
@@ -156,15 +178,15 @@ func checkClosedDependabotAlerts(t *testing.T, points []sink.Point) {
 		t.Errorf("auto dismissed seconds_to_resolve = %v, want 2 days from auto_dismissed_at", auto.Fields["seconds_to_resolve"])
 	}
 	// "unknown" is a value GitHub itself sends in `relationship`, measured on
-	// 4 of the 119 alerts this account has today, so it reaches the tag as it
-	// came. It is also why the fallback beside it is not spelled that way:
+	// 4 of the 119 alerts this account has today, so it reaches the field as
+	// it came. It is also why the fallback beside it is not spelled that way:
 	// this row and one GitHub said nothing about would read identically. An advisory with neither a CVE, an EPSS score nor a v4 vector
 	// leaves those fields out rather than writing a zero that would read as a
 	// measurement; the fixture carries GitHub's real shape for the missing v4
 	// score, which is 0.0 and not null.
-	if dismissed.Tags["relationship"] != "unknown" {
-		t.Errorf("relationship = %q, want GitHub's own word, not the fallback",
-			dismissed.Tags["relationship"])
+	if dismissed.Fields["alert_relationship"] != "unknown" {
+		t.Errorf("alert_relationship = %v, want GitHub's own word, not the fallback",
+			dismissed.Fields["alert_relationship"])
 	}
 	if hasField(fixed, "cve") || hasField(fixed, "epss") || hasField(fixed, "cvss_v4") ||
 		hasField(fixed, "cwe") || hasField(fixed, "first_patched") {
@@ -1142,11 +1164,11 @@ func TestAlertTagIsNeverEmpty(t *testing.T) {
 	}
 	p := sink.Point{
 		Measurement: "gh_dependabot_alert_item",
-		Tags:        map[string]string{"scope": orNone("")},
+		Tags:        map[string]string{"manifest": orNone("")},
 		Fields:      map[string]any{"alerts": 1},
 		Time:        testNow,
 	}
-	if !strings.Contains(sink.LineProtocol(p), "scope="+noneTag) {
+	if !strings.Contains(sink.LineProtocol(p), "manifest="+noneTag) {
 		t.Errorf("the tag must reach the line protocol: %s", sink.LineProtocol(p))
 	}
 }

@@ -377,6 +377,17 @@ server's to purge, and only a release from 3.10 on is said to refuse to be
 asked for that sooner. 3.2.0's system table cannot say which, and there the
 note says so.
 
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the copy is asked, by the name InfluxDB gave it, for the rows of the items
+the table lacks, each value typed by its catalog so that an integer stays an
+integer, and the sink writes them in the new shape: in the containerised suite,
+an alert the refill did not write came back with its severity, relationship and
+scope as fields. A carry that fails leaves the refill owed, and the next start
+tries again; InfluxDB purges the copy on its own schedule whatever is owed, 72
+hours later by default, so a carry still failing then loses those rows.
+
 #### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has
@@ -941,6 +952,16 @@ the old table while the state file recorded the change as applied. Run without
 the pipe, the SQL goes to the terminal and nowhere else, and the change is
 still recorded as applied.
 
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the renamed copy is asked for the rows of the items the table lacks, each
+value as its column holds it, and the sink writes them in the new shape, into
+the table keyed without the old tags: in the containerised suite, an alert the
+refill did not write came back with its severity, relationship and scope as
+columns outside the key. A carry that fails leaves the refill owed, and the copy
+is not dropped while it is.
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -1345,6 +1366,16 @@ dashboard names its index whole, `_index:ghchronicle-gh_discussion_comment`,
 so no panel reads the clone: a panel's query over `ghchronicle-*` counted the
 one new document and not the clone's three. A Kibana data view over the same
 pattern without that filter does read it, for the day it is kept.
+
+**What GitHub no longer serves is carried over from the clone** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the clone and the index are compared item by
+item, the clone is searched for the documents of the items the index lacks, by
+their keyword fields, each number typed by the clone's mapping, and the sink
+writes them in the new shape, under the id that shape gives them: in the
+containerised suite, an alert the refill did not write came back with its
+severity, relationship and scope as fields. A carry that fails leaves the refill
+owed, and the clone is not deleted while it is.
 
 ### Where to go next
 

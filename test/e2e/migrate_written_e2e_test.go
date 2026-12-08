@@ -236,10 +236,13 @@ func appliedByHand(t *testing.T, u *upgraded) {
 	for _, want := range []string{
 		"  applied     2.6.1/gh_discussion_comment/is_answer in influxdb: InfluxDB set the table gh_discussion_comment aside",
 		"  applied     2.6.1/gh_discussion_comment/is_answer in sql: wrote DROP TABLE IF EXISTS \"gh_discussion_comment\";",
-		"  refill      read discussions and outbound again, with no bound, writing gh_discussion_comment to influxdb and sql\n",
+		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in sql: wrote DROP TABLE IF EXISTS " +
+			"\"gh_dependabot_alert_item\";",
+		"  refill      read discussions, outbound and security again, with no bound, writing gh_discussion_comment " +
+			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n2 applied.\n",
+		"\n3 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
@@ -422,21 +425,10 @@ func (u *upgraded) onlyTheComments(t *testing.T, aside string) {
 }
 
 // sqlDroppedAndRefilled holds the SQL file to what 2.6.0 wrote, then the
-// drop, then the comments read back, one statement each, in this release's
-// shape, and nothing else.
+// drops, then the comments and the alerts read back, one statement each, in
+// this release's shape, and nothing else. 2.6.0 wrote the alerts with the
+// tags 2.9.0 moved, and the file cannot be asked, so they are dropped too.
 func (u *upgraded) sqlDroppedAndRefilled(t *testing.T) {
 	t.Helper()
-	after, dropped := strings.CutPrefix(readFile(t, filepath.Join(u.dir, "points.sql")),
-		u.sql+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n")
-	if !dropped {
-		t.Fatal("the SQL file does not hold what 2.6.0 wrote followed by the drop")
-	}
-	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
-		if !strings.Contains(line, `"gh_discussion_comment"`) || strings.Contains(line, "is_answer") {
-			t.Errorf("after the drop the SQL file holds %.160s", line)
-		}
-	}
-	if got := strings.Count(after, "INSERT INTO"); got != countComments(u.old) {
-		t.Errorf("the SQL file got %d comments back, want %d", got, countComments(u.old))
-	}
+	refilledAfterTheDrops(t, readFile(t, filepath.Join(u.dir, "points.sql")), u.sql, countComments(u.old))
 }

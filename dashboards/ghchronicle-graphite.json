@@ -12881,7 +12881,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Graphite names each row repository, severity and package from the path and keeps no text, so the advisory is missing. Graphite has no rows: each series is reduced over the range to two numbers, Alerts and Time to resolve, so Raised, CVSS and Outcome are not in this table. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Graphite names each row repository and package from the path and keeps no text, so the advisory and the severity are missing: the severity moves after an alert is raised, so it is a field, which Graphite does not keep as text. Graphite has no rows: each series is reduced over the range to two numbers, Alerts and Time to resolve, so CVSS and Outcome are not in this table. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13018,7 +13018,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(groupByNodes(github.dependabot_alert_item.*.*.*.*.*.*.*.*.$repo.*.*.seconds_to_resolve, \"avg\", 3, 10, 12, 8), 1, 2, 3))",
+              "target": "removeEmptySeries(aliasByNode(groupByNodes(github.dependabot_alert_item.*.*.*.*.*.*.*.$repo.seconds_to_resolve, \"avg\", 3, 9, 8), 1, 2))",
               "textEditor": true
             }
           ],
@@ -13042,7 +13042,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Count": "Alerts",
-                  "Field": "Repository, severity, package",
+                  "Field": "Repository, package",
                   "Median": "Time to resolve"
                 }
               }
@@ -13053,7 +13053,7 @@
                 "excludeByName": {},
                 "indexByName": {
                   "Alerts": 1,
-                  "Repository, severity, package": 0,
+                  "Repository, package": 0,
                   "Time to resolve": 2
                 },
                 "renameByName": {}

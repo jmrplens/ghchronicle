@@ -12361,7 +12361,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Raised\", repo AS \"Repository\", severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -12488,7 +12488,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here, and an alert fixed while it sat behind the newest hundred stays listed here as open, until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone.",
+          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here. A Dependabot alert that leaves the open ones is asked for by number by the next sweep, so one fixed behind the newest hundred is written as it is now and one GitHub withdrew, which no list returns any more, is written as withdrawn, and neither stays here. A code scanning alert fixed behind the newest hundred stays listed here as open until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12639,7 +12639,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package COLLATE \"C\" AS \"What\", time AS \"Raised\", 'dependabot' COLLATE \"C\" AS \"Kind\", repo COLLATE \"C\" AS \"Repository\", severity AS \"Severity\", summary AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url COLLATE \"C\" AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND alert_state = 'open' UNION ALL SELECT rule AS \"What\", time AS \"Raised\", 'code scanning' AS \"Kind\", repo AS \"Repository\", severity AS \"Severity\", tool AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND alert_state = 'open' ORDER BY 2, 3, 4, 1, 8 LIMIT 25",
+              "rawSql": "SELECT package COLLATE \"C\" AS \"What\", time AS \"Raised\", 'dependabot' COLLATE \"C\" AS \"Kind\", repo COLLATE \"C\" AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url COLLATE \"C\" AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND alert_state = 'open' UNION ALL SELECT rule AS \"What\", time AS \"Raised\", 'code scanning' AS \"Kind\", repo AS \"Repository\", severity AS \"Severity\", tool AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND alert_state = 'open' ORDER BY 2, 3, 4, 1, 8 LIMIT 25",
               "refId": "A"
             }
           ],

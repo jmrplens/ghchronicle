@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +87,30 @@ func checkEntry(t *testing.T, m Migration) {
 			t.Errorf("%s: item tag %q is not a tag of %s, so the table read back cannot be asked for it",
 				m.ID, tag, m.Measurement)
 		}
+	}
+	checkCarry(t, m, tags)
+}
+
+// checkCarry holds an entry's Carry to its old tags: each named once, as a
+// field this release does not write as a tag, and only for a change whose
+// items are read back from a copy.
+func checkCarry(t *testing.T, m Migration, tags []string) {
+	t.Helper()
+	if len(m.Carry) == 0 {
+		return
+	}
+	if m.Kind != Identity || m.Reach != Whole || len(m.Item) == 0 {
+		t.Errorf("%s carries rows over, which only an identity change whose items are read back does", m.ID)
+	}
+	if got := slices.Sorted(maps.Keys(m.Carry)); !slices.Equal(got, slices.Sorted(slices.Values(m.OldTags))) {
+		t.Errorf("%s carries %v, want every old tag %v", m.ID, got, m.OldTags)
+	}
+	seen := map[string]bool{}
+	for old, field := range m.Carry {
+		if field == "" || slices.Contains(tags, field) || slices.Contains(m.OldTags, field) || seen[field] {
+			t.Errorf("%s carries %s as %q, which is no field of its own", m.ID, old, field)
+		}
+		seen[field] = true
 	}
 }
 

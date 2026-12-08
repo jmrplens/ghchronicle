@@ -145,7 +145,9 @@ timestamp, and a commit seen `PENDING` by one sweep and `FAILURE` by the next
 was counted twice. Every such tag is a field now, under a new name because
 InfluxDB 3 fixes a column as tag or field at first write: `gh_artifact.expired`
 is `live`, `gh_commit.checks` is `gate`, `state` on both alert items is
-`alert_state` and the code scanning `reason` is `resolution`, `gh_issue`'s
+`alert_state` and the code scanning `reason` is `resolution`, a Dependabot
+alert's `severity`, `relationship` and `scope` are `alert_severity`,
+`alert_relationship` and `alert_scope`, `gh_issue`'s
 `state_reason`, `assignee`, `milestone` and `parent` are `resolution`,
 `assigned_to`, `milestone_title` and `parent_issue`, `gh_pull_request.draft`
 and `review_decision` are `is_draft` and `decision`,
@@ -739,7 +741,7 @@ listing, is written either way.
 | Measurement                   | Dated                                             | Tags                                                                                      | Fields                                                                                                                                                                                                                                         |
 | ----------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_dependabot_alert`         | now                                               | `severity`, `ecosystem`                                                                   | `open`, `url`                                                                                                                                                                                                                                  |
-| `gh_dependabot_alert_item`    | dated, when raised                                | `number`, `severity`, `ecosystem`, `package`, `ghsa`, `scope`, `relationship`, `manifest` | `alert_state`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
+| `gh_dependabot_alert_item` | dated, when raised | `number`, `ecosystem`, `package`, `ghsa`, `manifest` | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_alert`      | now                                               | `severity`, `tool`                                                                        | `open`, `url`                                                                                                                                                                                                                                  |
 | `gh_code_scanning_alert_item` | dated, when raised                                | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref`                           | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                                                                                                                    |
 | `gh_code_scanning_analysis`   | dated, when the scan ran                          | `tool`, `version`, `ref`, `category`                                                      | `analyses`, `results`, `rules`, `commit`                                                                                                                                                                                                       |
@@ -821,6 +823,50 @@ items with `state`, and the code scanning one with `reason`, so a store it
 wrote holds those rows beside today's: `-migrate` finds them, under
 `1.0.0/gh_dependabot_alert_item/state` and
 `1.0.0/gh_code_scanning_alert_item/state`, in the stores that can be asked.
+
+A Dependabot alert's `severity`, `relationship` and `scope` were tags too up to
+2.8.1, and two of them move. GitHub re-rates an advisory, and resolves a
+dependency's relationship after raising the alert, `unknown` until it does:
+measured in production on 2026-12-08, the store held 462 rows for 456 alerts,
+two alerts with two severities and four with two relationships at one instant
+each, and compared with GitHub's own answer for the 441 alerts of eight
+repositories, only those two and `alert_state` differed. No alert had moved its
+`scope`, `manifest`, `ghsa`, `package` or `ecosystem`. `scope` became a field
+with the other two because it comes from the same dependency graph, which
+GitHub documents as nullable, and a change of identity is made once. 2.9.0
+writes them as `alert_severity`, `alert_relationship` and `alert_scope`, and
+`-migrate` finds the old shape under
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`. The code scanning
+item keeps its tags: none of its 1,639 rows had a second value for any of them,
+and the 1,638 alerts GitHub still lists matched the store exactly.
+
+**An alert GitHub withdraws is written as withdrawn.** When GitHub withdraws an
+advisory, the alerts raised for it leave every list, in every state, and asked
+for by number they answer 410, "Alert number N has been withdrawn". Up to 2.8.1
+such an alert kept the last row a sweep wrote, open for ever if it was open:
+measured on 2026-12-08, 15 stored alerts answered 410, 4 of them open in the
+store. Since 2.9.0 the state file keeps every alert a sweep read open, whole, and
+an alert kept that the next complete read of the list does not return is asked
+for by number: a 410 writes its row again, the same tags and instant and fields,
+with `alert_state` `withdrawn`; an answer writes it as GitHub has it now, which
+is how an alert fixed behind the hundred a sweep reads is closed too; a 403 or a
+failure says nothing, so it stays kept and is asked again, a 403 once a day; and
+a 404, with the list answering in the same pass, is no alert of that number at
+all, a repository deleted and created again under its name, so it is forgotten
+and its row left as it was. Nothing is asked when the list was switched off,
+refused or cut short. The state file forgets an alert only once every sink took
+the row that closed it, and a pass a sink refused still adds what it found open,
+since the sinks that took an open row would otherwise keep it open for ever if
+the alert were withdrawn before a pass delivered everywhere. The memory starts
+empty, so the alerts withdrawn before the upgrade are put right by the migration
+instead. Its refill writes only what GitHub still lists, and every row of an
+alert it did not write again is carried over from the copy the migration set
+aside, in the new shape, into the store the copy is in: InfluxDB 3, PostgreSQL
+and Elasticsearch. A carried row that says open is asked for by number first,
+and written withdrawn on a 410. A store whose carry failed still owes the
+refill, and its copy is not purged until it is paid. A store that keeps no copy,
+InfluxDB 2, Graphite, the SQL file or the store behind Telegraf, loses those
+rows, which the plan says before anything is applied.
 
 The fields are the opposite: `cve`, `cwe`, `first_patched`, `epss`,
 `epss_percentile` and `seconds_to_detect` are written only when the advisory

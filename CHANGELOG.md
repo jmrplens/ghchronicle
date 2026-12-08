@@ -13,6 +13,255 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.9.0 - 2026-12-08
+
+- **The fix sent with a report is collected, and whether it was merged.** A
+  reporter's fix travels through the advisory's temporary private fork, which
+  the advisory names and whose pull requests list to its collaborators. The new
+  `gh_advisory_fix` is each pull request the account opened there: open as a
+  daily snapshot, merged or closed dated when the fork said so, with
+  `seconds_to_merge`. Measured on 2026-12-08 with a throwaway advisory: the
+  maintainer's "Merge pull request(s)" marks the fork's pull request merged as
+  an ordinary merge does, and upstream receives a merge commit whose second
+  parent is the fix's head, so the head keeps its id there. GitHub documents
+  that publishing deletes the fork, so a maintainer who merges and publishes
+  within the hour leaves nothing to read: the state file keeps each fix last
+  seen open with its head and branch, and once the fork is gone the next pass
+  asks `compare/{branch}...{head}` upstream. It answers "behind" once the head
+  is in the branch, and the fix is written merged; anything else is written
+  `unknown`, not closed, since a head rewritten after the last read and merged
+  as the rewrite ends the same way as a fix never merged. That row is dated when
+  the advisory was published, withdrawn or closed, or a second after the last
+  pass that saw the fix open where that was later, so it is never older than an
+  open row, and the state file forgets the fix only once every sink took it.
+  "Fixes sent for advisories", at the foot of Security, lists them in the stores
+  that keep rows, and Loki renders each once it is settled. On this account it
+  found four fixes, all open, in four zephyr advisories, for four conditional
+  requests an hour that answer 304. Not verified: a real publication deleting a
+  fork with a fix in it, which no advisory of this account has reached yet; the
+  state file of the Action is not kept, so there an open fix stays open.
+- **Every push that walked past a rule, or was stopped by one, is collected,
+  with the rule and GitHub's reason.** `gh_ruleset_rule` said who may bypass a
+  rule; nothing said who did, and GitHub keeps the answer for a month: on
+  2026-12-08 the window reached back to 2026-11-08 at 15:50 UTC. The `rulesets`
+  family now reads each repository's rule suites for the month, bypasses and
+  failures only, into `gh_rule_suite`, one row per push dated when it was
+  pushed, tagged result, ref type and actor and naming the rules it failed, and
+  `gh_rule_failure`, one row per failed rule, tagged source, ruleset id and rule
+  type, with the ruleset's name and GitHub's reason as fields, so a rename does
+  not split the row. Measured over the account's 83 repositories: 17 bypasses in
+  the month, 16 in one repository, none blocked, 333 passes. Classic branch
+  protection is judged by the same machinery and appears with source
+  `protected_branch` and no ruleset, so every repository is asked.
+  `time_period=month` is always sent, because without it, or with a value GitHub
+  does not know such as `year`, the list silently looks back one day; a result
+  GitHub does not know answers every result, so a row is kept only when its
+  result is the one asked for. A suite GitHub will not detail writes nothing
+  until a pass that reads it, and a suite the list repeats across pages is read
+  once. The list needs admin on the repository: push access answered 404, which
+  is remembered for a day, and a backfill reaches one month and no further.
+  "Rules bypassed", at the foot of Security, lists the rules in the stores that
+  keep rows and counts them in Prometheus and Graphite, and Loki renders each
+  push as a `rule_suite` line. Passes are not collected: GitHub writes a suite
+  per commit and their pages change with every push. Not proven: what a blocked
+  push looks like, since the account has none and its fixtures follow GitHub's
+  documented shape, and whether a 304 on the list is free.
+- **Copilot AI credits are collected per model and per day, with their token
+  counts.** The bill (`gh_billing_usage`) says what a day of AI credits cost but
+  not which model spent it. GitHub's AI credit report says which model, and how
+  many tokens, but gives no date. The `billing` family now asks the AI credit
+  report about each day the bill charged AI credits on, one request a day, into
+  `gh_ai_credit_usage`, and for each organization in `targets.orgs` into
+  `gh_org_ai_credit_usage`. Each row is a day at 00:00 UTC, tagged with product,
+  SKU, model and unit, holding gross, covered and billed credits and dollars. A
+  new "AI credits by model" panel in Cost draws them. Measured on 2026-12-08,
+  the report's lines for each of eighteen days added up exactly to the bill's
+  line of that day, and its monthly totals to the bill's from June to
+  December 2026. That is why only the bill's days are asked: June charged
+  credits on 13 days and the months since on one or two. The daily rows show what a monthly
+  row would hide: June's 108,441 credits, 870 dollars billed, fell mostly on the
+  3rd to the 7th. It is the same money as the bill's AI credit lines split
+  another way, so nothing adds the two together. A model Copilot picked itself
+  is named "Auto: ..." and is a series of its own. The six token counts are
+  written only when one is non-zero, because every line before December 2026 had
+  all six at zero. GitHub answers 400 to a day more than two years back, so a
+  backfill asks no older day; the day exactly two years back is asked, and a 400
+  on that day alone is read as the day having expired, since which clock GitHub
+  dates by was not measured. A day or an organization's report GitHub fails to
+  answer twice costs that day or that report alone: the rest are still read and
+  the failure is reported with them. Unproven: the organization form has only
+  been seen answering empty (kleidos-dev) or 404 (conda-forge), never with
+  lines.
+- **A Dependabot alert's severity, relationship and scope are fields, and the
+  migration loses no alert.** They were tags, so an alert GitHub re-rated, or
+  whose relationship it resolved after raising it, was two rows at one instant:
+  measured in production on 2026-12-08, 462 rows for 456 alerts, two alerts with
+  two severities and four with two relationships; compared with GitHub's answer
+  for 441 alerts in eight repositories, nothing else had moved. 2.9.0 writes
+  them as `alert_severity`, `alert_relationship` and `alert_scope`, under the
+  migration `2.9.0/gh_dependabot_alert_item/severity_relationship_scope`, and
+  since GitHub lists every alert in every state, a start under `migrate: auto`
+  brings InfluxDB 3, PostgreSQL and Elasticsearch along on its own. Its refill
+  writes what GitHub still lists, and GitHub lists no alert whose advisory it
+  withdrew: 15 in production, 4 of them open in the store. So once the refill
+  ends, every row of an alert it did not write again is carried over from the
+  copy the migration set aside, in the new shape, in those three stores. A
+  carried row that says open is asked of GitHub by number and written
+  `withdrawn` on its 410. A carry that fails leaves the refill owed, and no copy
+  is purged while its store owes the refill it backs, the 2.6.1 comments'
+  included; InfluxDB 3 still deletes its copy on its own schedule. InfluxDB 2,
+  Graphite, the SQL file and a store behind Telegraf keep no copy, and the plan
+  says those rows do not come back. Of two old rows at one instant the one
+  carried is the one whose values sort last, since which the store took last is
+  not recorded. Graphite's old paths are three nodes deeper, and its resolve
+  table no longer groups by severity; through Prometheus the label is
+  `alert_severity`. Code scanning keeps its tags: none of its 1,639 rows had
+  moved, though its path, ref and category could in principle. Measured against
+  the real stores in the containerised suite; not run against production.
+- **An alert GitHub withdraws is written as withdrawn.** A withdrawn advisory
+  takes its alerts out of every list, in every state, and asked for by number
+  they answer 410, so its alert stayed open in the stores for good, among the
+  oldest open alerts. The state file now keeps every alert a pass found open
+  (`open_alerts`). One that the next complete read of the list does not return
+  is asked for by number: a 410 rewrites its row with `alert_state` `withdrawn`,
+  same tags and instant, an answer writes it as GitHub has it now, which also
+  closes an alert fixed behind the hundred a sweep reads, and a 403 or a failure
+  keeps it, the 403 asked once a day. A 404, with the list answering in the same
+  pass, is no alert of that number at all, and is forgotten. An alert is
+  forgotten only once every sink took the row that closed it, and a pass a sink
+  refused still adds what it found open. Not verified against a real withdrawal
+  in production.
+- **A store that refuses a sweep no longer loses what that sweep read.** Up to
+  2.8.1 a family whose rows a sink refused was marked as run all the same. Its
+  marks moved too: the stargazer walk and star history recorded as done, the
+  dependency head, the day's read of open items, the inbox and feed windows, and
+  the advisory read marks. The next sweep then read the narrow windows past rows
+  no store held. Two `-once` sweeps against an InfluxDB that answered 503 to the
+  first stored 0 `gh_commit` and 0 `gh_pull_request`, against 2 of each with the
+  store up. Now a family is marked, and its marks move, only once every sink
+  offered its rows took them. A refused family is read again at the next tick,
+  then after waits that double up to its own cadence (a twelve-hour family
+  refused all day runs nine times instead of two). After a day it is marked
+  whatever that sink says, so one store gone for good does not hold the others
+  back; what it missed is for a backfill. The rule is every sink rather than any
+  sink because Loki takes every point and writes only events, which would have
+  made "any sink" a no-op beside InfluxDB. Sinks behind the write ledger are not
+  sent the rows twice; stdout, the file, Loki, OTLP and every sink of a `-once`
+  run are. `joblogs` now reads back to a cadence before its last run when that
+  run is older than two cadences, like `issueevents`, so a stop or a refused
+  pass no longer loses the failures in between. The How it works page lists
+  which families read a refused pass again and which, reading a current state or
+  only the newest page of a list, leave what fell off it for a backfill. The
+  production journal since 2026-11-28 has no refused write, so this is unproven
+  against a real outage.
+- **The time wasted on CI is runner time, a new table lists the jobs that passed
+  on a re-run, and Stale branches no longer lists deleted branches.** "Minutes
+  spent on failed runs" is now "Time on unsuccessful runs". In InfluxDB and
+  PostgreSQL it adds up the runner time of each run's jobs, under how the run's
+  newest attempt ended. The old figure was each run's elapsed time, so a run of
+  twenty parallel jobs counted once: over thirty days on 2026-12-08, kleidos
+  read 34,568 minutes that way, where its jobs ran 213,223 and GitHub billed
+  230,613, and phonometry headed a table kleidos should have headed. A job no
+  runner took is left out: every skipped job (negative durations, -4,264
+  minutes) and the canceled jobs that never got a runner (33,733 minutes); the
+  runner tells them apart, not the steps, which GitHub stops serving for old
+  runs. The copies a re-run lists of jobs that had already passed count once
+  (18,835 minutes), and a canceled run still counts as wasted, which the
+  description says. Elasticsearch, Graphite and Prometheus cannot join jobs to
+  runs and keep the elapsed time, and each says which time it draws. "Jobs that
+  passed on a re-run" is new in Continuous integration, drawn by InfluxDB and
+  PostgreSQL: the jobs that failed and then passed in a later attempt of the
+  same run, with their share of the job's runs and a link to the failed attempt,
+  124 such pairs in thirty days, led by gitlab-mcp-server's summary "CI" job at
+  15 of 671 runs. It answers in under a second up to two years back; a first
+  form sorted every job of the range in a window and InfluxDB 3 refused it at
+  six months for memory. "Stale branches" now reads each repository's newest
+  daily list, so a deleted branch no longer stays for the whole range: 560 rows
+  fell to 178, matching GitHub's own lists. Elasticsearch does the same,
+  Graphite keeps the branches listed in the two days before the end of the
+  range, and Prometheus says how long a deleted branch lingers. A branch deleted
+  after the day's list still shows until the next one. Not proven: Graphite's
+  window over ranges served from the daily archive.
+- **The services `-setup` writes on macOS and Windows hand the binary its token,
+  through a new `-env-file` flag.** Up to 2.8.1 the launchd agent set
+  `GHCHRONICLE_ENV_FILE`, which nothing read, so every agent started without a
+  token, exited, and was restarted by KeepAlive. The Windows task named no
+  credentials at all, declared UTF-16 while holding UTF-8, a document xmllint
+  and Python's parser both refuse, and used a boot trigger with no principal,
+  which takes an administrator. `-env-file` reads `NAME=value` lines as
+  systemd's EnvironmentFile reads them, a name assigned twice taking the last,
+  before the configuration expands `${VAR}`. It never overrides a variable the
+  process already had, never quotes the file in an error, and warns when other
+  accounts can read it. Without the flag `GHCHRONICLE_ENV_FILE` is read, so
+  agents written by 2.4.0 to 2.8.x start once the binary is replaced. The agent
+  passes the flag and is written 0600, even over an older 0644 one. The task is
+  UTF-16LE with a byte order mark, runs at the account's logon as that account,
+  so it stops when the account logs off, passes the flag, and is started with
+  `schtasks /run`. Paths are XML-escaped in both files, and the systemd unit
+  quotes and escapes them, because a `%` in a directory name was expanded
+  (measured on systemd 257: `%d` becomes the credentials directory) and a space
+  split the path. The one-shot command `-setup` prints is the same single line
+  in every shell. `-setup` over a configuration whose Elasticsearch prefix is
+  not the dashboard's, as the `ghchronicle-` that 2.4.0 to 2.8.0 wrote, asks
+  before changing it and keeps it by default, since the write ledger never
+  resends rows already written and a silent change left the history behind. A
+  config.yaml written over keeps its owner and mode. A test starts the binary
+  with only what each of the three files gives it and checks that GitHub sees
+  the token. CI lints the agent with plutil and registers and deletes the task
+  with schtasks, under a runner account that is an administrator; neither has
+  run against a real launchd or Task Scheduler.
+- **The Action checks what it downloads, and looks up the latest release with
+  the workflow's own token.** The install step unpacked the release archive and
+  put it on the PATH unchecked, then handed it the personal access token and the
+  store secrets. It now downloads `checksums.txt` beside the archive and
+  installs only when the archive matches its line. The name is matched as a
+  whole field, as `install.sh` does, because every archive's name is a prefix of
+  its SBOM's, and macOS runners use `shasum`. `checksums.txt` comes from the
+  same release, so this catches a damaged or mismatched download, not someone
+  able to replace release files; only the signature bundle covers that, and the
+  Action does not check it. With `version: latest` the lookup used to ask
+  api.github.com for a hundred releases with no token: 1,046,086 bytes on
+  2026-12-08 to read one tag, from a budget of sixty an hour shared by every job
+  on the runner's address. A refusal ended the step on curl's bare error, and a
+  listing with no matching tag ended it under `pipefail` before its own message.
+  It now asks for ten releases (570,437 bytes) with the workflow's
+  `github.token`, only on github.com, and asks again without it if that fails.
+  When the lookup fails it says the limit may be spent and that `version:` skips
+  the lookup. Not yet seen on a real runner, and the refusal itself was never
+  observed there.
+- **A slow SBOM report is read even when the head has moved since.** A report
+  not built within the fifteen-second wait was kept for the next `deps` pass
+  only if the default branch head had not moved. On a repository pushed to
+  between every two passes whose report takes longer than the wait, every pass
+  dropped the last report, asked for a new one, waited and failed. No photograph
+  was ever taken, and that repository's `gh_dependency_change` range, which
+  waits for the photograph, was never written. The late report is now read as
+  the photograph of the commit it was asked at, dated the day it was asked, and
+  the range ends at that commit. A report for the new head is asked for without
+  a wait for the next pass to read, so such a repository is photographed one
+  pass late rather than never. Found by reading the code: production's `deps`
+  passes from 2026-12-02 to 2026-12-08 show no such failure, and no repository
+  with a report that slow is known.
+- **Every Loki line a family reads after the fact looks back that family's
+  cadence.** A ruleset version is dated when it was saved and first seen by the
+  daily `rulesets` pass after it, an advisory when it was published or closed
+  and a fix when it was merged, first seen by the hourly `advisories` and
+  `reported` passes after that. With `max_age` alone, one hour by default, such
+  a line was left out whenever the pass came more than an hour after the moment,
+  which for a daily family is nearly always. Those streams now look back their
+  family's cadence plus `max_age`, as the release and contribution streams
+  already did.
+- Known and not changed: `gh_ruleset_version` still tags the ruleset by name, so
+  a ruleset renamed after a version was saved writes that history again under
+  the new name beside the old rows, and a repository ruleset and an organization
+  ruleset of one name share a series; moving it to the id changes what a stored
+  row is keyed by, which needs a migration of its own. Two runs of one workflow
+  with one actor and one conclusion that finish in the same second are still one
+  row. `gh_star_given` keeps `language` as a tag, so a repository whose main
+  language GitHub changes is two rows at one instant (3 of 101 in production); a
+  migration there would drop the repositories the account has unstarred since,
+  or leave every row doubled.
+
 ## 2.8.1 - 2026-12-02
 
 - **A commit pushed long after it was made is collected.** A sweep read the
