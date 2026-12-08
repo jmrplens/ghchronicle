@@ -153,7 +153,8 @@ func wantLedgerToldTheInstant(t *testing.T, github string, at time.Time) {
 	dir := t.TempDir()
 	path := writeConfig(t, dir, github, fmt.Sprintf(
 		"sinks:\n  dedupe_file: %s\n  sql:\n    dialect: postgres\n    path: %s\n",
-		filepath.Join(dir, "ledger.bin"), filepath.Join(dir, "points.sql")))
+		filepath.Join(dir, "ledger.bin"), filepath.Join(dir, "points.sql"),
+	))
 	cfg, err := config.Load(path)
 	if err != nil {
 		t.Fatal(err)
