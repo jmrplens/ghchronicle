@@ -52,8 +52,8 @@ func (r *Runner) seedDue(repo collect.Repo, now time.Time) bool {
 // the run is to be asked about, and a sink that refused the pass's rows does
 // not make it less true. So is one GitHub no longer has, or one past the
 // lifetime of a run, which is let go whatever the sinks say: that is what ends
-// every hold. A run whose row the pass wrote is let go only once every sink
-// took it (settleHeld), and no day overrides that, unlike the family's own
+// every hold. A run whose row the pass wrote, with its jobs, is let go only
+// once every sink took them (settleHeld), and no day overrides that, unlike the family's own
 // mark: until then the next pass asks again and writes the row again. The
 // day's listing is marked as the family's other marks are (later).
 func (r *Runner) keepHolding(repo collect.Repo, h *collect.Holding, now time.Time) {
