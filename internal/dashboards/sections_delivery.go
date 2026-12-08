@@ -665,10 +665,16 @@ func rulesetChanges(b *builder) Panel {
 	rv := "gh_ruleset_version"
 	// Neither the actor's id nor the version's is in the row: both are
 	// GitHub's internal numbers, and with them the date lost its seconds.
+	//
+	// One row per version: since 2.10.0 a version carries the name and
+	// target it was saved under, and a store that first read a ruleset
+	// after a rename holds the earlier versions under today's name too.
+	// version_id is a field on every row this collector ever wrote.
 	versions := `SELECT ruleset AS "Ruleset", time AS "Date", repo AS "Repository",` +
-		` target AS "Target", actor_type AS "Actor", url AS "Link"` +
-		" FROM gh_ruleset_version WHERE $__timeFilter(time) AND " + RF +
-		" ORDER BY time DESC, full_name, ruleset LIMIT 200"
+		` target AS "Target", actor_type AS "Actor", url AS "Link" FROM (` +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, version_id ORDER BY ruleset) AS rn" +
+		" FROM gh_ruleset_version WHERE $__timeFilter(time) AND " + RF + ") x" +
+		" WHERE rn = 1 ORDER BY time DESC, full_name, version_id LIMIT 200"
 	// Graphite has no rows and no dates to list by, so the versions become a
 	// count per ruleset and actor type, named from the path.
 	verGR, verGRtf := gTbl(fmt.Sprintf(`sortBy(%s, "sum", true)`,
@@ -705,11 +711,15 @@ func rulesetChanges(b *builder) Panel {
 			"changed; this is the changelog that number summarizes, and it is the only " +
 			"record GitHub keeps of the moment a protection was switched off and back on. " +
 			"GitHub names the actor by type and id and not by login, so the row does too. " +
+			"The name and target are the ones the ruleset had when that version was saved. " +
+			"GitHub keeps about 180 days of a ruleset's history, so an older version is here " +
+			"only because it was collected while GitHub still kept it. " +
 			"Every store answers inside the dashboard range: a ruleset nobody has touched " +
 			"in the range is absent here, not unprotected.",
 		PromDesc: "Prometheus counts versions per ruleset and actor type and drops the " +
 			"dates, because a series per version would never move again. It keeps no " +
-			"target either, so there is no Target column. " + sweepCount,
+			"target either, so there is no Target column. After a rename a ruleset appears " +
+			"under each name it had. " + sweepCount,
 		Overrides: []any{
 			when("Date"), width("Target", 90), width("Actor", 110), linkOn("Ruleset"),
 		},
@@ -717,9 +727,11 @@ func rulesetChanges(b *builder) Panel {
 		GR:       verGR, GRTF: verGRtf,
 		GRDesc: "Graphite has no way to list by date, so this is the number of versions per " +
 			"repository, ruleset and actor type over the range, named from the path, which " +
-			"groups by no target: there is no Target column.",
+			"groups by no target: there is no Target column. After a rename a ruleset appears " +
+			"under each name it had.",
 		ES: verES, ESTF: verEStf,
-		ESDesc: "Elasticsearch lists the documents themselves, newest first.",
+		ESDesc: "Elasticsearch lists the documents themselves, newest first. After a rename a " +
+			"ruleset appears under each name it had.",
 	})
 }
 

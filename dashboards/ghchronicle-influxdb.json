@@ -10381,7 +10381,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected.",
+          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. The name and target are the ones the ruleset had when that version was saved. GitHub keeps about 180 days of a ruleset's history, so an older version is here only because it was collected while GitHub still kept it. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10491,7 +10491,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT ruleset AS \"Ruleset\", time AS \"Date\", repo AS \"Repository\", target AS \"Target\", actor_type AS \"Actor\", url AS \"Link\" FROM gh_ruleset_version WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, ruleset LIMIT 200",
+              "rawSql": "SELECT ruleset AS \"Ruleset\", time AS \"Date\", repo AS \"Repository\", target AS \"Target\", actor_type AS \"Actor\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, version_id ORDER BY ruleset) AS rn FROM gh_ruleset_version WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 ORDER BY time DESC, full_name, version_id LIMIT 200",
               "refId": "A"
             }
           ],
@@ -16079,7 +16079,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16125,7 +16125,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT language AS \"Language\", COUNT(*) AS \"Stars given\" FROM gh_star_given WHERE $__timeFilter(time) AND language \u003c\u003e '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
               "refId": "A"
             }
           ],
@@ -16134,7 +16134,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it is listed with no language.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16283,7 +16283,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM gh_star_given WHERE $__timeFilter(time) ORDER BY time DESC, full_name LIMIT 25",
+              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, user LIMIT 25",
               "refId": "A"
             }
           ],

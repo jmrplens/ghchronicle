@@ -320,58 +320,76 @@ func workElsewhere(b *builder) Panel {
 
 // starsGiven is the outbound direction of the section: what this account
 // starred in other people's repositories, by language and by repository.
+//
+// The language is the field repo_language since 2.10.0; before, it was a
+// tag, and a store not brought along holds both shapes. The SQL panels read
+// one row per star, (user, full_name, time), across the two, preferring the
+// row that carries the field, so a star is neither counted twice nor hidden;
+// neither names the old tag, which a table 2.10.0 made has no column for.
 func starsGiven(b *builder) []Panel {
-	// A star is a 1 added up per language, and not countOf, which added
-	// every star into one series first: the grouping had one series to group
-	// and drew one bar.
-	langGR, langGRtf := gTbl(fmt.Sprintf(
-		`limit(sortByMaxima(groupByNode(%s, %d, "sum")), 12)`,
-		counted(gp("gh_star_given", "stars")), gn("gh_star_given", "language"),
-	),
-		"Language", []col{{"sum", overviewStarsGiven}})
-	langES, langEStf := esTbl("gh_star_given", []any{b.tm("language", 12)}, []any{b.mCount()},
-		[]named{{"language.keyword", "Language"}, {"n", overviewStarsGiven}}, nil)
+	langES, langEStf := esTbl("gh_star_given", []any{b.tm("repo_language", 12)}, []any{b.mCount()},
+		[]named{{"repo_language.keyword", "Language"}, {"n", overviewStarsGiven}}, nil)
 
 	starGR, starGRtf := gTbl(rowsOf("keepLastValue("+gp("gh_star_given", "repo_stars")+")",
 		gn("gh_star_given", "full_name")), "Repository", []col{{"lastNotNull", activityItsStars}})
+	// Without the filter a store not brought along lists every star twice,
+	// once per shape; a document carries one shape or the other.
 	starES, starEStf := b.esRaw("gh_star_given", 25, []named{
 		{panelESTime, "When"},
 		{"full_name", "Repository"},
-		{"language", "Language"},
+		{"repo_language", "Language"},
 		{"repo_stars", activityItsStars},
 		{"url", "Link"},
-	}, nil)
+	}, []string{"_exists_:repo_language"})
+	// The row each star is read from: the one with the field, where a store
+	// not brought along holds the old shape beside it.
+	oneRowAStar := "SELECT %s, ROW_NUMBER() OVER (PARTITION BY user, full_name, time" +
+		" ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn" +
+		" FROM gh_star_given WHERE $__timeFilter(time)"
+	asLastRead := " The language is the one GitHub reported when the star was last read: the newest " +
+		"500 stars are read again each pass, so an older star, or one taken back, keeps the " +
+		"language it had then."
 	return []Panel{
 		panel("barchart", "Languages starred", box{W: 12, H: 8, X: 0, Y: 40}, []Target{sqlT(
-			`SELECT language AS "Language", COUNT(*) AS "Stars given"` +
-				" FROM gh_star_given WHERE $__timeFilter(time) AND language <> ''" +
+			`SELECT repo_language AS "Language", COUNT(*) AS "Stars given" FROM (` +
+				fmt.Sprintf(oneRowAStar, "repo_language") + ") x" +
+				" WHERE rn = 1 AND repo_language <> ''" +
 				" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
 		)}, &P{
+			// A series from before 2.10.0 carries the label language; it is
+			// grouped under its language rather than under none. increase()
+			// returns the instant vector label_replace needs.
 			Prom: []Target{promTbl(
-				"topk(12, sum by (language) (increase(github_stars_given_total[$__range])))",
+				`topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), ` +
+					`"repo_language", "$1", "language", "(.+)")))`,
 			)},
 			PromTF: []any{organize(map[string]string{
-				"language": "Language", "Value": overviewStarsGiven,
+				"repo_language": "Language", "Value": overviewStarsGiven,
 			}, nil)},
 			Desc: "The mirror of the stars received: what this account was reading, dated when " +
-				"it starred it. The only measurement here about somebody else's work.",
+				"it starred it. The only measurement here about somebody else's work." + asLastRead +
+				" A star a store holds only as 2.9.0 wrote it, before the store was brought along, " +
+				"has no language to be counted by, and is left out.",
 			PromDesc: sinceStart,
-			GR:       langGR, GRTF: langGRtf,
+			GRNote: cannot("the stars given by the language of the repository starred.",
+				"GitHub detects a repository's language again after the star, so since 2.10.0 the "+
+					"language is a field and not a node of the path, and Graphite keeps no strings.", "graphite"),
 			ES: langES, ESTF: langEStf,
 		}),
 		panel("table", "Recently starred", box{W: 12, H: 8, X: 12, Y: 40}, []Target{sqlT(
 			`SELECT full_name AS "Repository", time AS "When",` +
-				` language AS "Language", repo_stars AS "Its stars",` +
-				` url AS "Link"` +
-				" FROM gh_star_given WHERE $__timeFilter(time)" +
-				" ORDER BY time DESC, full_name LIMIT 25",
+				` repo_language AS "Language", repo_stars AS "Its stars",` +
+				` url AS "Link" FROM (` +
+				fmt.Sprintf(oneRowAStar, "*") + ") x" +
+				" WHERE rn = 1 ORDER BY time DESC, full_name, user LIMIT 25",
 		)}, &P{
 			Prom: []Target{promTbl("topk(25, github_stars_given_repo_stars_mean)")},
 			PromTF: []any{organize(map[string]string{
-				"language": "Language", "Value": activityItsStars,
+				"repo_language": "Language", "Value": activityItsStars,
 			}, []string{"user"})},
 			Desc: "Whether the account stars small projects or famous ones, which the language " +
-				"breakdown cannot say.",
+				"breakdown cannot say." + asLastRead + " A star a store holds only as 2.9.0 wrote " +
+				"it is listed with no language.",
 			PromDesc: "The exporter keeps the language of a star and not its repository, so in " +
 				"Prometheus a row is a language the account starred in, and Its stars the mean " +
 				"over the repositories starred in it, with no Repository or When column. " + lastSweep,
@@ -382,6 +400,9 @@ func starsGiven(b *builder) []Panel {
 			GR: starGR, GRTF: starGRtf,
 			GRDesc: grRows,
 			ES:     starES, ESTF: starEStf,
+			ESDesc: "Elasticsearch lists the stars read since 2.10.0, the ones that carry the " +
+				"language as a field: in a store not brought along a star is also a document in " +
+				"2.9.0's shape, and without the filter it would be listed twice.",
 		}),
 	}
 }
