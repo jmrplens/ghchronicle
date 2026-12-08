@@ -26723,7 +26723,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch counts the documents that carry the language as a field, the stars read since 2.10.0: a star a store holds only in 2.9.0's shape is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -26809,7 +26809,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it is listed with no language. Elasticsearch lists the stars read since 2.10.0, the ones that carry the language as a field: in a store not brought along a star is also a document in 2.9.0's shape, and without the filter it would be listed twice.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch lists the stars read since 2.10.0, the ones that carry the language as a field: in a store not brought along a star is also a document in 2.9.0's shape, and without the filter it would be listed twice.",
           "fieldConfig": {
             "defaults": {
               "custom": {

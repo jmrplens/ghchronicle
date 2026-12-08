@@ -367,14 +367,17 @@ func starsGiven(b *builder) []Panel {
 				"repo_language": "Language", "Value": overviewStarsGiven,
 			}, nil)},
 			Desc: "The mirror of the stars received: what this account was reading, dated when " +
-				"it starred it. The only measurement here about somebody else's work." + asLastRead +
-				" A star a store holds only as 2.9.0 wrote it, before the store was brought along, " +
-				"has no language to be counted by, and is left out.",
-			PromDesc: sinceStart,
+				"it starred it. The only measurement here about somebody else's work." + asLastRead,
+			SQLDesc: "A star a store holds only as 2.9.0 wrote it, before the store was brought " +
+				"along, has no language to be counted by, and is left out.",
+			PromDesc: sinceStart + " A series written before 2.10.0 names the language with the " +
+				"label language, and is counted under that language too.",
 			GRNote: cannot("the stars given by the language of the repository starred.",
 				"GitHub detects a repository's language again after the star, so since 2.10.0 the "+
 					"language is a field and not a node of the path, and Graphite keeps no strings.", "graphite"),
 			ES: langES, ESTF: langEStf,
+			ESDesc: "Elasticsearch counts the documents that carry the language as a field, the " +
+				"stars read since 2.10.0: a star a store holds only in 2.9.0's shape is left out.",
 		}),
 		panel("table", "Recently starred", box{W: 12, H: 8, X: 12, Y: 40}, []Target{sqlT(
 			`SELECT full_name AS "Repository", time AS "When",` +
@@ -388,8 +391,8 @@ func starsGiven(b *builder) []Panel {
 				"repo_language": "Language", "Value": activityItsStars,
 			}, []string{"user"})},
 			Desc: "Whether the account stars small projects or famous ones, which the language " +
-				"breakdown cannot say." + asLastRead + " A star a store holds only as 2.9.0 wrote " +
-				"it is listed with no language.",
+				"breakdown cannot say." + asLastRead,
+			SQLDesc: "A star a store holds only as 2.9.0 wrote it is listed with no language.",
 			PromDesc: "The exporter keeps the language of a star and not its repository, so in " +
 				"Prometheus a row is a language the account starred in, and Its stars the mean " +
 				"over the repositories starred in it, with no Repository or When column. " + lastSweep,
@@ -398,8 +401,9 @@ func starsGiven(b *builder) []Panel {
 				barCell(activityItsStars, "short", 120), linkOn("Repository"),
 			},
 			GR: starGR, GRTF: starGRtf,
-			GRDesc: grRows,
-			ES:     starES, ESTF: starEStf,
+			GRDesc: grRows + " Graphite reads the paths 2.10.0 writes: 2.9.0's are one node " +
+				"deeper, holding the language, so a star a store holds only there is not listed.",
+			ES: starES, ESTF: starEStf,
 			ESDesc: "Elasticsearch lists the stars read since 2.10.0, the ones that carry the " +
 				"language as a field: in a store not brought along a star is also a document in " +
 				"2.9.0's shape, and without the filter it would be listed twice.",

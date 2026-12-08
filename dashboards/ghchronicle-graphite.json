@@ -16213,7 +16213,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it is listed with no language. Graphite has no rows: each series is reduced over the range to one number, Its stars, so When and Language are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Graphite has no rows: each series is reduced over the range to one number, Its stars, so When and Language are not in this table. Graphite reads the paths 2.10.0 writes: 2.9.0's are one node deeper, holding the language, so a star a store holds only there is not listed. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

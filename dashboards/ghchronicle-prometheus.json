@@ -16468,7 +16468,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. A series written before 2.10.0 names the language with the label language, and is counted under that language too.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16545,7 +16545,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it is listed with no language. The exporter keeps the language of a star and not its repository, so in Prometheus a row is a language the account starred in, and Its stars the mean over the repositories starred in it, with no Repository or When column. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. The exporter keeps the language of a star and not its repository, so in Prometheus a row is a language the account starred in, and Its stars the mean over the repositories starred in it, with no Repository or When column. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
