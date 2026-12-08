@@ -221,24 +221,21 @@ func (i *influx) sqlNumbers(ctx context.Context, q string) ([]map[string]any, er
 	return rows, nil
 }
 
-// itemsWhere is a WHERE clause naming the items, each the AND of its tags'
-// values: a literal from InfluxDB, a parameter from PostgreSQL, where args
-// collects them. An empty value is a row without the tag, which InfluxDB
-// reads as NULL and the PostgreSQL sink writes as the empty string.
-func itemsWhere(tags []string, items [][]string, args *[]any) string {
+// isNull is how InfluxDB is asked for a row without the tag.
+const isNull = " IS NULL"
+
+// pgItemsWhere is a WHERE clause naming the items, each the AND of its tags'
+// values as parameters, which args collects. The PostgreSQL sink writes a
+// missing tag as the empty string, and a table an older release made may
+// hold NULL, so both are the empty value. PostgreSQL answers the OR whole;
+// InfluxDB 3 Enterprise did not, which is why influxItemsWhere has none.
+func pgItemsWhere(tags []string, items [][]string, args *[]any) string {
 	ors := make([]string, 0, len(items))
 	for _, values := range items {
 		ands := make([]string, len(tags))
 		for n, t := range tags {
-			switch {
-			case args != nil:
-				*args = append(*args, values[n])
-				ands[n] = "coalesce(" + quoteIdent(t) + ", '') = $" + strconv.Itoa(len(*args))
-			case values[n] == "":
-				ands[n] = quoteIdent(t) + " IS NULL"
-			default:
-				ands[n] = quoteIdent(t) + " = " + sqlString(values[n])
-			}
+			*args = append(*args, values[n])
+			ands[n] = "coalesce(" + quoteIdent(t) + ", '') = $" + strconv.Itoa(len(*args))
 		}
 		ors = append(ors, "("+strings.Join(ands, " AND ")+")")
 	}
@@ -281,13 +278,13 @@ func influxItemsWhere(tags []string, items [][]string) []string {
 		ands := make([]string, 0, len(tags))
 		for n, v := range g.prefix {
 			if v == "" {
-				ands = append(ands, quoteIdent(tags[n])+" IS NULL")
+				ands = append(ands, quoteIdent(tags[n])+isNull)
 			} else {
 				ands = append(ands, quoteIdent(tags[n])+" = "+sqlString(v))
 			}
 		}
 		if g.null {
-			out = append(out, strings.Join(append(ands, quoteIdent(tags[last])+" IS NULL"), " AND "))
+			out = append(out, strings.Join(append(ands, quoteIdent(tags[last])+isNull), " AND "))
 			continue
 		}
 		for len(g.values) > 0 {
@@ -344,7 +341,7 @@ func (p *postgres) Rows(ctx context.Context, aside string, tags, items []string)
 	var out []Row
 	for _, group := range chunks(asked) {
 		var args []any
-		where := itemsWhere(tags, group, &args)
+		where := pgItemsWhere(tags, group, &args)
 		rows, queryErr := conn.Query(ctx, "SELECT * FROM "+quoteIdent(aside)+" WHERE "+where, args...)
 		if queryErr != nil {
 			return nil, queryErr
