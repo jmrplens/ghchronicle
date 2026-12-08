@@ -658,14 +658,20 @@ func (n *panelsNS) wantTakenBack(ctx context.Context, t *testing.T, store string
 }
 
 // drawn is what each comment panel of one store draws over the namespace.
+// Those comments were read by fakes frozen at the suite's instant, and
+// Grafana's range ends at the wall clock, so a UTC midnight crossed since
+// fails here by name rather than as a panel a day off.
 func (n *panelsNS) drawn(ctx context.Context, t *testing.T, store string) map[string]grafana.Picture {
 	t.Helper()
+	requireTheSuiteDay(t, "the range "+store+"'s comment panels are asked over")
 	return n.drawnPanels(ctx, t, store, commentPanels, "discussion_comment")
 }
 
 // drawnPanels is what each panel of those titles in one store's dashboard
 // draws over the namespace, each target turned from the suite's own index
-// prefix and the Graphite paths of measurement to the namespace's.
+// prefix and the Graphite paths of measurement to the namespace's. It does
+// not hold the run to the suite's day: a caller that seeds from the wall
+// clock, as the contribution mix does, has no fixture a midnight could move.
 func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, titles []string,
 	measurement string,
 ) map[string]grafana.Picture {
@@ -705,7 +711,6 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 	}
 	client := grafana.Client{URL: n.s.GrafanaURL, Token: n.s.GrafanaToken}
 	vars := dashboardVars(doc, dashboardStore{name: dashboard, uid: n.uids[store], plugin: plugin}, nil)
-	requireTheSuiteDay(t, "the range "+store+"'s "+strings.Join(titles, " and ")+" are asked over")
 	out := map[string]grafana.Picture{}
 	for _, r := range client.CheckPanels(ctx, dashboardRange, "now", panels, vars, grafana.Options{
 		Timeout: time.Minute, Workers: 1, IntervalMs: dashboardInterval, MaxDataPoints: dashboardMaxDataPoints,
