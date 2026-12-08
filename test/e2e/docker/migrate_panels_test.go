@@ -183,9 +183,13 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 			t.Errorf("-migrate -yes does not say it applied to %s", store)
 		}
 	}
+	// Graphite and the SQL file cannot be asked, so the stars of 2.10.0 are
+	// pending there too; the three stores asked hold them in the new shape
+	// already, written by this release's sweep.
 	if !strings.Contains(stdout, "  refill      read discussions and outbound again, ") ||
-		!strings.Contains(stdout, "writing gh_discussion_comment to elasticsearch, graphite, influxdb, postgres and sql\n") {
-		t.Error("-migrate -yes does not say it read the comments back into the five stores")
+		!strings.Contains(stdout, "writing gh_discussion_comment to elasticsearch, influxdb and postgres; "+
+			"gh_discussion_comment and gh_star_given to graphite and sql\n") {
+		t.Error("-migrate -yes does not say it read the comments back into the five stores, and the stars into two")
 	}
 	n.onlyTheCommentsAside(ctx, t)
 	var commands []string
@@ -196,7 +200,9 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 			commands = append(commands, c)
 		}
 	}
-	if len(commands) != 2 {
+	// Two for the comments and two for the stars, whose old paths are one
+	// node deeper than the ones the seed wrote, so they remove nothing here.
+	if len(commands) != 4 {
 		t.Fatalf("-migrate -yes printed %q for the Graphite host", commands)
 	}
 	for _, c := range commands {
