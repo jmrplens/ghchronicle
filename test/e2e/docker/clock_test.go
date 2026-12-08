@@ -140,7 +140,7 @@ func collectorEnvironAt(at time.Time) []string {
 // some edge: rare, and loud rather than a panel drawing a day off.
 func suiteDayError(what string) error {
 	at := suiteNow()
-	if wall := time.Now().UTC(); wall.Truncate(24*time.Hour).Equal(at.Truncate(24 * time.Hour)) {
+	if wall := time.Now().UTC(); wall.Truncate(24 * time.Hour).Equal(at.Truncate(24 * time.Hour)) {
 		return nil
 	}
 	return fmt.Errorf("the run crossed UTC midnight after it froze its clock at %s, so the fixtures and %s "+
