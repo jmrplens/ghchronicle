@@ -248,10 +248,12 @@ has deleted.
 Like a move, a prune is never applied by a start, whatever `migrate` says, nor
 by the Action: a start says at every run that it is pending, and `-migrate -yes`
 applies it. A store it was applied to is asked again by `-migrate`, and is
-pending again where an instance of an earlier release has written such rows
-since. A start takes the state file's word for it, and asks Elasticsearch only
-for the runs with a row waiting for approval, since every candidate would be a
-walk of the index.
+pending again once it holds such rows again: a row kept because its run was
+still waiting for approval is replaced as soon as the run ends and this release
+writes the end, and an instance of an earlier release writing to the store does
+the same. A start takes the state file's word for it, and asks Elasticsearch
+only for the runs with a row waiting for approval, since every candidate would
+be a walk of the index.
 
 | Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -266,7 +268,10 @@ walk of the index.
 Every reason one `-migrate -yes` has to remove rows of one measurement in one
 store is one pass, after any move of the same table, so a table is set aside
 once. The rows are read from the store again when the prune is applied, not
-taken from the plan, and a store holding none of them is not touched.
+taken from the plan, and a store holding none of them is not touched. A
+`-migrate -yes` stopped after InfluxDB 3's table was set aside leaves the prune
+pending there, whatever the table holds, until the next one writes the file
+back.
 
 ### Reading the history back
 
@@ -684,15 +689,15 @@ puts it right.
 
 ### What moving does in each store
 
-| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [InfluxDB 3](/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Reads the table a day at a time, newest first, each day held to the rows the server counts in it, into a spool of gzipped line protocol beside the state file, `<state>-move-<measurement>.lp.gz`, synced to disk; deletes the table, which InfluxDB keeps aside as it keeps any; writes every row back, a run at its own instant; and removes the spool only once every day holds at least the rows it spooled |
-| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                                                                                                                        |
-| [PostgreSQL](/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                                                                                                                                 |
-| [Elasticsearch](/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                                                                                                                                 |
-| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                                                                                                                                  |
-| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                                                                                                                         |
-| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied as soon as it runs: move the rows there first                                                                                                                                                                                                                                                                                           |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                  |
+| [PostgreSQL](/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                          |
+| [Elasticsearch](/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                          |
+| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                         |
+| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                   |
+| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied as soon as it runs: move the rows there first                                                                                                                                                                                     |
 
 Stop the service before applying it: `-migrate -yes` holds the state file's
 lock, and a move of InfluxDB 3 sets the table aside while it writes it back. A
@@ -808,7 +813,8 @@ target the ruleset has today, so a rename would have written its whole history
 again under the new name. 2.10.0 reads each version and tags it with the name
 and target the ruleset had when that version was saved. Nothing was renamed in
 production, 67 rows for 67 versions on 2026-12-08, so nothing moves there. Each
-version GitHub still serves costs one request, once: asked again it answers 304. No row changes its identity, and the entry
+version GitHub still serves costs one request, once: asked again it answers
+304. No row changes its identity, and the entry
 `2.10.0/gh_ruleset_version/ruleset` is a note that applies nothing: a store
 that first read a ruleset after it was renamed holds its earlier versions under
 today's name, and gains one more row for each of them GitHub still serves. The

@@ -236,8 +236,8 @@ animation twice as long as the default, `1` half as long as the default.
 > **0 is the slowest animation, not none**
 >
 > A range that starts at zero reads like a switch, and this one is not. At `0`
-> the card still animates, as slowly as this renderer will draw it. What draws a
-> card with no animation at all is `-card-motion off`.
+> the card still animates, as slowly as this renderer will draw it. What draws
+> a card with no animation at all is `-card-motion off`.
 
 ```sh
 ghchronicle -config config.yaml -card slow.svg -card-only \
