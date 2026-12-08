@@ -275,6 +275,13 @@ func TestRowLinksHangOnAVisibleColumn(t *testing.T) {
 
 func renderedPanels(t *testing.T, store string) []map[string]any {
 	t.Helper()
+	return renderedPanelsOf(t, Render(store, "ds", nil))
+}
+
+// renderedPanelsOf is every panel of a rendered dashboard that is not a row,
+// those inside a collapsed row included.
+func renderedPanelsOf(t *testing.T, rendered []map[string]any) []map[string]any {
+	t.Helper()
 	var out []map[string]any
 	var walk func(panels []map[string]any)
 	walk = func(panels []map[string]any) {
@@ -287,7 +294,7 @@ func renderedPanels(t *testing.T, store string) []map[string]any {
 			}
 		}
 	}
-	walk(Render(store, "ds", nil))
+	walk(rendered)
 	if len(out) == 0 {
 		t.Fatal("rendered no panels")
 	}

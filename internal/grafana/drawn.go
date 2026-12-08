@@ -522,8 +522,9 @@ func merge(frames []*Frame) []*Frame {
 // has no such key and MutableDataFrame.add stores MISSING_VALUE, which is
 // undefined (Grafana 13.2.1). A datasource answers null instead, and the two
 // read alike everywhere but in arithmetic, where null is 0 and undefined is
-// NaN: "Minutes spent on failed runs" in Elasticsearch merged the failed runs
-// onto every repository's row and multiplied their mean by their count, and a
+// NaN: "Minutes spent on failed runs", "Time on unsuccessful runs" since
+// 2.9.0, as Elasticsearch drew it in 2.6.2 merged the failed runs onto every
+// repository's row and multiplied their mean by their count, and a
 // repository with no failed run read NaN where a replay that took the gap for
 // a null read 0.
 type jsUndefined struct{}
