@@ -101,6 +101,20 @@ type RunKey struct {
 	Attempt int
 }
 
+// HeldRun is a run waiting for approval, which is held rather than written:
+// its conclusion, action_required, is the one value of a run that changes
+// after its row, to the failure of a pull request closed or to a new attempt
+// once approved, and written at once it stays beside the row of how it ended.
+// The state file keeps it, by repository id, until it concludes.
+type HeldRun struct {
+	ID int64 `json:"id"`
+	// Repo is the full name the run was held under, for the operator reading
+	// the state file: what it is kept by is the repository's id, which a
+	// rename does not change.
+	Repo    string    `json:"repo"`
+	Created time.Time `json:"created"`
+}
+
 // RunsUnreadError is a run listing that did not answer to its end, whatever of
 // it came back. It is told apart from the other failures of a repository
 // because those leave every run its row: a run that was not listed has none,

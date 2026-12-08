@@ -12,6 +12,10 @@ import (
 
 // Repo identifies one repository across every collector.
 type Repo struct {
+	// ID is GitHub's numeric id, zero when it is not known (a name the token
+	// cannot see). It is what still names the repository after a rename or a
+	// transfer, which changes Owner, Name and FullName and keeps the id.
+	ID       int64
 	Owner    string
 	Name     string
 	FullName string

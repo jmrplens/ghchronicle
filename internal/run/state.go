@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,8 +20,8 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Twelve things, and deleting the file costs a different thing for each of
-// them. Seven of the twelve cost only rate limit, because what is collected
+// Fifteen things, and deleting the file costs a different thing for each of
+// them. Seven of the fifteen cost only rate limit, because what is collected
 // again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
@@ -32,6 +33,12 @@ import (
 // in, and the history a migration cleared out of a store and has not read
 // back, which the store, asked, shows as a store that never held the old
 // shape. Nothing reads that history back until a backfill of its families.
+// So does held_runs: a run waiting for approval that is approved or closed
+// while the file is gone, once it has left the newest page of its listing, is
+// never asked about again. repo_ids and renames cost what a rename cost before
+// they were kept: a repository renamed while the file is gone is read under
+// its new name as a new one, its marks left under the old name, and an
+// exclude entry naming the old name no longer excludes it.
 //
 //   - last_run: when each family last ran, so a restart does not re-collect
 //     everything at once. Beside them, actions/unfinished is when the actions
@@ -88,6 +95,17 @@ import (
 //     withdrawn. See collect.AlertMemory. Absent keeps nothing, which is
 //     every repository after an upgrade to 2.9.0: what was withdrawn before
 //     is put right by the migration's refill, not by this.
+//   - repo_ids: the full name each repository id was last listed under, so
+//     a sweep that lists an id under another name knows it for a rename and
+//     not a new repository. Written at every discovery, archived
+//     repositories set aside included.
+//   - renames: every rename found, by the listing, in a store or on GitHub,
+//     each with the name its id has now. A rename the listing finds carries
+//     every per-repository mark above from the old name to the new; the
+//     others only name the rows a migration removes. See Rename.
+//   - held_runs: the runs waiting for approval, by repository id in decimal,
+//     each asked about again until it concludes and written only then. See
+//     collect.HeldRun.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -138,6 +156,17 @@ type State struct {
 	// entry, which nothing reads, so one collected again asks about what it
 	// left open.
 	OpenAlerts map[string][]collect.DependabotAlert `json:"open_alerts,omitempty"`
+	// RepoIDs is the full name each repository was last listed under, by its
+	// GitHub id in decimal: "1475026730" to "jmrplens/safekeel". A name is
+	// compared exactly, since a tag is case sensitive.
+	RepoIDs map[string]string `json:"repo_ids,omitempty"`
+	// Renames is every rename found, each recorded once by its Key and its To
+	// kept the name the id has now, so a chain A to B to C reads A to C and
+	// B to C.
+	Renames []Rename `json:"renames,omitempty"`
+	// HeldRuns is the runs waiting for approval, by the decimal id of their
+	// repository, which a rename does not change.
+	HeldRuns map[string][]collect.HeldRun `json:"held_runs,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -147,6 +176,28 @@ type State struct {
 	// loaded is Stores as this process read them, which is what Save tells
 	// this process's changes from another's by.
 	loaded map[string]*StoreRecord
+}
+
+// Rename is one repository found under a name it no longer has.
+type Rename struct {
+	RepoID int64  `json:"repo_id"`
+	From   string `json:"from"`
+	// To is the name the id has now, rewritten when a later rename moves it
+	// again, so every old name points at the current one.
+	To    string    `json:"to"`
+	Found time.Time `json:"found"`
+	// By is what found it: "listing" (a sweep listed the id under a new
+	// name), "store" (a store holds the id under two names) or "github"
+	// (GitHub answered the old name with another).
+	By string `json:"by"`
+}
+
+// Key names the rename in a store's record of what was applied there. It is
+// the id and the old name, never the new one, which a later rename rewrites,
+// so a record keeps meaning the same rows. Never reused: a name another
+// repository takes later is another id.
+func (r Rename) Key() string {
+	return "rename/" + strconv.FormatInt(r.RepoID, 10) + "/" + r.From
 }
 
 // ReadHead is a default branch head whose commits were read and delivered.
@@ -326,6 +377,12 @@ func decodeState(b []byte) *State {
 	}
 	if s.LastFull == nil {
 		s.LastFull = map[string]time.Time{}
+	}
+	if s.RepoIDs == nil {
+		s.RepoIDs = map[string]string{}
+	}
+	if s.HeldRuns == nil {
+		s.HeldRuns = map[string][]collect.HeldRun{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}

@@ -93,7 +93,8 @@ func stateStruct(t *testing.T) (string, *ast.StructType) {
 func TestAStateFileThatNullsItsMapsStillLoadsUsable(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "state.json")
-	nulled := `{"last_run":null,"first_saw":null,"history_read":null,"last_head":null,"last_full":null,"last_event":"42","reported":{"repos":null}}`
+	nulled := `{"last_run":null,"first_saw":null,"history_read":null,"last_head":null,"last_full":null,` +
+		`"repo_ids":null,"held_runs":null,"last_event":"42","reported":{"repos":null}}`
 	if err := os.WriteFile(path, []byte(nulled), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +112,8 @@ func TestAStateFileThatNullsItsMapsStillLoadsUsable(t *testing.T) {
 	}
 	s.MarkHistory("o/n", now)
 	s.Reported.Remember([]string{"o/n"}, now)
+	s.RepoIDs["1475026730"] = "o/n"
+	s.HeldRuns["1475026730"] = append(s.HeldRuns["1475026730"], collect.HeldRun{ID: 1, Repo: "o/n", Created: now})
 	if s.LastEvent != "42" {
 		t.Errorf("LastEvent = %q, want what the file said beside the nulls", s.LastEvent)
 	}
@@ -440,6 +443,52 @@ func TestASaveKeepsWhatAnotherProcessRecordedOfTheStores(t *testing.T) {
 	}
 	if len(got.SetAside) != 0 || len(got.NotNeeded) != 1 {
 		t.Errorf("a copy one purged, or a finding the other made, was not kept as such: %+v", got)
+	}
+}
+
+// TestASaveKeepsTheRenamesAnotherProcessApplied: a rename's removal is
+// recorded beside the migrations, and a one-shot's save that read the file
+// before a -migrate -yes recorded one must not put the store back to owing it.
+func TestASaveKeepsTheRenamesAnotherProcessApplied(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state.json")
+	first := LoadState(path)
+	first.Stores["influxdb"] = &StoreRecord{Destination: "url=http://i database=github"}
+	if err := first.Save(); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2026, 12, 8, 21, 0, 0, 0, time.UTC)
+	cxxward := Rename{RepoID: 1475026730, From: "jmrplens/cxxward", To: "jmrplens/safekeel", By: "store"}
+	other := Rename{RepoID: 7, From: "someone/old", To: "someone/new", By: "github"}
+
+	a, b := LoadState(path), LoadState(path)
+	b.Stores["influxdb"].Renames = map[string]time.Time{cxxward.Key(): when}
+	if err := b.Save(); err != nil {
+		t.Fatal(err)
+	}
+	a.Stores["influxdb"].Renames = map[string]time.Time{other.Key(): when}
+	if err := a.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadState(path).Stores["influxdb"].Renames
+	if _, kept := got[cxxward.Key()]; !kept || len(got) != 2 {
+		t.Errorf("the renames applied by two processes merged as %v", got)
+	}
+}
+
+// TestARenameIsKeyedByItsIDAndItsOldName: the key a store's record keeps
+// must not change when a later rename rewrites To, or the record would stop
+// naming the rows it removed.
+func TestARenameIsKeyedByItsIDAndItsOldName(t *testing.T) {
+	t.Parallel()
+	r := Rename{RepoID: 1475026730, From: "jmrplens/cxxward", To: "jmrplens/safekeel"}
+	key := r.Key()
+	if key != "rename/1475026730/jmrplens/cxxward" {
+		t.Errorf("Key() = %q", key)
+	}
+	r.To = "jmrplens/later"
+	if r.Key() != key {
+		t.Errorf("a later rename changed the key from %q to %q", key, r.Key())
 	}
 }
 

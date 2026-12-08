@@ -36,6 +36,12 @@ const (
 	// GitHub: every row is moved where it is, so the store's own rows are the
 	// only source, and an Instant entry is never applied on its own.
 	Instant
+	// Prune: rows this release no longer writes, each removed only where the
+	// store holds the row of the same item that replaces it, as Rule says.
+	// No tag changes and nothing is read again, so the store's rows are the
+	// only copy of what GitHub no longer serves, and a Prune entry is never
+	// applied on its own either.
+	Prune
 )
 
 // Reach is how much of a measurement GitHub can still serve, which decides
@@ -116,6 +122,10 @@ type Migration struct {
 	// Empty for every other kind.
 	Moved     string
 	MovedFrom string
+	// Rule names, for a Prune entry, the rule in Go that tells a row a later
+	// row of the same item replaces, among every row of each item the
+	// store's candidate read returns. Empty for every other kind.
+	Rule string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string

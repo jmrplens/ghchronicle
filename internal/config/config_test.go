@@ -365,6 +365,8 @@ sinks:
 		"the derived cache file":  {c.CacheFile(), home + "/.ghchronicle/state-cache.bin"},
 		"the derived checkpoint":  {c.BackfillProgressFile(), home + "/.ghchronicle/state-progress.json"},
 		"the refill's checkpoint": {c.RefillProgressFile(), home + "/.ghchronicle/state-refill.json"},
+		"a move's spool":          {c.MoveFile("gh_workflow_run"), home + "/.ghchronicle/state-move-gh_workflow_run.lp.gz"},
+		"a rewrite's spool":       {c.RewriteFile("gh_workflow_run"), home + "/.ghchronicle/state-rewrite-gh_workflow_run.lp.gz"},
 		"log.file":                {c.Log.File, "/srv/ghc/ghchronicle.log"},
 		"sinks.file.path":         {c.Sinks.File.Path, home + "/points.lp"},
 		"sinks.sql.path":          {c.Sinks.SQL.Path, "/srv/ghc/points.sql"},
