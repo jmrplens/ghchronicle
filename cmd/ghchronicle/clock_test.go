@@ -208,7 +208,8 @@ func TestNoReleaseBuildFreezesTheClock(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
-			if !refusal.MatchString(line) {
+			// A comment links nothing, in any of these files.
+			if !refusal.MatchString(line) || strings.HasPrefix(strings.TrimSpace(line), "#") {
 				continue
 			}
 			if filepath.Base(p) == "release.yml" && strings.Contains(line, "# refuses a frozen clock") {
