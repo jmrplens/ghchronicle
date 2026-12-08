@@ -56,6 +56,10 @@ func TestReportedWithNoReadOnRecordReadsAMonth(t *testing.T) {
 	if global != 1 {
 		t.Errorf("%d pages of the global database read, want the one that reaches thirty days back", global)
 	}
+	if mem := r.State.Reported; !mem.Notified.IsZero() || !mem.Scanned.IsZero() {
+		t.Errorf("marks %v and %v before the rows were delivered", mem.Notified, mem.Scanned)
+	}
+	r.settleMarks(true)
 	mem := r.State.Reported
 	if want := now.Add(-reportedMargin); !mem.Notified.Equal(want) || !mem.Scanned.Equal(want) {
 		t.Errorf("marks %v and %v, want both at %v", mem.Notified, mem.Scanned, want)
@@ -113,7 +117,7 @@ func TestASettledFixIsForgottenOnlyOnceItsRowWasDelivered(t *testing.T) {
 		if rows != 1 {
 			t.Fatalf("pass %d wrote %d fix rows, want the settled one", pass, rows)
 		}
-		r.settlePass("reported", delivered, now)
+		r.settleMarks(delivered)
 		kept := len(r.State.Reported.PendingFixes())
 		if want := map[bool]int{false: 1, true: 0}[delivered]; kept != want {
 			t.Errorf("pass %d, delivered %v: %d fixes kept, want %d", pass, delivered, kept, want)

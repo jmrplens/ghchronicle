@@ -137,7 +137,18 @@ Once cosas, y borrar el fichero cuesta una distinta por cada una:
   Junto a ellas, `actions/unfinished` es cuándo hubo que repetir por primera vez
   la pasada de `actions` que sigue a la última parada que lo necesitó; un día
   después esa pasada se marca como ejecutada, le falte lo que le falte. Se queda
-  en el archivo, y no significa nada cuando es anterior a `actions`.
+  en el archivo, y no significa nada cuando es anterior a `actions`. Y
+  `<family>/refused` y `<family>/retried` son cuándo un destino rechazó por
+  primera vez las filas de una familia desde la última pasada suya entregada, y
+  cuándo corrió la última pasada que un destino rechazó. Esa familia no se marca
+  como ejecutada, y de las marcas de abajo que su pasada aprendió solo se mueven
+  `coauthored`, un total acumulado que cada pasada escribe entero, y los
+  repositorios que encontró `reported`, que solo ensanchan la siguiente lectura.
+  La siguiente pasada es en el siguiente tic, luego tras esperas que se doblan
+  hasta la cadencia de la propia familia, y al cabo de un día la familia se marca
+  diga lo que diga ese destino; [qué
+  familias](/ghchronicle/es/how/#el-fallo-es-por-repositorio-no-por-pasada)
+  vuelven a leer las filas rechazadas. Una pasada entregada entera borra las dos.
 - `first_saw`, cuándo se recorrió entera por primera vez la lista de
   stargazers de cada repositorio. Solo se escribe tras un recorrido que volvió
   sin error. Sin él el recorrido completo de la lista de stargazers se vuelve a

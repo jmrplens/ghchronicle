@@ -1223,8 +1223,10 @@ func lokiLookbacks(cfg *config.Config, maxAge time.Duration) map[string]time.Dur
 func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink, *sink.Ledger, error) {
 	var out []sink.Sink
 
-	// One ledger, shared by the stores that keep history. It answers per sink,
-	// so a destination that was down still gets everything on its next write.
+	// One ledger, shared by the stores that keep history. It answers per sink
+	// and records only what its sink took, so a destination that was down is
+	// sent whatever a later pass offers again, which is what a family whose
+	// rows it refused reads again: see run.Runner.taken.
 	// A one-shot run never opens it: it writes once and exits, so there is
 	// nothing to save, and a card render must not be able to prune it.
 	var ledger *sink.Ledger

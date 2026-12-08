@@ -873,7 +873,23 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 	if got := r.jobLogs(now); !got.Since.Equal(now.Add(-2*time.Hour)) || got.Walk.Pages != 0 || got.MaxJobs != 0 || got.Warn == nil {
 		t.Errorf("a sweep = %+v, want two hours back on the collector's own page", got)
 	}
+	// Left unmarked by passes a sink refused, or stopped: back to a cadence
+	// before the last run, on every page, and never past ninety days.
 	ninety := now.AddDate(0, 0, -90)
+	for _, tc := range []struct {
+		last, reach time.Time
+	}{
+		{now.Add(-90 * time.Minute), now.Add(-2 * time.Hour)},
+		{now.Add(-9 * time.Hour), now.Add(-10 * time.Hour)},
+		{now.AddDate(0, 0, -200), ninety},
+	} {
+		r.State.Mark("joblogs", tc.last)
+		got := r.jobLogs(now)
+		widened := tc.reach.Before(now.Add(-2 * time.Hour))
+		if !got.Since.Equal(tc.reach) || widened != (got.Walk.Pages == -1 && got.Walk.Since.Equal(tc.reach)) {
+			t.Errorf("a sweep after a run at %s = %+v, want %s back", tc.last, got, tc.reach)
+		}
+	}
 	r.Backfill = true
 	for _, tc := range []struct {
 		name         string
