@@ -82,7 +82,9 @@ los repositorios por ese id:
   responde el nombre antiguo con una redirección al id del repositorio mientras
   nadie coja el nombre, que es lo que permite seguir el nombre antiguo. Antes
   de 2.11.0 se recogía con el nombre configurado, y cuando la cuenta también lo
-  tenía, una segunda vez con el nuevo, en cada pasada.
+  tenía, una segunda vez con el nuevo, en cada pasada. Las búsquedas del
+  trabajo en otros sitios lo dejan fuera con los dos nombres, porque la búsqueda
+  no sigue un renombrado.
 - **Una entrada de `exclude` que nombra un nombre anterior** sigue excluyendo el
   repositorio, con un aviso que nombra los dos nombres, siempre que el
   renombrado lo encontrara una pasada que guardó este fichero de estado.

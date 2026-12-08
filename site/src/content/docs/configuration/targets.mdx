@@ -82,7 +82,9 @@ that id:
   answers the old name with a redirect to the repository's id for as long as
   nobody takes the name, which is what lets the old name be followed at all.
   Before 2.11.0 it was collected under the configured name, and when the
-  account also owned it, a second time under the new one, every sweep.
+  account also owned it, a second time under the new one, every sweep. The
+  searches for work elsewhere leave it out under both names, since search
+  does not follow a rename.
 - **An `exclude` entry naming a former name** still excludes the repository,
   with a warning naming both names, as long as the rename was found by a sweep
   this state file kept.

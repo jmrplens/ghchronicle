@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/collect"
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
 
 // notByName is every map of State that a rename leaves where it is, with the
@@ -325,5 +326,21 @@ func TestADiscoveryKeepsEveryListedID(t *testing.T) {
 	}, time.Now())
 	if want := map[string]string{"10": "octocat/live", "11": "octocat/archived"}; !reflect.DeepEqual(r.State.RepoIDs, want) {
 		t.Errorf("repo_ids = %v, want %v", r.State.RepoIDs, want)
+	}
+}
+
+// TestWorkElsewhereLeavesOutANamedRepositoryUnderItsNewName: a name in
+// targets.repos transferred to another owner is collected under the new
+// one, and the searches for work elsewhere leave that one out as well, since
+// search does not follow a rename.
+func TestWorkElsewhereLeavesOutANamedRepositoryUnderItsNewName(t *testing.T) {
+	t.Parallel()
+	r := &Runner{Cfg: &config.Config{Targets: config.Targets{User: "octocat", Repos: []string{"someone/before"}}}}
+	r.repos = []collect.Repo{{FullName: "octocat/hello-world"}, {ID: 4242, FullName: "elsewhere/after"}}
+	got := r.collected().Repos
+	for _, want := range []string{"someone/before", "elsewhere/after"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the searches leave out %v, and not %s", got, want)
+		}
 	}
 }

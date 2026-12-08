@@ -350,8 +350,20 @@ func (r *Runner) walk() collect.Walk {
 
 // collected is what the targets collect beside the account's own
 // repositories, which the searches for work elsewhere leave out.
+//
+// The names discovery collects go in beside the configured ones: a name in
+// targets.repos that GitHub now serves under another is collected under the
+// other, and search does not follow a rename (repo:jmrplens/cxxward answered
+// 422 on 2026-12-08, the repository being jmrplens/safekeel), so leaving out
+// the configured name alone would count the repository's own pull requests
+// as work elsewhere as well. The account's and the organizations' own names
+// add nothing, since their owners are left out whole.
 func (r *Runner) collected() collect.Collected {
-	return collect.Collected{Orgs: r.Cfg.Targets.Orgs, Repos: r.Cfg.Targets.Repos}
+	repos := slices.Clone(r.Cfg.Targets.Repos)
+	for _, repo := range r.repos {
+		repos = append(repos, repo.FullName)
+	}
+	return collect.Collected{Orgs: r.Cfg.Targets.Orgs, Repos: repos}
 }
 
 // discoverInterval bounds how often the repository list is rebuilt. Repos are
