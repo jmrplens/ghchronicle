@@ -77,7 +77,7 @@ func oldStars(now time.Time) []sink.Point {
 	return []sink.Point{
 		starGiven("gitbutlerapp/gitbutler", "(none)", starsGitbutler, 10, true),
 		starGiven("gitbutlerapp/gitbutler", "Rust", starsGitbutler, 12, true),
-		starGiven("go-routeros/routeros", "Go", starsTakenBack, 300, true),
+		starGiven("gone-owner/taken-back", "Go", starsTakenBack, 300, true),
 		starGiven("octo/again", "Python", starsFirst, 40, true),
 		starGiven("octo/again", "Python", starsAgain, 55, true),
 		{
@@ -286,7 +286,7 @@ func starsWrittenAgain(ctx context.Context, t *testing.T, s *Stack, cfg *config.
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+starsNamespace+"-"+starsGiven+"/_refresh", "", "")
 
 	want := []string{
-		"gitbutlerapp/gitbutler|Rust|13", "go-routeros/routeros|Go|300", "octo/again|Python|40", "octo/again|Python|56",
+		"gitbutlerapp/gitbutler|Rust|13", "gone-owner/taken-back|Go|300", "octo/again|Python|40", "octo/again|Python|56",
 	}
 	var influxRows []struct {
 		FullName string  `json:"full_name"`

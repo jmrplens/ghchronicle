@@ -166,7 +166,7 @@ func (a Applying) refill(ctx context.Context) *Refilled {
 			rec.Refill = nil
 		}
 	}
-	if err := a.Save(); err != nil {
+	if err = a.Save(); err != nil {
 		// The next run reads the refill as still owed and walks it again,
 		// which rewrites the same rows: time lost, nothing else.
 		a.Log.Warn("refill complete and not recorded: the state file was not saved", "err", err)
@@ -213,42 +213,18 @@ func (a Applying) carryWhole(ctx context.Context, owed []Owed) ([]Owed, []Uncarr
 	recorded := false
 	for _, o := range owed {
 		rec := a.State.Stores[o.Store]
-		failed := false
-		for _, id := range o.Refill.Migrations {
-			m, known := registered(id)
-			if !known || !m.CarryAll || rec == nil || rec.Refill == nil {
-				continue
-			}
-			for _, aside := range uncarried(rec, m) {
-				n, items, err := a.carryCopy(ctx, o.Store, aside, m)
-				args := []any{"sink", o.Store, "measurement", m.Measurement, "aside", aside.Name}
-				switch {
-				case err == nil:
-					a.Log.Info("carried over whole", append(args, "items", items, "rows", n)...)
-				case errors.Is(err, errCannotCarry), errors.Is(err, teardown.ErrNotThere):
-					a.Log.Warn("nothing carried over from the copy", append(args, "err", err, "lost", m.Unserved)...)
-				default:
-					a.Log.Error("refill held back: the copy could not be carried over first",
-						append(args, "err", err, "resume", a.Resume)...)
-					held = append(held, Uncarried{Store: o.Store, Measurement: m.Measurement, Aside: aside.Name, Err: err})
-					failed = true
-				}
-				if failed {
-					break
-				}
-				rec.Refill.Carried = append(rec.Refill.Carried, aside.Name)
-				recorded = true
-			}
-			if failed {
-				break
-			}
-		}
-		if !failed {
-			if rec != nil && rec.Refill != nil {
-				o.Refill = *rec.Refill.Clone()
-			}
+		if rec == nil || rec.Refill == nil {
 			ready = append(ready, o)
+			continue
 		}
+		failed, carried := a.carryStore(ctx, o, rec)
+		recorded = recorded || carried
+		if failed != nil {
+			held = append(held, *failed)
+			continue
+		}
+		o.Refill = *rec.Refill.Clone()
+		ready = append(ready, o)
 	}
 	if recorded {
 		if err := a.Save(); err != nil {
@@ -258,6 +234,36 @@ func (a Applying) carryWhole(ctx context.Context, owed []Owed) ([]Owed, []Uncarr
 		}
 	}
 	return ready, held, nil
+}
+
+// carryStore carries every copy one store's CarryAll changes set aside and
+// its refill has not carried, naming each in the refill's record as it goes.
+// It stops at the first copy that fails, and says which, and whether it
+// recorded any.
+func (a Applying) carryStore(ctx context.Context, o Owed, rec *run.StoreRecord) (failed *Uncarried, recorded bool) {
+	for _, id := range o.Refill.Migrations {
+		m, known := registered(id)
+		if !known || !m.CarryAll {
+			continue
+		}
+		for _, aside := range uncarried(rec, m) {
+			n, items, err := a.carryCopy(ctx, o.Store, aside, m)
+			args := []any{"sink", o.Store, "measurement", m.Measurement, "aside", aside.Name}
+			switch {
+			case err == nil:
+				a.Log.Info("carried over whole", append(args, "items", items, "rows", n)...)
+			case errors.Is(err, errCannotCarry), errors.Is(err, teardown.ErrNotThere):
+				a.Log.Warn("nothing carried over from the copy", append(args, "err", err, "lost", m.Unserved)...)
+			default:
+				a.Log.Error("refill held back: the copy could not be carried over first",
+					append(args, "err", err, "resume", a.Resume)...)
+				return &Uncarried{Store: o.Store, Measurement: m.Measurement, Aside: aside.Name, Err: err}, recorded
+			}
+			rec.Refill.Carried = append(rec.Refill.Carried, aside.Name)
+			recorded = true
+		}
+	}
+	return nil, recorded
 }
 
 // uncarried is every copy of a migration in a store that its refill has not

@@ -176,7 +176,7 @@ func seededStars() []teardown.Row {
 	return []teardown.Row{
 		oldStar("gitbutlerapp/gitbutler", "(none)", starredGitbutler, 10),
 		oldStar("gitbutlerapp/gitbutler", "Rust", starredGitbutler, 12),
-		oldStar("go-routeros/routeros", "Go", starredTakenBack, 300),
+		oldStar("gone-owner/taken-back", "Go", starredTakenBack, 300),
 		oldStar("octo/again", "Python", starredFirst, 40),
 		oldStar("octo/again", "Python", starredAgain, 55),
 	}
@@ -259,7 +259,7 @@ func starsIn(rows []teardown.Row) []string {
 // everySeededStar is the table a store loses nothing in: one row per star,
 // each with its language as a field, the doubled one once.
 var everySeededStar = []string{
-	"gitbutlerapp/gitbutler@2025-03-01=Rust", "go-routeros/routeros@2024-06-02=Go",
+	"gitbutlerapp/gitbutler@2025-03-01=Rust", "gone-owner/taken-back@2024-06-02=Go",
 	"octo/again@2023-01-05=Python", "octo/again@2026-02-07=Python",
 }
 
@@ -275,7 +275,7 @@ func TestACarryAllCopyIsWrittenWholeBeforeTheWalk(t *testing.T) {
 	pg := newStarStore("postgres", seededStars()...)
 	// A second store holding the star taken back alone: each copy goes
 	// back into the store it is in and no other.
-	influx := newStarStore("influxdb", oldStar("go-routeros/routeros", "Go", starredTakenBack, 300))
+	influx := newStarStore("influxdb", oldStar("gone-owner/taken-back", "Go", starredTakenBack, 300))
 	in, a, _ := starsApplying(t, &log, pg, influx)
 	var atWalk []string
 	walk := a.Refill
@@ -288,7 +288,7 @@ func TestACarryAllCopyIsWrittenWholeBeforeTheWalk(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantInflux := []string{
-		"gitbutlerapp/gitbutler@2025-03-01=Rust", "go-routeros/routeros@2024-06-02=Go", "octo/again@2026-02-07=Python",
+		"gitbutlerapp/gitbutler@2025-03-01=Rust", "gone-owner/taken-back@2024-06-02=Go", "octo/again@2026-02-07=Python",
 	}
 	if got := starsIn(influx.table("gh_star_given")); !slices.Equal(got, wantInflux) {
 		t.Errorf("the other store holds %v, want its own copy and the walk's %v", got, wantInflux)
