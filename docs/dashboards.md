@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 162 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 162 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 162 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 162 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 162 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 163 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 163 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 163 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 163 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 163 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 162 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 163 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Stars and forks | 5 | 5 | 5 | 5 | 5 | 5 |
 | Contributions | 11 | 11 | 10 | 10 | 6 | 11 |
 | Pull requests and issues | 14 | 14 | 14 | 14 | 10 | 14 |
-| Continuous integration | 14 | 14 | 13 | 13 | 10 | 14 |
+| Continuous integration | 15 | 15 | 13 | 13 | 10 | 15 |
 | Code | 9 | 9 | 8 | 8 | 8 | 9 |
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
@@ -45,7 +45,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **160** | **160** | **155** | **150** | **134** | **160** |
+| **Total** | **161** | **161** | **155** | **150** | **134** | **161** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,12 +346,12 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty two panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty three panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
 One dashboard, rendered once per store. Seventeen sections, one hundred and
-sixty two panels, in the same places with the same titles whichever database
+sixty three panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -731,14 +731,15 @@ Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 
 ### Continuous integration
 
-Fourteen panels: run count, success rate over the runs that succeeded or
+Fifteen panels: run count, success rate over the runs that succeeded or
 failed, the canceled and skipped runs beside it, run duration, queue wait,
 artifact storage and cache size, all seven as one group; then the same figures
 over time, the workflows, the slowest jobs and the slowest steps, and then the
-six that say what to do about it: minutes spent on runs that failed, the
-workflows that keep failing, the steps that fail rather than the jobs, the
-workflows declared with no run in the range, the artifacts created over time,
-and how much of the artifact storage was actually counted.
+seven that say what to do about it: the time spent on runs that did not
+succeed, the workflows that keep failing, the jobs that passed on a re-run,
+the steps that fail rather than the jobs, the workflows declared with no run in
+the range, the artifacts created over time, and how much of the artifact
+storage was actually counted.
 
 ![The Continuous integration section: a tile group reading 1.51 thousand runs, a 90.2 percent success rate, 84 undecided runs, 15.2 minutes per run, 34 seconds of queue wait, 141 mebibytes of artifacts and 3.08 gibibytes of cache, runs per day by outcome, run duration and queue wait over time, artifact storage over time with a line per repository, and the workflows, slowest jobs, slowest steps, minutes spent on failed runs, repeatedly failing workflows, failing steps and artifact tables](../site/src/assets/dashboards/continuous-integration.png)
 
@@ -765,8 +766,29 @@ the dashboard's range, so a workflow that runs on a release or once a month is
 listed whenever the range holds no run of it, and widening the range is what
 tells an idle workflow from one that does not run. It goes back only as far as
 the runs collected, and a reusable workflow has no run of its own when another
-workflow calls it. It needs both `gh_workflow` and `gh_workflow_run`, which is
-why it is the one panel here that only the two SQL stores can answer.
+workflow calls it. It needs both `gh_workflow` and `gh_workflow_run`, a join
+only the two SQL stores can make.
+
+"Time on unsuccessful runs" was "Minutes spent on failed runs" until 2.9.0,
+and it counts a canceled run as wasted, since its time was spent and nothing
+came of it. The two SQL stores add up runner time: the jobs of each run, under
+how the run's newest attempt ended. A run's own duration is the time from its
+start to its end, so a run of twenty parallel jobs counted once, and over thirty
+days one repository read 34,568 minutes that way where its jobs ran 213,223 and
+GitHub billed 230,613. A job no runner took is left out, which is every skipped
+job and a canceled one that never got a runner: the runner tells them apart,
+and the steps cannot, because GitHub serves no steps for the jobs of old runs.
+A re-run of the failed jobs lists the ones that had already passed again, and
+those copies count once. Elasticsearch, Graphite and Prometheus cannot join the
+jobs to their run and keep the elapsed time, and each says so.
+
+"Jobs that passed on a re-run" lists the jobs that failed in one attempt of a
+run and passed in a later one, which is the same commit tried again, with the
+share of the job's runs that went that way and a link to the attempt that
+failed. Only failure and success decide. It is not proof of a faulty test, since
+a job also passes on a re-run when a service it needed came back, and a summary
+job that repeats the others' result is listed too. Only the two SQL stores keep
+a job's run and attempt, so the other three show a note.
 
 "Artifact storage counted" exists because the total is a floor. GitHub reports how many artifacts a repository has, the collector
 records how many it actually walked, and when the second is smaller the live
@@ -889,6 +911,16 @@ delivered anything appears in it nowhere, and an active hook with no traffic is
 exactly the interesting row. "Environments" asks the deploy key question about
 deployment targets: one environment here had not been touched in one thousand
 one hundred and seventy seven days.
+
+"Stale branches" lists each repository's newest list in the range. The list is
+written once a day, and until 2.9.0 the table kept every branch any day of the
+range had held, so a deleted branch stayed until its last row left the range:
+over thirty days, 560 rows where the newest lists held 178. A branch deleted
+since the day's pass stays until the next one. Elasticsearch reads the same
+newest list; Graphite cannot find it and keeps the branches listed in the two
+days before the end of the range; Prometheus keeps a deleted branch until the
+exporter drops it a day later, or, through the OTLP sink, until the collector
+restarts.
 
 Reads `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,

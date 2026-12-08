@@ -131,6 +131,7 @@ const NUMBER_WORDS = {
 		154: "one hundred and fifty four",
 		156: "one hundred and fifty six",
 		162: "one hundred and sixty two",
+		163: "one hundred and sixty three",
 	},
 	es: {
 		5: "cinco",
@@ -145,6 +146,7 @@ const NUMBER_WORDS = {
 		154: "ciento cincuenta y cuatro",
 		156: "ciento cincuenta y seis",
 		162: "ciento sesenta y dos",
+		163: "ciento sesenta y tres",
 	},
 };
 

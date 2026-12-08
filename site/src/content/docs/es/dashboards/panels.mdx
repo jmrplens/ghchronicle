@@ -1,13 +1,13 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y dos paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y tres paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
 Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento
-sesenta y dos paneles, en los mismos sitios y con los mismos títulos sea cual
+sesenta y tres paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -421,15 +421,15 @@ Lee `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 
 ## Continuous integration
 
-Catorce paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
+Quince paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
 acabaron bien o mal, las canceladas y omitidas al lado, duración, espera en
 cola, almacenamiento de artefactos y tamaño de la caché, las siete como un solo
 grupo; luego las mismas cifras en el tiempo, los workflows, los jobs y los pasos
-más lentos, y luego los seis que dicen qué hacer al respecto: minutos gastados
-en ejecuciones que fallaron, los workflows que fallan siempre, el paso que falla
-en vez del job, los workflows declarados sin ejecuciones en el rango, los
-artefactos creados en el tiempo y cuánto del almacenamiento de artefactos se
-llegó a contar.
+más lentos, y luego los siete que dicen qué hacer al respecto: el tiempo gastado
+en ejecuciones que no salieron bien, los workflows que fallan siempre, los jobs
+que pasaron al relanzarlos, el paso que falla en vez del job, los workflows
+declarados sin ejecuciones en el rango, los artefactos creados en el tiempo y
+cuánto del almacenamiento de artefactos se llegó a contar.
 
 ![La sección Continuous integration: un grupo de tarjetas con 1,51 mil ejecuciones, un 90,2 por ciento de éxito, 84 ejecuciones sin resolver, 15,2 minutos por ejecución, 34 segundos de espera en cola, 141 mebibytes de artefactos y 3,08 gibibytes de caché; ejecuciones por día según su resultado; duración y espera en cola en el tiempo; almacenamiento de artefactos en el tiempo con una línea por repositorio; y las tablas de workflows, jobs más lentos, pasos más lentos, minutos gastados en ejecuciones fallidas, workflows que fallan una y otra vez, pasos que fallan y artefactos](../../../../assets/dashboards/continuous-integration.png)
 
@@ -458,8 +458,30 @@ aparece siempre que el rango no tenga ninguna ejecución suya, y ampliar el rang
 es lo que distingue un workflow parado de uno que no se ejecuta. Solo llega
 hasta donde llegan las ejecuciones recogidas, y un workflow reutilizable no
 tiene ejecución propia cuando lo llama otro. Necesita `gh_workflow` y
-`gh_workflow_run` a la vez, que es por lo que es el único panel aquí que solo
-pueden responder los dos almacenes SQL.
+`gh_workflow_run` a la vez, un cruce que solo pueden hacer los dos almacenes SQL.
+
+"Time on unsuccessful runs" se llamaba "Minutes spent on failed runs" hasta
+2.9.0, y cuenta como perdida una ejecución cancelada, porque su tiempo se gastó
+y no salió nada de él. Los dos almacenes SQL suman tiempo de runner: los jobs de
+cada ejecución, según cómo acabó su intento más reciente. La duración propia de
+una ejecución es el tiempo de su inicio a su fin, así que una ejecución de veinte
+jobs en paralelo contaba una vez, y en treinta días un repositorio marcaba así
+34.568 minutos donde sus jobs corrieron 213.223 y GitHub facturó 230.613. Queda
+fuera el job que ningún runner tomó, que es todo job omitido y el cancelado que
+nunca llegó a tener runner: el runner los distingue y los pasos no pueden,
+porque GitHub no sirve pasos para los jobs de ejecuciones antiguas. Relanzar los
+jobs que fallaron vuelve a listar los que ya habían pasado, y esas copias cuentan
+una vez. Elasticsearch, Graphite y Prometheus no pueden cruzar los jobs con su
+ejecución y se quedan con el tiempo transcurrido, y cada uno lo dice.
+
+"Jobs that passed on a re-run" lista los jobs que fallaron en un intento de una
+ejecución y pasaron en uno posterior, que es el mismo commit probado otra vez,
+con la parte de las ejecuciones del job que fueron así y un enlace al intento
+que falló. Solo deciden failure y success. No prueba que un test sea frágil,
+porque un job también pasa al relanzarlo cuando vuelve un servicio que
+necesitaba, y un job de resumen que repite el resultado de los demás aparece
+también. Solo los dos almacenes SQL guardan la ejecución y el intento de un job,
+así que los otros tres muestran una nota.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda
@@ -587,6 +609,17 @@ ha entregado nada no aparece en ella, y un hook activo sin tráfico es justo la
 fila interesante. "Environments" le hace la pregunta de las claves de despliegue
 a los destinos de despliegue: un entorno de aquí llevaba mil ciento setenta y
 siete días sin tocarse.
+
+"Stale branches" muestra la lista más reciente de cada repositorio en el rango.
+La lista se escribe una vez al día, y hasta 2.9.0 la tabla guardaba cada rama
+que cualquier día del rango había tenido, así que una rama borrada seguía hasta
+que su última fila salía del rango: en treinta días, 560 filas donde las listas
+más recientes tenían 178. Una rama borrada después de la pasada del día sigue
+hasta la siguiente. Elasticsearch lee la misma lista más reciente; Graphite no
+puede encontrarla y se queda con las ramas listadas en los dos días anteriores
+al final del rango; Prometheus guarda una rama borrada hasta que el exportador
+la suelta un día después o, a través del sink OTLP, hasta que el colector se
+reinicia.
 
 Lee `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,
