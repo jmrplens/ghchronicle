@@ -617,6 +617,19 @@ which the next sweep asks for again. One run answered `502` to that listing for
 41 hours, and until 2.8.1 it kept the runs behind it, and the repository's
 total and cache, from being written.
 
+A run is dated at its `updated_at`, which is when it finished until GitHub
+moves it: a completed run can be touched months later with nothing about it
+changed. On 2026-12-08 the newest hundred runs of forty repositories held seven
+whose `updated_at` was in December and their start in June, and up to 2.9.0
+such a run was written a second time at the new instant with a
+`duration_seconds` of the months between, 15,568,722 for a run of 58 seconds.
+No run lasts longer than the 35 days GitHub allows one, waits and approvals
+included, so since 2.10.0 a run that seems to is asked its timing, whose
+`run_duration_ms` GitHub fixed when the run ended, and is written where it
+finished, on the row it already had. GitHub announced in February 2025 that
+the timing endpoint is closing down; where it no longer answers, the run is
+written at its `updated_at` without a `duration_seconds`.
+
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to
 `run_started_at` is the time a person took to press the button, not a runner
@@ -640,10 +653,16 @@ hundred. The page is thirteen kilobytes a run, of which the collector keeps six
 hundred bytes, and at a hundred runs it was a megabyte and a half per active
 repository every quarter of an hour, forty six percent of everything a day
 downloads. The stores lose nothing: the walk still pages on while a page is
-full of runs newer than the window, up to seven pages, which is the two
-hundred and ten runs two pages of a hundred reached, and the first sweep of a
-new state file, a backfill and the pass after a stop longer than the window ask
-for a hundred. What changes is the Prometheus exporter, which holds only what
+full of runs newer than the window, and the first sweep of a new state file, a
+backfill and the pass after a stop longer than the window ask for a hundred.
+Up to 2.9.0 the walk also stopped at seven pages, and a burst longer than that
+lost its oldest runs for good, since the next sweep starts again at the newest:
+on 2026-11-14 the sweep after 235 runs of one repository finished in nine
+minutes read the newest 210, and 26 of the 28 behind them that had finished
+inside its window have no row in any store. Since 2.10.0 the window is what
+ends the walk, which read that burst in eight pages, and a thousand runs is only
+its ceiling outside a backfill: a walk the ceiling ends inside the window says
+so in a warning, and a backfill reads what it left. What changes is the Prometheus exporter, which holds only what
 the last sweep collected and shows the newest thirty runs between builds rather
 than the newest hundred.
 

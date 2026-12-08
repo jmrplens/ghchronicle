@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -71,7 +72,18 @@ type Actions struct {
 	Older int
 	// Walk bounds the run list. Its default is two pages; a backfill asks for
 	// everything and bounds itself by date instead.
+	//
+	// Since is what ends a walk, and Pages only its ceiling: a walk the
+	// ceiling ends with its last page still inside Since leaves the runs
+	// behind that page with no row, and Cut is told.
 	Walk Walk
+	// Cut is told how many runs a listing held when its ceiling ended it with
+	// runs since Since still unread. Nil says nothing. It is not a failure:
+	// the next pass meets the same ceiling, so asking again reads nothing
+	// more, and only a backfill, which has no ceiling, reads them.
+	Cut func(listed int)
+	// Refusals remembers a run whose timing GitHub refused: see ended.
+	Refusals *Refusals
 	// CacheWalk bounds the cache listing. Its default is ten pages, a
 	// thousand entries, which is four times the most any repository of the
 	// account this was measured on held (232, on 2026-09-27). Only its pages
@@ -281,6 +293,7 @@ func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all [
 	path := fmt.Sprintf("/repos/%s/actions/runs?per_page=%d", repo.FullName, perPage)
 	w := a.walk()
 	most := w.limit(2)
+	cut := false
 	for page := 1; page <= most; page++ {
 		var runs struct {
 			TotalCount int      `json:"total_count"`
@@ -302,6 +315,10 @@ func (a Actions) runList(ctx context.Context, c *ghapi.Client, repo Repo) (all [
 		if len(runs.Runs) < perPage || w.past(runs.Runs[len(runs.Runs)-1].UpdatedAt) {
 			break
 		}
+		cut = page == most
+	}
+	if cut && a.Cut != nil {
+		a.Cut(len(all))
 	}
 	return a.recent(all, w), declared, listed, err
 }
@@ -369,11 +386,16 @@ func runAlone(err error) bool {
 // all, the error is a *JobsUnaskedError.
 func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all []runRow, base map[string]string) (points []sink.Point, expanded []RunKey, err error) {
 	refused, unasked := 0, false
-	jobs, w := a.Jobs, a.walk()
+	jobs, w, timing := a.Jobs, a.walk(), true
 	for i := range all {
 		r := &all[i]
 		if r.Status != "completed" {
 			continue // an unfinished run has no duration yet; it will be caught next sweep
+		}
+		end, lasted, known, endErr := a.ended(ctx, c, repo, r, timing)
+		if endErr != nil {
+			err = errors.Join(err, endErr)
+			timing = runAlone(endErr)
 		}
 		key := RunKey{ID: r.ID, Attempt: r.RunAttempt}
 		_, written := a.Expanded[key]
@@ -402,8 +424,8 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 				"workflow": workflowTag(r), "event": r.Event,
 				"conclusion": r.Conclusion, "actor": actorTag(r),
 			}),
-			Fields: workflowRunFields(r, base),
-			Time:   r.UpdatedAt, // when it finished
+			Fields: workflowRunFields(r, base, lasted, known),
+			Time:   end,
 		})
 	}
 	if unasked {
@@ -412,18 +434,90 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 	return points, expanded, err
 }
 
+// runLifetime is the longest a workflow run can last, its waits and approvals
+// included: GitHub cancels one that reaches it.
+const runLifetime = 35 * 24 * time.Hour
+
+// runStart is when the run's latest attempt began.
+func runStart(r *runRow) time.Time {
+	if r.RunStartedAt.IsZero() {
+		return r.CreatedAt
+	}
+	return r.RunStartedAt
+}
+
+// ended is when a completed run finished, which is what its row is dated at,
+// and how long it lasted. known is false when how long cannot be told, and the
+// row then carries no duration_seconds rather than a wrong one.
+//
+// updated_at is when the run finished, until GitHub moves it: a completed run
+// can be touched months later with nothing about it changed. On 2026-12-08 the
+// newest hundred runs of forty repositories held seven, created on 2026-06-08
+// and 29 and moved on 2026-12-05 and 07, and two of them were stored twice by
+// then, once where they finished and once where they were moved to, with a
+// duration_seconds of 15,568,722 and 13,870,782 for a run of 58 s and one of
+// 1 s. No move was shorter: none of those 2,779 runs had updated_at between a
+// day and 35 days past its start. So a run that lasted longer than a run can
+// is one that was moved, and only that run is asked its timing, whose
+// run_duration_ms GitHub fixed when the run ended: 58,000 and 1,000 for those
+// two, and the updated_at it had then less run_started_at on four runs that
+// were never moved, so the row lands on the instant it was first written at,
+// the same row. Asked of every run it would be a request per run for what
+// updated_at already says.
+//
+// GitHub announced in February 2025 that the endpoint is closing down, and it
+// still answered the ten runs asked on 2026-12-08 whose repository exists.
+// Refused, gone, or not asked because a failure before it was about every
+// request, the row stays at updated_at without a duration. Anything but a
+// refusal is returned, for the repository to be counted as failed.
+func (a Actions) ended(ctx context.Context, c *ghapi.Client, repo Repo, r *runRow, ask bool) (end time.Time, lasted time.Duration, known bool, err error) {
+	start := runStart(r)
+	if start.IsZero() {
+		return r.UpdatedAt, 0, false, nil
+	}
+	if lasted = r.UpdatedAt.Sub(start); lasted <= runLifetime {
+		return r.UpdatedAt, lasted, true, nil
+	}
+	if !ask {
+		return r.UpdatedAt, 0, false, nil
+	}
+	var timing struct {
+		RunDurationMS *int64 `json:"run_duration_ms"`
+	}
+	path := fmt.Sprintf("/repos/%s/actions/runs/%d/timing", repo.FullName, r.ID)
+	err = a.Refusals.ask(path, func() error {
+		_, _, e := c.GetJSON(ctx, path, &timing, "")
+		// The 410 a closed endpoint answers, as the billing ones did, is
+		// a refusal like a 404, and kept as one: it carries no ETag either.
+		if gone, ok := errors.AsType[*ghapi.StatusError](e); ok && gone.Code == http.StatusGone {
+			return &ghapi.UnavailableError{Path: path, Status: gone.Code, Reason: "gone"}
+		}
+		return e
+	})
+	if err != nil {
+		if isSkippable(err) {
+			err = nil
+		}
+		return r.UpdatedAt, 0, false, err
+	}
+	if timing.RunDurationMS == nil || *timing.RunDurationMS < 0 {
+		return r.UpdatedAt, 0, false, nil
+	}
+	lasted = (time.Duration(*timing.RunDurationMS) * time.Millisecond).Round(time.Second)
+	if lasted > runLifetime {
+		return r.UpdatedAt, 0, false, nil
+	}
+	return start.Add(lasted), lasted, true, nil
+}
+
 // workflowRunFields is everything about one run that is a value to read rather
 // than a series to group by. base names the repository, so a run that came
-// from another one can say so.
-func workflowRunFields(r *runRow, base map[string]string) map[string]any {
-	start := r.RunStartedAt
-	if start.IsZero() {
-		start = r.CreatedAt
-	}
+// from another one can say so, and lasted is how long it ran, when known: see
+// ended.
+func workflowRunFields(r *runRow, base map[string]string, lasted time.Duration, known bool) map[string]any {
 	fields := map[string]any{
-		"duration_seconds": int(r.UpdatedAt.Sub(start).Seconds()),
-		"attempt":          r.RunAttempt,
-		"success":          r.Conclusion == "success",
+		"attempt": r.RunAttempt,
+		"success": r.Conclusion == "success",
 		// Fields rather than tags: both are unbounded. They are here so a
 		// retry can be paired with the run it retried, which is the only
 		// way to tell a flaky test from a broken one.
@@ -448,6 +542,9 @@ func workflowRunFields(r *runRow, base map[string]string) map[string]any {
 		// history the walk cannot backfill, to publish a value the API
 		// itself calls head_branch.
 		"head_branch": r.Branch,
+	}
+	if known {
+		fields["duration_seconds"] = int(lasted.Seconds())
 	}
 	if r.DisplayTitle != "" && r.DisplayTitle != r.Name {
 		fields["title"] = r.DisplayTitle

@@ -111,14 +111,17 @@ func TestTheFirstSweepRemembersEveryRepositorysRuns(t *testing.T) {
 		t.Error("the second repository of the first sweep forgot what the first one expanded")
 	}
 
-	// An ordinary sweep: pages of thirty, and as many of them as reach the
-	// two hundred runs two pages of a hundred did.
+	// An ordinary sweep: pages of thirty, read to its window, with a ceiling
+	// as high as the first sweep's.
 	every, _ := r.Cfg.Interval("actions")
 	r.State.LastRun["actions"] = now.Add(-every)
 	ordinary := r.actions(now)
-	if ordinary.PerPage != 30 || ordinary.Walk.Pages*ordinary.PerPage < 200 {
-		t.Errorf("an ordinary sweep asks for %d pages of %d, want pages of 30 reaching 200 runs",
-			ordinary.Walk.Pages, ordinary.PerPage)
+	if ordinary.PerPage != 30 || ordinary.Walk.Pages*ordinary.PerPage < first.Walk.Pages*first.PerPage {
+		t.Errorf("an ordinary sweep asks for %d pages of %d, want pages of 30 reaching the %d runs of the first",
+			ordinary.Walk.Pages, ordinary.PerPage, first.Walk.Pages*first.PerPage)
+	}
+	if ordinary.Refusals == nil {
+		t.Error("an ordinary sweep keeps no memory of a timing GitHub refused")
 	}
 	if _, ok := ordinary.Expanded[seen]; !ok {
 		t.Error("an ordinary sweep forgot what the first sweep expanded")
@@ -169,10 +172,10 @@ func TestActionsAfterAStopReachesBackToTheLastRun(t *testing.T) {
 		since                   time.Time
 		pages, perPage, jobRuns int
 	}{
-		{"on time", "15m", 15 * time.Minute, now.Add(-2 * time.Hour), 7, 30, 20},
-		{"late", "15m", time.Hour, now.Add(-2 * time.Hour), 7, 30, 20},
-		{"late to the second", "15m", 2 * time.Hour, now.Add(-2 * time.Hour), 7, 30, 20},
-		{"late by a slow cadence", "3h", 5 * time.Hour, now.Add(-6 * time.Hour), 7, 30, 20},
+		{"on time", "15m", 15 * time.Minute, now.Add(-2 * time.Hour), 34, 30, 20},
+		{"late", "15m", time.Hour, now.Add(-2 * time.Hour), 34, 30, 20},
+		{"late to the second", "15m", 2 * time.Hour, now.Add(-2 * time.Hour), 34, 30, 20},
+		{"late by a slow cadence", "3h", 5 * time.Hour, now.Add(-6 * time.Hour), 34, 30, 20},
 		{"ten hours", "15m", 10 * time.Hour, now.Add(-10*time.Hour - 15*time.Minute), 10, 100, 300},
 		{"ten hours at a slow cadence", "3h", 10 * time.Hour, now.Add(-13 * time.Hour), 10, 100, 300},
 		{"sixty days", "15m", 60 * 24 * time.Hour, now.AddDate(0, 0, -30), 10, 100, 300},
