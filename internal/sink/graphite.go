@@ -187,12 +187,13 @@ func graphiteNode(s string) string {
 // identifiers is the numeric fields Graphite does not write, by measurement,
 // with "" for every measurement: an id is there to join one row to another,
 // and a path holds one number a second with nothing to join it to, so its
-// whisper file would be a series of meaningless values. Only the ids added
-// since a path could have been written are here: run_id on a run, a job or an
-// artifact has been a path since the first release, and leaving it out now
+// whisper file would be a series of meaningless values. Only the ids 2.10.0
+// added are here, job_id and a step's run_id, which no path ever held: run_id
+// on a run, a job or an artifact has been a path since the first release, and
+// suite_id on a rule suite or failure since 2.9.0, and leaving either out now
 // would end a series somebody may chart.
 var identifiers = map[string][]string{
-	"":                 {"job_id", "suite_id"},
+	"":                 {"job_id"},
 	"gh_workflow_step": {"run_id"},
 }
 

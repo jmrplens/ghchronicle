@@ -298,3 +298,35 @@ func TestGraphiteCountsAPartialFailureInPointsAndNotInLines(t *testing.T) {
 		t.Errorf("a failure on the last line counted %d points landed, want every point but that one", got)
 	}
 }
+
+// TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld: job_id, and a step's run_id,
+// first written by 2.10.0, are no quantity and get no path; run_id on a run
+// and suite_id on a rule suite, paths since the first release and 2.9.0, keep
+// theirs, or a series somebody charts would end.
+func TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld(t *testing.T) {
+	t.Parallel()
+	at := time.Unix(1700000000, 0)
+	g := NewGraphite("127.0.0.1:1", "github", 1000, time.Second)
+	lines, _ := g.render([]Point{
+		{Measurement: "gh_workflow_run", Tags: map[string]string{"workflow": "ci"},
+			Fields: map[string]any{"run_id": int64(7), "duration_s": 3}, Time: at},
+		{Measurement: "gh_workflow_job", Tags: map[string]string{"job_name": "test"},
+			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 2}, Time: at},
+		{Measurement: "gh_workflow_step", Tags: map[string]string{"step": "build"},
+			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 1}, Time: at},
+		{Measurement: "gh_rule_suite", Tags: map[string]string{"result": "fail"},
+			Fields: map[string]any{"suite_id": int64(9), "suites": 1}, Time: at},
+	})
+	joined := strings.Join(lines, "")
+	for _, want := range []string{"workflow_run.ci.run_id ", "workflow_job.test.run_id ", "rule_suite.fail.suite_id ",
+		"workflow_step.build.duration_s "} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("Graphite no longer writes %q:\n%s", want, joined)
+		}
+	}
+	for _, unwanted := range []string{".job_id ", "workflow_step.build.run_id "} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("Graphite writes the id %q as a series:\n%s", unwanted, joined)
+		}
+	}
+}
