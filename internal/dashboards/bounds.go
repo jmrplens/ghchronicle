@@ -59,6 +59,14 @@ const (
 // counted here because the budget is over readers and not over panels.
 const wholeHistory = "time > now() - INTERVAL '30 years'"
 
+// esWholeHistory is the same window for Elasticsearch, whose every query the
+// dashboard range bounds: the datasource filters on the panel's range before
+// anything a query says, so a panel there reads everything only by keeping a
+// range of its own, the panel option Grafana sends in place of the page's.
+// Thirty years, as above, and the header says so. Only a panel whose rows are
+// few enough to read whole carries it, the advisory tables.
+const esWholeHistory = "30y"
+
 // The sentence each bounded panel carries, so the badge in the header is
 // explained rather than merely noticed.
 const (

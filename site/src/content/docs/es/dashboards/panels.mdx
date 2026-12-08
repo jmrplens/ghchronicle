@@ -292,7 +292,10 @@ Prometheus sigue contando Stars gained y Recent stars desde la lista de
 stargazers, así que solo donde el token puede leerla, mientras que su Stars over
 time es el número actual de cada repositorio; en Graphite y Elasticsearch la
 curva es el número de estrellas de los repositorios tal como lo leyó cada
-pasada, y empieza el día en que arrancó el colector.
+pasada, y empieza el día en que arrancó el colector. Ni la curva ni Stars by
+repository tienen los repositorios archivados que el filtro aparta, que sí
+cuenta el Stars del Overview: el 2026-12-08 marcaba 481, las 402 de los 56
+repositorios recogidos y 79 de los 17 archivados.
 
 Los forks en el tiempo son también un recuento acumulado en InfluxDB y
 PostgreSQL, desde `gh_fork`, cada fork con la fecha en que se hizo, así que
@@ -329,9 +332,11 @@ perfil son tres en ambos ejes; los
 cuatro verdes son los del tema oscuro de GitHub leídos de esa misma página ese
 mismo día, sobre el gris de un día vacío;
 tres filas llevan nombre, lunes, miércoles y viernes, como las nombra el
-perfil; y el tono son los quintos del día más activo del año, la regla que
-reprodujo los 366 cuadrados del perfil al aplicarla a los recuentos del propio
-GitHub. El panel mantiene ese año sea cual sea el rango del dashboard, igual
+perfil; y el tono son los quintos del día más activo del año, cerca de la
+regla con la que dibuja el perfil y no la misma, porque GitHub no publica sus
+umbrales: aplicada a los recuentos del propio GitHub el 2026-12-08, sombreó
+igual 359 de los 367 cuadrados del perfil. El panel mantiene ese año sea cual
+sea el rango del dashboard, igual
 que la rejilla del perfil es siempre de un año: a cinco años esas mismas 53
 columnas serían 262 de seis píxeles, y a una semana, dos barras. Tres cosas que
 un panel del núcleo de Grafana no puede copiar. El nombre del mes sobre la
@@ -453,6 +458,10 @@ fallo cualquier conclusión que no sea success, y los cinco almacenes hacen esa
 misma pregunta. Una ejecución cancelada por concurrencia o saltada por su propia
 condición no decidió nada y queda fuera de las dos cuentas: hasta 2.8.1 era un
 fallo, y un workflow saltado 349 veces de 350 y que nunca falló marcaba 99,7 %.
+También queda fuera una ejecución que una versión anterior guardó mientras
+esperaba aprobación, que no ejecutó nada, y que hasta 2.11.0 era un fallo. La
+columna Workflow es el nombre del fichero, sin el `.github/workflows/` que
+comparten todos, en los dos almacenes SQL.
 "Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del
 dashboard, así que un workflow que se ejecuta con cada release o una vez al mes
 aparece siempre que el rango no tenga ninguna ejecución suya, y ampliar el rango
@@ -527,8 +536,8 @@ de calidad de código y el bot de dependencias. Y "Commits behind a red branch"
 une los commits y las ejecuciones por el hash del commit, que es el único panel
 que justifica guardar `oid` y `head_sha`. GitHub marca un commit en rojo cuando
 un check solo se canceló, así que esa tabla lista un commit únicamente si una
-ejecución falló: acabó con cualquier conclusión que no sea correcta, cancelada u
-omitida, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
+ejecución falló: acabó con cualquier conclusión que no sea correcta, cancelada,
+omitida o a la espera de aprobación, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
 por muchas veces que se relance. Cada fila abre el commit, y su enlace Run y su
 número de ejecución son los de la ejecución fallida más reciente.
 
@@ -698,7 +707,16 @@ tiraban, así que hasta ahora solo existía el recuento de abiertas; de treinta 
 cuatro alertas de un repositorio, treinta estaban arregladas y tres descartadas,
 y las treinta y tres eran invisibles. "Scan results by tool" dice qué encontró un
 análisis en vez de que se ejecutó, que es lo que explica un salto en el número de
-alertas.
+alertas. "Time to resolve an alert" y "Scanning alerts resolved" listan las
+alertas resueltas en el rango, se levantaran cuando se levantaran: la fila de
+una alerta lleva la fecha en que se levantó, así que las dos leen todas las
+filas sea cual sea el rango del dashboard y se quedan con las que caen en él al
+sumar a esa fecha el tiempo hasta resolverse. Hasta 2.11.0 leían las alertas
+levantadas en el rango, lo que el 2026-12-08 dejaba fuera las 33 de 406 alertas
+de Dependabot y las 1.297 de 1.636 de code scanning que tardaron más de un mes.
+Elasticsearch y Graphite no pueden sumar un campo a la fecha de una fila antes
+de compararla con el rango, así que allí siguen leyendo las levantadas en él, y
+lo dicen.
 
 "Oldest open alerts" lista las filas de alerta que dicen abierta, que no siempre
 son las filas de las que salen esos recuentos. Una pasada escribe una fila por
@@ -714,8 +732,13 @@ las cien más recientes sigue listada como abierta, hasta que un relleno
 histórico lee la lista entera.
 
 "Security advisories" y "Advisories reported" listan cada advisory una vez, su
-fila más reciente dentro del rango: uno aún en triage o en borrador es una fila
-al día, y uno publicado o cerrado se fecha cuando ocurrió. Opened es cuándo se
+fila más reciente, sea cual sea el rango del dashboard: uno aún en triage o en
+borrador es una fila al día, y uno publicado o cerrado se fecha cuando ocurrió,
+así que hasta 2.11.0, cuando leían el rango, un advisory publicado hacía más de
+un mes salía de los treinta días por defecto, como le había pasado a
+GHSA-fq4c-jvch-7jr8 el 2026-12-08. Elasticsearch, cuyas consultas acota todas
+el rango, mantiene en las tres tablas un rango propio de treinta años, que
+Grafana muestra junto al título. Opened es cuándo se
 reportó, al segundo, la fecha de la fila menos el tiempo que lleva abierto, y
 Published or closed está vacío mientras no es ninguna de las dos cosas. Su Summary dice `(not published)`
 hasta que se publica, salvo con `advisories.unpublished_details` activado, y su enlace, en
@@ -864,8 +887,11 @@ cuentas es un solo campo, que pintaba todos los sectores del mismo verde.
 
 Los dos últimos paneles son el espejo de la sección de estrellas: las estrellas
 que dio esta cuenta, no las que recibió, por lenguaje y por proyecto, fechadas
-cuando dio cada una. Si los proyectos son pequeños o famosos es otra pregunta
-distinta de cuántos son, así que la segunda tabla lleva sus propias estrellas.
+cuando dio cada una. Un repositorio en el que GitHub no detecta ningún lenguaje
+queda fuera de los lenguajes, donde hasta 2.11.0 era una barra llamada (none),
+la cuarta de las 98 estrellas de producción. Si los proyectos son pequeños o
+famosos es otra pregunta distinta de cuántos son, así que la segunda tabla lleva
+sus propias estrellas.
 El exportador de Prometheus guarda el lenguaje de cada estrella y no su
 repositorio, así que allí la segunda tabla tiene una fila por lenguaje, con la
 media de estrellas de los repositorios marcados en él.

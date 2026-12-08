@@ -265,6 +265,14 @@ func commitsAndChurn(b *builder) []Panel {
 // A run is counted once however often it was re-run, since each attempt is a
 // row of its own. The jobs are matched by run and not by attempt, because the
 // row of an earlier attempt may never have been stored while its jobs were.
+//
+// The exception is a CASE and not `NOT IN (...) OR conclusion = ...`, which is
+// what it was up to 2.11.0 and what InfluxDB 3 Enterprise 3.12.3 answers
+// wrong: measured on 2026-12-08, `conclusion NOT IN ('success', 'cancelled',
+// 'skipped') OR conclusion = 'cancelled'` over three months of runs kept the
+// 4,861 canceled ones and none of the 3,335 others, where a list of four
+// answered whole, and so did this CASE with a list of three. The table listed
+// 66 commits over thirty days where the runs held 342.
 func failedRunsPerCommit() string {
 	return "SELECT full_name, head_sha, url, run_number," +
 		" COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures," +
@@ -275,8 +283,8 @@ func failedRunsPerCommit() string {
 		codeInRange + RF + " AND conclusion IN ('failure', 'timed_out')) j" +
 		" ON j.full_name = r.full_name AND j.run_id = r.run_id" +
 		codeInRange + "r." + RF +
-		" AND (r.conclusion NOT IN ('success', '" + strings.Join(decidedNothing, "', '") + "')" +
-		" OR (r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL))) f" +
+		" AND CASE WHEN r.conclusion IN ('success', '" + strings.Join(decidedNothing, "', '") + "')" +
+		" THEN r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL ELSE true END) f" +
 		" WHERE newest = 1"
 }
 
@@ -399,8 +407,8 @@ func commitChecks(b *builder) []Panel {
 				"Each of the three on its own says nothing; together they answer the question " +
 				"a red branch actually raises, which is which commit did it. GitHub marks a " +
 				"commit red when a check was only canceled, so a commit is listed only where a " +
-				"run failed: it ended in any conclusion but success, canceled or skipped, or it " +
-				"was canceled with a failed job in it. Failed runs counts a run once however " +
+				"run failed: it ended in any conclusion but success, canceled, skipped or " +
+				"waiting for approval, or it was canceled with a failed job in it. Failed runs counts a run once however " +
 				"often it was re-run, and Run and Run number are the newest of those runs. " +
 				commitBound,
 			Overrides: []any{

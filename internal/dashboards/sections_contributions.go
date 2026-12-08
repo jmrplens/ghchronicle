@@ -575,9 +575,10 @@ const calendarDesc = "The profile's green squares, as GitHub draws them: a colum
 	"starting on Sunday, a row per weekday with Monday, Wednesday and Friday named " +
 	"as the profile names them, and a cell shaded by that day's own count. The " +
 	"four greens are GitHub's dark theme over the gray of a day with nothing, and " +
-	"the bands are the fifths of the busiest day of the year, which is the rule the " +
-	"profile page itself draws by: applied to GitHub's own counts it reproduced all " +
-	"366 of its squares on 2026-09-14. The grid is the last year whatever range the " +
+	"the bands are the fifths of the busiest day of the year, which is close to the " +
+	"rule the profile page draws by and not the same: GitHub does not publish its " +
+	"thresholds, and applied to GitHub's own counts the fifths shaded 359 of the " +
+	"profile's 367 squares alike on 2026-12-08. The grid is the last year whatever range the " +
 	"dashboard is set to, because that is the only range this shape is legible at " +
 	"and the only one the profile has; the count itself, at any range, is the curve " +
 	"above. Three things the panel cannot copy from the page. The axis names the week " +

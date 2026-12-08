@@ -214,6 +214,20 @@ var wholeHistoryPanels = map[string]string{
 		"gh_dependabot_ecosystem, 45 files",
 	"Sponsorships": "dated the day the sponsorship began, one of them in 2021; " +
 		"gh_sponsorship, 4 files",
+	// The five below joined in 2.11.0. Their file counts could not be read:
+	// production's InfluxDB 3 Enterprise answers system.parquet_files with no
+	// row. Their rows were counted instead, on 2026-12-08.
+	"Security advisories": "a published or closed advisory is one row dated when that happened, " +
+		"so the default thirty days lost it a month later; gh_repo_advisory, 3 rows",
+	"Advisories reported": "the same: GHSA-fq4c-jvch-7jr8, published on 2026-10-25, was in no " +
+		"range of thirty days on 2026-12-08; gh_advisory_reported, 114 rows of 12 advisories",
+	"Fixes sent for advisories": "a merged or closed fix is one row dated when that happened, as " +
+		"the advisories are; gh_advisory_fix, 4 rows",
+	"Time to resolve an alert": "an alert is dated when it was raised and the table lists the ones " +
+		"resolved in the range, which a bound on the raised date cuts at the range's length: 33 of " +
+		"406 resolved alerts took over thirty days; gh_dependabot_alert_item, 456 rows",
+	"Scanning alerts resolved": "the same, by severity: 1,297 of 1,636 resolved alerts took over " +
+		"thirty days; gh_code_scanning_alert_item, 1,641 rows",
 }
 
 // saysItKeepsItsOwnWindow is how a panel tells the reader that the range

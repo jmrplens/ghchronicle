@@ -1059,6 +1059,33 @@ func TestEveryStoreExcludesTheSentinelTheSameWay(t *testing.T) {
 				tc.store, tc.want, got)
 		}
 	}
+	// Languages starred is the second table of names with the sentinel among
+	// them: a star of a repository GitHub detects no language in carries it as
+	// a field since 2.10.0, and every store but Graphite, which cannot draw the
+	// panel, drew it as the fourth bar of production's 98 stars, ten of them.
+	// The SQL stores compared against the empty string, as the cost table once
+	// did. Prometheus takes it away after the grouping, where 2.9.0's series,
+	// which name the language with `language`, carry it under repo_language
+	// too.
+	for _, tc := range []struct {
+		store, want string
+		sql         bool
+	}{
+		{store: "influxdb", want: `repo_language <> '(none)'`, sql: true},
+		{store: "postgres", want: `repo_language <> '(none)'`, sql: true},
+		{store: "elasticsearch", want: `NOT repo_language.keyword:\"(none)\"`},
+		{store: "prometheus", want: `unless on (repo_language) label_replace(vector(1), \"repo_language\", \"(none)\", \"\", \"\")`},
+	} {
+		panel := mustPanel(t, rendered(t, tc.store), "Languages starred")
+		got := asJSON(t, panel["targets"])
+		if tc.sql {
+			got = allSQL(panel)
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: Languages starred does not exclude the stars of no language with %s:\n%s",
+				tc.store, tc.want, got)
+		}
+	}
 	// And the value the collectors write, read from where they write it:
 	// everything above is that value in three disguises, and a sentinel that
 	// drifted between the two halves of the repository would leave all three

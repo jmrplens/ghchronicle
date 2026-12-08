@@ -90,6 +90,13 @@ func agoSQL(ts, seconds string) string {
 	return fmt.Sprintf("%s - arrow_cast(%s * 1000000000, 'Duration(Nanosecond)')", ts, seconds)
 }
 
+// laterSQL is a timestamp column plus a column of seconds, the other way
+// round: an alert dated when it was raised gives the instant it was resolved.
+// The same cast, which toPG rewrites the same way.
+func laterSQL(ts, seconds string) string {
+	return fmt.Sprintf("%s + arrow_cast(%s * 1000000000, 'Duration(Nanosecond)')", ts, seconds)
+}
+
 // otherRows folds a ranked list into its first n rows and one row named
 // `other` holding the sum of the rest, which is what keeps a bar chart of
 // twenty two repositories readable. `ranked` is a statement whose columns are

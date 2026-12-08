@@ -178,7 +178,8 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 
 			// The count ahead of the share of it that was pushed to.
 			PromAt: map[string]string{"Forks": planningPushedTo},
-			Desc: "Whether a fork was ever pushed to separates a derivative from a bookmark, " +
+			Desc: "The forks of these repositories forked in the range. Whether a " +
+				"fork was ever pushed to separates a derivative from a bookmark, " +
 				"which most forks are. Idle is the time since that push, counted from the " +
 				"row's own date, so it is right when the panel is drawn rather than when the " +
 				"last sweep ran.",

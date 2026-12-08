@@ -3376,7 +3376,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch the curve is the repositories' star count as each sweep read it, so it sits at GitHub's count and starts the day the collector did: one series per repository, its largest reading of each bucket, stacked so the top of the stack is the total.",
+          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. Archived repositories the filter sets aside are not here; the Overview's Stars counts them. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch the curve is the repositories' star count as each sweep read it, so it sits at GitHub's count and starts the day the collector did: one series per repository, its largest reading of each bucket, stacked so the top of the stack is the total.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -3479,7 +3479,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The twelve most starred; the rest are one bar called other. In Elasticsearch each of the first five hundred repositories is a bar of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
+          "description": "The twelve most starred; the rest are one bar called other. Archived repositories the filter sets aside are not here; the Overview's Stars counts them. In Elasticsearch each of the first five hundred repositories is a bar of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -9090,7 +9090,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both.",
+          "description": "A run's duration runs from its start to its end, so it includes the time its jobs waited for a runner, which Queue wait over time shows. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -10394,7 +10394,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column. This Elasticsearch query does not return the url the row links from, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing. This Elasticsearch query does not return the url the row links from, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10554,7 +10554,7 @@
                   "type": "sum"
                 }
               ],
-              "query": "_index:ghchronicle-gh_workflow_run AND repo.keyword:${repo:lucene} AND NOT conclusion:cancelled AND NOT conclusion:skipped",
+              "query": "_index:ghchronicle-gh_workflow_run AND repo.keyword:${repo:lucene} AND NOT conclusion:cancelled AND NOT conclusion:skipped AND NOT conclusion:action_required",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -13223,7 +13223,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word.",
+          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19717,7 +19717,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Code scanning alerts that were fixed or dismissed, and how long each severity stayed open. The list was always downloaded whole and these dates thrown away, so before this only the open count existed.",
+          "description": "Code scanning alerts that were fixed or dismissed, resolved in the range, whenever raised, and how long each severity stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is counted too. The list was always downloaded whole and these dates thrown away, so before this only the open count existed. Elasticsearch reads the alerts raised in the range rather than the ones resolved in it, a resolution being the raised date plus how long it took, which this store cannot compare with the range: an alert that took longer than the range to resolve is not here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19880,7 +19880,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
+          "description": "Dependabot alerts that were fixed or dismissed, resolved in the range, whenever raised, newest resolution first, with the advisory each one was and how long it stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is here too. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Elasticsearch reads the alerts raised in the range rather than the ones resolved in it, a resolution being the raised date plus how long it took, which this store cannot compare with the range: an alert that took longer than the range to resolve is not here. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19894,6 +19894,22 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Resolved"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -21551,7 +21567,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every security advisory of these repositories: the reports others sent through private vulnerability reporting, and the drafts and publications of their maintainers. No other endpoint lists a report, and the ones closed without publication are seen nowhere else. Opened is when it was reported or drafted, and Published or closed when it was published, withdrawn or closed, empty while it is in triage or a draft. The Summary of one not yet published reads (not published) unless advisories.unpublished_details is on. Elasticsearch reads each advisory's newest document in the range, over the hundred repositories with the most documents. It has no Opened column, that being the row's date less how long the advisory has been open, which a bucket cannot subtract, and no Published or closed column, which is the row's date for some states and nothing for the rest.",
+          "description": "Every security advisory of these repositories, whatever the dashboard range: the reports others sent through private vulnerability reporting, and the drafts and publications of their maintainers. No other endpoint lists a report, and the ones closed without publication are seen nowhere else. Opened is when it was reported or drafted, and Published or closed when it was published, withdrawn or closed, empty while it is in triage or a draft. The Summary of one not yet published reads (not published) unless advisories.unpublished_details is on. Elasticsearch reads each advisory's newest document, over the hundred repositories with the most documents. It has no Opened column, that being the row's date less how long the advisory has been open, which a bucket cannot subtract, and no Published or closed column, which is the row's date for some states and nothing for the rest.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -21806,6 +21822,7 @@
               "timeField": "@timestamp"
             }
           ],
+          "timeFrom": "30y",
           "title": "Security advisories",
           "transformations": [
             {
@@ -21855,7 +21872,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The advisories this account reported, is credited in or collaborates on in other people's repositories, found without a list: the inbox, the issues and pull requests it took part in, the repositories it contributed to and the reviewed global database each name repositories to ask. Credit is what the advisory credits the account as. Opened and Published or closed read as in the table above, and the Summary of one not yet published reads (not published) unless advisories.unpublished_details is on. Elasticsearch reads each advisory's newest document in the range, over the hundred repositories with the most documents. It has no Opened column, that being the row's date less how long the advisory has been open, which a bucket cannot subtract, and no Published or closed column, which is the row's date for some states and nothing for the rest.",
+          "description": "The advisories this account reported, is credited in or collaborates on in other people's repositories, whatever the dashboard range, found without a list: the inbox, the issues and pull requests it took part in, the repositories it contributed to and the reviewed global database each name repositories to ask. Credit is what the advisory credits the account as. Opened and Published or closed read as in the table above, and the Summary of one not yet published reads (not published) unless advisories.unpublished_details is on. Elasticsearch reads each advisory's newest document, over the hundred repositories with the most documents. It has no Opened column, that being the row's date less how long the advisory has been open, which a bucket cannot subtract, and no Published or closed column, which is the row's date for some states and nothing for the rest.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -22116,6 +22133,7 @@
               "timeField": "@timestamp"
             }
           ],
+          "timeFrom": "30y",
           "title": "Advisories reported",
           "transformations": [
             {
@@ -22165,7 +22183,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork. Elasticsearch reads each fix's newest document in the range. It has no Opened column, that being the row's date less how long the fix has been open, which a bucket cannot subtract, and no Merged or closed column, which is the row's date for some states and nothing for the rest.",
+          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, whatever the dashboard range, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork. Elasticsearch reads each fix's newest document. It has no Opened column, that being the row's date less how long the fix has been open, which a bucket cannot subtract, and no Merged or closed column, which is the row's date for some states and nothing for the rest.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -22401,6 +22419,7 @@
               "timeField": "@timestamp"
             }
           ],
+          "timeFrom": "30y",
           "title": "Fixes sent for advisories",
           "transformations": [
             {
@@ -22448,7 +22467,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Elasticsearch lists the documents themselves, newest first.",
+          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Elasticsearch lists the documents themselves, newest first.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -26725,7 +26744,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch counts the documents that carry the language as a field, the stars read since 2.10.0: a star a store holds only in 2.9.0's shape is left out.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. A repository GitHub detects no language in is left out. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch counts the documents that carry the language as a field, the stars read since 2.10.0: a star a store holds only in 2.9.0's shape is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -26788,7 +26807,7 @@
                   "type": "count"
                 }
               ],
-              "query": "_index:ghchronicle-gh_star_given",
+              "query": "_index:ghchronicle-gh_star_given AND NOT repo_language.keyword:\"(none)\"",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -28777,7 +28796,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every tagged package version, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
+          "description": "Every tagged package version published in the range, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
           "fieldConfig": {
             "defaults": {
               "custom": {

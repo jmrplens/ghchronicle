@@ -23,8 +23,8 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 	for _, store := range []string{"influxdb", "postgres"} {
 		sql := withoutCollation(sqlOf(t, mustPanel(t, rendered(t, store), redBranch)))
 		for _, want := range []string{
-			"r.conclusion NOT IN ('success', '" + strings.Join(decidedNothing, "', '") + "')",
-			"r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL",
+			"CASE WHEN r.conclusion IN ('success', '" + strings.Join(decidedNothing, "', '") + "')",
+			"THEN r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL ELSE true END",
 			"FROM gh_workflow_job WHERE $__timeFilter(time)",
 			"j.full_name = r.full_name AND j.run_id = r.run_id",
 			"ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY",
@@ -35,11 +35,19 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 				t.Errorf("%s: %s lacks %s:\n%s", store, redBranch, want, sql)
 			}
 		}
-		// A run that waits for approval or ends neutral is counted too, so the
-		// description says what is and is not a failure.
+		// A run that ends neutral is counted too, and one stored while it
+		// waited for approval, which ran nothing, is not, so the description
+		// says what is and is not a failure.
 		desc, _ := mustPanel(t, rendered(t, store), redBranch)["description"].(string)
-		if !strings.Contains(desc, "any conclusion but success, canceled or skipped") {
+		if !strings.Contains(desc, "any conclusion but success, canceled, skipped or waiting for approval") {
 			t.Errorf("%s: the description does not say which runs count as failed: %q", store, desc)
+		}
+		// InfluxDB 3 Enterprise answers an inequality of the conclusion ORed
+		// with an equality of it as the equality alone, which kept the
+		// canceled runs and dropped every failure (see failedRunsPerCommit).
+		if strings.Contains(sql, "NOT IN ('success'") {
+			t.Errorf("%s: %s filters the runs with NOT IN and an OR, which InfluxDB 3 "+
+				"Enterprise answers with the canceled runs alone:\n%s", store, redBranch, sql)
 		}
 		if strings.Contains(sql, "MAX(") {
 			t.Errorf("%s: the run's url and number are taken apart from each other:\n%s", store, sql)
@@ -64,9 +72,11 @@ INSERT INTO gh_commit VALUES
  ('alice/site', 'site', 'alice', 7, 'rerun', 'rerun', '', 'FAILURE'),
  ('alice/site', 'site', 'alice', 8, 'slow', 'slow', '', 'FAILURE');
 INSERT INTO gh_workflow_run VALUES
- -- canceled with nothing failed in it, and skipped: no run failed
+ -- canceled with nothing failed in it, skipped, and stored while it waited
+ -- for approval: no run failed
  ('alice/site', 'site', 1, 'CANCELED', 11, 11, 'undecided', 'run/11'),
  ('alice/site', 'site', 1, 'skipped', 12, 12, 'undecided', 'run/12'),
+ ('alice/site', 'site', 1, 'action_required', 13, 13, 'undecided', 'run/13'),
  -- canceled once one of its jobs had failed, beside one that was only canceled
  ('alice/site', 'site', 2, 'CANCELED', 21, 21, 'halfway', 'run/21'),
  ('alice/site', 'site', 3, 'CANCELED', 22, 22, 'halfway', 'run/22'),

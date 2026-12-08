@@ -2065,7 +2065,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. Archived repositories the filter sets aside are not here; the Overview's Stars counts them. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2128,7 +2128,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The twelve most starred; the rest are one bar called other.",
+          "description": "The twelve most starred; the rest are one bar called other. Archived repositories the filter sets aside are not here; the Overview's Stars counts them.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2418,7 +2418,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The profile's green squares, as GitHub draws them: a column per week starting on Sunday, a row per weekday with Monday, Wednesday and Friday named as the profile names them, and a cell shaded by that day's own count. The four greens are GitHub's dark theme over the gray of a day with nothing, and the bands are the fifths of the busiest day of the year, which is the rule the profile page itself draws by: applied to GitHub's own counts it reproduced all 366 of its squares on 2026-09-14. The grid is the last year whatever range the dashboard is set to, because that is the only range this shape is legible at and the only one the profile has; the count itself, at any range, is the curve above. Three things the panel cannot copy from the page. The axis names the week each tick stands on, 5 Oct and 26 Oct, instead of naming a month over its first week: Grafana builds the ticks itself, one every few columns, so a month written there is printed twice as soon as the panel is wide, and the week it stands on never is. The cell is a fraction of the band its row gets, not ten pixels: the square is square at the size the panel is on the dashboard, and maximized, where the panel fills the screen, the same cells stretch into tall bars, so the grid is meant to be read in its place. And a cell's tooltip names the shade and the Sunday its column starts on rather than the day and the count: the panel colors by the value it shows, so the value has to be the shade, and a column is a week.",
+          "description": "The profile's green squares, as GitHub draws them: a column per week starting on Sunday, a row per weekday with Monday, Wednesday and Friday named as the profile names them, and a cell shaded by that day's own count. The four greens are GitHub's dark theme over the gray of a day with nothing, and the bands are the fifths of the busiest day of the year, which is close to the rule the profile page draws by and not the same: GitHub does not publish its thresholds, and applied to GitHub's own counts the fifths shaded 359 of the profile's 367 squares alike on 2026-12-08. The grid is the last year whatever range the dashboard is set to, because that is the only range this shape is legible at and the only one the profile has; the count itself, at any range, is the curve above. Three things the panel cannot copy from the page. The axis names the week each tick stands on, 5 Oct and 26 Oct, instead of naming a month over its first week: Grafana builds the ticks itself, one every few columns, so a month written there is printed twice as soon as the panel is wide, and the week it stands on never is. The cell is a fraction of the band its row gets, not ten pixels: the square is square at the size the panel is on the dashboard, and maximized, where the panel fills the screen, the same cells stretch into tall bars, so the grid is meant to be read in its place. And a cell's tooltip names the shade and the Sunday its column starts on rather than the day and the count: the panel colors by the value it shows, so the value has to be the shade, and a column is a week.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5484,7 +5484,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both.",
+          "description": "A run's duration runs from its start to its end, so it includes the time its jobs waited for a runner, which Queue wait over time shows. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6169,7 +6169,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6300,7 +6300,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", workflow COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND conclusion NOT IN ('cancelled', 'skipped') GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name COLLATE \"C\", 3 LIMIT 20",
+              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND conclusion NOT IN ('cancelled', 'skipped', 'action_required') GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name COLLATE \"C\", 3 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -7711,7 +7711,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled or skipped, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
+          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled, skipped or waiting for approval, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7887,7 +7887,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND (r.conclusion NOT IN ('success', 'cancelled', 'skipped') OR (r.conclusion = 'cancelled' AND j.run_id IS NOT NULL))) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required') THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -8280,7 +8280,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
+          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12083,7 +12083,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Code scanning alerts that were fixed or dismissed, and how long each severity stayed open. The list was always downloaded whole and these dates thrown away, so before this only the open count existed.",
+          "description": "Code scanning alerts that were fixed or dismissed, resolved in the range, whenever raised, and how long each severity stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is counted too. The list was always downloaded whole and these dates thrown away, so before this only the open count existed.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12184,7 +12184,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT severity COLLATE \"C\" AS \"Severity\", COUNT(*) AS \"Alerts\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_resolve) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1",
+              "rawSql": "SELECT severity COLLATE \"C\" AS \"Severity\", COUNT(*) AS \"Alerts\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_resolve) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() GROUP BY 1 ORDER BY 2 DESC, 1",
               "refId": "A"
             }
           ],
@@ -12193,7 +12193,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one.",
+          "description": "Dependabot alerts that were fixed or dismissed, resolved in the range, whenever raised, newest resolution first, with the advisory each one was and how long it stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is here too. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12207,6 +12207,22 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Resolved"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -12351,7 +12367,7 @@
             "sortBy": [
               {
                 "desc": true,
-                "displayName": "Raised"
+                "displayName": "Resolved"
               }
             ]
           },
@@ -12361,7 +12377,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT package AS \"Package\", time + seconds_to_resolve * INTERVAL '1 second' AS \"Resolved\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() ORDER BY 2 DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -13178,7 +13194,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every security advisory of these repositories: the reports others sent through private vulnerability reporting, and the drafts and publications of their maintainers. No other endpoint lists a report, and the ones closed without publication are seen nowhere else. Opened is when it was reported or drafted, and Published or closed when it was published, withdrawn or closed, empty while it is in triage or a draft. The Summary of one not yet published reads (not published) unless advisories.unpublished_details is on.",
+          "description": "Every security advisory of these repositories, whatever the dashboard range: the reports others sent through private vulnerability reporting, and the drafts and publications of their maintainers. No other endpoint lists a report, and the ones closed without publication are seen nowhere else. Opened is when it was reported or drafted, and Published or closed when it was published, withdrawn or closed, empty while it is in triage or a draft. The Summary of one not yet published reads (not published) unless advisories.unpublished_details is on.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13341,7 +13357,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.advisory_state IN ('published', 'withdrawn', 'closed') THEN x.time END AS \"Published or closed\", x.advisory_state AS \"State\", x.severity AS \"Severity\", x.summary AS \"Summary\", x.comments AS \"Comments\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa ORDER BY time DESC) AS rn FROM gh_repo_advisory WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\" LIMIT 40",
+              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.advisory_state IN ('published', 'withdrawn', 'closed') THEN x.time END AS \"Published or closed\", x.advisory_state AS \"State\", x.severity AS \"Severity\", x.summary AS \"Summary\", x.comments AS \"Comments\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa ORDER BY time DESC) AS rn FROM gh_repo_advisory WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring})) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\" LIMIT 40",
               "refId": "A"
             }
           ],
@@ -13350,7 +13366,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The advisories this account reported, is credited in or collaborates on in other people's repositories, found without a list: the inbox, the issues and pull requests it took part in, the repositories it contributed to and the reviewed global database each name repositories to ask. Credit is what the advisory credits the account as. Opened and Published or closed read as in the table above, and the Summary of one not yet published reads (not published) unless advisories.unpublished_details is on.",
+          "description": "The advisories this account reported, is credited in or collaborates on in other people's repositories, whatever the dashboard range, found without a list: the inbox, the issues and pull requests it took part in, the repositories it contributed to and the reviewed global database each name repositories to ask. Credit is what the advisory credits the account as. Opened and Published or closed read as in the table above, and the Summary of one not yet published reads (not published) unless advisories.unpublished_details is on.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13513,7 +13529,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.advisory_state IN ('published', 'withdrawn', 'closed') THEN x.time END AS \"Published or closed\", x.advisory_state AS \"State\", x.severity AS \"Severity\", x.summary AS \"Summary\", x.credit AS \"Credit\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa ORDER BY time DESC) AS rn FROM gh_advisory_reported WHERE $__timeFilter(time)) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\" LIMIT 40",
+              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.advisory_state IN ('published', 'withdrawn', 'closed') THEN x.time END AS \"Published or closed\", x.advisory_state AS \"State\", x.severity AS \"Severity\", x.summary AS \"Summary\", x.credit AS \"Credit\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa ORDER BY time DESC) AS rn FROM gh_advisory_reported WHERE time \u003e now() - INTERVAL '30 years') x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\" LIMIT 40",
               "refId": "A"
             }
           ],
@@ -13522,7 +13538,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork.",
+          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, whatever the dashboard range, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13673,7 +13689,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.number AS \"Pull request\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS \"Merged or closed\", x.fix_state AS \"State\", x.title AS \"Title\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn FROM gh_advisory_fix WHERE $__timeFilter(time)) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\", x.number COLLATE \"C\" LIMIT 40",
+              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.number AS \"Pull request\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS \"Merged or closed\", x.fix_state AS \"State\", x.title AS \"Title\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn FROM gh_advisory_fix WHERE time \u003e now() - INTERVAL '30 years') x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\", x.number COLLATE \"C\" LIMIT 40",
               "refId": "A"
             }
           ],
@@ -13682,7 +13698,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
+          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16228,7 +16244,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. A repository GitHub detects no language in is left out. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16275,7 +16291,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo_language COLLATE \"C\" AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+              "rawSql": "SELECT repo_language COLLATE \"C\" AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '(none)' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
               "refId": "A"
             }
           ],
@@ -17627,7 +17643,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every tagged package version, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
+          "description": "Every tagged package version published in the range, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
           "fieldConfig": {
             "defaults": {
               "custom": {

@@ -290,7 +290,9 @@ func runOutcomes(b *builder) []Panel {
 				esq(ciRun, []any{b.mPct("duration_seconds", 50)}, []any{b.dh()}, "A", []string{ESF}, "Median"),
 				esq(ciRun, []any{b.mPct("duration_seconds", 95)}, []any{b.dh()}, "B", []string{ESF}, "95th percentile"),
 			},
-			Desc: bucketFollowsRange + " " + estimatedInInfluxDB("95th percentile"),
+			Desc: "A run's duration runs from its start to its end, so it includes the time " +
+				"its jobs waited for a runner, which Queue wait over time shows. " +
+				bucketFollowsRange + " " + estimatedInInfluxDB("95th percentile"),
 		}),
 		panel("timeseries", "Queue wait over time", box{W: 12, H: 8, X: 0, Y: 13}, []Target{sqlTS(queueTS)}, &P{
 			Prom: []Target{
@@ -502,13 +504,17 @@ func whereTheTimeGoes(b *builder) []Panel {
 // that ran in Elasticsearch.
 const keepsFailing = 3
 
-// decidedNothing is the two conclusions of a run that neither passed nor
-// failed, which "Workflows that keep failing" reads in no store: canceled by
-// concurrency, or skipped by its own condition. The success rate has always
-// left them out, and this table counted them as failures until 2.8.1: a
-// workflow whose condition skipped 349 of its 350 runs and that never failed
-// headed it at 99.7%, above the ones that do fail.
-var decidedNothing = []string{cancelledRun, "skipped"}
+// decidedNothing is the conclusions of a run that neither passed nor failed,
+// which "Workflows that keep failing" reads in no store: canceled by
+// concurrency, skipped by its own condition, or waiting for approval. The
+// success rate has always left them out, and this table counted the first two
+// as failures until 2.8.1: a workflow whose condition skipped 349 of its 350
+// runs and that never failed headed it at 99.7%, above the ones that do fail.
+// A run waiting for approval ran nothing, no job and no second, and before
+// 2.11.0 it was stored in that state: production held 88 such rows on
+// 2026-12-08, 46 of them the only row of their run, each counted as a failure
+// here and on its commit.
+var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 
 // didNotFail is the regular expression Graphite's exclude() drops the runs of
 // gh_workflow_run by that did not fail: a path whose conclusion node, counted
@@ -787,7 +793,7 @@ func whatKeepsFailing(b *builder) []Panel {
 		panel("table", "Workflows that keep failing", box{W: 12, H: 8, X: 12, Y: 38}, []Target{sqlT(
 			`SELECT r.repo AS "Repository",` +
 				` SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) AS "Failures",` +
-				` workflow AS "Workflow", COUNT(*) AS "Runs",` +
+				` REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END)` +
 				` / COUNT(*) AS "` + ciFailureRate + `", MAX(w.url) AS "Link"` +
 				" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
@@ -824,7 +830,8 @@ func whatKeepsFailing(b *builder) []Panel {
 			Desc: "Not the ones that fail sometimes: the ones nobody has switched off, which " +
 				"read as many failures as runs. A run " +
 				"canceled by concurrency or skipped by its own condition did not fail, and " +
-				"is in neither column.",
+				"is in neither column, nor is one an earlier release stored while it waited " +
+				"for approval, which ran nothing.",
 			PromDesc: sinceStart,
 			Overrides: []any{
 				unitOf(ciFailureRate, "percent", 120), barCell("Failures", "short", 110),
