@@ -66,8 +66,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   push as a `rule_suite` line. Passes are not collected: GitHub writes a suite
   per commit and their pages change with every push. A conditional read of the
   list answers 304 and leaves the core budget where it was (measured twice on
-  2026-12-08). Not proven: what a blocked push looks like, since the account has
-  none and its fixtures follow GitHub's documented shape.
+  2026-12-08). In production the organization kleidos-dev had 28 blocked pushes
+  in the month, among 115 bypasses, and every count by repository and result
+  matched GitHub's list; a push a since deleted ruleset blocked is written with
+  the ruleset id `(none)` and enforcement `deleted ruleset`, as GitHub reports
+  it.
 - **Copilot AI credits are collected per model and per day, with their token
   counts.** The bill (`gh_billing_usage`) says what a day of AI credits cost but
   not which model spent it. GitHub's AI credit report says which model, and how
