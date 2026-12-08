@@ -23,19 +23,19 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `2.10.0/gh_workflow_run/instant` and `2.10.0/gh_workflow_job/instant`. No
   start applies that move under any `migrate` setting, since the stores' rows
   are the only copy of the runs GitHub no longer serves; every start says it
-  is pending until it is applied. Stop the service, run `ghchronicle -config
-  config.yaml -migrate` to read the plan and `-migrate -yes` to apply it, and
-  start the service again: `-migrate -yes` holds the state file's lock, and
-  InfluxDB 3's move sets the table aside while it writes it back. Every
-  instance that writes to a store, the Action included, has to run 2.10.0
-  before the move, or the runs it writes at their second show the move pending
-  again. A SQL file and a store behind Telegraf receive the new instants only
-  once `-migrate -yes` has recorded the move there, so a new install with
-  either shows the two moves pending until then. The star migration,
-  `2.10.0/gh_star_given/language`, is applied on its own at the first start
-  under `migrate: auto`, the default, in InfluxDB 3, PostgreSQL and
-  Elasticsearch, and reads `outbound` again for the stars alone. The
-  [upgrading
+  is pending until it is applied. Stop the service, run
+  `ghchronicle -config config.yaml -migrate` to read the plan and
+  `-migrate -yes` to apply it, and start the service again: `-migrate -yes`
+  holds the state file's lock, and InfluxDB 3's move sets the table aside
+  while it writes it back. Every instance that writes to a store, the Action
+  included, has to run 2.10.0 before the move, or the runs it writes at their
+  second show the move pending again. A SQL file and a store behind Telegraf
+  receive the new instants only once `-migrate -yes` has recorded the move
+  there, so a new install with either shows the two moves pending until then.
+  The star migration, `2.10.0/gh_star_given/language`, is applied on its own
+  at the first start under `migrate: auto`, the default, in InfluxDB 3,
+  PostgreSQL and Elasticsearch, and reads `outbound` again for the stars
+  alone. The [upgrading
   page](https://jmrp.io/docs/ghchronicle/install/upgrading/#to-2100) says what
   each store does.
 - **Two workflow runs that finish in the same second are two rows again, and
