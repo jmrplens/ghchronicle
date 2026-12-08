@@ -612,7 +612,9 @@ Prometheus still counts Stars gained and Recent stars from the stargazer list,
 so only where the token may read it, while its Stars over time is the current
 count of every repository; in Graphite and Elasticsearch the curve is the
 repositories' star count as each sweep read it, and starts the day the collector
-did.
+did. Neither the curve nor Stars by repository holds the archived repositories
+the filter sets aside, which the Overview's Stars counts: on 2026-12-08 that
+read 481, the 402 of the 56 repositories collected and 79 of the 17 archived.
 
 Forks over time is a running count as well in InfluxDB and PostgreSQL, from
 `gh_fork`, each fork dated when it was made, so it too reaches back past the day
@@ -646,8 +648,10 @@ and five to six down where the profile's is three both ways; the four greens
 are GitHub's dark theme read off that page the same day, over the gray of an
 empty day; three rows are named,
 Monday, Wednesday and Friday, as the profile names them; and the shade is the
-fifths of the busiest day of the year, the rule that reproduced all 366 of the
-profile's squares when applied to GitHub's own counts. The panel keeps that
+fifths of the busiest day of the year, close to the rule the profile draws by
+and not the same, since GitHub does not publish its thresholds: applied to
+GitHub's own counts on 2026-12-08 it shaded 359 of the profile's 367 squares
+alike. The panel keeps that
 year whatever the dashboard range is set to, the way the profile's grid is
 always a year: at five years the same 53 columns would be 262 of six pixels,
 and at a week two bars. Three things a core Grafana panel cannot copy. The
@@ -731,7 +735,8 @@ Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 ### Continuous integration
 
 Fifteen panels: run count, success rate over the runs that succeeded or
-failed, the canceled and skipped runs beside it, run duration, queue wait,
+failed, the canceled and skipped runs beside it with any an earlier release
+stored while it waited for approval, run duration, queue wait,
 artifact storage and cache size, all seven as one group; then the same figures
 over time, the workflows, the slowest jobs and the slowest steps, and then the
 seven that say what to do about it: the time spent on runs that did not
@@ -759,7 +764,10 @@ lists a workflow once it has failed more than three times in the range, a
 failure being any conclusion but success, and all five stores ask that same
 question. A run canceled by concurrency or skipped by its own condition decided
 nothing and is left out of both counts: until 2.8.1 it was a failure, and a
-workflow skipped 349 times in 350 and never failed read 99.7 %.
+workflow skipped 349 times in 350 and never failed read 99.7 %. So is a run an
+earlier release stored while it waited for approval, which ran nothing, and was
+a failure until 2.11.0. The Workflow column is the file's name, without the
+`.github/workflows/` every one of them shares, in the two SQL stores.
 "Workflows idle in the range" is the other side of the same question. It follows
 the dashboard's range, so a workflow that runs on a release or once a month is
 listed whenever the range holds no run of it, and widening the range is what
@@ -831,8 +839,8 @@ service and the dependency bot. And "Commits behind a red branch" joins the
 commits and the runs by commit hash, which is the one panel that justifies
 storing `oid` and `head_sha` at all. GitHub marks a commit red when a check was
 only canceled, so that table lists a commit only where a run failed: it ended in
-any conclusion but success, canceled or skipped, or it was canceled with a
-failed job in it. A run counts once however often it was re-run. Each row opens
+any conclusion but success, canceled, skipped or waiting for approval, or it was
+canceled with a failed job in it. A run counts once however often it was re-run. Each row opens
 the commit, and its Run link and run number are the newest failed run's.
 
 > **This section keeps its own range**
@@ -990,7 +998,15 @@ resolve a code scanning alert comes from dates that were being downloaded and
 thrown away, so until now only the open count existed; of thirty four alerts on
 one repository, thirty were fixed and three dismissed, and all thirty three
 were invisible. Scan results by tool says what a scan found rather than that it
-ran, which is what explains a jump in the alert count.
+ran, which is what explains a jump in the alert count. "Time to resolve an
+alert" and "Scanning alerts resolved" list the alerts resolved in the range,
+whenever they were raised: an alert's row is dated when it was raised, so both
+read every row whatever the dashboard range and keep the ones whose raised date
+plus their time to resolve falls in it. Until 2.11.0 they read the alerts raised
+in the range, which on 2026-12-08 left out the 33 of 406 Dependabot alerts and
+the 1,297 of 1,636 code scanning alerts that took over a month. Elasticsearch
+and Graphite cannot add a field to a row's date before comparing it with the
+range, so there they still read the alerts raised in it, and say so.
 
 "Oldest open alerts" lists the alert rows that say open, which are not always
 the rows those counts are made of. A sweep writes a row for each of the newest
@@ -1005,8 +1021,12 @@ behind the newest hundred stays listed as open, until a backfill reads the
 whole list.
 
 "Security advisories" and "Advisories reported" list each advisory once, its
-newest row inside the range: one still in triage or a draft is a row a day, and
-a published or closed one is dated when that happened. Opened is when it was
+newest row, whatever the dashboard range: one still in triage or a draft is a
+row a day, and a published or closed one is dated when that happened, so up to
+2.11.0, when they read the range, an advisory published more than a month
+before left the default thirty days, as GHSA-fq4c-jvch-7jr8 had on 2026-12-08.
+Elasticsearch, whose every query the range bounds, keeps a range of thirty years
+of its own on the three tables, which Grafana shows beside the title. Opened is when it was
 reported, to the second, the row's date less how long it has been open, and
 Published or closed is empty while it is neither. Its Summary reads `(not published)` until it is
 published, unless `advisories.unpublished_details` is on, and its link, on the GHSA, opens for its
@@ -1149,7 +1169,9 @@ column of counts is one field, which drew every slice the same green.
 
 The last two panels are the mirror of the stars section: what this account
 starred rather than what was starred, by language and by project, dated when
-each star was given. Whether the projects are small or famous is a different
+each star was given. A repository GitHub detects no language in is left out
+of the languages, where it was a bar called (none) up to 2.11.0, the fourth of
+production's 98 stars. Whether the projects are small or famous is a different
 question from how many there are, so the second table carries their own star
 counts. The Prometheus exporter keeps the language of each star and not its
 repository, so there the second table has a row per language, with the mean

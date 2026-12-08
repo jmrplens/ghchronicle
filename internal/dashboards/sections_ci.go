@@ -124,8 +124,11 @@ func runOutcomes(b *builder) []Panel {
 	success := "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END)" +
 		" / NULLIF(SUM(CASE WHEN " + decided + " THEN 1 ELSE 0 END), 0) AS value" +
 		ciFromRuns + RF
+	// The runs of decidedNothing, the list every panel that leaves runs out
+	// of the failures reads, so a run stored while it waited for approval is
+	// undecided here rather than in no count but Runs.
 	undecided := "SELECT COUNT(*) AS value FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
-		" AND conclusion IN ('" + cancelledRun + "', 'skipped')"
+		" AND conclusion IN ('" + strings.Join(decidedNothing, "', '") + "')"
 	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value FROM gh_workflow_run" +
 		ciInRange + RF
 	queue := "SELECT median(CAST(queued_seconds AS DOUBLE)) AS value FROM gh_workflow_job" +
@@ -182,8 +185,8 @@ func runOutcomes(b *builder) []Panel {
 					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion=~"success|failure",%s}[$__range]))`, PF),
 				)),
 				promCounted("C", ciUndecidedRuns, fmt.Sprintf(
-					`sum(increase(github_workflow_runs_total{conclusion=~"%s|skipped",%s}[$__range]))`,
-					cancelledRun, PF,
+					`sum(increase(github_workflow_runs_total{conclusion=~%q,%s}[$__range]))`,
+					strings.Join(decidedNothing, "|"), PF,
 				)),
 				promAggregated("D", ciRunTime, fmt.Sprintf(
 					"avg(github_workflow_runs_duration_seconds_mean{%s})", PF,
@@ -202,7 +205,8 @@ func runOutcomes(b *builder) []Panel {
 				"the runs that succeeded as a share of the runs that succeeded or failed: " +
 				"a run canceled by a newer push under a concurrency group, or skipped by " +
 				"its own condition, decided nothing and is counted beside it as undecided " +
-				"rather than as a failure. The run duration is the median over the range " +
+				"rather than as a failure, and so is a run stored while it waited for " +
+				"approval, which ran nothing. The run duration is the median over the range " +
 				"and the queue wait is the time a job spent waiting for a runner, which " +
 				"only exists at job level, the run-level number folding the wait into the " +
 				"duration. " + expanded + " Last come the bytes the runs left behind, which " +
@@ -218,7 +222,7 @@ func runOutcomes(b *builder) []Panel {
 					countTotal(rp(ciRun, "attempt", "conclusion", "success")),
 					countTotal(rp(ciRun, "attempt", "conclusion", "{success,failure}")))),
 				grNamed("C", ciUndecidedRuns, countTotal(
-					rp(ciRun, "attempt", "conclusion", "{"+cancelledRun+",skipped}"),
+					rp(ciRun, "attempt", "conclusion", "{"+strings.Join(decidedNothing, ",")+"}"),
 				)),
 				grNamed("D", ciRunTime, medianTotal(runSeconds)),
 				grNamed("E", ciQueueWait, medianTotal(jobQueued)),
@@ -236,7 +240,7 @@ func runOutcomes(b *builder) []Panel {
 				out := []Target{
 					b.esNamedTotal("A", ciRunCount, ciRun, b.mCount(), ESF),
 					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR failure)"),
-					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF, "conclusion:("+cancelledRun+" OR skipped)"),
+					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF, "conclusion:("+strings.Join(decidedNothing, " OR ")+")"),
 					b.esNamedTotal("D", ciRunTime, ciRun, b.mPct("duration_seconds", 50), ESF),
 					b.esNamedTotal("E", ciQueueWait, ciJob, b.mPct("queued_seconds", 50), ESF),
 				}
@@ -290,7 +294,9 @@ func runOutcomes(b *builder) []Panel {
 				esq(ciRun, []any{b.mPct("duration_seconds", 50)}, []any{b.dh()}, "A", []string{ESF}, "Median"),
 				esq(ciRun, []any{b.mPct("duration_seconds", 95)}, []any{b.dh()}, "B", []string{ESF}, "95th percentile"),
 			},
-			Desc: bucketFollowsRange + " " + estimatedInInfluxDB("95th percentile"),
+			Desc: "A run's duration runs from its start to its end, so it includes the time " +
+				"its jobs waited for a runner, which Queue wait over time shows. " +
+				bucketFollowsRange + " " + estimatedInInfluxDB("95th percentile"),
 		}),
 		panel("timeseries", "Queue wait over time", box{W: 12, H: 8, X: 0, Y: 13}, []Target{sqlTS(queueTS)}, &P{
 			Prom: []Target{
@@ -502,13 +508,17 @@ func whereTheTimeGoes(b *builder) []Panel {
 // that ran in Elasticsearch.
 const keepsFailing = 3
 
-// decidedNothing is the two conclusions of a run that neither passed nor
-// failed, which "Workflows that keep failing" reads in no store: canceled by
-// concurrency, or skipped by its own condition. The success rate has always
-// left them out, and this table counted them as failures until 2.8.1: a
-// workflow whose condition skipped 349 of its 350 runs and that never failed
-// headed it at 99.7%, above the ones that do fail.
-var decidedNothing = []string{cancelledRun, "skipped"}
+// decidedNothing is the conclusions of a run that neither passed nor failed,
+// which "Workflows that keep failing" reads in no store: canceled by
+// concurrency, skipped by its own condition, or waiting for approval. The
+// success rate has always left them out, and this table counted the first two
+// as failures until 2.8.1: a workflow whose condition skipped 349 of its 350
+// runs and that never failed headed it at 99.7%, above the ones that do fail.
+// A run waiting for approval ran nothing, no job and no second, and before
+// 2.11.0 it was stored in that state: production held 88 such rows on
+// 2026-12-08, 46 of them the only row of their run, each counted as a failure
+// here and on its commit.
+var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 
 // didNotFail is the regular expression Graphite's exclude() drops the runs of
 // gh_workflow_run by that did not fail: a path whose conclusion node, counted
@@ -787,7 +797,7 @@ func whatKeepsFailing(b *builder) []Panel {
 		panel("table", "Workflows that keep failing", box{W: 12, H: 8, X: 12, Y: 38}, []Target{sqlT(
 			`SELECT r.repo AS "Repository",` +
 				` SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) AS "Failures",` +
-				` workflow AS "Workflow", COUNT(*) AS "Runs",` +
+				` REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END)` +
 				` / COUNT(*) AS "` + ciFailureRate + `", MAX(w.url) AS "Link"` +
 				" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
@@ -824,7 +834,8 @@ func whatKeepsFailing(b *builder) []Panel {
 			Desc: "Not the ones that fail sometimes: the ones nobody has switched off, which " +
 				"read as many failures as runs. A run " +
 				"canceled by concurrency or skipped by its own condition did not fail, and " +
-				"is in neither column.",
+				"is in neither column, nor is one an earlier release stored while it waited " +
+				"for approval, which ran nothing.",
 			PromDesc: sinceStart,
 			Overrides: []any{
 				unitOf(ciFailureRate, "percent", 120), barCell("Failures", "short", 110),

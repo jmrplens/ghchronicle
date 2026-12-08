@@ -211,6 +211,13 @@ var dashboardsDiffer = []dashboardDiffer{
 		reason: "In Elasticsearch the bars are named by tag; the repository is the next column",
 		only:   []string{grafana.BarAxis},
 	},
+	// The fixed Dependabot alert was raised forty days back and fixed ten
+	// days back: the SQL stores list it, resolved in the range, and the two
+	// that read the alerts raised in the range hold only the open one.
+	{
+		title: "Time to resolve an alert", stores: []string{"graphite", "elasticsearch"},
+		reason: "reads the alerts raised in the range rather than the ones resolved in it",
+	},
 	// The two code scanning alerts.
 	{
 		title: "Oldest open alerts", stores: []string{"elasticsearch"},

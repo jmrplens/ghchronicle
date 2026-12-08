@@ -26,5 +26,19 @@
     "cwe_ids": ["CWE-613"],
     "credits_detailed": [{"user": {"login": "another-reporter"}, "type": "reporter", "state": "accepted"}],
     "collaborating_users": [], "comments": 0
+  },
+  {
+    "ghsa_id": "GHSA-e2e0-aaaa-0003", "cve_id": "CVE-2026-1003",
+    "html_url": "https://github.com/octocat/hello-world/security/advisories/GHSA-e2e0-aaaa-0003",
+    "summary": "A redirect forwards the session cookie to another host", "severity": "low", "state": "published",
+    "author": {"login": "a-reporter"},
+    "created_at": "@DAYS_AGO_50@T10:00:00Z", "updated_at": "@DAYS_AGO_45@T12:00:00Z",
+    "published_at": "@DAYS_AGO_45@T12:00:00Z", "closed_at": null, "withdrawn_at": null,
+    "submission": {"accepted": true},
+    "vulnerabilities": [{"package": {"ecosystem": "go", "name": "github.com/octocat/hello-world"}}],
+    "cvss_severities": {"cvss_v3": {"vector_string": "CVSS:3.1/AV:N", "score": 3.1}, "cvss_v4": {"vector_string": null, "score": null}},
+    "cwe_ids": ["CWE-601"],
+    "credits_detailed": [{"user": {"login": "a-reporter"}, "type": "reporter", "state": "accepted"}],
+    "collaborating_users": [{"login": "a-reporter"}], "comments": 1
   }
 ]

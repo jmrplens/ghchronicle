@@ -1000,7 +1000,6 @@ const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, a
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
-		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
 		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
@@ -1013,7 +1012,6 @@ var dashboardKnownEmpty = map[string]map[int]string{
 		55:  keepsFailingEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
 		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
 		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},

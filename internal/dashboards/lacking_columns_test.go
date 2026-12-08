@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -129,4 +130,24 @@ func hiddenColumns(p map[string]any) map[string]bool {
 		}
 	}
 	return out
+}
+
+// TestTheStoresWithoutAResolvedColumnSaySo: "Time to resolve an alert" gained
+// a Resolved column in the SQL stores in 2.11.0, and the three other stores'
+// descriptions passed the test above without naming it, since NamesColumn
+// matches regardless of case and each already said "resolved" about something
+// else ("the alerts resolved per severity", "the ones resolved in it"). Asked
+// by its capitalized name, the column is said in each.
+func TestTheStoresWithoutAResolvedColumnSaySo(t *testing.T) {
+	t.Parallel()
+	for _, store := range []string{"prometheus", "graphite", "elasticsearch"} {
+		p := mustPanel(t, rendered(t, store), "Time to resolve an alert")
+		if grafana.DrawsColumn(drawnColumns(p), nil, securityResolved, store == "graphite") {
+			continue
+		}
+		if !regexp.MustCompile(`\b` + securityResolved + `\b`).MatchString(descriptionOf(p)) {
+			t.Errorf("%s draws no %s column and its description does not name it: %s",
+				store, securityResolved, descriptionOf(p))
+		}
+	}
 }

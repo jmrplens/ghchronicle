@@ -13,8 +13,10 @@ import (
 // suite's runs; Graphite listed a workflow with one failure, counting the
 // `failure` conclusion alone; Elasticsearch listed every workflow that ran,
 // with a success rate beside it. Each store is held here to the same
-// question: a failure is any conclusion but success and the two that decided
-// nothing, and a workflow is listed past keepsFailing of them.
+// question: a failure is any conclusion but success and the three that decided
+// nothing, and a workflow is listed past keepsFailing of them. The third, a run
+// waiting for approval, joined in 2.11.0; the conclusions are written out here
+// rather than built from decidedNothing, which would pass whatever it said.
 func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, store := range AllStores() {
@@ -24,12 +26,14 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 		switch store.Name {
 		case "influxdb", "postgres":
 			want = []string{
-				"conclusion NOT IN ('" + cancelledRun + "', 'skipped')",
+				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required')",
+				"REPLACE(workflow, '.github/workflows/', '')",
 				fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing),
 			}
 		case "prometheus":
 			want = []string{
-				`conclusion!~"success|` + cancelledRun + `|skipped"`, `conclusion!~"` + cancelledRun + `|skipped"`, fmt.Sprintf("> %d", keepsFailing),
+				`conclusion!~"success|` + cancelledRun + `|skipped|action_required"`,
+				`conclusion!~"` + cancelledRun + `|skipped|action_required"`, fmt.Sprintf("> %d", keepsFailing),
 			}
 		case "graphite":
 			want = []string{
@@ -69,8 +73,9 @@ func queriesOf(p map[string]any) string {
 // TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing evaluates the
 // Elasticsearch twin over the runs of three workflows: one that failed four
 // times in five and was canceled once besides, one that failed once in two,
-// and one skipped every time. The first is the only row, with the failures and the share the SQL stores
-// select.
+// and one skipped every time, beside a run of the first stored while it waited
+// for approval. The first is the only row, with the failures and the share the
+// SQL stores select.
 func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 	t.Parallel()
 	var docs []esDoc
@@ -80,7 +85,7 @@ func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 			"conclusion": conclusion, "success": conclusion == "success",
 		})
 	}
-	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success"} {
+	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success", "action_required"} {
 		run("ci.yml", c)
 	}
 	run("pages.yml", "failure")
@@ -121,9 +126,18 @@ func TestGraphiteDropsTheRunsThatDidNotFail(t *testing.T) {
 	}
 	for conclusion, dropped := range map[string]bool{
 		"success": true, "failure": false, cancelledRun: true, "timed_out": false, "skipped": true,
+		"action_required": true, "startup_failure": false,
 	} {
 		if p := path(conclusion, "ci"); re.MatchString(p) != dropped {
 			t.Errorf("%s: dropped %v, want %v", p, !dropped, dropped)
+		}
+	}
+	// Graphite's expression and the SQL stores' list are one list: a
+	// conclusion added to decidedNothing that the expression still kept would
+	// be a failure in Graphite alone.
+	for _, conclusion := range decidedNothing {
+		if p := path(conclusion, "ci"); !re.MatchString(p) {
+			t.Errorf("%s: %s decided nothing in the other stores and is a failure in Graphite", p, conclusion)
 		}
 	}
 	if p := path("failure", "success"); re.MatchString(p) {

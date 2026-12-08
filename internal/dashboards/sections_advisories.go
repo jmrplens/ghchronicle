@@ -5,10 +5,19 @@ package dashboards
 //
 // An advisory still in triage or a draft is a daily snapshot, the same row
 // rewritten through the day and a new one each day, and a published or closed
-// one is a row dated when that happened. So both tables read the newest row
-// of each advisory inside the range, the way "Work elsewhere" reads an item,
-// and order by that row's date, with the advisory's identity breaking the tie
-// among the many open ones stamped at the same midnight.
+// one is a row dated when that happened. So the tables read the newest row of
+// each advisory, the way "Work elsewhere" reads an item, and order by that
+// row's date, with the advisory's identity breaking the tie among the many
+// open ones stamped at the same midnight.
+//
+// Whatever the dashboard range, as their descriptions had always said. Read
+// inside the range, a published advisory's one row left the default thirty
+// days a month after it was published, and with it the advisory:
+// GHSA-fq4c-jvch-7jr8, published on 2026-10-25, was in none of them on
+// 2026-12-08. The three measurements are small, 114 rows of 12 advisories,
+// 3 and 4 rows in production that day, and grow by a row a day per advisory
+// still open. Elasticsearch, whose every query the range bounds, keeps a
+// window of its own as long as wholeHistory's (esWholeHistory).
 //
 // The summary of an advisory that is not published is written only when
 // advisories.unpublished_details is on, so a row of one may read
@@ -33,7 +42,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 		` CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS "Merged or closed",` +
 		` x.fix_state AS "State", x.title AS "Title", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn" +
-		" FROM " + m + " WHERE $__timeFilter(time)) x" +
+		" FROM " + m + " WHERE " + wholeHistory + ") x" +
 		" WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name, x.ghsa, x.number LIMIT 40"
 	esT, esTF := esTbl(m, []any{
 		b.tm("full_name", 100), b.tm("ghsa", 200), b.tm("number", 20), b.newestDoc(),
@@ -52,9 +61,10 @@ func advisoryFixTable(b *builder, y int) Panel {
 				"its state and title are strings besides."),
 		GRNote: cannot("each fix, newest first, with its state and a link to its advisory.",
 			"Graphite keeps no strings, and a fix is its state and its title.", "graphite"),
-		Desc: "The pull requests this account opened in the temporary private fork of an " +
-			"advisory it reported, where a fix waits under embargo until the maintainers merge " +
-			"it from the advisory. Merged or closed is when the fork said so. Publishing an " +
+		ESOpts: Opts{"time_from": esWholeHistory},
+		Desc: "The pull requests this account opened, whatever the dashboard range, in the " +
+			"temporary private fork of an advisory it reported, where a fix waits under " +
+			"embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an " +
 			"advisory deletes its fork, and a fix still open when the fork went is settled by " +
 			"asking the repository whether its head reached the branch it was for, merged if it " +
 			"did and unknown if not: the row is then dated when the advisory was published or " +
@@ -67,7 +77,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 			ownerLinkOn("GHSA", "the advisory"),
 		},
 		ES: esT, ESTF: esTF,
-		ESDesc: "Elasticsearch reads each fix's newest document in the range. It has no Opened " +
+		ESDesc: "Elasticsearch reads each fix's newest document. It has no Opened " +
 			"column, that being the row's date less how long the fix has been open, which a " +
 			"bucket cannot subtract, and no Merged or closed column, which is the row's date " +
 			"for some states and nothing for the rest.",
@@ -94,7 +104,7 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 		` x.advisory_state AS "State", x.severity AS "Severity", x.summary AS "Summary", ` +
 		extra + `, x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa ORDER BY time DESC) AS rn" +
-		" FROM " + m + " WHERE $__timeFilter(time)" + where + ") x" +
+		" FROM " + m + " WHERE " + wholeHistory + where + ") x" +
 		" WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name, x.ghsa LIMIT 40"
 
 	buckets := []any{
@@ -119,7 +129,8 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 	}
 	esT, esTF := esTbl(m, buckets, metrics, names, esWhere, hideColumns(panelESTime))
 
-	desc := "Every security advisory of these repositories: the reports others sent " +
+	desc := "Every security advisory of these repositories, whatever the dashboard range: " +
+		"the reports others sent " +
 		"through private vulnerability reporting, and the drafts and publications of " +
 		"their maintainers. No other endpoint lists a report, and the ones closed " +
 		"without publication are seen nowhere else. Opened is when it was reported or " +
@@ -128,7 +139,8 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 		"advisories.unpublished_details is on."
 	if !received {
 		desc = "The advisories this account reported, is credited in or collaborates on in " +
-			"other people's repositories, found without a list: the inbox, the issues and " +
+			"other people's repositories, whatever the dashboard range, found without a list: " +
+			"the inbox, the issues and " +
 			"pull requests it took part in, the repositories it contributed to and the " +
 			"reviewed global database each name repositories to ask. Credit is what the " +
 			"advisory credits the account as. Opened and Published or closed read as in the " +
@@ -144,14 +156,15 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 			"link to it.",
 			"Graphite keeps no strings, and an advisory is its state, its severity and its summary.",
 			"graphite"),
-		Desc: desc,
+		Desc:   desc,
+		ESOpts: Opts{"time_from": esWholeHistory},
 		Overrides: []any{
 			fullNameColumn(), width("GHSA", 170), when("Opened"), unitOf("Published or closed", "time: YYYY-MM-DD HH:mm", 165),
 			width("State", 90),
 			width("Severity", 90), width(extraName, 110), ownerLinkOn("GHSA", "the advisory"),
 		},
 		ES: esT, ESTF: esTF,
-		ESDesc: "Elasticsearch reads each advisory's newest document in the range, over the " +
+		ESDesc: "Elasticsearch reads each advisory's newest document, over the " +
 			"hundred repositories with the most documents. It has no Opened column, that being " +
 			"the row's date less how long the advisory has been open, which a bucket cannot " +
 			"subtract, and no Published or closed column, which is the row's date for some " +

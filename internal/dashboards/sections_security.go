@@ -63,9 +63,9 @@ func rulesBypassed(b *builder) Panel {
 			"rule_type": "Rule", "repo": "Repository", "result": "Result",
 			"ruleset_name": "Ruleset", "source": "Source", "Value": "Pushes",
 		}, []string{"owner", "full_name", "ruleset_id", "instance", "job", "__name__"})},
-		Desc: "Every rule a push walked past, and every one that stopped a push, dated " +
-			"when it was pushed. Ruleset rules and bypasses says who may walk past a rule; " +
-			"this is who did. Result is bypass for a push that went through anyway and fail " +
+		Desc: "Every rule a push walked past in the range, and every one that stopped a " +
+			"push, dated when it was pushed. Ruleset rules and bypasses says who may walk " +
+			"past a rule; this is who did. Result is bypass for a push that went through anyway and fail " +
 			"for one the rule stopped. Source is ruleset, protected_branch for classic " +
 			"branch protection, which has no ruleset name, or a feature that judges pushes " +
 			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +
@@ -127,6 +127,7 @@ const (
 	securityCVSS         = "CVSS"
 	securityWorstCVSS    = "Worst CVSS"
 	securityOutcome      = "Outcome"
+	securityResolved     = "Resolved"
 )
 
 // onOff renders a genuinely two-state boolean column as a word rather than as
@@ -382,14 +383,34 @@ func openAlerts(b *builder) []Panel {
 // securityResolveDesc is what the Dependabot resolution table says about
 // itself, out here rather than at its call site so that the function building
 // the section stays inside the maintainability the linter holds it to.
-const securityResolveDesc = "Dependabot alerts that were fixed or dismissed, newest " +
-	"first, with the advisory each one was and how long it stayed open. Outcome is which " +
+const securityResolveDesc = "Dependabot alerts that were fixed or dismissed, resolved in " +
+	"the range, whenever raised, newest resolution first, with the advisory each one was and " +
+	"how long it stayed open: the rows are read whatever the dashboard range, so an alert " +
+	"that took longer than the range to resolve is here too. Outcome is which " +
 	"of the two it was, read from the alert's own state rather than from the reason it " +
 	"was dismissed: an account that has only ever fixed its alerts has never written such " +
 	"a reason, and a column these stores were never given does not exist to be selected. " +
 	"The score is there because the word rounds it away: one alert in the measured " +
 	"account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the " +
 	"advisory carries one."
+
+// raisedInRange is what the two tables of resolved alerts say in a store that
+// cannot read them by their resolution. The row is dated when the alert was
+// raised, and the instant it was resolved is that date plus a field, which a
+// range query in Elasticsearch cannot add and a Graphite path does not hold:
+// both read the alerts raised in the range, which leaves out the ones that
+// took longer than the range to resolve.
+func raisedInRange(store string) string {
+	return store + " reads the alerts raised in the range rather than the ones resolved in " +
+		"it, a resolution being the raised date plus how long it took, which this store " +
+		"cannot compare with the range: an alert that took longer than the range to " +
+		"resolve is not here."
+}
+
+// noResolvedColumn is what "Time to resolve an alert" says in the two stores
+// that read the alerts raised in the range: the column the SQL stores sort on
+// is the same sum, which neither can compute.
+const noResolvedColumn = "Nor is there a Resolved column, which is that sum."
 
 // securityOldestDesc is what the table of open alerts says about itself, out
 // here for the reason securityResolveDesc is.
@@ -439,12 +460,25 @@ func scanningAndResolution(b *builder) []Panel {
 	// The severity is alert_severity, a field, since 2.9.0: an advisory
 	// GitHub re-rated after the alert was raised was two rows of it as a tag,
 	// and this table counted it twice.
-	resolve := `SELECT package AS "Package", time AS "Raised", repo AS "Repository",` +
+	//
+	// The row is dated when the alert was raised, and this table is about the
+	// ones resolved, so it reads the whole history and keeps the alerts whose
+	// resolution falls in the range. Read on the range by the raised date, it
+	// never listed an alert that took longer than the range to resolve: on
+	// 2026-12-08, 33 of production's 406 resolved Dependabot alerts took over
+	// 30 days, and 1,297 of its 1,636 code scanning alerts. Thirty days then
+	// held 33 resolutions against 26 raised and resolved, and 113 against 108,
+	// read in 0.04 and 0.07 s.
+	resolvedAt := laterSQL("time", "seconds_to_resolve")
+	resolvedInRange := " AND seconds_to_resolve IS NOT NULL AND " + resolvedAt + " >= $__timeFrom()" +
+		" AND " + resolvedAt + " <= $__timeTo()"
+	resolve := `SELECT package AS "Package", ` + resolvedAt + ` AS "` + securityResolved + `",` +
+		` time AS "Raised", repo AS "Repository",` +
 		` alert_severity AS "Severity", summary AS "Advisory",` +
 		` COALESCE(cvss_v4, cvss) AS "` + securityCVSS + `", alert_state AS "` + securityOutcome + `",` +
 		` seconds_to_resolve AS "Time to resolve", url AS "Link"` +
-		" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND " + RF +
-		" AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name, number LIMIT 25"
+		" FROM gh_dependabot_alert_item WHERE " + wholeHistory + " AND " + RF + resolvedInRange +
+		" ORDER BY 2 DESC, full_name, number LIMIT 25"
 	// Both alert families spell "no longer open" the same way. The state is a
 	// field on the row, since it moves after the date the row carries, and
 	// the exporter reads it back as a label.
@@ -456,8 +490,8 @@ func scanningAndResolution(b *builder) []Panel {
 	csi := "gh_code_scanning_alert_item"
 	scanResolve := `SELECT severity AS "Severity", COUNT(*) AS "Alerts",` +
 		` median(CAST(seconds_to_resolve AS DOUBLE)) AS "Time to resolve"` +
-		securityFrom + csi + ciInRange + RF +
-		" AND seconds_to_resolve IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1"
+		securityFrom + csi + " WHERE " + wholeHistory + " AND " + RF + resolvedInRange +
+		" GROUP BY 1 ORDER BY 2 DESC, 1"
 	an, di := "gh_code_scanning_analysis", "gh_dependabot_alert_item"
 	// The alerts still open, oldest first, from both families in one list:
 	// the two stats at the top count them and this is the one place that
@@ -563,13 +597,15 @@ func scanningAndResolution(b *builder) []Panel {
 				}, nil),
 
 				Opts: Opts{"sort": "Alerts"},
-				Desc: "Code scanning alerts that were fixed or dismissed, and how long each " +
-					"severity stayed open. The list was always downloaded whole and these dates " +
-					"thrown away, so before this only the open count existed.",
+				Desc: "Code scanning alerts that were fixed or dismissed, resolved in the range, " +
+					"whenever raised, and how long each severity stayed open: the rows are read " +
+					"whatever the dashboard range, so an alert that took longer than the range " +
+					"to resolve is counted too. The list was always downloaded whole and these " +
+					"dates thrown away, so before this only the open count existed.",
 				PromDesc:  sinceStart + " " + lastSweep,
 				Overrides: []any{unitOf(securityResolveTime, "s", 190), barCell("Alerts", "short", 140)},
-				GR:        scanResGR, GRTF: scanResGRtf, GRDesc: grSlot,
-				ES: scanResES, ESTF: scanResEStf,
+				GR:        scanResGR, GRTF: scanResGRtf, GRDesc: raisedInRange("Graphite") + " " + grSlot,
+				ES: scanResES, ESTF: scanResEStf, ESDesc: raisedInRange("Elasticsearch"),
 			}),
 		panel("table", "Time to resolve an alert", box{W: 12, H: 8, X: 12, Y: 12}, []Target{sqlT(resolve)}, &P{
 			Prom: []Target{
@@ -585,14 +621,17 @@ func scanningAndResolution(b *builder) []Panel {
 			// The count stands for the alerts the SQL stores list, and the
 			// worst of the scores where they draw each one.
 			PromAt: map[string]string{"Alerts": "Advisory", securityWorstCVSS: securityCVSS},
-			Opts:   Opts{"sort": "Raised"},
+			Opts:   Opts{"sort": securityResolved},
+			// Elasticsearch lists the documents with no Resolved column to
+			// sort by, and keeps the order it had.
+			ESOpts: Opts{"sort": "Raised"},
 			Desc:   securityResolveDesc,
 			PromDesc: "Prometheus keeps the severity only, so this is the alerts resolved per " +
 				"severity, the worst mean score and the mean time, and no alert's Package, " +
-				"Raised, Repository, Advisory, CVSS or Outcome survives the exporter. " +
+				"Resolved, Raised, Repository, Advisory, CVSS or Outcome survives the exporter. " +
 				sinceStart + " " + lastSweep,
 			Overrides: []any{
-				when("Raised"), repoColumn(), width("Severity", 90),
+				when(securityResolved), when("Raised"), repoColumn(), width("Severity", 90),
 				width("Package", 130), width(securityCVSS, 70), width(securityOutcome, 110),
 				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", "the alert"),
 			},
@@ -604,8 +643,8 @@ func scanningAndResolution(b *builder) []Panel {
 			GRDesc: "Graphite names each row repository and package from the path and keeps " +
 				"no text, so the advisory and the severity are missing: the severity moves " +
 				"after an alert is raised, so it is a field, which Graphite does not keep as " +
-				"text. " + grRows + " " + grSlot,
-			ES: resES, ESTF: resEStf, ESDesc: esNewest,
+				"text. " + raisedInRange("Graphite") + " " + noResolvedColumn + " " + grRows + " " + grSlot,
+			ES: resES, ESTF: resEStf, ESDesc: raisedInRange("Elasticsearch") + " " + noResolvedColumn + " " + esNewest,
 		}),
 		scanResultsByTool(b),
 		panel("table", "Oldest open alerts", box{W: 24, H: 7, X: 0, Y: 34}, []Target{sqlT(oldest)}, &P{

@@ -4,6 +4,15 @@ import "fmt"
 
 // ── Stars and forks ─────────────────────────────────────────────────────────
 
+// archivedStarsLeftOut is what the star curve and the bars say about the
+// repositories the filter sets aside. An archived one that is not collected
+// writes gh_repo_total and no gh_repo or gh_star_day, so the Overview's Stars
+// counts it and these two do not: on 2026-12-08 the Overview read 481, the 402
+// of the 56 repositories collected and 79 of the 17 archived, and the curve
+// ended at 403.
+const archivedStarsLeftOut = "Archived repositories the filter sets aside are not here; " +
+	"the Overview's Stars counts them."
+
 func stars(b *builder) []Panel {
 	// The star counts read gh_star_day, the daily history GitHub serves for
 	// every repository, and not gh_star: Stars gained over time in every
@@ -168,7 +177,7 @@ func stars(b *builder) []Panel {
 				"no longer lists, but a star given more than thirty weeks ago and later " +
 				"taken back can stay in it, so it can also sit above. Against GitHub " +
 				"Enterprise Server, which does not serve the history, the curve is empty " +
-				"in those two stores. " + bucketFollowsRange,
+				"in those two stores. " + archivedStarsLeftOut + " " + bucketFollowsRange,
 			Opts: dayBins,
 			PromDesc: "In Prometheus the curve is the repositories' star count as the " +
 				"exporter read it, so it starts the day the exporter did and sits at " +
@@ -181,7 +190,7 @@ func stars(b *builder) []Panel {
 		}),
 		panel("barchart", "Stars by repository", box{W: 12, H: 8, X: 0, Y: 8}, []Target{sqlT(byRepo)}, &P{
 			Prom:     []Target{promTbl(fmt.Sprintf("topk(12, max by (full_name, repo) (github_repo_stars{%s}) > 0)", PF))},
-			Desc:     "The twelve most starred; the rest are one bar called other.",
+			Desc:     "The twelve most starred; the rest are one bar called other. " + archivedStarsLeftOut,
 			PromDesc: "Prometheus shows the twelve and folds nothing.",
 			PromTF:   []any{organize(map[string]string{"repo": "Repository", "Value": "Stars"}, nil)},
 			GR:       byRepoGR, GRTF: byRepoGRtf,

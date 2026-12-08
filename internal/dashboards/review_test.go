@@ -419,13 +419,32 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 	if p["type"] != "stat" {
 		t.Errorf("the success rate is a %v, and a gauge four units tall loses its arc on a phone", p["type"])
 	}
-	if !strings.Contains(sql, "conclusion IN ('"+cancelledRun+"', 'skipped')") {
-		t.Errorf("the undecided runs are not counted apart: %s", sql)
+	// Undecided is the runs every other panel leaves out of the failures,
+	// written out here rather than built from decidedNothing, so that a
+	// conclusion added to that list and not to this tile fails. Until 2.11.0
+	// the tile read canceled and skipped alone, and a run stored while it
+	// waited for approval was in no count but Runs.
+	if !strings.Contains(sql, "conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required')") {
+		t.Errorf("the undecided runs are not the ones that decided nothing: %s", sql)
 	}
 	prom := mustPanel(t, rendered(t, "prometheus"), ciStats)
 	raw := asJSON(t, prom["targets"])
 	if !strings.Contains(raw, `conclusion=~\"success|failure\"`) {
 		t.Errorf("the Prometheus denominator is every run: %s", raw)
+	}
+	for store, want := range map[string]string{
+		"prometheus":    `conclusion=~\"` + cancelledRun + `|skipped|action_required\"`,
+		"graphite":      `.{` + cancelledRun + `,skipped,action_required}.`,
+		"elasticsearch": `conclusion:(` + cancelledRun + ` OR skipped OR action_required)`,
+	} {
+		if got := asJSON(t, mustPanel(t, rendered(t, store), ciStats)["targets"]); !strings.Contains(got, want) {
+			t.Errorf("%s does not count the runs that decided nothing as undecided, want %s in %s", store, want, got)
+		}
+	}
+	for _, store := range Names() {
+		if d := descriptionOf(mustPanel(t, rendered(t, store), ciStats)); !strings.Contains(d, "waited for approval") {
+			t.Errorf("%s does not say a run that waited for approval is undecided: %s", store, d)
+		}
 	}
 }
 
@@ -1056,6 +1075,33 @@ func TestEveryStoreExcludesTheSentinelTheSameWay(t *testing.T) {
 		}
 		if !strings.Contains(got, tc.want) {
 			t.Errorf("%s: the cost table does not exclude the unattributed charge with %s:\n%s",
+				tc.store, tc.want, got)
+		}
+	}
+	// Languages starred is the second table of names with the sentinel among
+	// them: a star of a repository GitHub detects no language in carries it as
+	// a field since 2.10.0, and every store but Graphite, which cannot draw the
+	// panel, drew it as the fourth bar of production's 98 stars, ten of them.
+	// The SQL stores compared against the empty string, as the cost table once
+	// did. Prometheus takes it away after the grouping, where 2.9.0's series,
+	// which name the language with `language`, carry it under repo_language
+	// too.
+	for _, tc := range []struct {
+		store, want string
+		sql         bool
+	}{
+		{store: "influxdb", want: `repo_language <> '(none)'`, sql: true},
+		{store: "postgres", want: `repo_language <> '(none)'`, sql: true},
+		{store: "elasticsearch", want: `NOT repo_language.keyword:\"(none)\"`},
+		{store: "prometheus", want: `unless on (repo_language) label_replace(vector(1), \"repo_language\", \"(none)\", \"\", \"\")`},
+	} {
+		panel := mustPanel(t, rendered(t, tc.store), "Languages starred")
+		got := asJSON(t, panel["targets"])
+		if tc.sql {
+			got = allSQL(panel)
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: Languages starred does not exclude the stars of no language with %s:\n%s",
 				tc.store, tc.want, got)
 		}
 	}
