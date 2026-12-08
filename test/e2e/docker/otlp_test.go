@@ -104,14 +104,14 @@ func TestOTLPKeepsTheDateOfTheEvent(t *testing.T) {
 	})
 
 	t.Run("a daily snapshot keeps its own day", func(t *testing.T) {
-		d := otlpOne(t, have, "github.traffic.count", trafficDayAt, map[string]string{"kind": "views"})
+		d := otlpOne(t, have, "github.traffic.count", trafficDayAt(), map[string]string{"kind": "views"})
 		if d.value != 120 {
 			t.Errorf("the traffic day reads %v, want 120", d.value)
 		}
 	})
 
 	t.Run("a run keeps the moment it finished", func(t *testing.T) {
-		d := otlpOne(t, have, "github.workflow.run.duration.seconds", runFinishedAt,
+		d := otlpOne(t, have, "github.workflow.run.duration.seconds", runFinishedAt(),
 			map[string]string{"conclusion": "success"})
 		if d.value != 220 {
 			t.Errorf("the run's duration reads %v, want 220", d.value)
@@ -120,16 +120,16 @@ func TestOTLPKeepsTheDateOfTheEvent(t *testing.T) {
 
 	t.Run("nothing dated was restamped with the sweep's clock", func(t *testing.T) {
 		// What raw mode is for. Without it the sink reduces to current values
-		// and stamps them now, and every one of these would land inside the
-		// sweep window instead of before it.
+		// and stamps them now, and every one of these would land at or after
+		// the sweep's instant instead of before it.
 		for _, metric := range []string{"github.star.starred", "github.traffic.count"} {
 			for _, d := range have {
 				if d.metric != metric {
 					continue
 				}
-				if !d.at.Before(sweep.Started) {
-					t.Errorf("%s carries a reading stamped %s, inside the sweep that collected it",
-						metric, d.at.Format(time.RFC3339Nano))
+				if !d.at.Before(sweep.Now) {
+					t.Errorf("%s carries a reading stamped %s, not before the instant %s of the sweep that collected it",
+						metric, d.at.Format(time.RFC3339Nano), sweep.Now.Format(time.RFC3339))
 					break
 				}
 			}
@@ -137,11 +137,9 @@ func TestOTLPKeepsTheDateOfTheEvent(t *testing.T) {
 	})
 
 	t.Run("a current-state gauge is stamped when the sweep looked", func(t *testing.T) {
-		at := otlpNewest(t, have, "github.repo.stars")
-		if at.Before(sweep.Started) || at.After(sweep.Finished) {
-			t.Errorf("the newest github.repo.stars is stamped %s, outside the sweep (%s to %s)",
-				at.Format(time.RFC3339Nano), sweep.Started.Format(time.RFC3339),
-				sweep.Finished.Format(time.RFC3339))
+		if at := otlpNewest(t, have, "github.repo.stars"); !at.Equal(sweep.Now) {
+			t.Errorf("the newest github.repo.stars is stamped %s, not at the sweep's instant %s",
+				at.Format(time.RFC3339Nano), sweep.Now.Format(time.RFC3339))
 		}
 	})
 }

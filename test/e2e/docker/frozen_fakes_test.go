@@ -1,0 +1,145 @@
+package docker
+
+// Untagged, unlike every other file of this package but doc.go, so that
+// `make test-race` runs it without Docker: it reads the package's source and
+// starts nothing.
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"testing"
+)
+
+// TestEveryFakeOfTheSuiteIsFrozenAtItsInstant holds the containerised suite
+// to its one clock (clock_test.go): a fake started or frozen anywhere but in
+// newSuiteGitHub would resolve its fixtures at another instant, and a
+// collector started with an environment other than collectorEnviron's would
+// date its sweep by the wall clock, or not start at all. Either loads one
+// store a day apart from another whenever a fixture's time of day falls
+// between them, which is what stopped 2.9.0's release on Secret rotation.
+func TestEveryFakeOfTheSuiteIsFrozenAtItsInstant(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	commands := 0
+	for _, name := range files {
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			commands += checkFrozen(t, fset, fn)
+		}
+	}
+	// A floor, so that a rename of what is looked for fails here rather than
+	// leaving this asking nothing.
+	if commands < 4 {
+		t.Fatalf("only %d runs of the collector found, so this read almost nothing", commands)
+	}
+}
+
+// programs that are not the collector: the go tool that builds it, and the
+// docker CLI that runs the stores.
+var notTheCollector = map[string]bool{"goTool": true, "dockerBin": true}
+
+// checkFrozen fails for every fake fn starts or freezes outside
+// newSuiteGitHub, and for every collector it starts without the suite's
+// environment, and says how many collectors it starts.
+func checkFrozen(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) int {
+	t.Helper()
+	started := map[string]token.Pos{}
+	environ := map[string]bool{}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.CallExpr:
+			sel, ok := node.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, _ := sel.X.(*ast.Ident)
+			switch {
+			case pkg != nil && pkg.Name == "fakegh" && sel.Sel.Name == "New" && fn.Name.Name != "newSuiteGitHub":
+				t.Errorf("%s: %s starts a fake with fakegh.New; start it with newSuiteGitHub, which freezes it "+
+					"at the suite's instant", fset.Position(node.Pos()), fn.Name.Name)
+			case sel.Sel.Name == "FreezeAt" && fn.Name.Name != "newSuiteGitHub":
+				t.Errorf("%s: %s freezes a fake at an instant of its own; every fake of the suite is frozen at "+
+					"suiteNow, by newSuiteGitHub", fset.Position(node.Pos()), fn.Name.Name)
+			}
+		case *ast.AssignStmt:
+			for i, rhs := range node.Rhs {
+				if i >= len(node.Lhs) {
+					break
+				}
+				if program, isExec := execProgram(rhs); isExec && !notTheCollector[program] {
+					if v, isIdent := node.Lhs[i].(*ast.Ident); isIdent {
+						started[v.Name] = rhs.Pos()
+					}
+				}
+				if sel, isSel := node.Lhs[i].(*ast.SelectorExpr); isSel && sel.Sel.Name == "Env" {
+					if v, isIdent := sel.X.(*ast.Ident); isIdent && suiteEnviron(rhs) {
+						environ[v.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	for name, pos := range started {
+		if !environ[name] {
+			t.Errorf("%s: %s starts the collector as %s without setting its Env to collectorEnviron() or "+
+				"collectorEnvironAt(...), so it would not date its sweep by the suite's instant",
+				fset.Position(pos), fn.Name.Name, name)
+		}
+	}
+	return len(started)
+}
+
+// execProgram is the program an exec.Command or exec.CommandContext call
+// runs, when it is named by an identifier.
+func execProgram(e ast.Expr) (string, bool) {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return "", false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	if pkg, isIdent := sel.X.(*ast.Ident); !isIdent || pkg.Name != "exec" {
+		return "", false
+	}
+	arg := 0
+	switch sel.Sel.Name {
+	case "Command":
+	case "CommandContext":
+		arg = 1
+	default:
+		return "", false
+	}
+	if len(call.Args) <= arg {
+		return "", true
+	}
+	if id, isIdent := call.Args[arg].(*ast.Ident); isIdent {
+		return id.Name, true
+	}
+	return "", true
+}
+
+// suiteEnviron says e is a call of collectorEnviron or collectorEnvironAt.
+func suiteEnviron(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	id, ok := call.Fun.(*ast.Ident)
+	return ok && (id.Name == "collectorEnviron" || id.Name == "collectorEnvironAt")
+}

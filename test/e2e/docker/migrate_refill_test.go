@@ -63,7 +63,7 @@ func TestMigrateYesReadsTheHistoryBackIntoTheStoresItCleared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gh := newSQLStoresGitHub(t)
+	gh := newSuiteGitHub(t)
 	cfg := refillConfig(t, s, dir, gh.URL())
 	started := time.Now()
 	stdout, stderr, err := refillExec(ctx, t, binary, cfg)

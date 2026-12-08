@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,12 +43,6 @@ const sqlStoresLogin = fakegh.Login
 // here without anybody remembering to add it.
 var sqlStoresFamilies = fakegh.Families()
 
-// newSQLStoresGitHub starts the shared fake on the fixture set above.
-func newSQLStoresGitHub(tb testing.TB) *fakegh.Server {
-	tb.Helper()
-	return fakegh.New(tb, sqlStoresFixtures)
-}
-
 // sqlStoresPoint is one line of the file sink's JSON format. The sweep writes
 // that file as well as to the stores, so an assertion can compare what a store
 // holds against what the sweep actually emitted rather than against a guess.
@@ -75,12 +68,18 @@ type sqlStoresSweep struct {
 	Log string
 	// Database is the InfluxDB database the sweep wrote to.
 	Database string
-	// Started and Finished bracket the run. A point that carries the date of
-	// the thing that happened falls outside that window; one that was stamped
-	// when the sweep looked falls inside it, and that is the difference this
-	// suite exists to measure.
+	// Now is the instant the sweep dated itself by, the suite's own for every
+	// sweep but one (see clock_test.go): a point stamped when the sweep looked
+	// carries it exactly, and one that carries the date of the thing that
+	// happened does not, which is the difference this suite exists to measure.
+	Now time.Time
+	// Started and Finished bracket the run on the wall clock, for its timing.
 	Started  time.Time
 	Finished time.Time
+	// GitHub is the address of the fake the sweep read, which some urls it
+	// wrote carry: every process starts a fake of its own, so a comparison
+	// of two sweeps replaces it first.
+	GitHub string
 }
 
 var (
@@ -95,7 +94,7 @@ var (
 func sqlStoresRun(ctx context.Context, tb testing.TB, s *Stack) *sqlStoresSweep {
 	tb.Helper()
 	sweepOnce.Do(func() {
-		sweepShared, errSweep = sqlStoresSweepInto(ctx, tb, s, "sweep", s.InfluxDatabase, time.Time{})
+		sweepShared, errSweep = sqlStoresSweepInto(ctx, tb, s, "sweep", s.InfluxDatabase, suiteNow())
 	})
 	if errSweep != nil {
 		tb.Fatalf("the sweep the assertions read back never finished: %v", errSweep)
@@ -104,29 +103,21 @@ func sqlStoresRun(ctx context.Context, tb testing.TB, s *Stack) *sqlStoresSweep 
 }
 
 // sqlStoresSweepInto runs one sweep into a named working directory and a named
-// InfluxDB database. Every caller past the first wants its own of both.
-//
-// fakeNow, when it is not zero, is the instant the fake's fixtures are dated
-// from, instead of the moment each request arrives. A sweep that has to write
-// what an earlier one wrote passes that one's start: the fake is new for every
-// sweep and resolves its relative dates at request time, so without it a UTC
-// midnight between the two moves every traffic day, run, commit and star onto
-// a timestamp the first sweep never wrote.
+// InfluxDB database, dated at, against a fake frozen at the suite's instant.
+// Every caller past the first wants its own of both, and every caller but one
+// passes suiteNow: the fixtures stand still at the suite's instant whatever
+// the sweep is dated, so a sweep dated later reads the same history.
 func sqlStoresSweepInto(ctx context.Context, tb testing.TB, s *Stack, name, database string,
-	fakeNow time.Time,
+	at time.Time,
 ) (*sqlStoresSweep, error) {
 	tb.Helper()
-	gh := newSQLStoresGitHub(tb)
-	if !fakeNow.IsZero() {
-		gh.FreezeAt(fakeNow)
-	}
-	return sqlStoresSweepWith(ctx, tb, s, name, database, gh)
+	return sqlStoresSweepWith(ctx, tb, s, name, database, newSuiteGitHub(tb), at)
 }
 
 // sqlStoresSweepWith is the same sweep against a fake the caller started, for
 // one that needs an account the base fixtures do not describe.
 func sqlStoresSweepWith(ctx context.Context, tb testing.TB, s *Stack, name, database string,
-	gh *fakegh.Server,
+	gh *fakegh.Server, at time.Time,
 ) (*sqlStoresSweep, error) {
 	tb.Helper()
 	dir, err := sqlStoresWorkDir(name)
@@ -142,13 +133,16 @@ func sqlStoresSweepWith(ctx context.Context, tb testing.TB, s *Stack, name, data
 		SQL:      filepath.Join(dir, "points.sql"),
 		Points:   filepath.Join(dir, "points.jsonl"),
 		Database: database,
+		Now:      at.UTC(),
 	}
+	sweep.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := sqlStoresConfig(sweep, s, gh.URL())
 	if err != nil {
 		return nil, err
 	}
 	sweep.Started = time.Now().UTC()
-	sweep.Log, err = sqlStoresExec(ctx, tb, binary, cfg)
+	tb.Logf("sweep %s started %s dated %s", name, sweep.Started.Format(time.RFC3339), sweep.Now.Format(time.RFC3339))
+	sweep.Log, err = sqlStoresExecAt(ctx, tb, binary, cfg, sweep.Now)
 	sweep.Finished = time.Now().UTC()
 	// Kept beside the artifacts as well as returned, because the answer to
 	// "why does the store not hold this" is usually in the sweep's own log and
@@ -179,9 +173,15 @@ func sqlStoresWorkDir(name string) (string, error) {
 	return dir, nil
 }
 
-// sqlStoresBuild builds the collector. Every sweep builds its own rather than
-// sharing one, because the Go build cache makes the second build free and a
-// shared binary would need a lifetime nothing here has.
+// sqlStoresBuild builds the collector, linked to read the suite's instant.
+// Every sweep builds its own rather than sharing one, because the Go build
+// cache makes the second build free and a shared binary would need a lifetime
+// nothing here has.
+//
+// It then asks the binary whether the link took: -X naming a variable the
+// binary does not have links without a word, and a binary on the wall clock
+// would load the stores on three clocks again and pass until a fixture's time
+// of day fell between two sweeps.
 func sqlStoresBuild(ctx context.Context, dir string) (string, error) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
@@ -193,10 +193,18 @@ func sqlStoresBuild(ctx context.Context, dir string) (string, error) {
 	// uninstrumented one (harness_race_test.go).
 	ctx, cancel := context.WithTimeout(ctx, collectorBuildTimeout)
 	defer cancel()
-	build := exec.CommandContext(ctx, goTool, collectorBuildArgs(binary)...)
+	build := exec.CommandContext(ctx, goTool, collectorBuildArgs(binary, clockLink)...)
 	build.Dir = filepath.Join("..", "..", "..")
 	if out, buildErr := build.CombinedOutput(); buildErr != nil {
 		return "", fmt.Errorf("go build: %w\n%s", buildErr, out)
+	}
+	ask := exec.CommandContext(ctx, binary, "-version")
+	ask.Env = collectorEnviron()
+	out, err := ask.CombinedOutput()
+	want := "; clock from " + clockVariable + " at " + suiteNow().Format(time.RFC3339)
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(out)), want) {
+		return "", fmt.Errorf("the collector built with %q does not say its clock is frozen (%v): its -version "+
+			"is %q, and the suite needs one ending %q", clockLink, err, strings.TrimSpace(string(out)), want)
 	}
 	return binary, nil
 }
@@ -248,27 +256,22 @@ log:
 	return path, nil
 }
 
-// collectorEnviron is the environment every run of the collector gets: no
-// proxy from the environment, no real token anywhere near this, and under
-// -race the detector's settings (harness_race_test.go), last so that they win
-// over a GORACE of the caller's shell: one naming a log_path would send the
-// report to a file that racereport.Check never reads.
-func collectorEnviron() []string {
-	return slices.Concat(os.Environ(),
-		[]string{"HTTPS_PROXY=", "HTTP_PROXY=", "NO_PROXY=*", "GITHUB_TOKEN="},
-		raceEnviron())
+// sqlStoresExec runs one sweep at the suite's instant and returns everything it
+// printed. A sink that could not write still exits zero, so the log is the
+// result as much as the status is, and every caller reads it. A race report in
+// it fails the test here, whatever the caller goes on to assert.
+func sqlStoresExec(ctx context.Context, tb testing.TB, binary, cfg string) (string, error) {
+	tb.Helper()
+	return sqlStoresExecAt(ctx, tb, binary, cfg, suiteNow())
 }
 
-// sqlStoresExec runs one sweep and returns everything it printed. A sink that
-// could not write still exits zero, so the log is the result as much as the
-// status is, and every caller reads it. A race report in it fails the test
-// here, whatever the caller goes on to assert.
-func sqlStoresExec(ctx context.Context, tb testing.TB, binary, cfg string) (string, error) {
+// sqlStoresExecAt is sqlStoresExec dated at.
+func sqlStoresExecAt(ctx context.Context, tb testing.TB, binary, cfg string, at time.Time) (string, error) {
 	tb.Helper()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "-config", cfg, "-once")
-	cmd.Env = collectorEnviron()
+	cmd.Env = collectorEnvironAt(at)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()

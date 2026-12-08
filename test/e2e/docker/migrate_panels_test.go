@@ -63,8 +63,10 @@ func TestAfterAMigrationThePanelsReadTheAnswerTakenBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().UTC()
-	old := panelsWrittenBy260(ctx, t, binary, dir, at)
+	// Both fakes are frozen at the suite's instant, the one before the answer
+	// was taken back and the one after, so the comment is read at the same
+	// instant before its acceptance and after.
+	old := panelsWrittenBy260(ctx, t, binary, dir)
 
 	other := seedPanels(ctx, t, s, panelsOther, old, dir)
 	untouched := other.holds(ctx, t)
@@ -84,8 +86,7 @@ func TestAfterAMigrationThePanelsReadTheAnswerTakenBack(t *testing.T) {
 			}
 
 			beside := ns.holdsBeside(ctx, t, "gh_discussion_comment")
-			gh := fakegh.New(t, sqlStoresFixtures, fakegh.TakenBackOverlay(t, sqlStoresFixtures))
-			gh.FreezeAt(at)
+			gh := newSuiteGitHub(t, fakegh.TakenBackOverlay(t, sqlStoresFixtures))
 			cfg := ns.config(t, dir, gh.URL())
 			ns.dryRun(ctx, t, binary, cfg)
 			stdout, stderr, runErr := panelsExec(ctx, t, binary, cfg, mode.args...)
@@ -223,10 +224,9 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 // taken back: this release's sweep through the file sink, with is_answer put
 // back as the tag it was, and each accepted comment written again at the
 // same instant as it was read before its acceptance.
-func panelsWrittenBy260(ctx context.Context, t *testing.T, binary, dir string, at time.Time) []sink.Point {
+func panelsWrittenBy260(ctx context.Context, t *testing.T, binary, dir string) []sink.Point {
 	t.Helper()
-	gh := newSQLStoresGitHub(t)
-	gh.FreezeAt(at)
+	gh := newSuiteGitHub(t)
 	dump := filepath.Join(dir, "written-by-2.6.0.lp")
 	cfg := fmt.Sprintf(`github:
   token: e2e-token
@@ -705,6 +705,7 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 	}
 	client := grafana.Client{URL: n.s.GrafanaURL, Token: n.s.GrafanaToken}
 	vars := dashboardVars(doc, dashboardStore{name: dashboard, uid: n.uids[store], plugin: plugin}, nil)
+	requireTheSuiteDay(t, "the range "+store+"'s "+strings.Join(titles, " and ")+" are asked over")
 	out := map[string]grafana.Picture{}
 	for _, r := range client.CheckPanels(ctx, dashboardRange, "now", panels, vars, grafana.Options{
 		Timeout: time.Minute, Workers: 1, IntervalMs: dashboardInterval, MaxDataPoints: dashboardMaxDataPoints,

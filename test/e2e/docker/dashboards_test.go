@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/grafana"
+	"github.com/jmrplens/ghchronicle/v2/test/e2e/pointset"
 )
 
 // The five dashboards, against the five stores one sweep loaded.
@@ -154,10 +155,15 @@ type dashboardRun struct {
 	// that firewalls its docker bridge will not let the container reach it.
 	promSkip string
 	// sweeps is the points of every sweep that loaded a store: the SQL
-	// stores', the push stores' and the exporter's, which ran a minute apart
-	// from the same fixtures. The comparison of what the stores draw reads
-	// from them how far a value moved between one sweep and the next.
+	// stores', the push stores' and the exporter's, which ran seconds to
+	// minutes apart from the same fixtures, dated by one instant.
 	sweeps [][]sqlStoresPoint
+	// sets is the same three sweeps as the rows a store keeps, read while
+	// the exporter's file is still the one that fed Prometheus (a later test
+	// runs another into the same directory), for
+	// TestTheSweepsBehindTheStoresAgree; setsErr is why they could not be.
+	sets    map[string]pointset.Set
+	setsErr error
 	// asked is when each store's panels were asked, first to last: a value
 	// a query computes from now() moves by as much between two stores.
 	asked map[string][2]time.Time
@@ -204,6 +210,9 @@ func dashboardsRunInto(t *testing.T, s *Stack) (*dashboardRun, error) {
 	}
 	sweep := sqlStoresRun(ctx, t, s)
 	oracle := sqlStoresPoints(t, sweep)
+	if err := suiteDayError("the window the dashboards are judged against"); err != nil {
+		return nil, err
+	}
 	run.inWindow, run.written = dashboardOracle(oracle, time.Now().Add(-dashboardWindow))
 
 	// InfluxDB, Elasticsearch and Graphite were written by the sweeps
@@ -220,9 +229,18 @@ func dashboardsRunInto(t *testing.T, s *Stack) (*dashboardRun, error) {
 		return nil, err
 	}
 	var exporter []sqlStoresPoint
-	run.promSkip, exporter = dashboardsLoadPrometheus(t, s)
+	var exporterFile sweepFile
+	run.promSkip, exporter, exporterFile = dashboardsLoadPrometheus(t, s)
 	run.sweeps = [][]sqlStoresPoint{oracle, pushPoints(t, push), exporter}
+	run.sets, run.setsErr = sweepSets(map[string]sweepFile{
+		"the SQL stores' sweep":  {sweep.Points, sweep.GitHub},
+		"the push stores' sweep": {push.Points, push.GitHub},
+		"the exporter's sweep":   exporterFile,
+	})
 	run.quiet = quietRange(run.sweeps)
+	if err := suiteDayError("the range every dashboard is asked over"); err != nil {
+		return nil, err
+	}
 
 	client := grafana.Client{URL: s.GrafanaURL, Token: s.GrafanaToken}
 	repos := dashboardRepos(oracle)
@@ -261,6 +279,11 @@ func dashboardsRunInto(t *testing.T, s *Stack) (*dashboardRun, error) {
 			run.overNothing[store.name] = askTilesOverNothing(ctx, client, doc, store)
 			run.overQuiet[store.name] = askTilesOverQuiet(ctx, client, doc, store, repos, run.quiet)
 		}
+	}
+	// After the last answer as well: a midnight crossed while the stores were
+	// asked splits them between two days.
+	if err := suiteDayError("the range the last dashboards were asked over"); err != nil {
+		return nil, err
 	}
 	return run, nil
 }
@@ -359,13 +382,14 @@ func dashboardRetryEmpty(ctx context.Context, t *testing.T, client grafana.Clien
 // machine a firewall can refuse, and a suite that failed for it would be
 // reporting the firewall rather than the dashboard. It also hands back the
 // points the exporter's sweep wrote to its file sink beside the exporter.
-func dashboardsLoadPrometheus(t *testing.T, s *Stack) (skip string, points []sqlStoresPoint) {
+func dashboardsLoadPrometheus(t *testing.T, s *Stack) (skip string, points []sqlStoresPoint, file sweepFile) {
 	t.Helper()
 	run := startExporterSweep(t)
-	points = pushPoints(t, &pushSweep{Points: filepath.Join(run.Dir, "points.jsonl")})
+	file = sweepFile{filepath.Join(run.Dir, "points.jsonl"), run.GitHub}
+	points = pushPoints(t, &pushSweep{Points: file.path})
 	if err := s.SetPrometheusTarget(t.Context(), run.Port); err != nil {
 		if errors.Is(err, ErrExporterUnreachable) {
-			return err.Error(), points
+			return err.Error(), points, file
 		}
 		t.Fatalf("pointing Prometheus at the exporter: %v", err)
 	}
@@ -385,9 +409,9 @@ func dashboardsLoadPrometheus(t *testing.T, s *Stack) (skip string, points []sql
 			}
 			return nil
 		}); err != nil {
-		return err.Error(), points
+		return err.Error(), points, file
 	}
-	return "", points
+	return "", points, file
 }
 
 // dashboardPromScalar is the first value of an instant query.
