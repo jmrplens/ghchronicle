@@ -221,8 +221,8 @@ InfluxDB 3 Enterprise 3.12.3 de producción el 2026-12-08, volcando sin borrar,
 las 78.195 ejecuciones tardaron 6,1 s y ocuparon 5,0 MB, y los 526.058 jobs
 28,6 s y 21,0 MB, así que el disco en el que está el fichero de estado,
 `ghchronicle-state.json` en el directorio de trabajo cuando `state_file` no
-está puesto, necesita sitio para los dos. Cuánto tarda la reescritura no se
-midió. Un día que responde
+está puesto, necesita sitio para los dos. Reescribirlas tardó 106 s los jobs y
+16 s las ejecuciones. Un día que responde
 menos filas de las que el servidor contó en él, o una tabla cuya fila más
 antigua el servidor no nombra, lo que Core rechaza pasado su límite de ficheros
 por consulta, detiene el movimiento antes de borrar nada, así que ese almacén

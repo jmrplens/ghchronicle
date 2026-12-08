@@ -84,8 +84,20 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   jobs in InfluxDB 3.12.3 Core, PostgreSQL 19.0 and Elasticsearch 9.5.7, and
   its first run found a new InfluxDB 3 bucket answering the
   move's question with "database not found", which is now read as a store
-  holding nothing. Not proven: no move has run against production, and the
-  write-back time on 600,000 rows was not measured.
+  holding nothing. In production, on InfluxDB 3 Enterprise 3.12.3 with the
+  service stopped, `-migrate -yes` moved 526,230 jobs (spooled in 30 s, written
+  back in 106 s) and 78,216 runs (7 s and 16 s): every row came back, none was
+  left on its second, and every job carries `job_id`. The whole
+  `-migrate -yes`, the star migration and its refill included, took 3 min 39 s.
+  The backfill of `actions` that followed, `since: 90d` and `jobs: false`, read
+  back 1,691 runs with about 450 core requests: 1,163 the second had hidden and
+  520 that 2.9.0 never read, deep in a burst's listing. GitHub served no run of
+  the account older than 2026-10-11, so a run hidden before then is lost and the
+  moved rows are its history's only copy. The burst of 2026-11-14 in one
+  repository, 235 runs finished in nine minutes of which the store held 147, is
+  now whole. Checked row by row against the copies the move set aside: every
+  run and job is there once, at its own instant, with its values; the 299 runs
+  whose `title` or `pull_request` differ were read again and match GitHub.
 - **A workflow run GitHub touched months after it finished is written where it
   finished, and a burst of runs longer than seven pages is read whole.** A
   completed run's `updated_at` can move long after the run ended with nothing
@@ -256,7 +268,14 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   finish in one second it keeps one. The two runs production stored at the
   instant GitHub moved them to, with durations of months, stay until removed
   by hand; they are the rows of `gh_workflow_run` whose `duration_seconds` is
-  above 3,024,000, the seconds in 35 days.
+  above 3,024,000, the seconds in 35 days. A run's conclusion is a tag, so a
+  run that waited for approval as `action_required` and failed once approved
+  is two rows, one of each: production held 25 such runs before the backfill
+  of 90 days and 42 after it, which read runs that finished long after they
+  began. A repository renamed keeps its runs
+  under the old name, and a read after the rename, a backfill above all, writes
+  them again under the new one: the backfill of 90 days after the move left
+  159 runs of one renamed repository under both names, against 30 before it.
 
 ## 2.9.0 - 2026-12-08
 
