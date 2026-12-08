@@ -133,6 +133,7 @@ func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any
 			if starred != nil {
 				*starred = append(*starred, vars)
 			}
+			wantSelected(t, query, "node { nameWithOwner databaseId")
 			f.write(w, "graphql_starred.json")
 		case strings.Contains(query, "search(type: ISSUE"):
 			if searches != nil {
@@ -142,7 +143,8 @@ func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any
 			// The fixture answers every field whether or not it was asked
 			// for, so what the query selects is checked here or nowhere.
 			wantSelected(t, query, "additions", "deletions", "changedFiles",
-				"stargazerCount", "forkCount", "isPrivate", "url primaryLanguage { name }")
+				"stargazerCount", "forkCount", "isPrivate", "url primaryLanguage { name }",
+				"nameWithOwner databaseId")
 			f.write(w, "graphql_search_issues.json")
 		case strings.Contains(query, "repositoryDiscussionComments"):
 			// gh_discussion_comment is written by two collectors from two
@@ -153,7 +155,7 @@ func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any
 			// isPrivate is the exception: the other one has it from the
 			// listing that found the repository, and asks for nothing.
 			wantSelected(t, query, "answerChosenBy", "answer {", "closed", "stateReason",
-				"isAnswerable", "repository { nameWithOwner isPrivate }")
+				"isAnswerable", "repository { nameWithOwner isPrivate databaseId }")
 			if strings.Contains(query, "onlyAnswers: true") {
 				f.write(w, "viewer_discussion_answers.json")
 				return

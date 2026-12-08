@@ -11,6 +11,7 @@
             "starredAt": "@DAYS_AGO_10@T07:30:00Z",
             "node": {
               "nameWithOwner": "influxdata/influxdb",
+              "databaseId": 13124802,
               "stargazerCount": 29000,
               "primaryLanguage": {
                 "name": "Rust"
@@ -21,6 +22,7 @@
             "starredAt": "@DAYS_AGO_29@T20:00:00Z",
             "node": {
               "nameWithOwner": "golang/go",
+              "databaseId": 23096959,
               "stargazerCount": 125000,
               "primaryLanguage": {
                 "name": "Go"

@@ -192,9 +192,12 @@ El movimiento de la 2.10.0, una ejecución o un job de su segundo a un instante
 propio, no tiene nada que hacer aquí: una ruta guarda un valor por segundo, y
 ningún panel lee de Graphite una ejecución suelta, así que se registra como no
 necesario. Los ids que la 2.10.0 escribe por primera vez, el `job_id` de un job
-y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad;
-`run_id` en una ejecución, un job o un artefacto y `suite_id` en una suite de
-reglas conservan las rutas que siempre tuvieron.
+y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad, y
+tampoco el `repo_id` que la 2.11.0 añade a `gh_star_given`,
+`gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` y
+`gh_notification`; `run_id` en una ejecución, un job o un artefacto, `suite_id`
+en una suite de reglas y `repo_id` en `gh_repo` y `gh_repo_total` conservan las
+rutas que siempre tuvieron.
 
 ## Por dónde seguir
 

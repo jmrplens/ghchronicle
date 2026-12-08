@@ -305,7 +305,7 @@ query($first: Int!, $after: String) {
       pageInfo { hasNextPage endCursor }
       edges {
         starredAt
-        node { nameWithOwner stargazerCount primaryLanguage { name } }
+        node { nameWithOwner databaseId stargazerCount primaryLanguage { name } }
       }
     }
   }
@@ -319,7 +319,7 @@ query($first: Int!, $after: String) {
 // pull request's size and without all of them, and the five answers grew
 // from 35.9 KB to 52.9 KB.
 const upstreamSelection = `repository {
-          nameWithOwner stargazerCount forkCount isPrivate url primaryLanguage { name }
+          nameWithOwner databaseId stargazerCount forkCount isPrivate url primaryLanguage { name }
         }`
 
 // outboundSearchQuery is one page of an issue search, a hundred items with the
@@ -402,6 +402,7 @@ type outboundItem struct {
 // upstreamSelection reads it.
 type upstreamRepository struct {
 	NameWithOwner string `json:"nameWithOwner"`
+	DatabaseID    int64  `json:"databaseId"`
 	Stars         int    `json:"stargazerCount"`
 	Forks         int    `json:"forkCount"`
 	IsPrivate     bool   `json:"isPrivate"`
@@ -625,6 +626,7 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 		"private": n.Discussion.Repository.IsPrivate,
 	}
 	n.context().addTo(fields)
+	withRepoID(fields, n.Discussion.Repository.DatabaseID)
 	return sink.Point{
 		Measurement: "gh_discussion_comment",
 		Tags: merge(fullNameTags(repo), map[string]string{
@@ -659,7 +661,7 @@ const discussionCommentPage = `
           answer { author { login } }
           closed closedAt stateReason
           category { name isAnswerable }
-          repository { nameWithOwner isPrivate }
+          repository { nameWithOwner isPrivate databaseId }
         }
       }`
 
@@ -834,6 +836,9 @@ type commentedIssue struct {
 type commentedRepository struct {
 	NameWithOwner string `json:"nameWithOwner"`
 	IsPrivate     bool   `json:"isPrivate"`
+	// DatabaseID is asked by the discussion comment walks only: see
+	// withRepoID. Zero on an issue comment, whose query does not ask it.
+	DatabaseID int64 `json:"databaseId"`
 }
 
 // issueComments records every comment the account left on an issue or a pull
@@ -924,9 +929,10 @@ type starredEdge struct {
 }
 
 // starredRepository is as much of a starred repository as the row says: what
-// it is called, how many stars it has, and what it is written in.
+// it is called and its id, how many stars it has, and what it is written in.
 type starredRepository struct {
 	NameWithOwner string `json:"nameWithOwner"`
+	DatabaseID    int64  `json:"databaseId"`
 	Stars         int    `json:"stargazerCount"`
 	Language      *struct {
 		Name string `json:"name"`
@@ -981,9 +987,9 @@ func (o Outbound) starred(ctx context.Context, c *ghapi.Client) ([]sink.Point, e
 				// A repository GitHub detects no language in answers null,
 				// 9 of 93 on 2026-09-10, written as (none) so that a panel
 				// grouping by it names the group.
-				Fields: withURL(map[string]any{
+				Fields: withRepoID(withURL(map[string]any{
 					"stars": 1, "repo_stars": s.Node.Stars, "repo_language": orNone(language),
-				}, githubPage(s.Node.NameWithOwner)),
+				}, githubPage(s.Node.NameWithOwner)), s.Node.DatabaseID),
 				Time: s.StarredAt,
 			})
 		}
@@ -1110,6 +1116,7 @@ func (o Outbound) contribution(it *outboundItem, s outboundSearch, now time.Time
 		// second identity beside it.
 		"private": it.Repository.IsPrivate,
 	}, it.URL)
+	withRepoID(fields, it.Repository.DatabaseID)
 	if it.MergedAt != nil {
 		fields["merged"] = 1
 		fields["seconds_to_merge"] = int(it.MergedAt.Sub(it.CreatedAt).Seconds())
@@ -1156,9 +1163,9 @@ func upstreamPoints(upstream map[string]upstreamRepository, now time.Time) []sin
 	points := make([]sink.Point, 0, len(upstream))
 	for _, name := range slices.Sorted(maps.Keys(upstream)) {
 		r := upstream[name]
-		fields := withURL(map[string]any{
+		fields := withRepoID(withURL(map[string]any{
 			"stars": r.Stars, "forks": r.Forks, "private": r.IsPrivate,
-		}, r.URL)
+		}, r.URL), r.DatabaseID)
 		// A field: GitHub recomputes it as the code changes, so as a tag it
 		// would open a second series for the repository the day it did.
 		if r.Language != nil {
