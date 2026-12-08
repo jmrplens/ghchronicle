@@ -198,7 +198,8 @@ entradas](/ghchronicle/es/install/actions/#entradas).
 | Telegraf                                                                          | Dice qué hacer en el almacén que tiene detrás                                                                                            |
 
 Un movimiento de la 2.10.0 no es un vaciado: ver [qué hace mover en cada
-almacén](#qué-hace-mover-en-cada-almacén).
+almacén](#qué-hace-mover-en-cada-almacén). Tampoco lo es una poda: ver [qué hace
+una poda en cada almacén](#qué-hace-una-poda-en-cada-almacén).
 
 Cada almacén toca esa medida y nada más: la tabla, el índice o las rutas
 nombrados exactamente, en la base de datos, el bucket, el esquema o el prefijo
@@ -235,6 +236,52 @@ olvida lo que afirma de las familias que escriben la medida, sus rechazos y,
 cuando `actions` está entre ellas, las ejecuciones de workflows cuyos jobs
 había escrito, así que las pasadas siguientes preguntan todo lo que pregunta
 una primera pasada.
+
+### Qué hace una poda en cada almacén
+
+Una poda es el cuarto tipo de cambio, junto a un vaciado, una nota y un
+movimiento. Quita filas que una versión ya no escribe, según una regla que
+lleva el binario, y solo donde el almacén guarda la fila que sustituye a cada
+una, así que no se vuelve a leer nada de GitHub. La primera es
+`2.11.0/gh_workflow_run/superseded`, que de cada ejecución quita tres clases de
+fila: la de una ejecución que esperaba aprobación cuando el mismo intento
+terminó después, en otro segundo; la de una petición que una aprobación
+respondió con un intento posterior; y el segundo final de un intento que GitHub
+movió meses después de terminar, donde la fila de su final real está en un
+segundo anterior. Dos filas de un mismo segundo no se comparan nunca, una
+ejecución con dos conclusiones finales en un intento se deja entera y se
+nombra, y una fila que esperaba aprobación sin nada después se queda: es el
+único registro de su ejecución, que GitHub puede haber borrado desde entonces.
+El plan cuenta cada clase, muestra hasta cinco filas de cada una con la fila
+que la sustituye, y dice lo que conserva. Medido en producción el 2026-12-08,
+nombra 44 de las 135 filas de 90 ejecuciones que tenían una fila esperando
+aprobación o un segundo final, y conserva 46, 42 de ellas de ejecuciones que
+GitHub ha borrado.
+
+Como un movimiento, una poda no la aplica nunca un arranque, diga lo que diga
+`migrate`, ni la Action: un arranque dice en cada ejecución que está pendiente,
+y `-migrate -yes` la aplica. Un almacén en el que se aplicó vuelve a ser
+preguntado por `-migrate`, y queda pendiente de nuevo donde una instancia de
+una versión anterior ha escrito filas así desde entonces. Un arranque se fía de
+lo que dice el fichero de estado, y a Elasticsearch solo le pregunta por las
+ejecuciones con una fila esperando aprobación, porque cada candidata sería
+recorrer el índice.
+
+| Almacén                                                                           | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)         | Escribe cada otra fila de la tabla en `<state>-rewrite-<medida>.lp.gz` junto al fichero de estado, un día cada vez, cada día contrastado con las filas que el servidor cuenta en él; aparta la tabla, que InfluxDB guarda 72 horas por defecto; reescribe el fichero, vuelve a preguntar por las filas que quitó, y solo entonces quita el fichero |
+| InfluxDB 2                                                                        | Nada: una nota. Un borrado ahí es definitivo, y las filas se quedan                                                                                                                                                                                                                                                                                |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)         | Copia la tabla a `<medida>-<instante>` y después borra cada fila nombrada, por su instante y cada columna de su clave, en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                             |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>` y borra cada documento nombrado por el `_id` con el que se leyó; ghchronicle borra el clon 24 horas después                                                                                                                                                                                                |
+| Fichero SQL                                                                       | Escribe en el fichero un bloque `DO` que borra, donde se reproduzca, las filas que nombra la regla, y que no hace nada donde la tabla o una columna que lee no existe                                                                                                                                                                              |
+| Graphite                                                                          | Nada: una nota. Whisper no borra ningún punto, así que las filas se quedan en su serie                                                                                                                                                                                                                                                             |
+| Telegraf                                                                          | Imprime la sentencia que las borra de un PostgreSQL que tenga detrás, y registra la poda como aplicada en cuanto corre: bórralas antes allí                                                                                                                                                                                                        |
+
+Cada motivo que un `-migrate -yes` tiene para quitar filas de una medida en un
+almacén es una sola pasada, después de cualquier movimiento de la misma tabla,
+así que una tabla se aparta una vez. Las filas se vuelven a leer del almacén al
+aplicar la poda, no se toman del plan, y un almacén que no guarda ninguna no se
+toca.
 
 ### Volver a leer el historial
 
@@ -677,15 +724,15 @@ pendiente otra vez; otro `-migrate -yes` lo arregla.
 
 ### Qué hace mover en cada almacén
 
-| Almacén                                                                          | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)        | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
-| InfluxDB 2                                                                       | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                             |
-| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)        | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                       |
-| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                  |
-| Fichero SQL                                                                      | Escribe en el fichero un bloque `DO` que mueve la tabla donde se reproduzca, y que no hace nada donde la tabla no existe                                                                                                                                                                                          |
-| Graphite                                                                         | Nada que hacer: una ruta guarda un valor por segundo, y ningún panel lee de ella una ejecución suelta                                                                                                                                                                                                             |
-| Telegraf                                                                         | Dice qué hacer en el almacén que hay detrás, y registra el movimiento como aplicado en cuanto corre: mueve antes allí las filas                                                                                                                                                                                   |
+| Almacén                                                                           | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)         | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
+| InfluxDB 2                                                                        | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                                                                                                                                                                    |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)         | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                                                                                                                                                              |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                                                                                                                                                        |
+| Fichero SQL                                                                       | Escribe en el fichero un bloque `DO` que mueve la tabla donde se reproduzca, y que no hace nada donde la tabla no existe                                                                                                                                                                                                                                                                                                                                  |
+| Graphite                                                                          | Nada que hacer: una ruta guarda un valor por segundo, y ningún panel lee de ella una ejecución suelta                                                                                                                                                                                                                                                                                                                                                     |
+| Telegraf                                                                          | Dice qué hacer en el almacén que hay detrás, y registra el movimiento como aplicado en cuanto corre: mueve antes allí las filas                                                                                                                                                                                                                                                                                                                           |
 
 Para el servicio antes de aplicarlo: `-migrate -yes` toma el cerrojo del fichero
 de estado, y un movimiento de InfluxDB 3 aparta la tabla mientras la reescribe.
@@ -830,7 +877,9 @@ esa petición. Donde GitHub la rechaza, una ejecución que movió se escribe en 
 Las filas ya escritas en
 el instante movido se quedan hasta que se borren a mano: son las filas de
 `gh_workflow_run` cuyo `duration_seconds` pasa de 3.024.000, los segundos de
-los 35 días que puede durar una ejecución.
+los 35 días que puede durar una ejecución. Desde la 2.11.0, `-migrate -yes`
+quita cada una donde el almacén guarda la fila en la que terminó la ejecución:
+ver [qué hace una poda en cada almacén](#qué-hace-una-poda-en-cada-almacén).
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

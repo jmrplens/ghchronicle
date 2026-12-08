@@ -162,7 +162,12 @@ el proceso, y no cambia nada, así que para antes el servicio, y pausa un cron
 que ejecute `-once`. Con el destino SQL en la salida estándar, el plan y el
 informe van a la salida de errores, así que la salida estándar es solo el
 SQL. Lo que aplica se registra sobre la marcha, así que
-volver a ejecutarlo tras un fallo sigue sin hacer nada dos veces.
+volver a ejecutarlo tras un fallo sigue sin hacer nada dos veces. Un
+movimiento y una poda no vuelven a leer nada, y solo `-migrate -yes` aplica
+uno u otra: un arranque nunca lo hace, diga lo que diga
+[`migrate`](/ghchronicle/es/configuration/#migrate). Bajo una poda el plan
+muestra hasta cinco de las filas que quita cada parte, cada una con la fila que
+la sustituye, y las filas que conserva.
 
 | Salida | Cuándo                                                                                                                                           |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -241,7 +246,10 @@ misma orden, y cada extremo llega a la misma distancia de ella: `0` dibuja la
 animación el doble de larga que la de por omisión, `1` la mitad de larga que la
 de por omisión.
 
-<Aside type="caution" title="0 es la animación más lenta, no la ausencia de animación">
+<Aside
+  type="caution"
+  title="0 es la animación más lenta, no la ausencia de animación"
+>
   Un rango que empieza en cero parece un interruptor, y este no lo es. En `0` la
   tarjeta sigue animándose, tan despacio como este renderizador la dibuje. Lo
   que dibuja una tarjeta sin animación ninguna es `-card-motion off`.

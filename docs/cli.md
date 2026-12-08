@@ -153,7 +153,11 @@ changes nothing, so stop the service first, and pause a cron job running
 `-once`. With the SQL sink on standard output, the plan and the report go to
 standard error, so standard output is the SQL alone.
 What it applies is recorded as it goes, so running it again after a failure
-carries on without doing anything twice.
+carries on without doing anything twice. A move and a prune read nothing again,
+and only `-migrate -yes` applies either: a start never does, whatever
+[`migrate`](https://docs.jmrp.io/ghchronicle/configuration/#migrate) says. Under a prune the plan
+shows up to five of the rows each part removes, each with the row that replaces
+it, and the rows it keeps.
 
 | Exit | When                                                                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -232,8 +236,8 @@ animation twice as long as the default, `1` half as long as the default.
 > **0 is the slowest animation, not none**
 >
 > A range that starts at zero reads like a switch, and this one is not. At `0`
-> the card still animates, as slowly as this renderer will draw it. What draws
-> a card with no animation at all is `-card-motion off`.
+> the card still animates, as slowly as this renderer will draw it. What draws a
+> card with no animation at all is `-card-motion off`.
 
 ```sh
 ghchronicle -config config.yaml -card slow.svg -card-only \
