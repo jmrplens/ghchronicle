@@ -77,8 +77,9 @@ type Security struct {
 // ever. So every open alert is kept, and the read that misses one asks for it
 // by number: a 410 writes its row again, every tag and created_at as they
 // were, with alert_state `withdrawn`; an answer writes it as GitHub has it
-// now, which is a closed alert behind the page a sweep reads. A refusal or a
-// failure of that read keeps it for the next.
+// now, which is a closed alert behind the page a sweep reads. A 403 or a
+// failure of that read keeps it for the next; a 404, with the list
+// answering, is an alert that no longer exists, and is forgotten.
 type AlertMemory struct {
 	Alerts []DependabotAlert
 	// Settled says Collect read the open alerts to their end and Alerts is
@@ -285,7 +286,7 @@ func (sc Security) dependabot(ctx context.Context, c *ghapi.Client, repo Repo,
 	if !enabled || (more && looked == nil) {
 		return points, nil, nil
 	}
-	gone, unasked := sc.Open.settle(ctx, c, repo, rows, open, base)
+	gone, unasked := sc.Open.settle(ctx, c, sc.Refusals, repo, rows, open, base)
 	return append(points, gone...), unasked, nil
 }
 
@@ -293,7 +294,7 @@ func (sc Security) dependabot(ctx context.Context, c *ghapi.Client, repo Repo,
 // asks GitHub about each kept one the read did not meet at all: see
 // AlertMemory. read is every row the walk read, in any state, and open the
 // open alerts, all of them. A nil memory asks nothing.
-func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, repo Repo,
+func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, memory *Refusals, repo Repo,
 	read, open []DependabotAlert, base map[string]string,
 ) ([]sink.Point, error) {
 	if m == nil {
@@ -301,14 +302,21 @@ func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, repo Repo,
 	}
 	met := map[int]bool{}
 	var next []DependabotAlert
-	for i := range read {
-		met[read[i].Number] = true
-	}
 	for i := range open {
 		met[open[i].Number] = true
 		if open[i].State == "open" {
 			next = append(next, open[i])
 		}
+	}
+	for i := range read {
+		// An alert the first page read open that the open walk, read after
+		// it, did not return was closed or went in between: kept, so that
+		// the next pass asks for it by number rather than forgetting it
+		// with its row still open.
+		if !met[read[i].Number] && read[i].State == "open" {
+			next = append(next, read[i])
+		}
+		met[read[i].Number] = true
 	}
 	var points []sink.Point
 	var errs []error
@@ -318,7 +326,11 @@ func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, repo Repo,
 			continue
 		}
 		var now DependabotAlert
-		_, _, err := c.GetJSON(ctx, fmt.Sprintf("/repos/%s/dependabot/alerts/%d", repo.FullName, kept.Number), &now, "")
+		// Through the family's refusals, since a 403 carries no ETag and
+		// would be charged in full on every pass.
+		path := fmt.Sprintf("/repos/%s/dependabot/alerts/%d", repo.FullName, kept.Number)
+		_, _, err := memory.GetJSON(ctx, c, path, &now, "")
+		unavailable, refused := errors.AsType[*ghapi.UnavailableError](err)
 		switch {
 		case err == nil:
 			// Closed behind the page a sweep reads, or reopened between
@@ -330,20 +342,38 @@ func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, repo Repo,
 		case isWithdrawn(err):
 			kept.State = "withdrawn"
 			points = append(points, dependabotItems([]DependabotAlert{kept}, base)...)
+		case refused && unavailable.Status == http.StatusNotFound:
+			// The list of this repository answered in this very pass, so a
+			// 404 is about the alert and not the feature: no alert has that
+			// number any more, which is what a repository deleted and created
+			// again under its name looks like. Kept, it would be asked for
+			// ever. Its row is left as it was, since nothing says how the
+			// alert ended.
 		default:
-			// A 403 or 404 here is about this one read, as a failure is:
-			// neither says the alert went, so it is asked again next time.
+			// A 403 is about this one read, as a failure is: neither says
+			// the alert went, so it is asked again, the 403 once a day.
 			next = append(next, kept)
 			if !isSkippable(err) {
 				errs = append(errs, err)
 			}
 		}
 	}
-	slices.SortFunc(next, func(a, b DependabotAlert) int { return a.Number - b.Number })
+	// Stable, so of two copies of one alert the one kept is the open walk's,
+	// the read that came last.
+	slices.SortStableFunc(next, func(a, b DependabotAlert) int { return a.Number - b.Number })
 	// A page that moved under the open walk can list one alert twice.
 	next = slices.CompactFunc(next, func(a, b DependabotAlert) bool { return a.Number == b.Number })
 	m.Alerts, m.Settled = next, true
 	return points, errors.Join(errs...)
+}
+
+// UnionOfAlerts is every alert of either memory, by number, the first's copy
+// where both hold one: what a pass that did not deliver everywhere leaves,
+// which forgets nothing and still asks about what it newly found open.
+func UnionOfAlerts(fresh, kept []DependabotAlert) []DependabotAlert {
+	out := slices.Concat(fresh, kept)
+	slices.SortStableFunc(out, func(a, b DependabotAlert) int { return a.Number - b.Number })
+	return slices.CompactFunc(out, func(a, b DependabotAlert) bool { return a.Number == b.Number })
 }
 
 // isWithdrawn says the by-number read answered 410, GitHub's word for an

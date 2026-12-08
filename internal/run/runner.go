@@ -1841,16 +1841,22 @@ func (r *Runner) security(ctx context.Context, repo collect.Repo, now time.Time)
 }
 
 // settleAlerts moves the open alerts the security pass left into the state
-// file when every sink took its rows, for one repository or, with full empty,
-// for all of them, and drops them either way.
+// file, for one repository or, with full empty, for all of them.
+//
+// When every sink took the rows, what the pass left is the memory. When one
+// did not, nothing may be forgotten, since the row that closed an alert did
+// not arrive everywhere, but what the pass found open is added all the same:
+// a sink that did take an alert's open row keeps it open for ever if GitHub
+// withdraws it before a pass delivers, and only the memory would ask.
 func (r *Runner) settleAlerts(full string, delivered bool) {
 	for name, alerts := range r.alertsRead {
 		if full != "" && name != full {
 			continue
 		}
-		if delivered {
-			r.State.KeepOpenAlerts(name, alerts)
+		if !delivered {
+			alerts = collect.UnionOfAlerts(alerts, r.State.OpenAlerts[name])
 		}
+		r.State.KeepOpenAlerts(name, alerts)
 		delete(r.alertsRead, name)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -131,5 +132,68 @@ func TestAWithdrawnAlertIsForgottenOnceItsRowArrived(t *testing.T) {
 	}
 	if n := len(got.rows("gh_dependabot_alert_item")); n == 0 {
 		t.Error("the first process wrote no alert row at all")
+	}
+}
+
+// TestAPassThatDidNotDeliverStillKeepsWhatItFoundOpen: a sink that refused
+// the rows stops the pass from forgetting anything, 5 withdrawn in it
+// included, but the alerts it found open are kept all the same. The sink that
+// took 6's open row keeps it open for ever if GitHub withdraws it before a
+// pass delivers everywhere, unless the memory asks for it by number. The same
+// in a backfill that delivers a repository at a time, which settles the
+// memory per repository: the pass after it, with nothing left to write, would
+// say delivered.
+func TestAPassThatDidNotDeliverStillKeepsWhatItFoundOpen(t *testing.T) {
+	t.Parallel()
+	for _, checkpoint := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checkpoint %t", checkpoint), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now().UTC().Truncate(time.Second)
+			fake := &alertsFake{open: []int{5}}
+			r, got := alertsRunner(t, fake)
+			pass := func(at time.Time) {
+				t.Helper()
+				if checkpoint {
+					r.Backfill = true
+					progress, err := OpenProgress(filepath.Join(t.TempDir(), "progress.json"), "test-build",
+						ScopeOf(r.Cfg, ""), at)
+					if err != nil {
+						t.Fatal(err)
+					}
+					r.Progress = progress
+				}
+				sweepAt(t, r, at)
+			}
+			pass(now)
+			if k := keptNumbers(r.State); k != "5" {
+				t.Fatalf("the first pass keeps %q, want 5", k)
+			}
+
+			fake.mu.Lock()
+			fake.open = []int{6}
+			fake.mu.Unlock()
+			r.Sinks = []sink.Sink{got, refusing{}}
+			pass(now.Add(time.Hour))
+			if k := keptNumbers(r.State); k != "5 6" {
+				t.Fatalf("a pass one sink refused keeps %q, want 5 not forgotten and 6, which it found open, kept", k)
+			}
+			if !slices.ContainsFunc(got.rows("gh_dependabot_alert_item"), func(p sink.Point) bool {
+				return p.Tags["number"] == "6" && p.Fields["alert_state"] == "open"
+			}) {
+				t.Fatal("the sink that took the rows has no open row for 6")
+			}
+
+			fake.withdraw(6)
+			r.Sinks = []sink.Sink{got}
+			pass(now.Add(2 * time.Hour))
+			if !slices.ContainsFunc(got.rows("gh_dependabot_alert_item"), func(p sink.Point) bool {
+				return p.Tags["number"] == "6" && p.Fields["alert_state"] == "withdrawn"
+			}) {
+				t.Error("the alert withdrawn after a pass that did not deliver was never written as withdrawn")
+			}
+			if k := keptNumbers(r.State); k != "" {
+				t.Errorf("once their rows arrived the file keeps %q, want both forgotten", k)
+			}
+		})
 	}
 }

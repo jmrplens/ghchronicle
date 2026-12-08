@@ -153,9 +153,9 @@ func TestAnAlertClosedBehindThePageIsWrittenAsItIs(t *testing.T) {
 	}
 }
 
-// TestAReadThatSaysNothingKeepsTheAlert: a 403 or 404 by number says nothing
-// about the alert, and a failure says less, so each is kept to be asked again
-// and writes nothing; the failure is handed up, with the rows of the read.
+// TestAReadThatSaysNothingKeepsTheAlert: a 403 by number says nothing about
+// the alert, and a failure says less, so each is kept to be asked again and
+// writes nothing; the failure is handed up, with the rows of the read.
 func TestAReadThatSaysNothingKeepsTheAlert(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -164,7 +164,6 @@ func TestAReadThatSaysNothingKeepsTheAlert(t *testing.T) {
 		fails  bool
 	}{
 		{"refused", http.StatusForbidden, false},
-		{"not found", http.StatusNotFound, false},
 		{"failed", http.StatusInternalServerError, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -192,6 +191,87 @@ func TestAReadThatSaysNothingKeepsTheAlert(t *testing.T) {
 				t.Error("a by-number read that said nothing kept code scanning unread")
 			}
 		})
+	}
+}
+
+// TestAnAlertThatIsNotThereIsForgotten: the list answered in the same pass,
+// so a 404 by number is no alert of that number at all, a repository deleted
+// and created again under its name. Kept, it would be asked for ever; it is
+// forgotten and its row left as it was.
+func TestAnAlertThatIsNotThereIsForgotten(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.status(byNumberPath(51), http.StatusNotFound, "Not Found")
+	points, memory, err := sweepWithMemory(t, f, keptAlert(t, 51))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, points, "gh_dependabot_alert_item") {
+		if p.Tags["number"] == "51" {
+			t.Errorf("an alert that is not there wrote %v", p.Fields)
+		}
+	}
+	if !memory.Settled || !slices.Equal(numbers(memory.Alerts), []int{3}) {
+		t.Errorf("memory %v, want the list's open alert alone", numbers(memory.Alerts))
+	}
+}
+
+// TestARefusedAlertIsAskedOnceADay: a 403 carries no ETag, so a kept alert
+// that answers one goes through the family's refusals and the next pass
+// within the day is answered from them, still kept.
+func TestARefusedAlertIsAskedOnceADay(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.status(byNumberPath(51), http.StatusForbidden, "Resource not accessible")
+	f.file(dependabotPath, "dependabot_alerts.json")
+	f.file(scanningPath, "code_scanning_alerts.json")
+	refusals := &Refusals{}
+	memory := &AlertMemory{Alerts: []DependabotAlert{keptAlert(t, 51)}}
+	for range 2 {
+		memory.Settled = false
+		if _, err := (Security{Refusals: refusals, Open: memory}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(numbers(memory.Alerts), []int{3, 51}) {
+			t.Fatalf("memory %v, want the refused alert kept", numbers(memory.Alerts))
+		}
+	}
+	if n := len(f.calls(byNumberPath(51))); n != 1 {
+		t.Errorf("the refused alert was asked %d times in a day, want once", n)
+	}
+}
+
+// TestAnAlertOpenOnThePageAndNotInTheOpenWalkIsKept: past a hundred alerts
+// the first page and the open walk are two reads. An alert the page read open
+// that the walk after it did not return closed or went in between; it is
+// kept, so the next pass asks for it by number, rather than forgotten with its
+// row saying open.
+func TestAnAlertOpenOnThePageAndNotInTheOpenWalkIsKept(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	alertsPastAHundred(t, f)
+	page := f.routes[dependabotPath]
+	f.handle(dependabotPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") == "open" {
+			page(w, r)
+			return
+		}
+		w.Header().Set("Link", `<https://api.github.com/repositories/1/dependabot/alerts?per_page=100&after=cursor-2>; rel="next"`)
+		_, _ = w.Write(repeat(t, "dependabot_alerts.json", "", 100, func(i int, row map[string]any) {
+			row["number"] = 1000 - i
+			row["created_at"] = testNow.Add(-time.Duration(i+1) * time.Hour).Format(time.RFC3339)
+			if i != 0 {
+				row["state"] = "fixed"
+				row["fixed_at"] = testNow.Add(-time.Duration(i) * time.Hour).Format(time.RFC3339)
+			}
+		}))
+	})
+	memory := &AlertMemory{}
+	if _, err := (Security{Open: memory}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if !memory.Settled || !slices.Equal(numbers(memory.Alerts), []int{7, 1000}) {
+		t.Errorf("memory %v, want the open walk's 7 and the page's open 1000", numbers(memory.Alerts))
 	}
 }
 
