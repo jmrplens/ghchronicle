@@ -10,6 +10,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
+// everyRowOf opens what a clear says it did to the whole of one measurement.
+const everyRowOf = "every row of "
+
 // Clearing is the Applier of a store that clears a measurement itself:
 // InfluxDB 3 soft deletes the table, PostgreSQL renames it, Elasticsearch
 // clones the index and deletes it, each keeping the old rows for a day under
@@ -55,7 +58,7 @@ func (c Clearing) Apply(ctx context.Context, it Item) (Outcome, error) {
 		out.Did = "InfluxDB set the table " + m + " aside, and purges it itself from " +
 			PurgedFrom(run.Aside{At: aside.At, ByServer: true, Until: aside.Until}).UTC().Format(timeLayout)
 	case aside.Name == "":
-		out.Did = "every row of " + m + " was deleted: InfluxDB 2 keeps no copy"
+		out.Did = everyRowOf + m + " was deleted: InfluxDB 2 keeps no copy"
 	default:
 		out.Did = "set " + m + " aside, and ghchronicle purges the copy once 24 hours have passed"
 	}
@@ -87,11 +90,11 @@ func (c Clearing) Move(ctx context.Context, it Item) (Outcome, error) {
 	case aside.Name == "":
 		out.Did = "the store held nothing of " + m.Measurement + " left to move"
 	case aside.ByServer:
-		out.Did = "every row of " + m.Measurement + " was written back at its own instant; InfluxDB keeps the " +
+		out.Did = everyRowOf + m.Measurement + " was written back at its own instant; InfluxDB keeps the " +
 			"table as it was as " + aside.Name + " until " +
 			PurgedFrom(run.Aside{At: aside.At, ByServer: true, Until: aside.Until}).UTC().Format(timeLayout)
 	default:
-		out.Did = "every row of " + m.Measurement + " on a whole second was moved to its own instant; the " +
+		out.Did = everyRowOf + m.Measurement + " on a whole second was moved to its own instant; the " +
 			"rows as they were are kept as " + aside.Name + ", which ghchronicle purges once 24 hours have passed"
 	}
 	return out, nil

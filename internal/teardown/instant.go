@@ -81,6 +81,9 @@ func movableSQL(spec MoveSpec, cols map[string]bool) []string {
 // 17 ms for a LIMIT 1 over thirty days.
 const onTheSecond = `date_trunc('second', "time") = "time"`
 
+// onTheSecondWhere opens a WHERE clause on onTheSecond.
+const onTheSecondWhere = " WHERE " + onTheSecond
+
 // influxWindow is how much of a table one question to InfluxDB 3 reads.
 // Core refuses a query that would open more Parquet files than its
 // --query-file-limit, 432 by default, and a table written every few minutes
@@ -167,7 +170,7 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	var n []struct {
 		N int64 `json:"n"`
 	}
-	if i.sql(ctx, "SELECT count(*) AS n FROM "+table+" WHERE "+onTheSecond+" AND "+
+	if i.sql(ctx, "SELECT count(*) AS n FROM "+table+onTheSecondWhere+" AND "+
 		notMovable(spec, cols), &n) == nil && len(n) == 1 {
 		out.Unmovable = n[0].N
 	}
@@ -250,13 +253,13 @@ func (p *postgres) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	out := Whole{Exists: true}
 	table := quoteIdent(spec.Measurement)
 	if alts := movableSQL(spec, cols); len(alts) > 0 {
-		q := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE " + onTheSecond + " AND ((" +
+		q := "SELECT EXISTS (SELECT 1 FROM " + table + onTheSecondWhere + " AND ((" +
 			strings.Join(alts, ") OR (") + ")))"
 		if scanErr := conn.QueryRow(ctx, q).Scan(&out.Movable); scanErr != nil {
 			return Whole{}, scanErr
 		}
 	}
-	if scanErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+onTheSecond+" AND "+
+	if scanErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+onTheSecondWhere+" AND "+
 		notMovable(spec, cols)).Scan(&out.Unmovable); scanErr != nil {
 		return Whole{}, scanErr
 	}

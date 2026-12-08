@@ -13,6 +13,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
+// holdsNo opens the evidence of a store with no row of the measurement.
+const holdsNo = "the store holds no "
+
 // Status is what the planner found for one migration in one store.
 type Status int
 
@@ -416,7 +419,7 @@ func (in *Input) ask(ctx context.Context, it *Item, asker teardown.Inspector, re
 	case applied:
 		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
 	case !shape.Exists:
-		it.Status, it.Evidence = NotNeeded, "the store holds no "+m.Measurement
+		it.Status, it.Evidence = NotNeeded, holdsNo+m.Measurement
 	default:
 		it.Status, it.Evidence = NotNeeded, fmt.Sprintf("no row of %s carries %s", m.Measurement, orList(m.OldTags))
 	}
@@ -461,7 +464,7 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 		it.Evidence, it.Unfinished = w.Unfinished, true
 		return true
 	case !w.Exists:
-		it.Status, it.Evidence = NotNeeded, "the store holds no "+m.Measurement
+		it.Status, it.Evidence = NotNeeded, holdsNo+m.Measurement
 	case w.Movable:
 		it.Evidence = fmt.Sprintf("rows of %s dated on a whole second carry %s%s", m.Measurement,
 			orList(m.idFields()), unmovable(w))
@@ -515,7 +518,7 @@ func (in *Input) heldValue(it *Item, rec *run.StoreRecord, shape teardown.Shape)
 	m := it.Migration
 	switch {
 	case !shape.Exists:
-		it.Status, it.Evidence = NotNeeded, "the store holds no "+m.Measurement
+		it.Status, it.Evidence = NotNeeded, holdsNo+m.Measurement
 	case rec != nil && m.writtenBy(rec.FirstWrittenBy):
 		it.Status, it.Evidence = NotNeeded, "first written by "+rec.FirstWrittenBy
 	case rec == nil && in.State.Fresh():

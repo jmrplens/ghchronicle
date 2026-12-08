@@ -183,7 +183,7 @@ func wantLedgerToldTheInstant(t *testing.T, github string, at time.Time) {
 		t.Fatal("the sweep left the ledger empty, which asks it nothing")
 	}
 	ledger.BeginSweep(at.Add(time.Hour))
-	if forgot := remembered - ledger.Len(); forgot == 0 {
+	if remembered == ledger.Len() {
 		t.Errorf("the ledger forgot none of the %d rows it remembered at the next sweep, so it was not "+
 			"told the sweep's instant %s", remembered, at.Format(time.RFC3339))
 	}

@@ -69,7 +69,7 @@ func TestAStoreThatDidNotAnswerIsHeldBack(t *testing.T) {
 			continue
 		}
 		held := settled.Holds()
-		if want := s.Name() == "elasticsearch"; want != (len(held) == 2) {
+		if (s.Name() == "elasticsearch") != (len(held) == 2) {
 			t.Errorf("%s holds back %v", s.Name(), held)
 		}
 	}

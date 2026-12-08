@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// notComingBack labels what a migration loses in a store.
+const notComingBack = "not coming back: "
+
 // statusWidth is the status column: the longest word, "unreachable", and a
 // space.
 const statusWidth = 12
@@ -285,9 +288,9 @@ func printItem(w io.Writer, it Item) {
 		}
 		switch {
 		case !strings.HasPrefix(it.Action, "set aside") && it.Migration.Unserved != "":
-			detail("not coming back: ", it.Migration.Unserved+", which only a store that keeps a copy carries over")
+			detail(notComingBack, it.Migration.Unserved+", which only a store that keeps a copy carries over")
 		case !strings.HasPrefix(it.Action, "set aside"):
-			detail("not coming back: ", "the rows of what GitHub no longer serves, which only a store "+
+			detail(notComingBack, "the rows of what GitHub no longer serves, which only a store "+
 				"that keeps a copy carries over")
 		case it.Migration.CarryAll:
 			detail("carried over: ", "every row of the copy, before the history is read again, with "+
@@ -298,7 +301,7 @@ func printItem(w io.Writer, it Item) {
 		}
 	}
 	for _, lost := range it.Lost {
-		detail("not coming back: ", lost)
+		detail(notComingBack, lost)
 	}
 	if it.Status != Pending {
 		return

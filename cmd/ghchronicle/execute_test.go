@@ -1285,7 +1285,7 @@ func TestBuildSinksSkipsTheLedgerOnlyForASinkThatRefusesIt(t *testing.T) {
 			if len(built) != 1 {
 				t.Fatalf("built %s, want telegraf alone", sinkNames(built))
 			}
-			if wrapped := sink.Filtered(built[0]) != nil; wrapped != tc.ledger {
+			if (sink.Filtered(built[0]) != nil) != tc.ledger {
 				t.Errorf("%s built %T, want it behind the ledger: %v", tc.name, built[0], tc.ledger)
 			}
 		})

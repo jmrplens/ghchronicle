@@ -56,6 +56,9 @@ const (
 // store was written by one, so only a store that can be asked finds it.
 const PreRelease = "1.0.0"
 
+// release2100 is the Release of every change 2.10.0 made.
+const release2100 = "2.10.0"
+
 // Migration is one change to one measurement.
 type Migration struct {
 	// ID is written into state files. Never renamed, never reused.
@@ -194,7 +197,7 @@ var Registry = []Migration{
 	// item of the second. Nothing is doubled, and none of the items a row
 	// before it left out can be read again.
 	{
-		ID: "2.10.0/gh_artifact/fold", Release: "2.10.0",
+		ID: "2.10.0/gh_artifact/fold", Release: release2100,
 		Measurement: "gh_artifact", Kind: Value,
 		Families: []string{"artifacts"}, Account: "owner", Reach: Current,
 		Why: "rows dated before 2.10.0 hold one of the artifacts of one name created in one second; " +
@@ -202,7 +205,7 @@ var Registry = []Migration{
 			"deletes artifacts at their retention, so the older rows are kept as they are",
 	},
 	{
-		ID: "2.10.0/gh_code_scanning_analysis/fold", Release: "2.10.0",
+		ID: "2.10.0/gh_code_scanning_analysis/fold", Release: release2100,
 		Measurement: "gh_code_scanning_analysis", Kind: Value,
 		Families: []string{"analyses"}, Account: "owner", Reach: Current,
 		Why: "rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one " +
@@ -210,7 +213,7 @@ var Registry = []Migration{
 			"are kept as they are",
 	},
 	{
-		ID: "2.10.0/gh_notification/fold", Release: "2.10.0",
+		ID: "2.10.0/gh_notification/fold", Release: release2100,
 		Measurement: "gh_notification", Kind: Value,
 		Families: []string{"notifs"}, Account: "owner", Reach: Current,
 		Why: "rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that " +
@@ -218,7 +221,7 @@ var Registry = []Migration{
 			"counts them in notifications, and the inbox forgets after three months",
 	},
 	{
-		ID: "2.10.0/gh_rule_suite/fold", Release: "2.10.0",
+		ID: "2.10.0/gh_rule_suite/fold", Release: release2100,
 		Measurement: "gh_rule_suite", Kind: Value,
 		Families: []string{"rulesets"}, Account: "owner", Reach: Current,
 		Why: "the suites of one push past a rule were already one row that counts them; since 2.10.0 the " +
@@ -227,7 +230,7 @@ var Registry = []Migration{
 	},
 	// The two changes of what a tag holds of 2.10.0.
 	{
-		ID: "2.10.0/gh_ruleset_version/ruleset", Release: "2.10.0",
+		ID: "2.10.0/gh_ruleset_version/ruleset", Release: release2100,
 		Measurement: "gh_ruleset_version", Kind: Value,
 		Families: []string{"rulesets"}, Account: "owner", Reach: Current,
 		// The tag keys are the same; what changed is which value they hold.
@@ -239,7 +242,7 @@ var Registry = []Migration{
 			"that first read a ruleset after a rename keeps one more row for each earlier version GitHub still serves",
 	},
 	{
-		ID: "2.10.0/gh_star_given/language", Release: "2.10.0",
+		ID: "2.10.0/gh_star_given/language", Release: release2100,
 		Measurement: "gh_star_given", Kind: Identity,
 		OldTags: []string{"language"}, Families: []string{"outbound"},
 		Account: "user", Item: []string{"user", "full_name"}, Reach: Whole,
@@ -259,14 +262,14 @@ var Registry = []Migration{
 	// 181,949 were older than that and exist nowhere else, so nothing is
 	// cleared and read again.
 	{
-		ID: "2.10.0/gh_workflow_job/instant", Release: "2.10.0",
+		ID: "2.10.0/gh_workflow_job/instant", Release: release2100,
 		Measurement: "gh_workflow_job", Kind: Instant, Moved: "job_id", MovedFrom: "url",
 		Families: []string{"actions"}, Account: "owner", Reach: Current,
 		Why: "two jobs of one name, workflow and attempt that finished in the same second in two runs were one " +
 			"row; each job now has an instant of its own inside that second, taken from its id",
 	},
 	{
-		ID: "2.10.0/gh_workflow_run/instant", Release: "2.10.0",
+		ID: "2.10.0/gh_workflow_run/instant", Release: release2100,
 		Measurement: "gh_workflow_run", Kind: Instant, Moved: "run_id",
 		Families: []string{"actions"}, Account: "owner", Reach: Current,
 		Why: "two runs of one workflow, event, conclusion and actor that finished in the same second were one " +

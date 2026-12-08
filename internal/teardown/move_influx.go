@@ -21,6 +21,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
+// partialSuffix names the file a durable write fills before it is renamed.
+const partialSuffix = ".partial"
+
 // InfluxDB 3 has no UPDATE and no way to delete a row, only a table. So a
 // move writes every row of the table, at its own instant where it has one,
 // to a file beside the state file first, synced to the disk, with how many
@@ -81,7 +84,7 @@ func readSpoolState(spool, measurement string) (*spoolState, error) {
 // writeDurably writes a file under a temporary name, syncs it and renames it
 // into place, so that a crash leaves either the old file or the new one.
 func writeDurably(path string, write func(io.Writer) error) error {
-	tmp := path + ".partial"
+	tmp := path + partialSuffix
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -231,9 +234,9 @@ func (i *influx) asideSince(ctx context.Context, spec MoveSpec, st *spoolState) 
 // the table was asked to be set aside or once every row is back in it.
 func removeSpool(spool string) {
 	_ = os.Remove(spool)
-	_ = os.Remove(spool + ".partial")
+	_ = os.Remove(spool + partialSuffix)
 	_ = os.Remove(spoolStatePath(spool))
-	_ = os.Remove(spoolStatePath(spool) + ".partial")
+	_ = os.Remove(spoolStatePath(spool) + partialSuffix)
 }
 
 // spool reads the whole table and writes it to the spool as line protocol,
@@ -537,6 +540,9 @@ func (i *influx) writeBack(ctx context.Context, spec MoveSpec, st *spoolState) (
 	if err = flush(); err != nil {
 		return aside, fmt.Errorf("writing %s back: %w; run -migrate -yes again to resume", spec.Spool, err)
 	}
+	// Closed before it is removed: Windows refuses to remove a file still
+	// open, and the deferred Close then only meets one already closed.
+	_ = f.Close()
 	if err = i.checkDays(ctx, spec.Measurement, st.Days); err != nil {
 		return aside, fmt.Errorf("%w; %s is kept", err, spec.Spool)
 	}

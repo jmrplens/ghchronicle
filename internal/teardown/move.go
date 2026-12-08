@@ -7,6 +7,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
+// addColumn opens the statement that declares a column a table may lack.
+func addColumn(table string) string { return "ALTER TABLE " + table + " ADD COLUMN IF NOT EXISTS " }
+
 // movingTable is the temporary table a PostgreSQL move holds the rows it
 // moves in, for the length of its transaction.
 const movingTable = "ghchronicle_moving"
@@ -25,14 +28,14 @@ func moveStatements(table string, spec MoveSpec, cols map[string]bool) []string 
 	var out []string
 	if cols == nil {
 		cols = map[string]bool{spec.Moved: true}
-		out = append(out, "ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS "+quoteIdent(spec.Moved)+" BIGINT")
+		out = append(out, addColumn(table)+quoteIdent(spec.Moved)+" BIGINT")
 		if spec.MovedFrom != "" {
 			cols[spec.MovedFrom] = true
-			out = append(out, "ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS "+quoteIdent(spec.MovedFrom)+" TEXT")
+			out = append(out, addColumn(table)+quoteIdent(spec.MovedFrom)+" TEXT")
 		}
 	} else if !cols[spec.Moved] {
 		// A table from before the id field: the moved rows carry it.
-		out = append(out, "ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS "+quoteIdent(spec.Moved)+" BIGINT")
+		out = append(out, addColumn(table)+quoteIdent(spec.Moved)+" BIGINT")
 	}
 	alts := movableSQL(spec, cols)
 	if len(alts) == 0 {

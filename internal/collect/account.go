@@ -187,7 +187,7 @@ func shadesQuery(years []int) (q partedQuery, vars map[string]any) {
 	vars = map[string]any{}
 	for i, year := range years {
 		from, to := "from"+strconv.Itoa(i), "to"+strconv.Itoa(i)
-		q.decls[from], q.decls[to] = "DateTime!", "DateTime!"
+		q.decls[from], q.decls[to] = gqlDateTime, gqlDateTime
 		start, end := calendarYear(year)
 		vars[from], vars[to] = start.Format(time.RFC3339), end.Format(time.RFC3339)
 		q.parts = append(q.parts, queryPart{
@@ -1134,7 +1134,7 @@ type History struct {
 // the heavy one. Asked whole, and in parts when GitHub gives up on the whole
 // (see partedQuery).
 var historyQuery = partedQuery{
-	decls: map[string]string{"login": gqlString, "from": "DateTime!", "to": "DateTime!"},
+	decls: map[string]string{"login": gqlString, "from": gqlDateTime, "to": gqlDateTime},
 	open:  "  user(login: $login) {\n    contributionsCollection(from: $from, to: $to) {",
 	close: "    }\n  }", shared: []string{"login", "from", "to"},
 	parts: []queryPart{
