@@ -286,7 +286,8 @@ workflow runs every fifteen minutes, the contribution calendar every hour, the
 account's SSH and GPG keys once a day. The cheapest thing here by far is
 GraphQL: one query returns the full 366-day contribution calendar, every
 contribution total, the per-repository commit breakdown and the social counts,
-for one point of a five thousand point budget.
+for one point of a five thousand point budget, and a second point asks the
+shade of each of those days.
 
 A backfill is the opposite intention and says so: `-backfill` walks every
 surface to the end, bounded by a date you choose or by nothing at all, and when

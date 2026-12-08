@@ -265,9 +265,10 @@ func (d calendarSquare) fields() map[string]any {
 	return map[string]any{"contributions": d.Count, "level": contributionLevel(d.Level)}
 }
 
-// contributionLevel is the calendar's shade as the number the profile draws
-// it with: 0 for a blank square, 1 to 4 for the four quartiles. A value this
-// table does not know reads as 0 rather than as a wrong shade.
+// contributionLevel is GraphQL's contributionLevel as a number: 0 for NONE
+// and 1 to 4 for its four steps, which are not the profile page's shades (see
+// calendarSquare.Level). A value this table does not know reads as 0 rather
+// than as a wrong step.
 func contributionLevel(level string) int {
 	switch level {
 	case "FIRST_QUARTILE":
@@ -421,7 +422,7 @@ type starList struct {
 	Items       count     `json:"items"`
 }
 
-// accountUser is the profile as the one account query returns it.
+// accountUser is the profile as the account's calendar query returns it.
 //
 // It is a named type rather than an anonymous one so that each builder below
 // can take the whole answer and render the part of it that is its own.

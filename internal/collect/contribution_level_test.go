@@ -442,3 +442,22 @@ func partedShades(clock time.Time, years []int) func(*testing.T, bool) ([]sink.P
 		return points, asked
 	}
 }
+
+// TestContributionLevelIsTheStepNumbered holds the field to GraphQL's five
+// values in their order, and an unknown one to 0: a value GitHub adds must
+// not be written as some other step.
+func TestContributionLevelIsTheStepNumbered(t *testing.T) {
+	for level, want := range map[string]int{
+		"NONE":            0,
+		"FIRST_QUARTILE":  1,
+		"SECOND_QUARTILE": 2,
+		"THIRD_QUARTILE":  3,
+		"FOURTH_QUARTILE": 4,
+		"FIFTH_QUARTILE":  0,
+		"":                0,
+	} {
+		if got := contributionLevel(level); got != want {
+			t.Errorf("contributionLevel(%q) = %d, want %d", level, got, want)
+		}
+	}
+}
