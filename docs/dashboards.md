@@ -41,11 +41,11 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Security | 18 | 18 | 18 | 14 | 14 | 18 |
 | Cost | 7 | 7 | 7 | 7 | 7 | 7 |
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
-| Activity | 9 | 9 | 9 | 8 | 7 | 9 |
+| Activity | 9 | 9 | 9 | 7 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **164** | **164** | **158** | **152** | **136** | **164** |
+| **Total** | **164** | **164** | **158** | **151** | **136** | **164** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 

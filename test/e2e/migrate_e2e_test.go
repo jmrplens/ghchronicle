@@ -644,7 +644,7 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	t.Helper()
 	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
-		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n"+"DROP TABLE IF EXISTS \"gh_star_given\";\n")
+		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n")
 	if !dropped {
 		t.Fatalf("the SQL file does not hold what it held followed by the three drops:\n%.600s", sql)
 	}

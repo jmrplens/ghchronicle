@@ -658,7 +658,7 @@ which is why they are a snapshot rather than a series.
 | --------------- | ------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
 | `gh_star`       | dated, when the star was given                          | `user`             | `starred`, `url`, `user_url`                           |
 | `gh_star_day`   | dated, one point per day: the Pacific day, at 00:00 UTC |                    | `stars`                                                |
-| `gh_star_given` | dated                                                   | `user`, `language` | `stars`, `repo_stars`, `url`                           |
+| `gh_star_given` | dated                                                   | `user`             | `stars`, `repo_stars`, `repo_language`, `url`          |
 | `gh_fork`       | dated, when the fork was created                        | `by`               | `forks`, `stars`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` is the stars a repository gained on each day, read from GitHub's
@@ -714,7 +714,11 @@ recorded as read, so a server that starts serving it has each repository's
 history read whole on the next sweep.
 
 `gh_star_given` is the outbound direction: what this account starred in other
-people's repositories. `advanced` on a fork separates a real derivative from a
+people's repositories. `repo_language` and `repo_stars` are the repository's
+language and stars as last read, which each pass does for the newest 500
+stars, so an older star keeps what it had then; the language was the tag
+`language` until 2.10.0, and as a tag a repository whose language GitHub
+detected again was two rows at the star's instant. `advanced` on a fork separates a real derivative from a
 bookmark, which most forks are, and `seconds_to_push` says how long after the
 fork its last push came. It is negative when GitHub reports a push older than
 the fork itself.
@@ -1642,12 +1646,19 @@ saved it. `days_since_change` only summarizes that history: a ruleset switched
 off on a Tuesday and back on the Friday after reads as "changed three days
 ago", and nothing else collected says a protection was ever absent. GitHub
 names the actor by id and type and not by login, so the row carries
-`actor_type` as a tag and `actor_id` as a field. The family is `rulesets`,
-daily: one list request per repository and one history request per ruleset,
-both with an ETag, so a day on which nobody edited a protection costs nothing
-from the budget. Measured on 2026-09-11 against the ruleset guarding the
-busiest repository measured: twenty versions across five months, 3 KB, one
-core request.
+`actor_type` as a tag and `actor_id` as a field. Since 2.10.0 `ruleset` and
+`target` are the name and target the ruleset had when that version was saved,
+read from the version itself; until then they were today's, so a rename would
+have written the whole history again under the new name. The family is
+`rulesets`, daily: one list request per repository, one history request per
+ruleset and one read of each version, all with an ETag, so a day on which
+nobody edited a protection costs nothing from the budget, and a version is
+charged once. Measured on 2026-09-11 against the ruleset guarding the busiest
+repository measured: twenty versions across five months, 3 KB, one core
+request. GitHub keeps about 180 days of a ruleset's history (a version 142
+days old was served and one 190 days old was gone on 2026-12-08), so a version
+older than that is in a store only because it was collected while GitHub still
+kept it.
 
 `gh_rule_suite` is who walked past those rules, where `gh_ruleset_rule` says
 only who may: one row per push that bypassed a rule or was blocked by one, dated

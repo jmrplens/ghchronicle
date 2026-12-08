@@ -239,7 +239,8 @@ Un almacén despejado no guarda nada del historial de la medida hasta que se
 vuelve a leer de GitHub. Justo después de aplicar, la misma ejecución lo lee
 de nuevo con un relleno histórico propio, la relectura: las familias que
 escriben la medida, `discussions` y `outbound` para los comentarios, `security`
-para los elementos de alerta, y ninguna otra; escribiendo solo esa medida; en
+para los elementos de alerta, `outbound` para las estrellas dadas, y ninguna
+otra; escribiendo solo esa medida; en
 los almacenes que se despejaron y en ningún otro.
 
 ```text
@@ -332,7 +333,17 @@ que le faltan a su tabla, antes de dar la relectura por saldada, y uno cuyo
 traspaso falló sigue debiendo la relectura y conserva su copia hasta saldarla.
 Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser la
 fila cuyos valores ordenan los últimos, porque no consta cuál de las dos aceptó
-el almacén en último lugar. Para cualquier otro cambio, traspasarlas queda en
+el almacén en último lugar. Un cambio cuyos elementos GitHub deja de listar por
+el curso normal de las cosas, como las estrellas de la 2.10.0, traspasa en
+cambio la copia entera, y primero: antes de que la relectura lea nada, cada
+almacén vuelve a escribir todas las filas de su propia copia con la forma
+nueva, y el recorrido reescribe después lo que GitHub aún sirve. El fichero de
+estado anota cada copia traspasada antes de que empiece el recorrido, así que
+una relectura reanudada no la traspasa dos veces, y un almacén despejado otra
+vez traspasa también su segunda copia. Un almacén cuyo traspaso falló no se
+recorre, sigue debiendo la relectura y conserva su copia, mientras los demás
+siguen; uno cuya copia ya purgó InfluxDB 3, o que no guarda copia, no traspasa
+nada, lo dice y se recorre. Para cualquier otro cambio, traspasarlas queda en
 manos del lector, desde la copia, mientras está: para un elemento cuya forma
 antigua eran dos filas en un mismo instante, cuál de las dos era la buena no es
 algo que un programa pueda saber sin conexión. Medido
@@ -604,6 +615,68 @@ InfluxDB 2, Graphite, el fichero SQL y un almacén detrás de Telegraf no guarda
 copia desde la que trasladar, y el plan dice que esas filas no vuelven. Desde
 entonces una alerta retirada se escribe como `withdrawn`: ver [los ítems de
 alerta](/ghchronicle/es/collectors/measurements/#seguridad).
+
+## A la 2.10.0
+
+### El lenguaje de un repositorio marcado con estrella es un campo
+
+`gh_star_given` llevaba el lenguaje del repositorio marcado como la etiqueta
+`language`, y GitHub vuelve a detectar el lenguaje de un repositorio después
+de la estrella, así que una estrella leída antes y después eran dos filas en un
+mismo instante, contadas dos veces por cada panel sobre la medida. Medido en
+producción el 2026-12-08: 101 filas para 98 repositorios marcados, 3 de ellos
+dos veces. La 2.10.0 lo escribe como el campo `repo_language`, el lenguaje
+según la última lectura, como `repo_stars` a su lado: cada pasada vuelve a leer
+las 500 estrellas más recientes, así que una estrella más antigua conserva el
+lenguaje que tenía entonces. El cambio es la migración
+`2.10.0/gh_star_given/language`: ver [Migraciones](#migraciones).
+
+GitHub lista solo las estrellas que la cuenta aún da, y un repositorio marcado,
+desmarcado y vuelto a marcar solo con su estrella más reciente, así que una
+estrella retirada y la estrella anterior de un repositorio vuelto a marcar no
+están en ninguna lista. Por eso, antes de volver a leer las estrellas, cada
+almacén que apartó las filas antiguas vuelve a escribir todas las filas de su
+copia con la forma nueva, y el recorrido reescribe después lo que GitHub aún
+sirve; una estrella que eran dos filas pasa a ser la cuyos valores ordenan los
+últimos, y el recorrido pone encima el lenguaje de GitHub mientras la estrella
+siga dada. Con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
+Elasticsearch por su cuenta y vuelve a leer `outbound` solo para las
+estrellas. Ese recorrido hace todas las búsquedas de `outbound` para escribir
+una medida: en la cuenta del autor tardó 92 segundos y como mucho 56 puntos de
+GraphQL. InfluxDB 2, Graphite, el fichero SQL y un almacén detrás de Telegraf
+no guardan copia, así que allí esas dos clases de estrella no vuelven, y el plan
+lo dice antes de aplicar nada.
+
+Los ficheros antiguos de Graphite están un nodo más abajo que los nuevos, y el
+plan imprime el comando que los borra en el host de Graphite:
+
+```sh
+find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete
+```
+
+Su Languages starred es desde ahora un panel de texto, porque el lenguaje ya no
+es un nodo de la ruta y Graphite no guarda ningún campo como texto. A través de
+Prometheus la etiqueta es `repo_language`, donde era `language`, y el panel lee
+las dos; las líneas de Loki dicen `repo_language=`.
+
+### Una versión de un ruleset conserva el nombre con el que se guardó
+
+`gh_ruleset_version` etiquetaba cada versión guardada de un ruleset con el
+nombre y el destino que el ruleset tiene hoy, así que un cambio de nombre habría
+vuelto a escribir todo su historial con el nombre nuevo. La 2.10.0 lee cada
+versión y la etiqueta con el nombre y el destino que tenía el ruleset cuando se
+guardó esa versión. En producción no se renombró nada, 67 filas para 67
+versiones el 2026-12-08, así que allí nada se mueve. Cada versión que GitHub
+aún sirve cuesta una petición, una vez: preguntada de nuevo responde 304.
+Ninguna fila cambia de identidad, y la entrada
+`2.10.0/gh_ruleset_version/ruleset` es una nota que no aplica nada: un almacén
+que leyó un ruleset por primera vez después de renombrarse guarda sus versiones
+anteriores con el nombre de hoy, y gana una fila más por cada una que GitHub
+aún sirva. Los dashboards SQL leen una fila por versión; Elasticsearch,
+Graphite y Prometheus listan un ruleset renombrado bajo cada nombre. GitHub
+guarda unos 180 días del historial de un ruleset, y 15 de las 67 versiones de
+producción son más antiguas, así que una versión más antigua queda solo donde
+se recogió.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

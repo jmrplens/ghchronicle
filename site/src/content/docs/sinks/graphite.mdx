@@ -136,8 +136,9 @@ first band's start by. Grafana asks a panel that names no number for as many
 points as it is wide, so before 2.6.2 a panel narrower than a range's points
 lost the first hour or hours of the range, depending on where the range began.
 Measured on the same Graphite, a point at 20:00 UTC read from 19:05 over thirty
-days summed to nothing at 500 points and to 1 at 5,000, and "Languages starred"
-drew a star given at that hour as 0 in a window 640 pixels wide. Such a panel
+days summed to nothing at 500 points and to 1 at 5,000, and "Languages starred",
+which Graphite drew until 2.10.0 made the language a field, drew a star given
+at that hour as 0 in a window 640 pixels wide. Such a panel
 holds a point per storage step, so 5,000 covers the 2,880 hours of the hundred
 and twenty days the containerised suite's schema keeps at an hour a step and
 the 4,380 days of the twelve years it keeps at a day. A retention that keeps
