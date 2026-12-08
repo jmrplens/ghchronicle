@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -233,8 +234,10 @@ func TestThePlanCountsThePruneByPart(t *testing.T) {
 	var out bytes.Buffer
 	p.Print(&out)
 	for _, line := range []string{
-		"e.g. run 103 attempt 1 in octocat/hello-world: success at 2026-12-05T23:28:55.838Z lasting 15,568,722 s " +
-			"(attempt 1), replaced by success at 2026-06-08T18:51:11.838Z lasting 58 s (attempt 1)",
+		"e.g. run 103 attempt 1 in octocat/hello-world: success at 2026-12-05T23:28:55.838Z lasting 15,568,722 s, " +
+			"replaced by success at 2026-06-08T18:51:11.838Z lasting 58 s\n",
+		"e.g. run 102 attempt 1 in octocat/hello-world: action_required at 2026-10-16T09:00:00.123Z lasting 0 s, " +
+			"replaced by success at 2026-10-16T11:00:00.123Z lasting 300 s in attempt 2\n",
 		"kept: 1 row that waited for approval with no later row; each is the only record of its run",
 		"left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108",
 		"needs your word: " + prunedOnlyByYes,
@@ -636,5 +639,70 @@ func TestAStartRecordsAPruneNotNeededOnlyForGood(t *testing.T) {
 			t.Errorf("of %d rows a start recorded the prune not needed in %v, want %v", len(c.rows), recorded,
 				c.recorded)
 		}
+	}
+}
+
+// TestARewriteStoppedPartwayKeepsThePrunePending: a -migrate -yes stopped
+// after InfluxDB 3's table was set aside, by a prune or by a move, leaves the
+// table without every row its spool has not written back, and with none the
+// rule removes. The plan says so and keeps the prune pending there, so the
+// next -migrate -yes reaches the rewrite and finishes it, and a start never
+// records it not needed; PostgreSQL, which spools nothing, is asked as ever.
+func TestARewriteStoppedPartwayKeepsThePrunePending(t *testing.T) {
+	t.Parallel()
+	done := runRowAt(105, 1, "success", shapesAt, "octocat/hello-world", 60)
+	for _, spoolOf := range []func(*config.Config, string) string{
+		(*config.Config).RewriteFile, (*config.Config).MoveFile,
+	} {
+		in, _ := pruneInput(t, []teardown.Row{done})
+		spool := spoolOf(in.Config, "gh_workflow_run")
+		if err := os.WriteFile(spool, []byte("gzip of the rows kept"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		state := `{"measurement":"gh_workflow_run","rows":91,"clear_sent":"2026-12-09T08:30:00Z"}`
+		if err := os.WriteFile(spool+".json", []byte(state), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		it := itemOf(t, Make(t.Context(), in), "influxdb", runsPruned)
+		if it.Status != Pending || !strings.Contains(it.Evidence, "has not written all of "+spool+" back yet") {
+			t.Errorf("a table %s set aside is %s: %s", filepath.Base(spool), it.Status, it.Evidence)
+		}
+		in.TrustRecord = true
+		s := Start{
+			Plan: Make(t.Context(), in), Auto: true, CanApply: func(string) bool { return true },
+			Service: true, State: in.State, Now: in.Now, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		}
+		s.Decide(t.Context())
+		if _, recorded := in.State.Stores["influxdb"].NotNeeded[runsPruned]; recorded {
+			t.Errorf("a start recorded the prune not needed in a table %s set aside", filepath.Base(spool))
+		}
+		if _, recorded := in.State.Stores["postgres"].NotNeeded[runsPruned]; !recorded {
+			t.Errorf("a start did not record the prune not needed in PostgreSQL, which spools nothing")
+		}
+	}
+}
+
+// TestARunLeftWholeIsNamedWhateverTheStatus: a run whose attempt ended two
+// ways is left whole, and the plan names it in a store found to hold nothing
+// to remove and in one the prune was applied to, not only where rows go.
+func TestARunLeftWholeIsNamedWhateverTheStatus(t *testing.T) {
+	t.Parallel()
+	twoEnds := []teardown.Row{
+		runRowAt(108, 1, "success", shapesAt.Add(time.Hour), "octocat/hello-world", 60),
+		runRowAt(108, 1, "failure", shapesAt.Add(2*time.Hour), "octocat/hello-world", 60),
+	}
+	in, _ := pruneInput(t, twoEnds)
+	in.State.Stores["postgres"].MarkApplied(runsPruned, in.Now)
+	p := Make(t.Context(), in)
+	const said = "1 run with two final conclusions in one attempt, which the rule cannot choose between: 108"
+	for store, status := range map[string]Status{"influxdb": NotNeeded, "postgres": Applied} {
+		if it := itemOf(t, p, store, runsPruned); it.Status != status || !strings.Contains(it.Evidence, said) {
+			t.Errorf("%s is %s: %s", store, it.Status, it.Evidence)
+		}
+	}
+	var out bytes.Buffer
+	p.Print(&out)
+	if n := strings.Count(out.String(), said); n < 2 {
+		t.Errorf("the plan names the run left whole %d times:\n%s", n, out.String())
 	}
 }

@@ -126,6 +126,26 @@ func (f pruneFindings) keptSaid() string {
 		thousands(int64(len(f.Kept))), plural(len(f.Kept), "row", "rows"), plural(len(f.Kept), "stays", "stay"))
 }
 
+// unknownSaid is the runs the rule leaves whole, as the tail of a sentence:
+// the plan names them whatever the store's status, since a store found to
+// hold nothing to remove prints its evidence alone.
+func (f pruneFindings) unknownSaid() string {
+	if len(f.Unknown) == 0 {
+		return ""
+	}
+	return "; " + f.leftWhole()
+}
+
+// leftWhole is the runs the rule leaves whole, and why.
+func (f pruneFindings) leftWhole() string {
+	ids := make([]string, len(f.Unknown))
+	for i, id := range f.Unknown {
+		ids[i] = strconv.FormatInt(id, 10)
+	}
+	return fmt.Sprintf("%d %s with two final conclusions in one attempt, which the rule cannot choose "+
+		"between: %s", len(ids), plural(len(ids), "run", "runs"), sample(ids))
+}
+
 // examplesShown is how many rows of each part the plan shows.
 const examplesShown = 5
 
@@ -162,13 +182,7 @@ func prunedLines(f *pruneFindings) [][2]string {
 			"each is the only record of its run", thousands(int64(len(f.Kept))), plural(len(f.Kept), "row", "rows"))})
 	}
 	if len(f.Unknown) > 0 {
-		ids := make([]string, len(f.Unknown))
-		for i, id := range f.Unknown {
-			ids[i] = strconv.FormatInt(id, 10)
-		}
-		out = append(out, [2]string{"left whole: ", fmt.Sprintf("%d %s with two final conclusions in one "+
-			"attempt, which the rule cannot choose between: %s", len(ids), plural(len(ids), "run", "runs"),
-			sample(ids))})
+		out = append(out, [2]string{"left whole: ", f.leftWhole()})
 	}
 	return out
 }
@@ -179,19 +193,20 @@ func runExample(s supersession) string {
 	run, _ := wholeNumber(s.Row.Columns["run_id"])
 	attempt, _ := wholeNumber(s.Row.Columns["attempt"])
 	return fmt.Sprintf("run %d attempt %d in %s: %s, replaced by %s", run, attempt,
-		firstOf(fullNameOf(s.Row), "(no full_name)"), runAt(s.Row), runAt(s.By))
+		firstOf(fullNameOf(s.Row), "(no full_name)"), runAt(s.Row, attempt), runAt(s.By, attempt))
 }
 
 // runAt is a run's row as an example says it: its conclusion, its instant,
-// and how long it lasted where the row says.
-func runAt(r teardown.Row) string {
+// how long it lasted where the row says, and its attempt where it is not the
+// one the example already named, as a later attempt's that replaced it.
+func runAt(r teardown.Row, named int64) string {
 	conclusion, _ := r.Columns["conclusion"].(string)
 	out := firstOf(conclusion, "(no conclusion)") + " at " + r.Time.UTC().Format("2006-01-02T15:04:05.000Z")
 	if d, ok := wholeNumber(r.Columns["duration_seconds"]); ok {
 		out += " lasting " + thousands(d) + " s"
 	}
-	if a, ok := wholeNumber(r.Columns["attempt"]); ok {
-		out += " (attempt " + strconv.FormatInt(a, 10) + ")"
+	if a, ok := wholeNumber(r.Columns["attempt"]); ok && a != named {
+		out += " in attempt " + strconv.FormatInt(a, 10)
 	}
 	return out
 }

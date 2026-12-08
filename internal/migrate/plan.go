@@ -548,6 +548,21 @@ func (in *Input) prune(ctx context.Context, it *Item, st store, asker teardown.I
 		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a later row replaces"
 		return false
 	}
+	if st.name == "influxdb" {
+		// A rewrite stopped after the table was set aside leaves it missing
+		// every row its spool has not written back, so the table answers
+		// short and would be found not needed, and recorded so by a start,
+		// while only -migrate -yes writes the spool back.
+		why, err := unfinishedRewrite(in.Config, m.Measurement)
+		switch {
+		case err != nil:
+			it.Status, it.Evidence = Unreachable, err.Error()
+			return false
+		case why != "":
+			it.Evidence, it.provisional = why+"; -migrate -yes writes it back first", true
+			return true
+		}
+	}
 	read, partial := finder.Superseded, false
 	if w, waits := asker.(teardown.Waiter); waits && in.TrustRecord {
 		read, partial = w.Waiting, true
@@ -576,16 +591,33 @@ func (in *Input) prune(ctx context.Context, it *Item, st store, asker teardown.I
 		}
 		return true
 	case applied:
-		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)+found.keptSaid()
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)+found.keptSaid()+
+			found.unknownSaid()
 	default:
 		it.Status, it.Evidence = NotNeeded, "no row of "+m.Measurement+" is replaced by a later row of the same "+
-			"run"+found.keptSaid()
+			"run"+found.keptSaid()+found.unknownSaid()
 		if partial {
 			it.Evidence += "; a start asks only about runs with a row waiting for approval, and -migrate also " +
 				"looks for a run stored at two ends"
 		}
 	}
 	return false
+}
+
+// unfinishedRewrite says why InfluxDB 3's table of the measurement is short of
+// rows: a prune's rewrite or a move set it aside and has not written all of
+// its spool back. Empty when neither did, or there is no state file to spool
+// beside.
+func unfinishedRewrite(cfg *config.Config, measurement string) (string, error) {
+	if cfg == nil {
+		return "", nil
+	}
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement)} {
+		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
+			return why, err
+		}
+	}
+	return "", nil
 }
 
 // recallPrune decides a prune in a store that cannot be asked, the SQL file
