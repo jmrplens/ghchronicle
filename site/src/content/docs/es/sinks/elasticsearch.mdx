@@ -177,12 +177,17 @@ filtro sí lo lee, durante el día que se guarda.
 etiquetas antiguas se dicen como campos en la forma nueva, como las alertas de
 Dependabot de la 2.9.0. Al terminar la relectura, el clon y el índice se
 comparan elemento a elemento, se buscan en el clon los documentos de los
-elementos que le faltan al índice, por sus campos keyword, cada número con el
-tipo que dice el mapping del clon, y el destino los escribe con la forma nueva,
+elementos que le faltan al índice, por sus campos keyword, y el destino los
+escribe con la forma nueva,
 con el id que esa forma les da: en la batería en contenedores, una alerta que la
 relectura no escribió volvió con su severidad, su relación y su alcance como
-campos. Un traslado que falla deja la relectura pendiente, y el clon no se
-borra mientras lo esté.
+campos. Un número de un documento es un float cuando su texto lleva punto o
+exponente, diga lo que diga el mapping: el destino no envía mapping y escribe un
+float de 7 como `7`, así que un campo float cuyo primer documento era entero
+queda mapeado como `long` y conserva 8.2 en la fuente. Un número entero es float
+solo donde el mapping lo dice, y se vuelve a escribir con el mismo texto en
+cualquier caso. Un traslado que falla deja la relectura pendiente, y el clon no
+se borra mientras lo esté.
 
 ## Por dónde seguir
 

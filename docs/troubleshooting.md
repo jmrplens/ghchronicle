@@ -510,9 +510,16 @@ store as `owed there`.
 
 **`not reconciled: the copy and the table could not be compared`.** The
 history was read back, and the copy of the old rows could not be read, or was
-already due to be purged. What came back is in the table; only the list of the
-items GitHub no longer serves is missing, and while the copy is there it can be
-read by hand.
+one InfluxDB 3 had already purged on its own. What came back is in the table;
+only the list of the items GitHub no longer serves is missing, and while the
+copy is there it can be read by hand.
+
+**`refill still owed: what GitHub no longer serves was not carried over from the
+copy`.** A migration that carries rows over, the Dependabot alerts of 2.9.0,
+read the history back and could not read the copy's rows or write them. The
+refill stays owed and the copy is kept, past its day, so the next start or
+`-migrate -yes` reads it again and carries what is still missing, and
+`-migrate -yes` exits 1 until then. The `err` says which of the two failed.
 
 **`set-aside copy not purged` or `set-aside copies not listed`.** A day after a
 migration set it aside, ghchronicle could not drop PostgreSQL's copy or delete
