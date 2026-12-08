@@ -1576,7 +1576,9 @@ func dayReadKey(family string, repo collect.Repo) string {
 
 // dayReadDue reports whether this sweep takes the day's read of family for
 // repo: every open item, and what moved since the day's read before it. Only
-// issues has one, and a backfill takes none.
+// issues has one, and a backfill takes none. The day's listing of the runs
+// waiting for approval is recorded beside it, under "actions/<full_name>",
+// and decided by seedDue.
 //
 // Due once per UTC day, not once every twenty-four hours. An open pull
 // request nobody touches is stamped at the start of the UTC day and this read

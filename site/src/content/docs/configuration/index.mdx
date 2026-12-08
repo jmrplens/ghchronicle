@@ -127,7 +127,7 @@ The reserve is scaled per bucket; see [rate limits](/ghchronicle/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Twelve things, and deleting the file costs a different one for each:
+Thirteen things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -172,7 +172,10 @@ Twelve things, and deleting the file costs a different one for each:
   the day's read: for `issues`, every open item and what moved since the day's
   read before it, recorded for each repository, so one that failed takes it
   again and no other does. Without it a repository reads as due, so the next
-  sweep takes it, reaching back a month.
+  sweep takes it, reaching back a month. For `actions`, the day's listing of
+  the runs waiting for approval, recorded for each repository as well: without
+  it the next pass reads that listing again, a conditional request per
+  repository.
 - `last_notified`, where the inbox window was cut. Without it zero asks for the
   whole inbox.
 - `last_event`, the newest event the feed had. Without it empty reads the whole
@@ -206,11 +209,11 @@ Twelve things, and deleting the file costs a different one for each:
 - `held_runs`, the workflow runs waiting for approval, by the id of their
   repository, each with when it was created. A run is held as soon as a pass
   finds it waiting, and let go once every sink took the row of how it
-  concluded, once GitHub answers that it is gone, or at the 35 days a run can
-  last. Without it a run approved or closed while the file is gone, once it has
-  left the newest page of its listing, is never asked about again and gets no
-  row: the day's listing of the runs waiting holds again only the ones still
-  waiting.
+  concluded and its jobs, once GitHub answers that it is gone, or at the 35
+  days a run can last, whatever the sinks took by then. Without it a run
+  approved or closed while the file is gone, once it has left the newest page
+  of its listing, is never asked about again and gets no row: the day's listing
+  of the runs waiting holds again only the ones still waiting.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](/ghchronicle/install/upgrading/#migrations) applied to it, the

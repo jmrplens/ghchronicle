@@ -131,7 +131,7 @@ La reserva se escala por cubo; ver [límites de la API](/ghchronicle/es/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Doce cosas, y borrar el fichero cuesta una distinta por cada una:
+Trece cosas, y borrar el fichero cuesta una distinta por cada una:
 
 - `last_run`, cuándo corrió cada familia por última vez. Sin él todas las
   familias vencen a la vez, así que la pasada siguiente es completa, salvo que
@@ -180,7 +180,10 @@ Doce cosas, y borrar el fichero cuesta una distinta por cada una:
   solo lo que ha cambiado: para `issues`, cada elemento abierto y lo que se
   movió desde la lectura del día anterior, anotada por repositorio, así que uno
   que falló la repite y ningún otro. Sin él un repositorio se lee como vencido,
-  así que la pasada siguiente la hace, llegando un mes atrás.
+  así que la pasada siguiente la hace, llegando un mes atrás. Para `actions`, el
+  listado del día de las ejecuciones que esperan aprobación, anotado también
+  por repositorio: sin él la pasada siguiente vuelve a leer ese listado, una
+  petición condicional por repositorio.
 - `last_notified`, por dónde se cortó la ventana del buzón. Sin él a cero pide
   el buzón entero.
 - `last_event`, el evento más reciente que tenía el feed. Sin él vacío lee el
@@ -217,12 +220,12 @@ Doce cosas, y borrar el fichero cuesta una distinta por cada una:
 - `held_runs`, las ejecuciones de workflow que esperan aprobación, por el id de
   su repositorio, cada una con cuándo se creó. Una ejecución se retiene en
   cuanto una pasada la encuentra esperando, y se suelta cuando todos los
-  destinos aceptaron la fila de cómo concluyó, cuando GitHub responde que ya no
-  está o a los 35 días que puede durar una ejecución. Sin él una ejecución
-  aprobada o cerrada mientras el fichero no está, una vez fuera de la página
-  más nueva de su listado, no se vuelve a preguntar y no recibe fila: el listado
-  diario de las ejecuciones que esperan vuelve a retener solo las que siguen
-  esperando.
+  destinos aceptaron la fila de cómo concluyó y sus jobs, cuando GitHub responde
+  que ya no está o a los 35 días que puede durar una ejecución, acepten lo que
+  acepten los destinos para entonces. Sin él una ejecución aprobada o cerrada
+  mientras el fichero no está, una vez fuera de la página más nueva de su
+  listado, no se vuelve a preguntar y no recibe fila: el listado diario de las
+  ejecuciones que esperan vuelve a retener solo las que siguen esperando.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
