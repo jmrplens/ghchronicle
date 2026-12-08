@@ -3,16 +3,23 @@
 package docker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+	"github.com/jmrplens/ghchronicle/v2/test/e2e/pointset"
 )
 
 // What -migrate -yes, the binary itself, does with the prune of 2.11.0 in the
@@ -22,8 +29,12 @@ import (
 // attempt, and the second end GitHub moved months later, and keeps every
 // other row: a run still waiting, a re-run's earlier attempt, a run with two
 // final conclusions in one attempt, and the row of another measurement. The
-// dry run before changes nothing, the state file records the prune applied
-// in each store, and a second -migrate -yes finds nothing to remove.
+// SQL file gets the rule as one DO block, which replayed after the rows as
+// the SQL sink writes them removes the same three. Every store is held to
+// every row and value it held, less exactly those three, through
+// test/e2e/pointset. The dry run before changes nothing, the state file
+// records the prune applied in each store, and a second -migrate -yes finds
+// nothing to remove and writes no second block.
 
 const pruneYesNamespace = "migrate15pruneyes"
 
@@ -60,8 +71,9 @@ func supersededRows(at time.Time) []sink.Point {
 }
 
 // pruneYesConfig is the configuration -migrate -yes reads: the three stores
-// in the namespace, the shared fake GitHub, and a state file of an older
-// release, so that what the stores hold is not taken as this release's.
+// in the namespace, a SQL file nothing has written yet, the shared fake
+// GitHub, and a state file of an older release, so that what the stores hold
+// is not taken as this release's.
 func pruneYesConfig(t *testing.T, s *Stack, dir, github string) string {
 	t.Helper()
 	state := filepath.Join(dir, "state.json")
@@ -84,11 +96,15 @@ sinks:
   elasticsearch:
     url: %s
     prefix: %s
+  sql:
+    dialect: postgres
+    path: %s
 state_file: %s
 log:
   level: debug
 `, github, sqlStoresLogin, s.InfluxURL, s.InfluxToken, pruneYesNamespace,
-		pgSinkDSN(s)+"&search_path="+pruneYesNamespace, s.ElasticsearchURL, pruneYesNamespace, state)
+		pgSinkDSN(s)+"&search_path="+pruneYesNamespace, s.ElasticsearchURL, pruneYesNamespace,
+		filepath.Join(dir, "points.sql"), state)
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -96,38 +112,255 @@ log:
 	return path
 }
 
-// supersededHeld is each store's runs as id, attempt and conclusion, and how
-// many repository rows, one string so a before and an after compare in one go.
-func supersededHeld(ctx context.Context, t *testing.T, s *Stack) string {
+// pruneYesReplay is the schema the SQL file is replayed into: the rows as the
+// SQL sink wrote them, then what -migrate -yes wrote into the file.
+const pruneYesReplay = "migrate15pruneyessql"
+
+// supersededGone is whether a row of supersededRows is one the prune
+// removes: run 101's wait, run 102's request, and run 103's second end.
+func supersededGone(p sink.Point) bool {
+	id, _ := p.Fields["run_id"].(int64)
+	conclusion, lasted := p.Tags["conclusion"], p.Fields["duration_seconds"]
+	return p.Measurement == "gh_workflow_run" && (id == 19500000101 && conclusion == "action_required" ||
+		id == 19500000102 && conclusion == "action_required" || id == 19500000103 && lasted == int64(7776058))
+}
+
+// pointsAsSet is the rows a store keeps of the points, every identity and
+// the JSON of each field, as test/e2e/pointset compares them.
+func pointsAsSet(t *testing.T, points []sink.Point) pointset.Set {
 	t.Helper()
-	var b strings.Builder
-	var influx []struct {
-		RunID      int64  `json:"run_id"`
-		Attempt    int64  `json:"attempt"`
-		Conclusion string `json:"conclusion"`
+	set := pointset.Set{}
+	for _, p := range points {
+		fields := map[string]string{}
+		for k, v := range p.Fields {
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields[k] = string(b)
+		}
+		set[identityOf(p.Measurement, p.Tags, p.Time)] = fields
 	}
-	asideInfluxSQL(ctx, t, s, pruneYesNamespace,
-		`SELECT run_id, attempt, conclusion FROM "gh_workflow_run" ORDER BY run_id, "time"`, &influx)
-	fmt.Fprintf(&b, "influxdb")
-	for _, r := range influx {
-		fmt.Fprintf(&b, " %d/%d/%s", r.RunID%1000, r.Attempt, r.Conclusion)
+	return set
+}
+
+func identityOf(measurement string, tags map[string]string, at time.Time) pointset.Identity {
+	pairs := make([]string, 0, len(tags))
+	for _, k := range slices.Sorted(maps.Keys(tags)) {
+		pairs = append(pairs, k+"="+tags[k])
 	}
-	fmt.Fprintf(&b, " repo=%d\npostgres %v repo=%v\n", asideInfluxCount(ctx, t, s, pruneYesNamespace, "gh_repo"),
-		asidePsql(ctx, t, s, `SELECT (run_id % 1000)::text || '/' || attempt::text || '/' || conclusion FROM `+
-			pruneYesNamespace+`.gh_workflow_run ORDER BY run_id, "time"`),
-		asidePsql(ctx, t, s, "SELECT count(*) FROM "+pruneYesNamespace+".gh_repo"))
-	fmt.Fprintf(&b, "elasticsearch runs=%d waiting=%d repo=%d",
-		asideESCount(ctx, t, s, pruneYesNamespace+"-gh_workflow_run", ""),
-		asideESCount(ctx, t, s, pruneYesNamespace+"-gh_workflow_run", "conclusion:action_required"),
-		asideESCount(ctx, t, s, pruneYesNamespace+"-gh_repo", ""))
-	return b.String()
+	return pointset.Identity{
+		Measurement: measurement, Tags: strings.Join(pairs, ","), Time: at.UTC().Format(time.RFC3339Nano),
+	}
+}
+
+// tagKeysOf is the tag keys each measurement of the points carries: what
+// tells a tag from a field in a store that answers with flat rows.
+func tagKeysOf(points []sink.Point) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, p := range points {
+		if out[p.Measurement] == nil {
+			out[p.Measurement] = map[string]bool{}
+		}
+		for k := range p.Tags {
+			out[p.Measurement][k] = true
+		}
+	}
+	return out
+}
+
+// rowsAsSet is a store's flat rows of one measurement as a Set: the column
+// timeKey is the instant, a tag key of the seed is a tag, a null is no value
+// and any other column a field. A row read twice is an error: a Set would
+// keep it once, and the store held it twice.
+func rowsAsSet(t *testing.T, set pointset.Set, store, measurement, timeKey string, tagKeys map[string]bool,
+	rows []map[string]json.RawMessage,
+) {
+	t.Helper()
+	for _, row := range rows {
+		at, err := rowInstant(row[timeKey])
+		if err != nil {
+			t.Fatalf("%s %s: the instant of %v: %v", store, measurement, row, err)
+		}
+		tags, fields, err := rowColumns(row, timeKey, tagKeys)
+		if err != nil {
+			t.Fatalf("%s %s: %v", store, measurement, err)
+		}
+		id := identityOf(measurement, tags, at)
+		if _, twice := set[id]; twice {
+			t.Errorf("%s holds %s twice", store, id)
+		}
+		set[id] = fields
+	}
+}
+
+// rowInstant is a row's instant, in RFC 3339 or as InfluxDB 3 answers it, in
+// UTC without a zone.
+func rowInstant(raw json.RawMessage) (time.Time, error) {
+	var stamp string
+	if err := json.Unmarshal(raw, &stamp); err != nil {
+		return time.Time{}, err
+	}
+	if at, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
+		return at, nil
+	}
+	return time.Parse("2006-01-02T15:04:05.999999999", stamp)
+}
+
+// rowColumns is a row's tags and the JSON of each field, every column but the
+// instant, the measurement and a null.
+func rowColumns(row map[string]json.RawMessage, timeKey string, tagKeys map[string]bool) (tags, fields map[string]string, err error) {
+	tags, fields = map[string]string{}, map[string]string{}
+	for k, raw := range row {
+		switch {
+		case k == timeKey || k == "measurement" || string(raw) == "null":
+		case tagKeys[k]:
+			var v string
+			if err = json.Unmarshal(raw, &v); err != nil {
+				return nil, nil, fmt.Errorf("the tag %s is %s", k, raw)
+			}
+			tags[k] = v
+		default:
+			var compact bytes.Buffer
+			if err = json.Compact(&compact, raw); err != nil {
+				return nil, nil, err
+			}
+			fields[k] = compact.String()
+		}
+	}
+	return tags, fields, nil
+}
+
+// supersededSets is every row and value each store holds of the runs and the
+// repository row, and the replay once it is loaded, by store.
+func supersededSets(ctx context.Context, t *testing.T, s *Stack, points []sink.Point, replayed bool) map[string]pointset.Set {
+	t.Helper()
+	tagKeys := tagKeysOf(points)
+	out := map[string]pointset.Set{}
+	schemas := map[string]string{"postgres": pruneYesNamespace}
+	if replayed {
+		schemas["sql"] = pruneYesReplay
+	}
+	for _, m := range []string{"gh_workflow_run", "gh_repo"} {
+		var influx []map[string]json.RawMessage
+		asideInfluxSQL(ctx, t, s, pruneYesNamespace, `SELECT * FROM "`+m+`"`, &influx)
+		addTo(out, "influxdb", func(set pointset.Set) { rowsAsSet(t, set, "influxdb", m, "time", tagKeys[m], influx) })
+		for store, schema := range schemas {
+			text, err := s.Psql(ctx, "SELECT row_to_json(r) FROM "+schema+"."+m+" r")
+			if err != nil {
+				t.Fatalf("%s %s: %v\n%s", store, m, err, text)
+			}
+			var rows []map[string]json.RawMessage
+			for line := range strings.Lines(strings.TrimSpace(text)) {
+				var row map[string]json.RawMessage
+				if err = json.Unmarshal([]byte(line), &row); err != nil {
+					t.Fatalf("%s %s: %v: %s", store, m, err, line)
+				}
+				rows = append(rows, row)
+			}
+			addTo(out, store, func(set pointset.Set) { rowsAsSet(t, set, store, m, "time", tagKeys[m], rows) })
+		}
+		docs := esSources(ctx, t, s, pruneYesNamespace+"-"+m)
+		addTo(out, "elasticsearch", func(set pointset.Set) {
+			rowsAsSet(t, set, "elasticsearch", m, "@timestamp", tagKeys[m], docs)
+		})
+	}
+	return out
+}
+
+func addTo(sets map[string]pointset.Set, store string, fill func(pointset.Set)) {
+	if sets[store] == nil {
+		sets[store] = pointset.Set{}
+	}
+	fill(sets[store])
+}
+
+// esSources is the source of every document of one index, whatever its _id.
+func esSources(ctx context.Context, t *testing.T, s *Stack, index string) []map[string]json.RawMessage {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.ElasticsearchURL+"/"+index+"/_search",
+		strings.NewReader(`{"size":1000,"query":{"match_all":{}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := stackClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	var found struct {
+		Hits struct {
+			Hits []struct {
+				Source map[string]json.RawMessage `json:"_source"`
+			} `json:"hits"`
+		} `json:"hits"`
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("%s: %s %s", index, res.Status, body)
+	}
+	if err = json.Unmarshal(body, &found); err != nil {
+		t.Fatalf("%s: %v: %s", index, err, body)
+	}
+	out := make([]map[string]json.RawMessage, 0, len(found.Hits.Hits))
+	for _, h := range found.Hits.Hits {
+		out = append(out, h.Source)
+	}
+	return out
+}
+
+// holdExactly fails for every store whose rows or values differ from want.
+func holdExactly(t *testing.T, when string, got map[string]pointset.Set, want pointset.Set, stores ...string) {
+	t.Helper()
+	for _, store := range stores {
+		if d := pointset.Diff(want, got[store]); !d.Empty() {
+			t.Errorf("%s, %s holds other rows or values than it should (first: what it should hold):\n%s",
+				when, store, d)
+		}
+	}
+}
+
+// replayTheSQLFile loads, into a schema of its own, the rows as the SQL sink
+// writes them and then the file -migrate -yes wrote, as a user replays both.
+func replayTheSQLFile(ctx context.Context, t *testing.T, s *Stack, dir string, points []sink.Point) {
+	t.Helper()
+	seed := filepath.Join(dir, "seed.sql")
+	w := sink.NewSQL("postgres", seed, 0, 0)
+	if _, err := w.Write(ctx, points); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	file.WriteString("DROP SCHEMA IF EXISTS " + pruneYesReplay + " CASCADE;\nCREATE SCHEMA " + pruneYesReplay +
+		";\nSET search_path TO " + pruneYesReplay + ";\n")
+	for _, path := range []string{seed, filepath.Join(dir, "points.sql")} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file.Write(b)
+		file.WriteString("\n")
+	}
+	t.Cleanup(func() { _, _ = s.Psql(context.WithoutCancel(ctx), "DROP SCHEMA IF EXISTS "+pruneYesReplay+" CASCADE;") })
+	if out, err := s.LoadSQL(ctx, &file); err != nil {
+		t.Fatalf("replaying the SQL file: %v\n%s", err, out)
+	}
 }
 
 func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	ctx := t.Context()
 	s := Start(t)
 	at := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
-	seedRuns(ctx, t, s, pruneYesNamespace, supersededRows(at))
+	points := supersededRows(at)
+	seedRuns(ctx, t, s, pruneYesNamespace, points)
+	all := pointsAsSet(t, points)
+	kept := pointsAsSet(t, slices.DeleteFunc(slices.Clone(points), supersededGone))
+	if len(all)-len(kept) != 3 {
+		t.Fatalf("the seed names %d rows the prune removes, want 3", len(all)-len(kept))
+	}
 
 	dir, err := sqlStoresWorkDir("migrate-prune")
 	if err != nil {
@@ -139,19 +372,18 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	}
 	gh := newSQLStoresGitHub(t)
 	cfgPath := pruneYesConfig(t, s, dir, gh.URL())
+	stores := []string{"influxdb", "postgres", "elasticsearch"}
 
-	before := supersededHeld(ctx, t, s)
+	holdExactly(t, "as seeded", supersededSets(ctx, t, s, points, false), all, stores...)
 	stdout, stderr, err := collectorExec(ctx, t, binary, "-config", cfgPath, "-migrate")
 	if err != nil {
 		t.Fatalf("-migrate: %v\n%s\n%s", err, stdout, stderr)
 	}
-	if n := strings.Count(stdout, "pending     "+supersededID); n != 3 ||
+	if n := strings.Count(stdout, "pending     "+supersededID); n != 4 ||
 		!strings.Contains(stdout, "3 rows of gh_workflow_run are replaced by a row of the same run the store holds") {
-		t.Errorf("the plan finds the prune pending in %d stores:\n%s", n, stdout)
+		t.Errorf("the plan finds the prune pending in %d stores, want the three and the SQL file:\n%s", n, stdout)
 	}
-	if after := supersededHeld(ctx, t, s); after != before {
-		t.Fatalf("the plan changed the stores:\nbefore %s\nafter  %s", before, after)
-	}
+	holdExactly(t, "after the plan", supersededSets(ctx, t, s, points, false), all, stores...)
 
 	stdout, stderr, err = collectorExec(ctx, t, binary, "-config", cfgPath, "-migrate", "-yes")
 	if err != nil {
@@ -159,15 +391,11 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	}
 	t.Logf("-migrate -yes:\n%s", stdout)
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+pruneYesNamespace+"-*/_refresh", "", "")
-	const kept = "101/1/failure 102/2/success 103/1/success 104/1/action_required 105/1/failure 105/2/success " +
-		"106/1/action_required 106/1/success 106/1/failure"
-	got := supersededHeld(ctx, t, s)
-	want := "influxdb " + kept + " repo=1\npostgres [" + kept + "] repo=[1]\nelasticsearch runs=9 waiting=2 repo=1"
-	if got != want {
-		t.Errorf("after -migrate -yes the stores hold\n%s\nwant\n%s", got, want)
-	}
+	replayTheSQLFile(ctx, t, s, dir, points)
+	got := supersededSets(ctx, t, s, points, true)
+	holdExactly(t, "after -migrate -yes", got, kept, append(slices.Clone(stores), "sql")...)
 	state := run.LoadState(filepath.Join(dir, "state.json"))
-	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
+	for _, store := range append(slices.Clone(stores), "sql") {
 		if rec := state.Stores[store]; rec == nil || rec.Applied[supersededID].IsZero() {
 			t.Errorf("the state file does not record the prune applied in %s: %+v", store, rec)
 		}
@@ -180,7 +408,13 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	if strings.Contains(stdout, "pending     "+supersededID) {
 		t.Errorf("a second -migrate -yes still finds the prune pending:\n%s", stdout)
 	}
-	if again := supersededHeld(ctx, t, s); again != got {
-		t.Errorf("a second -migrate -yes changed the stores:\nbefore %s\nafter  %s", got, again)
+	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+pruneYesNamespace+"-*/_refresh", "", "")
+	holdExactly(t, "after a second -migrate -yes", supersededSets(ctx, t, s, points, false), kept, stores...)
+	file, err := os.ReadFile(filepath.Join(dir, "points.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(file), "DO $ghchronicle_prune$"); n != 1 {
+		t.Errorf("the SQL file holds %d prunes after a second -migrate -yes, want the one", n)
 	}
 }
