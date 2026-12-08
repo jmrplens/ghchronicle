@@ -96,9 +96,12 @@ ha aceptado, así que a un almacén que estuvo inalcanzable se le envía todo pu
 que le faltó y que una pasada posterior vuelve a ofrecer, y a los demás no se les
 envía dos veces. Lo que una pasada posterior vuelve a ofrecer es lo que vuelve a
 leer: una familia cuyas filas rechazó un destino no se marca como ejecutada y
-conserva la ventana que leyó, así que su siguiente pasada lee las mismas filas,
-en el siguiente tic y luego con esperas que se doblan hasta la cadencia de la
-propia familia. Tras un día de rechazos la familia se marca diga lo que diga ese
+conserva las marcas que estrechan su siguiente lectura, así que su siguiente
+pasada vuelve a leer esas filas allí donde su ventana o sus marcas llegan hasta
+ellas, como hacen [la mayoría de las
+familias](/ghchronicle/es/how/#el-fallo-es-por-repositorio-no-por-pasada), en el
+siguiente tic y luego con esperas que se doblan hasta la cadencia de la propia
+familia. Tras un día de rechazos la familia se marca diga lo que diga ese
 destino, y lo que le faltó al almacén queda para un
 [backfill](/ghchronicle/es/how/backfill/), hasta donde GitHub lo siga sirviendo.
 Perderlo, o poner `dedupe_file: off`,

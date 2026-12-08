@@ -40,7 +40,9 @@ import (
 //     pass a sink refused ran, which is what spaces the passes after a refusal
 //     and gives up on the sink after a day: see Runner.taken. A pass delivered
 //     whole removes both. A family a sink refused is not marked as run, and
-//     none of the marks below that its pass learned move either.
+//     of the marks below that its pass learned only coauthored, a running
+//     total every pass writes whole, and the repositories reported found,
+//     which only widen the next read, move: see Runner.later.
 //   - first_saw: when each repository's one full walk of the stargazer list
 //     came back, so that walk happens once instead of every sweep. Written
 //     after the walk and only when it returned no error, so a walk a 502 cut

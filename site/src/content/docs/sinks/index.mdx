@@ -90,9 +90,12 @@ changes is added to the file at once. It is keyed by sink and records a point
 only once that sink took it, so a store that was unreachable is sent every
 point it missed that a later pass offers again, and the others are not sent
 theirs twice. What a later pass offers again is what it reads again: a family
-whose rows a sink refused is not marked as run and keeps the window it read, so
-its next pass reads the same rows, at the next tick and then at waits that
-double up to the family's own cadence. After a day of refusals the family is
+whose rows a sink refused is not marked as run and keeps the marks that narrow
+its next read, so its next pass reads those rows again wherever its window or
+its marks reach back to them, which [most
+families](/ghchronicle/how/#failure-is-per-repository-not-per-sweep) do, at the
+next tick and then at waits that double up to the family's own cadence. After a
+day of refusals the family is
 marked whatever that sink says, and what the store missed is for a
 [backfill](/ghchronicle/how/backfill/), as far back as GitHub still serves it.
 Losing it, or setting

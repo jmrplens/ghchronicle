@@ -1,18 +1,23 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// TestARefusedSweepMovesNoMark is the reproduction of item 15 inside the
-// package: a first sweep whose store refused every write used to mark every
-// family as run and record the one-off walks as done, so the second sweep, the
-// store healthy, read the narrow window past everything the first had read.
+// TestARefusedSweepMovesNoMark: a first sweep whose store refused every write
+// used to mark every family as run and record the one-off walks as done, so
+// the second sweep, the store healthy, read the narrow window past everything
+// the first had read.
 // Nothing may move until the rows are delivered, and everything moves on the
 // sweep that delivers them.
 func TestARefusedSweepMovesNoMark(t *testing.T) {
@@ -243,5 +248,127 @@ func TestOneSinkThatTookTheRowsDoesNotMakeThemDelivered(t *testing.T) {
 	}
 	if r.taken("commits", true, false, time.Now()) {
 		t.Error("a family whose rows one sink refused was taken as delivered")
+	}
+}
+
+// TestTheSchedulerWaitsOutARefusal goes through the loops that decide what
+// runs, one process per pass as a -once on a schedule is, with the state file
+// the only thing carried from one to the next: a slow family a sink keeps
+// refusing runs at the first refusal and the next two ticks, waits out the
+// fourth, and runs at the fifth. A per-repository family and an account-wide
+// one, which two different loops start.
+func TestTheSchedulerWaitsOutARefusal(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		family, path string
+		pass         func(context.Context, *Runner, time.Time) error
+	}{
+		{"traffic", "/traffic/", func(ctx context.Context, r *Runner, now time.Time) error { return r.repoFamilies(ctx, now) }},
+		{"ratelimit", "/rate_limit", func(ctx context.Context, r *Runner, now time.Time) error {
+			r.accountFamilies(ctx, now)
+			return nil
+		}},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			t.Parallel()
+			var asked atomic.Int32
+			handler := func(w http.ResponseWriter, req *http.Request) {
+				if strings.Contains(req.URL.Path, tc.path) {
+					asked.Add(1)
+				}
+				if req.URL.Path == "/rate_limit" {
+					_, _ = w.Write([]byte(`{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1,"used":1000}}}`))
+					return
+				}
+				answerTraffic(w, req)
+			}
+			path := filepath.Join(t.TempDir(), "state.json")
+			start := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+			for i, want := range []bool{true, true, true, false, true} {
+				at := time.Duration(i) * 15 * time.Minute
+				r := refusedProcess(t, handler, tc.family, path)
+				before := asked.Load()
+				if err := tc.pass(t.Context(), r, start.Add(at)); err != nil {
+					t.Fatal(err)
+				}
+				if ran := asked.Load() > before; ran != want {
+					t.Fatalf("the pass at +%s ran %v, want %v", at, ran, want)
+				}
+				if err := r.State.Save(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// refusedProcess is one process of a schedule: family alone every twelve
+// hours on a quarter hour tick, the state file at path, and a sink that
+// refuses everything.
+func refusedProcess(t *testing.T, handler http.HandlerFunc, family, path string) *Runner {
+	t.Helper()
+	r := sweepRunner(t, handler)
+	r.Cfg.Every = everyOnly(family)
+	r.Cfg.Every.Families[family] = "12h"
+	r.Cfg.Heartbeat = "15m"
+	if err := r.Cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.Sinks = []sink.Sink{deadSink{}}
+	r.State = LoadState(path)
+	return r
+}
+
+// TestAFamilyWaitingOutARefusalTakesNoTurn: the slow families take turns, one
+// a sweep, the most overdue first, and a refused family is the most overdue of
+// all since it is never marked. Given the turn while it waits, it would not
+// run, and the family behind it would not either.
+func TestAFamilyWaitingOutARefusalTakesNoTurn(t *testing.T) {
+	t.Parallel()
+	r, _ := turnsRunner(t)
+	r.serving = true
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	for name := range turnsSlow {
+		r.State.Mark(name, now)
+	}
+	r.State.Mark("traffic", now.Add(-24*time.Hour))
+	r.State.Mark("planning", now.Add(-12*time.Hour))
+	r.State.LastRun["traffic"+refusedSince] = now.Add(-25 * time.Minute)
+	r.State.LastRun["traffic"+refusedLast] = now.Add(-5 * time.Minute)
+	every, _ := r.Cfg.Interval("traffic")
+	if !r.backingOff("traffic", every, now) {
+		t.Fatal("traffic is not waiting, so this proves nothing")
+	}
+	r.takeTurns(now)
+	if r.held["planning"] {
+		t.Error("planning was held back behind traffic, which is waiting out a refusal and does not run")
+	}
+	if _, started := r.started["traffic"]; started {
+		t.Error("traffic took a turn while it waits out a refusal")
+	}
+}
+
+// TestACheckpointedWalkSettlesEachRepositorysMarksWithItsRows: a backfill
+// that keeps a checkpoint sends a repository at a time, and the marks a
+// repository's rows carried move when that write is taken, whatever another
+// repository's write did. Held to the end of the family instead, one refused
+// repository would drop every other one's.
+func TestACheckpointedWalkSettlesEachRepositorysMarksWithItsRows(t *testing.T) {
+	t.Parallel()
+	fake := newFake(t)
+	refused := "octocat/pixel-garden"
+	got := &recorded{refuse: map[string]bool{refused: true}}
+	r := walkRunner(t, t.TempDir(), fake, got)
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatalf("the walk: %v", err)
+	}
+	if _, read := r.State.HistoryRead[refused]; read {
+		t.Errorf("the star history of %s was recorded as read although the store refused its rows", refused)
+	}
+	if _, read := r.State.HistoryRead["octocat/hello-world"]; !read {
+		t.Errorf("the star history of a repository whose rows were taken was not recorded as read: %v", r.State.HistoryRead)
+	}
+	if _, marked := r.State.LastRun["stars"]; marked {
+		t.Error("stars was marked as run although the store refused one repository's rows")
 	}
 }

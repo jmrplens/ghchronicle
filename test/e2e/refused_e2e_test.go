@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// TestAStoreThatRefusedTheFirstSweepGetsItsRowsFromTheNext is item 15 of the
-// 2.9.0 plan run against the real binary: two -once sweeps, the store answering
-// 503 to every write of the first and taking the second. Up to 2.8.1 the first
+// TestAStoreThatRefusedTheFirstSweepGetsItsRowsFromTheNext runs the real
+// binary twice with -once, the store answering 503 to every write of the first
+// sweep and taking the second. Up to 2.8.1 the first
 // marked every family as run and recorded the one-off walks as done, so the
 // second, the store healthy, read the narrow windows past what the first had
 // read, and the store ended with no gh_commit and no gh_pull_request where the
