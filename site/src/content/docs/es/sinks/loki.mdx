@@ -162,7 +162,12 @@ leyera las búsquedas, ni, cuando se retrasa, con uno cerrado en los minutos que
 lleva de retraso. Un push que se saltó o incumplió una regla es el tercero: su
 línea se fecha cuando se hizo el push, y la primera pasada que lo ve es la
 pasada diaria de `rulesets` siguiente, así que su stream mira atrás la cadencia
-de `rulesets` más `max_age`, veinticinco horas por omisión.
+de `rulesets` más `max_age`, veinticinco horas por omisión. Una versión de
+ruleset, fechada cuando se guardó y leída por la misma pasada diaria, mira atrás
+lo mismo. Y desde 2.9.0 también los advisories y los arreglos, fechados cuando
+un advisory se publicó o se cerró y cuando un arreglo se mergeó o se cerró, y
+leídos por las pasadas horarias de `advisories` y `reported` siguientes: dos
+horas por omisión.
 
 Cada mirada atrás tiene un tope de seis días, un día menos que la semana que
 permite `reject_old_samples_max_age`, y nunca acorta `max_age`: uno fijado por

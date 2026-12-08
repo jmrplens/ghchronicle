@@ -1509,6 +1509,11 @@ late, for one closed in the minutes it is late by. A push that bypassed or
 failed a rule is the third: its line is dated when it was pushed, and the first
 pass to see it is the daily `rulesets` pass after that, so its stream looks
 back the `rulesets` cadence plus `max_age`, twenty-five hours at the defaults.
+A ruleset version, dated when it was saved and read by the same daily pass,
+looks back as far. And since 2.9.0 so do the advisories and fixes, dated when
+an advisory was published or closed and when a fix was merged or closed, and
+read by the hourly `advisories` and `reported` passes after that: two hours at
+the defaults.
 
 Each lookback is capped at six days, a day short of the week
 `reject_old_samples_max_age` allows, and it never shortens `max_age`: one set

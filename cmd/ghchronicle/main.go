@@ -1233,11 +1233,18 @@ func ledgerForgot(cfg *config.Config, ledger *sink.Ledger) (forgot, everyStart b
 // however late that pass runs. With both at the hour, max_age alone left it
 // out, and every later pass only saw it older. The stream looks back the
 // family's cadence plus max_age, which lets a pass be as late as the sink lets
-// any entry be.
+// any entry be. The same holds for every line dated at a moment the family
+// reads after the fact: a ruleset version at its saving, read by the daily
+// rulesets pass, an advisory at its publication or closing, and a fix at its
+// merge, read by the hourly advisories and reported passes.
 var lokiLateStreams = map[string]string{
 	"release":               "repo",
 	"external_contribution": "outbound",
 	"rule_suite":            "rulesets",
+	"ruleset":               "rulesets",
+	"advisory":              "advisories",
+	"advisory_reported":     "reported",
+	"advisory_fix":          "reported",
 }
 
 // lokiLookbacks is how far back each of those streams looks, for the families
