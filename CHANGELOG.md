@@ -263,7 +263,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   finish in one second it keeps one. The two runs production stored at the
   instant GitHub moved them to, with durations of months, stay until removed
   by hand; they are the rows of `gh_workflow_run` whose `duration_seconds` is
-  above 3,024,000, the seconds in 35 days.
+  above 3,024,000, the seconds in 35 days. A run's conclusion is a tag, so a
+  run that waited for approval as `action_required` and failed once approved
+  is two rows, one of each; production holds 25 such runs, 15 of them shown
+  only now that the second hides no run. A repository renamed keeps its runs
+  under the old name, and a read after the rename, a backfill above all, writes
+  them again under the new one: the backfill of 90 days after the move left
+  159 runs of one renamed repository under both names, against 30 before it.
 
 ## 2.9.0 - 2026-12-08
 

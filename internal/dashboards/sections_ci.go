@@ -821,8 +821,8 @@ func whatKeepsFailing(b *builder) []Panel {
 			}, nil),
 
 			Opts: Opts{"sort": "Failures"},
-			Desc: "Not the ones that fail sometimes: the ones nobody has switched off. Two " +
-				"workflows here fail on every single run, 108 of 108 and 86 of 86. A run " +
+			Desc: "Not the ones that fail sometimes: the ones nobody has switched off, which " +
+				"read as many failures as runs. A run " +
 				"canceled by concurrency or skipped by its own condition did not fail, and " +
 				"is in neither column.",
 			PromDesc: sinceStart,
