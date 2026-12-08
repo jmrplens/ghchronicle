@@ -91,7 +91,12 @@ InfluxDB da de balde.
 ## No se escribe ningún mapping
 
 El destino no crea plantilla de índice. El mapping dinámico da a cada campo de
-texto un subcampo `.keyword`, que es sobre lo que agrega el dashboard.
+texto un subcampo `.keyword`, que es sobre lo que agrega el dashboard, y toma el
+tipo de un campo del primer documento que lo lleva, así que el destino escribe
+un float entero como `10.0`: escrito como `10`, como hacía ghchronicle hasta la
+2.8.1, queda mapeado como `long`, y todo valor fraccionario que se sume después
+sobre ese campo se trunca. Un índice mapeado entonces conserva su mapping hasta
+que se recrea.
 
 Si quieres mappings explícitos, crea las plantillas de índice antes de la
 primera escritura. Nada del destino depende de ellas; solo la elección de
@@ -189,7 +194,7 @@ escribe con la forma nueva,
 con el id que esa forma les da: en la batería en contenedores, una alerta que la
 relectura no escribió volvió con su severidad, su relación y su alcance como
 campos. Un número de un documento es un float cuando su texto lleva punto o
-exponente, diga lo que diga el mapping: el destino no envía mapping y escribe un
+exponente, diga lo que diga el mapping: hasta la 2.8.1 el destino escribía un
 float de 7 como `7`, así que un campo float cuyo primer documento era entero
 queda mapeado como `long` y conserva 8.2 en la fuente. Un número entero es float
 solo donde el mapping lo dice, y se vuelve a escribir con el mismo texto en

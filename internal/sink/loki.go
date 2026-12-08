@@ -309,7 +309,7 @@ var lokiEvents = map[string]lokiEvent{
 		if tagOf(p, "result") == "fail" {
 			verb = "was blocked by"
 		}
-		rules := strings.ReplaceAll(fieldOf(p, "rules"), ",", ", ")
+		rules := strings.ReplaceAll(fieldOf(p, "failed_rules"), ",", ", ")
 		if rules == "" {
 			rules = "the rules"
 		}

@@ -492,14 +492,14 @@ func TestLokiRendersAPushPastTheRules(t *testing.T) {
 			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch", "actor": "octocat"},
 			Fields: map[string]any{
 				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main",
-				"rules": "pull_request,required_status_checks",
+				"failed_rules": "pull_request,required_status_checks",
 			},
 			Time: now.Add(-time.Minute),
 		},
 		{
 			Measurement: "gh_rule_suite",
 			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch", "actor": "hubot"},
-			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "rules": "non_fast_forward"},
+			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward"},
 			Time:        now,
 		},
 		{

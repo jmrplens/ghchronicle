@@ -83,7 +83,7 @@ func TestRuleSuitesAreThePushesTheRulesDidNotLetThrough(t *testing.T) {
 	if main.Fields["ref"] != "refs/heads/main" || main.Fields["after_sha"] != "2bde80c2774c2db77282cd3b719b2852aa8f3093" {
 		t.Errorf("fields = %v", main.Fields)
 	}
-	if got := main.Fields["rules"]; got != "pull_request,required_status_checks" {
+	if got := main.Fields["failed_rules"]; got != "pull_request,required_status_checks" {
 		t.Errorf("rules = %v, want the two the push failed, in GitHub's order", got)
 	}
 	if got := main.Fields["url"]; got != "https://github.com/octocat/hello-world/commit/2bde80c2774c2db77282cd3b719b2852aa8f3093" {
@@ -308,8 +308,8 @@ func TestRuleSuitesADetailThatFailsWritesNothingOfItsSuite(t *testing.T) {
 		t.Errorf("the next pass got %d suites, want all four", got)
 	}
 	main := find(t, points, "gh_rule_suite", map[string]string{"result": "bypass", "ref_type": "branch", "actor": "octocat"})
-	if main.Fields["rules"] != "pull_request,required_status_checks" {
-		t.Errorf("the suite read on the next pass names rules %v", main.Fields["rules"])
+	if main.Fields["failed_rules"] != "pull_request,required_status_checks" {
+		t.Errorf("the suite read on the next pass names rules %v", main.Fields["failed_rules"])
 	}
 	if got := len(only(t, points, "gh_rule_failure")); got != 5 {
 		t.Errorf("the next pass got %d failed rules, want 5", got)

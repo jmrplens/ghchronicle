@@ -13688,7 +13688,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", actor AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type LIMIT 200",
+              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", actor AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200",
               "refId": "A"
             }
           ],

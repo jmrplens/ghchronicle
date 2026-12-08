@@ -459,7 +459,8 @@ func whereTheTimeGoes(b *builder) []Panel {
 			Opts: Opts{"sort": "Duration"},
 			Desc: expanded,
 			PromDesc: lastSweep + " " + sweepCount + " The exporter keeps the mean duration of a " +
-				"job and not its longest, so there is no Worst column.",
+				"job, where the other stores take the median, and not its longest, so there " +
+				"is no Worst column.",
 			Overrides: []any{
 				repoColumn(), width(ciTimesRun, 90),
 				unitOf("Duration", "s", 100), unitOf("Worst", "s", 90),

@@ -259,7 +259,7 @@ func suiteRow(tags map[string]string, s ruleSuite, page string, failures []sink.
 			rules = append(rules, r)
 		}
 	}
-	setNonEmpty(fields, "rules", strings.Join(rules, ","))
+	setNonEmpty(fields, "failed_rules", strings.Join(rules, ","))
 	setNonEmpty(fields, "ref", s.Ref)
 	setNonEmpty(fields, "before_sha", s.BeforeSHA)
 	setNonEmpty(fields, "after_sha", s.AfterSHA)

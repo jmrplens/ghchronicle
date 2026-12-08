@@ -5894,7 +5894,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. In Prometheus this counts the collector's last sweep, not the dashboard range. The exporter keeps the mean duration of a job and not its longest, so there is no Worst column.",
+          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. In Prometheus this counts the collector's last sweep, not the dashboard range. The exporter keeps the mean duration of a job, where the other stores take the median, and not its longest, so there is no Worst column.",
           "fieldConfig": {
             "defaults": {
               "custom": {

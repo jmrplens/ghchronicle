@@ -87,7 +87,11 @@ for free.
 ## No mapping is written
 
 The sink creates no index template. Dynamic mapping gives every string field a
-`.keyword` sub-field, which is what the dashboard aggregates on.
+`.keyword` sub-field, which is what the dashboard aggregates on, and takes a
+field's type from the first document that carries it, so the sink writes a
+whole float as `10.0`: written as `10`, which ghchronicle did up to 2.8.1, it
+is mapped `long`, and every fractional value summed over that field afterwards
+is truncated. An index mapped then keeps its mapping until it is recreated.
 
 If you want explicit mappings, create the index templates before the first
 write. Nothing in the sink depends on them; only the panels' choice of
@@ -175,8 +179,8 @@ item, the clone is searched for the documents of the items the index lacks, by
 their keyword fields, and the sink writes them in the new shape, under the id that shape gives them: in the
 containerised suite, an alert the refill did not write came back with its
 severity, relationship and scope as fields. A number in a document is a float
-when its text has a point or an exponent, whatever the mapping says: the sink
-sends no mapping and writes a float of 7 as `7`, so a float field whose first
+when its text has a point or an exponent, whatever the mapping says: up to
+2.8.1 the sink wrote a float of 7 as `7`, so a float field whose first
 document was whole is mapped `long` and keeps 8.2 in the source. A whole number
 is a float only where the mapping says so, and is written back as the same text
 either way. A carry that fails leaves the refill owed, and the clone is not

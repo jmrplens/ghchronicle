@@ -109,7 +109,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   carried row that says open is asked of GitHub by number and written
   `withdrawn` on its 410. A carry that fails leaves the refill owed, and no copy
   is purged while its store owes the refill it backs, the 2.6.1 comments'
-  included; InfluxDB 3 still deletes its copy on its own schedule. InfluxDB 2,
+  included, and such a copy is read past its day; InfluxDB 3 still deletes its
+  copy on its own schedule, and only a copy it already deleted is refused for
+  its age. `-migrate -yes` exits 1 while a failed carry leaves the refill owed. InfluxDB 2,
   Graphite, the SQL file and a store behind Telegraf keep no copy, and the plan
   says those rows do not come back. Of two old rows at one instant the one
   carried is the one whose values sort last, since which the store took last is
@@ -118,6 +120,15 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `alert_severity`. Code scanning keeps its tags: none of its 1,639 rows had
   moved, though its path, ref and category could in principle. Measured against
   the real stores in the containerised suite; not run against production.
+- **Elasticsearch stores a whole float as a float.** The sink sends no
+  mapping, so a field's type is fixed by the first document that carries it,
+  and Go wrote a float of 10 as `10`, which dynamic mapping takes for a long.
+  Every later fractional value in that field was then summed truncated: in the
+  containerised suite a bill of 10 and 0.4865148 dollars summed to 10 in
+  Elasticsearch and to 10.486515 everywhere else. A whole float is now written
+  as `10.0`. An index already mapped long keeps that mapping until it is
+  recreated; a carried row reads a number with a point or an exponent as a
+  float whatever the mapping says.
 - **An alert GitHub withdraws is written as withdrawn.** A withdrawn advisory
   takes its alerts out of every list, in every state, and asked for by number
   they answer 410, so its alert stayed open in the stores for good, among the

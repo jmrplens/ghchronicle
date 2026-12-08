@@ -28,7 +28,7 @@ func rulesBypassed(b *builder) Panel {
 		` actor AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
 		` ref AS "Ref", reason AS "Reason", url AS "Link"` +
 		" FROM gh_rule_failure WHERE $__timeFilter(time) AND " + RF +
-		" ORDER BY time DESC, full_name, rule_type LIMIT 200"
+		" ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200"
 	// Graphite has no rows and no strings, so the rules become a count per
 	// repository, ruleset and rule, named from the path, where the ruleset is
 	// its id. counted makes each row a 1 whatever its failures field holds,
