@@ -238,6 +238,10 @@ type Runner struct {
 	// sink refused its rows.
 	lateRefused bool
 
+	// fixesSettled is the fixes the last reported pass settled, forgotten by
+	// the state file only once their rows were delivered: see settleFixes.
+	fixesSettled []string
+
 	// lateReports is, per repository, the SBOM report GitHub had not built
 	// when the last pass of deps stopped waiting for it. In memory alone: a
 	// restart costs asking for another.
@@ -658,6 +662,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.lateRefused = !delivered && r.late != nil
 	case "commits":
 		r.settleHeads(delivered, now)
+	case "reported":
+		r.settleFixes(delivered)
 	}
 }
 
@@ -2061,6 +2067,7 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	// length: several of these families read every repository in batches of
 	// fourteen, and the batches that answered answered.
 	delivered := r.emit(ctx, name, points)
+	r.settlePass(name, delivered, now)
 	// An account-wide family asks about no repository, so it fails as one
 	// thing or not at all.
 	failed := 0

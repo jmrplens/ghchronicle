@@ -685,8 +685,8 @@ estado, su severidad y su resumen, todos texto, y lo dicen en el panel.
 fork privado de un advisory que reportó, leído igual: abierto es una fila al
 día, mergeado o cerrado una fila fechada cuando ocurrió. Publicar el advisory
 borra el fork, y un arreglo aún abierto entonces se resuelve preguntando al
-repositorio si su cabeza llegó a su rama, así que su Merged or closed es cuando
-el advisory se publicó o se cerró. El Title se retiene como un Summary, y el
+repositorio si su cabeza llegó a su rama: merged si llegó, unknown si no, y su
+Merged or closed es cuando el advisory se publicó o se cerró. El Title se retiene como un Summary, y el
 enlace abre el advisory, que sobrevive al fork.
 
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,

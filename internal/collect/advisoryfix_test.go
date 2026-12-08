@@ -154,7 +154,7 @@ func pendingFix() PendingFix {
 	return PendingFix{
 		Repository: "other/repo", GHSA: "GHSA-fixx-aaaa-0001", Number: 3,
 		Head: "aaa333", Base: "main", Opened: time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC),
-		Title: "Reject dot-dot segments",
+		Title: "Reject dot-dot segments", Seen: time.Date(2026, 9, 6, 10, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -176,10 +176,10 @@ func TestReportedSettlesAFixUpstreamOnceTheForkIsGone(t *testing.T) {
 		{"a head upstream never received ended unmerged", func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"message":"Not Found"}`))
-		}, "closed", 0, false},
+		}, "unknown", 0, false},
 		{"a head on a branch beside the base did not reach it", func(w http.ResponseWriter) {
 			_, _ = w.Write([]byte(`{"status":"diverged"}`))
-		}, "closed", 0, false},
+		}, "unknown", 0, false},
 		{"a failure decides nothing", func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"message":"No commit found"}`))
@@ -245,8 +245,52 @@ func TestReportedAsksUpstreamWhenTheNamedForkAnswers404(t *testing.T) {
 	r.Known, r.Pending = []string{"other/repo"}, []PendingFix{pendingFix()}
 	run := runReported(t, f, r)
 	p := fixesOf(run.Points)["3"]
-	if p.Fields["fix_state"] != "merged" || !p.Time.Equal(testNow) {
-		t.Errorf("fix %v at %v, want merged, dated now for an advisory not yet ended", p.Fields, p.Time)
+	if want := pendingFix().Seen.Add(time.Second); p.Fields["fix_state"] != "merged" || !p.Time.Equal(want) {
+		t.Errorf("fix %v at %v, want merged, dated a second after it was last seen open (%v) for an advisory not yet ended",
+			p.Fields, p.Time, want)
+	}
+}
+
+func TestReportedAsksUpstreamForAFixTheForkNoLongerLists(t *testing.T) {
+	t.Parallel()
+	// The fork still answers, and lists only the maintainer's pull request:
+	// octocat's, on record as open, went the way a deleted fork's do.
+	f := fixServer(t, fixAdvisory("triage", "other/repo-ghsa-fixx-aaaa-0001"))
+	f.handle("/repos/other/repo-ghsa-fixx-aaaa-0001/pulls", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"number": 1, "title": "Maintainer's own", "state": "open", "user": {"login": "maintainer"},
+		  "created_at": "2026-09-03T12:00:00Z", "head": {"sha": "aaa111"}, "base": {"ref": "main"}}]`))
+	})
+	f.handle("/repos/other/repo/compare/main...aaa333", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"behind"}`))
+	})
+	r := reportedOf()
+	r.Known, r.Pending = []string{"other/repo"}, []PendingFix{pendingFix()}
+	run := runReported(t, f, r)
+	if p := fixesOf(run.Points)["3"]; p.Fields["fix_state"] != "merged" || p.Fields["read_from"] != "upstream" {
+		t.Errorf("fix %v, want merged as upstream says", p.Fields)
+	}
+	if !slices.Equal(run.Settled, []string{"GHSA-FIXX-AAAA-0001#3"}) || len(run.Pending) != 0 {
+		t.Errorf("settled %v, pending %v, want the fix settled", run.Settled, run.Pending)
+	}
+}
+
+func TestAFixSettledUpstreamIsNewerThanItsLastOpenRow(t *testing.T) {
+	t.Parallel()
+	// Published on the 7th at 10:00, and a pass on the 8th still saw the fix
+	// open in the fork, writing an open row at the 8th's midnight: the
+	// settled row must come after it, or the panel's newest row says open.
+	f := fixServer(t, fixAdvisory("published", ""))
+	f.handle("/repos/other/repo/compare/main...aaa333", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"behind"}`))
+	})
+	seen := pendingFix()
+	seen.Seen = time.Date(2026, 9, 8, 0, 20, 0, 0, time.UTC)
+	r := reportedOf()
+	r.Known, r.Pending = []string{"other/repo"}, []PendingFix{seen}
+	run := runReported(t, f, r)
+	p := fixesOf(run.Points)["3"]
+	if want := seen.Seen.Add(time.Second); !p.Time.Equal(want) {
+		t.Errorf("dated %v, want a second after the pass that last saw it open, %v", p.Time, want)
 	}
 }
 

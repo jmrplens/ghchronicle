@@ -30,7 +30,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 	const m = "gh_advisory_fix"
 	query := `SELECT x.full_name AS "Repository", x.ghsa AS "GHSA", x.number AS "Pull request",` +
 		` ` + agoSQL("x.time", "x.seconds_open") + ` AS "Opened",` +
-		` CASE WHEN x.fix_state IN ('merged', 'closed') THEN x.time END AS "Merged or closed",` +
+		` CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS "Merged or closed",` +
 		` x.fix_state AS "State", x.title AS "Title", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn" +
 		" FROM " + m + " WHERE $__timeFilter(time)) x" +
@@ -56,9 +56,9 @@ func advisoryFixTable(b *builder, y int) Panel {
 			"advisory it reported, where a fix waits under embargo until the maintainers merge " +
 			"it from the advisory. Merged or closed is when the fork said so. Publishing an " +
 			"advisory deletes its fork, and a fix still open when the fork went is settled by " +
-			"asking the repository whether its head reached the branch it was for: the row is " +
-			"then dated when the advisory was published or closed, the merge's own moment being " +
-			"gone with the fork. The Title of a fix whose advisory is not published reads " +
+			"asking the repository whether its head reached the branch it was for, merged if it " +
+			"did and unknown if not: the row is then dated when the advisory was published or " +
+			"closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads " +
 			"(not published) unless advisories.unpublished_details is on. The link opens the " +
 			"advisory, which lists its fork's pull requests and outlives the fork.",
 		Overrides: []any{

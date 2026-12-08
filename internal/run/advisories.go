@@ -54,7 +54,12 @@ func (r *Runner) reported(ctx context.Context, now time.Time) ([]sink.Point, err
 	}
 	run, err := rep.Collect(ctx, r.API, now)
 	mem.Remember(run.Remember, now)
-	mem.SettleFixes(run.Pending, run.Settled)
+	// A fix seen open is kept at once: keeping one costs nothing but a
+	// question upstream. One settled is forgotten only once its row was
+	// delivered, since that row is written once and the fork it was read
+	// from may already be gone: see settleFixes.
+	mem.SettleFixes(run.Pending, nil)
+	r.fixesSettled = run.Settled
 	// Both marks move to a little before this read started, not to the
 	// newest item it saw: what changed while the read was under way is read
 	// again next time rather than skipped, and the margin covers a clock
@@ -75,3 +80,13 @@ const reportedWindow = 30 * 24 * time.Hour
 
 // reportedMargin is how far before a read's start its mark is set.
 const reportedMargin = 10 * time.Minute
+
+// settleFixes forgets the fixes the last reported pass settled, once every
+// sink took their rows, and keeps them otherwise for the next pass to settle
+// and write again.
+func (r *Runner) settleFixes(delivered bool) {
+	if delivered {
+		r.State.Reported.SettleFixes(nil, r.fixesSettled)
+	}
+	r.fixesSettled = nil
+}

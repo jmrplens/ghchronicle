@@ -13346,7 +13346,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork.",
+          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13497,7 +13497,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.number AS \"Pull request\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.fix_state IN ('merged', 'closed') THEN x.time END AS \"Merged or closed\", x.fix_state AS \"State\", x.title AS \"Title\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn FROM gh_advisory_fix WHERE $__timeFilter(time)) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\", x.number COLLATE \"C\" LIMIT 40",
+              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.number AS \"Pull request\", x.time - x.seconds_open * INTERVAL '1 second' AS \"Opened\", CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS \"Merged or closed\", x.fix_state AS \"State\", x.title AS \"Title\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn FROM gh_advisory_fix WHERE $__timeFilter(time)) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name COLLATE \"C\", x.ghsa COLLATE \"C\", x.number COLLATE \"C\" LIMIT 40",
               "refId": "A"
             }
           ],

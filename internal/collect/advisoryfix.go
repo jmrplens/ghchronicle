@@ -75,6 +75,9 @@ type PendingFix struct {
 	// is the operator's own, and the row written from it once the advisory
 	// is published may name the fix like any published one.
 	Title string `json:"title,omitempty"`
+	// Seen is the last pass that read it open in the fork, which wrote an
+	// open row dated the start of that UTC day.
+	Seen time.Time `json:"seen"`
 }
 
 // Key is how the state file names a pending fix: one advisory's fork can
@@ -104,7 +107,7 @@ func (r Reported) fixes(ctx context.Context, c *ghapi.Client, a *repoAdvisory, h
 				pending = slices.DeleteFunc(pending, func(p PendingFix) bool { return p.Number == pr.Number })
 				fix := PendingFix{
 					Repository: home, GHSA: a.GHSAID, Number: pr.Number,
-					Head: pr.Head.SHA, Base: pr.Base.Ref, Opened: pr.CreatedAt, Title: pr.Title,
+					Head: pr.Head.SHA, Base: pr.Base.Ref, Opened: pr.CreatedAt, Title: pr.Title, Seen: now,
 				}
 				if pr.State == "open" {
 					run.Pending = append(run.Pending, fix)
@@ -152,9 +155,13 @@ func (r Reported) pendingOf(ghsa string) []PendingFix {
 }
 
 // settleUpstream decides a fix whose fork no longer shows it. The head in the
-// base branch upstream is the merge the advisory made; a 404 is a head that
-// never reached it, so the fix ended unmerged. Anything else is asked again
-// next pass, since the state file keeps the fix until one of the two answers.
+// base branch upstream is the merge the advisory made. A head that is not
+// there, a 404 or a comparison that is not "behind", says the fork went
+// without that head merged, which is not the same as a fix never merged: a
+// head rewritten after the last pass read it, and merged as the rewrite, ends
+// the same way. So that fix is "unknown", not "closed". Anything else is
+// asked again next pass, since the state file keeps the fix until one of the
+// two answers.
 func (r Reported) settleUpstream(ctx context.Context, c *ghapi.Client, a *repoAdvisory, home string, p PendingFix, now time.Time, run *ReportedRun) (bool, error) {
 	if p.Head == "" || p.Base == "" {
 		return true, nil
@@ -172,31 +179,37 @@ func (r Reported) settleUpstream(ctx context.Context, c *ghapi.Client, a *repoAd
 	default:
 		return false, err
 	}
-	f := fix{number: p.Number, title: p.Title, opened: p.Opened, state: "closed", via: "upstream"}
+	f := fix{number: p.Number, title: p.Title, opened: p.Opened, state: "unknown", via: "upstream"}
 	if merged {
 		f.state = "merged"
 	}
-	// No moment of the merge or the closing is known here. The row is dated
-	// when the advisory ended, which is what deleted the fork, or now where
-	// it has not; the fix leaves the state file with this answer, so it is
-	// written once.
-	f.at = advisoryEnd(a, now)
+	f.at = settledAt(a, p)
 	run.Points = append(run.Points, r.fixPoint(a, home, f, now))
 	return true, nil
 }
 
-// advisoryEnd is when an advisory was published, withdrawn or closed, or now
-// for one still open.
-func advisoryEnd(a *repoAdvisory, now time.Time) time.Time {
-	switch {
-	case a.PublishedAt != nil:
-		return *a.PublishedAt
-	case a.WithdrawnAt != nil:
-		return *a.WithdrawnAt
-	case a.ClosedAt != nil:
-		return *a.ClosedAt
+// settledAt dates a fix settled upstream, where no moment of the merge or the
+// closing is known.
+//
+// The advisory's publication, withdrawal or closing is what deleted the fork,
+// so that moment where there is one after the fix was last seen open. Where
+// there is none, an advisory still open whose fork went another way, or one
+// that ended before a pass still saw the fix open, it is a second after that
+// pass. Either is later than every open row the fix has, which are dated the
+// start of a UTC day it was seen on, so the panel's newest row is this one;
+// and neither moves, so a pass whose row a sink refused writes the same row
+// again rather than a second one.
+func settledAt(a *repoAdvisory, p PendingFix) time.Time {
+	floor := p.Seen.Add(time.Second)
+	for _, end := range []*time.Time{a.PublishedAt, a.WithdrawnAt, a.ClosedAt} {
+		if end != nil {
+			if end.After(floor) {
+				return *end
+			}
+			break
+		}
 	}
-	return now
+	return floor
 }
 
 // fix is one pull request reduced to what its row says.

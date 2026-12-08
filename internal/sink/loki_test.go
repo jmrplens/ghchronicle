@@ -650,6 +650,41 @@ func TestLokiSendsNothingForAnOpenContribution(t *testing.T) {
 	}
 }
 
+// TestLokiSendsAFixOnlyOnceItIsSettled: an open fix in an advisory's private
+// fork is a daily snapshot rewritten every pass, and a line for each would say
+// every hour for the whole embargo that nothing happened.
+func TestLokiSendsAFixOnlyOnceItIsSettled(t *testing.T) {
+	rec, url := newLokiRecorder(t, 0)
+	now := time.Now()
+	fix := func(number, state string) Point {
+		return Point{
+			Measurement: "gh_advisory_fix",
+			Tags: map[string]string{
+				"user": "octocat", "full_name": "o/r", "owner": "o", "repo": "r",
+				"ghsa": "GHSA-aaaa-bbbb-cccc", "number": number,
+			},
+			Fields: map[string]any{"fix_state": state, "merged": 0}, Time: now.Add(-time.Minute),
+		}
+	}
+	written, err := NewLoki(url, "", nil, 0, time.Hour, 0).Write(context.Background(), []Point{
+		fix("1", "open"), fix("2", "merged"), fix("3", "unknown"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range rec.pushes {
+		for _, s := range p.Streams {
+			for _, v := range s.Values {
+				lines = append(lines, v[1])
+			}
+		}
+	}
+	if written != 2 || len(lines) != 2 || strings.Contains(strings.Join(lines, "\n"), "#1 ") {
+		t.Errorf("wrote %d lines %q, want the merged and the unknown fix and not the open one", written, lines)
+	}
+}
+
 // lokiRecorder is a push endpoint that keeps every push and answers each with
 // status, or 204 when status is zero.
 type lokiRecorder struct {

@@ -980,8 +980,8 @@ all of them strings, and say so in the panel.
 private fork of an advisory it reported, read the same way: open is a row a
 day, merged or closed a row dated when that happened. Publishing the advisory
 deletes the fork, and a fix still open then is settled by asking the repository
-whether its head reached its branch, so its Merged or closed is when the
-advisory was published or closed. The Title is withheld like a Summary, and the
+whether its head reached its branch: merged if it did, unknown if it did not,
+and its Merged or closed is when the advisory was published or closed. The Title is withheld like a Summary, and the
 link opens the advisory, which outlives the fork.
 
 Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,

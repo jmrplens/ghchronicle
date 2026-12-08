@@ -820,15 +820,20 @@ fork, y los pull requests del fork se listan a cualquiera que el advisory nombre
 como colaborador; los mantenedores mergean todos los abiertos a la vez desde el
 advisory, y después el pull request se lee como mergeado igual que uno
 corriente (medido el 2026-12-08 con un advisory desechable). `fix_state` es
-`open`, `merged` o `closed`, y `merged` lo mismo como 1 o 0. Un arreglo abierto
+`open`, `merged`, `closed` o `unknown`, y `merged` lo mismo como 1 o 0. Un arreglo abierto
 es una foto diaria, y uno mergeado o cerrado se fecha cuando lo dijo el fork,
 con `seconds_to_merge` si se mergeó. Publicar un advisory borra su fork, así que
 el fichero de estado guarda cada arreglo visto abierto por última vez con su
 cabeza y la rama a la que iba; cuando el fork ya no está, la pasada siguiente
 pregunta al repositorio si esa cabeza llegó a la rama, donde la deja un merge
-desde el advisory, y escribe el arreglo como `merged` o `closed`, fechado cuando
-el advisory se publicó o se cerró, porque el momento del merge se fue con el
-fork. `read_from` dice cuál de los dos lo resolvió, `fork` o `upstream`. Un
+desde el advisory, y escribe el arreglo como `merged`, o como `unknown` si no
+llegó: una cabeza reescrita después de la última lectura y mergeada como la
+reescritura acaba igual que un arreglo nunca mergeado. Esa fila se fecha cuando
+el advisory se publicó, se retiró o se cerró, porque el momento del merge se fue
+con el fork, o un segundo después de la última pasada que vio el arreglo
+abierto si esa fue posterior, así que es más nueva que toda fila abierta; y el
+fichero de estado olvida el arreglo solo cuando todos los destinos aceptaron la
+fila. `read_from` dice cuál de los dos lo resolvió, `fork` o `upstream`. Un
 fichero de estado que no se conserva, el de la Action, deja abierto en los
 almacenes un arreglo abierto. `title` nombra el fallo tan claro como un resumen
 y se retiene en los mismos términos, `(not published)` salvo que el advisory

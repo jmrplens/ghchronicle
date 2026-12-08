@@ -1122,15 +1122,19 @@ repository so a fix can be written under embargo. The advisory names its fork,
 and the fork's pull requests list to anyone the advisory names as a
 collaborator; the maintainers merge every open one at once from the advisory,
 after which the pull request reads merged as an ordinary one does (measured on
-2026-12-08 with a throwaway advisory). `fix_state` is `open`, `merged` or
-`closed`, and `merged` the same as 1 or 0. An open fix is a daily snapshot, and
+2026-12-08 with a throwaway advisory). `fix_state` is `open`, `merged`,
+`closed` or `unknown`, and `merged` the same as 1 or 0. An open fix is a daily snapshot, and
 a merged or closed one is dated when the fork said so, with `seconds_to_merge`
 when it merged. Publishing an advisory deletes its fork, so the state file keeps
 each fix last seen open with its head and the branch it was for; once the fork
 is gone, the next pass asks the repository whether that head reached the branch,
-which a merge from the advisory leaves it in, and writes the fix as `merged` or
-`closed`, dated when the advisory was published or closed, the merge's own
-moment having gone with the fork. `read_from` says which of the two settled it,
+which a merge from the advisory leaves it in, and writes the fix as `merged`, or
+as `unknown` where it did not: a head rewritten after the last read and merged
+as the rewrite ends the same way as a fix never merged. That row is dated when
+the advisory was published, withdrawn or closed, the merge's own moment having
+gone with the fork, or a second after the last pass that saw the fix open where
+that was later, so it is newer than every open row; and the state file forgets
+the fix only once every sink took the row. `read_from` says which of the two settled it,
 `fork` or `upstream`. A state file that is not kept, the Action's, leaves an
 open fix open in the stores. `title` names the flaw as plainly as a summary
 does and is withheld on the same terms, `(not published)` unless the advisory is
