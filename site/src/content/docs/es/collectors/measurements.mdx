@@ -1326,8 +1326,13 @@ movió: GitHub hace un informe nuevo en cada petición y cobra cada uno de su
 propio cubo, y un repositorio sin commit tiene los paquetes que tenía. Al
 informe se le espera quince segundos como máximo. El que no esté listo para
 entonces se registra como un fallo y se vuelve a pedir en la siguiente pasada de
-la familia, una vez y sin espera, y las filas de cambios esperan con él. A
-GitHub Enterprise Server, cuya documentación hasta la 3.21 no tiene ese informe,
+la familia, una vez y sin espera, y las filas de cambios esperan con él. Se lee
+aunque la cabeza se haya movido desde entonces: es la fotografía del commit para
+el que se pidió, fechada el día en que se pidió, y las filas de cambios terminan
+en ese commit. Después se pide un informe para la cabeza nueva, sin esperarlo,
+para que lo lea la pasada siguiente, así que un repositorio cuyo informe siempre
+tarda y cuya cabeza se mueve entre cada dos pasadas se fotografía con una pasada
+de retraso en lugar de no fotografiarse nunca. A GitHub Enterprise Server, cuya documentación hasta la 3.21 no tiene ese informe,
 se le pregunta con la llamada única que github.com está cerrando.
 
 `gh_rate_limit` y `gh_collector_family` son lo que el colector mide de sí

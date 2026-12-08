@@ -558,7 +558,11 @@ Verified, so nobody spends an afternoon on it again:
   storage answers an Authorization header 401. GitHub Enterprise Server's
   documentation has only the one call up to 3.21, so `Dependencies` falls back
   to it when an answer carried `X-GitHub-Enterprise-Version`. A late report's id
-  is kept in memory for the next pass, which asks for it once.
+  is kept in memory for the next pass, which asks for it once and reads it
+  even if the head moved since: it is that commit's photograph, dated the day
+  it was asked, and the range ends there. Read only for the head it was asked
+  at, a slow report of a repository pushed to between every two passes was
+  never read, and its range never written.
 
 ## Working here
 
