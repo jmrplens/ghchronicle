@@ -183,7 +183,7 @@ func TestGraphiteKeepsTheDateOfTheEvent(t *testing.T) {
 	})
 
 	t.Run("a daily snapshot keeps its own day", func(t *testing.T) {
-		at := graphiteWhen(t, trafficDayAt)
+		at := graphiteWhen(t, trafficDayAt())
 		graphiteWantPoint(ctx, t, s, "github.traffic.octocat_hello-world.views.octocat.hello-world.count", at, 120)
 	})
 
@@ -195,7 +195,7 @@ func TestGraphiteKeepsTheDateOfTheEvent(t *testing.T) {
 		// letters, digits, "_", "-" and ":" in a node, so the parentheses
 		// arrive as underscores. They are written all the same, because a tag
 		// left out would move every node after it.
-		at := graphiteWhen(t, runFinishedAt)
+		at := graphiteWhen(t, runFinishedAt())
 		graphiteWantPoint(ctx, t, s,
 			"github.workflow_run._none_.success.push.octocat_hello-world.octocat.hello-world._none_.duration_seconds",
 			at, 220)
@@ -233,19 +233,20 @@ func TestGraphiteKeepsTheDateOfTheEvent(t *testing.T) {
 	// rather than on the sink; the SQL and Elasticsearch suites, which keep
 	// the instant, ask it instead.
 	t.Run("nothing dated was restamped with the sweep's clock", func(t *testing.T) {
+		requireTheSuiteDay(t, "the instant points are looked for from")
 		for _, path := range []string{
 			"github.star.octocat_hello-world.octocat.hello-world.alice.starred",
 			"github.traffic.octocat_hello-world.views.octocat.hello-world.count",
 			"github.workflow_run._none_.success.push.octocat_hello-world.octocat.hello-world._none_.duration_seconds",
 		} {
-			graphiteWantNothingSince(ctx, t, s, path, sweep.Started)
+			graphiteWantNothingSince(ctx, t, s, path, sweep.Now)
 		}
 	})
 }
 
 // graphiteWantNothingSince fails when a path holds any value from at onwards.
 //
-// The window opens at the start of the sweep rather than at the current slot
+// The window opens at the sweep's instant rather than at the current slot
 // because whisper rounds a point down to the start of its archive interval,
 // which is an hour here: a point written now sits at the top of this hour,
 // which is earlier than now.

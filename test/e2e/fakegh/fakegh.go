@@ -406,7 +406,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	})
 	s.mu.Unlock()
 
-	soon := time.Now().UTC().Add(time.Hour)
+	soon := resetAt
 	if a.graphQL != "" && strings.Contains(a.graphQL, ghapi.RateLimitAlias) {
 		a.body = withBudget(a.body, used, soon)
 	}
@@ -1002,17 +1002,26 @@ func (s *Server) weekEpoch(marker string) string {
 //
 // Three suites need this. The card gallery draws the pictures committed under
 // site/src/assets and a test compares them byte for byte, so the data behind
-// them has to be the same data every day. And the sweep test in internal/run
-// that runs two sweeps days apart needs the fixtures to stand still between
-// them, so that only the runner's clock moves. The containerised suite's
-// check that a second sweep into one InfluxDB database adds no dated row needs
-// the same, for the same reason: its two fakes are two, and a UTC midnight
-// between them would date every fixture a day later. Everywhere else the
-// point of a relative date is that it moves. Call it before the first
-// request.
+// them has to be the same data every day. The sweep test in internal/run that
+// runs two sweeps days apart needs the fixtures to stand still between them,
+// so that only the runner's clock moves. And the containerised suite freezes
+// every fake it starts at its one instant, the one each collector it runs
+// dates itself by, so that the three processes that load its stores read the
+// same fixtures as of the same moment. Everywhere else the point of a
+// relative date is that it moves. Call it before the first request.
+//
+// The rate limits' reset does not follow it (see resetAt), so no test of the
+// reserve may rely on a reset that moves.
 func (s *Server) FreezeAt(at time.Time) {
 	s.now = at.UTC
 }
+
+// resetAt is the instant every fake of one test binary says its buckets reset
+// at. A reset computed per request moved seconds_to_reset between two sweeps
+// of one instant; one computed from a frozen clock would sit in the past of
+// the wall clock the client's brake reads, which would take the window for
+// turned over. One instant an hour from the binary's start is neither.
+var resetAt = time.Now().UTC().Truncate(time.Second).Add(time.Hour)
 
 // The offsets the fixtures spell their dates with, for the assertions that
 // have to name one. A test that wrote the date out instead would be checking a
@@ -1031,12 +1040,19 @@ const (
 // the day a fixture spelled as an offset. Resolving it here rather than
 // writing the date out is what stops the assertion and the fixture drifting
 // apart.
-func DaysAgo(n int) time.Time {
-	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -n)
-}
+func DaysAgo(n int) time.Time { return DaysAgoFrom(time.Now(), n) }
 
 // DaysAgoDate is that day as a fixture spells it.
 func DaysAgoDate(n int) string { return DaysAgo(n).Format(time.DateOnly) }
+
+// DaysAgoFrom is the UTC midnight n days before the day of at, for a test whose
+// fakes are frozen at at rather than reading the wall clock.
+func DaysAgoFrom(at time.Time, n int) time.Time {
+	return at.UTC().Truncate(24*time.Hour).AddDate(0, 0, -n)
+}
+
+// DaysAgoDateFrom is that day as a fixture spells it.
+func DaysAgoDateFrom(at time.Time, n int) string { return DaysAgoFrom(at, n).Format(time.DateOnly) }
 
 // asHelloWorld reads a request for another of octocat's repositories as the
 // same request for hello-world, and returns the name it replaced. A request

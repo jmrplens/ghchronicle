@@ -306,6 +306,35 @@ jobs:
           # as unset, so the entry disables itself and only ghcr.io is pushed.
           DOCKERHUB_USERNAME: ${{ steps.dockerhub.outputs.publish == 'true' && secrets.DOCKERHUB_USERNAME || '' }}
 
+      # A build linked with main.clockFrom dates every sweep at the one instant
+      # an environment variable names, which only the test suites want (see
+      # cmd/ghchronicle/clock.go). TestNoReleaseBuildFreezesTheClock reads the
+      # files that build a release for the link; this asks what was built,
+      # since Go records -ldflags in every binary, so a link made some other
+      # way is caught as well.
+      - name: Hold every binary built to the wall clock
+        run: |
+          set -euo pipefail
+          found=0
+          while IFS= read -r -d '' bin; do
+            found=$((found + 1))
+            # Read on its own: in a pipeline into grep, a binary go cannot
+            # read would make the test false and be counted as clean.
+            if ! info="$(go version -m "${bin}")"; then
+              echo "::error::go version -m could not read ${bin}, so whether it was linked with a frozen clock is not known. The release is published and latest was not moved."
+              exit 1
+            fi
+            if grep -F 'main.clockFrom' <<<"${info}"; then
+              echo "::error::${bin} was linked to date every sweep at one instant. The release is published and latest was not moved."
+              exit 1
+            fi
+          done < <(find dist -type f \( -name ghchronicle -o -name ghchronicle.exe \) -print0)
+          if [ "${found}" -eq 0 ]; then
+            echo "::error::GoReleaser left no binary under dist/ to ask."
+            exit 1
+          fi
+          echo "${found} binaries date their sweeps by the wall clock"
+
       # Pull what was just published and start it, once per architecture. A
       # multi-platform image is assembled from cross-compiled binaries that
       # nothing has ever executed: gitlab-mcp-server published an arm64 image
@@ -351,10 +380,23 @@ jobs:
             echo "${image}: signed by ${identity}"
           done
           for platform in linux/amd64 linux/arm64; do
-            out="$(docker run --rm --pull=always --platform "${platform}" \
-              "ghcr.io/jmrplens/ghchronicle:v${VERSION}" -version)"
+            # A build linked with a frozen clock and started without its
+            # variable, as the image is, exits 2 before it prints a version,
+            # so a failed run is reported with what it said rather than left
+            # to end the step without a word. stderr is kept apart because
+            # the pull writes its progress there.
+            errors="$(mktemp)"
+            if ! out="$(docker run --rm --pull=always --platform "${platform}" \
+                "ghcr.io/jmrplens/ghchronicle:v${VERSION}" -version 2>"${errors}")"; then
+              echo "::error::the ${platform} image did not answer -version: $(tail -n 3 "${errors}" | tr '\n' ' '). The release is published and latest was not moved."
+              exit 1
+            fi
             echo "${platform}: ${out}"
             case "${out}" in
+              *"clock from"*)
+                echo "::error::the ${platform} image reports '${out}', a build that dates every sweep at one instant. The release is published and latest was not moved."
+                exit 1
+                ;;
               "ghchronicle ${VERSION} "*) ;;
               *)
                 echo "::error::the ${platform} image reports '${out}', expected version ${VERSION}. The release is published and latest was not moved."

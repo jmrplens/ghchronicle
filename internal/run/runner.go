@@ -207,8 +207,9 @@ type Runner struct {
 	// BeginSweep.
 	OnSweep func(now time.Time)
 
-	// Now is the clock the sweep reads, for the one test that needs two of
-	// them. Nil is time.Now, which is what everything but that test uses.
+	// Now is the clock the sweep reads. Nil is time.Now, which is what every
+	// release build uses; only a build linked with main.clockFrom sets it,
+	// for the containerised suite, and tests that need two clocks.
 	Now func() time.Time
 
 	// filtered counts, per sink name, the points that sink was offered and
@@ -453,10 +454,13 @@ func (r *Runner) sweep(ctx context.Context, now time.Time) error {
 	return r.repoFamilies(ctx, now)
 }
 
-// clock is the instant a sweep dates itself by. It is the wall clock, and it
-// is a field so that one test can run the same sweep twice under two clocks
-// and hold every row dated in the past to saying the same thing both times.
-// Nothing in production sets it.
+// clock is the instant a sweep dates itself by: every point, the ledger's
+// sweep instant, the marks, the cache header and the checkpoints. It is the
+// wall clock, and it is a field so that one test can run the same sweep twice
+// under two clocks and hold every row dated in the past to saying the same
+// thing both times, and so that the containerised suite can date the three
+// processes that load its stores by one instant. Only a build linked with
+// main.clockFrom sets it outside a test.
 func (r *Runner) clock() time.Time {
 	if r.Now != nil {
 		return r.Now()

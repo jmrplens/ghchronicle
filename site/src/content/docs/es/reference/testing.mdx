@@ -191,10 +191,16 @@ pasado a dibujar el panel igual, y cuando un almacén que la entrada nombra
 dibuja el panel como los almacenes que no nombra, así que una entrada no puede
 sobrevivir a su razón ni excusar a un almacén que no necesita excusa. Lo que
 causa el propio arnés se absorbe donde surge en vez
-de listarse: el medio minuto de historia del exporter, los valores que el
-colector calcula con su propio reloj en tres barridos separados por un minuto,
-los valores que una consulta calcula desde `now()` en almacenes consultados con
-segundos de diferencia, y los nombres que Graphite guarda como nodos de ruta.
+de listarse: el medio minuto de historia del exporter, los valores que una
+consulta calcula desde `now()` en almacenes consultados con segundos de
+diferencia, y los nombres que Graphite guarda como nodos de ruta. Los tres
+procesos que cargan los almacenes, arrancados con segundos o minutos de
+diferencia, se fechan por un mismo instante que fija la suite, con cada GitHub
+falso congelado en él, y una prueba los obliga a las mismas filas y los mismos
+valores, así que un valor que el colector calcula con su reloj, como los días
+desde que se rotó un secreto, no puede diferir entre dos almacenes; una
+ejecución que cruza la medianoche UTC después de ese instante falla con nombre,
+porque los rangos de los paneles siguen terminando en el reloj de pared.
 Una aserción aparte falla con cualquier panel, series temporales incluidas, que
 dibuje un campo con el nombre que le dio su datasource, como
 `p50.0 seconds_to_merge`.

@@ -94,6 +94,42 @@ func TestCompareRows(t *testing.T) {
 	}
 }
 
+// TestEveryRowThatCanBePairedIs holds the row comparison to a maximum
+// pairing. The first pair is Secret rotation in 2.9.0's release: the SQL
+// stores' order against Graphite's path order, one secret a day apart, which
+// a first-come pairing reported as [352] against [354] at a slack of a day.
+// The second fails a pairing that fixes the rows that read the same before it
+// matches the rest, and the third is the slack that remains for a value read
+// at the instant each store was asked (Open for).
+func TestEveryRowThatCanBePairedIs(t *testing.T) {
+	t.Parallel()
+	day := Likeness{Slack: func(string) float64 { return 1 }}
+	sql := table(col("Last rotated", "number",
+		354.0, 353.0, 352.0, 339.0, 339.0, 339.0, 332.0, 316.0, 294.0, 15.0, 15.0, 15.0))
+	graphite := table(col("Last rotated", "number",
+		15.0, 15.0, 15.0, 294.0, 352.0, 354.0, 354.0, 332.0, 339.0, 339.0, 339.0, 316.0))
+	if d := Compare(sql, graphite, day); len(d) > 0 {
+		t.Errorf("every secret within its day: %v", d)
+	}
+	want := "1 only in the first [353], 1 only in the second [354]"
+	if d := strings.Join(Compare(sql, graphite, Likeness{}), "; "); !strings.Contains(d, want) {
+		t.Errorf("with no slack, the one secret a day apart: %q, want %q", d, want)
+	}
+	if d := Compare(table(col("x", "number", 1.0, 2.0)), table(col("x", "number", 1.0, 0.0)), day); len(d) > 0 {
+		t.Errorf("[1 2] against [1 0], where 1 has to give up its 1: %v", d)
+	}
+	asked := Likeness{Slack: func(string) float64 { return 1.5 }}
+	first := table(col("Open for", "number", 300.3, 299.0))
+	second := table(col("Open for", "number", 300.0, 301.2))
+	if d := Compare(first, second, asked); len(d) > 0 {
+		t.Errorf("open for, asked a second apart: %v", d)
+	}
+	if d := Compare(table(col("x", "number", 1.0, 5.0)), table(col("x", "number", 1.0, 2.0)), day); len(d) != 1 ||
+		!strings.Contains(d[0], "1 only in the first [5], 1 only in the second [2]") {
+		t.Errorf("a row no slack reaches is still a difference: %v", d)
+	}
+}
+
 // TestOrderIsHeldOnlyWhereTheRowsAgree: two stores that draw the same rows
 // are held to one order, over the columns both draw, and two that draw
 // different rows are left to Compare.

@@ -94,6 +94,16 @@ func sweepOnce(t *testing.T, cfg string) string {
 	return string(out)
 }
 
+// buildArgs ends a `go build` command line with the collector's package,
+// after -ldflags when there are any: go build reads an argument after the
+// package as another package.
+func buildArgs(prefix, ldflags []string) []string {
+	if len(ldflags) > 0 {
+		prefix = append(prefix, "-ldflags", strings.Join(ldflags, " "))
+	}
+	return append(prefix, "github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle")
+}
+
 // collectorEnviron is the environment every run against the fake GitHub gets.
 // The fake is on localhost, so no proxy from the environment may get in the
 // way, and no real token may leak in. Under -race it also carries the

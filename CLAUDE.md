@@ -52,8 +52,11 @@ internal/migrate    the registry of every change to what a stored row is keyed
                     by, the plan -migrate prints, what a start applies on its
                     own, the refill, and the purge of what was set aside
 test/e2e            builds the binary and runs it against a fake GitHub
-test/e2e/docker     the same binary against the real stores in Docker, and the
-                    five dashboards against those; behind the dockere2e tag
+test/e2e/docker     the same binary against the real stores in Docker, every
+                    process at one instant, and the five dashboards against
+                    those; behind the dockere2e tag
+test/e2e/pointset   two file sinks compared as the rows a store keeps: each
+                    identity and each value
 test/live           a few points pushed at a real Loki or OTLP endpoint named in
                     GHC_LIVE_LOKI or GHC_LIVE_OTLP; skipped without them
 cmd/                the development utilities: gen_dashboards and its checkers
@@ -313,6 +316,39 @@ search, its trailer or the commits it reads. A file or tally of another version
 is ignored and rebuilt once. A card-only run and a backfill read the file and
 never write it: the card delivered no jobs to a store, and a backfill's pages
 would push the sweeps' own out.
+
+**Every process of the containerised suite dates itself by one instant.** The
+stores it compares are loaded by three processes started seconds to minutes
+apart, and a value the collector computes from its clock (`days_since_rotation`,
+`seconds_open`, every row stamped now) differed between two of them whenever a
+fixture's time of day fell between their starts; 2.9.0's release stopped once on
+Secret rotation. So the suite fixes one instant (`suiteNow`, after the collector
+is built), freezes every fake at it (`newSuiteGitHub`, the only constructor
+there), and starts every process with `GHC_E2E_NOW` set to it, which only a
+binary linked with `-X main.clockFrom=GHC_E2E_NOW` reads;
+`TestTheSweepsBehindTheStoresAgree` holds the three sweeps to the same rows and
+values, and `TestEveryFakeOfTheSuiteIsFrozenAtItsInstant` the package to
+starting nothing any other way. Frozen is what a runner dates by its now: the
+points, the ledger's sweep instant, the marks and `last_run`, the cache header,
+progress and the backfill bound. The wall clock keeps the locks, the ledger's
+days, refusals, the rate brake, the Reducer, OTLP's republish, Loki's horizon,
+`stampOf`, `-setup` and the migrate plan, apply and purge. A frozen binary
+never runs a second pass in service mode, since nothing comes due, backs off or
+ages a day, so a test that needs one belongs in `test/e2e` or in `internal/run`
+with `Runner.Now` stepped. A UTC midnight crossed after the instant fails by
+name, because Grafana's ranges still end at the wall clock. A value reaches the
+instant only because no collector reads the wall clock for one
+(`TestNoCollectorReadsTheWallClock`, `TestEveryPointIsDatedByTheSweep`). No
+release build links it (`TestNoReleaseBuildFreezesTheClock`, and the release
+workflow's `-version` and `go version -m` checks), a linked binary says so in
+`-version` and its first log line and refuses to start without the variable,
+and `test/e2e` keeps the unlinked binary, so the path a release runs stays
+tested; its `TestABinaryDatesEverythingByTheInstantItIsGiven` runs one linked
+binary either side of a fixture's time of day. The fake's rate limits reset at
+one instant per test binary, an hour after it started, whatever a fake is
+frozen at. And the comparison of two stores pairs rows by a maximum matching
+(`grafana.pairRows`): under a slack, first come, first served reported 352
+against 354 where no row was more than a day apart.
 
 **A batch carries each row once.** Two points with one identity in one batch
 both reach every sink: the write ledger reserves the whole batch before it

@@ -92,7 +92,7 @@ func TestLokiKeepsTheNanosecondTheEventHappened(t *testing.T) {
 	})
 
 	t.Run("a workflow run", func(t *testing.T) {
-		entry := lokiAwaitOne(ctx, t, s, "workflow_run", runFinishedAt)
+		entry := lokiAwaitOne(ctx, t, s, "workflow_run", runFinishedAt())
 		if !strings.Contains(entry, "duration_seconds=220") {
 			t.Errorf("the line does not carry the duration:\n%s", entry)
 		}
@@ -116,18 +116,19 @@ func TestLokiKeepsTheNanosecondTheEventHappened(t *testing.T) {
 	// stays true when the sink additionally writes it at the moment of the
 	// sweep, and it stays true on a stack an earlier run already filled, which
 	// `make e2e-docker-up` and a second `go test` produce. A dated stream must
-	// hold nothing at all from the moment this sweep began.
+	// hold nothing at all from the instant this sweep dated itself by.
 	t.Run("nothing dated was restamped with the sweep's clock", func(t *testing.T) {
 		// release joined these when its line moved from gh_release, stamped at
 		// the sweep, to the publication: before that, this is exactly what
 		// its stream held.
+		requireTheSuiteDay(t, "the instant entries are looked for from")
 		for _, kind := range []string{"star", "workflow_run", "traffic", "release"} {
-			reads, err := lokiRange(ctx, s, kind, sweep.Started, time.Now().UTC().Add(time.Minute))
+			reads, err := lokiRange(ctx, s, kind, sweep.Now, time.Now().UTC().Add(time.Minute))
 			if err != nil {
 				t.Fatalf("%s: %v", kind, err)
 			}
 			for _, r := range reads {
-				t.Errorf("the %s stream holds an entry stamped %s, inside the sweep that collected it: %s",
+				t.Errorf("the %s stream holds an entry stamped %s, not before the instant of the sweep that collected it: %s",
 					kind, r.at.Format(time.RFC3339Nano), r.line)
 			}
 		}

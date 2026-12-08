@@ -135,7 +135,7 @@ func (b buildFacts) line() string {
 
 // buildLine is the line for the running binary.
 func buildLine() string {
-	return self.line()
+	return self.line() + clockLine()
 }
 
 // options is what the command line asked for, once parseFlags has read it.
@@ -366,6 +366,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 	if logCloser != nil {
 		defer func() { _ = logCloser.Close() }()
 	}
+	warnFrozen(logger)
 	for _, w := range append(envWarnings, cfg.Warnings()...) {
 		logger.Warn(w)
 	}
@@ -412,10 +413,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 
 	publishOnStart(ctx, cfg, o, logger)
 
-	runner := newRunner(cfg, api, sinks, logger, &o)
-	runner.State = state
-	runner.OnSweep = ledger.BeginSweep
-	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
 	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
 	switch {
 	case o.backfill:
@@ -531,6 +529,13 @@ func loadEnvFile(path string) ([]string, error) {
 // reports whether the run goes on; when it does not, any exit it needed has
 // been taken.
 func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
+	// Before every command, -version included: a frozen build that fell back
+	// to the wall clock would pass its suite on three clocks again.
+	if frozen.err != nil {
+		fmt.Fprintln(stderr, "ghchronicle:", frozen.err)
+		exitProcess(2)
+		return options{}, false
+	}
 	o, err := parseFlags(args, stderr)
 	if err != nil {
 		// What flag.ExitOnError does: help asked for is a success, anything
@@ -545,13 +550,26 @@ func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
 	return o, !printOnly(&o, stdout)
 }
 
+// sweepRunner is the runner execute sweeps with: newRunner's, holding the
+// state openState read and telling the ledger each sweep's instant, which is
+// the runner's own clock and so a frozen build's instant.
+func sweepRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink, ledger *sink.Ledger,
+	state *run.State, logger *slog.Logger, o *options,
+) *run.Runner {
+	runner := newRunner(cfg, api, sinks, logger, o)
+	runner.State = state
+	runner.OnSweep = ledger.BeginSweep
+	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	return runner
+}
+
 // newRunner is the sweep scheduler for the run the command line asked for,
 // with no state: execute hands it the one openState read.
 func newRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink,
 	logger *slog.Logger, o *options,
 ) *run.Runner {
 	return &run.Runner{
-		Cfg: cfg, API: api, Sinks: sinks, Log: logger,
+		Cfg: cfg, API: api, Sinks: sinks, Log: logger, Now: sweepClock(),
 		// Every kind of run reads it, and every kind but a card-only one and
 		// a backfill writes it back: see run.Runner's CacheFile.
 		CacheFile: cfg.CacheFile(),
@@ -723,7 +741,7 @@ func reported(ctx context.Context, o options, cfg *config.Config,
 	case o.backfillStatus:
 		// This run asks GitHub nothing: it reads the file a backfill leaves
 		// behind and prints it.
-		err = reportBackfill(cfg, o.path, stdout, time.Now())
+		err = reportBackfill(cfg, o.path, stdout, now())
 	case o.publishDashboard:
 		// This one asks GitHub nothing either. It talks to Grafana instead.
 		err = publishDashboards(ctx, cfg, stdout)
@@ -985,7 +1003,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	if o.since != "" {
 		bound = o.since
 	}
-	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(time.Now())
+	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(now())
 	if err != nil {
 		return err
 	}
@@ -1000,7 +1018,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	// that this walk must not be resumed, and a refusal is only worth
 	// something before the quota is spent. The bound goes in as it was
 	// spelled, not as it just resolved: see run.Scope.
-	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, time.Now()); err != nil {
+	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, now()); err != nil {
 		return err
 	}
 	if runner.BackfillSince.IsZero() {

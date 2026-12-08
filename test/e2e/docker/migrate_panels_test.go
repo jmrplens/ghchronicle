@@ -63,8 +63,10 @@ func TestAfterAMigrationThePanelsReadTheAnswerTakenBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().UTC()
-	old := panelsWrittenBy260(ctx, t, binary, dir, at)
+	// Both fakes are frozen at the suite's instant, the one before the answer
+	// was taken back and the one after, so the comment is read at the same
+	// instant before its acceptance and after.
+	old := panelsWrittenBy260(ctx, t, binary, dir)
 
 	other := seedPanels(ctx, t, s, panelsOther, old, dir)
 	untouched := other.holds(ctx, t)
@@ -84,8 +86,7 @@ func TestAfterAMigrationThePanelsReadTheAnswerTakenBack(t *testing.T) {
 			}
 
 			beside := ns.holdsBeside(ctx, t, "gh_discussion_comment")
-			gh := fakegh.New(t, sqlStoresFixtures, fakegh.TakenBackOverlay(t, sqlStoresFixtures))
-			gh.FreezeAt(at)
+			gh := newSuiteGitHub(t, fakegh.TakenBackOverlay(t, sqlStoresFixtures))
 			cfg := ns.config(t, dir, gh.URL())
 			ns.dryRun(ctx, t, binary, cfg)
 			stdout, stderr, runErr := panelsExec(ctx, t, binary, cfg, mode.args...)
@@ -223,10 +224,9 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 // taken back: this release's sweep through the file sink, with is_answer put
 // back as the tag it was, and each accepted comment written again at the
 // same instant as it was read before its acceptance.
-func panelsWrittenBy260(ctx context.Context, t *testing.T, binary, dir string, at time.Time) []sink.Point {
+func panelsWrittenBy260(ctx context.Context, t *testing.T, binary, dir string) []sink.Point {
 	t.Helper()
-	gh := newSQLStoresGitHub(t)
-	gh.FreezeAt(at)
+	gh := newSuiteGitHub(t)
 	dump := filepath.Join(dir, "written-by-2.6.0.lp")
 	cfg := fmt.Sprintf(`github:
   token: e2e-token
@@ -658,14 +658,20 @@ func (n *panelsNS) wantTakenBack(ctx context.Context, t *testing.T, store string
 }
 
 // drawn is what each comment panel of one store draws over the namespace.
+// Those comments were read by fakes frozen at the suite's instant, and
+// Grafana's range ends at the wall clock, so a UTC midnight crossed since
+// fails here by name rather than as a panel a day off.
 func (n *panelsNS) drawn(ctx context.Context, t *testing.T, store string) map[string]grafana.Picture {
 	t.Helper()
+	requireTheSuiteDay(t, "the range "+store+"'s comment panels are asked over")
 	return n.drawnPanels(ctx, t, store, commentPanels, "discussion_comment")
 }
 
 // drawnPanels is what each panel of those titles in one store's dashboard
 // draws over the namespace, each target turned from the suite's own index
-// prefix and the Graphite paths of measurement to the namespace's.
+// prefix and the Graphite paths of measurement to the namespace's. It does
+// not hold the run to the suite's day: a caller that seeds from the wall
+// clock, as the contribution mix does, has no fixture a midnight could move.
 func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, titles []string,
 	measurement string,
 ) map[string]grafana.Picture {
