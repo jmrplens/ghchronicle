@@ -170,8 +170,11 @@ func (s *influx3Store) answer(q string, rows []fakeRow) []map[string]any {
 		for d, n := range days {
 			out = append(out, map[string]any{"d": d, "n": n})
 		}
+	case strings.HasPrefix(q, "SELECT run_id, attempt"), strings.HasPrefix(q, "SELECT full_name, date_trunc"),
+		strings.HasPrefix(q, "SELECT repo_id, full_name"):
+		return s.found(q, rows)
 	case strings.HasPrefix(q, "SELECT * FROM"):
-		sorted := slices.Clone(rows)
+		sorted := slices.DeleteFunc(slices.Clone(rows), func(r fakeRow) bool { return !inList(q, r) })
 		sort.Slice(sorted, func(a, b int) bool { return sorted[a].at.After(sorted[b].at) })
 		if len(sorted) > 0 && sorted[0].at.Format(time.DateOnly) == s.shortDay {
 			sorted = sorted[1:]

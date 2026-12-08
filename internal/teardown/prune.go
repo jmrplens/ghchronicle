@@ -2,6 +2,11 @@ package teardown
 
 import (
 	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -107,4 +112,152 @@ type RenamedID struct {
 type StoredName struct {
 	FullName    string
 	First, Last time.Time
+}
+
+// Pruners is one Pruner per configured sink whose store a prune can be
+// applied to from here. InfluxDB is one whatever its release, and InfluxDB 2
+// refuses every prune, left as it was: it keeps no copy, and its delete takes
+// a tag predicate but not the existence of another row.
+func Pruners(clearers []Clearer) map[string]Pruner {
+	out := map[string]Pruner{}
+	for _, c := range clearers {
+		if p, ok := c.(Pruner); ok {
+			out[c.Name()] = p
+		}
+	}
+	return out
+}
+
+// Finders is one Finder per configured sink whose store can be asked which
+// rows a prune would remove.
+func Finders(clearers []Clearer) map[string]Finder {
+	out := map[string]Finder{}
+	for _, c := range clearers {
+		if f, ok := c.(Finder); ok {
+			out[c.Name()] = f
+		}
+	}
+	return out
+}
+
+// ResumedError is a prune that found a rewrite an earlier run left unfinished
+// and finished that instead: its steps are applied, and the drop handed this
+// time is not, since it was read from a table still missing the rows the
+// spool held. The next -migrate -yes reads the table again whole.
+type ResumedError struct {
+	Measurement string
+	// Steps is what the rewrite finished had recorded that it applies.
+	Steps []string
+}
+
+func (e *ResumedError) Error() string {
+	return fmt.Sprintf("a rewrite of %s an earlier run left unfinished was written back, which applied %s; "+
+		"what is pending now was read while the table was missing rows, so run -migrate -yes again",
+		e.Measurement, stepsSaid(e.Steps))
+}
+
+// stepsSaid is a rewrite's steps as a clause.
+func stepsSaid(steps []string) string {
+	if len(steps) == 0 {
+		return "no step"
+	}
+	return strings.Join(steps, ", ")
+}
+
+// dropSet is the rows a PruneSpec names, matched against rows read back from
+// the store.
+//
+// A row is named by an identity when it is dated at the identity's instant
+// and, for every tag the measurement is written with and every tag the
+// identity names, holds the value the identity holds, or lacks the tag as the
+// identity does. A tag outside both, one a release dropped that a table still
+// has, is not looked at, so an identity could name two rows there: every
+// store then refuses the prune before it changes anything, rather than remove
+// a row it was not asked to.
+type dropSet struct {
+	// tags is every tag a row is held to, sorted.
+	tags []string
+	// named is each identity's key and its place in hits, the rows it
+	// named since the tally was last cleared.
+	named map[string]int
+	hits  []int
+	// byDay is every UTC day an identity is dated in.
+	byDay map[time.Time]bool
+}
+
+// newDropSet is the identities of spec, an identity named twice once.
+func newDropSet(spec PruneSpec) *dropSet {
+	d := &dropSet{named: map[string]int{}, byDay: map[time.Time]bool{}}
+	held := map[string]bool{}
+	for _, t := range spec.Tags {
+		held[t] = true
+	}
+	for _, id := range spec.Drop {
+		for t := range id.Tags {
+			held[t] = true
+		}
+	}
+	d.tags = slices.Sorted(maps.Keys(held))
+	for _, id := range spec.Drop {
+		key := d.key(id.Time, func(t string) (string, bool) { v, ok := id.Tags[t]; return v, ok })
+		if _, seen := d.named[key]; !seen {
+			d.named[key] = len(d.hits)
+			d.hits = append(d.hits, 0)
+		}
+		d.byDay[id.Time.UTC().Truncate(24*time.Hour)] = true
+	}
+	return d
+}
+
+// key is an identity as one string: the instant to the nanosecond, then each
+// tag held to, present with its value or absent.
+func (d *dropSet) key(at time.Time, tag func(string) (string, bool)) string {
+	var b strings.Builder
+	b.WriteString(strconv.FormatInt(at.UnixNano(), 10))
+	for _, t := range d.tags {
+		v, ok := tag(t)
+		if !ok {
+			b.WriteString("\x00-")
+			continue
+		}
+		b.WriteString("\x00=")
+		b.WriteString(v)
+	}
+	return b.String()
+}
+
+// names says whether the row is one the prune removes, and counts it.
+func (d *dropSet) names(r Row) bool {
+	n, ok := d.named[d.key(r.Time, func(t string) (string, bool) { v, ok := r.Columns[t].(string); return v, ok })]
+	if ok {
+		d.hits[n]++
+	}
+	return ok
+}
+
+// empty says the prune names no row.
+func (d *dropSet) empty() bool { return len(d.named) == 0 }
+
+// recount clears the tally of the rows each identity named.
+func (d *dropSet) recount() { clear(d.hits) }
+
+// found is how many identities named a row since the tally was cleared, and
+// an error when one named more than one.
+func (d *dropSet) found(measurement string) (int, error) {
+	n := 0
+	for _, h := range d.hits {
+		switch {
+		case h > 1:
+			return 0, fmt.Errorf("a row of %s to remove is not told apart from another by the tags it was named "+
+				"with: the table holds a tag this release does not write, and the prune named one of the two", measurement)
+		case h == 1:
+			n++
+		}
+	}
+	return n, nil
+}
+
+// days is every UTC day an identity is dated in, oldest first.
+func (d *dropSet) days() []time.Time {
+	return slices.SortedFunc(maps.Keys(d.byDay), func(a, b time.Time) int { return a.Compare(b) })
 }

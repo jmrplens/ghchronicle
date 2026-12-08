@@ -2,6 +2,7 @@ package teardown
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
@@ -73,4 +74,46 @@ func MoveBlock(spec MoveSpec) string {
 	}
 	b.WriteString("END\n$ghchronicle_move$;")
 	return b.String()
+}
+
+// sqlTarget is every table a statement names after a keyword that takes one,
+// and IS NOT DISTINCT FROM, whose FROM names a value, apart.
+var sqlTarget = regexp.MustCompile(`(?i)\b(DISTINCT\s+)?(?:FROM|JOIN|INTO|UPDATE|TABLE|USING)\s+("(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_.]*)`)
+
+// PruneBlock is a prune of one measurement as one PostgreSQL statement, for
+// the SQL file: a DO block is one transaction, and it does nothing where the
+// file is replayed into a database that has no such table. The file is
+// replayed into a store this process never saw, so it cannot be handed the
+// rows to remove; each of deletes is the SQL form of one rule, a DELETE FROM
+// the measurement unqualified, as the file's own rows name it. Each runs in a
+// block of its own that a column the replayed table lacks ends alone
+// (undefined_column), since such a table holds no row the rule names. A
+// statement that names any other table, or more than one statement, is
+// refused.
+func PruneBlock(measurement string, deletes []string) (string, error) {
+	if err := clearable(measurement); err != nil {
+		return "", err
+	}
+	table := quoteIdent(measurement)
+	for _, d := range deletes {
+		if !strings.HasPrefix(d, "DELETE FROM "+table+" ") || strings.Contains(d, ";") {
+			return "", fmt.Errorf("a prune of %s is one DELETE FROM %s without a semicolon, not %.80q", measurement, table, d)
+		}
+		for _, m := range sqlTarget.FindAllStringSubmatch(d, -1) {
+			if m[1] == "" && m[2] != table {
+				return "", fmt.Errorf("a prune of %s names %s: %.80q", measurement, m[2], d)
+			}
+		}
+	}
+	if len(deletes) == 0 {
+		return "", nil
+	}
+	var b strings.Builder
+	b.WriteString("DO $ghchronicle_prune$\nBEGIN\n")
+	b.WriteString("IF to_regclass(" + sqlString(table) + ") IS NULL THEN RETURN; END IF;\n")
+	for _, d := range deletes {
+		b.WriteString("BEGIN\n" + d + ";\nEXCEPTION WHEN undefined_column THEN NULL;\nEND;\n")
+	}
+	b.WriteString("END\n$ghchronicle_prune$;")
+	return b.String(), nil
 }
