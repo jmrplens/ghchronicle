@@ -313,17 +313,21 @@ A change whose old tags can be said as fields carries those rows over itself,
 which 2.9.0's alerts do: each store writes the rows of the items its table lacks
 back from its own copy, in the new shape, before the refill is recorded as paid,
 and one whose carry failed still owes the refill and keeps its copy until it is
-paid. An item whose old shape was two rows at one instant becomes the one row
-whose values sort last, since which of the two the store took last is not
-recorded. A change whose items GitHub stops listing in the ordinary course,
+paid. An item whose old shape was two rows at one instant becomes one row: the
+row already in the new shape if the copy holds one, since the release that
+wrote it came after every row of the old, and otherwise the one whose values
+sort last, since which of the two the store took last is not recorded. A
+change whose items GitHub stops listing in the ordinary course,
 which 2.10.0's stars do, carries the whole copy instead, and first: before the
 refill reads anything, each store writes every row of its own copy back in the
 new shape, and the walk then rewrites what GitHub still serves. The state file
 records each copy carried before the walk starts, so a refill resumed does not
 carry it twice, and a store cleared again carries its second copy too. A store
 whose carry failed is not walked, still owes the refill and keeps its copy,
-while the other stores go on; one whose copy InfluxDB 3 has already purged, or
-that keeps no copy, carries nothing, says so, and is walked. For any other
+while the other stores go on; one whose copy InfluxDB 3 has already purged
+carries nothing, says so at `WARN` and is walked, and one that keeps no copy has
+nothing to carry and is walked, which the plan said before anything was applied.
+For any other
 change, carrying them over is left to the reader, from
 the copy, while it is there: for an item whose old shape was two rows at one
 instant, which of the two was right is not something a program can tell
@@ -603,8 +607,10 @@ taken back and starred again at its newest star alone, so a star taken back
 and the earlier star of a repository starred again are in no list. So before
 the stars are read again, each store that set the old rows aside writes every
 row of its copy back in the new shape, and the walk then rewrites what GitHub
-still serves; a star that was two rows becomes the one whose values sort last,
-and the walk puts GitHub's language over it while the star is still given.
+still serves; a star that was two rows becomes the one 2.10.0 already wrote if
+it swept the store before it was brought along, otherwise the one whose values
+sort last, and the walk puts GitHub's language over it while the star is still
+given.
 Under `migrate: auto` a start brings InfluxDB 3, PostgreSQL and Elasticsearch
 along on its own and reads `outbound` again for the stars alone. That walk asks
 every search `outbound` makes, to write one measurement: on the author's

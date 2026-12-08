@@ -568,6 +568,24 @@ func TestAPlanOfACarryAllChangeSaysWhatItCarriesAndWhatItLoses(t *testing.T) {
 	if strings.Contains(out.String(), "the rows of what GitHub no longer serves, from the copy, with language") {
 		t.Errorf("the plan says only what GitHub no longer serves is carried:\n%s", out.String())
 	}
+	// Every store that keeps no copy is told, Telegraf too, whose operator
+	// reads the stars again by hand and so is handed no refill.
+	for _, store := range []string{"telegraf", "graphite", "sql"} {
+		_, section, _ := strings.Cut(out.String(), "\n"+store+"  ")
+		section, _, _ = strings.Cut(section, "\n\n")
+		_, star, _ := strings.Cut(section, stars+"\n")
+		var lines []string
+		for line := range strings.Lines(star) {
+			if !strings.HasPrefix(line, indent) {
+				break
+			}
+			lines = append(lines, line)
+		}
+		star = strings.Join(lines, "")
+		if !strings.Contains(star, "not coming back: stars taken back") {
+			t.Errorf("%s is not told which stars do not come back:\n%s", store, star)
+		}
+	}
 }
 
 // TestACarriedRowKeepsTheFieldItAlreadyHad: a copy of a table a later release

@@ -42,6 +42,7 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.9.0; this store cannot be asked
               why: severity, relationship and scope were tags, so an alert GitHub re-rated, or whose relationship it resolved after raising it, is two rows at one instant
               drop gh_dependabot_alert_item in the store behind Telegraf, then read security again through it with -backfill -families security
+              not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: ghchronicle cannot reach the store behind Telegraf
   note        2.10.0/gh_ruleset_version/ruleset
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
@@ -51,6 +52,7 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
               why: language was a tag holding the starred repository's language as last read, so a star given to a repository whose language GitHub detected again is two rows at one instant
               drop gh_star_given in the store behind Telegraf, then read outbound again through it with -backfill -families outbound
+              not coming back: stars taken back, and the earlier star of a repository starred again, which only a store that keeps a copy carries over
               needs your word: ghchronicle cannot reach the store behind Telegraf
 
 graphite  addr=graphite:2003 prefix=github

@@ -275,9 +275,10 @@ func printItem(w io.Writer, it Item) {
 		detail("read again: ", fmt.Sprintf("%s, %s, writing %s only", quoted(it.Refill), bound(it.Since),
 			it.Migration.Measurement))
 	}
-	if carry := it.Migration.Carry; len(carry) > 0 && len(it.Refill) > 0 {
+	if carry := it.Migration.Carry; len(carry) > 0 && (len(it.Refill) > 0 || it.Status == Pending) {
 		// Only from a copy, which only a store that sets the rows aside
-		// keeps.
+		// keeps. A store behind Telegraf is read again by its operator,
+		// not by a refill, and loses the same rows.
 		moved := make([]string, 0, len(carry))
 		for _, old := range slices.Sorted(maps.Keys(carry)) {
 			moved = append(moved, old+" as "+carry[old])

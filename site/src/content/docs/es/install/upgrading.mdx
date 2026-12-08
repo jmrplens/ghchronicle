@@ -331,9 +331,11 @@ filas por sí mismo, como hacen las alertas de la 2.9.0: cada almacén vuelve a
 escribir desde su propia copia, con la forma nueva, las filas de los elementos
 que le faltan a su tabla, antes de dar la relectura por saldada, y uno cuyo
 traspaso falló sigue debiendo la relectura y conserva su copia hasta saldarla.
-Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser la
-fila cuyos valores ordenan los últimos, porque no consta cuál de las dos aceptó
-el almacén en último lugar. Un cambio cuyos elementos GitHub deja de listar por
+Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser
+una fila: la que ya tiene la forma nueva si la copia guarda una, porque la
+versión que la escribió llegó después de todas las filas de la antigua, y si
+no, la fila cuyos valores ordenan los últimos, porque no consta cuál de las dos
+aceptó el almacén en último lugar. Un cambio cuyos elementos GitHub deja de listar por
 el curso normal de las cosas, como las estrellas de la 2.10.0, traspasa en
 cambio la copia entera, y primero: antes de que la relectura lea nada, cada
 almacén vuelve a escribir todas las filas de su propia copia con la forma
@@ -342,8 +344,9 @@ estado anota cada copia traspasada antes de que empiece el recorrido, así que
 una relectura reanudada no la traspasa dos veces, y un almacén despejado otra
 vez traspasa también su segunda copia. Un almacén cuyo traspaso falló no se
 recorre, sigue debiendo la relectura y conserva su copia, mientras los demás
-siguen; uno cuya copia ya purgó InfluxDB 3, o que no guarda copia, no traspasa
-nada, lo dice y se recorre. Para cualquier otro cambio, traspasarlas queda en
+siguen; uno cuya copia ya purgó InfluxDB 3 no traspasa nada, lo dice en `WARN`
+y se recorre, y uno que no guarda copia no tiene nada que traspasar y se
+recorre, lo que el plan dijo antes de aplicar nada. Para cualquier otro cambio, traspasarlas queda en
 manos del lector, desde la copia, mientras está: para un elemento cuya forma
 antigua eran dos filas en un mismo instante, cuál de las dos era la buena no es
 algo que un programa pueda saber sin conexión. Medido
@@ -637,9 +640,10 @@ estrella retirada y la estrella anterior de un repositorio vuelto a marcar no
 están en ninguna lista. Por eso, antes de volver a leer las estrellas, cada
 almacén que apartó las filas antiguas vuelve a escribir todas las filas de su
 copia con la forma nueva, y el recorrido reescribe después lo que GitHub aún
-sirve; una estrella que eran dos filas pasa a ser la cuyos valores ordenan los
-últimos, y el recorrido pone encima el lenguaje de GitHub mientras la estrella
-siga dada. Con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
+sirve; una estrella que eran dos filas pasa a ser la que ya escribió la 2.10.0
+si recorrió el almacén antes de que se pusiera al día, y si no la cuyos valores
+ordenan los últimos, y el recorrido pone encima el lenguaje de GitHub mientras
+la estrella siga dada. Con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
 Elasticsearch por su cuenta y vuelve a leer `outbound` solo para las
 estrellas. Ese recorrido hace todas las búsquedas de `outbound` para escribir
 una medida: en la cuenta del autor tardó 92 segundos y como mucho 56 puntos de
