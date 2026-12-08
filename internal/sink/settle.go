@@ -2,15 +2,45 @@ package sink
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"maps"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Settled is a store's sink behind Settle.
 type Settled struct {
 	inner Sink
 	moved atomic.Pointer[func(measurement string) bool]
+
+	// mu guards the hold: the measurements kept back from the store until
+	// ask says whether it was moved, and when it may be asked again.
+	mu      sync.Mutex
+	held    []string
+	ask     func(ctx context.Context) (func(measurement string) bool, error)
+	every   time.Duration
+	next    time.Time
+	refused error
 }
+
+// HeldError is the items a store was not handed because nobody knows yet
+// whether it holds them at their second or at their own instants.
+type HeldError struct {
+	Measurements []string
+	Points       int
+	Err          error
+}
+
+func (e *HeldError) Error() string {
+	return fmt.Sprintf("%d points of %s held back until the store says whether it holds them on the second: %v",
+		e.Points, strings.Join(e.Measurements, " and "), e.Err)
+}
+
+func (e *HeldError) Unwrap() error { return e.Err }
 
 // Moved is the answer of a store that keeps nothing an instant could double,
 // or that keeps only the second: a dump, a terminal, Graphite.
@@ -53,6 +83,54 @@ func (s *Settled) Move(moved func(measurement string) bool) {
 	s.moved.Store(&moved)
 }
 
+// Hold keeps the items of measurements back from the store until ask, which
+// says for each measurement whether the store has been moved, answers: for a
+// store that did not say at the start, and that no record settles. Handed
+// either instant, such a store may double every item read again, beside the
+// row it holds at the other; held back, the items are refused, so the family
+// is not marked and they are read again once the store has answered. ask is
+// tried at the first write and then at most once every interval, and the
+// refusal in between names its last error. Its answer moves the store as Move
+// does and ends the hold.
+func (s *Settled) Hold(measurements []string, ask func(ctx context.Context) (func(string) bool, error),
+	every time.Duration, why error,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(measurements) == 0 || ask == nil {
+		s.held, s.ask = nil, nil
+		return
+	}
+	s.held, s.ask, s.every, s.next, s.refused = slices.Clone(measurements), ask, every, time.Time{}, why
+}
+
+// Holds is the measurements the store is not handed yet.
+func (s *Settled) Holds() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.held)
+}
+
+// holding asks the store again when it may, and is the measurements still
+// held back and why.
+func (s *Settled) holding(ctx context.Context) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.held) == 0 {
+		return nil, nil
+	}
+	if now := time.Now(); !now.Before(s.next) {
+		moved, err := s.ask(ctx)
+		if err == nil {
+			s.Move(moved)
+			s.held, s.ask = nil, nil
+			return nil, nil
+		}
+		s.next, s.refused = now.Add(s.every), err
+	}
+	return s.held, s.refused
+}
+
 // Moves says whether the store receives a measurement's items at their own
 // instants.
 func (s *Settled) Moves(measurement string) bool { return (*s.moved.Load())(measurement) }
@@ -71,8 +149,31 @@ func (s *Settled) Unwrap() Sink { return s.inner }
 // store holds says the rows it holds, which is what a receiver counts. Whether
 // a family was delivered is decided by the error alone (Runner.taken), so a
 // fold that took several points into one row costs no family its mark.
+//
+// Items of a measurement held back (see Hold) are not handed to the store,
+// and the error says so, whatever the store took of the rest.
 func (s *Settled) Write(ctx context.Context, points []Point) (int, error) {
-	return s.inner.Write(ctx, s.settle(points))
+	held, why := s.holding(ctx)
+	if len(held) == 0 {
+		return s.inner.Write(ctx, s.settle(points))
+	}
+	kept := make([]Point, 0, len(points))
+	for _, p := range points {
+		if !slices.Contains(held, p.Measurement) {
+			kept = append(kept, p)
+		}
+	}
+	var (
+		n   int
+		err error
+	)
+	if len(kept) > 0 {
+		n, err = s.inner.Write(ctx, s.settle(kept))
+	}
+	if out := len(points) - len(kept); out > 0 {
+		err = errors.Join(err, &HeldError{Measurements: held, Points: out, Err: why})
+	}
+	return n, err
 }
 
 // settle is the rows the store receives for one batch, in the order each

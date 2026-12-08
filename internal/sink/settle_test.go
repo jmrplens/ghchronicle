@@ -2,6 +2,7 @@ package sink
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -66,6 +67,65 @@ func TestASettledStoreGetsTheSecondUntilItIsMoved(t *testing.T) {
 		if len(got) != 2 || !got[0].Time.Equal(Within(second, 12)) || !got[1].Time.Equal(Within(second, 11)) {
 			t.Errorf("a moved store got %v, want each run at its own instant", got)
 		}
+	}
+}
+
+// TestAHeldStoreIsHandedNeitherInstantUntilItAnswers: a store nobody knows
+// to be moved or not is handed no run, whatever else the batch carries, and
+// says so in the error, so the family is read again; it is asked again only
+// once the interval is past, and its answer moves it and ends the hold.
+func TestAHeldStoreIsHandedNeitherInstantUntilItAnswers(t *testing.T) {
+	t.Parallel()
+	inner := &recorder{name: "postgres"}
+	s := Settle(inner, nil).(*Settled)
+	asked := 0
+	answer := errors.New("context deadline exceeded")
+	s.Hold([]string{"gh_workflow_run"}, func(context.Context) (func(string) bool, error) {
+		asked++
+		if answer != nil {
+			return nil, answer
+		}
+		return func(m string) bool { return m == "gh_workflow_run" }, nil
+	}, time.Hour, errors.New("no answer at the start"))
+	star := Point{
+		Measurement: "gh_star", Tags: map[string]string{"user": "u"}, Fields: map[string]any{"n": 1},
+		Time: second,
+	}
+	batch := []Point{run(12, "success"), star, run(11, "failure")}
+	for range 2 {
+		n, err := s.Write(context.Background(), batch)
+		var held *HeldError
+		if !errors.As(err, &held) || held.Points != 2 || !errors.Is(err, answer) {
+			t.Fatalf("a held store's write ended %v, want the two runs held back and why", err)
+		}
+		if n != 1 {
+			t.Errorf("a held store took %d rows, want the star alone", n)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("the store was asked %d times inside one interval, want once", asked)
+	}
+	for _, w := range inner.writes {
+		for _, p := range w {
+			if p.Measurement == "gh_workflow_run" {
+				t.Errorf("a held store was handed %v", p)
+			}
+		}
+	}
+
+	answer = nil
+	s.mu.Lock()
+	s.next = time.Time{}
+	s.mu.Unlock()
+	inner.writes = nil
+	if _, err := s.Write(context.Background(), batch); err != nil {
+		t.Fatalf("a store that answered still refuses: %v", err)
+	}
+	if got := inner.writes[0]; len(got) != 3 || !got[0].Time.Equal(Within(second, 12)) {
+		t.Errorf("a store that answered moved got %v, want every point and each run at its own instant", got)
+	}
+	if len(s.Holds()) > 0 || asked != 2 {
+		t.Errorf("after the answer the store holds back %v, asked %d times", s.Holds(), asked)
 	}
 }
 

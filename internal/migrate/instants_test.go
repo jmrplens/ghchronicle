@@ -268,3 +268,63 @@ func TestAStoreFoundNotNeededStaysMovedWhenItDoesNotAnswer(t *testing.T) {
 		t.Errorf("a store not answering, with no record of the jobs, is sent each job at its own instant")
 	}
 }
+
+// TestAStoreThatDoesNotAnswerIsHeldNotGuessed is the Action's start on a new
+// state file against a store that does not answer, at all or about the runs:
+// nothing on record says whether it was moved, so it is sent neither instant
+// and Undecided names it, with why. Asked again, it is decided as the plan
+// would have decided it: moved when it holds no run on the second, not moved
+// when it does, and still an error while it does not answer.
+func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	down := &fakeStore{name: "postgres", err: errors.New("context deadline exceeded")}
+	mute := &fakeStore{name: "elasticsearch", server: "Elasticsearch 9.5.3", wholeErr: errors.New("timeout")}
+	in := Input{
+		Config: planConfig(t, dir, nil), State: run.LoadState(filepath.Join(dir, "state.json")),
+		Release: "2.10.0", Now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC), TrustRecord: true,
+		Inspectors: []teardown.Inspector{
+			&fakeStore{name: "influxdb", server: "InfluxDB 3 Enterprise 3.12.3"}, down, mute,
+		},
+	}
+	Stamp(in.State, in.Config, in.Release)
+	p := Make(t.Context(), in)
+	moved, held, why := Instants(p, in.State), Undecided(p, in.State), Unanswered(p, in.State)
+	for _, store := range []string{"postgres", "elasticsearch"} {
+		if !slices.Equal(held[store], []string{"gh_workflow_job", "gh_workflow_run"}) {
+			t.Errorf("%s, which did not answer, holds back %v, want runs and jobs", store, held[store])
+		}
+		if moved[store]["gh_workflow_run"] || moved[store]["gh_workflow_job"] {
+			t.Errorf("%s, which did not answer, is moved %v", store, moved[store])
+		}
+		if why[store] == nil {
+			t.Errorf("%s is held with no reason given", store)
+		}
+	}
+	for _, store := range []string{"influxdb", "graphite", "sql", "telegraf"} {
+		if len(held[store]) > 0 {
+			t.Errorf("%s, decided by an answer or by what it is, is held back %v", store, held[store])
+		}
+	}
+
+	// Asked again with an empty record, as the writer asks.
+	again := in
+	again.State = &run.State{}
+	if _, err := again.AskInstants(t.Context(), "postgres"); err == nil {
+		t.Errorf("a store that still does not answer is decided")
+	}
+	down.err = nil
+	down.server = "PostgreSQL 18.6"
+	got, err := again.AskInstants(t.Context(), "postgres")
+	if err != nil || !got["gh_workflow_run"] || !got["gh_workflow_job"] {
+		t.Errorf("a store holding no run on the second answers %v, %v, want both moved", got, err)
+	}
+	mute.wholeErr, mute.wholes = nil, movableRuns()
+	got, err = again.AskInstants(t.Context(), "elasticsearch")
+	if err != nil || got["gh_workflow_run"] || !got["gh_workflow_job"] {
+		t.Errorf("a store holding runs on the second answers %v, %v, want the jobs alone moved", got, err)
+	}
+	if _, err = again.AskInstants(t.Context(), "loki"); err == nil {
+		t.Errorf("a store that is not configured as one a move concerns is decided")
+	}
+}

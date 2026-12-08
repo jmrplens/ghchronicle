@@ -473,6 +473,8 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	saltLedger(m.ledger, runner.State)
 	plan := migrateOnStart(ctx, m, !o.oneShot())
 	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
+	holdStores(m.sinks, migrate.Undecided(plan, runner.State), askAgain(m.cfg),
+		migrate.Unanswered(plan, runner.State), m.log)
 }
 
 // moveStores tells each store behind sink.Settle which measurements it now
@@ -494,6 +496,57 @@ func moveStores(sinks []sink.Sink, moved map[string]map[string]bool, log *slog.L
 		for measurement, at := range of {
 			log.Debug("where the store receives each item", "sink", s.Name(), "measurement", measurement,
 				"own_instant", at)
+		}
+	}
+}
+
+// holdAgain is how long a store held back (see holdStores) is left before it
+// is asked again: long enough that a store that does not answer costs a sweep
+// one question, not one a repository, and short enough that the service's
+// next tick finds it asked.
+const holdAgain = 2 * time.Minute
+
+// holdStores keeps runs and jobs back from each store that neither said at
+// this start whether it holds them on the second nor has a record that says,
+// until it answers. Sent the second or the instant on a guess, such a store
+// doubles every one read again, which on the Action's new state file is a
+// month of runs: held back, they are refused, the family stays unmarked, and
+// they are read again once the store has said.
+func holdStores(sinks []sink.Sink, undecided map[string][]string,
+	ask func(store string) func(context.Context) (func(string) bool, error), why map[string]error, log *slog.Logger,
+) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		held := undecided[s.Name()]
+		if len(held) == 0 {
+			continue
+		}
+		settled.Hold(held, ask(s.Name()), holdAgain, why[s.Name()])
+		log.Warn("this store did not say whether it holds runs and jobs on the second, and nothing on record "+
+			"does: they are held back from it until it answers, and read again then",
+			"sink", s.Name(), "measurements", strings.Join(held, ","), "err", why[s.Name()])
+	}
+}
+
+// askAgain asks one store what the start asked it about each move, within
+// the time the start gave it.
+func askAgain(cfg *config.Config) func(store string) func(context.Context) (func(string) bool, error) {
+	return func(store string) func(context.Context) (func(string) bool, error) {
+		return func(ctx context.Context) (func(string) bool, error) {
+			ctx, cancel := context.WithTimeout(ctx, storeQuestionTimeout)
+			defer cancel()
+			// The store is held only when no record settles its moves,
+			// which an empty record answers the same, and the runner's own
+			// is not read from a writer's goroutine.
+			in := migrate.Input{Config: cfg, State: &run.State{}, Release: version, Now: time.Now()}
+			moved, err := in.AskInstants(ctx, store)
+			if err != nil {
+				return nil, err
+			}
+			return func(measurement string) bool { return moved[measurement] }, nil
 		}
 	}
 }

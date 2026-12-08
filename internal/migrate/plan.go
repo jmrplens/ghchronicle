@@ -97,6 +97,9 @@ type Item struct {
 	// written every row back yet: the store holds only rows at their own
 	// instants, and what is missing is in the spool.
 	Unfinished bool
+	// unanswered says the store was asked which of its rows a move would
+	// move and gave no answer: Undecided names the measurement.
+	unanswered bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -449,7 +452,7 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 	}
 	w, err := asks.Whole(ctx, m.spec(in.Config))
 	if err != nil {
-		it.Status, it.Evidence = Unreachable, err.Error()
+		it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
 		return false
 	}
 	when, applied := appliedOn(rec, m.ID)

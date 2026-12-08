@@ -31,15 +31,16 @@ type fakeStore struct {
 	asked     []string
 	described int
 	// wholes is what the store says of the rows a move would move, none
-	// when a measurement is not named.
-	wholes map[string]teardown.Whole
+	// when a measurement is not named, and wholeErr its answer instead.
+	wholes   map[string]teardown.Whole
+	wholeErr error
 }
 
 func (f *fakeStore) Name() string { return f.name }
 
 func (f *fakeStore) Whole(_ context.Context, spec teardown.MoveSpec) (teardown.Whole, error) {
 	f.asked = append(f.asked, spec.Measurement)
-	return f.wholes[spec.Measurement], nil
+	return f.wholes[spec.Measurement], f.wholeErr
 }
 
 func (f *fakeStore) Describe(context.Context) (string, error) {
