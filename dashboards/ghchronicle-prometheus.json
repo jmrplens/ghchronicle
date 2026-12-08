@@ -10651,7 +10651,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Prometheus counts versions per ruleset and actor type and drops the dates, because a series per version would never move again. It keeps no target either, so there is no Target column. In Prometheus this counts the collector's last sweep, not the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. The name and target are the ones the ruleset had when that version was saved. GitHub keeps about 180 days of a ruleset's history, so an older version is here only because it was collected while GitHub still kept it. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Prometheus counts versions per ruleset and actor type and drops the dates, because a series per version would never move again. It keeps no target either, so there is no Target column. After a rename a ruleset appears under each name it had. In Prometheus this counts the collector's last sweep, not the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16468,7 +16468,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. A series written before 2.10.0 names the language with the label language, and is counted under that language too.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16513,7 +16513,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "topk(12, sum by (language) (increase(github_stars_given_total[$__range])))",
+              "expr": "topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), \"repo_language\", \"$1\", \"language\", \"(.+)\")))",
               "format": "table",
               "instant": true,
               "range": false,
@@ -16536,7 +16536,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Value": "Stars given",
-                  "language": "Language"
+                  "repo_language": "Language"
                 }
               }
             }
@@ -16545,7 +16545,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The exporter keeps the language of a star and not its repository, so in Prometheus a row is a language the account starred in, and Its stars the mean over the repositories starred in it, with no Repository or When column. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. The exporter keeps the language of a star and not its repository, so in Prometheus a row is a language the account starred in, and Its stars the mean over the repositories starred in it, with no Repository or When column. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16687,7 +16687,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Value": "Its stars",
-                  "language": "Language"
+                  "repo_language": "Language"
                 }
               }
             },

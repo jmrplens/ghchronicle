@@ -75,8 +75,9 @@ type Migration struct {
 	Author string
 	// Item is the tags that name one item, whatever shape its rows are in:
 	// what the copy of the old rows and the table read back are compared by
-	// once a refill ends, to name the items GitHub no longer served. Empty
-	// for a change nothing reads back.
+	// once a refill ends, to name the items GitHub no longer served, or for a
+	// CarryAll change the tags the copy is read by. Empty for a change
+	// nothing reads back.
 	Item  []string
 	Reach Reach
 	// Carry, for a change whose old tags are said as fields in the new
@@ -86,6 +87,17 @@ type Migration struct {
 	// the new shape, so the store loses none of it when the copy is purged.
 	// Empty for a change that carries nothing over.
 	Carry map[string]string
+	// CarryAll, for a change with Carry, writes every row of each copy back
+	// in the new shape before the refill reads, rather than only the items
+	// the refill did not read back. GitHub lists a star only while it is
+	// given, and of a repository starred again only the newest star, so the
+	// items read back cannot say which rows were lost. The refill then
+	// rewrites with today's values every row GitHub still serves, at the
+	// same identity.
+	CarryAll bool
+	// Unserved says, for the plan, what a store that keeps no copy loses
+	// when the change is applied: the rows GitHub no longer serves.
+	Unserved string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string
@@ -161,6 +173,33 @@ var Registry = []Migration{
 		},
 		Why: "severity, relationship and scope were tags, so an alert GitHub re-rated, or whose " +
 			"relationship it resolved after raising it, is two rows at one instant",
+	},
+	{
+		ID: "2.10.0/gh_ruleset_version/ruleset", Release: "2.10.0",
+		Measurement: "gh_ruleset_version", Kind: Value,
+		Families: []string{"rulesets"}, Account: "owner", Reach: Current,
+		// The tag keys are the same; what changed is which value they hold.
+		// Measured on 2026-12-08: 49 of the 49 versions GitHub still served
+		// carried the name they were saved under, so a store that has read
+		// its rulesets since before any rename holds nothing to bring along.
+		Why: "ruleset and target hold what the ruleset was called and aimed at when each version was " +
+			"saved; before 2.10.0 they held what it was called when the version was read, so a store " +
+			"that first read a ruleset after a rename keeps one more row for each earlier version GitHub still serves",
+	},
+	{
+		ID: "2.10.0/gh_star_given/language", Release: "2.10.0",
+		Measurement: "gh_star_given", Kind: Identity,
+		OldTags: []string{"language"}, Families: []string{"outbound"},
+		Account: "user", Item: []string{"user", "full_name"}, Reach: Whole,
+		// Whole holds because the whole copy is carried: GitHub lists no
+		// star taken back (2 of the 98 repositories in production on
+		// 2026-12-08), and of a repository starred again only the newest
+		// star.
+		Carry:    map[string]string{"language": "repo_language"},
+		CarryAll: true,
+		Unserved: "stars taken back, and the earlier star of a repository starred again",
+		Why: "language was a tag holding the starred repository's language as last read, so a star " +
+			"given to a repository whose language GitHub detected again is two rows at one instant",
 	},
 }
 

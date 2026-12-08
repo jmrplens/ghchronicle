@@ -24,8 +24,9 @@ package dashboards
 // an alert's state and the reason it closed, a Dependabot alert's severity,
 // relationship and scope, an issue's resolution, holder,
 // milestone and parent, whether a pull request is a draft and what its
-// reviewers decided, whether a discussion has its answer, and whether a
-// discussion comment is the accepted one. Each of those opened
+// reviewers decided, whether a discussion has its answer, whether a
+// discussion comment is the accepted one, and a starred repository's
+// language. Each of those opened
 // a second series at the same instant the day it changed, and each is a field
 // now, under a new name; a Graphite panel that wants one of them cannot have
 // it by path, and says so.
@@ -132,7 +133,7 @@ var tags = map[string][]string{
 	"gh_sponsorship":              {"direction", "sponsorable", "user"},
 	"gh_star":                     {"full_name", "owner", "repo", "user"},
 	"gh_star_day":                 {"full_name", "owner", "repo"},
-	"gh_star_given":               {"full_name", "language", "owner", "repo", "user"},
+	"gh_star_given":               {"full_name", "owner", "repo", "user"},
 	"gh_star_list":                {"list", "user"},
 	"gh_traffic":                  {"full_name", "kind", "owner", "repo"},
 	"gh_traffic_path":             {"full_name", "owner", "path", "repo"},

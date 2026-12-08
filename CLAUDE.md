@@ -92,6 +92,10 @@ in the past, where each move would rewrite history: the stars of the
 repository an outbound item went to are `gh_upstream_repo`, stamped now, beside
 `gh_external_contribution`, dated when the item closed; a release's downloads
 are `gh_release`, stamped now, and its publication `gh_release_published`.
+One exception is deliberate: a starred repository's language and stars ride
+on the star's row as the fields `repo_language` and `repo_stars`, because no
+store but SQL could join a row stamped now onto a star, and they are only as
+fresh as the last read of that star, which each pass makes of the newest 500.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample
@@ -172,7 +176,13 @@ field each old tag became, and after the refill every row of an item it did not
 write again is read from the copy the clear set aside (`teardown.RowReader`,
 which reads only a copy named the way the clear names one) and written in the
 new shape through that store's sink alone. A carry that fails leaves the refill
-owed, and no copy is purged while its store owes the refill it backs. A store that
+owed, and no copy is purged while its store owes the refill it backs. An entry
+whose items GitHub stops listing in the ordinary course, a star taken back,
+sets `CarryAll` as well: every row of the copy is written back before the walk,
+each copy recorded in the refill's `carried` once written, so a resumed refill
+does not carry it again, and a carry that fails holds back that store's walk
+alone. `Unserved` names what such an entry loses in a store that keeps no
+copy, which the plan prints there. A store that
 can be asked decides whether it holds the old shape, and the state file's
 `stores` record decides for the SQL file, Graphite and Telegraf. Every
 destructive step names exactly one measurement, or the copy it made, in the
@@ -683,6 +693,13 @@ Verified, so nobody spends an afternoon on it again:
   error. The default window ends on the viewer's local date. Bounds at other
   times than midnight answered inconsistently. Nor is the level the profile
   page's: 6 of 367 days, and 45 of the 365 of the 2025 view, differ.
+- A ruleset's history past about 180 days. `rulesets/{id}/history` served a
+  version 142 days old and not one 190 days old (2026-12-08), and the
+  documentation of Enterprise Cloud says 180; 15 of production's 67 stored
+  versions are older. Each listed version is read at
+  `history/{version_id}`, whose `state` holds the name and target the ruleset
+  had when it was saved, and which answers 304 to `If-None-Match` without
+  being charged; the history list names neither.
 
 ## Working here
 

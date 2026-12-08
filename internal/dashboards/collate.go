@@ -109,7 +109,7 @@ const collateC = ` COLLATE "C"`
 // unnoticed.
 var (
 	textFields = []string{
-		"environment_url", "name", "oid", "referrer_url", "title", "url",
+		"environment_url", "name", "oid", "referrer_url", "repo_language", "title", "url",
 	}
 	numberFields = []string{
 		"answers", "blocks", "bypass_always", "churn", "comments",
@@ -118,7 +118,7 @@ var (
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",
 		"position", "price_per_unit", "progress", "queued_seconds", "remaining", "repos",
 		"rules", "run_id", "runs", "seconds_open", "size_bytes", "stars", "time",
-		"tier_number", "upvotes", "used", "used_ratio", "versions",
+		"tier_number", "upvotes", "used", "used_ratio", "version_id", "versions",
 	}
 )
 

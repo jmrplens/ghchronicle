@@ -362,7 +362,11 @@ func TestMigrateYesAppliesEveryPendingOneAndHoldsBackAnotherAccounts(t *testing.
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in graphite: on the Graphite host, " +
 			"remove the old paths, 3 nodes deeper than the new ones:",
 		"find <storage>/whisper/github/dependabot_alert_item -mindepth 12 -name '*.wsp' -delete",
-		"\n2 applied, 1 held back. Run the same command again",
+		// And the stars of 2.10.0, one tag deeper.
+		"  applied     2.10.0/gh_star_given/language in graphite: on the Graphite host, " +
+			"remove the old paths, one node deeper than the new ones:",
+		"find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete",
+		"\n3 applied, 1 held back. Run the same command again",
 	} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, got.stdout)
@@ -695,13 +699,14 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 	if got.status != notExited || got.stdout != "" {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
-	// The comments of 2.6.1 and the alerts of 2.9.0, both owed by a file
-	// 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n2 applied.\n") {
+	// The comments of 2.6.1, the alerts of 2.9.0 and the stars of 2.10.0,
+	// each owed by a file 2.6.0 wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n3 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n") ||
+		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_star_given\";\n") ||
 		strings.Contains(sql, "what this release would change") || !strings.Contains(sql, "INSERT INTO") {
 		t.Errorf("standard output is not the SQL alone:\n%s", sql)
 	}

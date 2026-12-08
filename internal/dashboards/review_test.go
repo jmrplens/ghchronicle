@@ -574,7 +574,10 @@ func TestColumnsNoLongerTruncate(t *testing.T) {
 	if sql := sqlOf(t, mustPanel(t, panels, "Workflows")); !strings.Contains(sql, "REPLACE(workflow, '.github/workflows/', '')") {
 		t.Errorf("the workflow column shows the directory: %s", sql)
 	}
-	if sql := sqlOf(t, mustPanel(t, panels, "Ruleset changes")); strings.Contains(sql, "actor_id") || strings.Contains(sql, "version_id") {
+	// The version's id tells one version from another inside the query, and
+	// is never a column of the table.
+	if sql := sqlOf(t, mustPanel(t, panels, "Ruleset changes")); strings.Contains(sql, "actor_id") ||
+		strings.Contains(sql[:strings.Index(sql, " FROM ")], "version_id") {
 		t.Errorf("the changelog carries GitHub's internal ids: %s", sql)
 	}
 	for _, title := range []string{"Branch protection rules", "Deployments by environment"} {

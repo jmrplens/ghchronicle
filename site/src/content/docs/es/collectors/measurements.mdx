@@ -323,7 +323,7 @@ por eso son una instantánea y no una serie.
 | --------------- | --------------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
 | `gh_star`       | fechado, cuando se dio la estrella                              | `user`             | `starred`, `url`, `user_url`                           |
 | `gh_star_day`   | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC |                    | `stars`                                                |
-| `gh_star_given` | fechado                                                         | `user`, `language` | `stars`, `repo_stars`, `url`                           |
+| `gh_star_given` | fechado                                                         | `user`             | `stars`, `repo_stars`, `repo_language`, `url`          |
 | `gh_fork`       | fechado, cuando se creó el fork                                 | `by`               | `forks`, `stars`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` son las estrellas que ganó un repositorio cada día, leídas del
@@ -385,7 +385,12 @@ leído, así que un servidor que empiece a servirlo tiene el historial de cada
 repositorio leído entero en la pasada siguiente.
 
 `gh_star_given` es la dirección saliente: lo que esta cuenta marcó en
-repositorios ajenos. `advanced` en un fork separa un derivado real de un
+repositorios ajenos. `repo_language` y `repo_stars` son el lenguaje y las
+estrellas del repositorio según la última lectura, que cada pasada hace de las
+500 estrellas más recientes, así que una estrella más antigua conserva lo que
+tenía entonces; el lenguaje era la etiqueta `language` hasta la 2.10.0, y como
+etiqueta un repositorio cuyo lenguaje GitHub volvió a detectar eran dos filas
+en el instante de la estrella. `advanced` en un fork separa un derivado real de un
 marcador, que es lo que son la mayoría de los forks, y `seconds_to_push` dice
 cuánto después del fork llegó su último empujón. Es negativo cuando GitHub
 informa de un empujón anterior al propio fork.
@@ -1402,12 +1407,20 @@ con el actor que la guardó. `days_since_change` solo resume esa historia: un
 ruleset apagado un martes y encendido el viernes siguiente se lee como
 "cambiado hace tres días", y nada más de lo recogido dice que una protección
 faltó alguna vez. GitHub nombra al actor por id y tipo y no por login, así que
-la fila lleva `actor_type` como etiqueta y `actor_id` como campo. La familia es
-`rulesets`, diaria: una petición de listado por repositorio y una de historial
-por ruleset, las dos con ETag, así que un día en que nadie editó una protección
-no cuesta nada del presupuesto. Medido el 2026-09-11 contra el ruleset que
-protege el repositorio más activo medido: veinte versiones a lo largo de cinco
-meses, 3 KB, una petición core.
+la fila lleva `actor_type` como etiqueta y `actor_id` como campo. Desde la
+2.10.0 `ruleset` y `target` son el nombre y el destino que tenía el ruleset
+cuando se guardó esa versión, leídos de la propia versión; hasta entonces eran
+los de hoy, así que un cambio de nombre habría vuelto a escribir todo el
+historial con el nombre nuevo. La familia es `rulesets`, diaria: una petición
+de listado por repositorio, una de historial por ruleset y una lectura de cada
+versión, todas con ETag, así que un día en que nadie editó una protección no
+cuesta nada del presupuesto, y una versión se cobra una vez. Medido el
+2026-09-11 contra el ruleset que protege el repositorio más activo medido:
+veinte versiones a lo largo de cinco meses, 3 KB, una petición core. GitHub
+guarda unos 180 días del historial de un ruleset (el 2026-12-08 servía una
+versión de hace 142 días y ya no una de hace 190), así que una versión más
+antigua está en un almacén solo porque se recogió mientras GitHub aún la
+guardaba.
 
 `gh_rule_suite` es quién se saltó esas reglas, donde `gh_ruleset_rule` dice solo
 quién puede: una fila por push que se saltó una regla o fue bloqueado por ella,

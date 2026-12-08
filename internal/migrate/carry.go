@@ -58,9 +58,12 @@ func (a Applying) carry(ctx context.Context, store, aside string, m Migration, g
 // is left out, as a sweep would leave it out.
 //
 // Two rows of the old shape at one instant are one row of the new, which is
-// the double the change removes. Which of the two the store last took is
-// not recorded, so the one kept is the one whose fields sort last, the same
-// one in every store and every run.
+// the double the change removes. A row already in the new shape beside them
+// was written by this release or a later one, after any row of the old, and
+// is kept: it is what was last read, and an item gone from GitHub is never
+// read again to set it right. Between rows of one shape which the store last
+// took is not recorded, so the one kept is the one whose fields sort last,
+// the same one in every store and every run.
 func carried(m Migration, rows []teardown.Row) ([]sink.Point, error) {
 	tags, written := Tags(m.Measurement)
 	if !written {
@@ -74,20 +77,44 @@ func carried(m Migration, rows []teardown.Row) ([]sink.Point, error) {
 			}
 		}
 	}
-	byIdentity := map[string]sink.Point{}
+	type candidate struct {
+		point sink.Point
+		old   bool
+	}
+	byIdentity := map[string]candidate{}
 	for _, r := range rows {
 		p, err := carriedPoint(m, tags, older, r)
 		if err != nil {
 			return nil, err
 		}
+		c := candidate{point: p, old: inOldShape(m, r)}
 		id := rowIdentity(p, tags)
-		if kept, seen := byIdentity[id]; !seen || fieldsKey(p) > fieldsKey(kept) {
-			byIdentity[id] = p
+		kept, seen := byIdentity[id]
+		switch {
+		case !seen, kept.old && !c.old:
+			byIdentity[id] = c
+		case kept.old == c.old && fieldsKey(p) > fieldsKey(kept.point):
+			byIdentity[id] = c
 		}
 	}
-	out := slices.Collect(maps.Values(byIdentity))
+	out := make([]sink.Point, 0, len(byIdentity))
+	for _, c := range byIdentity {
+		out = append(out, c.point)
+	}
 	slices.SortFunc(out, func(a, b sink.Point) int { return strings.Compare(rowIdentity(a, tags), rowIdentity(b, tags)) })
 	return out, nil
+}
+
+// inOldShape says whether a row of a copy was written before the change: it
+// holds one of the change's old tags with a value. PostgreSQL keeps a dropped
+// tag in the key as the empty string, and the others hold no column at all.
+func inOldShape(m Migration, r teardown.Row) bool {
+	for _, t := range m.OldTags {
+		if s, isString := r.Columns[t].(string); isString && s != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // carriedPoint is one row of a copy in the new shape.
@@ -103,7 +130,13 @@ func carriedPoint(m Migration, tags []string, older map[string]bool, r teardown.
 				return sink.Point{}, fmt.Errorf("the tag %s holds a %T", name, v)
 			case s == "":
 			case moved:
-				p.Fields[field] = s
+				// A table a later release also wrote holds the field as
+				// a column of its own, which is what that release read,
+				// and it wins over the old tag whatever order the
+				// columns come in.
+				if _, written := r.Columns[field]; !written {
+					p.Fields[field] = s
+				}
 			default:
 				p.Tags[name] = s
 			}

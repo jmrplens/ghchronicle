@@ -238,11 +238,12 @@ func appliedByHand(t *testing.T, u *upgraded) {
 		"  applied     2.6.1/gh_discussion_comment/is_answer in sql: wrote DROP TABLE IF EXISTS \"gh_discussion_comment\";",
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in sql: wrote DROP TABLE IF EXISTS " +
 			"\"gh_dependabot_alert_item\";",
+		"  applied     2.10.0/gh_star_given/language in sql: wrote DROP TABLE IF EXISTS \"gh_star_given\";",
 		"  refill      read discussions, outbound and security again, with no bound, writing gh_discussion_comment " +
-			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
+			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n3 applied.\n",
+		"\n4 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)

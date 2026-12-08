@@ -133,7 +133,7 @@ func TestANewStateFileAsksTheStoresForTheirCopies(t *testing.T) {
 	}
 	p.Run(t.Context())
 	want := []string{
-		"list gh_code_scanning_alert_item,gh_dependabot_alert_item,gh_discussion_comment",
+		"list gh_code_scanning_alert_item,gh_dependabot_alert_item,gh_discussion_comment,gh_star_given",
 		"purge ghchronicle-gh_discussion_comment-20261001t091004",
 	}
 	if !slices.Equal(es.calls, want) {

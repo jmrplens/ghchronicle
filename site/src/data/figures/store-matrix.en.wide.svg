@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="gf" viewBox="-1 -1 722 633"
  role="img" aria-labelledby="gf-stores-en-wide-t gf-stores-en-wide-d">
 <title id="gf-stores-en-wide-t">What each store can answer, section by section</title>
-<desc id="gf-stores-en-wide-d">A matrix of the dashboard's 18 sections against the five stores, most capable first. Each cell gives the panels that store answers with a query out of the panels in that section, and fills in proportion. In total: InfluxDB 164, PostgreSQL 164, Elasticsearch 158, Graphite 152, Prometheus 136, out of 164. 7 sections are answered in full by all five. Prometheus answers fewest, and loses most in Contributions (6 of 11), Continuous integration (10 of 15), Pull requests and issues (10 of 14), Security (14 of 18).</desc>
+<desc id="gf-stores-en-wide-d">A matrix of the dashboard's 18 sections against the five stores, most capable first. Each cell gives the panels that store answers with a query out of the panels in that section, and fills in proportion. In total: InfluxDB 164, PostgreSQL 164, Elasticsearch 158, Graphite 151, Prometheus 136, out of 164. 7 sections are answered in full by all five. Prometheus answers fewest, and loses most in Contributions (6 of 11), Continuous integration (10 of 15), Pull requests and issues (10 of 14), Security (14 of 18).</desc>
 <style>.gf{font-family:var(--sl-font,ui-sans-serif,system-ui,sans-serif)}.gf text{fill:var(--rb-body,#c3ccd2);font-size:12.5px}.gf .gf-title{fill:var(--rb-heading,#f2f6f8);font-size:14.5px;font-weight:600}.gf .gf-col{fill:var(--rb-heading,#f2f6f8);font-size:12px;font-weight:600}.gf .gf-muted{fill:var(--rb-muted,#8b969d);font-size:11px}.gf .gf-small{font-size:11px}.gf .gf-count{font-size:26px;font-weight:700}.gf .gf-keep{fill:var(--rb-accent,#3fb950)}.gf .gf-add{fill:var(--rb-status-drop,#e0605c)}.gf .gf-box{fill:var(--rb-surface,#151c20);stroke:var(--rb-border,#2a333a);stroke-width:1}.gf .gf-cell-keep{fill:var(--rb-accent-soft,#0d2115);stroke:var(--rb-accent,#3fb950);stroke-width:1}.gf .gf-cell-add{fill:var(--rb-status-drop-soft,#2b1618);stroke:var(--rb-status-drop,#e0605c);stroke-width:1}.gf .gf-bar{fill:var(--rb-accent-soft,#0d2115)}.gf .gf-edge{fill:var(--rb-accent,#3fb950)}.gf .gf-rule{stroke:var(--rb-border,#2a333a);stroke-width:1}.gf .gf-line{stroke:var(--rb-muted,#8b969d);stroke-width:1;fill:none}.gf .gf-head{fill:var(--rb-muted,#8b969d)}</style>
 <text x="221" y="13" class="gf-col" text-anchor="middle">InfluxDB</text>
 <text x="333" y="13" class="gf-col" text-anchor="middle">PostgreSQL</text>
@@ -278,10 +278,10 @@
 <rect x="394" y="408" width="102" height="21" rx="2" class="gf-bar" />
 <text x="445" y="422" class="gf-small" text-anchor="middle">9/9</text>
 <rect x="506" y="408" width="102" height="21" rx="2" class="gf-box" />
-<rect x="506" y="408" width="90.67" height="21" rx="2" class="gf-bar" />
-<rect x="595.17" y="408" width="1.5" height="5" rx="0" class="gf-edge" />
-<rect x="595.17" y="424" width="1.5" height="5" rx="0" class="gf-edge" />
-<text x="557" y="422" class="gf-small" text-anchor="middle">8/9</text>
+<rect x="506" y="408" width="79.33" height="21" rx="2" class="gf-bar" />
+<rect x="583.83" y="408" width="1.5" height="5" rx="0" class="gf-edge" />
+<rect x="583.83" y="424" width="1.5" height="5" rx="0" class="gf-edge" />
+<text x="557" y="422" class="gf-small" text-anchor="middle">7/9</text>
 <rect x="618" y="408" width="102" height="21" rx="2" class="gf-box" />
 <rect x="618" y="408" width="79.33" height="21" rx="2" class="gf-bar" />
 <rect x="695.83" y="408" width="1.5" height="5" rx="0" class="gf-edge" />
@@ -355,10 +355,10 @@
 <rect x="490.77" y="543" width="1.5" height="5" rx="0" class="gf-edge" />
 <text x="445" y="541" class="gf-title" text-anchor="middle">158/164</text>
 <rect x="506" y="527" width="102" height="21" rx="2" class="gf-box" />
-<rect x="506" y="527" width="94.54" height="21" rx="2" class="gf-bar" />
-<rect x="599.04" y="527" width="1.5" height="5" rx="0" class="gf-edge" />
-<rect x="599.04" y="543" width="1.5" height="5" rx="0" class="gf-edge" />
-<text x="557" y="541" class="gf-title" text-anchor="middle">152/164</text>
+<rect x="506" y="527" width="93.91" height="21" rx="2" class="gf-bar" />
+<rect x="598.41" y="527" width="1.5" height="5" rx="0" class="gf-edge" />
+<rect x="598.41" y="543" width="1.5" height="5" rx="0" class="gf-edge" />
+<text x="557" y="541" class="gf-title" text-anchor="middle">151/164</text>
 <rect x="618" y="527" width="102" height="21" rx="2" class="gf-box" />
 <rect x="618" y="527" width="84.59" height="21" rx="2" class="gf-bar" />
 <rect x="701.09" y="527" width="1.5" height="5" rx="0" class="gf-edge" />

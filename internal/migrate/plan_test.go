@@ -180,6 +180,8 @@ const (
 	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
 	caches     = "2.6.0/gh_actions_cache_entry/sum"
 	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	rulesets   = "2.10.0/gh_ruleset_version/ruleset"
+	stars      = "2.10.0/gh_star_given/language"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
