@@ -82,6 +82,7 @@ func telegrafWantKeys(t *testing.T, sweep *pushSweep) map[string]sqlStoresPoint 
 	want := map[string]sqlStoresPoint{}
 	for _, p := range pushPoints(t, sweep) {
 		if esHasUsableField(p) {
+			p = atItsSecond(p)
 			want[influxKeyOf(t, p)] = p
 		}
 	}

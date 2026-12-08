@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"slices"
 	"sort"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // What a real OpenTelemetry collector does with what the OTLP sink posts.
@@ -79,7 +82,7 @@ func TestOTLPCollectorAcceptsWhatTheSinkPosts(t *testing.T) {
 			if !ok {
 				continue // reported above
 			}
-			if got.value != value {
+			if !math.IsNaN(value) && got.value != value {
 				t.Errorf("%s = %v, want %v", key, got.value, value)
 			}
 		}
@@ -281,14 +284,27 @@ func otlpExpected(t *testing.T, sweep *pushSweep) map[string]float64 {
 	t.Helper()
 	want := map[string]float64{}
 	for _, p := range pushPoints(t, sweep) {
+		p = atItsSecond(p)
 		at, err := time.Parse(time.RFC3339Nano, p.Time)
 		if err != nil {
 			t.Fatalf("the point's date %q: %v", p.Time, err)
+		}
+		// Raw OTLP is handed each member of a folded row, and a receiver
+		// keeps one data point of an identity and instant, so a row the file
+		// holds for several members has no value to hold it to: NaN, which
+		// is compared with nothing, keeps it asked for and not valued.
+		many := false
+		if count := sink.FoldCount(p.Measurement); count != "" {
+			n, _ := otlpNumber(p.Fields[count])
+			many = n > 1
 		}
 		for field, raw := range p.Fields {
 			value, ok := otlpNumber(raw)
 			if !ok {
 				continue
+			}
+			if many {
+				value = math.NaN()
 			}
 			key := otlpName(p.Measurement, field) + "|" + esTagKey(p.Tags) + "|" + at.UTC().Format(time.RFC3339Nano)
 			want[key] = value

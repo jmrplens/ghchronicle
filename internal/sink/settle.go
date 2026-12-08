@@ -214,6 +214,12 @@ func oneEach(points []Point) []Point {
 	return out
 }
 
+// FoldCount is the field that counts the members of a folded measurement's
+// row, and "" for a measurement that is not folded: what tells a reader of a
+// store behind Settle a row that stands for several items from one that
+// stands for one.
+func FoldCount(measurement string) string { return foldRules[measurement].count }
+
 // foldRule is how the members of one identity are folded into its row.
 type foldRule struct {
 	// count is the field that says how many members the row stands for.

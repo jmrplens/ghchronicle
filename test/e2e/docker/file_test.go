@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // The file sink, which is this suite's oracle and therefore the one thing in
@@ -44,7 +46,7 @@ func TestFileSinkWritesTheDateOfTheEvent(t *testing.T) {
 	})
 
 	t.Run("a run keeps the moment it finished", func(t *testing.T) {
-		p := pushPointAt(t, points["gh_workflow_run"], "gh_workflow_run", runFinishedAt(),
+		p := pushPointAt(t, points["gh_workflow_run"], "gh_workflow_run", runOwnInstant(t),
 			map[string]string{"conclusion": "success"})
 		if p.Fields["duration_seconds"] != float64(220) {
 			t.Errorf("duration_seconds = %#v, want 220", p.Fields["duration_seconds"])
@@ -309,4 +311,16 @@ log:
 		return "", err
 	}
 	return cfg, nil
+}
+
+// runOwnInstant is the instant of its own the run that finished at 10:04:10
+// has inside that second, run 1000163135 of testdata/actions_runs.json: what
+// the file, which keeps nothing a second instant could double, is handed.
+func runOwnInstant(tb testing.TB) string {
+	tb.Helper()
+	at, err := time.Parse(time.RFC3339, runFinishedAt())
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return sink.Within(at, 1000163135).Format(time.RFC3339Nano)
 }

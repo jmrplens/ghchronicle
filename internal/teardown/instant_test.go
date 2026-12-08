@@ -177,3 +177,36 @@ func inWindow(q string, at time.Time) bool {
 	to, _ := time.Parse(time.RFC3339Nano, m[2])
 	return at.Before(to)
 }
+
+// TestAnInfluxDB3BucketNothingWroteHoldsNothingToMove: a bucket no sweep has
+// created yet answers 404 to every query, which is a store that holds no run
+// on the second, not one that did not answer; any other 404 is still a
+// failure.
+func TestAnInfluxDB3BucketNothingWroteHoldsNothingToMove(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"error":"query error: database not found: github"}`, true},
+		{`{"error":"no such route"}`, false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/ping" {
+				_, _ = io.WriteString(w, `{"product_name":"InfluxDB 3 Core","version":"3.12.3"}`)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, c.body)
+		}))
+		store := &influx{sink: &config.InfluxSink{URL: srv.URL, Token: "t", Bucket: "github"}}
+		w, err := store.Whole(t.Context(), MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})
+		srv.Close()
+		if c.ok && (err != nil || w.Exists) {
+			t.Errorf("a bucket nothing wrote answers %+v, %v, want nothing held", w, err)
+		}
+		if !c.ok && err == nil {
+			t.Errorf("a 404 that is not a missing database was read as nothing held: %+v", w)
+		}
+	}
+}
