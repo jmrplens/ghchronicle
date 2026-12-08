@@ -9,6 +9,15 @@
     "repository": {"id": 1296269, "full_name": "octocat/hello-world", "private": false}
   },
   {
+    "id": "4",
+    "unread": false,
+    "reason": "mention",
+    "updated_at": "@DAYS_AGO_4@T12:00:00Z",
+    "last_read_at": "@DAYS_AGO_4@T12:00:00Z",
+    "subject": {"title": "Flaky test on arm64 again", "url": "https://api.github.com/repos/octocat/hello-world/issues/10", "type": "Issue"},
+    "repository": {"id": 1296269, "full_name": "octocat/hello-world", "private": false}
+  },
+  {
     "id": "2",
     "unread": false,
     "reason": "review_requested",

@@ -104,7 +104,15 @@ type Backfill struct {
 	// no bound at all. No bound means the walk stops only when the API does,
 	// however many hours that takes.
 	Since string `yaml:"since" ghc:"example=2y"`
+	// Jobs says whether a backfill of actions lists every run's jobs as well
+	// as the runs, one request a run. Off, a backfill reads the runs alone, a
+	// page of a hundred a request: what recovers the runs 2.9.0 kept one row
+	// of a second for, without listing their jobs again. On unless refused.
+	Jobs *bool `yaml:"jobs" ghc:"example=true"`
 }
+
+// ListsJobs resolves Jobs: on unless the config refuses it.
+func (b Backfill) ListsJobs() bool { return Enabled(b.Jobs) }
 
 // SinceTime resolves Since against now. Zero means unbounded.
 func (b Backfill) SinceTime(now time.Time) (time.Time, error) {

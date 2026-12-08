@@ -44,6 +44,11 @@ func within(t time.Time, id int64) time.Time {
 	return sec.Add(time.Duration(1000+id%999000) * time.Microsecond)
 }
 
+// IDOf is the id a move reads from a row's columns, and whether it found
+// one: what the collector's Own has to equal for a moved row and a row
+// written since to be the same row.
+func IDOf(spec MoveSpec, columns map[string]any) (int64, bool) { return idOf(spec, columns) }
+
 // idOf is the id a row carries in the field spec.Moved, or else at the end of
 // the url in spec.MovedFrom, and whether it carries one.
 func idOf(spec MoveSpec, columns map[string]any) (int64, bool) {

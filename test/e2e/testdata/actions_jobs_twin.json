@@ -1,0 +1,65 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 2000000003,
+      "run_id": 1000163136,
+      "html_url": "https://github.com/octocat/hello-world/actions/runs/1000163136/job/2000000003",
+      "name": "build",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "@DAYS_AGO_4@T10:00:05Z",
+      "started_at": "@DAYS_AGO_4@T10:00:35Z",
+      "completed_at": "@DAYS_AGO_4@T10:03:00Z",
+      "runner_name": "GitHub Actions 1000163137",
+      "runner_group_name": "GitHub Actions",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "@DAYS_AGO_4@T10:00:35Z",
+          "completed_at": "@DAYS_AGO_4@T10:00:40Z"
+        },
+        {
+          "name": "go test ./...",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "@DAYS_AGO_4@T10:00:40Z",
+          "completed_at": "@DAYS_AGO_4@T10:02:50Z"
+        }
+      ]
+    },
+    {
+      "id": 2000000004,
+      "run_id": 1000163136,
+      "html_url": "https://github.com/octocat/hello-world/actions/runs/1000163136/job/2000000004",
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "@DAYS_AGO_4@T10:00:05Z",
+      "started_at": "@DAYS_AGO_4@T10:00:40Z",
+      "completed_at": "@DAYS_AGO_4@T10:04:10Z",
+      "runner_name": "GitHub Actions 1000163137",
+      "runner_group_name": "GitHub Actions",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "steps": [
+        {
+          "name": "golangci-lint",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 1,
+          "started_at": "@DAYS_AGO_4@T10:00:40Z",
+          "completed_at": "@DAYS_AGO_4@T10:04:00Z"
+        }
+      ]
+    }
+  ]
+}

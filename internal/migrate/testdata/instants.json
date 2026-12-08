@@ -1,0 +1,4 @@
+{
+  "gh_workflow_job": "job_id",
+  "gh_workflow_run": "run_id"
+}

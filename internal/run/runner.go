@@ -1659,7 +1659,9 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// on 2026-09-24, a run 278 days old still listed every job with
 		// its times and runner, and every run created before 12 April,
 		// about five and a half months back, listed them with no steps.
-		return collect.Actions{Since: r.BackfillSince, Jobs: true, MaxJobRuns: 0, Walk: r.walk()}
+		//
+		// backfill.jobs: false reads the runs alone, a hundred a request.
+		return collect.Actions{Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk()}
 	}
 	every, since := r.actionsWindow(now)
 	pages, perPage, jobRuns, older := 7, 30, 20, 0
