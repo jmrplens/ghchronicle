@@ -117,6 +117,8 @@ var tags = map[string][]string{
 	"gh_ruleset":                  {"enforcement", "full_name", "owner", "repo", "ruleset", "target"},
 	"gh_ruleset_rule":             {"full_name", "owner", "repo", "rule", "ruleset"},
 	"gh_ruleset_version":          {"actor_type", "full_name", "owner", "repo", "ruleset", "target"},
+	"gh_rule_failure":             {"actor", "full_name", "owner", "ref_type", "repo", "result", "rule_type", "ruleset", "source"},
+	"gh_rule_suite":               {"actor", "full_name", "owner", "ref_type", "repo", "result"},
 	"gh_secret":                   {"full_name", "kind", "owner", "repo", "secret"},
 	"gh_security_feature":         {"feature", "full_name", "owner", "repo"},
 	"gh_security_setting":         {"full_name", "owner", "repo", "setting", "status"},

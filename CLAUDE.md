@@ -349,7 +349,7 @@ now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
 `Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
 dated, never stamped now.
 
-**A `url` field is absolute or it is absent.** 70 of the 99 measurements
+**A `url` field is absolute or it is absent.** 72 of the 101 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -559,6 +559,15 @@ Verified, so nobody spends an afternoon on it again:
   documentation has only the one call up to 3.21, so `Dependencies` falls back
   to it when an answer carried `X-GitHub-Enterprise-Version`. A late report's id
   is kept in memory for the next pass, which asks for it once.
+- Rule suites asked without a window, or with one it does not know. With no
+  `time_period` the list looks back a day, and so it does for `year`, `Month`
+  or `foo`, with a 200 and no error (2026-12-08: 0 suites for each, 68 for
+  `month`, its longest); an unknown `rule_suite_result` answers every result,
+  passes included. A month is all GitHub keeps. The list answers 404 to a
+  token without admin on the repository, push access included
+  (conda-forge/phonometry-feedstock, cli/cli), and the fine-grained permission
+  documented is Administration: read. The organization's list answers 403 on
+  a plan without Enterprise.
 
 ## Working here
 

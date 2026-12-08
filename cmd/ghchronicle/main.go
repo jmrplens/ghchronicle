@@ -1204,6 +1204,7 @@ func ledgerForgot(cfg *config.Config, ledger *sink.Ledger) (forgot, everyStart b
 var lokiLateStreams = map[string]string{
 	"release":               "repo",
 	"external_contribution": "outbound",
+	"rule_suite":            "rulesets",
 }
 
 // lokiLookbacks is how far back each of those streams looks, for the families

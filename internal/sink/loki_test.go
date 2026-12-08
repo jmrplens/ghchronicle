@@ -473,6 +473,62 @@ func TestLokiRendersARulesetVersion(t *testing.T) {
 	}
 }
 
+// TestLokiRendersAPushPastTheRules pins the sentence of a bypass and of a
+// blocked push: who, which rules, which ref, which repository. The rules are
+// the suite row's own field, so the one line says what the per-rule rows say.
+func TestLokiRendersAPushPastTheRules(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	now := time.Now()
+	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
+		{
+			Measurement: "gh_rule_suite",
+			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch", "actor": "octocat"},
+			Fields: map[string]any{
+				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main",
+				"rules": "pull_request,required_status_checks",
+			},
+			Time: now.Add(-time.Minute),
+		},
+		{
+			Measurement: "gh_rule_suite",
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch", "actor": "hubot"},
+			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "rules": "non_fast_forward"},
+			Time:        now,
+		},
+		{
+			Measurement: "gh_rule_failure",
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "rule_type": "non_fast_forward"},
+			Fields:      map[string]any{"failures": 1},
+			Time:        now,
+		},
+	})
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(got.Streams) != 1 || len(got.Streams[0].Values) != 2 {
+		t.Fatalf("expected the two pushes in one stream and no line per rule, got %+v", got.Streams)
+	}
+	if kind := got.Streams[0].Stream["kind"]; kind != "rule_suite" {
+		t.Errorf("kind = %q, want rule_suite", kind)
+	}
+	lines := []string{got.Streams[0].Values[0][1], got.Streams[0].Values[1][1]}
+	for _, want := range []string{
+		"octocat bypassed pull_request, required_status_checks pushing refs/heads/main of o/r",
+		"hubot was blocked by non_fast_forward pushing refs/heads/main of o/r",
+	} {
+		if !strings.HasPrefix(lines[0], want) && !strings.HasPrefix(lines[1], want) {
+			t.Errorf("no line reads %q: %q", want, lines)
+		}
+	}
+}
+
 // TestLokiReadsTheDemotedStatesFromFields pins the sentences whose state
 // moved from a tag to a field: an alert's state, whether a discussion has its
 // answer, the branch a repository activity touched, and a review's state.

@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: Las veinticuatro medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
+description: Las veinticinco medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
 searchTitle: Enviar eventos de GitHub a Loki
 ---
 
@@ -27,14 +27,14 @@ las 03:03, se publicó esta release, aquel workflow falló en main, se abrió es
 alerta" son eventos: cada uno ocurrió una vez, en un momento conocido, y lo que
 uno quiere después es leerlos en orden y buscarlos, no promediarlos.
 
-**Veinticuatro medidas tienen una representación de evento**: estrellas en
+**Veinticinco medidas tienen una representación de evento**: estrellas en
 ambas direcciones, forks, releases, versiones de paquete publicadas, pull
 requests, revisiones, hilos de revisión, issues, commits, ejecuciones de
 workflows, logs de jobs, actividad del repositorio, alertas de Dependabot,
 análisis de code scanning, el feed de eventos, las notificaciones, las
 discusiones, las entregas de webhook, los despliegues, las versiones de ruleset,
-las contribuciones externas y los advisories de seguridad, recibidos y
-reportados, cuando se publican o se cierran. Todo lo demás es un gauge disfrazado y no se envía.
+los push que se saltaron o incumplieron una regla, las contribuciones externas
+y los advisories de seguridad, recibidos y reportados, cuando se publican o se cierran. Todo lo demás es un gauge disfrazado y no se envía.
 
 Una medida sin representación se descarta en silencio, lo cual está bien para un
 gauge y mal para un evento que nadie ha llegado a escribir: los despliegues y los
@@ -149,15 +149,18 @@ corrieron antes, un reinicio. Con `repo` y `max_age` en su hora por omisión,
 veía más vieja.
 
 Así que el stream de releases mira atrás la cadencia de `repo` más `max_age`:
-dos horas por omisión, siete con `repo: 6h`. Una contribución externa es el
-otro stream que lo hace, por la misma razón: su línea se fecha cuando se cerró
+dos horas por omisión, siete con `repo: 6h`. Una contribución externa es un
+segundo stream que lo hace, por la misma razón: su línea se fecha cuando se cerró
 el elemento, y la primera pasada que lo ve es la de `outbound` siguiente, así
 que el stream mira atrás la cadencia de `outbound` más `max_age`, dos horas por
 omisión. Antes de 2.6.1 tenía solo `max_age`, y un cierre se enviaba solo si la
 pasada siguiente escribía dentro de la hora, cosa que una pasada horaria no
 hace con un elemento cerrado en los segundos posteriores a que la anterior
 leyera las búsquedas, ni, cuando se retrasa, con uno cerrado en los minutos que
-lleva de retraso.
+lleva de retraso. Un push que se saltó o incumplió una regla es el tercero: su
+línea se fecha cuando se hizo el push, y la primera pasada que lo ve es la
+pasada diaria de `rulesets` siguiente, así que su stream mira atrás la cadencia
+de `rulesets` más `max_age`, veinticinco horas por omisión.
 
 Cada mirada atrás tiene un tope de seis días, un día menos que la semana que
 permite `reject_old_samples_max_age`, y nunca acorta `max_age`: uno fijado por
@@ -171,8 +174,9 @@ línea lleva el número de comentarios y el título del elemento, que pueden
 moverse entre medias: medido contra Loki 3.7.7, una línea enviada otra vez con
 `comments` pasado de 1 a 2 se guardó como una segunda línea en el mismo
 instante. Con `-once` la cadencia que cuenta es la del calendario que lanza el
-binario, así que pon `every.families.repo` y `every.families.outbound` a ese
-valor. Las dos están en el almacén de métricas en cualquier caso.
+binario, así que pon `every.families.repo`, `every.families.outbound` y
+`every.families.rulesets` a ese valor. Los tres están en el almacén de métricas
+en cualquier caso.
 
 ## Para qué no sirve Loki
 

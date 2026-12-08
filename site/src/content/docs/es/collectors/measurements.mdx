@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Noventa y nueve medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento una medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -226,7 +226,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Noventa y nueve, y cada enlace cae en la tabla en la que está.
+Ciento una, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -276,6 +276,8 @@ Noventa y nueve, y cada enlace cae en la tabla en la que está.
 [`gh_repo_policy`](#configuración-y-entrega) ·
 [`gh_repo_topic`](#repositorios) · [`gh_repo_total`](#configuración-y-entrega) ·
 [`gh_review_thread`](#desarrollo) · [`gh_ruleset`](#configuración-y-entrega) ·
+[`gh_rule_failure`](#configuración-y-entrega) ·
+[`gh_rule_suite`](#configuración-y-entrega) ·
 [`gh_ruleset_rule`](#configuración-y-entrega) ·
 [`gh_ruleset_version`](#configuración-y-entrega) · [`gh_secret`](#seguridad) ·
 [`gh_security_feature`](#seguridad) · [`gh_security_setting`](#seguridad) ·
@@ -1246,6 +1248,8 @@ adivinarla, así que buena parte de las filas no llevan enlace.
 | `gh_ruleset`            | diario                 | `ruleset`, `target`, `enforcement`              | `rulesets`, `active`, `days_since_change`, `url`                                                                                                                                                                                                                                                                                                         |
 | `gh_ruleset_rule` | diario | `ruleset`, `rule` | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude` |
 | `gh_ruleset_version`    | fechado, al guardarse  | `ruleset`, `target`, `actor_type`               | `versions`, `version_id`, `ruleset_id`, `actor_id`, `url`                                                                                                                                                                                                                                                                                                |
+| `gh_rule_suite` | fechado, al hacerse el push | `result` (bypass, fail), `ref_type`, `actor` | `suites`, `suite_id`, `ref`, `before_sha`, `after_sha`, `actor_id`, `rules`, `evaluation_result`, `url` |
+| `gh_rule_failure` | fechado, al hacerse el push | `result`, `ref_type`, `actor`, `source`, `ruleset`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_id`, `url` |
 | `gh_branch_protection` | diario | `pattern` | `rules`, `admin_enforced`, `allows_deletions`, `allows_force_pushes`, `blocks_creations`, `dismisses_stale_reviews`, `requires_approving_reviews`, `required_reviews`, `requires_code_owner_reviews`, `requires_commit_signatures`, `requires_conversation_resolution`, `requires_linear_history`, `requires_status_checks`, `requires_strict_status_checks`, `required_checks`, `requires_deployments`, `restricts_pushes`, `restricts_review_dismissals`, `url` |
 | `gh_branch` | diario | `branch`, `is_default` | `branches`, `oid`, `days_since_commit` |
 | `gh_deployment` | fechado, al crearse el despliegue | `deployment`, `environment`, `task` | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_live`, `url` |
@@ -1280,6 +1284,30 @@ por ruleset, las dos con ETag, así que un día en que nadie editó una protecci
 no cuesta nada del presupuesto. Medido el 2026-09-11 contra el ruleset que
 protege el repositorio más activo medido: veinte versiones a lo largo de cinco
 meses, 3 KB, una petición core.
+
+`gh_rule_suite` es quién se saltó esas reglas, donde `gh_ruleset_rule` dice solo
+quién puede: una fila por push que se saltó una regla o fue bloqueado por ella,
+fechada cuando se hizo el push, con las reglas que incumplió en `rules`.
+`gh_rule_failure` es una fila por regla incumplida, con el motivo que da GitHub
+como campo, así que un push que rompió dos reglas son dos filas que distingue
+`rule_type`. La protección de rama clásica se juzga con la misma maquinaria y
+aparece también, con `source` `protected_branch` y el ruleset `(none)`, así que
+se pregunta a todo repositorio y no solo a los que tienen un ruleset. Los pases
+no se recogen: GitHub suele escribir una suite por commit, hasta seis en una rama
+en un mismo segundo, y los 242 pases del mes del repositorio más activo eran
+tres páginas que cambian con cada push. Dos suites de un mismo repositorio,
+resultado, tipo de ref y actor en el mismo segundo son una fila cuyo `suites`
+cuenta las dos.
+
+GitHub guarda un mes de suites, así que un backfill llega un mes atrás y no más,
+y solo un token con admin en el repositorio puede leerlas: cualquier otro, con
+permiso de push incluido, recibe un 404, que se recuerda un día. El listado se
+pide siempre con `time_period=month`, porque sin él GitHub mira un día atrás, y
+lo mismo hace con un valor que no conoce, `year` incluido, con un 200 y sin
+error. Preguntado sobre los 83 repositorios de la cuenta el 2026-12-08: 17 saltos
+en el mes, 16 de ellos en un repositorio, ninguno bloqueado, y 333 pases. La
+familia es la misma `rulesets` diaria: dos peticiones de listado por repositorio
+y una por suite listada, todas con ETag.
 
 Solo se guarda el host de la URL de un webhook. La ruta suele llevar un secreto.
 

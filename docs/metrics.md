@@ -8,8 +8,8 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, ninety-nine measurements. This page is what each family
-is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
+Thirty-six families, one hundred and one measurements. This page is what each
+family is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
 The families are also grouped, and `groups:` in the configuration switches a
@@ -89,7 +89,11 @@ latency.
 version with an actor and a date, which is the only record GitHub keeps of the
 moment a protection was turned off. The ruleset itself, what it enforces and
 who may walk past it, is a daily snapshot in `repo`; this is the history that
-snapshot's `days_since_change` only summarizes.
+snapshot's `days_since_change` only summarizes. It also collects every push
+those rules, or classic branch protection, did not simply let through: each
+bypass and each blocked push, with the rules it failed and why, which is who
+DID walk past a rule where the snapshot says who may. GitHub keeps those for a
+month, and shows them only to a repository's admins.
 
 **`branches`** collects the live branch list, one row per branch carrying the
 age of its tip. Nothing else answers "which branches were abandoned": GitHub's
@@ -344,7 +348,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-Ninety-nine measurements. Each row says how a point is dated, because that is
+One hundred and one measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -552,7 +556,7 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-Ninety-nine, each link landing on the table it is in.
+One hundred and one, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
@@ -603,6 +607,8 @@ Ninety-nine, each link landing on the table it is in.
 [`gh_repo_topic`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#repositories) ·
 [`gh_repo_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_review_thread`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
+[`gh_rule_failure`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
+[`gh_rule_suite`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_ruleset`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_ruleset_rule`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_ruleset_version`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) · [`gh_secret`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) ·
@@ -1523,6 +1529,8 @@ guessed at, so a good part of the rows carry no link.
 | `gh_ruleset`            | daily                 | `ruleset`, `target`, `enforcement`              | `rulesets`, `active`, `days_since_change`, `url`                                                                                                                                                                                                                                                                                                         |
 | `gh_ruleset_rule` | daily | `ruleset`, `rule` | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude` |
 | `gh_ruleset_version`    | dated, when saved     | `ruleset`, `target`, `actor_type`               | `versions`, `version_id`, `ruleset_id`, `actor_id`, `url`                                                                                                                                                                                                                                                                                                |
+| `gh_rule_suite` | dated, when pushed | `result` (bypass, fail), `ref_type`, `actor` | `suites`, `suite_id`, `ref`, `before_sha`, `after_sha`, `actor_id`, `rules`, `evaluation_result`, `url` |
+| `gh_rule_failure` | dated, when pushed | `result`, `ref_type`, `actor`, `source`, `ruleset`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_id`, `url` |
 | `gh_branch_protection` | daily | `pattern` | `rules`, `admin_enforced`, `allows_deletions`, `allows_force_pushes`, `blocks_creations`, `dismisses_stale_reviews`, `requires_approving_reviews`, `required_reviews`, `requires_code_owner_reviews`, `requires_commit_signatures`, `requires_conversation_resolution`, `requires_linear_history`, `requires_status_checks`, `requires_strict_status_checks`, `required_checks`, `requires_deployments`, `restricts_pushes`, `restricts_review_dismissals`, `url` |
 | `gh_branch` | daily | `branch`, `is_default` | `branches`, `oid`, `days_since_commit` |
 | `gh_deployment` | dated, when the deployment was created | `deployment`, `environment`, `task` | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_live`, `url` |
@@ -1556,6 +1564,29 @@ both with an ETag, so a day on which nobody edited a protection costs nothing
 from the budget. Measured on 2026-09-11 against the ruleset guarding the
 busiest repository measured: twenty versions across five months, 3 KB, one
 core request.
+
+`gh_rule_suite` is who walked past those rules, where `gh_ruleset_rule` says
+only who may: one row per push that bypassed a rule or was blocked by one, dated
+when it was pushed, naming the rules it failed in `rules`. `gh_rule_failure` is
+one row per rule it failed, with the reason GitHub gives as a field, so one push
+that broke two rules is two rows told apart by `rule_type`. Classic branch
+protection is judged by the same machinery and appears too, with `source`
+`protected_branch` and the ruleset `(none)`, so every repository is asked and not
+only those with a ruleset. Passes are not collected: GitHub often writes a suite
+per commit, up to six on one branch in one second, and the 242 passes of the
+busiest repository's month were three pages that change with every push. Two
+suites of one repository, result, ref kind and actor in the same second are one
+row whose `suites` counts both.
+
+GitHub keeps a month of suites, so a backfill reaches back a month and no
+further, and only a token with admin on the repository may read them: any other,
+push access included, is answered 404, remembered for a day. The list is always
+asked with `time_period=month`, since without it GitHub looks back a day, and
+so it does for a value it does not know, `year` included, with a 200 and no
+error. Asked over the account's 83 repositories on 2026-12-08: 17 bypasses in
+the month, 16 of them in one repository, none blocked, and 333 passes. The
+family is the same daily `rulesets`: two list requests per repository and one
+per suite listed, all with an ETag.
 
 Only the host of a webhook URL is stored. The path usually carries a secret.
 

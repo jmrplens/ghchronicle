@@ -1,13 +1,13 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y dos paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y tres paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
 Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento
-sesenta y dos paneles, en los mismos sitios y con los mismos títulos sea cual
+sesenta y tres paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -681,11 +681,21 @@ el GHSA, solo lo abren su autor y los mantenedores del repositorio hasta
 entonces. Prometheus y Graphite no pueden listarlos, porque un advisory es su
 estado, su severidad y su resumen, todos texto, y lo dicen en el panel.
 
+"Rules bypassed" lista cada regla que un push se saltó, y cada una que paró un
+push, una fila por regla en el segundo del push, con quién lo hizo, a qué ref, y
+el motivo que da GitHub. Es la otra mitad de "Ruleset rules and bypasses" en
+Delivery, que dice quién puede saltarse una regla. GitHub guarda un mes de esto
+y solo se lo enseña a los admins del repositorio, así que un rango que va más
+atrás del mes que lleva funcionando el colector sale vacío, y un repositorio que
+el token no administra no aparece. Prometheus cuenta los push de la última
+pasada por regla, y Graphite los cuenta por repositorio, ruleset y regla, sin
+fechas.
+
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
 `gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
-`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`
-y `gh_advisory_reported`.
+`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
+`gh_advisory_reported` y `gh_rule_failure`.
 
 ## Cost
 

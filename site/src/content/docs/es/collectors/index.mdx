@@ -6,7 +6,7 @@ searchTitle: Qué recoge ghchronicle de GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Treinta y seis familias, noventa y nueve medidas. Esta página es para qué sirve
+Treinta y seis familias, ciento una medidas. Esta página es para qué sirve
 cada familia; la [referencia de medidas](/ghchronicle/es/collectors/measurements/)
 es cada etiqueta y cada campo.
 
@@ -91,7 +91,11 @@ y una latencia.
 guardada con actor y fecha, que es el único rastro que GitHub conserva del
 momento en que se desactivó una protección. El ruleset en sí, lo que impone y
 quién puede saltárselo, es una instantánea diaria en `repo`; esto es la
-historia que el `days_since_change` de esa instantánea solo resume.
+historia que el `days_since_change` de esa instantánea solo resume. También
+recoge cada push que esas reglas, o la protección de rama clásica, no dejaron
+pasar sin más: cada salto y cada push bloqueado, con las reglas que incumplió y
+por qué, que es quién SE SALTÓ una regla donde la instantánea dice quién puede.
+GitHub los guarda un mes, y solo se los enseña a los admins del repositorio.
 
 **`branches`** recoge la lista viva de ramas, una fila por rama con la edad de
 su punta. Nada más responde a "qué ramas se abandonaron": la propia lista de

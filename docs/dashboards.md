@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 162 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 162 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 162 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 162 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 162 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 163 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 163 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 163 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 163 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 163 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 162 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 163 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -38,14 +38,14 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
-| Security | 16 | 16 | 16 | 13 | 13 | 16 |
+| Security | 17 | 17 | 17 | 14 | 14 | 17 |
 | Cost | 6 | 6 | 6 | 6 | 6 | 6 |
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
 | Activity | 9 | 9 | 9 | 8 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **160** | **160** | **155** | **150** | **134** | **160** |
+| **Total** | **161** | **161** | **156** | **151** | **135** | **161** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,12 +346,12 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty two panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty three panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
 One dashboard, rendered once per store. Seventeen sections, one hundred and
-sixty two panels, in the same places with the same titles whichever database
+sixty three panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -976,11 +976,21 @@ author and the repository's maintainers alone until then. Prometheus and
 Graphite cannot list them, an advisory being its state, severity and summary,
 all of them strings, and say so in the panel.
 
+"Rules bypassed" lists every rule a push walked past, and every one that
+stopped a push, one row per rule at the second of the push, with who pushed,
+to which ref, and the reason GitHub gives. It is the other half of "Ruleset
+rules and bypasses" in Delivery, which says who may walk past a rule. GitHub
+keeps a month of these and shows them only to a repository's admins, so a range
+reaching back past the month the collector has been running is empty, and a
+repository the token does not administer is absent. Prometheus counts the
+pushes of the last sweep per rule, and Graphite counts them per repository,
+ruleset and rule, with no dates.
+
 Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
 `gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
-`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`
-and `gh_advisory_reported`.
+`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
+`gh_advisory_reported` and `gh_rule_failure`.
 
 ### Cost
 

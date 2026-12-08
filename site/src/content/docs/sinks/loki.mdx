@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: The twenty-four measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+description: The twenty-five measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 searchTitle: Send GitHub events to Loki
 ---
 
@@ -27,13 +27,13 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-four measurements have an event rendering**: stars in both directions,
+**Twenty-five measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, code scanning analyses, the event feed, notifications,
-discussions, webhook deliveries, deployments, ruleset versions, external
-contributions, and security advisories both received and reported, once each is
-published or closed. Everything else is a gauge in disguise and is not sent.
+discussions, webhook deliveries, deployments, ruleset versions, pushes that
+bypassed or failed a rule, external contributions, and security advisories both
+received and reported, once each is published or closed. Everything else is a gauge in disguise and is not sent.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review
@@ -144,14 +144,17 @@ before it, a restart. With `repo` and `max_age` both at their default hour,
 older.
 
 So the release stream looks back the `repo` cadence plus `max_age`: two hours
-at the defaults, seven with `repo: 6h`. An external contribution is the other
+at the defaults, seven with `repo: 6h`. An external contribution is a second
 stream that does, for the same reason: its line is dated when the item closed,
 and the first pass to see it is the `outbound` pass after that, so the stream
 looks back the `outbound` cadence plus `max_age`, two hours at the defaults.
 Before 2.6.1 it had `max_age` alone, and a closing was sent only when the next
 pass wrote within the hour of it, which an hourly pass does not do for an item
 closed in the seconds after the last one read the searches, nor, when it runs
-late, for one closed in the minutes it is late by.
+late, for one closed in the minutes it is late by. A push that bypassed or
+failed a rule is the third: its line is dated when it was pushed, and the first
+pass to see it is the daily `rulesets` pass after that, so its stream looks
+back the `rulesets` cadence plus `max_age`, twenty-five hours at the defaults.
 
 Each lookback is capped at six days, a day short of the week
 `reject_old_samples_max_age` allows, and it never shortens `max_age`: one set
@@ -163,8 +166,9 @@ Loki keeps once. A contribution is sent twice the same way, and its line
 carries the item's comment count and title, which can move in between:
 measured against Loki 3.7.7, a line sent again with `comments` moved from 1 to
 2 was kept as a second line at the same instant. Under `-once` the cadence that
-matters is the schedule that runs the binary, so set `every.families.repo` and
-`every.families.outbound` to it. Both are in the metrics store either way.
+matters is the schedule that runs the binary, so set `every.families.repo`,
+`every.families.outbound` and `every.families.rulesets` to it. All three are in
+the metrics store either way.
 
 ## What Loki is not for
 

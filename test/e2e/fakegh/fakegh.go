@@ -128,6 +128,9 @@ var rest = map[string]string{
 	repoPath + "/rulesets":                              "rulesets.json",
 	repoPath + "/rulesets/21/history":                   "ruleset_history.json",
 	repoPath + "/rulesets/22/history":                   "ruleset_history_single.json",
+	repoPath + "/rulesets/rule-suites/5462078537":       "rule_suite_5462078537.json",
+	repoPath + "/rulesets/rule-suites/5277256979":       "rule_suite_5277256979.json",
+	repoPath + "/rulesets/rule-suites/5501234567":       "rule_suite_5501234567.json",
 	repoPath + "/actions/permissions/workflow":          "actions_permissions_workflow.json",
 	repoPath + "/actions/secrets":                       "actions_secrets.json",
 	repoPath + "/dependabot/secrets":                    "dependabot_secrets.json",
@@ -828,6 +831,19 @@ func route(r *http.Request, body []byte) string {
 	case "/user/packages":
 		if q.Get("package_type") == "container" {
 			return "packages_container.json"
+		}
+		return emptyPage
+	case repoPath + "/rulesets/rule-suites":
+		// GitHub filters by result and looks back a day without a window,
+		// so the fake answers only the month, and each result its own.
+		if q.Get("time_period") != "month" || (q.Get("page") != "" && q.Get("page") != "1") {
+			return emptyPage
+		}
+		switch q.Get("rule_suite_result") {
+		case "bypass":
+			return "rule_suites_bypass.json"
+		case "fail":
+			return "rule_suites_fail.json"
 		}
 		return emptyPage
 	}

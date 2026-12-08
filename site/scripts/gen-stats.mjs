@@ -128,9 +128,11 @@ const NUMBER_WORDS = {
 		95: "ninety-five",
 		97: "ninety-seven",
 		99: "ninety-nine",
+		101: "one hundred and one",
 		154: "one hundred and fifty four",
 		156: "one hundred and fifty six",
 		162: "one hundred and sixty two",
+		163: "one hundred and sixty three",
 	},
 	es: {
 		5: "cinco",
@@ -142,9 +144,12 @@ const NUMBER_WORDS = {
 		95: "noventa y cinco",
 		97: "noventa y siete",
 		99: "noventa y nueve",
+		// Feminine, since the only count it spells is of medidas.
+		101: "ciento una",
 		154: "ciento cincuenta y cuatro",
 		156: "ciento cincuenta y seis",
 		162: "ciento sesenta y dos",
+		163: "ciento sesenta y tres",
 	},
 };
 
@@ -155,13 +160,13 @@ const CLAIMS = [
 		file: "../README.md",
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+) measurements across [a-z-]+ families/m,
+		pattern: /^([A-Za-z][A-Za-z -]*?) measurements across [a-z-]+ families/m,
 	},
 	{
 		file: "../README.md",
 		locale: "en",
 		key: "families",
-		pattern: /^[A-Za-z-]+ measurements across ([a-z-]+) families/m,
+		pattern: /^[A-Za-z][A-Za-z -]*? measurements across ([a-z-]+) families/m,
 	},
 	{
 		file: "../README.md",
@@ -179,7 +184,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/index.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^[A-Za-z-]+ families, ([a-z-]+) measurements\./m,
+		pattern: /^[A-Za-z-]+ families, ([a-z][a-z -]*?) measurements\./m,
 	},
 	{
 		file: `${docs}/es/collectors/index.mdx`,
@@ -197,7 +202,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+) measurements\. Each row/m,
+		pattern: /^([A-Za-z][A-Za-z -]*?) measurements\. Each row/m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,
@@ -212,7 +217,8 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+), each link landing on the table it is in\./m,
+		pattern:
+			/^([A-Za-z][A-Za-z -]*?), each link landing on the table it is in\./m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,

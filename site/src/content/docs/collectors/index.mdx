@@ -6,8 +6,8 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, ninety-nine measurements. This page is what each family
-is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
+Thirty-six families, one hundred and one measurements. This page is what each
+family is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
 The families are also grouped, and `groups:` in the configuration switches a
@@ -87,7 +87,11 @@ latency.
 version with an actor and a date, which is the only record GitHub keeps of the
 moment a protection was turned off. The ruleset itself, what it enforces and
 who may walk past it, is a daily snapshot in `repo`; this is the history that
-snapshot's `days_since_change` only summarizes.
+snapshot's `days_since_change` only summarizes. It also collects every push
+those rules, or classic branch protection, did not simply let through: each
+bypass and each blocked push, with the rules it failed and why, which is who
+DID walk past a rule where the snapshot says who may. GitHub keeps those for a
+month, and shows them only to a repository's admins.
 
 **`branches`** collects the live branch list, one row per branch carrying the
 age of its tip. Nothing else answers "which branches were abandoned": GitHub's

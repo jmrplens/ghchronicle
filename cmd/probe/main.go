@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -121,7 +122,9 @@ func collectors(ctx context.Context, c *ghapi.Client, repo collect.Repo, now tim
 		}},
 		{"settings", func() ([]sink.Point, error) { return collect.Settings{}.Collect(ctx, c, repo, now) }},
 		{"rulesets", func() ([]sink.Point, error) {
-			return collect.RulesetHistory{}.Collect(ctx, c, repo, now)
+			versions, err := collect.RulesetHistory{}.Collect(ctx, c, repo, now)
+			suites, suitesErr := collect.RuleSuites{}.Collect(ctx, c, repo, now)
+			return append(versions, suites...), errors.Join(err, suitesErr)
 		}},
 		{"joblogs", func() ([]sink.Point, error) {
 			return collect.JobLogs{Since: now.AddDate(0, 0, -30)}.Collect(ctx, c, repo, now)
