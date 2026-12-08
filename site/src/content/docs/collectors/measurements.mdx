@@ -1032,17 +1032,27 @@ lists with their item counts added nothing to a cost of one.
 
 `gh_contribution_day` is the only place the green squares exist as data. With
 `every.families.history` set, it reaches back to the year the account was
-created, at one GraphQL point per year. Its `level` is the square's shade, GitHub's own
-quartile of the year as the 0 to 4 the profile draws, which is not a function
-of the count: on one account 83 contributions on one day and 52 on another
-were both the second quartile. The quartile is of the window asked for, the
-trailing twelve months for the sweep and the calendar year for `history`, so
-a day both write can change shade between the two, as it does on the profile
-when a year is picked. Which is why the dashboard's grid shades a day by its
-own count instead: measured on 2026-09-14, the profile page shades by the
-fifths of the busiest day of the window, a rule that reproduced all 366 of its
-squares from GitHub's own counts, where `level` disagreed with the page on 33
-of those days.
+created, at one GraphQL point per year. Its `level` is GraphQL's
+`contributionLevel` of the day within its calendar year, 0 for a blank square
+and 1 to 4 for the four bands: a step of the day's count whose thresholds
+GitHub sets over the range a query asks for and does not publish. The sweep and
+`history` both ask for whole calendar years in UTC, so they write the same
+shade for a day both write. A past year's shade is final. A day of the current
+year can change shade until 31 December, because the thresholds move as the
+year fills: 53 of 273 days changed between 1 October and 8 December 2026.
+Before 2.10.0 the sweep wrote the trailing twelve months' shade and `history`
+the calendar year's, and a day both wrote changed shade at every pass of
+either: 14 days on 2026-12-08, 161 on 2026-02-01. A row older than the trailing
+year that an earlier release wrote without `history` keeps the trailing year's
+shade it last had, until one `history` pass rewrites it. From 2.10.0 on, a day
+leaves the sweep's twelve months with its year's final shade, since the sweep
+then asks that year whole. Nor is `level` the profile page's shade: on
+2026-12-08 it differed from the page on 6 of the trailing year's 367 days, and
+on 45 of the 365 of the 2025 view. Which is why the dashboard's grid shades a
+day by its own count instead, by the fifths of the busiest day of the window:
+measured on 2026-09-14, that rule reproduced all 366 of the page's squares
+from GitHub's own counts. On 2026-12-08 it missed 8 of 367, and 124 of the 365
+of the 2025 view.
 
 `gh_achievement` is the one measurement that does not come from the API.
 GitHub lists achievements nowhere in REST or GraphQL, so the family reads the

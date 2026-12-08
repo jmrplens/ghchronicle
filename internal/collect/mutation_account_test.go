@@ -1998,8 +1998,14 @@ func TestAccountRowsLeaveOutWhatHasNothingToStandOn(t *testing.T) {
 				{"repository":{"nameWithOwner":""},"contributions":{"nodes":[{"occurredAt":"2026-09-01T07:00:00Z","commitCount":1}]}},
 				{"repository":{"nameWithOwner":"octocat/new"},"contributions":{"nodes":[{"occurredAt":"yesterday","commitCount":1},{"occurredAt":"2026-09-02T07:00:00Z","commitCount":3}]}}]}}`)
 
-	if days := contributionDayPoints(u, base); len(days) != 1 || fieldInt(t, days[0], "contributions") != 2 {
-		t.Errorf("calendar = %v, want the one day that reads", days)
+	// No shade answered for the day that reads: it is written with its
+	// count and no level, and named as unshaded.
+	days, unshaded := contributionDayPoints(u, nil, base)
+	if len(days) != 1 || fieldInt(t, days[0], "contributions") != 2 || hasField(days[0], "level") {
+		t.Errorf("calendar = %v, want the one day that reads, with no level", days)
+	}
+	if len(unshaded) != 1 || unshaded[0] != "2026-09-01" {
+		t.Errorf("unshaded = %v, want the one day that reads", unshaded)
 	}
 	byRepo := commitDayPoints(u.Contributions.ByRepository, "octocat")
 	if len(byRepo) != 1 || byRepo[0].Tags["full_name"] != "octocat/new" || fieldInt(t, byRepo[0], "commits") != 3 {

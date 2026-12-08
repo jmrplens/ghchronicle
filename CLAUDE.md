@@ -260,9 +260,10 @@ their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own and the
 co-authored commits) halves the batch down to one. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
-account's, a year of history, the achievement counts) asks each half of its
-parts on its own, down to a part a query, decoding every answer into one value;
-the totals' counts are asked one by one. A new query takes one of these shapes.
+account's, its calendar years' shades, a year of history, the achievement
+counts) asks each half of its parts on its own, down to a part a query,
+decoding every answer into one value; the totals' counts are asked one by one.
+A new query takes one of these shapes.
 What still times out at the smallest hands `TooLargeError` up with what it read:
 a failure the runner writes, reports as `query too large` and keeps out of a
 backfill's checkpoint. Up to 2.6.3 `collect.isSkippableGraphQL` read it as
@@ -655,6 +656,16 @@ Verified, so nobody spends an afternoon on it again:
   (conda-forge/phonometry-feedstock, cli/cli), and the fine-grained permission
   documented is Administration: read. The organization's list answers 403 on
   a plan without Enterprise.
+- A day's shade of its own. `contributionLevel` is a step of the day's count
+  whose thresholds GitHub sets over the range asked and does not publish: on
+  2026-12-08 the trailing year and the calendar year shaded 14 of the same 367
+  days differently with every count equal, and 161 on 2026-02-01. So every
+  family that writes `gh_contribution_day` asks whole UTC calendar years
+  (`calendarYear`). A range with `Z` bounds lists the UTC dates between them,
+  future ones as 0 and NONE, and a reversed one answers 0 with no weeks and no
+  error. The default window ends on the viewer's local date. Bounds at other
+  times than midnight answered inconsistently. Nor is the level the profile
+  page's: 6 of 367 days, and 45 of the 365 of the 2025 view, differ.
 
 ## Working here
 

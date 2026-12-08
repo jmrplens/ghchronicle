@@ -555,11 +555,11 @@ const calendarTickFormat = "time:D MMM"
 // among the days that had anything and not a function of the count.
 //
 // `gh_contribution_day.level` is not this, which is why it is not drawn here:
-// it is GitHub's GraphQL `contributionLevel`, a quartile computed against the
-// window the sweep that wrote the row asked for, and on the same 366 days it
-// disagreed with the profile's own picture on 33 of them, 8 of those in the
-// darkest green. It stays in the row as what GitHub said; the grid draws what
-// GitHub draws.
+// it is GraphQL's `contributionLevel` within the day's calendar year, a step
+// of the count whose thresholds GitHub sets over the range asked, and on
+// 2026-12-08 it disagreed with the profile's own picture on 6 of the trailing
+// year's 367 days and on 45 of the 365 of the 2025 view. It stays in the row
+// as what GitHub said; the grid draws what GitHub draws.
 const calendarLevel = "CASE WHEN contributions = 0 THEN 0" +
 	" WHEN contributions * 5 >= 3 * " + calendarMax + " THEN 4" +
 	" WHEN contributions * 5 >= 2 * " + calendarMax + " THEN 3" +

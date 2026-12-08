@@ -1,0 +1,1688 @@
+{
+ "data": {
+  "user": {
+   "y0": {
+    "contributionCalendar": {
+     "weeks": [
+      {
+       "contributionDays": [
+        {
+         "date": "2025-09-07",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-08",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-09",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-10",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-11",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-09-12",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-09-13",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-09-14",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-09-15",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-16",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-09-17",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-09-18",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-09-19",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-09-20",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-09-21",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-09-22",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-09-23",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-09-24",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-09-25",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-09-26",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-09-27",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-09-28",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-09-29",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-09-30",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-01",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-02",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-03",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-04",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-10-05",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-06",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-07",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-08",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-09",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-10",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-11",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-10-12",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-13",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-14",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-15",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-16",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-10-17",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-18",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-10-19",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-20",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-21",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-10-22",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-23",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-10-24",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-25",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-10-26",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-27",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-10-28",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-29",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-10-30",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-10-31",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-11-01",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-11-02",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-03",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-11-04",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-05",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-11-06",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-07",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-08",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-11-09",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-10",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-11",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-11-12",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-13",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-11-14",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-11-15",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-11-16",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-17",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-18",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-11-19",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-11-20",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-21",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-11-22",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-11-23",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-11-24",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-25",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-26",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-27",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-11-28",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-11-29",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-11-30",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-12-01",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-02",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-03",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-04",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-12-05",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-12-06",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-12-07",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-12-08",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-12-09",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-10",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-11",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-12",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-13",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-12-14",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-12-15",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-16",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-17",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-12-18",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2025-12-19",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2025-12-20",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-12-21",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-12-22",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-23",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-12-24",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2025-12-25",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-12-26",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-27",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2025-12-28",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2025-12-29",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-30",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2025-12-31",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-01",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-01-02",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-03",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-01-04",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-05",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-06",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-07",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-08",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-09",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-10",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-01-11",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-01-12",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-01-13",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-01-14",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-15",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-16",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-17",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-01-18",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-01-19",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-20",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-01-21",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-01-22",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-23",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-01-24",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-01-25",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-01-26",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-01-27",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-28",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-01-29",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-30",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-01-31",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-02-01",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-02-02",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-03",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-04",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-05",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-06",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-02-07",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-02-08",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-02-09",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-10",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-11",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-12",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-13",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-14",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-02-15",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-16",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-17",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-02-18",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-02-19",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-02-20",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-02-21",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-02-22",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-23",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-02-24",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-02-25",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-02-26",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-02-27",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-02-28",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-03-01",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-02",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-03",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-03-04",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-03-05",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-06",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-07",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-03-08",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-09",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-10",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-03-11",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-12",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-13",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-14",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-03-15",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-16",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-17",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-18",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-19",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-20",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-21",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-03-22",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-23",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-03-24",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-03-25",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-03-26",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-27",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-03-28",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-03-29",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-30",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-03-31",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-04-01",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-04-02",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-04-03",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-04",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-04-05",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-06",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-07",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-08",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-09",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-04-10",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-11",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-04-12",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-13",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-14",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-15",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-16",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-17",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-04-18",
+         "contributionLevel": "SECOND_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-04-19",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-20",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-04-21",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-22",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "2026-04-23",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-04-24",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "2026-04-25",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-04-26",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-27",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-04-28",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-04-29",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-04-30",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-05-01",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-05-02",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-05-03",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-05-04",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-05-05",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-05-06",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-05-07",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-05-08",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-05-09",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "2026-05-10",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "2026-05-11",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "2026-05-12",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "2026-05-13",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_120@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_119@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_118@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_117@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_116@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_115@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_114@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_113@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_112@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_111@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_110@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_109@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_108@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_107@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_106@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_105@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_104@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_103@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_102@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_101@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_100@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_99@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_98@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_97@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_96@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_95@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_94@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_93@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_92@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_91@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_90@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_89@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_88@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_87@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_86@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_85@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_84@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_83@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_82@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_81@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_80@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_79@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_78@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_77@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_76@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_75@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_74@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_73@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_72@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_71@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_70@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_69@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_68@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_67@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_66@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_65@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_64@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_63@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_62@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_61@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_60@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_59@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_58@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_57@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_56@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_55@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_54@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_53@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_52@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_51@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_50@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_49@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_48@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_47@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_46@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_45@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_44@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_43@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_42@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_41@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_40@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_39@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_38@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_37@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_36@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_35@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_34@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_33@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_32@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_31@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_30@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_29@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_28@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_27@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_26@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_25@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_24@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_23@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_22@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_21@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_20@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_19@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_18@",
+         "contributionLevel": "NONE"
+        },
+        {
+         "date": "@DAYS_AGO_17@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_16@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_15@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_14@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_13@",
+         "contributionLevel": "FIRST_QUARTILE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_12@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_11@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_10@",
+         "contributionLevel": "FOURTH_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_9@",
+         "contributionLevel": "THIRD_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_8@",
+         "contributionLevel": "SECOND_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_7@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_6@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      },
+      {
+       "contributionDays": [
+        {
+         "date": "@DAYS_AGO_5@",
+         "contributionLevel": "FIRST_QUARTILE"
+        },
+        {
+         "date": "@DAYS_AGO_4@",
+         "contributionLevel": "NONE"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}
