@@ -68,6 +68,7 @@ var lokiKinds = map[string]string{
 	"gh_ruleset_version":        "ruleset",
 	"gh_repo_advisory":          "advisory",
 	"gh_advisory_reported":      "advisory_reported",
+	"gh_advisory_fix":           "advisory_fix",
 }
 
 func TestLokiKeepsTheNanosecondTheEventHappened(t *testing.T) {

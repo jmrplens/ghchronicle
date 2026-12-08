@@ -239,6 +239,7 @@ var promRules = map[string]rule{
 	// a count of reports is not a rate anyone watches.
 	"gh_repo_advisory":     {mode: skip},
 	"gh_advisory_reported": {mode: skip},
+	"gh_advisory_fix":      {mode: skip},
 
 	// Text, not a number. It goes to a log store.
 	"gh_job_log": {mode: skip},

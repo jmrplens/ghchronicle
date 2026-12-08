@@ -307,7 +307,8 @@ Una familia a la que aún no le toca sencillamente no aparece.
   sobrescribe. `last_head` es el commit desde el que arrancaba cada diff de
   dependencias, y sin él la pasada siguiente tiene la fotografía y no el diff.
   `reported` guarda repositorios que solo nombró un hilo de la bandeja que ya no
-  está. `commit_head` guarda qué commits se escribieron: sin él se escriben otra
+  está, y los arreglos cuyo merge se lee en el repositorio cuando se borra el
+  fork del advisory. `commit_head` guarda qué commits se escribieron: sin él se escriben otra
   vez los de los últimos treinta días, y uno cuya rama, autor o firma haya
   cambiado tiene una segunda fila. `stores` es lo que el fichero registra de
   cada almacén, entre ello una relectura que una migración aún debe, y sin él

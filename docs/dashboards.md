@@ -14,11 +14,11 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 162 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 162 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 162 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 162 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 162 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 163 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 163 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 163 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 163 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 163 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
@@ -346,12 +346,12 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty two panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty three panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
 One dashboard, rendered once per store. Seventeen sections, one hundred and
-sixty two panels, in the same places with the same titles whichever database
+sixty three panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -976,11 +976,19 @@ author and the repository's maintainers alone until then. Prometheus and
 Graphite cannot list them, an advisory being its state, severity and summary,
 all of them strings, and say so in the panel.
 
+"Fixes sent for advisories" lists each pull request the account opened in the
+private fork of an advisory it reported, read the same way: open is a row a
+day, merged or closed a row dated when that happened. Publishing the advisory
+deletes the fork, and a fix still open then is settled by asking the repository
+whether its head reached its branch, so its Merged or closed is when the
+advisory was published or closed. The Title is withheld like a Summary, and the
+link opens the advisory, which outlives the fork.
+
 Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
 `gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
-`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`
-and `gh_advisory_reported`.
+`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
+`gh_advisory_reported` and `gh_advisory_fix`.
 
 ### Cost
 

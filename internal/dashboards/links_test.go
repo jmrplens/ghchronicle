@@ -222,7 +222,7 @@ var ownerOnlyURL = map[string]bool{
 	"gh_star": true, "gh_security_feature": true,
 	// Until it is published, an advisory's page opens for its author and the
 	// repository's maintainers alone.
-	"gh_repo_advisory": true, "gh_advisory_reported": true,
+	"gh_repo_advisory": true, "gh_advisory_reported": true, "gh_advisory_fix": true,
 }
 
 // TestOwnerOnlyPagesSaySo holds every link of the InfluxDB dashboard to the

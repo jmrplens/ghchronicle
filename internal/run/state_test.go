@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
 
@@ -145,6 +146,32 @@ func TestTheReportedMemorySurvivesARestart(t *testing.T) {
 	}
 	if !got.Notified.Equal(later) || !got.Scanned.Equal(first) {
 		t.Errorf("marks %v %v", got.Notified, got.Scanned)
+	}
+}
+
+// TestAFixOpenInAPrivateForkSurvivesARestart: the head and branch of a fix
+// last seen open are what a later pass asks upstream about once publication
+// has deleted the fork, so they outlive the process, and a settled fix is
+// forgotten.
+func TestAFixOpenInAPrivateForkSurvivesARestart(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state.json")
+	opened := time.Date(2026, 11, 21, 15, 5, 24, 0, time.UTC)
+	open := collect.PendingFix{
+		Repository: "a/one", GHSA: "GHSA-aaaa-bbbb-cccc", Number: 1,
+		Head: "c41b0a7", Base: "main", Opened: opened, Title: "Fix the index",
+	}
+	other := open
+	other.Number = 2
+	s := LoadState(path)
+	s.Reported.SettleFixes([]collect.PendingFix{open, other}, nil)
+	s.Reported.SettleFixes(nil, []string{other.Key()})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadState(path).Reported.PendingFixes()
+	if len(got) != 1 || got[0] != open {
+		t.Errorf("pending after a restart %+v, want only %+v", got, open)
 	}
 }
 

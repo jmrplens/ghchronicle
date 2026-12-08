@@ -6,7 +6,7 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, ninety-nine measurements. This page is what each family
+Thirty-six families, one hundred measurements. This page is what each family
 is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -244,8 +244,12 @@ and the repositories GitHub says it contributed to, which hold a report still
 in triage that has notified nothing yet; and the reviewed global advisory
 database, read by update, which names the repository of an advisory crediting
 the account even when it did nothing else there. Every repository that named
-one is kept in the state file. What an advisory not yet published says about
-the flaw is written only when `advisories.unpublished_details` is on.
+one is kept in the state file. Where an advisory names its temporary private
+fork, the pull requests the account opened there are its fixes, read until the
+maintainers merge them; publication deletes the fork, so a fix last seen open is
+then settled by asking the repository whether its head reached its branch. What
+an advisory not yet published says about the flaw, a fix's title included, is
+written only when `advisories.unpublished_details` is on.
 
 ## Account
 

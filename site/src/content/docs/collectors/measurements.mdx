@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ninety-nine measurements. Each row says how a point is dated, because that is
+One hundred measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ## How to read the tables
@@ -216,13 +216,14 @@ panel, which is the place to copy from.
 
 ### Every measurement, alphabetically
 
-Ninety-nine, each link landing on the table it is in.
+One hundred, each link landing on the table it is in.
 
 [`gh_account`](#account) · [`gh_account_total`](#account) ·
 [`gh_achievement`](#account) · [`gh_achievement_progress`](#account) ·
 [`gh_actions_cache`](#continuous-integration) ·
 [`gh_actions_cache_entry`](#continuous-integration) ·
-[`gh_actions_policy`](#security) · [`gh_advisory_reported`](#security) ·
+[`gh_actions_policy`](#security) · [`gh_advisory_fix`](#security) ·
+[`gh_advisory_reported`](#security) ·
 [`gh_artifact`](#continuous-integration) ·
 [`gh_artifact_total`](#continuous-integration) · [`gh_billing_usage`](#cost) ·
 [`gh_branch`](#configuration-and-delivery) ·
@@ -744,6 +745,7 @@ listing, is written either way.
 | `gh_actions_policy` | daily | `permissions` | `policies`, `can_approve_pr` |
 | `gh_repo_advisory` | dated, when published or closed; daily while open | `ghsa` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
 | `gh_advisory_reported` | dated, when published or closed; daily while open | `ghsa`, `user` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
+| `gh_advisory_fix` | dated, when merged or closed; daily while open | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
 
 `gh_repo_advisory` is every security advisory of a collected repository: the
 reports others sent it through private vulnerability reporting, in triage,
@@ -773,6 +775,29 @@ an empty string. `cvss` and `cvss_v4` follow
 the rule below: never written as zero. Each advisory is one point, tagged with
 the repository its own page names, so a repository transferred since it was
 first found is not written under both names.
+
+`gh_advisory_fix` is each pull request the account opened in the temporary
+private fork of an advisory it reported, the fork GitHub creates beside the
+repository so a fix can be written under embargo. The advisory names its fork,
+and the fork's pull requests list to anyone the advisory names as a
+collaborator; the maintainers merge every open one at once from the advisory,
+after which the pull request reads merged as an ordinary one does (measured on
+2026-12-08 with a throwaway advisory). `fix_state` is `open`, `merged` or
+`closed`, and `merged` the same as 1 or 0. An open fix is a daily snapshot, and
+a merged or closed one is dated when the fork said so, with `seconds_to_merge`
+when it merged. Publishing an advisory deletes its fork, so the state file keeps
+each fix last seen open with its head and the branch it was for; once the fork
+is gone, the next pass asks the repository whether that head reached the branch,
+which a merge from the advisory leaves it in, and writes the fix as `merged` or
+`closed`, dated when the advisory was published or closed, the merge's own
+moment having gone with the fork. `read_from` says which of the two settled it,
+`fork` or `upstream`. A state file that is not kept, the Action's, leaves an
+open fix open in the stores. `title` names the flaw as plainly as a summary
+does and is withheld on the same terms, `(not published)` unless the advisory is
+published or `advisories.unpublished_details` is on, and the `url` is the
+advisory's page, which lists its fork's pull requests and outlives the fork.
+Only the account's own pull requests are written; a maintainer's fix in the same
+fork is not this account's work.
 
 The tags on the two item measurements cost nothing: both listings were already
 carrying them, and the series was always keyed by `number`, so they group rows

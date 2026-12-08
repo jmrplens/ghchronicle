@@ -133,7 +133,7 @@ sinks:
 
   # The events, not the numbers. A star given, a release published, a workflow
   # failed: each happened once at a known moment, and what you want later is to
-  # read them in order, not to average them. Twenty-four measurements have an
+  # read them in order, not to average them. Twenty-five measurements have an
   # event rendering; the rest are gauges in disguise and are not sent.
   # loki:
   #   url: http://loki:3100/loki/api/v1/push

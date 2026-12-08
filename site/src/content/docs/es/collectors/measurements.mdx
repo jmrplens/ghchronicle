@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Noventa y nueve medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Cien medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -226,13 +226,14 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Noventa y nueve, y cada enlace cae en la tabla en la que está.
+Cien, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
 [`gh_actions_cache`](#integración-continua) ·
 [`gh_actions_cache_entry`](#integración-continua) ·
-[`gh_actions_policy`](#seguridad) · [`gh_advisory_reported`](#seguridad) ·
+[`gh_actions_policy`](#seguridad) · [`gh_advisory_fix`](#seguridad) ·
+[`gh_advisory_reported`](#seguridad) ·
 [`gh_artifact`](#integración-continua) ·
 [`gh_artifact_total`](#integración-continua) · [`gh_billing_usage`](#coste) ·
 [`gh_branch`](#configuración-y-entrega) ·
@@ -781,6 +782,7 @@ los dos casos.
 | `gh_actions_policy` | diario | `permissions` | `policies`, `can_approve_pr` |
 | `gh_repo_advisory` | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
 | `gh_advisory_reported` | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
+| `gh_advisory_fix` | fechado, al mergearse o cerrarse; diario mientras está abierto | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
 
 `gh_repo_advisory` es cada advisory de seguridad de un repositorio recogido:
 los reportes que otros le enviaron por el reporte privado de vulnerabilidades,
@@ -810,6 +812,30 @@ nombran los paneles: el line protocol no puede llevar un texto vacío. `cvss` y 
 cero. Cada advisory es un punto, etiquetado con el repositorio que nombra su
 propia página, así que un repositorio transferido desde que se encontró no se
 escribe con los dos nombres.
+
+`gh_advisory_fix` es cada pull request que la cuenta abrió en el fork privado
+temporal de un advisory que reportó, el fork que GitHub crea junto al
+repositorio para que un arreglo se escriba bajo embargo. El advisory nombra su
+fork, y los pull requests del fork se listan a cualquiera que el advisory nombre
+como colaborador; los mantenedores mergean todos los abiertos a la vez desde el
+advisory, y después el pull request se lee como mergeado igual que uno
+corriente (medido el 2026-12-08 con un advisory desechable). `fix_state` es
+`open`, `merged` o `closed`, y `merged` lo mismo como 1 o 0. Un arreglo abierto
+es una foto diaria, y uno mergeado o cerrado se fecha cuando lo dijo el fork,
+con `seconds_to_merge` si se mergeó. Publicar un advisory borra su fork, así que
+el fichero de estado guarda cada arreglo visto abierto por última vez con su
+cabeza y la rama a la que iba; cuando el fork ya no está, la pasada siguiente
+pregunta al repositorio si esa cabeza llegó a la rama, donde la deja un merge
+desde el advisory, y escribe el arreglo como `merged` o `closed`, fechado cuando
+el advisory se publicó o se cerró, porque el momento del merge se fue con el
+fork. `read_from` dice cuál de los dos lo resolvió, `fork` o `upstream`. Un
+fichero de estado que no se conserva, el de la Action, deja abierto en los
+almacenes un arreglo abierto. `title` nombra el fallo tan claro como un resumen
+y se retiene en los mismos términos, `(not published)` salvo que el advisory
+esté publicado o `advisories.unpublished_details` esté activado, y la `url` es
+la página del advisory, que lista los pull requests de su fork y sobrevive al
+fork. Solo se escriben los pull requests de la propia cuenta; el arreglo de un
+mantenedor en el mismo fork no es trabajo de esta cuenta.
 
 Las etiquetas de las dos medidas de ítem no cuestan nada: los dos listados ya
 las traían, y la serie siempre estuvo indexada por `number`, así que agrupan

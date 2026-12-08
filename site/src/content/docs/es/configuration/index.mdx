@@ -185,11 +185,14 @@ Once cosas, y borrar el fichero cuesta una distinta por cada una:
   se fusiona.
 - `reported`, cada repositorio ajeno a la cuenta donde la familia `reported`
   encontró un advisory que la nombra, o que nombró el buzón o la base global de
-  advisories, y hasta dónde se leyeron por última vez el buzón y la base. Sin él
-  la pasada siguiente lee los últimos treinta días de los dos, y un repositorio
-  que solo nombraba un hilo del buzón ya desaparecido se vuelve a encontrar solo
-  cuando se mueve alguno de sus advisories o con un backfill, que lee los dos
-  enteros.
+  advisories, hasta dónde se leyeron por última vez el buzón y la base, y cada
+  arreglo que la cuenta abrió en el fork privado de un advisory y vio abierto
+  por última vez, con su cabeza y la rama a la que iba. Sin él la pasada
+  siguiente lee los últimos treinta días de los dos, un repositorio que solo
+  nombraba un hilo del buzón ya desaparecido se vuelve a encontrar solo cuando
+  se mueve alguno de sus advisories o con un backfill, que lee los dos enteros,
+  y un arreglo cuyo fork borró la publicación del advisory se queda abierto en
+  los almacenes, porque nada más recuerda por qué cabeza preguntar.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -207,7 +210,8 @@ guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
 la cabeza ha desaparecido. También `reported`: un repositorio que solo nombró un
 hilo de la bandeja, cuando el hilo ya no está, solo se encuentra otra vez cuando
-se mueve uno de sus avisos. `commit_head` puede dejar una segunda fila de un
+se mueve uno de sus avisos, y un arreglo cuyo fork ya no está no se resuelve
+nunca. `commit_head` puede dejar una segunda fila de un
 commit, como dice su entrada. También pierde algo `stores`: qué versión escribió
 primero en un almacén al que no se le puede preguntar cuál es la clave de sus
 filas, y una relectura que una migración aún debe, son preguntas que nada puede

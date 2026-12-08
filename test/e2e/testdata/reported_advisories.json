@@ -24,5 +24,18 @@
     "cvss_severities": {"cvss_v3": {"vector_string": null, "score": null}, "cvss_v4": {"vector_string": null, "score": null}},
     "cwe_ids": [], "credits_detailed": [{"user": {"login": "someone"}, "type": "reporter", "state": "accepted"}],
     "collaborating_users": [], "comments": 0
+  },
+  {
+    "ghsa_id": "GHSA-e2e0-bbbb-0003", "cve_id": null,
+    "html_url": "https://github.com/someone/elsewhere/security/advisories/GHSA-e2e0-bbbb-0003",
+    "summary": "A report whose fix waits in the private fork", "severity": "medium", "state": "triage",
+    "author": {"login": "octocat"},
+    "created_at": "@DAYS_AGO_6@T10:00:00Z", "updated_at": "@DAYS_AGO_2@T10:00:00Z",
+    "published_at": null, "closed_at": null, "withdrawn_at": null,
+    "submission": {"accepted": true}, "vulnerabilities": [],
+    "cvss_severities": {"cvss_v3": {"vector_string": null, "score": null}, "cvss_v4": {"vector_string": null, "score": null}},
+    "cwe_ids": [], "credits_detailed": [{"user": {"login": "octocat"}, "type": "reporter", "state": "accepted"}],
+    "collaborating_users": [{"login": "octocat"}], "comments": 0,
+    "private_fork": {"full_name": "someone/elsewhere-ghsa-e2e0-bbbb-0003"}
   }
 ]

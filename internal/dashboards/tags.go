@@ -49,6 +49,7 @@ var tags = map[string][]string{
 	"gh_actions_cache_entry":      {"cache", "full_name", "owner", "ref", "repo"},
 	"gh_actions_policy":           {"full_name", "owner", "permissions", "repo"},
 	"gh_advisory_reported":        {"full_name", "ghsa", "owner", "repo", "user"},
+	"gh_advisory_fix":             {"full_name", "ghsa", "number", "owner", "repo", "user"},
 	"gh_artifact":                 {"artifact", "full_name", "owner", "repo"},
 	"gh_artifact_total":           {"full_name", "owner", "repo"},
 	"gh_billing_usage":            {"full_name", "owner", "product", "repo", "sku", "unit", "user"},

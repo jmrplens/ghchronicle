@@ -11342,7 +11342,7 @@
         "x": 0,
         "y": 446
       },
-      "id": 125,
+      "id": 126,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -13422,6 +13422,27 @@
           "targets": [],
           "title": "Advisories reported",
           "type": "text"
+        },
+        {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 525
+          },
+          "id": 125,
+          "options": {
+            "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows each fix, newest first, with its state and a link to its advisory.\n\nA fix's rows are dated in the past or are a daily snapshot, and the exporter keeps neither; its state and title are strings besides.\n\nEach row of it links to the item on GitHub.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Fixes sent for advisories",
+          "type": "text"
         }
       ],
       "title": "Security",
@@ -13433,9 +13454,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 526
+        "y": 533
       },
-      "id": 132,
+      "id": 133,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -13573,9 +13594,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 527
+            "y": 534
           },
-          "id": 126,
+          "id": 127,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -13660,9 +13681,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 531
+            "y": 538
           },
-          "id": 127,
+          "id": 128,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13724,9 +13745,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 531
+            "y": 538
           },
-          "id": 128,
+          "id": 129,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13891,9 +13912,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 539
+            "y": 546
           },
-          "id": 129,
+          "id": 130,
           "links": [
             {
               "targetBlank": true,
@@ -14081,9 +14102,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 548
+            "y": 555
           },
-          "id": 130,
+          "id": 131,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14255,9 +14276,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 556
+            "y": 563
           },
-          "id": 131,
+          "id": 132,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14345,9 +14366,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 565
+        "y": 572
       },
-      "id": 139,
+      "id": 140,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -14515,9 +14536,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 566
+            "y": 573
           },
-          "id": 133,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14796,9 +14817,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 578
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15067,9 +15088,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 576
+            "y": 583
           },
-          "id": 135,
+          "id": 136,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -15154,9 +15175,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 580
+            "y": 587
           },
-          "id": 136,
+          "id": 137,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15218,9 +15239,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 580
+            "y": 587
           },
-          "id": 137,
+          "id": 138,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15397,9 +15418,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 588
+            "y": 595
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15512,9 +15533,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 598
+        "y": 605
       },
-      "id": 149,
+      "id": 150,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -15546,9 +15567,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 599
+            "y": 606
           },
-          "id": 140,
+          "id": 141,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15604,9 +15625,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 599
+            "y": 606
           },
-          "id": 141,
+          "id": 142,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15689,9 +15710,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 607
+            "y": 614
           },
-          "id": 142,
+          "id": 143,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the ten repositories with the most events in the range.\n\nThe exporter keeps only `type` on events: a repository label would multiply the series by every repository the feed touches, including other people's.",
             "mode": "markdown"
@@ -15761,9 +15782,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 607
+            "y": 614
           },
-          "id": 143,
+          "id": 144,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15858,9 +15879,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 622
           },
-          "id": 144,
+          "id": 145,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15903,9 +15924,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 623
+            "y": 630
           },
-          "id": 145,
+          "id": 146,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nThe exporter reduces notifications to a count per reason and subject type; no thread survives, and the title and the url are strings.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16087,9 +16108,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 630
+            "y": 637
           },
-          "id": 146,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16206,9 +16227,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 639
+            "y": 646
           },
-          "id": 147,
+          "id": 148,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16361,9 +16382,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 639
+            "y": 646
           },
-          "id": 148,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16432,9 +16453,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 655
       },
-      "id": 166,
+      "id": 167,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -16458,9 +16479,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 649
+            "y": 656
           },
-          "id": 150,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16873,9 +16894,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 649
+            "y": 656
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17214,9 +17235,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 657
+            "y": 664
           },
-          "id": 152,
+          "id": 153,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17400,9 +17421,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 668
+            "y": 675
           },
-          "id": 153,
+          "id": 154,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17553,9 +17574,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 668
+            "y": 675
           },
-          "id": 154,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17774,9 +17795,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 668
+            "y": 675
           },
-          "id": 155,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17881,9 +17902,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 676
+            "y": 683
           },
-          "id": 156,
+          "id": 157,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows every tagged package version, dated when it was published.\n\nThe exporter skips `gh_package_version`: a publication date is history, and the count of versions is already a field on `gh_package`, shown in the Packages table.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18058,9 +18079,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 684
+            "y": 691
           },
-          "id": 157,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18198,9 +18219,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 692
+            "y": 699
           },
-          "id": 158,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18309,9 +18330,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 692
+            "y": 699
           },
-          "id": 159,
+          "id": 160,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18397,9 +18418,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 706
           },
-          "id": 160,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18467,9 +18488,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 706
           },
-          "id": 161,
+          "id": 162,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the repositories whose visibility, archived flag, default branch, license or main language changed inside the range, counted as distinct values per repository.\n\nThose are labels on a gauge, and a change of label is a new series rather than a value: counting distinct label values over a range is `count(count by (visibility) (...))`, which cannot be grouped per repository and per label at once.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18596,9 +18617,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 706
+            "y": 713
           },
-          "id": 162,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18770,9 +18791,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 706
+            "y": 713
           },
-          "id": 163,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18862,9 +18883,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 718
+            "y": 725
           },
-          "id": 164,
+          "id": 165,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18974,9 +18995,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 718
+            "y": 725
           },
-          "id": 165,
+          "id": 166,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -19027,9 +19048,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 726
+        "y": 733
       },
-      "id": 175,
+      "id": 176,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -19155,9 +19176,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 727
+            "y": 734
           },
-          "id": 167,
+          "id": 168,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -19411,9 +19432,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 731
+            "y": 738
           },
-          "id": 168,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19673,9 +19694,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 731
+            "y": 738
           },
-          "id": 169,
+          "id": 170,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19864,9 +19885,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 748
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20045,9 +20066,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 748
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20260,9 +20281,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 751
+            "y": 758
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20409,9 +20430,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 765
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20720,9 +20741,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 768
+            "y": 775
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -20839,9 +20860,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 777
+        "y": 784
       },
-      "id": 180,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -20872,9 +20893,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 778
+            "y": 785
           },
-          "id": 176,
+          "id": 177,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -20927,9 +20948,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 778
+            "y": 785
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21115,9 +21136,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 789
+            "y": 796
           },
-          "id": 178,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21260,9 +21281,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 789
+            "y": 796
           },
-          "id": 179,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {

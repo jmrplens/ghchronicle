@@ -171,10 +171,14 @@ Eleven things, and deleting the file costs a different one for each:
   2026-09-27, a size that grows through the day with what is merged.
 - `reported`, every repository outside the account's own where the `reported`
   family found an advisory naming it, or that the inbox or the global advisory
-  database named, and how far the inbox and the database were last read.
-  Without it the next pass reads the last thirty days of both, and a repository
-  only an inbox thread since gone had named is found again only when one of its
-  advisories moves or by a backfill, which reads both whole.
+  database named, how far the inbox and the database were last read, and each
+  fix the account opened in an advisory's private fork and last saw open, with
+  its head and the branch it was for. Without it the next pass reads the last
+  thirty days of both, a repository only an inbox thread since gone had named is
+  found again only when one of its advisories moves or by a backfill, which
+  reads both whole, and a fix whose fork the advisory's publication deleted
+  stays open in the stores, since nothing else remembers which head to ask
+  about.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -190,7 +194,8 @@ measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
 So does `reported`: a repository only an inbox thread named, once the thread has
-gone, is found again only when one of its advisories moves. `commit_head` can
+gone, is found again only when one of its advisories moves, and a fix whose fork
+has gone is never settled. `commit_head` can
 leave a second row of a commit, as its entry says. `stores` loses something too:
 which release first wrote a store that cannot be asked what its rows are keyed
 by, and a refill a migration still owes, are questions nothing can answer

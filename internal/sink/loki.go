@@ -237,6 +237,12 @@ var lokiEvents = map[string]lokiEvent{
 		return fmt.Sprintf("%s's report %s %s in %s", tagOf(p, "user"), tagOf(p, "ghsa"),
 			fieldOf(p, "advisory_state"), tagOf(p, "full_name"))
 	}, only: advisoryConcluded},
+	// A fix is an event when it is merged or closed; open, its rows are a
+	// daily snapshot like a report's in triage.
+	"gh_advisory_fix": {kind: "advisory_fix", message: func(p Point) string {
+		return fmt.Sprintf("%s's fix #%s for %s %s in %s", tagOf(p, "user"), tagOf(p, "number"),
+			tagOf(p, "ghsa"), fieldOf(p, "fix_state"), tagOf(p, "full_name"))
+	}, only: func(p Point) bool { return fieldOf(p, "fix_state") != "open" }},
 	"gh_code_scanning_analysis": {kind: "code_scanning", message: func(p Point) string {
 		return fmt.Sprintf("%s analyzed %s (%s): %s results", tagOf(p, "tool"),
 			tagOf(p, "full_name"), tagOf(p, "ref"), fieldOf(p, "results"))

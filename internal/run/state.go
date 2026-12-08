@@ -171,6 +171,39 @@ type ReportedMemory struct {
 	// Scanned is a little before the last complete walk of the global
 	// database started.
 	Scanned time.Time `json:"scanned,omitzero"`
+	// Fixes is the account's pull requests last seen open in an advisory's
+	// temporary private fork, keyed by PendingFix.Key. They are kept here and
+	// not in the cache file because publishing the advisory deletes the fork:
+	// what was in it is read afterwards only by asking upstream for the head
+	// this remembers, and a fix forgotten stays open in the stores for good.
+	Fixes map[string]collect.PendingFix `json:"fixes,omitempty"`
+}
+
+// PendingFixes lists the fixes still open on record, in a stable order.
+func (m *ReportedMemory) PendingFixes() []collect.PendingFix {
+	keys := make([]string, 0, len(m.Fixes))
+	for k := range m.Fixes {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	out := make([]collect.PendingFix, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, m.Fixes[k])
+	}
+	return out
+}
+
+// SettleFixes keeps every fix seen open and forgets every one settled.
+func (m *ReportedMemory) SettleFixes(open []collect.PendingFix, settled []string) {
+	for _, p := range open {
+		if m.Fixes == nil {
+			m.Fixes = map[string]collect.PendingFix{}
+		}
+		m.Fixes[p.Key()] = p
+	}
+	for _, k := range settled {
+		delete(m.Fixes, k)
+	}
 }
 
 // Known lists the remembered repositories in a stable order.

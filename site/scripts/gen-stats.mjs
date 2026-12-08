@@ -114,6 +114,9 @@ const latest = JSON.stringify(stats, null, 2) + "\n";
 // captured word against the count above. A page where the number is a numeral
 // imports stats.json instead and is absent from this list.
 //
+// A count past ninety-nine is more than one word in English, so the patterns
+// of a count that can reach it take spaces as well as hyphens.
+//
 // `NUMBER_WORDS` only needs the values currently in play. A count that moves
 // to a word neither language has here fails with a line saying to add it,
 // which is the point: nobody notices a number they were never asked about.
@@ -128,9 +131,23 @@ const NUMBER_WORDS = {
 		95: "ninety-five",
 		97: "ninety-seven",
 		99: "ninety-nine",
+		100: "one hundred",
+		101: "one hundred and one",
+		102: "one hundred and two",
+		103: "one hundred and three",
+		104: "one hundred and four",
+		105: "one hundred and five",
+		106: "one hundred and six",
 		154: "one hundred and fifty four",
 		156: "one hundred and fifty six",
 		162: "one hundred and sixty two",
+		163: "one hundred and sixty three",
+		164: "one hundred and sixty four",
+		165: "one hundred and sixty five",
+		166: "one hundred and sixty six",
+		167: "one hundred and sixty seven",
+		168: "one hundred and sixty eight",
+		169: "one hundred and sixty nine",
 	},
 	es: {
 		5: "cinco",
@@ -142,9 +159,23 @@ const NUMBER_WORDS = {
 		95: "noventa y cinco",
 		97: "noventa y siete",
 		99: "noventa y nueve",
+		100: "cien",
+		101: "ciento uno",
+		102: "ciento dos",
+		103: "ciento tres",
+		104: "ciento cuatro",
+		105: "ciento cinco",
+		106: "ciento seis",
 		154: "ciento cincuenta y cuatro",
 		156: "ciento cincuenta y seis",
 		162: "ciento sesenta y dos",
+		163: "ciento sesenta y tres",
+		164: "ciento sesenta y cuatro",
+		165: "ciento sesenta y cinco",
+		166: "ciento sesenta y seis",
+		167: "ciento sesenta y siete",
+		168: "ciento sesenta y ocho",
+		169: "ciento sesenta y nueve",
 	},
 };
 
@@ -155,13 +186,13 @@ const CLAIMS = [
 		file: "../README.md",
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+) measurements across [a-z-]+ families/m,
+		pattern: /^([A-Za-z][a-z -]*?) measurements across [a-z-]+ families/m,
 	},
 	{
 		file: "../README.md",
 		locale: "en",
 		key: "families",
-		pattern: /^[A-Za-z-]+ measurements across ([a-z-]+) families/m,
+		pattern: /^[A-Za-z][a-z -]*? measurements across ([a-z-]+) families/m,
 	},
 	{
 		file: "../README.md",
@@ -179,7 +210,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/index.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^[A-Za-z-]+ families, ([a-z-]+) measurements\./m,
+		pattern: /^[A-Za-z-]+ families, ([a-z][a-z -]*?) measurements\./m,
 	},
 	{
 		file: `${docs}/es/collectors/index.mdx`,
@@ -197,7 +228,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+) measurements\. Each row/m,
+		pattern: /^([A-Za-z][a-z -]*?) measurements\. Each row/m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,
@@ -212,7 +243,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z-]+), each link landing on the table it is in\./m,
+		pattern: /^([A-Za-z][a-z -]*?), each link landing on the table it is in\./m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,

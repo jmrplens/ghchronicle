@@ -287,7 +287,8 @@ A family that is not due yet simply does not appear.
 > what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
-> repositories that only an inbox thread since gone had named. `commit_head`
+> repositories that only an inbox thread since gone had named, and the fixes
+> whose merge is read upstream once the advisory's fork is deleted. `commit_head`
 > holds which commits were written: without it the last thirty days are written
 > again, and one whose branch, author or signature changed gets a second row.
 > `stores` is what the file records of each store, a refill a migration still

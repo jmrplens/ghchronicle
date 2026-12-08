@@ -71,6 +71,7 @@ type repoAdvisory struct {
 	Credits       []advisoryCredit `json:"credits_detailed"`
 	Collaborators []advisoryUser   `json:"collaborating_users"`
 	Comments      int              `json:"comments"`
+	PrivateFork   *advisoryFork    `json:"private_fork"`
 }
 
 // withheldSummary is the summary of an advisory not yet published when

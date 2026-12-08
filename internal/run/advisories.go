@@ -38,6 +38,7 @@ func (r *Runner) reported(ctx context.Context, now time.Time) ([]sink.Point, err
 		Walk:      r.walk(),
 		Details:   r.Cfg.Advisories.UnpublishedDetails,
 		Refusals:  r.refusalsFor("reported"),
+		Pending:   mem.PendingFixes(),
 	}
 	switch {
 	case r.Backfill:
@@ -53,6 +54,7 @@ func (r *Runner) reported(ctx context.Context, now time.Time) ([]sink.Point, err
 	}
 	run, err := rep.Collect(ctx, r.API, now)
 	mem.Remember(run.Remember, now)
+	mem.SettleFixes(run.Pending, run.Settled)
 	// Both marks move to a little before this read started, not to the
 	// newest item it saw: what changed while the read was under way is read
 	// again next time rather than skipped, and the margin covers a clock

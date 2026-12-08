@@ -349,7 +349,7 @@ now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
 `Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
 dated, never stamped now.
 
-**A `url` field is absolute or it is absent.** 70 of the 99 measurements
+**A `url` field is absolute or it is absent.** 71 of the 100 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading

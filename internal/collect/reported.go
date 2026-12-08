@@ -57,6 +57,9 @@ type Reported struct {
 	Walk     Walk
 	Details  bool
 	Refusals *Refusals
+	// Pending is the fixes an earlier run saw open in an advisory's private
+	// fork.
+	Pending []PendingFix
 }
 
 // ReportedRun is what one run found.
@@ -70,6 +73,11 @@ type ReportedRun struct {
 	// InboxRead says the inbox was read to its end, so the next run may
 	// read only what changed after this one started.
 	InboxRead bool
+	// Pending is the fixes seen open in this run, for the state file to keep
+	// or update, and Settled the keys of those it may forget: merged or
+	// closed, in the fork or upstream.
+	Pending []PendingFix
+	Settled []string
 }
 
 const reportedSearchQuery = `query($query: String!, $after: String, $first: Int!) {
@@ -195,6 +203,9 @@ func (r Reported) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			seen[rows[i].GHSAID] = true
 			out.Points = append(out.Points, p)
 			keep(p.Tags["full_name"])
+			if fixErr := r.fixes(ctx, c, &rows[i], p.Tags["full_name"], now, &out); fixErr != nil {
+				errs = append(errs, fixErr)
+			}
 		}
 		if set.remember[k] {
 			keep(full)
