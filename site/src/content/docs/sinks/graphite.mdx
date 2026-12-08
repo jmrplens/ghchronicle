@@ -182,6 +182,10 @@ writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
 quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
 suite keep the paths they always had.
 
+A prune, rows a release no longer writes removed where the store holds the row
+that replaces each, cannot be applied here: whisper deletes no point, so those
+values stay in their series, and the plan says so.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Graphite with the others,

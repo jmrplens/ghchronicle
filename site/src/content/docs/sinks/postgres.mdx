@@ -244,6 +244,20 @@ its second, a new file too, since it may be replayed into a database 2.9.0
 wrote. **Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
 second, a second move changed nothing, and the other tables were untouched.
 
+**A prune deletes in place.** Rows a release no longer writes, each only where
+the table holds the row that replaces it, are removed by `-migrate -yes` alone,
+never by a start. Each is named by its whole identity, read from the table
+first, and the rows are counted before anything changes: a table that holds
+none of them is not copied. Otherwise the table is copied to
+`<measurement>-<instant>` with every index and, in one transaction, each row is
+deleted by its instant and every tag it is held to, compared with
+`IS NOT DISTINCT FROM` so that a column a row holds NULL in, a tag first seen
+within one process, matches; a delete that would remove more than one row
+undoes the whole prune. ghchronicle drops the copy 24 hours later. Into the SQL
+file a prune is one `DO` block per measurement naming the one table, each rule
+a `DELETE` in a block of its own that a column the replayed table lacks ends
+alone, and nothing at all where the table does not exist.
+
 ## TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
