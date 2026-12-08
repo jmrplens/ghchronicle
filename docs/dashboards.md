@@ -962,9 +962,13 @@ ran, which is what explains a jump in the alert count.
 the rows those counts are made of. A sweep writes a row for each of the newest
 hundred alerts of a repository, and a repository with more has its counts taken
 from a read of the open ones alone. So an open alert behind a hundred newer
-ones, raised before the collector started, is counted and not listed, and an
-alert fixed while it sat behind the newest hundred stays listed as open, until a
-backfill reads the whole list.
+ones, raised before the collector started, is counted and not listed. A
+Dependabot alert that leaves the open ones is asked for by number by the next
+sweep, so one fixed behind the newest hundred is written as it is now, and one
+whose advisory GitHub withdrew, which no list returns any more, is written as
+withdrawn; neither stays listed. A code scanning alert fixed while it sat
+behind the newest hundred stays listed as open, until a backfill reads the
+whole list.
 
 "Security advisories" and "Advisories reported" list each advisory once, its
 newest row inside the range: one still in triage or a draft is a row a day, and

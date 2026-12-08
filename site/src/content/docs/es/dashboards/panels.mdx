@@ -667,9 +667,13 @@ son las filas de las que salen esos recuentos. Una pasada escribe una fila por
 cada una de las cien alertas más recientes de un repositorio, y uno con más
 toma sus recuentos de una lectura solo de las abiertas. Así que una alerta
 abierta detrás de cien más nuevas, levantada antes de que arrancara el
-colector, se cuenta y no se lista, y una alerta arreglada mientras estaba
-detrás de las cien más recientes sigue listada como abierta, hasta que un
-relleno histórico lee la lista entera.
+colector, se cuenta y no se lista. Una alerta de Dependabot que sale de las
+abiertas la pide por número la pasada siguiente, así que una arreglada detrás de
+las cien más recientes se escribe como está ahora, y una cuyo aviso retiró
+GitHub, que ya no devuelve ningún listado, se escribe como retirada; ninguna
+sigue listada. Una alerta de code scanning arreglada mientras estaba detrás de
+las cien más recientes sigue listada como abierta, hasta que un relleno
+histórico lee la lista entera.
 
 "Security advisories" y "Advisories reported" listan cada advisory una vez, su
 fila más reciente dentro del rango: uno aún en triage o en borrador es una fila

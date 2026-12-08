@@ -49,7 +49,7 @@ keep it running once you are done watching it.
   ship as `tar.gz` (`zip` on Windows).
 
   ```sh
-  tar -xzf ghchronicle_2.8.1_linux_amd64.tar.gz
+  tar -xzf ghchronicle_2.9.0_linux_amd64.tar.gz
   sudo install -m 755 ghchronicle /usr/local/bin/
   ```
 
@@ -165,7 +165,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.8.1 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -190,7 +190,7 @@ Release archives are named
 | `aarch64`          | `linux_arm64`       |
 
 ```sh
-VERSION=2.8.1
+VERSION=2.9.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_linux_${arch}.tar.gz"
@@ -228,7 +228,7 @@ the file, then verify the archive against the file.
     ```
 
     ```text
-    ghchronicle_2.8.1_linux_amd64.tar.gz: OK
+    ghchronicle_2.9.0_linux_amd64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -298,7 +298,7 @@ meant to.
 the build date of that release.
 
 ```text
-ghchronicle 2.8.1 (commit <commit>, built <date>)
+ghchronicle 2.9.0 (commit <commit>, built <date>)
 ```
 
 ### Run it once
@@ -348,7 +348,7 @@ find.
   the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
   The first version comes from the `VERSION` file the module embeds.
@@ -419,7 +419,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.8.1 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -444,7 +444,7 @@ architecture.
 | `x86_64`           | Intel              | `darwin_amd64`      |
 
 ```sh
-VERSION=2.8.1
+VERSION=2.9.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_darwin_${arch}.tar.gz"
@@ -482,7 +482,7 @@ signature over that file.
     ```
 
     ```text
-    ghchronicle_2.8.1_darwin_arm64.tar.gz: OK
+    ghchronicle_2.9.0_darwin_arm64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -695,7 +695,7 @@ so the Xcode command line tools are not needed for it.
   module version the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
 - **make**
@@ -774,7 +774,7 @@ takes parameters, which needs the slightly longer form because `iex` has
 nowhere to put them:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.8.1 -BinDir C:\tools -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.9.0 -BinDir C:\tools -NoPathUpdate
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -836,7 +836,7 @@ rather than the shell:
 ```
 
 ```powershell
-$version = "2.8.1"
+$version = "2.9.0"
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $base = "https://github.com/jmrplens/ghchronicle/releases/download/v$version"
 $zip = "ghchronicle_${version}_windows_${arch}.zip"
@@ -959,7 +959,7 @@ It answers with one line: the release number, then the commit and the build
 date of that release.
 
 ```text
-ghchronicle 2.8.1 (commit <commit>, built <date>)
+ghchronicle 2.9.0 (commit <commit>, built <date>)
 ```
 
 > **If Windows warns about the file**
@@ -1158,7 +1158,7 @@ means no MSVC, no MinGW and no Windows SDK.
   compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
 - **From a checkout**
@@ -1913,11 +1913,11 @@ tag, recorded in a public transparency log. With
 cosign verify \
   --certificate-identity-regexp 'https://github.com/jmrplens/ghchronicle/.github/workflows/release.yml@refs/tags/.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/jmrplens/ghchronicle:v2.8.1 > /dev/null
+  ghcr.io/jmrplens/ghchronicle:v2.9.0 > /dev/null
 ```
 
 ```text
-Verification for ghcr.io/jmrplens/ghchronicle:v2.8.1 --
+Verification for ghcr.io/jmrplens/ghchronicle:v2.9.0 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
@@ -2175,7 +2175,7 @@ it downloads a release binary and calls it.
 | `card-width`      | `""`                 | Card width in pixels. Empty draws the layout at its own width; each one draws between two ends of its own, stated in its [section](https://docs.jmrp.io/ghchronicle/card/layouts/). Only `activity-heatmap` spends the room on data, a whole year of the calendar at its far end |
 | `card-speed`      | `""`                 | How fast an animated layout plays, as a decimal from 0 to 1. Empty means 0.5, the pace every card has always been drawn at; below it the card is slower, above it faster, and every animated layout scales together. 0 is the slowest animation and not a still card, `card-motion: off` is |
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
-| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.8.1` and `v2.8.1` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.9.0` and `v2.9.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
 
 ### The four modes
 
@@ -3016,6 +3016,35 @@ pushed more than two hours after they were made; run
 `-backfill -families commits` once to fill what is older than thirty days. A
 commit already stored under another branch name, author or signature gets a
 second row, from that pass and from the backfill alike.
+
+### To 2.9.0
+
+#### A Dependabot alert's severity, relationship and scope are fields
+
+`gh_dependabot_alert_item` carried `severity`, `relationship` and `scope` as
+tags, and GitHub re-rates an advisory, and resolves a dependency's relationship,
+after the alert was raised, so an alert read before and after was two rows at
+one instant, counted twice by every panel over the measurement. Measured in
+production on 2026-12-08: 462 rows for 456 alerts. 2.9.0 writes the three as
+the fields `alert_severity`, `alert_relationship` and `alert_scope`, and the
+change is the migration
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`: see
+[Migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations). GitHub lists every alert in every state, so under
+`migrate: auto` a start brings InfluxDB 3, PostgreSQL and Elasticsearch along
+on its own and reads `security` again for the alerts alone. Graphite's old
+files are three nodes deeper than the new ones, and its panels read the new
+depth only, so the history it held is out of every panel until the commands
+the plan prints have run and a `-backfill -families security` has written it
+again; its Time to resolve an alert table groups by repository and package,
+since Graphite keeps no field as text. Through Prometheus the label is
+`alert_severity`, where it was `severity`.
+
+The refill writes what GitHub still lists, and GitHub lists no alert whose
+advisory it withdrew. Those alerts, 15 in production on 2026-12-08 and 4 of them
+open in the store, are left out of the table and stay in the copy until it is
+purged, which the refill's `reconciled` line counts as no longer served. From
+then on a withdrawn alert is written as `withdrawn`: see [the alert
+items](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security).
 
 > **What else changed**
 >

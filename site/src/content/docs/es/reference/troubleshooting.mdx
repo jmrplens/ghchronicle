@@ -605,7 +605,9 @@ specification`, reproducido en una tabla que creó una versión anterior a la
 2.6.1. Esa tabla conserva `is_answer` en su clave, que la 2.6.1 ya no escribe,
 y el fichero no puede leer la clave de una tabla como hace el destino que
 conecta, así que sus upserts nombran una clave que la tabla no tiene. El resto
-del fichero se carga. `-migrate -yes` escribe en el fichero el borrado de esa
+del fichero se carga. `gh_dependabot_alert_item` se rechaza igual en una tabla
+que creó una versión anterior a la 2.9.0, con `severity`, `relationship` y
+`scope` en su clave. `-migrate -yes` escribe en el fichero el borrado de esa
 tabla, antes de las filas que vuelve a leer, así que el fichero reproducido en
 orden carga entero: ver [qué hace aplicarlo en cada
 almacén](/ghchronicle/es/install/upgrading/#qué-hace-aplicarlo-en-cada-almacén).

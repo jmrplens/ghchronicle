@@ -152,7 +152,9 @@ y `FAILURE` por la siguiente contaba dos veces. Todas esas etiquetas son campos
 ahora, con nombre nuevo porque InfluxDB 3 fija una columna como etiqueta o
 campo en la primera escritura: `gh_artifact.expired` es `live`,
 `gh_commit.checks` es `gate`, `state` en los dos ítems de alerta es
-`alert_state` y el `reason` de code scanning es `resolution`, `state_reason`,
+`alert_state` y el `reason` de code scanning es `resolution`, `severity`,
+`relationship` y `scope` de una alerta de Dependabot son `alert_severity`,
+`alert_relationship` y `alert_scope`, `state_reason`,
 `assignee`, `milestone` y `parent` de `gh_issue` son `resolution`,
 `assigned_to`, `milestone_title` y `parent_issue`, `draft` y `review_decision`
 de `gh_pull_request` son `is_draft` y `decision`, `gh_discussion.answered` es
@@ -770,7 +772,7 @@ los dos casos.
 | Medida                        | Fechado                           | Etiquetas                                                                                          | Campos                                                                                                                               |
 | ----------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `gh_dependabot_alert`         | ahora                             | `severity`, `ecosystem`                                                                            | `open`, `url`                                                                                                                        |
-| `gh_dependabot_alert_item` | fechado, al abrirse | `number`, `severity`, `ecosystem`, `package`, `ghsa`, `scope`, `relationship`, `manifest` | `alert_state`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
+| `gh_dependabot_alert_item` | fechado, al abrirse | `number`, `ecosystem`, `package`, `ghsa`, `manifest` | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_alert`      | ahora                             | `severity`, `tool`                                                                                 | `open`, `url`                                                                                                                        |
 | `gh_code_scanning_alert_item` | fechado, al abrirse               | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref`                                    | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                       |
 | `gh_code_scanning_analysis`   | fechado, cuando corrió el escaneo | `tool`, `version`, `ref`, `category`                                                               | `analyses`, `results`, `rules`, `commit`                                                                                             |
@@ -826,6 +828,43 @@ filas junto a las de hoy: `-migrate` las encuentra, bajo
 `1.0.0/gh_dependabot_alert_item/state` y
 `1.0.0/gh_code_scanning_alert_item/state`, en los almacenes a los que se les
 puede preguntar.
+
+`severity`, `relationship` y `scope` de una alerta de Dependabot también eran
+etiquetas hasta la 2.8.1, y dos de ellas cambian. GitHub recalifica un aviso, y
+resuelve la relación de una dependencia después de abrir la alerta, `unknown`
+hasta entonces: medido en producción el 2026-12-08, el almacén guardaba 462
+filas para 456 alertas, dos alertas con dos severidades y cuatro con dos
+relaciones, cada una en un mismo instante, y comparado con la respuesta de
+GitHub para las 441 alertas de ocho repositorios, solo esas dos y `alert_state`
+diferían. Ninguna alerta había cambiado su `scope`, `manifest`, `ghsa`,
+`package` ni `ecosystem`. `scope` pasó a campo con las otras dos porque sale del
+mismo grafo de dependencias, que GitHub documenta como anulable, y un cambio de
+identidad se hace una sola vez. La 2.9.0 las escribe como `alert_severity`,
+`alert_relationship` y `alert_scope`, y `-migrate` encuentra la forma antigua
+bajo `2.9.0/gh_dependabot_alert_item/severity_relationship_scope`. El ítem de
+code scanning conserva sus etiquetas: ninguna de sus 1.639 filas tenía un
+segundo valor en ninguna de ellas, y las 1.638 alertas que GitHub aún lista
+coincidían exactamente con el almacén.
+
+**Una alerta que GitHub retira se escribe como retirada.** Cuando GitHub retira
+un aviso, las alertas abiertas por él salen de todos los listados, en todos los
+estados, y pedidas por número responden 410, "Alert number N has been
+withdrawn". Hasta la 2.8.1 una alerta así conservaba la última fila que escribió
+una pasada, abierta para siempre si estaba abierta: medido el 2026-12-08, 15
+alertas guardadas respondieron 410, 4 de ellas abiertas en el almacén. Desde la
+2.9.0 el fichero de estado guarda entera cada alerta que una pasada leyó
+abierta, y una alerta guardada que la siguiente lectura completa del listado no
+devuelve se pide por número: un 410 vuelve a escribir su fila, con las mismas
+etiquetas, el mismo instante y los mismos campos, y `alert_state` `withdrawn`;
+una respuesta la escribe como GitHub la tiene ahora, que es como se cierra
+también una alerta corregida detrás de las cien que lee una pasada; y un 403,
+un 404 o un fallo no dicen nada, así que sigue guardada y se vuelve a pedir. No
+se pide nada cuando el listado estaba desactivado, se rechazó o se cortó, y el
+fichero de estado olvida una alerta solo cuando todos los destinos aceptaron la
+fila que la cerró. La memoria empieza vacía, así que las alertas retiradas antes
+de actualizar las arregla la migración: su relectura escribe solo lo que GitHub
+aún lista, así que sus filas quedan en la copia que la migración apartó, hasta
+que se purga.
 
 Los campos son lo contrario: `cve`, `cwe`, `first_patched`, `epss`,
 `epss_percentile` y `seconds_to_detect` se escriben solo cuando el aviso los

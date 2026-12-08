@@ -531,6 +531,35 @@ pushed more than two hours after they were made; run
 commit already stored under another branch name, author or signature gets a
 second row, from that pass and from the backfill alike.
 
+## To 2.9.0
+
+### A Dependabot alert's severity, relationship and scope are fields
+
+`gh_dependabot_alert_item` carried `severity`, `relationship` and `scope` as
+tags, and GitHub re-rates an advisory, and resolves a dependency's relationship,
+after the alert was raised, so an alert read before and after was two rows at
+one instant, counted twice by every panel over the measurement. Measured in
+production on 2026-12-08: 462 rows for 456 alerts. 2.9.0 writes the three as
+the fields `alert_severity`, `alert_relationship` and `alert_scope`, and the
+change is the migration
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`: see
+[Migrations](#migrations). GitHub lists every alert in every state, so under
+`migrate: auto` a start brings InfluxDB 3, PostgreSQL and Elasticsearch along
+on its own and reads `security` again for the alerts alone. Graphite's old
+files are three nodes deeper than the new ones, and its panels read the new
+depth only, so the history it held is out of every panel until the commands
+the plan prints have run and a `-backfill -families security` has written it
+again; its Time to resolve an alert table groups by repository and package,
+since Graphite keeps no field as text. Through Prometheus the label is
+`alert_severity`, where it was `severity`.
+
+The refill writes what GitHub still lists, and GitHub lists no alert whose
+advisory it withdrew. Those alerts, 15 in production on 2026-12-08 and 4 of them
+open in the store, are left out of the table and stay in the copy until it is
+purged, which the refill's `reconciled` line counts as no longer served. From
+then on a withdrawn alert is written as `withdrawn`: see [the alert
+items](/ghchronicle/collectors/measurements/#security).
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).

@@ -558,6 +558,36 @@ hacerse; ejecuta `-backfill -families commits` una vez para completar lo
 anterior a treinta días. Un commit ya guardado con otro nombre de rama, autor o
 firma tiene una segunda fila, tanto por esa pasada como por el backfill.
 
+## A la 2.9.0
+
+### La severidad, la relación y el alcance de una alerta de Dependabot son campos
+
+`gh_dependabot_alert_item` llevaba `severity`, `relationship` y `scope` como
+etiquetas, y GitHub recalifica un aviso, y resuelve la relación de una
+dependencia, después de abrirse la alerta, así que una alerta leída antes y
+después eran dos filas en un mismo instante, contadas dos veces por cada panel
+sobre la medida. Medido en producción el 2026-12-08: 462 filas para 456
+alertas. La 2.9.0 escribe las tres como los campos `alert_severity`,
+`alert_relationship` y `alert_scope`, y el cambio es la migración
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`: ver
+[Migraciones](#migraciones). GitHub lista cada alerta en todos los estados, así
+que con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
+Elasticsearch por su cuenta y vuelve a leer `security` solo para las alertas.
+Los ficheros antiguos de Graphite están tres nodos más abajo que los nuevos, y
+sus paneles leen solo la profundidad nueva, así que el historial que guardaba
+queda fuera de todos los paneles hasta que se ejecuten los comandos que imprime
+el plan y un `-backfill -families security` lo vuelva a escribir; su tabla Time
+to resolve an alert agrupa por repositorio y paquete, porque Graphite no guarda
+ningún campo como texto. A través de Prometheus la etiqueta es
+`alert_severity`, donde era `severity`.
+
+La relectura escribe lo que GitHub aún lista, y GitHub no lista ninguna alerta
+cuyo aviso retiró. Esas alertas, 15 en producción el 2026-12-08 y 4 de ellas
+abiertas en el almacén, quedan fuera de la tabla y siguen en la copia hasta que
+se purga, que la línea `reconciled` de la relectura cuenta como ya no servidas.
+Desde entonces una alerta retirada se escribe como `withdrawn`: ver [los ítems
+de alerta](/ghchronicle/es/collectors/measurements/#seguridad).
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

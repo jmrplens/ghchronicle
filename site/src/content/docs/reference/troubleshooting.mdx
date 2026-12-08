@@ -576,8 +576,10 @@ is no unique or exclusion constraint matching the ON CONFLICT specification`,
 replayed into a table a release before 2.6.1 made. That table keeps
 `is_answer` in its key, which 2.6.1 no longer writes, and the file cannot read
 a table's key the way the connecting sink does, so its upserts name a key the
-table does not have. The rest of the file loads. `-migrate -yes` writes the
-drop of that table into the file, ahead of the rows it reads again, so the file
+table does not have. The rest of the file loads. `gh_dependabot_alert_item` is
+refused the same way in a table a release before 2.9.0 made, keyed on
+`severity`, `relationship` and `scope`. `-migrate -yes` writes the drop of that
+table into the file, ahead of the rows it reads again, so the file
 replayed in order loads whole: see [what applying does in each
 store](/ghchronicle/install/upgrading/#what-applying-does-in-each-store). By
 hand, drop the table, as [the measurements
