@@ -2,7 +2,10 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,9 +60,38 @@ type Security struct {
 	// Refusals remembers the repositories where a list is switched off, so
 	// the 403 is paid once a day rather than once an hour. Nil asks every time.
 	Refusals *Refusals
+	// Open is the repository's open Dependabot alerts as the state file
+	// keeps them, which Collect replaces with what this read leaves. Nil
+	// looks for no withdrawn alert.
+	Open *AlertMemory
 }
 
-type dependabotRow struct {
+// AlertMemory is the open Dependabot alerts of one repository, kept whole
+// between runs so that one GitHub withdraws can still be written.
+//
+// A withdrawn alert leaves every list, in every state, and asked for by
+// number answers 410 "Alert number N has been withdrawn" with nothing else.
+// Its row, dated when it was raised, said open, and nothing ever wrote it
+// again: measured on 2026-12-08, 15 stored alerts were withdrawn, 4 of them
+// still open in the store, which the oldest open alerts table listed for
+// ever. So every open alert is kept, and the read that misses one asks for it
+// by number: a 410 writes its row again, every tag and created_at as they
+// were, with alert_state `withdrawn`; an answer writes it as GitHub has it
+// now, which is a closed alert behind the page a sweep reads. A refusal or a
+// failure of that read keeps it for the next.
+type AlertMemory struct {
+	Alerts []DependabotAlert
+	// Settled says Collect read the open alerts to their end and Alerts is
+	// what it leaves. False leaves the memory as it was: a list switched off
+	// or refused, an open walk cut short, a list that failed.
+	Settled bool
+}
+
+// DependabotAlert is one alert as the list and the by-number read return it.
+// Exported because the state file keeps the open ones whole: an alert GitHub
+// withdraws is answered 410 with no body, and its row is written again from
+// what was kept (see AlertMemory).
+type DependabotAlert struct {
 	HTMLURL     string     `json:"html_url"`
 	Number      int        `json:"number"`
 	State       string     `json:"state"`
@@ -203,19 +235,22 @@ func alertCWEs(ids []string) string {
 
 func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
 	base := repoTags(repo.Owner, repo.Name)
-	points, err := sc.dependabot(ctx, c, repo, base, now)
+	points, unasked, err := sc.dependabot(ctx, c, repo, base, now)
 	if err != nil {
 		return points, err
 	}
 	scanning, err := sc.codeScanning(ctx, c, repo, base, now)
 	// Dependabot answered and code scanning did not: the rows above are as
 	// true as they were, so they travel with the error rather than being
-	// thrown away with it.
-	return append(points, scanning...), err
+	// thrown away with it. A kept alert that could not be asked about is a
+	// failure too, but of that one read: the list answered, so code scanning
+	// is read all the same.
+	return append(points, scanning...), errors.Join(unasked, err)
 }
 
 // dependabot renders the Dependabot alert list: a row per alert the walk
-// read, the open counts, and the feature.
+// read, the open counts, and the feature, and then the kept alerts the read
+// did not meet, whose failures are unasked and not err: see AlertMemory.
 //
 // The rows are every state, not only the open ones: an alert that was fixed is
 // the only evidence of how long it took, and asking for state=open alone threw
@@ -226,24 +261,97 @@ func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 // alerts fixed years ago is what a backfill is for.
 func (sc Security) dependabot(ctx context.Context, c *ghapi.Client, repo Repo,
 	base map[string]string, now time.Time,
-) ([]sink.Point, error) {
+) (points []sink.Point, unasked, err error) {
 	path := fmt.Sprintf("/repos/%s/dependabot/alerts?per_page=100", repo.FullName)
 	rows, enabled, more, err := dependabotPages(ctx, c, sc.Refusals, sc.Walk, path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	points := dependabotItems(rows, base)
+	points = dependabotItems(rows, base)
 	open, looked, err := openAlerts(ctx, c, path, rows, more, dependabotPages)
 	if err != nil {
 		// The rows are as true as they were; it is the count that could not
 		// be completed, and a count from the page would be the one this read
 		// exists to correct.
-		return points, err
+		return points, nil, err
 	}
 	counts, n := dependabotCounts(looked, open, base, repo, now)
 	points = append(points, counts...)
-	return append(points, securityFeaturePoint(base, "dependabot",
-		githubPage(repo.FullName, "security"), enabled, n, len(rows), now)), nil
+	points = append(points, securityFeaturePoint(base, "dependabot",
+		githubPage(repo.FullName, "security"), enabled, n, len(rows), now))
+	// Every open alert is known only when the list answered and the open
+	// ones were read to their end: the whole list, or the open walk past
+	// it. looked is nil after a refusal or a cut of that walk.
+	if !enabled || (more && looked == nil) {
+		return points, nil, nil
+	}
+	gone, unasked := sc.Open.settle(ctx, c, repo, rows, open, base)
+	return append(points, gone...), unasked, nil
+}
+
+// settle compares the open alerts this read found with the ones kept, and
+// asks GitHub about each kept one the read did not meet at all: see
+// AlertMemory. read is every row the walk read, in any state, and open the
+// open alerts, all of them. A nil memory asks nothing.
+func (m *AlertMemory) settle(ctx context.Context, c *ghapi.Client, repo Repo,
+	read, open []DependabotAlert, base map[string]string,
+) ([]sink.Point, error) {
+	if m == nil {
+		return nil, nil
+	}
+	met := map[int]bool{}
+	var next []DependabotAlert
+	for i := range read {
+		met[read[i].Number] = true
+	}
+	for i := range open {
+		met[open[i].Number] = true
+		if open[i].State == "open" {
+			next = append(next, open[i])
+		}
+	}
+	var points []sink.Point
+	var errs []error
+	for i := range m.Alerts {
+		kept := m.Alerts[i]
+		if met[kept.Number] {
+			continue
+		}
+		var now DependabotAlert
+		_, _, err := c.GetJSON(ctx, fmt.Sprintf("/repos/%s/dependabot/alerts/%d", repo.FullName, kept.Number), &now, "")
+		switch {
+		case err == nil:
+			// Closed behind the page a sweep reads, or reopened between
+			// the two reads: either way GitHub's own answer is the row.
+			points = append(points, dependabotItems([]DependabotAlert{now}, base)...)
+			if now.State == "open" {
+				next = append(next, now)
+			}
+		case isWithdrawn(err):
+			kept.State = "withdrawn"
+			points = append(points, dependabotItems([]DependabotAlert{kept}, base)...)
+		default:
+			// A 403 or 404 here is about this one read, as a failure is:
+			// neither says the alert went, so it is asked again next time.
+			next = append(next, kept)
+			if !isSkippable(err) {
+				errs = append(errs, err)
+			}
+		}
+	}
+	slices.SortFunc(next, func(a, b DependabotAlert) int { return a.Number - b.Number })
+	// A page that moved under the open walk can list one alert twice.
+	next = slices.CompactFunc(next, func(a, b DependabotAlert) bool { return a.Number == b.Number })
+	m.Alerts, m.Settled = next, true
+	return points, errors.Join(errs...)
+}
+
+// isWithdrawn says the by-number read answered 410, GitHub's word for an
+// alert whose advisory was withdrawn. ghapi hands any status it has no name
+// for back as a StatusError, and a 4xx is never asked again.
+func isWithdrawn(err error) bool {
+	status, ok := errors.AsType[*ghapi.StatusError](err)
+	return ok && status.Code == http.StatusGone
 }
 
 // codeScanning renders the code scanning alert list: a row per alert the walk
@@ -370,7 +478,7 @@ func codeScanningTotal(ctx context.Context, c *ghapi.Client, repo Repo, read int
 // The list refuses `page=` outright ("Pagination using the page parameter is
 // not supported") and pages by cursor through the Link header, unlike every
 // other alert endpoint, so it ends where the cursor does.
-func dependabotPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w Walk, path string) (rows []dependabotRow, answered, more bool, err error) {
+func dependabotPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w Walk, path string) (rows []DependabotAlert, answered, more bool, err error) {
 	after := ""
 	most := w.limit(1)
 	for page := 1; page <= most; page++ {
@@ -378,7 +486,7 @@ func dependabotPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w W
 		if after != "" {
 			next += "&after=" + after
 		}
-		var batch []dependabotRow
+		var batch []DependabotAlert
 		link, _, e := memory.GetJSON(ctx, c, next, &batch, "")
 		if e != nil {
 			if isSkippable(e) {
@@ -437,7 +545,7 @@ func codeScanningPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w
 }
 
 // dependabotItems renders one point per alert, in whatever state.
-func dependabotItems(rows []dependabotRow, base map[string]string) []sink.Point {
+func dependabotItems(rows []DependabotAlert, base map[string]string) []sink.Point {
 	points := make([]sink.Point, 0, len(rows))
 	for i := range rows {
 		a := &rows[i]
@@ -450,19 +558,37 @@ func dependabotItems(rows []dependabotRow, base map[string]string) []sink.Point 
 		// writes; the exporter reads it back as a label, where a gauge is
 		// stamped at the sweep and nothing doubles.
 		fields["alert_state"] = a.State
+		// The same holds for these three, which were tags up to 2.8.1.
+		// GitHub raises an alert with relationship `unknown` and names it
+		// direct or transitive later, and re-rates an advisory in place:
+		// measured on 2026-12-08, four alerts were two rows at one instant
+		// for their relationship and two for their severity, 462 rows for
+		// 456 alerts. The scope is classified by the same dependency graph
+		// that resolves the relationship and GitHub documents it as null
+		// until it can tell; none was seen to move, and it is a field so the
+		// migration that moved the other two never has to be repeated for it
+		// (2.9.0/gh_dependabot_alert_item/severity_relationship_scope). New
+		// names, because a store that holds the tag column refuses a field
+		// of the same name. Always written, (none) where GitHub sends null,
+		// so the columns the panels name exist from the first row.
+		fields["alert_severity"] = orNone(a.SecurityAdvisory.Severity)
+		fields["alert_relationship"] = orNone(a.Dependency.Relationship)
+		fields["alert_scope"] = orNone(a.Dependency.Scope)
 		points = append(points, sink.Point{
 			Measurement: "gh_dependabot_alert_item",
 			Tags: merge(base, map[string]string{
 				"number":    strconv.Itoa(a.Number),
-				"severity":  a.SecurityAdvisory.Severity,
 				"ecosystem": a.Dependency.Package.Ecosystem,
 				"package":   a.Dependency.Package.Name,
-				// The series is already one per alert, so these group
-				// existing rows rather than multiplying them.
-				"ghsa":         orNone(a.SecurityAdvisory.GHSAID),
-				"scope":        orNone(a.Dependency.Scope),
-				"relationship": orNone(a.Dependency.Relationship),
-				"manifest":     orNone(a.Dependency.ManifestPath),
+				// What the alert is about, which GitHub does not change: an
+				// alert is one advisory against one package in one manifest,
+				// and a withdrawn advisory withdraws the alert rather than
+				// moving it. None of the 441 alerts compared with GitHub on
+				// 2026-12-08 had moved in any of the three. The series is
+				// already one per alert, so these group existing rows rather
+				// than multiplying them.
+				"ghsa":     orNone(a.SecurityAdvisory.GHSAID),
+				"manifest": orNone(a.Dependency.ManifestPath),
 			}),
 			Fields: fields,
 			Time:   a.CreatedAt,
@@ -501,8 +627,8 @@ func openByGroup[T any](looked, open []T, group func(*T) (key [2]string, isOpen 
 // dependabotCounts renders the open alerts by severity and ecosystem, a zero
 // for a group with none open among the rows looked at, and returns how many are
 // open.
-func dependabotCounts(looked, openRows []dependabotRow, base map[string]string, repo Repo, now time.Time) (points []sink.Point, open int) {
-	counts, open := openByGroup(looked, openRows, func(a *dependabotRow) ([2]string, bool) {
+func dependabotCounts(looked, openRows []DependabotAlert, base map[string]string, repo Repo, now time.Time) (points []sink.Point, open int) {
+	counts, open := openByGroup(looked, openRows, func(a *DependabotAlert) ([2]string, bool) {
 		return [2]string{a.SecurityAdvisory.Severity, a.Dependency.Package.Ecosystem}, a.State == "open"
 	})
 	for k, n := range counts {
@@ -523,7 +649,7 @@ func dependabotCounts(looked, openRows []dependabotRow, base map[string]string, 
 // The point is dated when the alert was raised and carries how long it stayed.
 // created_at never moves, so a re-read rewrites the same row rather than
 // adding one every sweep.
-func dependabotAlertFields(a *dependabotRow) map[string]any {
+func dependabotAlertFields(a *DependabotAlert) map[string]any {
 	f := map[string]any{"alerts": 1, "url": a.HTMLURL}
 	// Same guard for both scores. GitHub sends {"score": 0.0} for a vector
 	// it does not have, and it has no v3 vector for an advisory published

@@ -21,7 +21,8 @@ package dashboards
 //
 // A tag whose value moves after the row's own date is not in this table
 // because it is not a tag any more: an artifact's expiry, a commit's gate,
-// an alert's state and the reason it closed, an issue's resolution, holder,
+// an alert's state and the reason it closed, a Dependabot alert's severity,
+// relationship and scope, an issue's resolution, holder,
 // milestone and parent, whether a pull request is a draft and what its
 // reviewers decided, whether a discussion has its answer, and whether a
 // discussion comment is the accepted one. Each of those opened
@@ -72,7 +73,7 @@ var tags = map[string][]string{
 	"gh_contributions_total":      {"user"},
 	"gh_dependabot_alert":         {"ecosystem", "full_name", "owner", "repo", "severity"},
 	"gh_dependabot_ecosystem":     {"ecosystem", "full_name", "interval", "owner", "repo"},
-	"gh_dependabot_alert_item":    {"ecosystem", "full_name", "ghsa", "manifest", "number", "owner", "package", "relationship", "repo", "scope", "severity"},
+	"gh_dependabot_alert_item":    {"ecosystem", "full_name", "ghsa", "manifest", "number", "owner", "package", "repo"},
 	"gh_dependency":               {"ecosystem", "full_name", "owner", "repo"},
 	"gh_dependency_change":        {"change", "ecosystem", "full_name", "owner", "repo"},
 	"gh_dependency_license":       {"full_name", "license", "owner", "repo"},

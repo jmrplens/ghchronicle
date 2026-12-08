@@ -12401,7 +12401,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (severity) (increase(github_dependabot_alerts_total{alert_state!=\"open\",repo=~\"$repo\"}[$__range]))",
+              "expr": "sum by (alert_severity) (increase(github_dependabot_alerts_total{alert_state!~\"open|withdrawn\",repo=~\"$repo\"}[$__range]))",
               "format": "table",
               "instant": true,
               "range": false,
@@ -12410,7 +12410,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (severity) (github_dependabot_alerts_cvss_mean{alert_state!=\"open\",repo=~\"$repo\"})",
+              "expr": "max by (alert_severity) (github_dependabot_alerts_cvss_mean{alert_state!~\"open|withdrawn\",repo=~\"$repo\"})",
               "format": "table",
               "instant": true,
               "range": false,
@@ -12419,7 +12419,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "avg by (severity) (github_dependabot_alerts_seconds_to_resolve_mean{alert_state!=\"open\",repo=~\"$repo\"})",
+              "expr": "avg by (alert_severity) (github_dependabot_alerts_seconds_to_resolve_mean{alert_state!~\"open|withdrawn\",repo=~\"$repo\"})",
               "format": "table",
               "instant": true,
               "range": false,
@@ -12448,7 +12448,7 @@
                   "Value #A": "Alerts",
                   "Value #B": "Worst CVSS",
                   "Value #C": "Time to resolve",
-                  "severity": "Severity"
+                  "alert_severity": "Severity"
                 }
               }
             },

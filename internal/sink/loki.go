@@ -222,7 +222,7 @@ var lokiEvents = map[string]lokiEvent{
 			tagOf(p, "full_name"), tagOf(p, "actor"))
 	}},
 	"gh_dependabot_alert_item": {kind: "alert", message: func(p Point) string {
-		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", tagOf(p, "severity"),
+		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", fieldOf(p, "alert_severity"),
 			tagOf(p, "package"), tagOf(p, "full_name"), tagOf(p, "ecosystem"), fieldOf(p, "alert_state"))
 	}},
 	// An advisory is an event when it is published or closed. The rows of

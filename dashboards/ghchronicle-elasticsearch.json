@@ -20048,37 +20048,37 @@
                 "excludeByName": {},
                 "includeByName": {
                   "@timestamp": true,
+                  "alert_severity": true,
                   "alert_state": true,
                   "cvss": true,
                   "cvss_v4": true,
                   "package": true,
                   "repo": true,
                   "seconds_to_resolve": true,
-                  "severity": true,
                   "summary": true,
                   "url": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
+                  "alert_severity": 2,
                   "alert_state": 7,
                   "cvss": 6,
                   "cvss_v4": 5,
                   "package": 3,
                   "repo": 1,
                   "seconds_to_resolve": 8,
-                  "severity": 2,
                   "summary": 4,
                   "url": 9
                 },
                 "renameByName": {
                   "@timestamp": "Raised",
+                  "alert_severity": "Severity",
                   "alert_state": "Outcome",
                   "cvss": "CVSS",
                   "cvss_v4": "CVSS v4",
                   "package": "Package",
                   "repo": "Repository",
                   "seconds_to_resolve": "Time to resolve",
-                  "severity": "Severity",
                   "summary": "Advisory",
                   "url": "Link"
                 }
@@ -20315,7 +20315,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here, and an alert fixed while it sat behind the newest hundred stays listed here as open, until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone. Elasticsearch lists the Dependabot alerts alone, the two families being two indices, so there is no Kind column, and the advisory is text, which a bucket cannot show, so there is no Detail column. It gives the date each alert was raised rather than Open for, how long it has been open, that being the row's own date subtracted from now and not something a bucket can compute, and it is not sorted by that date: ordering a bucket by a metric needs the metric to be its own child, and this one is four buckets deeper. It also lists only the ones raised inside the dashboard range, since every Elasticsearch query is bounded by it.",
+          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here. A Dependabot alert that leaves the open ones is asked for by number by the next sweep, so one fixed behind the newest hundred is written as it is now and one GitHub withdrew, which no list returns any more, is written as withdrawn, and neither stays here. A code scanning alert fixed behind the newest hundred stays listed here as open until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone. Elasticsearch lists the Dependabot alerts alone, the two families being two indices, so there is no Kind column, and the advisory is text, which a bucket cannot show, so there is no Detail column. It gives the date each alert was raised rather than Open for, how long it has been open, that being the row's own date subtracted from now and not something a bucket can compute, and it is not sorted by that date: ordering a bucket by a metric needs the metric to be its own child, and this one is four buckets deeper. It also lists only the ones raised inside the dashboard range, since every Elasticsearch query is bounded by it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -20497,7 +20497,7 @@
                   "type": "terms"
                 },
                 {
-                  "field": "severity.keyword",
+                  "field": "alert_severity.keyword",
                   "id": "473",
                   "settings": {
                     "min_doc_count": "1",
@@ -20553,10 +20553,10 @@
                 "indexByName": {},
                 "renameByName": {
                   "Min": "Raised",
+                  "alert_severity.keyword": "Severity",
                   "number.keyword": "Number",
                   "package.keyword": "What",
                   "repo.keyword": "Repository",
-                  "severity.keyword": "Severity",
                   "url.keyword": "Link"
                 }
               }

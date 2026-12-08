@@ -137,6 +137,18 @@ var Registry = []Migration{
 			"acceptance is two rows at one instant",
 		Issue: "https://github.com/jmrplens/ghchronicle/issues/96",
 	},
+	{
+		ID: "2.9.0/gh_dependabot_alert_item/severity_relationship_scope", Release: "2.9.0",
+		Measurement: "gh_dependabot_alert_item", Kind: Identity,
+		// All three in one entry, since a shipped entry is never widened:
+		// severity and relationship were seen to move (measured on
+		// 2026-12-08, 462 rows for 456 alerts), and scope comes from the
+		// dependency graph that resolves the relationship late.
+		OldTags: []string{"relationship", "scope", "severity"}, Families: []string{"security"},
+		Account: "owner", Item: []string{"full_name", "number"}, Reach: Whole,
+		Why: "severity, relationship and scope were tags, so an alert GitHub re-rated, or whose " +
+			"relationship it resolved after raising it, is two rows at one instant",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot

@@ -269,7 +269,10 @@ var promRules = map[string]rule{
 	// kept, since that is a series per star.
 	"gh_star_given":            {mode: count, as: "gh_stars_given", keep: []string{"user", "language"}},
 	"gh_external_contribution": {mode: count, as: "gh_external_contributions", keep: []string{"user", "owner", "repo", "full_name"}, absentIsZero: []string{"merged"}},
-	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name", "severity"}, labels: []string{"alert_state"}},
+	// The severity is a field since 2.9.0, for the reason the state is: an
+	// advisory re-rated after the alert was raised made it two rows. The
+	// label is called what the field is.
+	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "alert_severity"}},
 	"gh_label":                 {mode: keepLast, keep: []string{"owner", "repo", "full_name", "label"}},
 	"gh_milestone":             {mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone", "state"}},
 	"gh_contribution_year":     {mode: keepLast, keep: []string{"user", "year"}},

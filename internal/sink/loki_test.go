@@ -491,8 +491,8 @@ func TestLokiReadsTheDemotedStatesFromFields(t *testing.T) {
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
 			Measurement: "gh_dependabot_alert_item",
-			Tags:        map[string]string{"severity": "high", "package": "vite", "full_name": "o/r", "ecosystem": "npm"},
-			Fields:      map[string]any{"alerts": 1, "alert_state": "fixed"},
+			Tags:        map[string]string{"package": "vite", "full_name": "o/r", "ecosystem": "npm"},
+			Fields:      map[string]any{"alerts": 1, "alert_state": "fixed", "alert_severity": "high"},
 			Time:        now,
 		},
 		{

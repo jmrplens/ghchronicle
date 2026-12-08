@@ -258,6 +258,11 @@ type Runner struct {
 	// settleHeads move them into the state file once every sink took the rows,
 	// and drop them when one did not.
 	headsRead map[string]ReadHead
+	// alertsRead is the open Dependabot alerts each repository's security
+	// pass left, which settleHead and settlePass move into the state file on
+	// the same terms: a withdrawn alert is forgotten only once the row that
+	// says so reached every sink.
+	alertsRead map[string][]collect.DependabotAlert
 }
 
 // walk is the pagination bound for the current sweep: the collector's own
@@ -342,7 +347,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	r.beginHealth()
 	// headsRead with them: a sweep canceled between reading a repository and
 	// delivering it leaves a head nothing may record.
-	r.moved, r.movedAsked, r.unmoved, r.headsRead = nil, false, nil, nil
+	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.alertsRead = nil, false, nil, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -658,6 +663,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.lateRefused = !delivered && r.late != nil
 	case "commits":
 		r.settleHeads(delivered, now)
+	case "security":
+		r.settleAlerts("", delivered)
 	}
 }
 
@@ -1094,7 +1101,7 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 	case "artifacts":
 		return collect.Artifacts{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
 	case "security":
-		return collect.Security{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
+		return r.security(ctx, repo, now)
 	case "advisories":
 		return collect.Advisories{
 			Walk: r.walk(), Refusals: r.refusalsFor(family), Details: r.Cfg.Advisories.UnpublishedDetails,
@@ -1817,9 +1824,45 @@ func (r *Runner) noteHead(repo collect.Repo, head ReadHead) {
 	r.headsRead[repo.FullName] = head
 }
 
+// security reads the alerts with the open Dependabot alerts the state file
+// keeps for the repository, and holds what the read leaves until its rows are
+// delivered: see collect.AlertMemory.
+func (r *Runner) security(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	open := &collect.AlertMemory{Alerts: r.State.OpenAlerts[repo.FullName]}
+	points, err := collect.Security{Walk: r.walk(), Refusals: r.refusalsFor("security"), Open: open}.
+		Collect(ctx, r.API, repo, now)
+	if open.Settled {
+		if r.alertsRead == nil {
+			r.alertsRead = map[string][]collect.DependabotAlert{}
+		}
+		r.alertsRead[repo.FullName] = open.Alerts
+	}
+	return points, err
+}
+
+// settleAlerts moves the open alerts the security pass left into the state
+// file when every sink took its rows, for one repository or, with full empty,
+// for all of them, and drops them either way.
+func (r *Runner) settleAlerts(full string, delivered bool) {
+	for name, alerts := range r.alertsRead {
+		if full != "" && name != full {
+			continue
+		}
+		if delivered {
+			r.State.KeepOpenAlerts(name, alerts)
+		}
+		delete(r.alertsRead, name)
+	}
+}
+
 // settleHead records the head one repository was read up to, for a walk that
 // delivers a repository at a time, or drops it when its rows did not arrive.
+// The security pass's open alerts are settled here on the same terms.
 func (r *Runner) settleHead(family string, repo collect.Repo, delivered bool, now time.Time) {
+	if family == "security" {
+		r.settleAlerts(repo.FullName, delivered)
+		return
+	}
 	if family != "commits" {
 		return
 	}

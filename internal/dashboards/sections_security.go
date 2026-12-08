@@ -317,9 +317,12 @@ const securityOldestDesc = "The alerts still open, oldest first, whatever the da
 	"alerts of a repository in every state, and a repository with more has its " +
 	"counts taken from a read of the open ones alone. There an open alert no sweep " +
 	"has reached, behind a hundred newer ones since before the collector started, " +
-	"is counted and not listed here, and an alert fixed while it sat behind the " +
-	"newest hundred stays listed here as open, until a backfill reads the whole " +
-	"list. Open for is counted from " +
+	"is counted and not listed here. A Dependabot alert that leaves the open ones " +
+	"is asked for by number by the next sweep, so one fixed behind the newest " +
+	"hundred is written as it is now and one GitHub withdrew, which no list " +
+	"returns any more, is written as withdrawn, and neither stays here. A code " +
+	"scanning alert fixed behind the newest hundred stays listed here as open " +
+	"until a backfill reads the whole list. Open for is counted from " +
 	"the row's own date to now, so it is right when the panel is drawn rather than " +
 	"when the last sweep ran. The " +
 	"link opens the alert, which GitHub shows to the owner alone."
@@ -346,8 +349,12 @@ func scanningAndResolution(b *builder) []Panel {
 	// of this measurement carries `alert_state`, whatever the account has done
 	// with its alerts, and fixed against dismissed is what the column was there
 	// to say.
+	//
+	// The severity is alert_severity, a field, since 2.9.0: an advisory
+	// GitHub re-rated after the alert was raised was two rows of it as a tag,
+	// and this table counted it twice.
 	resolve := `SELECT package AS "Package", time AS "Raised", repo AS "Repository",` +
-		` severity AS "Severity", summary AS "Advisory",` +
+		` alert_severity AS "Severity", summary AS "Advisory",` +
 		` COALESCE(cvss_v4, cvss) AS "` + securityCVSS + `", alert_state AS "` + securityOutcome + `",` +
 		` seconds_to_resolve AS "Time to resolve", url AS "Link"` +
 		" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND " + RF +
@@ -356,6 +363,10 @@ func scanningAndResolution(b *builder) []Panel {
 	// field on the row, since it moves after the date the row carries, and
 	// the exporter reads it back as a label.
 	resolved := `alert_state!="open",` + PF
+	// A Dependabot alert GitHub withdrew is no longer open and was not
+	// resolved either: nobody fixed or dismissed it, and it has no time to
+	// resolve, which is what keeps it out of the SQL table.
+	resolvedDep := `alert_state!~"open|withdrawn",` + PF
 	csi := "gh_code_scanning_alert_item"
 	scanResolve := `SELECT severity AS "Severity", COUNT(*) AS "Alerts",` +
 		` median(CAST(seconds_to_resolve AS DOUBLE)) AS "Time to resolve"` +
@@ -379,7 +390,7 @@ func scanningAndResolution(b *builder) []Panel {
 	openAlerts := " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'"
 	openFor := `date_part('epoch', now() - time) AS "Open for"`
 	oldest := `SELECT package AS "What", time AS "Raised", 'dependabot' AS "Kind",` +
-		` repo AS "Repository", severity AS "Severity", summary AS "Detail",` +
+		` repo AS "Repository", alert_severity AS "Severity", summary AS "Detail",` +
 		" " + openFor + `, url AS "Link"` +
 		securityFrom + di + openAlerts +
 		" UNION ALL " +
@@ -397,14 +408,14 @@ func scanningAndResolution(b *builder) []Panel {
 		[]named{{"severity.keyword", "Severity"}, {"n", "Alerts"}, {"t", securityResolveTime}},
 		[]string{ESF, "NOT alert_state:open"})
 
-	resGR, resGRtf := gTbl(grGroupBy(rp(di, "seconds_to_resolve"), di, "avg", "repo", "severity", "package"),
-		"Repository, severity, package", []col{{"count", "Alerts"}, {"median", securityResolveTime}})
+	resGR, resGRtf := gTbl(grGroupBy(rp(di, "seconds_to_resolve"), di, "avg", "repo", "package"),
+		"Repository, package", []col{{"count", "Alerts"}, {"median", securityResolveTime}})
 	// The documents themselves: the advisory text is a string, and a
 	// top_metrics over a string panics the plugin.
 	resES, resEStf := b.esRaw(di, 25, []named{
 		{"@timestamp", "Raised"},
 		{"repo", "Repository"},
-		{"severity", "Severity"},
+		{"alert_severity", "Severity"},
 		{"package", "Package"},
 		{"summary", "Advisory"},
 		{"cvss_v4", "CVSS v4"},
@@ -428,12 +439,12 @@ func scanningAndResolution(b *builder) []Panel {
 	// requires the metric to be its own direct child, and this one sits four
 	// buckets deeper, so Elasticsearch would refuse the order path outright.
 	oldestES, oldestEStf := esTbl(di,
-		append(b.tmRepo(50), b.tm("number", 25), b.tm("severity", 5), b.tm("package", 5), b.tmURL()),
+		append(b.tmRepo(50), b.tm("number", 25), b.tm("alert_severity", 5), b.tm("package", 5), b.tmURL()),
 		[]any{b.metric("min", "@timestamp", nil)},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{"number.keyword", "Number"},
-			{"severity.keyword", "Severity"},
+			{"alert_severity.keyword", "Severity"},
 			{"package.keyword", "What"},
 			{"url.keyword", "Link"},
 			{"m", "Raised"},
@@ -476,12 +487,12 @@ func scanningAndResolution(b *builder) []Panel {
 			}),
 		panel("table", "Time to resolve an alert", box{W: 12, H: 8, X: 12, Y: 12}, []Target{sqlT(resolve)}, &P{
 			Prom: []Target{
-				promTbl(fmt.Sprintf("sum by (severity) (increase(github_dependabot_alerts_total{%s}[$__range]))", resolved), "A"),
-				promTbl(fmt.Sprintf("max by (severity) (github_dependabot_alerts_cvss_mean{%s})", resolved), "B"),
-				promTbl(fmt.Sprintf("avg by (severity) (github_dependabot_alerts_seconds_to_resolve_mean{%s})", resolved), "C"),
+				promTbl(fmt.Sprintf("sum by (alert_severity) (increase(github_dependabot_alerts_total{%s}[$__range]))", resolvedDep), "A"),
+				promTbl(fmt.Sprintf("max by (alert_severity) (github_dependabot_alerts_cvss_mean{%s})", resolvedDep), "B"),
+				promTbl(fmt.Sprintf("avg by (alert_severity) (github_dependabot_alerts_seconds_to_resolve_mean{%s})", resolvedDep), "C"),
 			},
 			PromTF: merged(map[string]string{
-				"severity": "Severity", inventoryValueCol + "A": "Alerts",
+				"alert_severity": "Severity", inventoryValueCol + "A": "Alerts",
 				inventoryValueCol + "B": securityWorstCVSS, inventoryValueCol + "C": securityResolveTime,
 			}, nil),
 
@@ -504,8 +515,10 @@ func scanningAndResolution(b *builder) []Panel {
 				width(securityWorstCVSS, 120),
 			},
 			GR: resGR, GRTF: resGRtf, GRAt: map[string]string{"Alerts": "Advisory"},
-			GRDesc: "Graphite names each row repository, severity and package from the path " +
-				"and keeps no text, so the advisory is missing. " + grRows + " " + grSlot,
+			GRDesc: "Graphite names each row repository and package from the path and keeps " +
+				"no text, so the advisory and the severity are missing: the severity moves " +
+				"after an alert is raised, so it is a field, which Graphite does not keep as " +
+				"text. " + grRows + " " + grSlot,
 			ES: resES, ESTF: resEStf, ESDesc: esNewest,
 		}),
 		scanResultsByTool(b),

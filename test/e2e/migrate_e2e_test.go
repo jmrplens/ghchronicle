@@ -453,9 +453,18 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("-migrate -yes failed: %v\n%s\n%s", err, stdout, stderr)
 	}
-	want := "  applied     2.6.1/gh_discussion_comment/is_answer in telegraf: drop gh_discussion_comment in the " +
-		"store behind Telegraf, then read discussions and outbound again through it with -backfill -families discussions,outbound\n"
-	if !strings.Contains(stdout, want) || !strings.HasSuffix(stdout, "\n1 applied.\n") {
+	for _, want := range []string{
+		"  applied     2.6.1/gh_discussion_comment/is_answer in telegraf: drop gh_discussion_comment in the " +
+			"store behind Telegraf, then read discussions and outbound again through it with -backfill -families discussions,outbound\n",
+		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in telegraf: drop " +
+			"gh_dependabot_alert_item in the store behind Telegraf, then read security again through it with " +
+			"-backfill -families security\n",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
+		}
+	}
+	if !strings.HasSuffix(stdout, "\n2 applied.\n") {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -463,7 +472,8 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 	}
 	stdout, stderr, err = runSplit(t, time.Minute, "-config", cfg, "-migrate", "-yes")
 	if err != nil || !strings.HasSuffix(stdout, "\nNothing to migrate.\n") ||
-		!strings.Contains(stdout, "applied     2.6.1/gh_discussion_comment/is_answer: applied on ") {
+		!strings.Contains(stdout, "applied     2.6.1/gh_discussion_comment/is_answer: applied on ") ||
+		!strings.Contains(stdout, "applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope: applied on ") {
 		t.Errorf("the second -migrate -yes: %v\n%s\n%s", err, stdout, stderr)
 	}
 }
@@ -517,13 +527,18 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 		"  applied     2.6.1/gh_discussion_comment/is_answer in influxdb: InfluxDB set the table gh_discussion_comment aside",
 		"the old rows are kept as " + aside,
 		"  applied     2.6.1/gh_discussion_comment/is_answer in sql: wrote DROP TABLE IF EXISTS \"gh_discussion_comment\";",
+		// The state file says 2.6.0 wrote the SQL file, which the file
+		// cannot contradict, so the alerts of 2.9.0 are dropped there too;
+		// the InfluxDB, asked, holds no alert at all.
+		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in sql: wrote DROP TABLE IF EXISTS " +
+			"\"gh_dependabot_alert_item\";",
 		// The SQL file's bound is backfill.since, unset here, and the walk
 		// reads as far back as the furthest any store is owed.
-		"  refill      read discussions and outbound again, with no bound, writing gh_discussion_comment to " +
-			"influxdb and sql\n",
+		"  refill      read discussions, outbound and security again, with no bound, writing gh_discussion_comment " +
+			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
 		"  reconciled  gh_discussion_comment in influxdb: 2 items in " + aside + ", 6 now; " +
 			"1 GitHub no longer serves, whose rows are only in the copy until it is purged: 999999\n",
-		"\n2 applied.\n",
+		"\n3 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -574,8 +589,8 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			t.Errorf("the second run sent the store %.200s", r)
 		}
 	}
-	if strings.Count(readFile(t, sqlPath), "DROP TABLE") != 1 {
-		t.Error("the second run wrote the drop again")
+	if strings.Count(readFile(t, sqlPath), "DROP TABLE") != 2 {
+		t.Error("the second run wrote a drop again")
 	}
 }
 
@@ -610,21 +625,37 @@ func (s *oldInflux) clearedAndRefilled(t *testing.T) {
 	}
 }
 
-// refilledAfterTheDrop holds a SQL file to what it held, the drop, and the six
-// comments read back, and nothing else.
+// refilledAfterTheDrop holds a SQL file to what it held, the two drops, and
+// the six comments and the fixture's three alerts read back, in this
+// release's shape, and nothing else.
 func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 	t.Helper()
-	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n")
+	refilledAfterTheDrops(t, sql, earlier, 6)
+}
+
+// refilledAfterTheDrops is refilledAfterTheDrop for a file that held
+// earlier and gets comments back. The drops come in the registry's order,
+// and every statement after them is about one of the two tables.
+func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
+	t.Helper()
+	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
+		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n")
 	if !dropped {
-		t.Errorf("the SQL file does not start with what it held and the drop:\n%.400s", sql)
+		t.Fatalf("the SQL file does not hold what it held followed by the two drops:\n%.600s", sql)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
-		if !strings.Contains(line, `"gh_discussion_comment"`) {
-			t.Errorf("after the drop the SQL file holds %.120s", line)
+		comment, alert := strings.Contains(line, `"gh_discussion_comment"`), strings.Contains(line, `"gh_dependabot_alert_item"`)
+		if comment == alert || strings.Contains(line, `"is_answer"`) ||
+			strings.Contains(line, `"severity"`) || strings.Contains(line, `"relationship"`) || strings.Contains(line, `"scope"`) {
+			t.Errorf("after the drops the SQL file holds %.160s", line)
 		}
 	}
-	if got := strings.Count(after, "INSERT INTO"); got != 6 {
-		t.Errorf("the SQL file got %d comments back, want 6", got)
+	if got := strings.Count(after, `INSERT INTO "gh_discussion_comment"`); got != comments {
+		t.Errorf("the SQL file got %d comments back, want %d", got, comments)
+	}
+	// The fixture's three alerts, open, fixed and dismissed.
+	if got := strings.Count(after, `INSERT INTO "gh_dependabot_alert_item"`); got != 3 {
+		t.Errorf("the SQL file got %d alerts back, want 3", got)
 	}
 }
 
