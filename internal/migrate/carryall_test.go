@@ -591,3 +591,36 @@ func TestACarriedRowKeepsTheFieldItAlreadyHad(t *testing.T) {
 		}
 	}
 }
+
+// TestARowAlreadyInTheNewShapeWinsOverTheOldOne: a store 2.10.0 swept before
+// it was brought along holds a star in both shapes at one instant, the old
+// row with the language and count of its day and the new one with today's.
+// The new one is the later read, whatever the old one's fields sort as: kept
+// by the sort, Rust over Go here, a star taken back in between would keep the
+// stale row for good, since the walk never reaches it again. The old tag
+// comes back from PostgreSQL as an empty string in the key and from the
+// others as no column at all.
+func TestARowAlreadyInTheNewShapeWinsOverTheOldOne(t *testing.T) {
+	t.Parallel()
+	m, _ := registered(stars)
+	for _, emptyTag := range []bool{false, true} {
+		old := oldStar("gone-owner/taken-back", "Rust", starredTakenBack, 100)
+		current := oldStar("gone-owner/taken-back", "", starredTakenBack, 500)
+		if !emptyTag {
+			delete(current.Columns, "language")
+		}
+		current.Columns["repo_language"] = "Go"
+		for _, rows := range [][]teardown.Row{{old, current}, {current, old}} {
+			points, err := carried(m, rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(points) != 1 {
+				t.Fatalf("carried %d rows, want the one star", len(points))
+			}
+			if got := points[0].Fields; got["repo_language"] != "Go" || got["repo_stars"] != int64(500) {
+				t.Fatalf("empty tag %v: kept %v, want the row 2.10.0 wrote", emptyTag, got)
+			}
+		}
+	}
+}
