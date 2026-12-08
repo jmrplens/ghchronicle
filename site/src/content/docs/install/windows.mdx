@@ -64,8 +64,9 @@ ghchronicle -setup
 ```
 
 It asks for a token and where the numbers go, checks each answer against the
-thing it names, and writes a `config.yaml` under `%APPDATA%\ghchronicle` and,
-if you want one, a scheduled task you register with `schtasks`.
+thing it names, and writes a `config.yaml` under `%APPDATA%\ghchronicle`, the
+credentials beside it in `ghchronicle.env` and, if you want one, a scheduled
+task you register with `schtasks`: [the task it writes](#the-task--setup-writes).
 
 ## What is different here
 
@@ -290,6 +291,17 @@ has to be in the file.
   scope and a task that runs as that user.
 </Aside>
 
+Or keep them in a file, which is what `-setup` does: `NAME=value` lines in
+UTF-8, handed to the binary with
+[`-env-file`](/ghchronicle/reference/cli/#the-credentials-file), which reads
+them before the configuration and leaves any variable already set as it is.
+Go cannot give a file a mode on Windows, so close it yourself: Properties,
+Security, and remove every account but yours.
+
+```powershell
+ghchronicle -config "$env:APPDATA\ghchronicle\config.yaml" -env-file "$env:APPDATA\ghchronicle\ghchronicle.env" -once
+```
+
 ## Run it once
 
 The binary needs a configuration file, and
@@ -411,6 +423,11 @@ Start-ScheduledTask -TaskName ghchronicle
 Get-ScheduledTaskInfo -TaskName ghchronicle   # last run, last result
 ```
 
+With the credentials in a file rather than in the registry, add
+`-env-file "C:\ProgramData\ghchronicle\ghchronicle.env"` to `-Argument` in
+either shape: a task gives the program no environment of its own beyond the
+account's.
+
 `Stop-ScheduledTask` ends the process rather than asking it to finish: it is
 `taskkill /F` by another name, and it closes no sink on its way out. In the
 timer shape there is nothing to stop, which is most of why it is the better
@@ -421,6 +438,28 @@ default.
   configuration. Standard output from a scheduled task is discarded, and
   `Get-ScheduledTaskInfo` reports only the exit code.
 </Aside>
+
+### The task `-setup` writes
+
+`-setup` writes the running-all-the-time shape as an XML file,
+`%APPDATA%\ghchronicle\ghchronicle-task.xml`, in the UTF-16 its declaration
+names, and says the two commands that register and start it:
+
+```powershell
+schtasks /create /tn ghchronicle /xml "$env:APPDATA\ghchronicle\ghchronicle-task.xml"
+schtasks /run /tn ghchronicle
+```
+
+It starts at your own logon and runs as you, only while you are logged on,
+with `-config` and `-env-file` naming the two files beside it; it is started
+again a minute after it fails, three times, and battery power neither keeps it
+from starting nor stops it. Up to 2.8.x the task named no credentials file, so
+it had a token only when one was set for the account; it started at boot,
+which Microsoft documents as taking an administrator to register; and its
+file declared UTF-16 while being written in one byte a character. Every
+change is checked on a Windows runner by registering the task and deleting it
+again, under the runner's account, which is an administrator: whether an
+account that is not one may register it has not been tried.
 
 ## Build it from source
 

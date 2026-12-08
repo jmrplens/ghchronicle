@@ -91,7 +91,10 @@ caracteres.
 Esta es toda la razón de que el fichero se pueda versionar. La configuración es
 la forma del despliegue y le corresponde estar en control de versiones; los
 tokens son credenciales y les corresponde un fichero de entorno con modo 600, o
-un almacén de secretos.
+un almacén de secretos. systemd lee ese fichero para un servicio que arranca;
+cualquier otra cosa se lo pasa al binario con
+[`-env-file`](/ghchronicle/es/reference/cli/#el-fichero-de-credenciales), que
+lo lee del mismo modo antes de expandir los `${VAR}` de aquí.
 
 <FileTree>
 

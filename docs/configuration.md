@@ -85,7 +85,9 @@ cadence reaches the collector as those characters.
 This is the whole reason the file can be committed. The configuration is the
 shape of the deployment and belongs in version control; the tokens are
 credentials and belong in an environment file with mode 600, or in a secret
-store.
+store. systemd reads that file for a service it starts; anything else hands it
+to the binary with [`-env-file`](https://docs.jmrp.io/ghchronicle/reference/cli/#the-credentials-file),
+which reads it the same way before the `${VAR}` here are expanded.
 
 - /etc/ghchronicle/
   - config.yaml world readable, version controlled

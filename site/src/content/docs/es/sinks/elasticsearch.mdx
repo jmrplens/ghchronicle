@@ -108,7 +108,14 @@ apuntando a `<prefijo>-*`, porque cada objetivo nombra su propio índice en su
 consulta.
 
 Los paneles leen el prefijo por omisión, `ghchronicle`, y ningún otro: con otro
-prefijo el dashboard sale vacío, y publicarlo imprime un aviso. Pon el campo de
+prefijo el dashboard sale vacío, y publicarlo imprime un aviso. `-setup`
+escribe `ghchronicle`; ejecutado sobre una configuración que nombra otro
+prefijo, como la que escribía `-setup` de la 2.4.0 a la 2.8.0
+(`ghchronicle-`, que con el guion propio del destino da
+`ghchronicle--gh_repo`), lo dice y conserva ese
+prefijo salvo que se le diga otra cosa, porque las filas ya guardadas no se
+vuelven a enviar a índices nuevos: moverlas es reindexar cada índice a su
+nombre nuevo. Pon el campo de
 tiempo del datasource a `@timestamp`; el que crea ghchronicle ya lo lleva. Una
 tabla por elemento allí son los documentos más nuevos en sí, o el más nuevo de
 cada elemento cuando un elemento tiene varios; todo lo demás es una agregación

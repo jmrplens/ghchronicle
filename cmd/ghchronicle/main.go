@@ -142,7 +142,11 @@ func buildLine() string {
 // One value rather than a dozen loose pointers, so the run functions below can
 // be handed the whole answer and take from it what they need.
 type options struct {
-	path     string
+	path string
+	// envFile is the credentials file to read into the environment before
+	// the configuration expands its ${VAR}: what systemd's EnvironmentFile
+	// does, for the systems and the shells that have none.
+	envFile  string
 	once     bool
 	list     bool
 	showVer  bool
@@ -200,6 +204,9 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.path, "config", "config.yaml", "path to the configuration file")
+	fs.StringVar(&o.envFile, "env-file", "",
+		"read NAME=value lines from this file into the environment before the configuration is read, "+
+			"leaving any variable already set as it is; without it, "+config.EnvFileVariable+" names one")
 	fs.BoolVar(&o.once, "once", false, "run one sweep and exit")
 	fs.BoolVar(&o.list, "list", false, "list the repositories that would be collected and exit")
 	fs.BoolVar(&o.showVer, "version", false,
@@ -341,7 +348,8 @@ func execute(args []string, stdout, stderr io.Writer) {
 		return
 	}
 
-	if ranBeforeConfig(o, stdout, stderr) {
+	envWarnings, goOn := beforeConfig(o, stdout, stderr)
+	if !goOn {
 		return
 	}
 
@@ -358,7 +366,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 	if logCloser != nil {
 		defer func() { _ = logCloser.Close() }()
 	}
-	for _, w := range cfg.Warnings() {
+	for _, w := range append(envWarnings, cfg.Warnings()...) {
 		logger.Warn(w)
 	}
 	logSelection(cfg, logger)
@@ -501,6 +509,24 @@ func (o *options) needsNoToken() bool {
 	return o.backfillStatus || o.publishDashboard || o.uninstall != "" || o.migrate
 }
 
+// loadEnvFile reads the credentials file -env-file names, or the one
+// GHCHRONICLE_ENV_FILE names without it, into the process's environment, and
+// returns what is worth a warning once there is a logger to give it. Before
+// -setup too, which offers what the environment holds as its answers.
+func loadEnvFile(path string) ([]string, error) {
+	if path == "" {
+		path = os.Getenv(config.EnvFileVariable)
+	}
+	if path == "" {
+		return nil, nil
+	}
+	warnings, err := config.LoadEnvFile(path, os.LookupEnv, os.Setenv)
+	if err != nil {
+		return warnings, fmt.Errorf("the credentials file: %w", err)
+	}
+	return warnings, nil
+}
+
 // readCommandLine parses args and answers the flags that print and stop. It
 // reports whether the run goes on; when it does not, any exit it needed has
 // been taken.
@@ -640,26 +666,27 @@ func newAPI(cfg *config.Config, backfill bool, logger *slog.Logger) *ghapi.Clien
 	return api
 }
 
-// reported runs the flags that answer a question and return, and says whether
-// one of them did.
+// beforeConfig is what comes before the configuration is read: the
+// credentials file its ${VAR} are filled from, and the modes that run without
+// one. It returns the warnings for the logger the configuration makes, and
+// whether the run goes on to read it.
 //
-// Together rather than as two branches of execute, which each new one would
-// grow by two: they have the same shape, they write to stdout, and the run
-// ends after them.
-// ranBeforeConfig handles the modes that come before the configuration is
-// read, and says whether one of them did.
-//
-// Only -setup so far, and its whole reason is that one: the ordinary time to
-// run it is when there is no configuration yet, so loading one first would
-// refuse the very case it exists for.
-func ranBeforeConfig(o options, stdout, stderr io.Writer) bool {
-	if !o.setup {
-		return false
+// Only -setup runs without one so far, and its whole reason is that: the
+// ordinary time to run it is when there is no configuration yet, so loading
+// one first would refuse the very case it exists for.
+func beforeConfig(o options, stdout, stderr io.Writer) ([]string, bool) {
+	warnings, err := loadEnvFile(o.envFile)
+	if err != nil {
+		fatal(stderr, err)
+		return nil, false
 	}
-	if err := setupFrom(context.Background(), o, os.Stdin, stdout); err != nil {
+	if !o.setup {
+		return warnings, true
+	}
+	if err = setupFrom(context.Background(), o, os.Stdin, stdout); err != nil {
 		fatal(stderr, err)
 	}
-	return true
+	return nil, false
 }
 
 // withCard adds the thing that draws the SVG to the destinations, when one
@@ -682,6 +709,12 @@ func withCard(cfg *config.Config, o options, sinks []sink.Sink) (*render.Accumul
 	return accumulator, append(sinks, accumulator)
 }
 
+// reported runs the flags that answer a question and return, and says whether
+// one of them did.
+//
+// Together rather than as two branches of execute, which each new one would
+// grow by two: they have the same shape, they write to stdout, and the run
+// ends after them.
 func reported(ctx context.Context, o options, cfg *config.Config,
 	api *ghapi.Client, stdout, stderr io.Writer,
 ) bool {
@@ -1336,12 +1369,19 @@ func writeCard(path string, c *render.Card, opts *render.Options) error {
 // is created, so one left there readable by everyone would keep its own and
 // the rename would carry it over, to a card and to the credentials alike.
 func replaceFile(path string, data []byte) error {
+	return replaceFileMode(path, data, 0o600)
+}
+
+// replaceFileMode is replaceFile for a file that others are meant to read,
+// such as a systemd unit, which is why the mode is the caller's. The umask
+// still applies, and can only take permissions away.
+func replaceFileMode(path string, data []byte, mode os.FileMode) error {
 	path = filepath.Clean(path)
 	tmp := path + ".tmp"
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}

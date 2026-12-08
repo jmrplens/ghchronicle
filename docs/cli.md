@@ -19,6 +19,7 @@ ghchronicle -config /etc/ghchronicle/config.yaml
 | -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `-setup`             | off           | Ask what a working configuration needs, check each answer against the thing it names, and write it                                                                                                                                                                       |
 | `-config`            | `config.yaml` | Path to the configuration file; `-setup` without it writes to the system's own place instead                                                                                                                                                                             |
+| `-env-file`          | none          | Read `NAME=value` lines from this file into the environment before the configuration expands its `${VAR}`, leaving a variable already set as it is; without it, `GHCHRONICLE_ENV_FILE` names one                                                                         |
 | `-once`              | off           | Run one sweep and exit instead of scheduling; a family that is not due by its cadence is still skipped                                                                                                                                                                   |
 | `-list`              | off           | Print the repositories that would be collected, and which are set aside, then exit                                                                                                                                                                                       |
 | `-version`           | off           | Print the version, the commit and the build date, then exit                                                                                                                                                                                                              |
@@ -61,6 +62,43 @@ ghchronicle -card-layouts
 ghchronicle -config config.yaml -list
 ghchronicle -config config.yaml -backfill-status
 ```
+
+## The credentials file
+
+```sh
+ghchronicle -config config.yaml -env-file ghchronicle.env -once
+```
+
+`-env-file` reads a file of `NAME=value` lines into the environment before the
+configuration is read, so every `${VAR}` in it finds its value. It is what
+systemd's `EnvironmentFile=` does, for the places that have none: the launchd
+agent and the scheduled task `-setup` writes pass it, and so does the command
+`-setup` ends with, which is then one line in any shell. The file is read the
+way systemd reads one, so the file `-setup` writes means the same to both:
+
+- a blank line, or one starting with `#` or `;`, is skipped, and an
+  `export` before the name is allowed, for a file a shell sources as well;
+- a value in double quotes has `\"`, `\\`, `` \` `` and `\$` undone, and
+  keeps any other backslash as written;
+- a value in single quotes is taken exactly as written;
+- an unquoted value loses the whitespace around it, and a backslash before a
+  character stands for that character, so a value with a backslash in it,
+  such as a Windows path, goes in single quotes.
+
+A variable the environment already holds a value for is left as it is: what
+the shell, the service manager or the Action gave the process wins over the
+file. One set to nothing is filled from it. A name the file assigns twice
+takes the last, as systemd and a shell take it, so a token replaced by adding
+a line is the new one everywhere. The file has to be UTF-8; a file
+saved as UTF-16, which is what `>` writes in Windows PowerShell 5.1, is
+refused and says so. An error names the line it could not read and never what
+is on it, and nothing in the file is ever logged. On Linux and macOS a file
+that accounts other than its owner can read or change is used, with a warning
+to `chmod 600` it; Windows keeps no such mode, so there is no warning there.
+
+Without `-env-file`, a file named in `GHCHRONICLE_ENV_FILE` is read the same
+way. That variable is what the launchd agent of `-setup` from 2.4.0 to 2.8.x
+set, and nothing read it, so those agents started without a token until now.
 
 ## What an upgrade left in the stores
 
