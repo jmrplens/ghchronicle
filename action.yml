@@ -128,7 +128,7 @@ runs:
             # the runner can read. A refusal is asked again without it.
             listing=$(printf 'Authorization: Bearer %s\n' "$LOOKUP_TOKEN" | curl -fsL -H @- "$releases") || {
               listing=
-              echo "the release lookup with the workflow's token was refused; asking without it" >&2
+              echo "the release lookup with the workflow's token failed; asking without it" >&2
             }
           fi
           if [ -z "$listing" ]; then
