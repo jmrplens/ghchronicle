@@ -190,6 +190,9 @@ inputs](/ghchronicle/install/actions/#inputs).
 | Graphite                                                                      | Prints the commands that remove the old paths on the Graphite host                                                                         |
 | Telegraf                                                                      | Says what to do in the store behind it                                                                                                     |
 
+A move of 2.10.0 is not a clear: see [what moving does in each
+store](#what-moving-does-in-each-store).
+
 Each store touches that one measurement and nothing else: the table, index or
 paths named exactly, in the database, bucket, schema or prefix the sink writes
 to. A measurement that looks like it, another collector's tables and another
@@ -589,6 +592,104 @@ then on a withdrawn alert is written as `withdrawn`: see [the alert
 items](/ghchronicle/collectors/measurements/#security).
 
 ## To 2.10.0
+
+### Runs and jobs of one second are rows of their own
+
+Two runs of one workflow, event, conclusion and actor that finish in the same
+second had one identity, and every store kept one of them. Measured in
+production on 2026-12-08: 106 of 1,000 runs of one busy repository's week, and
+by estimate about 2% of the account's November. Two jobs of one name in two such
+runs were one row the same way. 2.10.0 writes each run and each job at an
+instant of its own inside its second, the second plus 1 ms and its id modulo
+999,000 in microseconds, the same instant on every read whatever else GitHub
+listed beside it, so re-collection still converges. A step stays one row of its
+job's name and second, the newest job's when two jobs of one pass meet there,
+now with `run_id` and `job_id`.
+
+A store that holds runs or jobs at their second would get each of them twice,
+at the second and at its own instant, so a store receives the new instant only
+once it holds none on the second: a store new to 2.10.0, or one `-migrate -yes`
+has moved. The change is two migrations, `2.10.0/gh_workflow_run/instant` and
+`2.10.0/gh_workflow_job/instant`, of a kind of their own: no tag changes, and
+nothing is read from GitHub again, since GitHub keeps runs for 90 days by
+default and the store's rows are the only copy of the older ones (29,322 of
+production's 78,142 runs and 181,949 of its 525,656 jobs on 2026-12-08). So **a
+start never moves them**, whatever `migrate` says. It says at every start that
+the move is pending, and until it is applied the store keeps receiving runs and
+jobs at their second, as 2.9.0 did. A run with no `run_id`, written before that
+field existed, and a job whose `url` names no job stay at their second. A job
+written before 2.10.0 has no `job_id`; the move reads it from the end of its
+`url` and writes it.
+
+A store found holding none keeps receiving each run at its own instant at a
+later start it does not answer. A SQL file and Telegraf cannot be asked, so
+they receive the new instant only once `-migrate -yes` has recorded the move
+there, even when the file or the state file is new: a new file can be replayed
+into a database 2.9.0 wrote, Telegraf can feed one, and the Action starts every
+run on a new state file. Until then the plan shows the move pending for them at
+every start.
+
+Every instance that writes to a store has to run 2.10.0 before the move. One
+still on 2.9.0 writes the runs it reads again at their second, beside the moved
+ones, and the plan then shows the move pending again; another `-migrate -yes`
+puts it right.
+
+### What moving does in each store
+
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Reads the table a day at a time, newest first, each day held to the rows the server counts in it, into a spool of gzipped line protocol beside the state file, `<state>-move-<measurement>.lp.gz`, synced to disk; deletes the table, which InfluxDB keeps aside as it keeps any; writes every row back, a run at its own instant; and removes the spool only once every day holds at least the rows it spooled |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                  |
+| [PostgreSQL](/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                          |
+| [Elasticsearch](/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                          |
+| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                         |
+| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                   |
+| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied                                                                                                                                                                                                                                   |
+
+Stop the service before applying it: `-migrate -yes` holds the state file's
+lock, and a move of InfluxDB 3 sets the table aside while it writes it back. A
+move cut short after the delete keeps the spool, and the next `-migrate -yes`
+resumes from it, so the history is lost only if both the spool and the server's
+copy of the table are. A start does not resume it, and warns until then. A
+second move finds nothing on the second and moves nothing.
+
+### Reading the runs back
+
+The runs a store never held come back only from GitHub, and only for as long as
+GitHub holds them, 90 days by default. After the move, a backfill of `actions`
+with `backfill.jobs: false` reads the runs alone, a page of a hundred a request,
+without listing every run's jobs again:
+
+```yaml
+backfill:
+  since: 90d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+Before the move the runs it reads are written at their second, and collapse
+again. The jobs of the runs it recovers come back only with `jobs: true`, one
+request a run.
+
+### Threads, analyses, artifacts and rule suites of one second are counted
+
+Inbox threads of one reason, repository and subject type that moved in one
+second were one row standing for one of them: 100 of the last 1,000 threads of
+the account's inbox on 2026-12-08. 2.10.0 writes one row that counts them,
+`notifications`, unread when any of them is, and does the same for code
+scanning analyses (`analyses`, `results` summed, the largest `rules`),
+artifacts (`artifacts`, `size_bytes` summed, `live` when any is) and rule
+suites and their failures (`suites`, `failures`). No migration is owed: the next
+read of each window writes the counted row over the old one, and a row older
+than GitHub's window keeps the count it had. The reads of the inbox between the
+daily one list read threads too, at the same page cost, so a read thread is
+counted beside an unread one of its second. A listing that stops with more to
+read leaves its oldest second to a deeper read, since part of a second would
+overwrite a whole row with a smaller count. Loki is handed every item as before,
+a line each.
 
 ### A starred repository's language is a field
 

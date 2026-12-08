@@ -715,6 +715,13 @@
       "example": "2y"
     },
     {
+      "key": "backfill.jobs",
+      "kind": "bool",
+      "group": "run",
+      "default": "true",
+      "example": "true"
+    },
+    {
       "key": "advisories",
       "kind": "block",
       "group": "run"

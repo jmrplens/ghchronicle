@@ -115,7 +115,6 @@ func (rs RuleSuites) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 	base := repoTags(repo.Owner, repo.Name)
 	var (
 		points []sink.Point
-		rows   = map[string]int{}
 		failed []error
 	)
 	for _, result := range ruleSuiteResults {
@@ -147,9 +146,19 @@ func (rs RuleSuites) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 			if !answered {
 				continue
 			}
-			points = addSuite(points, rows, suiteRow(tags, s, page, pts))
+			// The suite id is no tag, since it is a new series per push, so
+			// two suites of one repository, result, ref kind and actor in one
+			// second are one row: GitHub writes a suite per commit, and a push
+			// of several commits past a rule is one bypass to whoever reads
+			// the row. Each is a member, and sink.Settle folds them into the
+			// row that counts them, keeping the newest suite's details.
+			who := member(s.ID)
+			row := suiteRow(tags, s, page, pts)
+			row.Member = who
+			points = append(points, row)
 			for _, p := range pts {
-				points = addSuite(points, rows, p)
+				p.Member = who
+				points = append(points, p)
 			}
 		}
 	}
@@ -173,11 +182,16 @@ func (rs RuleSuites) list(ctx context.Context, c *ghapi.Client, repo Repo, resul
 			if page > 1 && (isSkippable(err) || isPaginationLimit(err)) {
 				return out, nil
 			}
-			return out, err
+			return withoutEdgeSuites(out), err
 		}
 		for _, s := range batch {
 			if rs.Walk.past(s.PushedAt) {
-				return out, nil
+				// The suites of this one's second that are inside the bound
+				// are the edge: the rest of that second is not read.
+				sec := s.PushedAt.Truncate(time.Second)
+				return slices.DeleteFunc(out, func(kept ruleSuite) bool {
+					return kept.PushedAt.Truncate(time.Second).Equal(sec)
+				}), nil
 			}
 			if s.Result != result || s.PushedAt.IsZero() || seen[s.ID] {
 				continue
@@ -186,10 +200,26 @@ func (rs RuleSuites) list(ctx context.Context, c *ghapi.Client, repo Repo, resul
 			out = append(out, s)
 		}
 		if len(batch) < 100 {
-			break
+			return out, nil
 		}
 	}
-	return out, nil
+	// The cap, on a full page.
+	return withoutEdgeSuites(out), nil
+}
+
+// withoutEdgeSuites leaves out the suites of the oldest second of a list that
+// stopped with suites still to read, for the reason withoutEdge gives.
+func withoutEdgeSuites(suites []ruleSuite) []ruleSuite {
+	if len(suites) == 0 {
+		return suites
+	}
+	oldest := suites[0].PushedAt.Truncate(time.Second)
+	for _, s := range suites[1:] {
+		if sec := s.PushedAt.Truncate(time.Second); sec.Before(oldest) {
+			oldest = sec
+		}
+	}
+	return slices.DeleteFunc(suites, func(s ruleSuite) bool { return s.PushedAt.Truncate(time.Second).Equal(oldest) })
 }
 
 // failures reads one suite's detail and makes a row of every rule that
@@ -270,29 +300,6 @@ func suiteRow(tags map[string]string, s ruleSuite, page string, failures []sink.
 		fields["actor_id"] = s.ActorID
 	}
 	return sink.Point{Measurement: "gh_rule_suite", Tags: tags, Fields: fields, Time: s.PushedAt}
-}
-
-// addSuite appends a row, or counts it into the row it shares an identity
-// with. The suite id is no tag, since it is a new series per push, so two
-// suites of one repository, result, ref kind and actor in one second are one
-// row: GitHub writes a suite per commit, and a push of several commits past
-// a rule is one bypass to whoever reads the row. The row keeps the newest
-// suite's details, the list being newest first, and counts them all.
-func addSuite(points []sink.Point, rows map[string]int, p sink.Point) []sink.Point {
-	id := sink.Identity(p)
-	at, again := rows[id]
-	if !again {
-		rows[id] = len(points)
-		return append(points, p)
-	}
-	for _, name := range []string{"suites", "failures"} {
-		if so, had := points[at].Fields[name].(int); had {
-			if more, has := p.Fields[name].(int); has {
-				points[at].Fields[name] = so + more
-			}
-		}
-	}
-	return points
 }
 
 // refType is the kind of ref a suite judged, from its full name. A ref of

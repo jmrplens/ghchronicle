@@ -334,8 +334,14 @@ every:
 # only when the API does, however many hours that takes. It applies to a run
 # started with -backfill and to nothing else.
 #
+# A backfill of actions lists every run's jobs too, one request a run. jobs:
+# false reads the runs alone, a hundred a request: how the runs of one second
+# that a release before 2.10.0 kept one row of are read back, without listing
+# every job again.
+#
 # backfill:
 #   since: 2y
+#   jobs: true
 
 # What a run that writes to the stores does, before its first sweep, about a
 # store an earlier release left in a shape this one no longer writes: a

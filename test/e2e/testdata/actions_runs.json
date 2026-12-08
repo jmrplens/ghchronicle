@@ -1,6 +1,20 @@
 {
-  "total_count": 3,
+  "total_count": 4,
   "workflow_runs": [
+    {
+      "id": 1000163136,
+      "run_number": 136,
+      "name": "CI",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "head_branch": "main",
+      "head_sha": "b1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "run_attempt": 1,
+      "created_at": "@DAYS_AGO_4@T10:00:05Z",
+      "run_started_at": "@DAYS_AGO_4@T10:00:35Z",
+      "updated_at": "@DAYS_AGO_4@T10:04:10Z"
+    },
     {
       "id": 1000163135,
       "run_number": 135,

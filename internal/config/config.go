@@ -104,7 +104,15 @@ type Backfill struct {
 	// no bound at all. No bound means the walk stops only when the API does,
 	// however many hours that takes.
 	Since string `yaml:"since" ghc:"example=2y"`
+	// Jobs says whether a backfill of actions lists every run's jobs as well
+	// as the runs, one request a run. Off, a backfill reads the runs alone, a
+	// page of a hundred a request: what recovers the runs 2.9.0 kept one row
+	// of a second for, without listing their jobs again. On unless refused.
+	Jobs *bool `yaml:"jobs" ghc:"example=true"`
 }
+
+// ListsJobs resolves Jobs: on unless the config refuses it.
+func (b Backfill) ListsJobs() bool { return Enabled(b.Jobs) }
 
 // SinceTime resolves Since against now. Zero means unbounded.
 func (b Backfill) SinceTime(now time.Time) (time.Time, error) {
@@ -1000,6 +1008,17 @@ func (c *Config) BackfillProgressFile() string {
 		return ""
 	}
 	return strings.TrimSuffix(c.StateFile, ".json") + "-progress.json"
+}
+
+// MoveFile is where a move of InfluxDB 3's rows to their own instants writes
+// every row of the measurement before it sets the table aside: beside the
+// state file, since the state file is what a run that resumes the move reads.
+// Empty when there is no state file, and InfluxDB 3 is then not moved.
+func (c *Config) MoveFile(measurement string) string {
+	if c.StateFile == "" {
+		return ""
+	}
+	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + ".lp.gz"
 }
 
 // RefillProgressFile is where the refill of a migration keeps its checkpoint:

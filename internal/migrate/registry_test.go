@@ -53,17 +53,7 @@ func checkEntry(t *testing.T, m Migration) {
 	if m.Kind == Value && len(m.OldTags) > 0 {
 		t.Errorf("%s changes a value and names old tags, which only an identity change has", m.ID)
 	}
-	if len(m.Families) == 0 {
-		t.Errorf("%s names no family, so nothing could read it again", m.ID)
-	}
-	for _, f := range m.Families {
-		if !slices.Contains(config.Families(), f) {
-			t.Errorf("%s names %q, which is not a family", m.ID, f)
-		}
-	}
-	if !slices.IsSorted(m.Families) {
-		t.Errorf("%s: families %v are not sorted, which the refill's checkpoint compares", m.ID, m.Families)
-	}
+	checkFamilies(t, m)
 	tags, written := Tags(m.Measurement)
 	if !written {
 		t.Errorf("%s is about %s, which a sweep of the fake does not write", m.ID, m.Measurement)
@@ -78,6 +68,9 @@ func checkEntry(t *testing.T, m Migration) {
 		t.Errorf("%s: account tag %q is not a tag of %s", m.ID, m.Account, m.Measurement)
 	}
 	checkAuthor(t, m, tags)
+	if checkMove(t, m) {
+		return
+	}
 	if m.noteOnly() != (len(m.Item) == 0) {
 		t.Errorf("%s: item %v; a change that is read back names the tags of one item, and only such a change",
 			m.ID, m.Item)
@@ -89,6 +82,46 @@ func checkEntry(t *testing.T, m Migration) {
 		}
 	}
 	checkCarry(t, m, tags)
+}
+
+// checkFamilies holds an entry's families to being families, and sorted.
+func checkFamilies(t *testing.T, m Migration) {
+	t.Helper()
+	if len(m.Families) == 0 {
+		t.Errorf("%s names no family, so nothing could read it again", m.ID)
+	}
+	for _, f := range m.Families {
+		if !slices.Contains(config.Families(), f) {
+			t.Errorf("%s names %q, which is not a family", m.ID, f)
+		}
+	}
+	if !slices.IsSorted(m.Families) {
+		t.Errorf("%s: families %v are not sorted, which the refill's checkpoint compares", m.ID, m.Families)
+	}
+}
+
+// checkMove holds an entry to the rules of a move, and reports whether it is
+// one: what it reads the id from, and nothing a change of tags has. A move
+// reads nothing back, so it names no item, and it carries nothing.
+func checkMove(t *testing.T, m Migration) bool {
+	t.Helper()
+	if m.Kind != Instant {
+		if m.Moved != "" || m.MovedFrom != "" {
+			t.Errorf("%s names a field to move by, which only a move does", m.ID)
+		}
+		return false
+	}
+	if m.Moved == "" {
+		t.Errorf("%s is a move and names no field its rows carry their id in", m.ID)
+	}
+	if len(m.OldTags) > 0 || len(m.Item) > 0 || len(m.Carry) > 0 || m.Author != "" {
+		t.Errorf("%s is a move and names old tags, an item, a carry or an author, which only a change of tags has",
+			m.ID)
+	}
+	if m.noteOnly() {
+		t.Errorf("%s is a move that nothing can apply", m.ID)
+	}
+	return true
 }
 
 // checkCarry holds an entry's Carry to its old tags: each named once, as a

@@ -318,7 +318,7 @@ func TestMigrateYesPipesIntoPsql(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gh := newSuiteGitHub(t)
+	gh := newSQLStoresGitHub(t)
 	if err = os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"last_run":{"repo":"2026-09-27T10:00:00Z"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

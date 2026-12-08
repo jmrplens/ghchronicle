@@ -12726,7 +12726,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "group(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8), removeEmptySeries(alias(removeBelowValue(diffSeries(sumSeries(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")), sumSeries(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8))), 1), \"other\")))",
+              "target": "group(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8), removeEmptySeries(alias(removeBelowValue(diffSeries(sumSeries(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")), sumSeries(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8))), 1), \"other\")))",
               "textEditor": true
             }
           ],

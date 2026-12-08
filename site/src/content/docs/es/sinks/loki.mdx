@@ -229,6 +229,10 @@ cambia ningún stream, y [`-migrate`](/ghchronicle/es/install/upgrading/#migraci
 no tiene nada que hacer aquí. Una línea es lo que se dijo cuando se dijo, y
 Loki rechaza de todos modos las entradas más antiguas que su ventana.
 
+Loki guarda una línea por elemento, así que dos ejecuciones, o dos hilos de la
+bandeja, de un mismo segundo eran dos líneas antes de la 2.10.0 y lo siguen
+siendo: aquí no se junta ni se mueve nada.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Loki con los demás, y

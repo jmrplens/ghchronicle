@@ -10,9 +10,51 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
+
+// fakeMover is a store that moves, and records what it was asked.
+type fakeMover struct {
+	fakeClearer
+	specs []teardown.MoveSpec
+}
+
+func (f *fakeMover) Move(_ context.Context, spec teardown.MoveSpec, at time.Time) (teardown.Aside, error) {
+	f.specs = append(f.specs, spec)
+	return teardown.Aside{
+		Name: spec.Measurement + "-" + at.UTC().Format("20060102T150405"), Measurement: spec.Measurement,
+		At: at,
+	}, nil
+}
+
+// TestAClearingMovesOnlyWhereTheStoreCan: a store that can move is handed
+// the move, with the tags this release writes and the spool beside the state
+// file, and never cleared; one that cannot is left as it was.
+func TestAClearingMovesOnlyWhereTheStoreCan(t *testing.T) {
+	t.Parallel()
+	it := Item{Migration: Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == jobsMoved })]}
+	cfg := &config.Config{StateFile: "/var/lib/ghchronicle/state.json"}
+	when := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	mover := &fakeMover{}
+	mover.name = "postgres"
+	out, err := Clearing{Store: mover, Config: cfg, Now: func() time.Time { return when }}.Move(t.Context(), it)
+	if err != nil || len(mover.cleared) > 0 || len(mover.specs) != 1 || out.Kept == nil ||
+		out.Kept.Name != "gh_workflow_job-20261208T090000" {
+		t.Fatalf("a move = %+v, %v; cleared %v", out, err, mover.cleared)
+	}
+	spec := mover.specs[0]
+	if spec.Moved != "job_id" || spec.MovedFrom != "url" || !slices.Contains(spec.Tags, "job_name") ||
+		spec.Spool != "/var/lib/ghchronicle/state-move-gh_workflow_job.lp.gz" {
+		t.Errorf("the store was asked to move %+v", spec)
+	}
+	clearer := &fakeClearer{name: "influxdb"}
+	if _, err = (Clearing{Store: clearer, Config: cfg}).Move(t.Context(), it); !errors.Is(err, teardown.ErrUntouched) ||
+		len(clearer.cleared) > 0 {
+		t.Errorf("a store that cannot move answered %v and was cleared %v", err, clearer.cleared)
+	}
+}
 
 // fakeClearer clears the way a store that keeps a copy does, or fails.
 type fakeClearer struct {
@@ -98,10 +140,26 @@ func TestApplyingRecordsTheCopy(t *testing.T) {
 	}
 }
 
-// dropRecorder is a sink that writes drops.
-type dropRecorder struct{ dropped []string }
+// dropRecorder is a sink that writes drops and statements.
+type dropRecorder struct{ dropped, statements []string }
 
 func (d *dropRecorder) Drop(m string) error { d.dropped = append(d.dropped, m); return nil }
+
+func (d *dropRecorder) Statement(s string) error { d.statements = append(d.statements, s); return nil }
+
+// TestTheSQLFileIsToldToMoveTheTable: a move is the one block that moves the
+// one measurement, and drops nothing.
+func TestTheSQLFileIsToldToMoveTheTable(t *testing.T) {
+	t.Parallel()
+	d := &dropRecorder{}
+	it := Item{Migration: Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == runsMoved })]}
+	out, err := Dropping{Sink: d, Path: "/var/lib/ghchronicle/points.sql"}.Move(t.Context(), it)
+	want := teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})
+	if err != nil || len(d.dropped) > 0 || !slices.Equal(d.statements, []string{want}) ||
+		!strings.Contains(out.Did, "/var/lib/ghchronicle/points.sql") {
+		t.Errorf("dropped %v and wrote %v: %+v, %v", d.dropped, d.statements, out, err)
+	}
+}
 
 // TestTheSQLFileIsToldToDropTheTable, the one measurement, and says where.
 func TestTheSQLFileIsToldToDropTheTable(t *testing.T) {

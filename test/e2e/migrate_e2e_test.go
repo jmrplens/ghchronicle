@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
@@ -271,7 +273,9 @@ func TestMigrateIsADryRunThatChangesNothing(t *testing.T) {
 }
 
 // TestMigrateOnAFreshInstallHasNothingToDo: no state file, no SQL file yet
-// and a store with no table. Nothing is pending, and nothing is created.
+// and a store with no table. Nothing is pending but the move of runs and jobs
+// in the SQL file, which says nothing of the database it is replayed into,
+// and nothing is created.
 func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	t.Parallel()
 	gh := newFakeGitHub(t)
@@ -283,9 +287,14 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("-migrate failed: %v\n%s", err, out)
 	}
-	if !strings.HasSuffix(string(out), "Nothing to migrate. Nothing was changed.\n") ||
-		strings.Contains(string(out), "pending") {
-		t.Errorf("a fresh install's plan:\n%s", out)
+	plan := string(out)
+	if !strings.Contains(plan, "\n2 pending. Nothing was changed.\n") ||
+		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
+		strings.Count(plan, "  pending     ") != 2 {
+		t.Errorf("a fresh install's plan, want the SQL file's two moves pending and nothing else:\n%s", out)
+	}
+	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 {
+		t.Errorf("the moves pending are not the SQL file's:\n%s", out)
 	}
 	if after := snapshot(t, dir); !maps.Equal(before, after) {
 		t.Errorf("a dry run created %v", fileNames(after))
@@ -466,7 +475,7 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
 		}
 	}
-	if !strings.HasSuffix(stdout, "\n3 applied.\n") {
+	if !strings.HasSuffix(stdout, "\n5 applied.\n") {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -543,7 +552,7 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
 		"  reconciled  gh_discussion_comment in influxdb: 2 items in " + aside + ", 6 now; " +
 			"1 GitHub no longer serves, whose rows are only in the copy until it is purged: 999999\n",
-		"\n4 applied.\n",
+		"\n6 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -594,8 +603,9 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			t.Errorf("the second run sent the store %.200s", r)
 		}
 	}
-	if strings.Count(readFile(t, sqlPath), "DROP TABLE") != 3 {
-		t.Error("the second run wrote a drop again")
+	sql := readFile(t, sqlPath)
+	if got := fmt.Sprint(strings.Count(sql, "DROP TABLE IF EXISTS"), " ", strings.Count(sql, "DO $ghchronicle_move$")); got != "3 2" {
+		t.Errorf("the file holds %s drops and moves after a second run, want 3 and 2", got)
 	}
 }
 
@@ -643,10 +653,14 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 // and every statement after them is about one of the three tables.
 func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	t.Helper()
+	// The moves of 2.10.0 follow, each one DO block naming its table, before
+	// any row read again.
 	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
-		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n")
+		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"})+"\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})+"\n")
 	if !dropped {
-		t.Fatalf("the SQL file does not hold what it held followed by the three drops:\n%.600s", sql)
+		t.Fatalf("the SQL file does not hold what it held followed by the three drops and the two moves:\n%.1600s", sql)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
 		tables := 0

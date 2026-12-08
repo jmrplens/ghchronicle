@@ -418,7 +418,9 @@ func scanningAndResolution(b *builder) []Panel {
 	// Eight tools and a remainder: with 57 repositories in the picker this
 	// returned 14 series, and its legend hid 216 pixels of a 143 pixel plot
 	// on a phone, which is the worst of the whole dashboard.
-	analyses := topSeries("gh_code_scanning_analysis", "tool", "1", "analyses", RF)
+	// Summed and not counted: two analyses of one tool, ref and category in
+	// one second are one row whose analyses says two (see sink.Settle).
+	analyses := topSeries("gh_code_scanning_analysis", "tool", "analyses", "analyses", RF)
 	// One row per resolved alert rather than one per severity: the row says
 	// which advisory it was, which a count by severity cannot. The score is
 	// the v4 one where the advisory has it; `cvss` is absent on a v4-only
@@ -546,8 +548,8 @@ func scanningAndResolution(b *builder) []Panel {
 				"that ran the most in the range are named; the rest are `other`. " +
 				bucketFollowsRange,
 			PromDesc: sinceStart,
-			GR:       []Target{grq(grOther(topSeriesKept, perBucket(nonNull(rp(an, "analyses")), gn(an, "tool"))))},
-			ES:       []Target{b.esDaily(an, b.mCount(), "tool", "", []string{ESF}, "")},
+			GR:       []Target{grq(grOther(topSeriesKept, perBucket(rp(an, "analyses"), gn(an, "tool"))))},
+			ES:       []Target{b.esDaily(an, b.mSum("analyses"), "tool", "", []string{ESF}, "")},
 			ESDesc:   esUnfolded(esDailyTerms, "tools", "series"),
 		}),
 		panel("table", "Scanning alerts resolved", box{W: 24, H: 7, X: 0, Y: 20},
@@ -872,7 +874,7 @@ func scanResultsByTool(b *builder) Panel {
 	),
 		"Tool, repository", []col{{"sum", "Results"}})
 	toolES, toolEStf := esTbl(an, append([]any{b.tm("tool", 10)}, b.tmRepo(50)...),
-		[]any{b.mCount(), b.mSum("results"), b.mMax("rules")},
+		[]any{b.mSum("analyses"), b.mSum("results"), b.mMax("rules")},
 		[]named{
 			{"tool.keyword", "Tool"},
 			{inventoryRepoTerm, "Repository"},
@@ -883,7 +885,7 @@ func scanResultsByTool(b *builder) Panel {
 
 	return panel("table", "Scan results by tool", box{W: 24, H: 7, X: 0, Y: 27}, []Target{sqlT(
 		`SELECT tool AS "Tool", SUM(results) AS "Results", repo AS "Repository",` +
-			` COUNT(*) AS "Runs", MAX(rules) AS "Rules"` +
+			` SUM(analyses) AS "Runs", MAX(rules) AS "Rules"` +
 			" FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND " + RF +
 			" GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name LIMIT 25",
 	)}, &P{

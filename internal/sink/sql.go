@@ -147,6 +147,25 @@ func (s *SQL) Drop(measurement string) error {
 	return nil
 }
 
+// Statement writes one statement a migration made, as it is, between the
+// rows before it and the rows after it.
+func (s *SQL) Statement(stmt string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.file != nil {
+		if err := s.file.open(); err != nil {
+			return err
+		}
+	}
+	if err := s.emit(stmt); err != nil {
+		return err
+	}
+	if s.w != nil {
+		return s.w.Flush()
+	}
+	return nil
+}
+
 // sqlShape is the union of what a batch carries for one measurement. The
 // union rather than the first point, because the first sweep of a family is
 // one batch and a column missing from the first row is usually present in the

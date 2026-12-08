@@ -91,6 +91,28 @@ func TestASweepDoesNotListTheJobsItAlreadyWrote(t *testing.T) {
 	}
 }
 
+// TestABackfillListsJobsUnlessTheConfigRefuses: a backfill lists every
+// run's jobs by default, and the runs alone under backfill.jobs: false, the
+// recovery of the runs a release before 2.10.0 kept one row of a second for.
+// A sweep lists jobs either way.
+func TestABackfillListsJobsUnlessTheConfigRefuses(t *testing.T) {
+	t.Parallel()
+	r, _, _ := fakeRunner(t)
+	r.Backfill = true
+	if !r.actions(time.Now()).Jobs {
+		t.Error("a backfill with backfill.jobs unset lists no jobs")
+	}
+	off := false
+	r.Cfg.Backfill.Jobs = &off
+	if r.actions(time.Now()).Jobs {
+		t.Error("a backfill under backfill.jobs: false lists jobs")
+	}
+	r.Backfill = false
+	if !r.actions(time.Now()).Jobs {
+		t.Error("a sweep under backfill.jobs: false lists no jobs")
+	}
+}
+
 // TestTheFirstSweepRemembersEveryRepositorysRuns: actions is built once per
 // repository, and on the first sweep the family is not yet marked for any
 // of them. What the first repository's collector remembered must still be

@@ -1156,8 +1156,10 @@ func TestTheAnalysesWalkEndsAtItsCapAnEmptyPageOrTheBound(t *testing.T) {
 	if got := reposPagesAsked(capped, path); !slices.Equal(got, []string{"1", "2", "3"}) {
 		t.Errorf("asked for pages %v, want 1, 2 and 3", got)
 	}
-	if len(points) != 300 {
-		t.Errorf("got %d analyses, want the 300 of three full pages", len(points))
+	// The cap ended the walk on a full page, so the oldest second, which
+	// the fourth page may go on, is left to a deeper read (withoutEdge).
+	if len(points) != 299 {
+		t.Errorf("got %d analyses, want the 300 of three full pages less the oldest second", len(points))
 	}
 
 	ended := newFixtureServer(t)
@@ -1190,8 +1192,9 @@ func TestTheAnalysesWalkEndsAtItsCapAnEmptyPageOrTheBound(t *testing.T) {
 	broken := newFixtureServer(t)
 	reposAnalysisPages(t, broken, 1, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
 	points, err = Analyses{Walk: Walk{Pages: 3}}.Collect(ctx(t), broken.Client, testRepo, testNow)
-	if err == nil || len(points) != 100 {
-		t.Errorf("after a 500: %d analyses, err %v; want the 100 read and the error", len(points), err)
+	if err == nil || len(points) != 99 {
+		t.Errorf("after a 500: %d analyses, err %v; want the 100 read less the oldest second, and the error",
+			len(points), err)
 	}
 }
 

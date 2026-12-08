@@ -74,6 +74,12 @@ func sweptFamilies() []string {
 // a build and a start.
 func sweepFake(t *testing.T, families []string) map[string][]string {
 	t.Helper()
+	return sweepInto(t, families, &tagSink{tags: map[string]map[string]bool{}}).shapes()
+}
+
+// sweepInto runs the sweep sweepFake runs, into the sink given.
+func sweepInto[S sink.Sink](t *testing.T, families []string, kept S) S {
+	t.Helper()
 	fake := fakegh.New(t, "../../test/e2e/testdata")
 	api := ghapi.New("test-token", 10*time.Second)
 	api.SetBaseURL(fake.URL())
@@ -91,7 +97,6 @@ func sweepFake(t *testing.T, families []string) map[string][]string {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	kept := &tagSink{tags: map[string]map[string]bool{}}
 	r := &run.Runner{
 		Cfg: cfg, API: api, Sinks: []sink.Sink{kept},
 		State: run.LoadState(filepath.Join(t.TempDir(), "state.json")),
@@ -101,5 +106,5 @@ func sweepFake(t *testing.T, families []string) map[string][]string {
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatalf("sweeping the fake with %v: %v", families, err)
 	}
-	return kept.shapes()
+	return kept
 }

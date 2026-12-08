@@ -1181,3 +1181,45 @@ func TestAPushLokiTookButForEntriesBehindIsWritten(t *testing.T) {
 		})
 	}
 }
+
+// TestLokiWritesEveryThreadOfOneSecond: two inbox threads of one reason,
+// repository and subject type that moved in one second are one row in a
+// store, which counts them, and two lines in Loki, each with its own title,
+// as up to 2.9.0: Loki is handed the items as the collector wrote them, never
+// folded.
+func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	at := time.Now().Truncate(time.Second)
+	thread := func(id, title string, unread bool) Point {
+		return Point{
+			Measurement: "gh_notification", Member: id, Time: at,
+			Tags:   map[string]string{"full_name": "o/r", "reason": "ci_activity", "subject_type": "CheckSuite"},
+			Fields: map[string]any{"notifications": 1, "is_unread": unread, "title": title},
+		}
+	}
+	n, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(t.Context(), []Point{
+		thread("101", "CI failed on main", true), thread("102", "CI passed on dev", false),
+	})
+	if err != nil || n != 2 {
+		t.Fatalf("write = %d, %v", n, err)
+	}
+	var lines []string
+	for _, s := range got.Streams {
+		for _, v := range s.Values {
+			// The sentence, before the fields that follow it.
+			sentence, _, _ := strings.Cut(v[1], " full_name=")
+			lines = append(lines, sentence)
+		}
+	}
+	slices.Sort(lines)
+	want := []string{"o/r: CI failed on main (ci_activity)", "o/r: CI passed on dev (ci_activity)"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
+	}
+}

@@ -240,6 +240,23 @@ no escribió volvió con su severidad, su relación y su alcance como columnas
 fuera de la clave. Un traslado que falla deja la relectura pendiente, y la copia
 no se borra mientras lo esté.
 
+**El movimiento de la 2.10.0 se hace en el sitio.** Una ejecución o un job
+guardado en su segundo se mueve a un instante propio (ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100)) solo con `-migrate -yes`,
+nunca en un arranque. El sink que se conecta copia primero la tabla a
+`<medida>-<instante>` con todos sus índices y después, en una transacción,
+rellena `job_id` con el final de la `url` de un job donde está vacío, inserta
+cada fila de un segundo entero en su instante propio, borra la fila de la que
+salió, y conserva una fila que ya estaba en ese instante frente a la movida. Una
+tabla sin nada en el segundo no se copia. ghchronicle borra la copia 24 horas
+después, como borra cualquiera. En el fichero SQL el movimiento es un bloque
+`DO` que nombra la única tabla, que la mueve donde se reproduzca el fichero y no
+hace nada donde la tabla no existe. Hasta que `-migrate -yes` lo ha escrito, un
+fichero SQL recibe cada ejecución y cada job en su segundo, también uno nuevo,
+porque puede reproducirse en una base de datos que escribió la 2.9.0. **Probado contra PostgreSQL 17**: el job
+55001234567 quedó en `.291567` de su segundo, un segundo movimiento no cambió
+nada, y las demás tablas no se tocaron.
+
 ## TimescaleDB
 
 Convierte cada tabla en hypertable una vez exista. La clave primaria ya incluye

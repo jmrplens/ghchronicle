@@ -247,7 +247,7 @@ func fileInfluxTwin(ctx context.Context, t *testing.T) (points map[string]influx
 		t.Fatalf("building the collector: %v", err)
 	}
 	path := filepath.Join(dir, "points.influx")
-	gh := newSuiteGitHub(t)
+	gh := newSQLStoresGitHub(t)
 	cfg, err := fileInfluxConfig(dir, gh.URL(), path)
 	if err != nil {
 		t.Fatalf("writing the config: %v", err)

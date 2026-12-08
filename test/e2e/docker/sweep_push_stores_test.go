@@ -97,7 +97,7 @@ func pushSweepInto(ctx context.Context, tb testing.TB, s *Stack, name string) (*
 		return nil, err
 	}
 	sweep := &pushSweep{Dir: dir, Points: filepath.Join(dir, "points.jsonl"), Now: suiteNow()}
-	gh := newSuiteGitHub(tb)
+	gh := newSQLStoresGitHub(tb)
 	sweep.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := pushSweepConfig(sweep, s, gh.URL())
 	if err != nil {
@@ -304,7 +304,7 @@ func startExporterSweep(t *testing.T) *exporterSweep {
 		Port: port,
 		Dir:  dir,
 	}
-	gh := newSuiteGitHub(t)
+	gh := newSQLStoresGitHub(t)
 	run.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := exporterConfig(dir, gh.URL(), port)
 	if err != nil {

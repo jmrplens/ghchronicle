@@ -138,6 +138,17 @@ families that write one measurement with different tag keys. A tag renamed is
 a tag removed and one added, and a tag added to an existing measurement is
 refused outright, for the reason in the paragraph above.
 
+**A change to where in its second a row is dated**, which gives items of one
+second instants of their own, changes their identity as surely as a tag does,
+and means an entry of kind `Instant`: the field the id is read from (`Moved`),
+and the field an older row ends in the id (`MovedFrom`) where one exists.
+`TestAnInstantIsTheItemsOwn` sweeps the fake GitHub, holds every point's `Own`
+to the id a move reads from its fields with `teardown.IDOf`, and compares the
+measurements that carry one with `internal/migrate/testdata/instants.json`, so a
+collector that starts or stops giving an instant of its own fails until the
+registry says how its stored rows are moved. A move is never applied by a start,
+only by `-migrate -yes` through each store's `teardown.Mover`.
+
 **A panel one store draws differently from the others** means the reason in
 that store's own description of the panel, and an entry in `dashboardsDiffer`
 (`test/e2e/docker/dashboards_agree_test.go`) quoting those words and naming

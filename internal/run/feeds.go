@@ -26,31 +26,36 @@ func (r *Runner) events(ctx context.Context, login string, now time.Time) ([]sin
 	return points, err
 }
 
-// fullInboxEvery is how often the inbox is read whole, read threads included,
-// rather than unread ones from the last thread that moved.
+// fullInboxEvery is how often the inbox is read whole rather than from the
+// last thread that moved.
 //
-// The whole read does two things a windowed sweep cannot. It bounds what the
+// Every read lists read threads as well as unread ones (all=true): the
+// threads of one second are folded into one row that counts them (see
+// sink.Settle), and a windowed read that listed the unread ones alone would
+// write a smaller count over the row the whole read wrote, every quarter of an
+// hour, and the row would alternate once a day. Measured on 2026-12-08 over
+// two hours: 14 threads unread alone and 20 with the read ones, one page either
+// way. That is also what closes a thread: one read without a reply comes back
+// with unread false and the same updated_at, rewriting its row.
+//
+// The whole read still does what a windowed one cannot. It bounds what the
 // `since` window can miss: GitHub applies the filter, on updated_at, and a
 // thread it leaves out stays out of every windowed sweep until a read without
-// the window lists it again. And it is what closes a thread: a sweep asks for
-// unread threads only, so a thread read without a reply leaves that listing
-// rather than coming back with the tag changed, and only a read with all=true
-// lists it again, with unread false and the same updated_at. Once a day bounds
-// both to a day, at twenty pages a day instead of twenty every quarter hour.
-// Without all=true the daily read would rewrite the same unread rows and
-// nothing would ever say a thread was read, which is half of the metric.
+// the window lists it again. And it closes a thread read after it left the
+// window. Once a day bounds both to a day, at twenty pages a day instead of
+// twenty every quarter hour.
 const fullInboxEvery = 24 * time.Hour
 
-// notifications reads the unread threads from the newest updated_at the
+// notifications reads the threads that moved from the newest updated_at the
 // previous sweep saw, minus two cadences so a late sweep still overlaps the
-// one before, and the whole inbox, read threads included, once a day, on a
-// backfill, and when the state has no window to cut from, which is what a
-// first sweep and an older state file both look like. Where the window was cut
-// and when the whole inbox was read move once the rows are delivered: see
+// one before, and the whole inbox once a day, on a backfill, and when the
+// state has no window to cut from, which is what a first sweep and an older
+// state file both look like. Both list read threads too. Where the window was
+// cut and when the whole inbox was read move once the rows are delivered: see
 // later.
 func (r *Runner) notifications(ctx context.Context, now time.Time) ([]sink.Point, error) {
 	full := r.Backfill || r.State.LastNotified.IsZero() || r.State.FullDue("notifs", fullInboxEvery-r.slack(), now)
-	inbox := &collect.Notifications{All: full, Walk: r.walk(), AdvisoryTitles: r.Cfg.Advisories.UnpublishedDetails}
+	inbox := &collect.Notifications{All: true, Walk: r.walk(), AdvisoryTitles: r.Cfg.Advisories.UnpublishedDetails}
 	if !full {
 		every, _ := r.Cfg.Interval("notifs")
 		inbox.Since = r.State.LastNotified.Add(-2 * every)

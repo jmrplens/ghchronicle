@@ -232,7 +232,7 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 // same instant as it was read before its acceptance.
 func panelsWrittenBy260(ctx context.Context, t *testing.T, binary, dir string) []sink.Point {
 	t.Helper()
-	gh := newSuiteGitHub(t)
+	gh := newSQLStoresGitHub(t)
 	dump := filepath.Join(dir, "written-by-2.6.0.lp")
 	cfg := fmt.Sprintf(`github:
   token: e2e-token

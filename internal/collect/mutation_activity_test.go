@@ -920,8 +920,11 @@ func TestNotificationsReadExactlyThePagesAsked(t *testing.T) {
 			if got := len(f.calls("/notifications")); got != tc.wantCalls {
 				t.Errorf("made %d requests, want %d", got, tc.wantCalls)
 			}
-			if len(points) != 50*tc.wantCalls {
-				t.Errorf("got %d notifications, want %d", len(points), 50*tc.wantCalls)
+			// Every page full, so the walk was cut and its oldest second is
+			// left to a deeper read (withoutEdge): one thread of each page,
+			// since every page is the same.
+			if len(points) != 49*tc.wantCalls {
+				t.Errorf("got %d notifications, want %d", len(points), 49*tc.wantCalls)
 			}
 		})
 	}

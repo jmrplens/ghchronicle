@@ -457,6 +457,9 @@ func execute(args []string, stdout, stderr io.Writer) {
 // card-only run writes to no store and saves no state, so it records nothing
 // and has nothing to bring along. m carries the run's API client, sinks,
 // ledger and logger; the rest is filled in here.
+//
+// Then each store is told whether it receives each run and job at its own
+// instant, which the plan the start made decides, before anything is written.
 func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) {
 	if o.cardOnly {
 		return
@@ -468,7 +471,31 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	// Before anything is written: a migration applied by an earlier run has
 	// to be forgotten by this run's ledger too.
 	saltLedger(m.ledger, runner.State)
-	migrateOnStart(ctx, m, !o.oneShot())
+	plan := migrateOnStart(ctx, m, !o.oneShot())
+	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
+}
+
+// moveStores tells each store behind sink.Settle which measurements it now
+// receives at each item's own instant. A store the plan does not name keeps
+// what it was built with: the dumps and Graphite are moved from the start,
+// and every store that keeps rows waits for the plan to say it holds none on
+// the second.
+func moveStores(sinks []sink.Sink, moved map[string]map[string]bool, log *slog.Logger) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		of, named := moved[s.Name()]
+		if !named {
+			continue
+		}
+		settled.Move(func(measurement string) bool { return of[measurement] })
+		for measurement, at := range of {
+			log.Debug("where the store receives each item", "sink", s.Name(), "measurement", measurement,
+				"own_instant", at)
+		}
+	}
 }
 
 // openState is the state file this run reads, once the command line is held
@@ -1297,7 +1324,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		influx.OnReject = func(line string) {
 			log.Error("influxdb rejected a line as unparseable", "line", line)
 		}
-		out = append(out, sink.OnlyChanged(influx, dedupe(i.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(influx, dedupe(i.Dedupe)), nil))
 	}
 	if o := cfg.Sinks.OTLP; o != nil {
 		otlp := sink.NewOTLP(o.Endpoint, o.Service, o.Headers, o.Raw, o.Batch, cfg.GitHub.HTTPTimeout())
@@ -1311,7 +1338,10 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, loki)
 	}
 	if f := cfg.Sinks.File; f != nil {
-		out = append(out, sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep))
+		// A dump keeps nothing an instant could double: it is what the
+		// collector found, each item at its own instant. Replayed into a store
+		// an earlier release wrote, it waits for that store's -migrate -yes.
+		out = append(out, sink.Settle(sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep), sink.Moved))
 	}
 	if p := cfg.Sinks.Prometheus; p != nil && !oneShot {
 		exporter := sink.NewProm(p.Listen, p.Path)
@@ -1323,35 +1353,35 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, exporter)
 	}
 	if t := cfg.Sinks.Telegraf; t != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewTelegraf(t.URL, t.Username, t.Password, t.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(t.Dedupe),
-		))
+		), nil))
 	}
 	if g := cfg.Sinks.Graphite; g != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewGraphite(g.Addr, g.Prefix, g.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(g.Dedupe),
-		))
+		), sink.Moved)) // a path holds one value a second, so an item's own instant lands where it was
 	}
 	if s := cfg.Sinks.SQL; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)), nil))
 	}
 	if s := cfg.Sinks.Postgres; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)), nil))
 	}
 	if e := cfg.Sinks.Elasticsearch; e != nil {
 		es := sink.NewElasticsearch(e.URL, e.Prefix, e.Username, e.Password, e.APIKey, e.Batch, cfg.GitHub.HTTPTimeout())
 		es.OnReject = func(reason string) {
 			log.Error("elasticsearch rejected a document", "reason", reason)
 		}
-		out = append(out, sink.OnlyChanged(es, dedupe(e.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(es, dedupe(e.Dedupe)), nil))
 	}
 	if cfg.Sinks.Stdout {
 		if cfg.Sinks.StdoutFormat == "json" {
-			out = append(out, sink.NewStdoutJSON())
+			out = append(out, sink.Settle(sink.NewStdoutJSON(), sink.Moved))
 		} else {
-			out = append(out, sink.NewStdout())
+			out = append(out, sink.Settle(sink.NewStdout(), sink.Moved))
 		}
 	}
 	return out, ledger, nil

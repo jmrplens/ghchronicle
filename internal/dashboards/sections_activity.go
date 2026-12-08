@@ -62,10 +62,11 @@ func activity(b *builder) []Panel {
 		" WHERE $__timeFilter(time) GROUP BY 1, 3 ORDER BY 2 DESC, 1, 3 LIMIT 25"
 	// The threads themselves, newest first: the table above counts them by
 	// reason and the curve by day, and neither can open the comment that
-	// caused one. `notifications` is how many updates the thread had in the
-	// sweep, which is what makes a busy thread stand out from a quiet one.
+	// caused one. A row is the threads of one reason, repository and kind that
+	// moved in one second, and `notifications` is how many there were, almost
+	// always one; the title and the link are the newest thread's.
 	latest := `SELECT title AS "Title", time AS "Updated", full_name AS "Repository",` +
-		` subject_type AS "Kind", reason AS "Reason", notifications AS "Updates",` +
+		` subject_type AS "Kind", reason AS "Reason", notifications AS "Threads",` +
 		` url AS "Link"` +
 		" FROM gh_notification WHERE $__timeFilter(time) ORDER BY time DESC, full_name, subject_type, reason LIMIT 25"
 	ev, nt := "gh_event", "gh_notification"
@@ -103,7 +104,7 @@ func activity(b *builder) []Panel {
 		{"subject_type", "Kind"},
 		{"reason", "Reason"},
 		{"title", "Title"},
-		{"notifications", "Updates"},
+		{"notifications", "Threads"},
 		{"url", "Link"},
 	}, nil)
 
@@ -185,12 +186,13 @@ func activity(b *builder) []Panel {
 			GRNote: cannot("the newest notification threads, with their titles and a link "+
 				"to each.",
 				"Graphite keeps no strings, and has no way to list by date.", "graphite"),
-			Desc: "The threads behind the counts above, newest first. Updates is how many " +
-				"times the thread moved in one sweep; the link opens the comment or " +
-				"review that caused the newest one.",
+			Desc: "The threads behind the counts above, newest first, each at its last " +
+				"update. Threads is how many moved in that same second, almost always one; " +
+				"the title and the link are then the newest one's, and the link opens the " +
+				"comment or review that moved it.",
 			Overrides: []any{
 				when("Updated"), fullNameColumn(), width("Kind", 110),
-				width("Reason", 120), width("Updates", 90), width("Title", 200), linkOn("Title"),
+				width("Reason", 120), width("Threads", 90), width("Title", 200), linkOn("Title"),
 			},
 			ES: latestES, ESTF: latestEStf, ESDesc: esNewest,
 		}),

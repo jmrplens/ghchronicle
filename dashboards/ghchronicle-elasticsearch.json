@@ -19702,8 +19702,9 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "analyses",
                   "id": "457",
-                  "type": "count"
+                  "type": "sum"
                 }
               ],
               "query": "_index:ghchronicle-gh_code_scanning_analysis AND repo.keyword:${repo:lucene}",
@@ -20272,8 +20273,9 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "analyses",
                   "id": "467",
-                  "type": "count"
+                  "type": "sum"
                 },
                 {
                   "field": "results",
@@ -20299,9 +20301,9 @@
                 "excludeByName": {},
                 "indexByName": {},
                 "renameByName": {
-                  "Count": "Runs",
                   "Max": "Rules",
-                  "Sum": "Results",
+                  "Sum analyses": "Runs",
+                  "Sum results": "Results",
                   "repo.keyword": "Repository",
                   "tool.keyword": "Tool"
                 }
@@ -26189,7 +26191,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The threads behind the counts above, newest first. Updates is how many times the thread moved in one sweep; the link opens the comment or review that caused the newest one. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
+          "description": "The threads behind the counts above, newest first, each at its last update. Threads is how many moved in that same second, almost always one; the title and the link are then the newest one's, and the link opens the comment or review that moved it. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -26258,7 +26260,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Updates"
+                  "options": "Threads"
                 },
                 "properties": [
                   {
@@ -26377,7 +26379,7 @@
                 "renameByName": {
                   "@timestamp": "Updated",
                   "full_name": "Repository",
-                  "notifications": "Updates",
+                  "notifications": "Threads",
                   "reason": "Reason",
                   "subject_type": "Kind",
                   "title": "Title",
@@ -26394,9 +26396,9 @@
                   "Link": 6,
                   "Reason": 4,
                   "Repository": 2,
+                  "Threads": 5,
                   "Title": 0,
-                  "Updated": 1,
-                  "Updates": 5
+                  "Updated": 1
                 },
                 "renameByName": {}
               }

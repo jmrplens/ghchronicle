@@ -83,6 +83,21 @@ volver a recoger reescribe filas que ya había escrito.
   la misma razón.
 </Aside>
 
+La misma identidad tiene una segunda cara: dos elementos con todas las etiquetas
+iguales, fechados en el mismo segundo, son una fila, porque GitHub fecha al
+segundo. Hasta la 2.9.0 eso guardaba una de dos ejecuciones de workflow que
+terminaron en el mismo segundo, 106 de 1.000 ejecuciones de una semana de un
+repositorio con mucha actividad. Desde la 2.10.0 una ejecución y un job llevan su
+propio id al tiempo: cada uno se escribe en su segundo más 1 ms y su id módulo
+999.000 en microsegundos, el mismo instante en cada lectura, así que volver a
+recoger sigue convergiendo. Un almacén recibe ese instante cuando no guarda
+ninguna ejecución ni job en el segundo, lo que para un almacén escrito antes es
+cuando `-migrate -yes` los ha movido (ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100)). Los hilos de la bandeja,
+los análisis de code scanning, los artefactos y las suites de reglas que
+comparten segundo son en cambio una fila que los cuenta, que es lo que suman sus
+paneles.
+
 ## Lo que Prometheus no puede sostener por construcción
 
 Prometheus sella una muestra en el instante del scrape. No toma una marca de

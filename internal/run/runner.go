@@ -1236,7 +1236,7 @@ func (r *Runner) finish() {
 		r.Log.Info("rate budget", "bucket", name, "remaining", rate.Remaining, "limit", rate.Limit)
 	}
 	for _, s := range r.Sinks {
-		if u, ok := s.(*sink.Unchanged); ok {
+		if u := sink.Filtered(s); u != nil {
 			r.Log.Info("points already written and not sent again",
 				"sink", u.Name(), "skipped", u.Dropped())
 		}
@@ -1671,7 +1671,9 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// on 2026-09-24, a run 278 days old still listed every job with
 		// its times and runner, and every run created before 12 April,
 		// about five and a half months back, listed them with no steps.
-		return collect.Actions{Since: r.BackfillSince, Jobs: true, MaxJobRuns: 0, Walk: r.walk()}
+		//
+		// backfill.jobs: false reads the runs alone, a hundred a request.
+		return collect.Actions{Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk()}
 	}
 	every, since := r.actionsWindow(now)
 	perPage, jobRuns, older := 30, 20, 0
@@ -2539,7 +2541,7 @@ func (r *Runner) emit(ctx context.Context, family string, points []sink.Point, a
 		// says what reached the store rather than what was offered to it.
 		var filter *sink.Unchanged
 		before := uint64(0)
-		if u, ok := s.(*sink.Unchanged); ok {
+		if u := sink.Filtered(s); u != nil {
 			filter, before = u, u.Dropped()
 		}
 		accepted, err := s.Write(ctx, batch)

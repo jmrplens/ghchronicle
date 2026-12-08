@@ -427,7 +427,7 @@ var notAveraged = map[string]bool{
 	// which is right, and each is there so one row can be joined to another:
 	// a job to its run, a commit to the pull request that carried it, a
 	// deployment to the workflow run that performed it.
-	"run_id": true, "workflow_id": true, "id": true, "repo_id": true,
+	"run_id": true, "job_id": true, "workflow_id": true, "id": true, "repo_id": true,
 	"commit_id": true, "number": true, "pull_request": true,
 	// The issue an issue sits under, or zero: a number, not a quantity. It
 	// was the tag `parent` until it became a field for moving after the
@@ -525,6 +525,13 @@ func (rd *Reducer) Reduce(points []Point) (gauges []Point, taken int) {
 // gauge is replaced by the next sweep's rather than added to, and total
 // remembers identities.
 //
+// An item is what Key says, not the store's identity alone: the reduction is
+// not wrapped in Settle, so it sees each thread, analysis, artifact and rule
+// suite a store folds into one row as an item of its own, and each run and job
+// at its own instant whatever a store not yet moved receives. Counted by the
+// fold's own count, a member that left a second would lower total, which
+// increase() reads as a counter reset.
+//
 // The row takes a field both points carry from the later one and keeps a
 // field only the earlier one carried, which is what InfluxDB, PostgreSQL's
 // upsert and Graphite's path per field keep. Elasticsearch indexes the later
@@ -542,7 +549,7 @@ func rows(points []Point) (out []Point, taken int) {
 			continue
 		}
 		taken++
-		id := Identity(p)
+		id := Key(p)
 		i, seen := at[id]
 		if !seen {
 			at[id] = len(out)
@@ -663,19 +670,20 @@ func promote(tags map[string]string, fields map[string]any, labels []string) {
 }
 
 // countDistinct remembers this item under its reduced series and reports how
-// many distinct items that series has seen since the process started. The
-// identity of an item is the one rows dedups a batch by, which is exactly
-// what makes it one row in InfluxDB.
+// many distinct items that series has seen since the process started. An item
+// is the one rows dedups a batch by, Key: a store's row, or one member of the
+// row a store folds several into.
 //
 // An item that stands for several events counts as that many: gh_repo_activity
 // folds the branches one push moved in one second into one row whose `events`
 // says how many, because the stores key by tags and time and would have kept
-// one of them. Every other counted measurement writes `events` as 1 or not at
-// all, so nothing else changes. The identity is remembered with the newest
+// one of them, and its members have no id GitHub gives to tell them apart by.
+// Every other counted measurement writes `events` as 1 or not at all, so
+// nothing else changes. The identity is remembered with the newest
 // weight it was seen with, so a row rewritten with a larger count corrects
 // the total rather than adding to it.
 func (rd *Reducer) countDistinct(key string, p Point) int {
-	ident := Identity(p)
+	ident := Key(p)
 	if rd.seen[key] == nil {
 		rd.seen[key] = map[string]int{}
 	}

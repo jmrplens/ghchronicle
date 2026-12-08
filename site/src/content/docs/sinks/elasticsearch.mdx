@@ -186,6 +186,18 @@ is a float only where the mapping says so, and is written back as `7.0` there
 and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
 deleted while it is.
 
+**The move of 2.10.0 writes before it deletes.** A run or a job keyed at its
+second is moved to an instant of its own (see [To
+2.10.0](/ghchronicle/install/upgrading/#to-2100)) by `-migrate -yes` alone,
+never by a start. The index is blocked, cloned to `<index>-<instant>` and
+unblocked; the documents on a whole second, found by a script on
+`@timestamp`, are read from a point in time a thousand at a time, and each is
+written at its own instant under the id the sink gives it, with `create`, so a
+document a sweep already wrote there is kept. Only the documents whose new one
+was taken are deleted, a page at a time, and a refused write deletes nothing.
+ghchronicle deletes the clone 24 hours later. A cluster that refuses scripts
+cannot be asked whether the move is owed, and the plan says so.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Elasticsearch with the others,

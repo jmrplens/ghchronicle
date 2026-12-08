@@ -43,6 +43,20 @@ const sqlStoresLogin = fakegh.Login
 // here without anybody remembering to add it.
 var sqlStoresFamilies = fakegh.Families()
 
+// newSQLStoresGitHub is newSuiteGitHub on the fixture set above, without
+// the run that finished in the same second as another of its workflow: every
+// store keeps the two apart since 2.10.0 but Graphite, whose path holds one
+// value a second, so TestTheStoresDrawTheSameValues would find Graphite one run
+// and one job short on every panel over them. The pair is held by the suite
+// one directory up (TestTheItemsOfOneSecondAreAllCounted) and, in the stores,
+// by TestTheRunsAreMovedToTheirOwnInstantsInEveryStore.
+func newSQLStoresGitHub(tb testing.TB) *fakegh.Server {
+	tb.Helper()
+	gh := newSuiteGitHub(tb)
+	gh.DropTwinRun()
+	return gh
+}
+
 // sqlStoresPoint is one line of the file sink's JSON format. The sweep writes
 // that file as well as to the stores, so an assertion can compare what a store
 // holds against what the sweep actually emitted rather than against a guess.
@@ -111,7 +125,7 @@ func sqlStoresSweepInto(ctx context.Context, tb testing.TB, s *Stack, name, data
 	at time.Time,
 ) (*sqlStoresSweep, error) {
 	tb.Helper()
-	return sqlStoresSweepWith(ctx, tb, s, name, database, newSuiteGitHub(tb), at)
+	return sqlStoresSweepWith(ctx, tb, s, name, database, newSQLStoresGitHub(tb), at)
 }
 
 // sqlStoresSweepWith is the same sweep against a fake the caller started, for

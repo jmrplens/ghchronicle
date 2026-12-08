@@ -188,6 +188,14 @@ nueva y los de todas las demás medidas. Los ficheros son de la máquina, y el
 orden da igual, porque las dos formas son ficheros distintos. Un arranque nunca
 lo aplica por su cuenta.
 
+El movimiento de la 2.10.0, una ejecución o un job de su segundo a un instante
+propio, no tiene nada que hacer aquí: una ruta guarda un valor por segundo, y
+ningún panel lee de Graphite una ejecución suelta, así que se registra como no
+necesario. Los ids que la 2.10.0 escribe por primera vez, el `job_id` de un job
+y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad;
+`run_id` en una ejecución, un job o un artefacto y `suite_id` en una suite de
+reglas conservan las rutas que siempre tuvieron.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Graphite con los demás, y

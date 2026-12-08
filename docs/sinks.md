@@ -388,6 +388,36 @@ scope as fields. A carry that fails leaves the refill owed, and the next start
 tries again; InfluxDB purges the copy on its own schedule whatever is owed, 72
 hours later by default, so a carry still failing then loses those rows.
 
+**The move of 2.10.0 is spooled.** A run or a job keyed at its second is moved
+to an instant of its own (see [To 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100))
+by `-migrate -yes` alone, never by a start. InfluxDB 3 cannot change a row's
+time in place, so the move counts the table's rows by day a month at a time,
+newest first, from the oldest row the server names to the newest whatever its
+date, and reads each day on its own, each value typed by its catalog, into a
+gzipped line protocol file beside the state file,
+`<state>-move-<measurement>.lp.gz`, written and synced before anything is
+deleted. A day of production's jobs is at most 9,739 rows, 5.5 MB of JSON
+answered in 0.08 s. A day that answers fewer rows than the server counted in
+it, or a table whose oldest row the server will not name, which Core refuses
+past its query file limit, stops the move before anything is deleted, so such
+a store keeps receiving runs and jobs at their second. A run 2.10.0 already
+wrote at its own instant keeps its values over the row moved onto it, as in the
+other stores. Then the move deletes the table, which InfluxDB keeps aside like
+any other, 72 hours by default; writes the file back through the write API;
+and counts each day's rows again, removing the file once every day holds at
+least as many as it spooled: what the file held is then in the table, and the
+server's copy of the table as it was is the one kept. A record beside the file,
+`.json`, says how far it got, so a move cut short after the delete was sent
+writes the file back first at the next `-migrate -yes`, whatever the table
+holds by then, and never writes over it. A start does not resume it: until
+that `-migrate -yes`, the table holds what was written back and what the
+service wrote since, at each item's own instant, and the start warns that the
+move is pending and names the file. Before anything is read, the move asks a
+month at a time whether any row is on the second, one `LIMIT 1` query each,
+which answered in 15 to 50 ms in production. InfluxDB 2 is not asked and not
+moved: a delete there is final, so the plan carries it as a note and the bucket
+keeps receiving runs and jobs at their second.
+
 #### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has
@@ -962,6 +992,21 @@ refill did not write came back with its severity, relationship and scope as
 columns outside the key. A carry that fails leaves the refill owed, and the copy
 is not dropped while it is.
 
+**The move of 2.10.0 is in place.** A run or a job keyed at its second is moved
+to an instant of its own (see [To 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100))
+by `-migrate -yes` alone, never by a start. The connecting sink first copies the
+table to `<measurement>-<instant>` with every index, then, in one transaction,
+fills `job_id` from the end of a job's `url` where it is empty, inserts each row
+on a whole second at its own instant, deletes the row it came from, and keeps a
+row already at that instant over the moved one. A table with nothing on the
+second is not copied. ghchronicle drops the copy 24 hours later, as it drops any.
+Into the SQL file the move is one `DO` block naming the one table, which moves
+it where the file is replayed and does nothing where the table does not exist.
+Until `-migrate -yes` has written it, a SQL file is written each run and job at
+its second, a new file too, since it may be replayed into a database 2.9.0
+wrote. **Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
+second, a second move changed nothing, and the other tables were untouched.
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -1197,6 +1242,13 @@ left the new shape's and every other measurement's. The files are the host's
 and the order does not matter, since the two shapes are different files. A
 start never applies this on its own.
 
+The move of 2.10.0, a run or a job from its second to an instant of its own,
+has nothing to do here: a path holds one value a second, and no panel reads a
+single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
+writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
+quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
+suite keep the paths they always had.
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Graphite with the others,
@@ -1385,6 +1437,18 @@ document was whole is mapped `long` and keeps 8.2 in the source. A whole number
 is a float only where the mapping says so, and is written back as `7.0` there
 and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
 deleted while it is.
+
+**The move of 2.10.0 writes before it deletes.** A run or a job keyed at its
+second is moved to an instant of its own (see [To
+2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100)) by `-migrate -yes` alone,
+never by a start. The index is blocked, cloned to `<index>-<instant>` and
+unblocked; the documents on a whole second, found by a script on
+`@timestamp`, are read from a point in time a thousand at a time, and each is
+written at its own instant under the id the sink gives it, with `create`, so a
+document a sweep already wrote there is kept. Only the documents whose new one
+was taken are deleted, a page at a time, and a refused write deletes nothing.
+ghchronicle deletes the clone 24 hours later. A cluster that refuses scripts
+cannot be asked whether the move is owed, and the plan says so.
 
 ### Where to go next
 
@@ -1612,6 +1676,9 @@ into the line, so a release that moves a tag changes no stream, and
 here. A line is what was said when it was said, and Loki refuses entries older
 than its window anyway.
 
+Loki keeps a line per item, so two runs, or two inbox threads, of one second
+were two lines before 2.10.0 and still are: nothing is folded or moved here.
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Loki with the others,
@@ -1708,6 +1775,14 @@ write it again through Telegraf with a backfill of those families alone,
 its own, and Telegraf is sent nothing: the refill that follows a migration
 writes only into stores ghchronicle cleared itself, and a Telegraf that writes
 to a file would keep every row of it a second time.
+
+The move of 2.10.0, a run or a job from its second to an instant of its own, is
+said the same way: `-migrate -yes` prints the instant ghchronicle gives a row,
+its second plus 1 ms and its id modulo 999,000 in microseconds, for the store
+behind Telegraf, and once it is recorded Telegraf is sent each run and job at
+that instant. Until then it is sent each at its second, even on a new state
+file: the store behind it may be one 2.9.0 wrote. See [To
+2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
 
 ### Where to go next
 
@@ -1865,6 +1940,10 @@ shape of the release that wrote it, and
 [`-migrate`](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) leaves them as they
 are. Replayed into a store, a file brings back every shape it holds, and the
 store then needs the migration again.
+
+A file written before 2.10.0 holds runs and jobs at their second. Replay it into
+a store before that store is moved, never after, or its runs come back on the
+second beside the moved ones and the move is owed again.
 
 ### Where to go next
 

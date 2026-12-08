@@ -105,6 +105,7 @@ var rest = map[string]string{
 	repoPath + "/stargazers/history":           "stargazers_history.json",
 	repoPath + "/actions/runs/1000163135/jobs": "actions_jobs.json",
 	repoPath + "/actions/runs/1000163134/jobs": "actions_jobs_failed.json",
+	repoPath + "/actions/runs/1000163136/jobs": "actions_jobs_twin.json",
 	repoPath + "/actions/cache/usage":          "actions_cache.json",
 	repoPath + "/actions/caches":               "actions_caches.json",
 	repoPath + "/actions/artifacts":            "artifacts.json",
@@ -137,6 +138,7 @@ var rest = map[string]string{
 	repoPath + "/rulesets/rule-suites/5462078537":        "rule_suite_5462078537.json",
 	repoPath + "/rulesets/rule-suites/5277256979":        "rule_suite_5277256979.json",
 	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
+	repoPath + "/rulesets/rule-suites/5501234568":        "rule_suite_5501234568.json",
 	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
 	repoPath + "/actions/secrets":                        "actions_secrets.json",
 	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
@@ -1080,4 +1082,41 @@ func asHelloWorld(r *http.Request) (routed *http.Request, repo string) {
 		routed.URL.Path += "/" + suffix
 	}
 	return routed, name
+}
+
+// TwinRun is the run of the fixtures that finished in the same second as run
+// 1000163135, of the same workflow, event, conclusion and actor, with a job
+// of the same name: the pair 2.10.0 gives an instant of its own each.
+const TwinRun = 1000163136
+
+// DropTwinRun takes TwinRun out of the run listing. A Graphite path holds one
+// value a second, so Graphite keeps one run of the pair by construction and
+// every other store two, and a suite that compares what the stores draw would
+// read that as a difference on every panel over runs or jobs. It is called
+// before the first request.
+func (s *Server) DropTwinRun() {
+	s.tb.Helper()
+	dec := json.NewDecoder(bytes.NewReader(s.bodies["actions_runs.json"]))
+	dec.UseNumber()
+	var listing struct {
+		Total json.Number      `json:"total_count"`
+		Runs  []map[string]any `json:"workflow_runs"`
+	}
+	if err := dec.Decode(&listing); err != nil {
+		s.tb.Fatalf("actions_runs.json: %v", err)
+	}
+	kept := listing.Runs[:0]
+	for _, r := range listing.Runs {
+		if id, _ := r["id"].(json.Number); id.String() != strconv.Itoa(TwinRun) {
+			kept = append(kept, r)
+		}
+	}
+	if len(kept) == len(listing.Runs) {
+		s.tb.Fatalf("actions_runs.json holds no run %d", TwinRun)
+	}
+	body, err := json.Marshal(map[string]any{"total_count": len(kept), "workflow_runs": kept})
+	if err != nil {
+		s.tb.Fatal(err)
+	}
+	s.bodies["actions_runs.json"] = body
 }

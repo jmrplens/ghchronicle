@@ -188,7 +188,31 @@ can be asked decides whether it holds the old shape, and the state file's
 destructive step names exactly one measurement, or the copy it made, in the
 database, bucket, schema or prefix the sink writes to, never a pattern, and
 has a test that it touches nothing else, one that the dry run changes nothing,
-and a run against the real store in the containerised suite. The 2.0.0
+and a run against the real store in the containerised suite.
+
+A move is the third kind of entry, `Instant`: no tag changes, and each row
+goes to an instant of its own inside its second (2.10.0, runs and jobs). It
+names `Moved`, the field the id is read from, and `MovedFrom`, the url a row
+older than that field ends in the id (`teardown.IDOf`, which
+`TestAnInstantIsTheItemsOwn` holds every collector's `Own` to). A move reads
+nothing again, so GitHub's reach is no bound on it, and it is never applied on
+its own, whatever `migrate: auto` says: the store's rows are the only copy of
+the runs GitHub no longer serves. Only a `teardown.Mover` applies one,
+PostgreSQL in place in one transaction after a copy, Elasticsearch writing each
+document with create before it deletes the one it came from, InfluxDB 3 through
+a spool of line protocol beside the state file (`<state>-move-<measurement>.lp.gz`)
+that is read a day at a time against the server's count of each day, from the
+oldest row the server names (unnamed, the move is refused, never floored) to
+the newest whatever its date, written and synced before the table is set aside
+and removed only once every day is back, and the SQL file one DO block; InfluxDB
+2 is a note. A row 2.10.0 already wrote at an item's own instant wins over the
+row moved onto it, in every store. A store receives each item at its own
+instant only once the plan finds no row of it on the second, or its record says
+the move was applied or a start found it not needed (`migrate.Instants`, handed
+to each `sink.Settled` after the start's plan); the SQL file and Telegraf, which
+cannot be asked, only once the move is recorded applied there, whatever wrote
+them first, since what they feed may be a store 2.9.0 wrote. Until then a store
+gets the second, as before. The 2.0.0
 renaming of the repository tags is not in the registry, on purpose: a 1.x
 store is recreated, and the registry starts at what a 2.x store can hold.
 
@@ -372,6 +396,19 @@ summed into their row, an answer both comment walks read is rendered once, and
 the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
 
+Some items have no id GitHub dates apart and are counted instead: inbox
+threads, code scanning analyses, artifacts and rule suites (and their rule
+failures) of one second and one tag set are one row, folded by `sink.Settle`
+per store from the `Point.Member` each carries into a count (`notifications`,
+`analyses`, `artifacts`, `suites`, `failures`), sums and the newest member's
+other fields; `sink.Key`, the identity at the item's own instant and its
+member, is what `sink.Distinct` and the Reducer count by, so two members are
+two. Loki is handed every item unfolded. A listing that stops with more to read
+(a page cap on a full page, `Walk.past`, an error after page one) leaves its
+oldest second out of the fold (`withoutEdge`): a fold of part of it would
+overwrite a whole row with a smaller count. The windowed inbox read asks
+`all=true`, so a read thread of the window is counted beside an unread one.
+
 **One item GitHub refuses never ends a walk whose other items are in hand.**
 `Actions` renders every run it listed, whatever the job listings answered, and hands the failures up joined (`runAlone`).
 A listing that fails part way keeps the pages before it and says so with
@@ -379,10 +416,15 @@ A listing that fails part way keeps the pages before it and says so with
 say so with `collect.JobsUnaskedError`. What is an amount and arrives twice
 for one row is added up: GitHub's usage report lists a repository deleted and
 created again under its name as two lines with one name. Two runs of one
-workflow that finish in the same second are one row (185 of the 9,757 of a first sweep), and
-dating them apart by their place in the listing was tried and dropped: a re-run
-or a deletion changes the place, and the row left moves onto its neighbor's
-instant while its old one stays, counted twice for good.
+workflow that finish in the same second were one row up to 2.9.0 (106 of 1,000
+runs of one busy repository's week), and so were two jobs of one name in two
+such runs. Since 2.10.0 each carries its id as `Point.Own`, and a store that was
+moved receives it at `sink.Within`, its second plus 1 ms and the id modulo
+999,000 in microseconds. From the id alone, never from the place in the listing:
+that was tried in 2.8.1 and dropped, since a re-run or a deletion changes the
+place, and the row left moves onto its neighbor's instant while its old one
+stays, counted twice for good. A step stays one row of its job's name and
+second, the newest job's within a batch, with `run_id` and `job_id` beside it.
 
 **The actions pass after a stop is the only one that reads those runs.** It is
 left unmarked while it lacks rows (the reserve, a run listing, job listings a

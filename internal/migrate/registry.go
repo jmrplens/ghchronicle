@@ -14,6 +14,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
 // Kind is what a release changed about a measurement.
@@ -27,6 +30,12 @@ const (
 	// hold a value it no longer writes. Nothing is doubled, and nothing can
 	// be read again to put it right.
 	Value
+	// Instant: no tag changed, but each row moved inside its own second to an
+	// instant taken from the item's id, sink.Within. The old rows are those
+	// dated on a whole second that carry the id. Nothing is read again from
+	// GitHub: every row is moved where it is, so the store's own rows are the
+	// only source, and an Instant entry is never applied on its own.
+	Instant
 )
 
 // Reach is how much of a measurement GitHub can still serve, which decides
@@ -98,6 +107,12 @@ type Migration struct {
 	// Unserved says, for the plan, what a store that keeps no copy loses
 	// when the change is applied: the rows GitHub no longer serves.
 	Unserved string
+	// Moved names the field an Instant entry takes each row's id from, and
+	// MovedFrom the field a row older than that field carries it in, at the
+	// end of a url: gh_workflow_job's rows before 2.10.0 have no job_id.
+	// Empty for every other kind.
+	Moved     string
+	MovedFrom string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string
@@ -174,6 +189,43 @@ var Registry = []Migration{
 		Why: "severity, relationship and scope were tags, so an alert GitHub re-rated, or whose " +
 			"relationship it resolved after raising it, is two rows at one instant",
 	},
+	// The four folds of 2.10.0. No identity changed: a row before it is the
+	// item of its second that was written last, and a row since counts every
+	// item of the second. Nothing is doubled, and none of the items a row
+	// before it left out can be read again.
+	{
+		ID: "2.10.0/gh_artifact/fold", Release: "2.10.0",
+		Measurement: "gh_artifact", Kind: Value,
+		Families: []string{"artifacts"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the artifacts of one name created in one second; " +
+			"a row since counts them in the new field artifacts and adds up their sizes, and GitHub " +
+			"deletes artifacts at their retention, so the older rows are kept as they are",
+	},
+	{
+		ID: "2.10.0/gh_code_scanning_analysis/fold", Release: "2.10.0",
+		Measurement: "gh_code_scanning_analysis", Kind: Value,
+		Families: []string{"analyses"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one " +
+			"second; a row since counts them in analyses, and GitHub prunes analyses, so the older rows " +
+			"are kept as they are",
+	},
+	{
+		ID: "2.10.0/gh_notification/fold", Release: "2.10.0",
+		Measurement: "gh_notification", Kind: Value,
+		Families: []string{"notifs"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that " +
+			"moved in one second (100 of the last 1,000 of the inbox were left out so); a row since " +
+			"counts them in notifications, and the inbox forgets after three months",
+	},
+	{
+		ID: "2.10.0/gh_rule_suite/fold", Release: "2.10.0",
+		Measurement: "gh_rule_suite", Kind: Value,
+		Families: []string{"rulesets"}, Account: "owner", Reach: Current,
+		Why: "the suites of one push past a rule were already one row that counts them; since 2.10.0 the " +
+			"stores fold them, so the exporter counts each suite and Loki writes a line of each, and no " +
+			"stored value changes",
+	},
+	// The two changes of what a tag holds of 2.10.0.
 	{
 		ID: "2.10.0/gh_ruleset_version/ruleset", Release: "2.10.0",
 		Measurement: "gh_ruleset_version", Kind: Value,
@@ -201,11 +253,48 @@ var Registry = []Migration{
 		Why: "language was a tag holding the starred repository's language as last read, so a star " +
 			"given to a repository whose language GitHub detected again is two rows at one instant",
 	},
+	// The two moves of 2.10.0. Current, because GitHub serves runs and their
+	// jobs for ninety days and a store holds them back to its first: of
+	// production's 78,142 runs and 525,656 jobs on 2026-12-08, 29,322 and
+	// 181,949 were older than that and exist nowhere else, so nothing is
+	// cleared and read again.
+	{
+		ID: "2.10.0/gh_workflow_job/instant", Release: "2.10.0",
+		Measurement: "gh_workflow_job", Kind: Instant, Moved: "job_id", MovedFrom: "url",
+		Families: []string{"actions"}, Account: "owner", Reach: Current,
+		Why: "two jobs of one name, workflow and attempt that finished in the same second in two runs were one " +
+			"row; each job now has an instant of its own inside that second, taken from its id",
+	},
+	{
+		ID: "2.10.0/gh_workflow_run/instant", Release: "2.10.0",
+		Measurement: "gh_workflow_run", Kind: Instant, Moved: "run_id",
+		Families: []string{"actions"}, Account: "owner", Reach: Current,
+		Why: "two runs of one workflow, event, conclusion and actor that finished in the same second were one " +
+			"row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each " +
+			"run now has an instant of its own inside that second, taken from its id",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot
 // be told apart, or history GitHub no longer serves, are only spoken about.
-func (m Migration) noteOnly() bool { return m.Kind == Value || m.Reach == Current }
+//
+// A move is neither: its rows are told apart by their time, and it reads
+// nothing again, so how much GitHub still serves is no bound on it.
+func (m Migration) noteOnly() bool {
+	return m.Kind == Value || m.Kind == Identity && m.Reach == Current
+}
+
+// spec is what a store is asked about an Instant entry, and how a store
+// moved writes its rows back: with the tags this release writes, and the
+// spool InfluxDB 3 writes every row to first beside the state file.
+func (m Migration) spec(cfg *config.Config) teardown.MoveSpec {
+	tags, _ := Tags(m.Measurement)
+	spec := teardown.MoveSpec{Measurement: m.Measurement, Moved: m.Moved, MovedFrom: m.MovedFrom, Tags: tags}
+	if cfg != nil {
+		spec.Spool = cfg.MoveFile(m.Measurement)
+	}
+	return spec
+}
 
 // writtenBy says whether a store first written by release was written in the
 // new shape. An unknown release, "" or one that does not parse, says no.

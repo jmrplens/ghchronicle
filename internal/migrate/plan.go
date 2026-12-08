@@ -93,6 +93,10 @@ type Item struct {
 	// destroyed, and every row is this configuration's. Unsafe is why not.
 	Safe   bool
 	Unsafe []string
+	// Unfinished says a move set the store's table aside and has not
+	// written every row back yet: the store holds only rows at their own
+	// instants, and what is missing is in the spool.
+	Unfinished bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -370,9 +374,12 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 		rec = nil
 	}
 	var held bool
-	if st.reach == asked {
+	switch {
+	case m.Kind == Instant:
+		held = in.instant(ctx, &it, st, asker, server, rec)
+	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
-	} else {
+	default:
 		held = in.recall(&it, st, rec, retargeted)
 	}
 	if held {
@@ -411,6 +418,91 @@ func (in *Input) ask(ctx context.Context, it *Item, asker teardown.Inspector, re
 		it.Status, it.Evidence = NotNeeded, fmt.Sprintf("no row of %s carries %s", m.Measurement, orList(m.OldTags))
 	}
 	return false
+}
+
+// instant decides whether a store holds rows a move would move: rows dated on
+// a whole second that carry an id. Graphite cannot hold one apart, a store
+// that cannot be asked is decided by its record as any other change is, and
+// InfluxDB 2, which keeps no copy of a table and cannot move a row, is only
+// spoken about.
+func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string,
+	rec *run.StoreRecord,
+) bool {
+	m := it.Migration
+	switch {
+	case st.name == "graphite":
+		it.Status, it.Evidence = NotNeeded, "a path holds one value a second, so a row moved inside its second "+
+			"lands where it was"
+		return false
+	case st.reach != asked:
+		return recallMove(it, rec)
+	case isInfluxDB2(server):
+		it.Status, it.Evidence = Noted, "InfluxDB 2 keeps no copy of a table and has no way to move a row"
+		it.Action = "nothing is changed: it keeps receiving each run and job at its second, as before, so the " +
+			"items of one second stay one row there"
+		return false
+	}
+	asks, ok := asker.(teardown.WholeAsker)
+	if !ok {
+		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a move would move"
+		return false
+	}
+	w, err := asks.Whole(ctx, m.spec(in.Config))
+	if err != nil {
+		it.Status, it.Evidence = Unreachable, err.Error()
+		return false
+	}
+	when, applied := appliedOn(rec, m.ID)
+	switch {
+	case w.Unfinished != "":
+		it.Evidence, it.Unfinished = w.Unfinished, true
+		return true
+	case !w.Exists:
+		it.Status, it.Evidence = NotNeeded, "the store holds no "+m.Measurement
+	case w.Movable:
+		it.Evidence = fmt.Sprintf("rows of %s dated on a whole second carry %s%s", m.Measurement,
+			orList(m.idFields()), unmovable(w))
+		if applied {
+			it.Evidence += fmt.Sprintf("; the state file records the move as applied on %s, and rows on the "+
+				"second are back, written by a release before %s", when.UTC().Format(time.DateOnly), m.Release)
+		}
+		return true
+	case applied:
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
+	default:
+		it.Status, it.Evidence = NotNeeded, fmt.Sprintf("no row of %s dated on a whole second carries %s%s",
+			m.Measurement, orList(m.idFields()), unmovable(w))
+	}
+	return false
+}
+
+// recallMove decides a move in a store that cannot be asked, the SQL file and
+// Telegraf: only the record of the move applied there says the store holds no
+// run or job on the second. Unlike a change of tags, the release that first
+// wrote the sink says nothing here, and neither does a new state file: what
+// the file is replayed into, or what Telegraf feeds, may be a store 2.9.0
+// wrote, and the Action starts every run on a new state file and a new file,
+// so taking either as moved doubled every run it read again in a store
+// nobody had moved.
+func recallMove(it *Item, rec *run.StoreRecord) bool {
+	m := it.Migration
+	if when, applied := appliedOn(rec, m.ID); applied {
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
+		return false
+	}
+	it.Evidence = "this store cannot be asked, and what it is replayed into or feeds may hold " + m.Measurement +
+		" on the second whoever first wrote it: only the move recorded as applied says otherwise"
+	return true
+}
+
+// unmovable is the rows a move leaves where they are, as the tail of a
+// sentence: none carries an id to take an instant from.
+func unmovable(w teardown.Whole) string {
+	if w.Unmovable <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("; %d %s on a whole second carry none and stay where they are", w.Unmovable,
+		plural(int(w.Unmovable), "row", "rows"))
 }
 
 // heldValue decides a Value change in a store that can be asked: its rows
@@ -475,6 +567,17 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 	case len(on) == 0:
 		it.Status, it.Action = Frozen, fmt.Sprintf("nothing this configuration runs writes %s any more "+
 			"(%s off), so its rows are history and are left as they are", m.Measurement, quoted(off))
+		return
+	case m.Kind == Instant:
+		// Every row is moved where it is, whoever's it is and whatever
+		// repository it names, so nothing is read again, nothing is lost and
+		// nobody else's rows are held back for. And never on its own: the
+		// store's rows are the only source of the history GitHub no longer
+		// serves, so only -migrate -yes, which is somebody's word, moves them.
+		it.Status = Pending
+		it.Action = moveAction(st, server, m)
+		it.AccountsChecked = true
+		it.Unsafe = []string{movedOnlyByYes}
 		return
 	case m.Kind == Value:
 		it.Status, it.Action = Noted, "nothing is changed"
@@ -699,6 +802,55 @@ func action(st store, server string, m Migration) (what string, commands []strin
 			" again through it with -backfill -families " + strings.Join(m.Families, ","), nil
 	}
 	return "", nil
+}
+
+// movedOnlyByYes is why a start never moves a store's rows on its own.
+const movedOnlyByYes = "a move is applied only by -migrate -yes: the store's own rows are the only source " +
+	"of the runs and jobs GitHub no longer serves, so nothing moves them unasked"
+
+// moveAction is what -migrate -yes does to move one store's rows to their own
+// instants, and what somebody else has to do where ghchronicle cannot.
+func moveAction(st store, server string, m Migration) string {
+	switch st.name {
+	case "influxdb":
+		return "move: every row of " + m.Measurement + " is first written, at its own instant, to a file " +
+			"beside the state file, a day at a time, newest first, each day held to the rows the server counts " +
+			"in it; then the table is set aside, which InfluxDB keeps " + influxKeeps(server) + ", and the file " +
+			"is written back and each day's rows counted again before it is removed. A stop after the file is " +
+			"written resumes from it at the next -migrate -yes"
+	case "postgres":
+		return "move in place: one transaction inserts each row of " + m.Measurement + " dated on a whole second " +
+			"at its own instant and deletes the row it came from; a copy of the table is kept for 24 hours"
+	case "elasticsearch":
+		return "move: the index is cloned, kept for 24 hours, and each document of " + m.Measurement + " dated " +
+			"on a whole second is written at its own instant before the one it came from is deleted"
+	case "sql":
+		return "write into the file, in one transaction, the statements that move every row of " + m.Measurement +
+			" dated on a whole second to its own instant"
+	case "telegraf":
+		return "nothing is sent: move every row of " + m.Measurement + " dated on a whole second in the store " +
+			"behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and " + m.Moved +
+			" modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each " +
+			"item at its own instant"
+	}
+	return ""
+}
+
+// influxKeeps is how long the InfluxDB a plan is about keeps a table set
+// aside, in words.
+func influxKeeps(server string) string {
+	if teardown.KeepsForGood(server) {
+		return "until it is removed"
+	}
+	return "72 hours by default"
+}
+
+// idFields is the fields an Instant entry's rows carry their id in.
+func (m Migration) idFields() []string {
+	if m.MovedFrom == "" {
+		return []string{m.Moved}
+	}
+	return []string{m.Moved, "an id at the end of " + m.MovedFrom}
 }
 
 // deeper is how much deeper the old paths are, in words.

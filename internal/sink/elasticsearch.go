@@ -132,6 +132,16 @@ func (e *Elasticsearch) indexFor(measurement string) string {
 	return strings.ToLower(e.Prefix + "-" + measurement)
 }
 
+// ElasticsearchDocument is the _id and the document this sink writes a point
+// as, nil for one it writes nothing of: what a migration that writes
+// documents itself has to match.
+func ElasticsearchDocument(p Point) (id string, doc map[string]any) {
+	if doc = esDocument(p); doc == nil {
+		return "", nil
+	}
+	return esID(p), doc
+}
+
 // esID is the identity of a point: the measurement, the tags that are set,
 // and the timestamp. Hashed, because a tag value can be anything and an id
 // cannot be longer than 512 bytes.
