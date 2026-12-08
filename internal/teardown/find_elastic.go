@@ -185,6 +185,107 @@ func (e *elastic) Superseded(ctx context.Context, measurement string) ([]Row, er
 	return out, nil
 }
 
+// Waiter is a Finder that can also name the candidate rows of a start's
+// question alone: the runs with a row waiting for approval, read by a query
+// on that conclusion and then on those runs, without walking every attempt
+// of the measurement. A run stored at two ends with no row waiting is found
+// only by Superseded.
+type Waiter interface {
+	// Waiting is every row of each run of the measurement with a row
+	// waiting for approval, and no row of any other run.
+	Waiting(ctx context.Context, measurement string) ([]Row, error)
+}
+
+var _ Waiter = (*elastic)(nil)
+
+// esStartWindow is the most documents one question of a start reads, which
+// is Elasticsearch's own default index.max_result_window: past it a search
+// needs a point in time, which a start does not open.
+const esStartWindow = 10000
+
+// Waiting reads every document of each run with a document waiting for
+// approval, and nothing of any other run: what a start asks Elasticsearch.
+// It sends questions alone, a count and a search each, and neither a refresh
+// nor a point in time, which a start sends no store; a document written in
+// the last second may be missed, and the next start or -migrate finds it.
+func (e *elastic) Waiting(ctx context.Context, measurement string) ([]Row, error) {
+	if err := unsupported(measurement); err != nil {
+		return nil, err
+	}
+	index := e.indexURL(measurement)
+	// The sink's documents are mapped dynamically, a string as text with a
+	// keyword sub-field; an index created under an explicit mapping may hold
+	// it as a keyword. The standard analyzer keeps action_required one
+	// token, so either field matches it as a term.
+	waiting, err := e.asked(ctx, index, measurement, map[string]any{"bool": map[string]any{
+		"should": []any{
+			map[string]any{"term": map[string]string{"conclusion.keyword": waitingForApproval}},
+			map[string]any{"term": map[string]string{"conclusion": waitingForApproval}},
+		},
+		"minimum_should_match": 1,
+	}})
+	if err != nil || len(waiting) == 0 {
+		return nil, err
+	}
+	runs := map[int64]bool{}
+	for _, r := range waiting {
+		if id, found := numberOf(r.Columns["run_id"]); found {
+			runs[id] = true
+		}
+	}
+	var out []Row
+	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(runs)), esMovePage) {
+		rows, readErr := e.asked(ctx, index, measurement, map[string]any{"terms": map[string]any{"run_id": chunk}})
+		if readErr != nil {
+			return nil, readErr
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// asked is every document a query matches, each with its _id, read by GET
+// alone: none of an index that is not there, and an error for more than a
+// start reads.
+func (e *elastic) asked(ctx context.Context, index, measurement string, query map[string]any) ([]Row, error) {
+	n, found, err := e.count(ctx, index, query)
+	if err != nil || !found || n == 0 {
+		return nil, err
+	}
+	if n > esStartWindow {
+		return nil, fmt.Errorf("%s: %d documents answer a start's question, more than the %d it reads; "+
+			"-migrate reads them all", measurement, n, esStartWindow)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"size": n, "query": query, "sort": []any{map[string]string{"@timestamp": "asc"}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := e.read(ctx, index+"/_search", payload)
+	if err != nil || res.status == http.StatusNotFound {
+		return nil, err
+	}
+	var read struct {
+		Hits struct {
+			Hits []esHit `json:"hits"`
+		} `json:"hits"`
+	}
+	if err = json.Unmarshal(res.body, &read); err != nil {
+		return nil, fmt.Errorf("reading the documents of %s: %w", measurement, err)
+	}
+	out := make([]Row, 0, len(read.Hits.Hits))
+	for _, h := range read.Hits.Hits {
+		row, rowErr := esRow(h.Source, nil)
+		if rowErr != nil {
+			return nil, fmt.Errorf("reading document %s: %w", h.ID, rowErr)
+		}
+		row.ID = h.ID
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 // Doubled reads every document under to, then the documents under from
 // dated at one of their instants, and compares them in Go.
 func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row, err error) {

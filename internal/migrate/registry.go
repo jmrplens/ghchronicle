@@ -65,6 +65,9 @@ const PreRelease = "1.0.0"
 // release2100 is the Release of every change 2.10.0 made.
 const release2100 = "2.10.0"
 
+// release2110 is the Release of every change 2.11.0 made.
+const release2110 = "2.11.0"
+
 // Migration is one change to one measurement.
 type Migration struct {
 	// ID is written into state files. Never renamed, never reused.
@@ -286,13 +289,29 @@ var Registry = []Migration{
 			"row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each " +
 			"run now has an instant of its own inside that second, taken from its id",
 	},
+	// Current, for the reason the moves are: of production's runs, 29,322
+	// are older than GitHub's ninety days and exist nowhere else, so nothing
+	// is cleared and read again. Measured on 2026-12-08 against production:
+	// the candidate read returned 135 rows of 90 runs, and the rule named 44
+	// of them (23 closed, 19 approved, 2 moved) and kept the 46 rows waiting
+	// for approval that nothing replaces, 42 of them of runs GitHub has
+	// deleted since (decision D3).
+	{
+		ID: "2.11.0/gh_workflow_run/superseded", Release: release2110,
+		Measurement: "gh_workflow_run", Kind: Prune, Rule: ruleSupersededRun,
+		Families: []string{"actions"}, Account: "owner", Reach: Current,
+		Why: "a run waiting for approval was written as concluded action_required beside the row of its real " +
+			"end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, " +
+			"and a row is removed only where the store holds the row that replaces it",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot
 // be told apart, or history GitHub no longer serves, are only spoken about.
 //
-// A move is neither: its rows are told apart by their time, and it reads
-// nothing again, so how much GitHub still serves is no bound on it.
+// A move and a prune are neither: their rows are told apart by their time,
+// and they read nothing again, so how much GitHub still serves is no bound
+// on them.
 func (m Migration) noteOnly() bool {
 	return m.Kind == Value || m.Kind == Identity && m.Reach == Current
 }

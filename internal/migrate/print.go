@@ -303,6 +303,9 @@ func printItem(w io.Writer, it Item) {
 	for _, lost := range it.Lost {
 		detail(notComingBack, lost)
 	}
+	for _, l := range prunedLines(it.Pruned) {
+		detail(l[0], l[1])
+	}
 	if it.Status != Pending {
 		return
 	}

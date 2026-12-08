@@ -34,9 +34,30 @@ type fakeStore struct {
 	// when a measurement is not named, and wholeErr its answer instead.
 	wholes   map[string]teardown.Whole
 	wholeErr error
+	// superseded is each measurement's candidate rows, as a Finder answers
+	// them, and supersededErr its answer instead.
+	superseded    map[string][]teardown.Row
+	supersededErr error
+	// candidates is how many times the store was asked for every candidate
+	// row of a prune.
+	candidates int
 }
 
 func (f *fakeStore) Name() string { return f.name }
+
+func (f *fakeStore) Superseded(_ context.Context, m string) ([]teardown.Row, error) {
+	f.asked = append(f.asked, m)
+	f.candidates++
+	return f.superseded[m], f.supersededErr
+}
+
+func (f *fakeStore) Doubled(context.Context, string, []string, string, string) (fromRows, toRows []teardown.Row, err error) {
+	return nil, nil, nil
+}
+
+func (f *fakeStore) Renamed(context.Context, time.Time) ([]teardown.RenamedID, error) {
+	return nil, nil
+}
 
 func (f *fakeStore) Whole(_ context.Context, spec teardown.MoveSpec) (teardown.Whole, error) {
 	f.asked = append(f.asked, spec.Measurement)
@@ -193,12 +214,14 @@ const (
 	stars      = "2.10.0/gh_star_given/language"
 	jobsMoved  = "2.10.0/gh_workflow_job/instant"
 	runsMoved  = "2.10.0/gh_workflow_run/instant"
+	runsPruned = "2.11.0/gh_workflow_run/superseded"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
 // history. Nothing is pending in a store that can be asked. The move of runs
-// and jobs stays pending in the SQL file and Telegraf, which cannot be asked:
+// and jobs, and the prune of runs, stay pending in the SQL file and Telegraf,
+// which cannot be asked:
 // a new state file and a new file say nothing of the store they are replayed
 // into or feed, and the Action starts every run on both.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
@@ -219,9 +242,13 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			blind := it.Migration.Kind == Instant && (st.Name == "sql" || st.Name == "telegraf")
+			blind := (it.Migration.Kind == Instant || it.Migration.Kind == Prune) && (st.Name == "sql" || st.Name == "telegraf")
+			byYes := movedOnlyByYes
+			if it.Migration.Kind == Prune {
+				byYes = prunedOnlyByYes
+			}
 			switch {
-			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, movedOnlyByYes)):
+			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
 				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
 					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
 			case !blind && it.Status != NotNeeded:
@@ -236,7 +263,7 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "4 pending. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "6 pending. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }
@@ -595,6 +622,7 @@ func TestThePlanReadsAsWritten(t *testing.T) {
 		"gh_workflow_run": {Exists: true, Movable: true},
 		"gh_workflow_job": {Exists: true, Unmovable: 3},
 	}
+	in.Inspectors[0].(*fakeStore).superseded = map[string][]teardown.Row{"gh_workflow_run": supersededShapes()}
 	p := Make(t.Context(), in)
 	var out bytes.Buffer
 	p.Print(&out)

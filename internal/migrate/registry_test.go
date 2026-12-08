@@ -68,7 +68,7 @@ func checkEntry(t *testing.T, m Migration) {
 		t.Errorf("%s: account tag %q is not a tag of %s", m.ID, m.Account, m.Measurement)
 	}
 	checkAuthor(t, m, tags)
-	if checkMove(t, m) {
+	if checkMove(t, m) || checkPrune(t, m) {
 		return
 	}
 	if m.noteOnly() != (len(m.Item) == 0) {
@@ -120,6 +120,34 @@ func checkMove(t *testing.T, m Migration) bool {
 	}
 	if m.noteOnly() {
 		t.Errorf("%s is a move that nothing can apply", m.ID)
+	}
+	return true
+}
+
+// checkPrune holds an entry to the rules of a prune, and reports whether it
+// is one: a rule this build knows, and nothing a change of tags or a move
+// has. A prune reads nothing back and is about rows GitHub no longer serves,
+// so its reach is Current, and it is never a note.
+func checkPrune(t *testing.T, m Migration) bool {
+	t.Helper()
+	if m.Kind != Prune {
+		if m.Rule != "" {
+			t.Errorf("%s names a prune rule, which only a prune does", m.ID)
+		}
+		return false
+	}
+	if _, known := pruneRules[m.Rule]; !known {
+		t.Errorf("%s names the rule %q, which this build does not have", m.ID, m.Rule)
+	}
+	if m.Reach != Current {
+		t.Errorf("%s is a prune that says GitHub serves the whole history, which nothing it does reads", m.ID)
+	}
+	if len(m.OldTags) > 0 || len(m.Item) > 0 || len(m.Carry) > 0 || m.CarryAll || m.Unserved != "" ||
+		m.Moved != "" || m.MovedFrom != "" || m.Author != "" {
+		t.Errorf("%s is a prune and names old tags, an item, a carry, a field to move by or an author", m.ID)
+	}
+	if m.noteOnly() {
+		t.Errorf("%s is a prune that nothing can apply", m.ID)
 	}
 	return true
 }

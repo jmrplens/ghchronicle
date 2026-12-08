@@ -66,7 +66,7 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 	it, m := c.Item, c.Item.Migration
 	switch it.Status {
 	case NotNeeded:
-		if !it.Recorded {
+		if !it.Recorded && !it.provisional {
 			s.record(c).MarkNotNeeded(m.ID, s.Now)
 		}
 		s.Log.Debug("migration not needed", "sink", c.Store, "migration", m.ID, "found", it.Evidence)
@@ -78,8 +78,14 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 		s.Log.Warn("migration check failed: the store did not answer", "sink", c.Store, "migration", m.ID,
 			"err", oneLine(it.Evidence), "next", "asked again at the next start")
 	case Pending:
-		if m.Kind == Instant {
+		// Whatever migrate says and whatever the store: a move and a prune
+		// change the only copy of history GitHub no longer serves.
+		switch m.Kind {
+		case Instant:
 			s.Pending(c, []string{movedOnlyByYes})
+			return false
+		case Prune:
+			s.Pending(c, []string{prunedOnlyByYes})
 			return false
 		}
 		if why := s.notOnItsOwn(c); len(why) > 0 {
