@@ -329,14 +329,15 @@ func TestAValueIsTheTextItsMappingGivesIt(t *testing.T) {
 }
 
 // TestAValueAMergeLeavesOutIsUndefinedToTheArithmetic is "Minutes spent on
-// failed runs" as Elasticsearch drew it in 2.6.2: every repository's minutes
-// from one query, the failed runs' mean and count from another, merged, and
-// the product taken. A repository with no failed run has no row in the second
-// query, and Grafana's merge leaves its mean and count undefined, which its
-// arithmetic reads as NaN and a table draws as "NaN". The replay read the gap
-// as a null, which is 0, and drew 0 s where Grafana draws NaN. A reduceRow sum
-// of the one field reads the gap as nothing, 0, as Grafana's standard
-// calculations skip a value that == null.
+// failed runs", "Time on unsuccessful runs" since 2.9.0, as Elasticsearch
+// drew it in 2.6.2: every repository's minutes from one query, the failed
+// runs' mean and count from another, merged, and the product taken. A
+// repository with no failed run has no row in the second query, and Grafana's
+// merge leaves its mean and count undefined, which its arithmetic reads as
+// NaN and a table draws as "NaN". The replay read the gap as a null, which is
+// 0, and drew 0 s where Grafana draws NaN. A reduceRow sum of the one field
+// reads the gap as nothing, 0, as Grafana's standard calculations skip a value
+// that == null.
 func TestAValueAMergeLeavesOutIsUndefinedToTheArithmetic(t *testing.T) {
 	t.Parallel()
 	panel := map[string]any{

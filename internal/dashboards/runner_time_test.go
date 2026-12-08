@@ -6,12 +6,12 @@ import (
 )
 
 // TestTheWastedTimeIsRunnerTimeWhereTheJobsCanBeJoined is what the 2.9.0
-// review found in "Minutes spent on failed runs": it added up each run's
-// duration_seconds, the time from its start to its end, so a run of twenty
-// parallel jobs counted once, and over thirty days on 2026-12-08 it read
-// 34,568 minutes for a repository GitHub billed 230,613 for. The two SQL
-// stores now add up the runner time of each run's jobs, and every store says
-// which of the two times it draws.
+// review found in ciWastedTitle, then "Minutes spent on failed runs": it
+// added up each run's duration_seconds, the time from its start to its end,
+// so a run of twenty parallel jobs counted once, and over thirty days on
+// 2026-12-08 it read 34,568 minutes for a repository GitHub billed 230,613
+// for. The two SQL stores now add up the runner time of each run's jobs, and
+// every store says which of the two times it draws.
 //
 // The parts of the join are each a measured mistake the first version of it
 // would have made: skipped jobs carry negative durations, a canceled job that
