@@ -170,25 +170,10 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 		// live here.
 		for k := range res.UsageItems {
 			u := &res.UsageItems[k]
-			// GitHub dates these rows itself. Stamping them at their own day
-			// is what makes a re-read of last month rewrite the same rows
-			// instead of piling a second copy on today.
-			// The field is documented as a date and delivered as a full
-			// RFC 3339 timestamp, so both are accepted rather than trusting
-			// either.
-			day, err := time.Parse(time.RFC3339, u.Date)
-			if err != nil {
-				day, err = time.Parse("2006-01-02", u.Date)
-				if err != nil {
-					continue
-				}
+			day, ok := billingDay(u.Date)
+			if !ok {
+				continue
 			}
-			// The timestamp GitHub sends is the first billed minute of the
-			// day, not midnight: measured on this account, 502 of 990 rows
-			// arrived at times like 00:58:36. A row is one repository, one
-			// SKU, one day, so it is stamped at the day, and a re-read
-			// rewrites it whatever minute GitHub reports next time.
-			day = day.UTC().Truncate(24 * time.Hour)
 			if strings.EqualFold(u.UnitType, aiCreditUnit) && !slices.ContainsFunc(aiDays, day.Equal) {
 				aiDays = append(aiDays, day)
 			}
@@ -210,6 +195,28 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 	}
 	more, err := r.aiCredits(ctx, c, aiDays, now)
 	return append(points, more...), err
+}
+
+// billingDay is the day a line of the bill is stamped at.
+//
+// GitHub dates these rows itself. Stamping them at their own day is what
+// makes a re-read of last month rewrite the same rows instead of piling a
+// second copy on today. The field is documented as a date and delivered as a
+// full RFC 3339 timestamp, so both are accepted rather than trusting either.
+func billingDay(date string) (time.Time, bool) {
+	day, err := time.Parse(time.RFC3339, date)
+	if err != nil {
+		day, err = time.Parse("2006-01-02", date)
+		if err != nil {
+			return time.Time{}, false
+		}
+	}
+	// The timestamp GitHub sends is the first billed minute of the day, not
+	// midnight: measured on this account, 502 of 990 rows arrived at times
+	// like 00:58:36. A row is one repository, one SKU, one day, so it is
+	// stamped at the day, and a re-read rewrites it whatever minute GitHub
+	// reports next time.
+	return day.UTC().Truncate(24 * time.Hour), true
 }
 
 // aiCreditUnit is the unitType the usage report gives a charge of AI credits,
@@ -255,25 +262,7 @@ func (r billingReport) aiCredits(ctx context.Context, c *ghapi.Client, days []ti
 		}
 		path := fmt.Sprintf("%s?year=%d&month=%d&day=%d", r.aiPath, day.Year(), int(day.Month()), day.Day())
 		var res struct {
-			UsageItems []struct {
-				Product          string  `json:"product"`
-				SKU              string  `json:"sku"`
-				Model            string  `json:"model"`
-				UnitType         string  `json:"unitType"`
-				PricePerUnit     float64 `json:"pricePerUnit"`
-				GrossQuantity    float64 `json:"grossQuantity"`
-				GrossAmount      float64 `json:"grossAmount"`
-				DiscountQuantity float64 `json:"discountQuantity"`
-				DiscountAmount   float64 `json:"discountAmount"`
-				NetQuantity      float64 `json:"netQuantity"`
-				NetAmount        float64 `json:"netAmount"`
-				TokenInput       int64   `json:"tokenInput"`
-				TokenOutput      int64   `json:"tokenOutput"`
-				TokenImageInput  int64   `json:"tokenImageInput"`
-				TokenImageOutput int64   `json:"tokenImageOutput"`
-				TokenCacheRead   int64   `json:"tokenCacheRead"`
-				TokenCacheWrite  int64   `json:"tokenCacheWrite"`
-			} `json:"usageItems"`
+			UsageItems []aiCreditLine `json:"usageItems"`
 		}
 		if _, _, err := c.GetJSON(ctx, path, &res, ""); err != nil {
 			// An organization whose AI credit report is not the token's to
@@ -290,19 +279,36 @@ func (r billingReport) aiCredits(ctx context.Context, c *ghapi.Client, days []ti
 				// GitHub's own name, which can say how the model was chosen:
 				// "Auto: GPT-5.4" and "GPT-5.4" are two series.
 				"model": orNone(u.Model), "unit": orNone(u.UnitType),
-			}, aiCreditFields(u.GrossQuantity, u.DiscountQuantity, u.NetQuantity, u.PricePerUnit,
-				u.GrossAmount, u.DiscountAmount, u.NetAmount, r.page,
-				[6]int64{u.TokenInput, u.TokenOutput, u.TokenImageInput, u.TokenImageOutput, u.TokenCacheRead, u.TokenCacheWrite}),
-				day)
+			}, u.fields(r.page), day)
 			points = sumInto(points, rows, p, aiCreditAmounts)
 		}
 	}
 	return points, nil
 }
 
-// aiCreditTokens are the six token counts of an AI credit line, in the order
-// aiCreditFields takes them.
-var aiCreditTokens = [6]string{
+// aiCreditLine is one line of the AI credit report.
+type aiCreditLine struct {
+	Product          string  `json:"product"`
+	SKU              string  `json:"sku"`
+	Model            string  `json:"model"`
+	UnitType         string  `json:"unitType"`
+	PricePerUnit     float64 `json:"pricePerUnit"`
+	GrossQuantity    float64 `json:"grossQuantity"`
+	GrossAmount      float64 `json:"grossAmount"`
+	DiscountQuantity float64 `json:"discountQuantity"`
+	DiscountAmount   float64 `json:"discountAmount"`
+	NetQuantity      float64 `json:"netQuantity"`
+	NetAmount        float64 `json:"netAmount"`
+	TokenInput       int64   `json:"tokenInput"`
+	TokenOutput      int64   `json:"tokenOutput"`
+	TokenImageInput  int64   `json:"tokenImageInput"`
+	TokenImageOutput int64   `json:"tokenImageOutput"`
+	TokenCacheRead   int64   `json:"tokenCacheRead"`
+	TokenCacheWrite  int64   `json:"tokenCacheWrite"`
+}
+
+// aiCreditTokens are the six token counts of an AI credit row.
+var aiCreditTokens = []string{
 	"token_input", "token_output", "token_image_input", "token_image_output",
 	"token_cache_read", "token_cache_write",
 }
@@ -310,25 +316,24 @@ var aiCreditTokens = [6]string{
 // aiCreditAmounts are the fields two lines of one row add up in.
 var aiCreditAmounts = append([]string{
 	"quantity", "discount_quantity", "net_quantity", "gross", "discount", "net",
-}, aiCreditTokens[:]...)
+}, aiCreditTokens...)
 
-// aiCreditFields is one line of the AI credit report as fields.
+// fields is the line as the fields of its row, page being the bill it is
+// itemized on.
 //
 // The token counts were zero on every line read from June to November 2026
 // and on none of December's, the same model and product included: a zero
 // there is a count GitHub was not keeping yet, not a model that read no
 // token. So the six are written together when one of them is not zero, and
 // left out otherwise rather than recorded as none.
-func aiCreditFields(quantity, discountQuantity, netQuantity, price, gross, discount, net float64,
-	page string, tokens [6]int64,
-) map[string]any {
+func (u aiCreditLine) fields(page string) map[string]any {
 	fields := map[string]any{
-		"quantity": quantity, "discount_quantity": discountQuantity, "net_quantity": netQuantity,
-		"price_per_unit": price, "gross": gross, "discount": discount, "net": net,
-		// The bill, which is the page these lines are itemized on.
+		"quantity": u.GrossQuantity, "discount_quantity": u.DiscountQuantity, "net_quantity": u.NetQuantity,
+		"price_per_unit": u.PricePerUnit, "gross": u.GrossAmount, "discount": u.DiscountAmount, "net": u.NetAmount,
 		"url": page,
 	}
-	if tokens != [6]int64{} {
+	tokens := []int64{u.TokenInput, u.TokenOutput, u.TokenImageInput, u.TokenImageOutput, u.TokenCacheRead, u.TokenCacheWrite}
+	if slices.ContainsFunc(tokens, func(n int64) bool { return n != 0 }) {
 		for i, name := range aiCreditTokens {
 			fields[name] = tokens[i]
 		}

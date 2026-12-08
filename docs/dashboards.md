@@ -23,7 +23,7 @@ importer to choose their own.
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 162 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 163 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,13 +39,13 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
 | Security | 16 | 16 | 16 | 13 | 13 | 16 |
-| Cost | 6 | 6 | 6 | 6 | 6 | 6 |
+| Cost | 7 | 7 | 7 | 7 | 7 | 7 |
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
 | Activity | 9 | 9 | 9 | 8 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **160** | **160** | **155** | **150** | **134** | **160** |
+| **Total** | **161** | **161** | **156** | **151** | **135** | **161** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -1002,7 +1002,7 @@ repository called (none). The spend totals above it include it.
 AI credits by model is the bill's AI credits again, per day, split by the model
 that spent them rather than by repository, so it is drawn on its own and added
 to nothing: the spend totals already count the same money once. A model Copilot
-picked on its own is named with `Auto: ` first, as GitHub names it, and is a
+picked on its own is named with `Auto:` first, as GitHub names it, and is a
 series apart from the same model picked by hand. The token counts are stored
 but not drawn, since GitHub has only kept them since December 2026 and a column
 no row has written would refuse the panel.

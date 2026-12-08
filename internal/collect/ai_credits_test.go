@@ -62,31 +62,7 @@ func TestAICreditsAreReadForTheDaysTheBillCharged(t *testing.T) {
 	if len(ai) != 4 {
 		t.Fatalf("got %d AI credit rows, want the 2 lines of each of the 2 days", len(ai))
 	}
-	review := find(t, points, "gh_ai_credit_usage", map[string]string{"model": "Code Review model"})
-	if want := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC); !review.Time.Equal(want) {
-		t.Errorf("stamped %s, want the start of the day asked about, %s", review.Time, want)
-	}
-	if review.Tags["user"] != "octocat" || review.Tags["product"] != "Copilot" ||
-		review.Tags["sku"] != "Copilot AI Credits" || review.Tags["unit"] != "ai-credits" {
-		t.Errorf("tags = %v", review.Tags)
-	}
-	for _, tag := range []string{"owner", "repo", "full_name"} {
-		if _, has := review.Tags[tag]; has {
-			t.Errorf("the AI credit report names no repository, and the row says %v", review.Tags)
-		}
-	}
-	if review.Fields["quantity"] != 796.534955 || review.Fields["gross"] != 7.96534955 ||
-		review.Fields["discount"] != 7.96534955 || review.Fields["net"] != 0.0 ||
-		review.Fields["price_per_unit"] != 0.01 {
-		t.Errorf("fields = %v", review.Fields)
-	}
-	if review.Fields["token_input"] != int64(174680) || review.Fields["token_cache_read"] != int64(17355109) ||
-		review.Fields["token_image_input"] != int64(0) {
-		t.Errorf("a line that counted tokens writes all six, got %v", review.Fields)
-	}
-	if review.Fields["url"] != "https://github.com/settings/billing/summary" {
-		t.Errorf("url = %v, want the bill", review.Fields["url"])
-	}
+	checkCodeReviewCredits(t, points)
 
 	// Zero on every count is a count GitHub did not keep, not none.
 	opus := find(t, points, "gh_ai_credit_usage", map[string]string{"model": "Claude Opus 5"})
@@ -112,6 +88,36 @@ func TestAICreditsAreReadForTheDaysTheBillCharged(t *testing.T) {
 		if _, has := p.Tags["model"]; has {
 			t.Errorf("the bill names no model: %v", p.Tags)
 		}
+	}
+}
+
+// checkCodeReviewCredits reads the line of day 1 that counted tokens.
+func checkCodeReviewCredits(t *testing.T, points []sink.Point) {
+	t.Helper()
+	review := find(t, points, "gh_ai_credit_usage", map[string]string{"model": "Code Review model"})
+	if want := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC); !review.Time.Equal(want) {
+		t.Errorf("stamped %s, want the start of the day asked about, %s", review.Time, want)
+	}
+	if review.Tags["user"] != "octocat" || review.Tags["product"] != "Copilot" ||
+		review.Tags["sku"] != "Copilot AI Credits" || review.Tags["unit"] != "ai-credits" {
+		t.Errorf("tags = %v", review.Tags)
+	}
+	for _, tag := range []string{"owner", "repo", "full_name"} {
+		if _, has := review.Tags[tag]; has {
+			t.Errorf("the AI credit report names no repository, and the row says %v", review.Tags)
+		}
+	}
+	if review.Fields["quantity"] != 796.534955 || review.Fields["gross"] != 7.96534955 ||
+		review.Fields["discount"] != 7.96534955 || review.Fields["net"] != 0.0 ||
+		review.Fields["price_per_unit"] != 0.01 {
+		t.Errorf("fields = %v", review.Fields)
+	}
+	if review.Fields["token_input"] != int64(174680) || review.Fields["token_cache_read"] != int64(17355109) ||
+		review.Fields["token_image_input"] != int64(0) {
+		t.Errorf("a line that counted tokens writes all six, got %v", review.Fields)
+	}
+	if review.Fields["url"] != "https://github.com/settings/billing/summary" {
+		t.Errorf("url = %v, want the bill", review.Fields["url"])
 	}
 }
 
@@ -149,8 +155,8 @@ func TestAnAICreditReportOlderThanTwoYearsIsNotAsked(t *testing.T) {
 		time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC),
 		time.Date(2024, 9, 9, 0, 0, 0, 0, time.UTC),
 	}
-	if _, err := r.aiCredits(ctx(t), g.Client, days, testNow); err != nil {
-		t.Fatal(err)
+	if _, failed := r.aiCredits(ctx(t), g.Client, days, testNow); failed != nil {
+		t.Fatal(failed)
 	}
 	calls := g.calls(r.aiPath)
 	if len(calls) != 1 || calls[0].Query["day"] != "9" {
@@ -203,10 +209,16 @@ func TestTwoAICreditLinesOfOneRowAreAddedUp(t *testing.T) {
 	t.Parallel()
 	tags := map[string]string{"user": "octocat", "product": "Copilot", "sku": "Copilot AI Credits", "model": "GPT-5.4", "unit": "ai-credits"}
 	day := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	first := sink.Point{Measurement: "gh_ai_credit_usage", Tags: tags, Time: day,
-		Fields: aiCreditFields(10, 10, 0, 0.01, 0.1, 0.1, 0, "https://github.com/settings/billing/summary", [6]int64{})}
-	second := sink.Point{Measurement: "gh_ai_credit_usage", Tags: tags, Time: day,
-		Fields: aiCreditFields(5, 0, 5, 0.01, 0.05, 0, 0.05, "https://github.com/settings/billing/summary", [6]int64{100, 20, 0, 0, 0, 0})}
+	first := sink.Point{
+		Measurement: "gh_ai_credit_usage", Tags: tags, Time: day,
+		Fields: aiCreditLine{GrossQuantity: 10, DiscountQuantity: 10, PricePerUnit: 0.01, GrossAmount: 0.1, DiscountAmount: 0.1}.
+			fields("https://github.com/settings/billing/summary"),
+	}
+	second := sink.Point{
+		Measurement: "gh_ai_credit_usage", Tags: tags, Time: day,
+		Fields: aiCreditLine{GrossQuantity: 5, NetQuantity: 5, PricePerUnit: 0.01, GrossAmount: 0.05, NetAmount: 0.05, TokenInput: 100, TokenOutput: 20}.
+			fields("https://github.com/settings/billing/summary"),
+	}
 	rows := map[string]int{}
 	points := sumInto(nil, rows, first, aiCreditAmounts)
 	points = sumInto(points, rows, second, aiCreditAmounts)
