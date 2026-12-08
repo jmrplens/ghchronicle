@@ -332,6 +332,15 @@ func starsGiven(b *builder) []Panel {
 	langES, langEStf := esTbl("gh_star_given", []any{b.tm("repo_language", 12)}, []any{b.mCount()},
 		[]named{{"repo_language.keyword", "Language"}, {"n", overviewStarsGiven}},
 		[]string{"NOT repo_language.keyword:" + noneElasticsearch})
+	// A series from before 2.10.0 carries the label language; it is grouped
+	// under its language rather than under none. increase() returns the
+	// instant vector label_replace needs. The sentinel is taken out after the
+	// grouping, where both shapes carry it under one label: a matcher before
+	// it would have to name `language`, which the exporter no longer writes,
+	// to reach 2.9.0's series.
+	langProm := fmt.Sprintf(`topk(12, sum by (repo_language) (label_replace(`+
+		`increase(github_stars_given_total[$__range]), "repo_language", "$1", "language", "(.+)"))`+
+		` unless on (repo_language) label_replace(vector(1), "repo_language", %q, "", ""))`, noneValue)
 
 	starGR, starGRtf := gTbl(rowsOf("keepLastValue("+gp("gh_star_given", "repo_stars")+")",
 		gn("gh_star_given", "full_name")), "Repository", []col{{"lastNotNull", activityItsStars}})
@@ -359,17 +368,7 @@ func starsGiven(b *builder) []Panel {
 				" WHERE rn = 1 AND repo_language <> " + noneSQL +
 				" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
 		)}, &P{
-			// A series from before 2.10.0 carries the label language; it is
-			// grouped under its language rather than under none. increase()
-			// returns the instant vector label_replace needs. The sentinel is
-			// taken out after the grouping, where both shapes carry it under
-			// one label: a matcher before it would have to name `language`,
-			// which the exporter no longer writes, to reach 2.9.0's series.
-			Prom: []Target{promTbl(fmt.Sprintf(
-				`topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), `+
-					`"repo_language", "$1", "language", "(.+)")) `+
-					`unless on (repo_language) label_replace(vector(1), "repo_language", %q, "", ""))`, noneValue),
-			)},
+			Prom: []Target{promTbl(langProm)},
 			PromTF: []any{organize(map[string]string{
 				"repo_language": "Language", "Value": overviewStarsGiven,
 			}, nil)},

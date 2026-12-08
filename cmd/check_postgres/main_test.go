@@ -449,6 +449,10 @@ func TestLiteralRefusesAMacroItCannotReplace(t *testing.T) {
 	if err != nil || got != `SELECT floor(extract(epoch FROM time) / 86400) * 86400 AS "time", ROW_NUMBER() OVER (PARTITION BY floor(extract(epoch FROM time) / 86400) * 86400, repo) FROM t` {
 		t.Errorf("literal = %q, %v, want the interval macros replaced, the aliased one whole", got, err)
 	}
+	got, err = literal("SELECT x FROM t WHERE time + s * INTERVAL '1 second' >= $__timeFrom() AND time + s * INTERVAL '1 second' <= $__timeTo()")
+	if err != nil || got != `SELECT x FROM t WHERE time + s * INTERVAL '1 second' >= (now() - interval '30 days') AND time + s * INTERVAL '1 second' <= now()` {
+		t.Errorf("literal = %q, %v, want both bounds of the range replaced", got, err)
+	}
 	for _, q := range []string{"SELECT $__interval", "SELECT ${other}"} {
 		if _, err = literal(q); err == nil {
 			t.Errorf("literal(%q) accepted a macro it has no literal for", q)

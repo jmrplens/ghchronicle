@@ -617,9 +617,9 @@ func scanningAndResolution(b *builder) []Panel {
 			// worst of the scores where they draw each one.
 			PromAt: map[string]string{"Alerts": "Advisory", securityWorstCVSS: securityCVSS},
 			Opts:   Opts{"sort": securityResolved},
-			// The two stores that list the documents have no Resolved
-			// column to sort by, and keep the order they had.
-			GROpts: Opts{"sort": "Raised"}, ESOpts: Opts{"sort": "Raised"},
+			// Elasticsearch lists the documents with no Resolved column to
+			// sort by, and keeps the order it had.
+			ESOpts: Opts{"sort": "Raised"},
 			Desc:   securityResolveDesc,
 			PromDesc: "Prometheus keeps the severity only, so this is the alerts resolved per " +
 				"severity, the worst mean score and the mean time, and no alert's Package, " +

@@ -157,7 +157,7 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 			"link to it.",
 			"Graphite keeps no strings, and an advisory is its state, its severity and its summary.",
 			"graphite"),
-		Desc: desc,
+		Desc:   desc,
 		ESOpts: Opts{"time_from": esWholeHistory},
 		Overrides: []any{
 			fullNameColumn(), width("GHSA", 170), when("Opened"), unitOf("Published or closed", "time: YYYY-MM-DD HH:mm", 165),

@@ -81,6 +81,10 @@ var macros = [][2]string{
 	// the plan sees a literal; here it stands for the same thirty days as the
 	// filter above.
 	{"$__timeFrom()", "(now() - interval '30 days')"},
+	// The end of the range, which the two tables of resolved alerts compare
+	// an alert's resolution with: the row is dated when the alert was raised,
+	// so a filter on the row's own time cannot say it was resolved in range.
+	{"$__timeTo()", "now()"},
 	// The two bounds as epoch seconds, which is how the star and fork curves
 	// anchor their first and last bucket: the bucket column is the epoch the
 	// PostgreSQL bucket macro returns, so the anchors are epochs too, and

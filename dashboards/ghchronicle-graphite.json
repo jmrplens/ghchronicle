@@ -13026,7 +13026,7 @@
             "sortBy": [
               {
                 "desc": true,
-                "displayName": "Raised"
+                "displayName": "Resolved"
               }
             ]
           },
