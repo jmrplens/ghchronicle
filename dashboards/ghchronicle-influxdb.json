@@ -13230,7 +13230,7 @@
         "x": 0,
         "y": 526
       },
-      "id": 132,
+      "id": 133,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -13690,6 +13690,65 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
+          "description": "The AI credits of the bill, per day, by the model that spent them, at list price. It is the same money as the bill's AI credit lines in the panels above, split another way, so it is drawn apart and added to nothing. A model Copilot chose on its own is named as GitHub names it, \"Auto: \" first, and is a series apart from the same model chosen by hand. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisSoftMin": 0,
+                "drawStyle": "bars",
+                "fillOpacity": 50,
+                "gradientMode": "none",
+                "lineWidth": 1,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "normal"
+                }
+              },
+              "displayName": "${__field.labels.series}",
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 548
+          },
+          "id": 130,
+          "interval": "1d",
+          "maxDataPoints": 100,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "time_series",
+              "rawQuery": true,
+              "rawSql": "SELECT $__dateBin(time) AS time, model AS series, SUM(gross) AS cost FROM gh_ai_credit_usage WHERE $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1",
+              "refId": "A"
+            }
+          ],
+          "title": "AI credits by model",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
           "description": "The total says a repository holds twelve gigabytes. This says which key holds them and which has not been touched for a week, which is what decides what GitHub evicts at the ten gigabyte ceiling. It is what each repository holds now: the entries of its newest snapshot in the range, the last day the collector read its caches, and none of the refs GitHub has evicted since an earlier one.",
           "fieldConfig": {
             "defaults": {
@@ -13765,9 +13824,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 548
+            "y": 556
           },
-          "id": 130,
+          "id": 131,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13878,9 +13937,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 556
+            "y": 564
           },
-          "id": 131,
+          "id": 132,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13920,9 +13979,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 565
+        "y": 573
       },
-      "id": 139,
+      "id": 140,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14120,9 +14179,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 566
+            "y": 574
           },
-          "id": 133,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14328,9 +14387,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 579
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14496,9 +14555,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 576
+            "y": 584
           },
-          "id": 135,
+          "id": 136,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -14555,9 +14614,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 580
+            "y": 588
           },
-          "id": 136,
+          "id": 137,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14615,9 +14674,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 580
+            "y": 588
           },
-          "id": 137,
+          "id": 138,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14819,9 +14878,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 588
+            "y": 596
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14861,9 +14920,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 598
+        "y": 606
       },
-      "id": 149,
+      "id": 150,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14896,9 +14955,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 599
+            "y": 607
           },
-          "id": 140,
+          "id": 141,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -14948,9 +15007,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 599
+            "y": 607
           },
-          "id": 141,
+          "id": 142,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15026,9 +15085,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 607
+            "y": 615
           },
-          "id": 142,
+          "id": 143,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15119,9 +15178,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 607
+            "y": 615
           },
-          "id": 143,
+          "id": 144,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15182,9 +15241,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 623
           },
-          "id": 144,
+          "id": 145,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15339,9 +15398,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 623
+            "y": 631
           },
-          "id": 145,
+          "id": 146,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15514,9 +15573,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 630
+            "y": 638
           },
-          "id": 146,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15564,9 +15623,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 639
+            "y": 647
           },
-          "id": 147,
+          "id": 148,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15727,9 +15786,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 639
+            "y": 647
           },
-          "id": 148,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15764,9 +15823,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 656
       },
-      "id": 166,
+      "id": 167,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -15790,9 +15849,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 649
+            "y": 657
           },
-          "id": 150,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16213,9 +16272,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 649
+            "y": 657
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16481,9 +16540,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 657
+            "y": 665
           },
-          "id": 152,
+          "id": 153,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16577,9 +16636,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 668
+            "y": 676
           },
-          "id": 153,
+          "id": 154,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16727,9 +16786,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 668
+            "y": 676
           },
-          "id": 154,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16905,9 +16964,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 668
+            "y": 676
           },
-          "id": 155,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17012,9 +17071,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 676
+            "y": 684
           },
-          "id": 156,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17235,9 +17294,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 684
+            "y": 692
           },
-          "id": 157,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17314,9 +17373,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 692
+            "y": 700
           },
-          "id": 158,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17364,9 +17423,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 692
+            "y": 700
           },
-          "id": 159,
+          "id": 160,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17448,9 +17507,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 707
           },
-          "id": 160,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17539,9 +17598,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 707
           },
-          "id": 161,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17714,9 +17773,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 706
+            "y": 714
           },
-          "id": 162,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17838,9 +17897,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 706
+            "y": 714
           },
-          "id": 163,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17893,9 +17952,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 718
+            "y": 726
           },
-          "id": 164,
+          "id": 165,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17984,9 +18043,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 718
+            "y": 726
           },
-          "id": 165,
+          "id": 166,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -18023,9 +18082,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 726
+        "y": 734
       },
-      "id": 175,
+      "id": 176,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -18151,9 +18210,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 727
+            "y": 735
           },
-          "id": 167,
+          "id": 168,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -18360,9 +18419,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 731
+            "y": 739
           },
-          "id": 168,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18581,9 +18640,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 731
+            "y": 739
           },
-          "id": 169,
+          "id": 170,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18731,9 +18790,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 749
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18870,9 +18929,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 749
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19069,9 +19128,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 751
+            "y": 759
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19177,9 +19236,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 766
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19484,9 +19543,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 768
+            "y": 776
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -19521,9 +19580,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 777
+        "y": 785
       },
-      "id": 180,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -19555,9 +19614,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 778
+            "y": 786
           },
-          "id": 176,
+          "id": 177,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -19605,9 +19664,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 778
+            "y": 786
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19734,9 +19793,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 789
+            "y": 797
           },
-          "id": 178,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19828,9 +19887,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 789
+            "y": 797
           },
-          "id": 179,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {

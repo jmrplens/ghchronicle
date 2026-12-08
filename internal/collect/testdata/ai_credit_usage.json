@@ -1,0 +1,44 @@
+{
+  "timePeriod": {"year": 2026, "month": 9, "day": 1},
+  "user": "octocat",
+  "usageItems": [
+    {
+      "product": "Advanced Security",
+      "sku": "Code Security AI Credits",
+      "model": "Claude Opus 5",
+      "unitType": "ai-credits",
+      "pricePerUnit": 0.01,
+      "grossQuantity": 703.465044999,
+      "grossAmount": 7.034650449,
+      "discountQuantity": 703.465044999,
+      "discountAmount": 7.034650449,
+      "netQuantity": 0.0,
+      "netAmount": 0.0,
+      "tokenInput": 0,
+      "tokenOutput": 0,
+      "tokenImageInput": 0,
+      "tokenImageOutput": 0,
+      "tokenCacheRead": 0,
+      "tokenCacheWrite": 0
+    },
+    {
+      "product": "Copilot",
+      "sku": "Copilot AI Credits",
+      "model": "Code Review model",
+      "unitType": "ai-credits",
+      "pricePerUnit": 0.01,
+      "grossQuantity": 796.534955,
+      "grossAmount": 7.96534955,
+      "discountQuantity": 796.534955,
+      "discountAmount": 7.96534955,
+      "netQuantity": 0.0,
+      "netAmount": 0.0,
+      "tokenInput": 174680,
+      "tokenOutput": 78916,
+      "tokenImageInput": 0,
+      "tokenImageOutput": 0,
+      "tokenCacheRead": 17355109,
+      "tokenCacheWrite": 1561810
+    }
+  ]
+}

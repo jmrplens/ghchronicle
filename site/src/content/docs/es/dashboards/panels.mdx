@@ -1,13 +1,13 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y dos paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y tres paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
 Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento
-sesenta y dos paneles, en los mismos sitios y con los mismos títulos sea cual
+sesenta y tres paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -387,20 +387,22 @@ repositorio con más elementos abiertos podían ser cualesquiera.
 
 ![La sección Pull requests and issues: un grupo de tarjetas con 467 pull requests fusionadas, 10,3 horas hasta fusionar, 9,81 horas hasta la primera revisión, 137 issues cerradas, 1,75 días hasta cerrar una y 75 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por review-bot con 209 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
 
-<Aside
-  type="caution" title="Cuidado al leer la espera de revisión" >
+<Aside type="caution" title="Cuidado al leer la espera de revisión">
   El panel cuenta la primera revisión de alguien que no es el autor ni un bot,
   así que en una cuenta revisada solo por bots dice "no human review" en vez de
-  los pocos segundos de los bots. Se llama así por eso, porque "Time to first review"
-  sobre un No data se leía como que no se había revisado nada: medido aquí el
-  2026-09-17, 703 de 825 pull requests en quince días tuvieron una primera
-  revisión y ninguna la tuvo de otra persona, y el campo tiene catorce filas en
-  todo el almacén. Nueve de cada diez pull requests tuvieron una
+  los pocos segundos de los bots. Se llama así por eso, porque "Time to first
+  review" sobre un No data se leía como que no se había revisado nada: medido
+  aquí el 2026-09-17, 703 de 825 pull requests en quince días tuvieron una
+  primera revisión y ninguna la tuvo de otra persona, y el campo tiene catorce
+  filas en todo el almacén. Nueve de cada diez pull requests tuvieron una
   revisión de un bot en menos de un minuto; la tabla Reviewers lo enseña, con
   cada bot marcado como tal y las respuestas del propio autor en una sola fila.
 </Aside>
 
-<Aside type="note" title="Las listas de qué hacer ahora dejan fuera lo que no se puede hacer">
+<Aside
+  type="note"
+  title="Las listas de qué hacer ahora dejan fuera lo que no se puede hacer"
+>
   "Open the longest", "Open issues the longest", "Workflows idle in the range" y
   "Stale branches" son los cuatro paneles que se leen como una cola de trabajo.
   En una cuenta con 17 repositorios archivados y 22 forks de proyectos de otras
@@ -690,8 +692,8 @@ y `gh_advisory_reported`.
 ## Cost
 
 Bruto, la parte cubierta por el plan, lo que de verdad se facturó, los minutos
-de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU
-y el uso por repositorio.
+de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU,
+el uso por repositorio y los créditos de IA por modelo.
 
 ![La sección Cost: un grupo de tarjetas con 360 dólares brutos, 249 cubiertos por el plan, 111 facturados de verdad y 21,9 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
 
@@ -704,6 +706,15 @@ la lista que factura y la que se recorre no son la misma. Un cargo que no
 pertenece a ningún repositorio, que es lo que es un asiento de Copilot, se queda
 fuera de esa tabla en todos los almacenes: es una fila de la factura y no un
 repositorio llamado (none). Los totales de gasto de arriba sí lo incluyen.
+
+AI credits by model son otra vez los créditos de IA de la factura, por día,
+repartidos por el modelo que los gastó en vez de por repositorio, así que se
+dibujan aparte y no se suman a nada: los totales de gasto ya cuentan ese dinero
+una vez. Un modelo que Copilot eligió por su cuenta lleva `Auto: ` delante, como
+lo nombra GitHub, y es una serie aparte del mismo modelo elegido a mano. Los
+recuentos de tokens se guardan pero no se dibujan, porque GitHub solo los lleva
+desde diciembre de 2026 y una columna que ninguna fila ha escrito haría que se
+rechazara el panel.
 
 Los dos paneles de caché van del techo. GitHub limita cada repositorio a diez
 gigabytes y expulsa la entrada menos usada al pasarlo, así que la barra es cada
@@ -725,7 +736,8 @@ empujado de cada ref, así que una ref expulsada sigue contando ahí hasta que e
 exportador la descarta un día después o, empujada por OTLP, hasta que el
 proceso se reinicia.
 
-Lee `gh_billing_usage`, `gh_actions_cache` y `gh_actions_cache_entry`.
+Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
+`gh_actions_cache_entry`.
 
 ## Organizations
 

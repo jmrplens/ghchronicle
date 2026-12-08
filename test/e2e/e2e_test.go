@@ -239,6 +239,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertDatingRulesSurvived(t, points)
 	assertStarDaysWereWritten(t, points, time.Now())
 	assertAcceptedAnswersWereRead(t, points)
+	assertAICreditsWereReadByModel(t, points)
 	assertCacheRowsAddUpToTheTotals(t, points)
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
@@ -688,6 +689,49 @@ func assertCacheRowsAddUpToTheTotals(t *testing.T, points []point) {
 // answer is the answers field and no tag: it moves after the comment's date,
 // and as the tag is_answer, until 2.6.1, it gave an accepted comment a second
 // identity.
+// assertAICreditsWereReadByModel: the day the bill charged AI credits on is
+// read again by model, once, however many of the months read list it, into a
+// row of that day per model, and the token counts are written only on the line
+// that counted some. The fake answers the bill for every month it is asked
+// about, so the one day is listed twice.
+func assertAICreditsWereReadByModel(t *testing.T, points []point) {
+	t.Helper()
+	var day string
+	for _, p := range points {
+		if p.Measurement == "gh_billing_usage" && p.Tags["sku"] == "Copilot AI Credits" {
+			day = p.Time
+		}
+	}
+	models := map[string]point{}
+	org := 0
+	for _, p := range points {
+		switch p.Measurement {
+		case "gh_ai_credit_usage":
+			if _, again := models[p.Tags["model"]]; again {
+				t.Errorf("%s was written twice in one sweep: %v", p.Tags["model"], p.Tags)
+			}
+			models[p.Tags["model"]] = p
+			if p.Time != day {
+				t.Errorf("%s dated %s, want the bill's AI credit day %s", p.Tags["model"], p.Time, day)
+			}
+		case "gh_org_ai_credit_usage":
+			org++
+			if p.Tags["org"] != fakegh.Org {
+				t.Errorf("an organization's AI credits name %v", p.Tags)
+			}
+		}
+	}
+	if len(models) != 2 || org != 1 {
+		t.Fatalf("got AI credit rows for %d models and %d of the organization's, want 2 and 1", len(models), org)
+	}
+	if p := models["Code Review model"]; p.Fields["token_input"] != float64(174680) {
+		t.Errorf("the line that counted tokens wrote %v", p.Fields)
+	}
+	if p := models["Auto: Claude Sonnet 4.6"]; p.Fields["token_input"] != nil || p.Fields["net"] != 0.4865148 {
+		t.Errorf("the line with no token counted wrote %v", p.Fields)
+	}
+}
+
 func assertAcceptedAnswersWereRead(t *testing.T, points []point) {
 	t.Helper()
 	written := map[string]int{}

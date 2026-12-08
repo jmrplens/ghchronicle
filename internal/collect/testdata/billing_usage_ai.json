@@ -1,0 +1,52 @@
+{
+  "usageItems": [
+    {
+      "date": "2026-09-01T07:17:46Z",
+      "product": "ghas",
+      "sku": "Code Security AI Credits",
+      "quantity": 703.465044999,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 7.034650449,
+      "discountAmount": 7.034650449,
+      "netAmount": 0,
+      "repositoryName": ""
+    },
+    {
+      "date": "2026-09-01T10:26:30Z",
+      "product": "copilot",
+      "sku": "Copilot AI Credits",
+      "quantity": 796.534955,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 7.96534955,
+      "discountAmount": 7.96534955,
+      "netAmount": 0,
+      "repositoryName": "hello-world"
+    },
+    {
+      "date": "2026-09-01T00:58:36Z",
+      "product": "Actions",
+      "sku": "Actions Linux",
+      "quantity": 214,
+      "unitType": "Minutes",
+      "pricePerUnit": 0.008,
+      "grossAmount": 1.712,
+      "discountAmount": 1.712,
+      "netAmount": 0,
+      "repositoryName": "hello-world"
+    },
+    {
+      "date": "2026-09-03T00:06:47Z",
+      "product": "copilot",
+      "sku": "Copilot AI Credits",
+      "quantity": 19106.594605,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 191.06594605,
+      "discountAmount": 0,
+      "netAmount": 191.06594605,
+      "repositoryName": ""
+    }
+  ]
+}

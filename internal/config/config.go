@@ -668,7 +668,7 @@ var defaultEvery = map[string]family{
 	},
 	"billing": {
 		every: 1 * time.Hour, group: "account",
-		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged",
+		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, and one more for each day of the two that the bill charged AI credits on, which answers 304 once that day stops moving",
 	},
 	"orgs": {
 		every: 1 * time.Hour, group: "account",

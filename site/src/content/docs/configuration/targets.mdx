@@ -80,7 +80,8 @@ three switches as the account's own. Three more things follow from listing one:
 - **Its bill.** The `billing` family reads the organisation's usage report into
   `gh_org_billing_usage`, apart from the account's, since an organisation's
   repositories are billed to it and somebody else pays it. Only its owners may
-  read it; for a member it is nothing to write.
+  read it; for a member it is nothing to write. The days that bill charged AI
+  credits on are read again by model into `gh_org_ai_credit_usage`.
 - **Its work is not work elsewhere.** The pull requests, issues and comment
   counts of `gh_external_contribution` and the `_elsewhere` totals leave out
   every listed organisation and every named repository, which the repository

@@ -14,11 +14,11 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 162 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 162 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 162 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 162 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 162 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 163 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 163 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 163 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 163 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 163 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
@@ -346,12 +346,12 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty two panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty three panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
 One dashboard, rendered once per store. Seventeen sections, one hundred and
-sixty two panels, in the same places with the same titles whichever database
+sixty three panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -700,14 +700,14 @@ most rows, which in a repository with more open items than that could be any.
 > **Read the review wait carefully**
 >
 > The tile counts the first review by somebody other than the author and other
-> than a bot, so on an account reviewed by bots alone it reads "no human
-> review" rather than the bots' few seconds. It is named for that, because "Time to first
-> review" over No data read as nothing having been reviewed at all: measured
-> here on 2026-09-17, 703 of 825 pull requests in a fortnight had a first
-> review and none of them had one from anybody else, and the field holds
+> than a bot, so on an account reviewed by bots alone it reads "no human review"
+> rather than the bots' few seconds. It is named for that, because "Time to
+> first review" over No data read as nothing having been reviewed at all:
+> measured here on 2026-09-17, 703 of 825 pull requests in a fortnight had a
+> first review and none of them had one from anybody else, and the field holds
 > fourteen rows in the whole store. Nine pull requests in ten had a bot review
-> inside a minute; the Reviewers table shows that, with each bot marked
-> as one and the author's own replies as one row.
+> inside a minute; the Reviewers table shows that, with each bot marked as one
+> and the author's own replies as one row.
 
 <!-- -->
 
@@ -813,13 +813,12 @@ the commit, and its Run link and run number are the newest failed run's.
 > **This section keeps its own range**
 >
 > The six panels over `gh_commit` are pinned to ninety days whatever the range
-> picker is set to, and Grafana says so beside each title. One row per commit
-> is one Parquet file per commit in InfluxDB 3 Core, which refuses a query that
-> would open more than forty thousand: measured, a range of 270 days opened
-> just under that limit and answered, 300 days was refused, and the refusal
-> reaches the reader as an empty panel rather than as an error. Ninety days
-> opens a third of the limit, which leaves room for the history to keep
-> growing.
+> picker is set to, and Grafana says so beside each title. One row per commit is
+> one Parquet file per commit in InfluxDB 3 Core, which refuses a query that
+> would open more than forty thousand: measured, a range of 270 days opened just
+> under that limit and answered, 300 days was refused, and the refusal reaches
+> the reader as an empty panel rather than as an error. Ninety days opens a
+> third of the limit, which leaves room for the history to keep growing.
 
 Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` and
 `gh_repo_activity`.
@@ -985,7 +984,8 @@ and `gh_advisory_reported`.
 ### Cost
 
 Gross, the part covered by the plan, what was actually billed, Actions minutes,
-cost over time by product, minutes over time by SKU, and usage by repository.
+cost over time by product, minutes over time by SKU, usage by repository, and
+AI credits by model.
 
 ![The Cost section: a tile group reading 360 dollars gross, 249 covered by the plan, 111 actually billed and 21.9 thousand Actions minutes, cost per day by product, minutes per day by SKU, the usage by repository table with SKU, quantity, unit and price, the cache entries by key, and the cache against the ceiling](../site/src/assets/dashboards/cost.png)
 
@@ -998,6 +998,14 @@ other panel, because the list that bills and the list that is swept are not the
 same list. A charge that belongs to no repository, which is what a Copilot seat
 is, is left out of that table in every store: it is a row of the bill and not a
 repository called (none). The spend totals above it include it.
+
+AI credits by model is the bill's AI credits again, per day, split by the model
+that spent them rather than by repository, so it is drawn on its own and added
+to nothing: the spend totals already count the same money once. A model Copilot
+picked on its own is named with `Auto: ` first, as GitHub names it, and is a
+series apart from the same model picked by hand. The token counts are stored
+but not drawn, since GitHub has only kept them since December 2026 and a column
+no row has written would refuse the panel.
 
 The two cache panels are about the ceiling. GitHub caps a repository at ten
 gigabytes and evicts the least recently used entry past it, so the bar is each
@@ -1018,7 +1026,8 @@ value last pushed for each ref, so an evicted ref still counts there until the
 exporter drops it a day later, or, pushed over OTLP, until the process
 restarts.
 
-Reads `gh_billing_usage`, `gh_actions_cache` and `gh_actions_cache_entry`.
+Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` and
+`gh_actions_cache_entry`.
 
 ### Organizations
 

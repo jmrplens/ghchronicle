@@ -1,0 +1,43 @@
+{
+  "user": "octocat",
+  "usageItems": [
+    {
+      "product": "Copilot",
+      "sku": "Copilot AI Credits",
+      "model": "Code Review model",
+      "unitType": "ai-credits",
+      "pricePerUnit": 0.01,
+      "grossQuantity": 796.534955,
+      "grossAmount": 7.96534955,
+      "discountQuantity": 796.534955,
+      "discountAmount": 7.96534955,
+      "netQuantity": 0.0,
+      "netAmount": 0.0,
+      "tokenInput": 174680,
+      "tokenOutput": 78916,
+      "tokenImageInput": 0,
+      "tokenImageOutput": 0,
+      "tokenCacheRead": 17355109,
+      "tokenCacheWrite": 1561810
+    },
+    {
+      "product": "Copilot",
+      "sku": "Copilot AI Credits",
+      "model": "Auto: Claude Sonnet 4.6",
+      "unitType": "ai-credits",
+      "pricePerUnit": 0.01,
+      "grossQuantity": 48.65148,
+      "grossAmount": 0.4865148,
+      "discountQuantity": 0.0,
+      "discountAmount": 0.0,
+      "netQuantity": 48.65148,
+      "netAmount": 0.4865148,
+      "tokenInput": 0,
+      "tokenOutput": 0,
+      "tokenImageInput": 0,
+      "tokenImageOutput": 0,
+      "tokenCacheRead": 0,
+      "tokenCacheWrite": 0
+    }
+  ]
+}
