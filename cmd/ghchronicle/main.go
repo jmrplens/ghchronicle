@@ -666,12 +666,6 @@ func newAPI(cfg *config.Config, backfill bool, logger *slog.Logger) *ghapi.Clien
 	return api
 }
 
-// reported runs the flags that answer a question and return, and says whether
-// one of them did.
-//
-// Together rather than as two branches of execute, which each new one would
-// grow by two: they have the same shape, they write to stdout, and the run
-// ends after them.
 // beforeConfig is what comes before the configuration is read: the
 // credentials file its ${VAR} are filled from, and the modes that run without
 // one. It returns the warnings for the logger the configuration makes, and
@@ -715,6 +709,12 @@ func withCard(cfg *config.Config, o options, sinks []sink.Sink) (*render.Accumul
 	return accumulator, append(sinks, accumulator)
 }
 
+// reported runs the flags that answer a question and return, and says whether
+// one of them did.
+//
+// Together rather than as two branches of execute, which each new one would
+// grow by two: they have the same shape, they write to stdout, and the run
+// ends after them.
 func reported(ctx context.Context, o options, cfg *config.Config,
 	api *ghapi.Client, stdout, stderr io.Writer,
 ) bool {

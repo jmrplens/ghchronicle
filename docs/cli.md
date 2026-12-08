@@ -76,8 +76,8 @@ agent and the scheduled task `-setup` writes pass it, and so does the command
 `-setup` ends with, which is then one line in any shell. The file is read the
 way systemd reads one, so the file `-setup` writes means the same to both:
 
-- a blank line, or one starting with `#` or `;`, is skipped, and a leading
-  `export ` is allowed, for a file a shell sources as well;
+- a blank line, or one starting with `#` or `;`, is skipped, and an
+  `export` before the name is allowed, for a file a shell sources as well;
 - a value in double quotes has `\"`, `\\`, `` \` `` and `\$` undone, and
   keeps any other backslash as written;
 - a value in single quotes is taken exactly as written;
