@@ -273,16 +273,25 @@ func TestACarryAllCopyIsWrittenWholeBeforeTheWalk(t *testing.T) {
 	t.Parallel()
 	var log bytes.Buffer
 	pg := newStarStore("postgres", seededStars()...)
-	in, a, _ := starsApplying(t, &log, pg)
+	// A second store holding the star taken back alone: each copy goes
+	// back into the store it is in and no other.
+	influx := newStarStore("influxdb", oldStar("go-routeros/routeros", "Go", starredTakenBack, 300))
+	in, a, _ := starsApplying(t, &log, pg, influx)
 	var atWalk []string
 	walk := a.Refill
 	a.Refill = func(ctx context.Context, w RefillWalk) error {
 		atWalk = starsIn(pg.table("gh_star_given"))
 		return walk(ctx, w)
 	}
-	done, err := a.Apply(t.Context(), chosenStars(t, in, "postgres"))
+	done, err := a.Apply(t.Context(), chosenStars(t, in, "postgres", "influxdb"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	wantInflux := []string{
+		"gitbutlerapp/gitbutler@2025-03-01=Rust", "go-routeros/routeros@2024-06-02=Go", "octo/again@2026-02-07=Python",
+	}
+	if got := starsIn(influx.table("gh_star_given")); !slices.Equal(got, wantInflux) {
+		t.Errorf("the other store holds %v, want its own copy and the walk's %v", got, wantInflux)
 	}
 	if !slices.Equal(atWalk, everySeededStar) {
 		t.Errorf("when the walk began the table held %v, want %v", atWalk, everySeededStar)
@@ -296,7 +305,7 @@ func TestACarryAllCopyIsWrittenWholeBeforeTheWalk(t *testing.T) {
 			t.Errorf("the walk did not rewrite what it serves: %v", r.Columns)
 		}
 	}
-	if in.State.Stores["postgres"].Refill != nil || done.Refill.owed() {
+	if in.State.Stores["postgres"].Refill != nil || in.State.Stores["influxdb"].Refill != nil || done.Refill.owed() {
 		t.Error("the refill is still owed after the carry and the walk")
 	}
 	if len(done.Refill.Reconciled) != 0 {
