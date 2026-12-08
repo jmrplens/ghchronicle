@@ -91,22 +91,24 @@ func assertTheMarksFollowedTheID(t *testing.T, path string) {
 	var state struct {
 		RepoIDs map[string]string `json:"repo_ids"`
 		Renames []struct {
-			RepoID   int64  `json:"repo_id"`
-			From, To string `json:"from,omitempty"`
-			By       string `json:"by"`
+			RepoID int64  `json:"repo_id"`
+			From   string `json:"from"`
+			To     string `json:"to"`
+			By     string `json:"by"`
 		} `json:"renames"`
 		FirstSaw    map[string]any `json:"first_saw"`
 		HistoryRead map[string]any `json:"history_read"`
 		CommitHead  map[string]any `json:"commit_head"`
 		LastFull    map[string]any `json:"last_full"`
 	}
-	if err := json.Unmarshal(b, &state); err != nil {
+	if err = json.Unmarshal(b, &state); err != nil {
 		t.Fatal(err)
 	}
 	if got := state.RepoIDs[strconv.Itoa(fakegh.RepoID)]; got != "octocat/hello-there" {
 		t.Errorf("repo_ids names the repository %q", got)
 	}
-	if len(state.Renames) != 1 || state.Renames[0].RepoID != fakegh.RepoID || state.Renames[0].By != "listing" {
+	if len(state.Renames) != 1 || state.Renames[0].RepoID != fakegh.RepoID || state.Renames[0].By != "listing" ||
+		state.Renames[0].From != "octocat/hello-world" || state.Renames[0].To != "octocat/hello-there" {
 		t.Errorf("renames = %+v, want the one the listing found", state.Renames)
 	}
 	for field, m := range map[string]map[string]any{

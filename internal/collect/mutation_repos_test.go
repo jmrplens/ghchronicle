@@ -296,8 +296,8 @@ func TestDiscoverReadsTwentyFullPagesAndNoMore(t *testing.T) {
 			row["full_name"] = fmt.Sprintf("octocat/p%s-r%d", page, i)
 			// An id of its own, as GitHub gives every repository: one
 			// shared would be one repository listed two thousand times.
-			n, _ := strconv.Atoi(page)
-			row["id"] = n*1000 + i
+			pageNumber, _ := strconv.Atoi(page)
+			row["id"] = pageNumber*1000 + i
 		}))
 	})
 	got, err := Discover(ctx(t), f.Client, &Filter{User: "octocat"})

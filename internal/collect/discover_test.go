@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -17,15 +18,7 @@ func names(repos []Repo) []string {
 }
 
 func equalNames(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(a, b)
 }
 
 func TestDiscoverFilters(t *testing.T) {

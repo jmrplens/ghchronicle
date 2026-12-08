@@ -3,6 +3,7 @@ package run
 import (
 	"bytes"
 	"log/slog"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -34,70 +35,29 @@ func TestEveryRepositoryKeyOfTheStateIsCarried(t *testing.T) {
 	t.Parallel()
 	const from, to = "octocat/old", "octocat/new"
 	s := decodeState(nil)
-	maps := map[string]reflect.Value{}
-	var walk func(prefix string, v reflect.Value)
-	walk = func(prefix string, v reflect.Value) {
-		for i := range v.NumField() {
-			f := v.Type().Field(i)
-			if !f.IsExported() {
-				continue
-			}
-			field := v.Field(i)
-			switch field.Kind() {
-			case reflect.Map:
-				if field.IsNil() {
-					field.Set(reflect.MakeMap(field.Type()))
-				}
-				maps[prefix+f.Name] = field
-			case reflect.Struct:
-				walk(prefix+f.Name+".", field)
-			}
+	held := stateMaps("", reflect.ValueOf(s).Elem())
+	for name, m := range held {
+		if _, listed := notByName[name]; listed {
+			continue
 		}
-	}
-	walk("", reflect.ValueOf(s).Elem())
-
-	for name, m := range maps {
 		if m.Type().Key().Kind() != reflect.String {
-			if _, listed := notByName[name]; !listed {
-				t.Errorf("%s is a map keyed by %s: say on notByName why a rename leaves it", name, m.Type().Key())
-			}
+			t.Errorf("%s is a map keyed by %s: say on notByName why a rename leaves it", name, m.Type().Key())
 			continue
 		}
-		zero := reflect.Zero(m.Type().Elem())
-		if name == "LastFull" {
-			for _, key := range []string{"issues/" + from, "actions/" + from, "issues"} {
-				m.SetMapIndex(reflect.ValueOf(key), zero)
-			}
-			continue
+		for _, k := range markKeys(name, from) {
+			m.SetMapIndex(reflect.ValueOf(k), reflect.Zero(m.Type().Elem()))
 		}
-		m.SetMapIndex(reflect.ValueOf(from), zero)
 	}
 
 	carried := s.Rename(from, to)
 
-	for name, m := range maps {
-		if _, listed := notByName[name]; listed || m.Type().Key().Kind() != reflect.String {
-			continue
-		}
-		keys := []string{to}
-		gone := []string{from}
-		if name == "LastFull" {
-			keys = []string{"issues/" + to, "actions/" + to, "issues"}
-			gone = []string{"issues/" + from, "actions/" + from}
-		}
-		for _, k := range keys {
-			if !m.MapIndex(reflect.ValueOf(k)).IsValid() {
-				t.Errorf("%s: a rename did not carry %q; carry it in State.Rename, or say on notByName why not", name, k)
-			}
-		}
-		for _, k := range gone {
-			if m.MapIndex(reflect.ValueOf(k)).IsValid() {
-				t.Errorf("%s still holds %q after the rename", name, k)
-			}
+	for name, m := range held {
+		if _, listed := notByName[name]; !listed && m.Type().Key().Kind() == reflect.String {
+			assertCarried(t, name, m, from, to)
 		}
 	}
 	for listed := range notByName {
-		if _, there := maps[listed]; !there {
+		if _, there := held[listed]; !there {
 			t.Errorf("notByName names %s, which State no longer has", listed)
 		}
 	}
@@ -105,6 +65,52 @@ func TestEveryRepositoryKeyOfTheStateIsCarried(t *testing.T) {
 	if !slices.Equal(carried, want) {
 		t.Errorf("Rename said it carried %v, want %v", carried, want)
 	}
+}
+
+// stateMaps is every map v holds, through the structs it holds, by its path
+// of field names, each made writable.
+func stateMaps(prefix string, v reflect.Value) map[string]reflect.Value {
+	out := map[string]reflect.Value{}
+	for i := range v.NumField() {
+		f, field := v.Type().Field(i), v.Field(i)
+		switch {
+		case !f.IsExported():
+		case field.Kind() == reflect.Map:
+			if field.IsNil() {
+				field.Set(reflect.MakeMap(field.Type()))
+			}
+			out[prefix+f.Name] = field
+		case field.Kind() == reflect.Struct:
+			maps.Copy(out, stateMaps(prefix+f.Name+".", field))
+		}
+	}
+	return out
+}
+
+// assertCarried holds the map name to having moved every key of a mark from
+// the old name to the new.
+func assertCarried(t *testing.T, name string, m reflect.Value, from, to string) {
+	t.Helper()
+	for _, k := range markKeys(name, to) {
+		if !m.MapIndex(reflect.ValueOf(k)).IsValid() {
+			t.Errorf("%s: a rename did not carry %q; carry it in State.Rename, or say on notByName why not", name, k)
+		}
+	}
+	for _, k := range markKeys(name, from) {
+		if m.MapIndex(reflect.ValueOf(k)).IsValid() && !slices.Contains(markKeys(name, to), k) {
+			t.Errorf("%s still holds %q after the rename", name, k)
+		}
+	}
+}
+
+// markKeys is the keys a mark of the repository full takes in the map name:
+// the name itself, or for last_full a key per family that takes a day's read
+// of a repository, beside a family's own key, which a rename leaves alone.
+func markKeys(name, full string) []string {
+	if name == "LastFull" {
+		return []string{"issues/" + full, "actions/" + full, "issues"}
+	}
+	return []string{full}
 }
 
 // TestARenameCarriesEveryMark: the marks move with their values, and a mark
