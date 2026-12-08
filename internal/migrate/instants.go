@@ -1,0 +1,66 @@
+package migrate
+
+import (
+	"context"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/run"
+)
+
+// Mover is an Applier that can move a store's rows to the instants of their
+// own an Instant entry gives them. Only a Mover applies an Instant entry: any
+// other way of bringing a store along clears the measurement and reads it
+// again, which for runs and jobs would lose every one GitHub no longer serves.
+type Mover interface {
+	Move(ctx context.Context, it Item) (Outcome, error)
+}
+
+// Move is the instructions again: Telegraf's store is moved by whoever runs
+// it, and applying the entry is their word that it was.
+func (Instructions) Move(_ context.Context, it Item) (Outcome, error) {
+	return Outcome{Did: it.Action, Commands: it.Commands}, nil
+}
+
+// Instants says, by the sink's name and then by measurement, which stores
+// receive the items of an Instant entry at their own instants, sink.Within,
+// rather than at their second. A store gets them only once it holds no row a
+// move would move: when the plan found it holds none, which is also what a
+// new store answers, or when the state file records the move as applied
+// there, which holds when the store does not answer at this start. Anything
+// else, a store that holds rows on the second, one that did not answer and
+// has no record, InfluxDB 2, keeps receiving the second, as up to 2.9.0, so
+// no item read again is ever a second row beside the one a store holds.
+//
+// A store the plan leaves untouched is not here: its sink decides alone.
+func Instants(p Plan, state *run.State) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, st := range p.Stores {
+		if st.Quiet != "" {
+			continue
+		}
+		var rec *run.StoreRecord
+		if r := state.Stores[st.Name]; r != nil && r.Destination == st.Destination {
+			rec = r
+		}
+		moved := map[string]bool{}
+		for _, m := range Registry {
+			if m.Kind != Instant {
+				continue
+			}
+			_, applied := appliedOn(rec, m.ID)
+			moved[m.Measurement] = applied || st.Err == nil && settledFor(st.Items, m.ID)
+		}
+		out[st.Name] = moved
+	}
+	return out
+}
+
+// settledFor says the plan found the store holds nothing an entry would
+// change, or that the change was applied there.
+func settledFor(items []Item, id string) bool {
+	for _, it := range items {
+		if it.Migration.ID == id {
+			return it.Status == NotNeeded || it.Status == Applied
+		}
+	}
+	return false
+}

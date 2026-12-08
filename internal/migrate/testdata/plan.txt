@@ -24,6 +24,12 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
   not needed  2.10.0/gh_code_scanning_analysis/fold: the store holds no gh_code_scanning_analysis
   not needed  2.10.0/gh_notification/fold: the store holds no gh_notification
   not needed  2.10.0/gh_rule_suite/fold: the store holds no gh_rule_suite
+  not needed  2.10.0/gh_workflow_job/instant: no row of gh_workflow_job dated on a whole second carries job_id or an id at the end of url; 3 rows on a whole second carry none and stay where they are
+  pending     2.10.0/gh_workflow_run/instant
+              rows of gh_workflow_run dated on a whole second carry run_id
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              move: every row of gh_workflow_run is first written, at its own instant, to a file beside the state file, a day at a time and checked against the day's count; then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back, newest day first. A stop after the file is written resumes from it
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 loki
   nothing to migrate: a stream is its job, kind and configured labels, and a tag change moves none of them
@@ -61,6 +67,16 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
               why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
               nothing is changed
+  pending     2.10.0/gh_workflow_job/instant
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
+              nothing is sent: move every row of gh_workflow_job dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and job_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
+  pending     2.10.0/gh_workflow_run/instant
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              nothing is sent: move every row of gh_workflow_run dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and run_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 graphite  addr=graphite:2003 prefix=github
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -102,6 +118,8 @@ graphite  addr=graphite:2003 prefix=github
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
               why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
               nothing is changed
+  not needed  2.10.0/gh_workflow_job/instant: a path holds one value a second, so a row moved inside its second lands where it was
+  not needed  2.10.0/gh_workflow_run/instant: a path holds one value a second, so a row moved inside its second lands where it was
 
 sql  path=<dir>/points.sql
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -139,6 +157,16 @@ sql  path=<dir>/points.sql
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
               why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
               nothing is changed
+  pending     2.10.0/gh_workflow_job/instant
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
+              write into the file, in one transaction, the statements that move every row of gh_workflow_job dated on a whole second to its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
+  pending     2.10.0/gh_workflow_run/instant
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              write into the file, in one transaction, the statements that move every row of gh_workflow_run dated on a whole second to its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   pending     1.0.0/gh_code_scanning_alert_item/state
@@ -164,8 +192,10 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_code_scanning_analysis/fold: the store holds no gh_code_scanning_analysis
   not needed  2.10.0/gh_notification/fold: the store holds no gh_notification
   not needed  2.10.0/gh_rule_suite/fold: the store holds no gh_rule_suite
+  not needed  2.10.0/gh_workflow_job/instant: the store holds no gh_workflow_job
+  not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-10 pending, 17 noted, elasticsearch did not answer. Nothing was changed.
+15 pending, 17 noted, elasticsearch did not answer. Nothing was changed.

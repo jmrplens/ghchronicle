@@ -89,6 +89,8 @@ type Dropper interface {
 	// Drop writes DROP TABLE IF EXISTS for the measurement, and forgets
 	// the table, so that its next rows declare it again after the drop.
 	Drop(measurement string) error
+	// Statement writes one statement into the stream as it is.
+	Statement(stmt string) error
 }
 
 // Dropping is the Applier of the SQL file: the drop goes into the stream,
@@ -100,6 +102,18 @@ type Dropping struct {
 	Sink Dropper
 	// Path is the file, for the sentence that says where the drop went.
 	Path string
+}
+
+// Move writes the move of every row on a whole second to its own instant,
+// one DO block that is one transaction wherever the file is replayed, and
+// does nothing where the table is not there.
+func (d Dropping) Move(_ context.Context, it Item) (Outcome, error) {
+	m := it.Migration
+	if err := d.Sink.Statement(teardown.MoveBlock(m.spec())); err != nil {
+		return Outcome{}, err
+	}
+	return Outcome{Did: fmt.Sprintf("wrote the move of every row of %s on a whole second to its own instant into %s",
+		m.Measurement, d.Path)}, nil
 }
 
 // Apply writes the drop.

@@ -30,9 +30,17 @@ type fakeStore struct {
 	unread    map[string]string
 	asked     []string
 	described int
+	// wholes is what the store says of the rows a move would move, none
+	// when a measurement is not named.
+	wholes map[string]teardown.Whole
 }
 
 func (f *fakeStore) Name() string { return f.name }
+
+func (f *fakeStore) Whole(_ context.Context, spec teardown.MoveSpec) (teardown.Whole, error) {
+	f.asked = append(f.asked, spec.Measurement)
+	return f.wholes[spec.Measurement], nil
+}
 
 func (f *fakeStore) Describe(context.Context) (string, error) {
 	f.described++
@@ -180,6 +188,8 @@ const (
 	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
 	caches     = "2.6.0/gh_actions_cache_entry/sum"
 	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	jobsMoved  = "2.10.0/gh_workflow_job/instant"
+	runsMoved  = "2.10.0/gh_workflow_run/instant"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
@@ -565,6 +575,10 @@ func TestThePlanReadsAsWritten(t *testing.T) {
 	t.Parallel()
 	in := upgradeInput(t, oldShape(), oldShape(), nil, "octocat", "hubot")
 	in.Inspectors[2] = &fakeStore{name: "elasticsearch", err: errors.New("401 Unauthorized:\n missing authentication")}
+	in.Inspectors[0].(*fakeStore).wholes = map[string]teardown.Whole{
+		"gh_workflow_run": {Exists: true, Movable: true},
+		"gh_workflow_job": {Exists: true, Unmovable: 3},
+	}
 	p := Make(t.Context(), in)
 	var out bytes.Buffer
 	p.Print(&out)

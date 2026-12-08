@@ -7,5 +7,7 @@
   {"id":"2.10.0/gh_artifact/fold","release":"2.10.0","measurement":"gh_artifact","kind":2,"old_tags":null},
   {"id":"2.10.0/gh_code_scanning_analysis/fold","release":"2.10.0","measurement":"gh_code_scanning_analysis","kind":2,"old_tags":null},
   {"id":"2.10.0/gh_notification/fold","release":"2.10.0","measurement":"gh_notification","kind":2,"old_tags":null},
-  {"id":"2.10.0/gh_rule_suite/fold","release":"2.10.0","measurement":"gh_rule_suite","kind":2,"old_tags":null}
+  {"id":"2.10.0/gh_rule_suite/fold","release":"2.10.0","measurement":"gh_rule_suite","kind":2,"old_tags":null},
+  {"id":"2.10.0/gh_workflow_job/instant","release":"2.10.0","measurement":"gh_workflow_job","kind":3,"old_tags":null,"moved":"job_id","moved_from":"url"},
+  {"id":"2.10.0/gh_workflow_run/instant","release":"2.10.0","measurement":"gh_workflow_run","kind":3,"old_tags":null,"moved":"run_id"}
 ]

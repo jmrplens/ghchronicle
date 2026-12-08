@@ -459,6 +459,9 @@ func execute(args []string, stdout, stderr io.Writer) {
 // card-only run writes to no store and saves no state, so it records nothing
 // and has nothing to bring along. m carries the run's API client, sinks,
 // ledger and logger; the rest is filled in here.
+//
+// Then each store is told whether it receives each run and job at its own
+// instant, which the plan the start made decides, before anything is written.
 func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) {
 	if o.cardOnly {
 		return
@@ -470,7 +473,31 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	// Before anything is written: a migration applied by an earlier run has
 	// to be forgotten by this run's ledger too.
 	saltLedger(m.ledger, runner.State)
-	migrateOnStart(ctx, m, !o.oneShot())
+	plan := migrateOnStart(ctx, m, !o.oneShot())
+	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
+}
+
+// moveStores tells each store behind sink.Settle which measurements it now
+// receives at each item's own instant. A store the plan does not name keeps
+// what it was built with: the dumps and Graphite are moved from the start,
+// and every store that keeps rows waits for the plan to say it holds none on
+// the second.
+func moveStores(sinks []sink.Sink, moved map[string]map[string]bool, log *slog.Logger) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		of, named := moved[s.Name()]
+		if !named {
+			continue
+		}
+		settled.Move(func(measurement string) bool { return of[measurement] })
+		for measurement, at := range of {
+			log.Debug("where the store receives each item", "sink", s.Name(), "measurement", measurement,
+				"own_instant", at)
+		}
+	}
 }
 
 // openState is the state file this run reads, once the command line is held

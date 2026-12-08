@@ -695,9 +695,9 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 	if got.status != notExited || got.stdout != "" {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
-	// The comments of 2.6.1 and the alerts of 2.9.0, both owed by a file
-	// 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n2 applied.\n") {
+	// The comments of 2.6.1, the alerts of 2.9.0 and the two moves of
+	// 2.10.0, all owed by a file 2.6.0 wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n4 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||

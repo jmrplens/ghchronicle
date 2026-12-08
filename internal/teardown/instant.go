@@ -1,0 +1,243 @@
+package teardown
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// MoveSpec is what a store is asked about a move of rows to the instants of
+// their own (sink.Within): one measurement, the field each row's id is read
+// from, and the field the id is read from in a row older than that field.
+type MoveSpec struct {
+	Measurement string
+	// Moved is the field the id is in, run_id or job_id.
+	Moved string
+	// MovedFrom is the field a row written before Moved existed carries the
+	// id in, at the end of a url: ".../job/<id>". Empty when every row
+	// carries Moved.
+	MovedFrom string
+	// Spool is where InfluxDB 3 writes every row before it touches the table.
+	Spool string
+}
+
+// jobInURL is the end of a url that names a job, in the regular expression
+// both SQL dialects here read: what a gh_workflow_job row written before
+// job_id existed carries its id in.
+const jobInURL = `/job/[0-9]+$`
+
+// Whole is what a store says of the rows a move would move.
+type Whole struct {
+	// Exists says the table, or the index, is there.
+	Exists bool
+	// Movable says a row dated on a whole second that carries an id is
+	// there, which is what a move moves.
+	Movable bool
+	// Unmovable is how many rows dated on a whole second carry no id, which
+	// no move can give an instant of their own; -1 when not counted.
+	Unmovable int64
+}
+
+// WholeAsker is a store that can say whether it holds rows dated on a whole
+// second that a move would move. Every call reads.
+type WholeAsker interface {
+	Whole(ctx context.Context, spec MoveSpec) (Whole, error)
+}
+
+// movableSQL is the predicate of a movable row, in the SQL InfluxDB 3 and
+// PostgreSQL both read, for a table whose columns are cols: dated on a whole
+// second, and an id in the field or at the end of the url. A store holding
+// the table before the field existed has no column for it, and naming one
+// is an error there, so only the columns there are named. Empty when no
+// column can carry an id, which leaves no row movable.
+func movableSQL(spec MoveSpec, cols map[string]bool) []string {
+	var out []string
+	if cols[spec.Moved] {
+		out = append(out, quoteIdent(spec.Moved)+" IS NOT NULL")
+	}
+	if spec.MovedFrom != "" && cols[spec.MovedFrom] {
+		from := quoteIdent(spec.MovedFrom) + " ~ '" + jobInURL + "'"
+		if cols[spec.Moved] {
+			from = quoteIdent(spec.Moved) + " IS NULL AND " + from
+		}
+		out = append(out, from)
+	}
+	return out
+}
+
+// onTheSecond is the predicate of a row dated on a whole second, the same in
+// both dialects: measured on InfluxDB 3 Enterprise 3.12.3 against production,
+// 17 ms for a LIMIT 1 over thirty days.
+const onTheSecond = `date_trunc('second', "time") = "time"`
+
+// influxWindow is how much of a table one question to InfluxDB 3 reads.
+// Core refuses a query that would open more Parquet files than its
+// --query-file-limit, 432 by default, and a table written every few minutes
+// for a year is past that; thirty days stays under it, and a LIMIT 1 over
+// thirty days of production's gh_workflow_job answered in 15 to 50 ms.
+const influxWindow = 30 * 24 * time.Hour
+
+// Whole asks InfluxDB 3, thirty days at a time from the newest back to the
+// oldest row, whether any row a move would move is there. Every alternative
+// is its own question, since InfluxDB 3 Enterprise has been measured to cut
+// an OR short. InfluxDB 2 is not asked: it has no way to move a row.
+func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
+	if _, err := i.Describe(ctx); err != nil {
+		return Whole{}, err
+	}
+	if i.v2 {
+		return Whole{}, fmt.Errorf("%w: InfluxDB 2 is not asked about a move it cannot make", ErrUntouched)
+	}
+	tags, err := i.catalog(ctx, spec.Measurement)
+	if err != nil || len(tags) == 0 {
+		return Whole{}, err
+	}
+	// The catalog says which columns are tags; here every column counts.
+	cols := make(map[string]bool, len(tags))
+	for name := range tags {
+		cols[name] = true
+	}
+	out := Whole{Exists: true, Unmovable: -1}
+	table := quoteIdent(spec.Measurement)
+	oldest := i.oldest(ctx, table)
+	for _, alt := range movableSQL(spec, cols) {
+		for end := time.Now().UTC().Add(time.Hour); !end.Before(oldest); end = end.Add(-influxWindow) {
+			var rows []struct {
+				Time string `json:"time"`
+			}
+			q := fmt.Sprintf("SELECT time FROM %s WHERE %s AND %s AND time >= '%s' AND time < '%s' LIMIT 1",
+				table, onTheSecond, alt, end.Add(-influxWindow).Format(time.RFC3339), end.Format(time.RFC3339))
+			if err = i.sql(ctx, q, &rows); err != nil {
+				// Unanswered, never none: a window the server refused may
+				// be the one that holds them.
+				return Whole{}, err
+			}
+			if len(rows) > 0 {
+				out.Movable = true
+				break
+			}
+		}
+		if out.Movable {
+			break
+		}
+	}
+	var n []struct {
+		N int64 `json:"n"`
+	}
+	if i.sql(ctx, "SELECT count(*) AS n FROM "+table+" WHERE "+onTheSecond+" AND "+
+		notMovable(spec, cols), &n) == nil && len(n) == 1 {
+		out.Unmovable = n[0].N
+	}
+	return out, nil
+}
+
+// actionsBegan is the oldest a run or job can be dated: GitHub Actions
+// opened to everyone in November 2019.
+var actionsBegan = time.Date(2019, 11, 1, 0, 0, 0, 0, time.UTC)
+
+// oldest is the oldest row of a table, or the oldest one could be when the
+// server will not say: min(time) reads every file of the table, which Core
+// refuses past its query file limit, and a walk back to the start of Actions
+// costs some ninety questions of a few milliseconds each.
+func (i *influx) oldest(ctx context.Context, table string) time.Time {
+	var answer []struct {
+		Oldest *string `json:"oldest"`
+	}
+	if i.sql(ctx, "SELECT min(time) AS oldest FROM "+table, &answer) != nil || len(answer) != 1 ||
+		answer[0].Oldest == nil {
+		return actionsBegan
+	}
+	// The JSON format writes a timestamp without a zone, in UTC.
+	at, err := time.Parse("2006-01-02T15:04:05.999999999", *answer[0].Oldest)
+	if err != nil || at.Before(actionsBegan) {
+		return actionsBegan
+	}
+	return at
+}
+
+// notMovable is the predicate of a row on a whole second that carries no id,
+// for the count the plan says beside a move: such a row stays where it is.
+func notMovable(spec MoveSpec, cols map[string]bool) string {
+	parts := []string{"true"}
+	if cols[spec.Moved] {
+		parts = append(parts, quoteIdent(spec.Moved)+" IS NULL")
+	}
+	if spec.MovedFrom != "" && cols[spec.MovedFrom] {
+		parts = append(parts, "("+quoteIdent(spec.MovedFrom)+" IS NULL OR "+quoteIdent(spec.MovedFrom)+
+			" !~ '"+jobInURL+"')")
+	}
+	return strings.Join(parts, " AND ")
+}
+
+// Whole asks PostgreSQL in one question, which it answers from the table
+// whatever its size.
+func (p *postgres) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
+	conn, err := pgx.Connect(ctx, p.sink.DSN)
+	if err != nil {
+		return Whole{}, err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	cols, err := p.columns(ctx, conn, spec.Measurement)
+	if err != nil || len(cols) == 0 {
+		return Whole{}, err
+	}
+	out := Whole{Exists: true}
+	table := quoteIdent(spec.Measurement)
+	if alts := movableSQL(spec, cols); len(alts) > 0 {
+		q := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE " + onTheSecond + " AND ((" +
+			strings.Join(alts, ") OR (") + ")))"
+		if err = conn.QueryRow(ctx, q).Scan(&out.Movable); err != nil {
+			return Whole{}, err
+		}
+	}
+	if err = conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+onTheSecond+" AND "+
+		notMovable(spec, cols)).Scan(&out.Unmovable); err != nil {
+		return Whole{}, err
+	}
+	return out, nil
+}
+
+// wholeSecondScript is true of a document dated on a whole second. The date
+// field keeps milliseconds, and an instant of an item's own is never less than
+// one into its second (sink.Within), so a moved document is never on one.
+const wholeSecondScript = "doc['@timestamp'].value.toInstant().toEpochMilli() % 1000 == 0"
+
+// Whole asks Elasticsearch with a script query, which a cluster can refuse
+// (script.allowed_types): a refusal is a store that did not answer, never one
+// that holds none.
+func (e *elastic) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
+	index := e.indexURL(spec.Measurement)
+	_, found, err := e.count(ctx, index, nil)
+	if err != nil || !found {
+		return Whole{}, err
+	}
+	onSecond := map[string]any{"script": map[string]any{"script": map[string]any{"source": wholeSecondScript}}}
+	ids := []any{map[string]any{"exists": map[string]string{"field": spec.Moved}}}
+	if spec.MovedFrom != "" {
+		ids = append(ids, map[string]any{"exists": map[string]string{"field": spec.MovedFrom}})
+	}
+	count := func(withID bool) (int64, error) {
+		clause := "should"
+		if !withID {
+			clause = "must_not"
+		}
+		q := map[string]any{"bool": map[string]any{"filter": []any{onSecond}, clause: ids}}
+		if withID {
+			q["bool"].(map[string]any)["minimum_should_match"] = 1
+		}
+		n, _, countErr := e.count(ctx, index, q)
+		return n, countErr
+	}
+	movable, err := count(true)
+	if err != nil {
+		return Whole{}, err
+	}
+	unmovable, err := count(false)
+	if err != nil {
+		return Whole{}, err
+	}
+	return Whole{Exists: true, Movable: movable > 0, Unmovable: unmovable}, nil
+}

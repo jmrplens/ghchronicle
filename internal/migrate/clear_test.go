@@ -98,10 +98,26 @@ func TestApplyingRecordsTheCopy(t *testing.T) {
 	}
 }
 
-// dropRecorder is a sink that writes drops.
-type dropRecorder struct{ dropped []string }
+// dropRecorder is a sink that writes drops and statements.
+type dropRecorder struct{ dropped, statements []string }
 
 func (d *dropRecorder) Drop(m string) error { d.dropped = append(d.dropped, m); return nil }
+
+func (d *dropRecorder) Statement(s string) error { d.statements = append(d.statements, s); return nil }
+
+// TestTheSQLFileIsToldToMoveTheTable: a move is the one block that moves the
+// one measurement, and drops nothing.
+func TestTheSQLFileIsToldToMoveTheTable(t *testing.T) {
+	t.Parallel()
+	d := &dropRecorder{}
+	it := Item{Migration: Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == runsMoved })]}
+	out, err := Dropping{Sink: d, Path: "/var/lib/ghchronicle/points.sql"}.Move(t.Context(), it)
+	want := teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})
+	if err != nil || len(d.dropped) > 0 || !slices.Equal(d.statements, []string{want}) ||
+		!strings.Contains(out.Did, "/var/lib/ghchronicle/points.sql") {
+		t.Errorf("dropped %v and wrote %v: %+v, %v", d.dropped, d.statements, out, err)
+	}
+}
 
 // TestTheSQLFileIsToldToDropTheTable, the one measurement, and says where.
 func TestTheSQLFileIsToldToDropTheTable(t *testing.T) {

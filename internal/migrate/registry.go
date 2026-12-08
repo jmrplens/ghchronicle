@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
 // Kind is what a release changed about a measurement.
@@ -27,6 +29,12 @@ const (
 	// hold a value it no longer writes. Nothing is doubled, and nothing can
 	// be read again to put it right.
 	Value
+	// Instant: no tag changed, but each row moved inside its own second to an
+	// instant taken from the item's id, sink.Within. The old rows are those
+	// dated on a whole second that carry the id. Nothing is read again from
+	// GitHub: every row is moved where it is, so the store's own rows are the
+	// only source, and an Instant entry is never applied on its own.
+	Instant
 )
 
 // Reach is how much of a measurement GitHub can still serve, which decides
@@ -86,6 +94,12 @@ type Migration struct {
 	// the new shape, so the store loses none of it when the copy is purged.
 	// Empty for a change that carries nothing over.
 	Carry map[string]string
+	// Moved names the field an Instant entry takes each row's id from, and
+	// MovedFrom the field a row older than that field carries it in, at the
+	// end of a url: gh_workflow_job's rows before 2.10.0 have no job_id.
+	// Empty for every other kind.
+	Moved     string
+	MovedFrom string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string
@@ -198,11 +212,41 @@ var Registry = []Migration{
 			"stores fold them, so the exporter counts each suite and Loki writes a line of each, and no " +
 			"stored value changes",
 	},
+	// The two moves of 2.10.0. Current, because GitHub serves runs and their
+	// jobs for ninety days and a store holds them back to its first: of
+	// production's 78,142 runs and 525,656 jobs on 2026-12-08, 29,322 and
+	// 181,949 were older than that and exist nowhere else, so nothing is
+	// cleared and read again.
+	{
+		ID: "2.10.0/gh_workflow_job/instant", Release: "2.10.0",
+		Measurement: "gh_workflow_job", Kind: Instant, Moved: "job_id", MovedFrom: "url",
+		Families: []string{"actions"}, Account: "owner", Reach: Current,
+		Why: "two jobs of one name, workflow and attempt that finished in the same second in two runs were one " +
+			"row; each job now has an instant of its own inside that second, taken from its id",
+	},
+	{
+		ID: "2.10.0/gh_workflow_run/instant", Release: "2.10.0",
+		Measurement: "gh_workflow_run", Kind: Instant, Moved: "run_id",
+		Families: []string{"actions"}, Account: "owner", Reach: Current,
+		Why: "two runs of one workflow, event, conclusion and actor that finished in the same second were one " +
+			"row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each " +
+			"run now has an instant of its own inside that second, taken from its id",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot
 // be told apart, or history GitHub no longer serves, are only spoken about.
-func (m Migration) noteOnly() bool { return m.Kind == Value || m.Reach == Current }
+//
+// A move is neither: its rows are told apart by their time, and it reads
+// nothing again, so how much GitHub still serves is no bound on it.
+func (m Migration) noteOnly() bool {
+	return m.Kind == Value || m.Kind == Identity && m.Reach == Current
+}
+
+// spec is what a store is asked about an Instant entry.
+func (m Migration) spec() teardown.MoveSpec {
+	return teardown.MoveSpec{Measurement: m.Measurement, Moved: m.Moved, MovedFrom: m.MovedFrom}
+}
 
 // writtenBy says whether a store first written by release was written in the
 // new shape. An unknown release, "" or one that does not parse, says no.

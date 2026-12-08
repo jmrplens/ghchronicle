@@ -18,6 +18,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
@@ -464,7 +465,7 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
 		}
 	}
-	if !strings.HasSuffix(stdout, "\n2 applied.\n") {
+	if !strings.HasSuffix(stdout, "\n4 applied.\n") {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -538,7 +539,7 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
 		"  reconciled  gh_discussion_comment in influxdb: 2 items in " + aside + ", 6 now; " +
 			"1 GitHub no longer serves, whose rows are only in the copy until it is purged: 999999\n",
-		"\n3 applied.\n",
+		"\n5 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -589,8 +590,8 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			t.Errorf("the second run sent the store %.200s", r)
 		}
 	}
-	if strings.Count(readFile(t, sqlPath), "DROP TABLE") != 2 {
-		t.Error("the second run wrote a drop again")
+	if strings.Count(readFile(t, sqlPath), "DROP TABLE IF EXISTS") != 2 || strings.Count(readFile(t, sqlPath), "DO $ghchronicle_move$") != 2 {
+		t.Error("the second run wrote a drop or a move again")
 	}
 }
 
@@ -638,10 +639,14 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 // and every statement after them is about one of the two tables.
 func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	t.Helper()
+	// The moves of 2.10.0 follow, each one DO block naming its table, before
+	// any row read again.
 	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
-		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n")
+		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"})+"\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})+"\n")
 	if !dropped {
-		t.Fatalf("the SQL file does not hold what it held followed by the two drops:\n%.600s", sql)
+		t.Fatalf("the SQL file does not hold what it held followed by the two drops and the two moves:\n%.1600s", sql)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
 		comment, alert := strings.Contains(line, `"gh_discussion_comment"`), strings.Contains(line, `"gh_dependabot_alert_item"`)

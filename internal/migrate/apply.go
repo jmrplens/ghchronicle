@@ -162,6 +162,9 @@ func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	if applier == nil {
 		return failed(fmt.Errorf("this build has no way to bring %s along", c.Store))
 	}
+	if m.Kind == Instant {
+		return a.move(ctx, c, applier, failed)
+	}
 	rec := a.State.Stores[c.Store]
 	if rec == nil || rec.Destination != c.Destination {
 		rec = &run.StoreRecord{Destination: c.Destination}
@@ -190,6 +193,39 @@ func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	// Saved before this process forgets what it wrote there: the cache
 	// file's rewrite is seconds on a large one, and the record is what a
 	// stop inside them must not lose.
+	a.save(c, m)
+	if a.Cleared != nil {
+		a.Cleared(c)
+	}
+	a.Log.Info("migration applied", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+		"did", out.Did, "aside", out.Aside)
+	return out, nil
+}
+
+// move applies an Instant entry, which only a Mover can: any other way of
+// bringing the store along would clear what nothing can read again. It owes
+// no refill, so nothing is recorded before the store is touched.
+func (a Applying) move(ctx context.Context, c Chosen, applier Applier, failed func(error) (Outcome, error)) (Outcome, error) {
+	m := c.Item.Migration
+	mover, ok := applier.(Mover)
+	if !ok {
+		return failed(fmt.Errorf("%w: this build has no way to move the rows of %s in %s", teardown.ErrUntouched,
+			m.Measurement, c.Store))
+	}
+	rec := a.State.Stores[c.Store]
+	if rec == nil || rec.Destination != c.Destination {
+		rec = &run.StoreRecord{Destination: c.Destination}
+		a.State.Stores[c.Store] = rec
+	}
+	out, err := mover.Move(ctx, c.Item)
+	if out.Kept != nil {
+		rec.KeepAside(*out.Kept)
+	}
+	if err != nil {
+		a.save(c, m)
+		return failed(err)
+	}
+	rec.MarkApplied(m.ID, a.now())
 	a.save(c, m)
 	if a.Cleared != nil {
 		a.Cleared(c)

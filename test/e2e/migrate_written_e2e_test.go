@@ -242,7 +242,7 @@ func appliedByHand(t *testing.T, u *upgraded) {
 			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n3 applied.\n",
+		"\n5 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
