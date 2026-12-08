@@ -1084,20 +1084,46 @@ func TestTheLokiSinkKeepsAnHourWhenTheConfigSaysNothing(t *testing.T) {
 }
 
 // TestEachLateStreamLooksBackItsFamilysCadence reads the lookbacks the Loki
-// sink is built with from the cadences the configuration resolves, the default
-// hour and a slower one of each family, since a release line is dated at the
-// publication and a contribution line at the close, and the first pass to see
-// either is the one after it: `repo` for the release, `outbound` for the
-// contribution. One family's cadence moves its own stream's lookback and no
-// other.
+// sink is built with from the cadences the configuration resolves, the
+// built-in ones and a slower one of a family, since every line is dated when
+// the thing happened, a release at its publication, a fork at its creation, a
+// fix at its merge, and the first pass to see any of them is the one after
+// it. One family's cadence moves its own streams' lookbacks and no other, and
+// a family that is off, job logs by default, has none.
 func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
+	// lookbacks is the defaults, each family at its built-in cadence plus the
+	// hour of max_age, with what a case changes laid over them.
+	lookbacks := func(over map[string]time.Duration, drop ...string) map[string]time.Duration {
+		hour, quarter := 2*time.Hour, 75*time.Minute
+		out := map[string]time.Duration{
+			"release": hour, "external_contribution": hour, "star": hour, "star_given": hour,
+			"pull_request": hour, "review": hour, "issue": hour, "review_thread": hour,
+			"commit": hour, "alert": hour, "advisory": hour, "advisory_reported": hour,
+			"advisory_fix": hour, "code_scanning": hour, "discussion": hour,
+			"workflow_run": quarter, "repo_activity": quarter, "event": quarter, "notification": quarter,
+			"deployment": 90 * time.Minute, "webhook": 7 * time.Hour,
+			"fork": 13 * time.Hour, "package": 13 * time.Hour,
+			"rule_suite": 25 * time.Hour, "ruleset": 25 * time.Hour,
+		}
+		maps.Copy(out, over)
+		for _, k := range drop {
+			delete(out, k)
+		}
+		return out
+	}
 	for _, tc := range []struct {
 		families map[string]string
 		want     map[string]time.Duration
 	}{
-		{nil, map[string]time.Duration{"release": 2 * time.Hour, "external_contribution": 2 * time.Hour}},
-		{map[string]string{"repo": "6h"}, map[string]time.Duration{"release": 7 * time.Hour, "external_contribution": 2 * time.Hour}},
-		{map[string]string{"outbound": "6h"}, map[string]time.Duration{"release": 2 * time.Hour, "external_contribution": 7 * time.Hour}},
+		{nil, lookbacks(nil)},
+		{map[string]string{"repo": "6h"}, lookbacks(map[string]time.Duration{"release": 7 * time.Hour})},
+		{map[string]string{"outbound": "6h"}, lookbacks(map[string]time.Duration{"external_contribution": 7 * time.Hour, "star_given": 7 * time.Hour})},
+		{map[string]string{"rulesets": "6h"}, lookbacks(map[string]time.Duration{"rule_suite": 7 * time.Hour, "ruleset": 7 * time.Hour})},
+		{map[string]string{"rulesets": "0"}, lookbacks(nil, "rule_suite", "ruleset")},
+		{map[string]string{"reported": "6h"}, lookbacks(map[string]time.Duration{"advisory_reported": 7 * time.Hour, "advisory_fix": 7 * time.Hour})},
+		{map[string]string{"advisories": "0"}, lookbacks(nil, "advisory")},
+		{map[string]string{"forks": "24h"}, lookbacks(map[string]time.Duration{"fork": 25 * time.Hour})},
+		{map[string]string{"joblogs": "30m"}, lookbacks(map[string]time.Duration{"job_log": 90 * time.Minute})},
 	} {
 		loki, built := builtLoki(t, tc.families)
 		if !maps.Equal(loki.Lookback, tc.want) {

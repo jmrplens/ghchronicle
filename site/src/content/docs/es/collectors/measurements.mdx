@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Noventa y nueve medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento cuatro medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -117,13 +117,16 @@ barra, un stat o una línea de tabla por repositorio, revisor, job o check, dond
 una url por ítem no tiene fila en la que sentarse: `gh_pull_request_review`,
 `gh_workflow_job`, `gh_event`, `gh_issue_event`, `gh_artifact`,
 `gh_contribution_day`, `gh_contribution_day_repo`, `gh_commit_check`,
-`gh_issue_comment`, `gh_billing_usage`, `gh_dependabot_alert`,
-`gh_code_scanning_alert`, y las de toda la cuenta `gh_account`,
-`gh_account_total`, `gh_contributions_total` y `gh_sponsors_listing`. Y dos
-llevan una url que ninguna tabla enlaza: `gh_release_published`, que no lee
-ningún panel, porque la tabla de releases enlaza cada release desde
-`gh_release`, y `gh_upstream_repo`, que _Work elsewhere_ une para su columna
-Stars mientras cada una de sus filas enlaza el ítem y no el repositorio.
+`gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
+`gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
+`gh_account`, `gh_account_total`, `gh_contributions_total` y
+`gh_sponsors_listing`. Y cuatro llevan una url que ninguna tabla enlaza:
+`gh_release_published`, que no lee ningún panel, porque la tabla de releases
+enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
+elsewhere_ une para su columna Stars mientras cada una de sus filas enlaza el
+ítem y no el repositorio; `gh_rule_suite`, porque _Rules bypassed_ enlaza cada
+regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage`, que todavía no lee
+ningún panel.
 
 Una etiqueta que GitHub deja vacía se escribe como `(none)`, una sola grafía en
 todas las medidas, y ese mismo `(none)` va en unos pocos campos de texto que no
@@ -152,7 +155,9 @@ y `FAILURE` por la siguiente contaba dos veces. Todas esas etiquetas son campos
 ahora, con nombre nuevo porque InfluxDB 3 fija una columna como etiqueta o
 campo en la primera escritura: `gh_artifact.expired` es `live`,
 `gh_commit.checks` es `gate`, `state` en los dos ítems de alerta es
-`alert_state` y el `reason` de code scanning es `resolution`, `state_reason`,
+`alert_state` y el `reason` de code scanning es `resolution`, `severity`,
+`relationship` y `scope` de una alerta de Dependabot son `alert_severity`,
+`alert_relationship` y `alert_scope`, `state_reason`,
 `assignee`, `milestone` y `parent` de `gh_issue` son `resolution`,
 `assigned_to`, `milestone_title` y `parent_issue`, `draft` y `review_decision`
 de `gh_pull_request` son `is_draft` y `decision`, `gh_discussion.answered` es
@@ -226,13 +231,15 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Noventa y nueve, y cada enlace cae en la tabla en la que está.
+Ciento cuatro, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
 [`gh_actions_cache`](#integración-continua) ·
 [`gh_actions_cache_entry`](#integración-continua) ·
-[`gh_actions_policy`](#seguridad) · [`gh_advisory_reported`](#seguridad) ·
+[`gh_actions_policy`](#seguridad) · [`gh_advisory_fix`](#seguridad) ·
+[`gh_advisory_reported`](#seguridad) ·
+[`gh_ai_credit_usage`](#coste) ·
 [`gh_artifact`](#integración-continua) ·
 [`gh_artifact_total`](#integración-continua) · [`gh_billing_usage`](#coste) ·
 [`gh_branch`](#configuración-y-entrega) ·
@@ -262,6 +269,7 @@ Noventa y nueve, y cada enlace cae en la tabla en la que está.
 [`gh_job_log`](#logs-de-jobs) · [`gh_key`](#cuenta) ·
 [`gh_label`](#desarrollo) · [`gh_milestone`](#desarrollo) ·
 [`gh_notification`](#actividad) · [`gh_org`](#organizaciones) ·
+[`gh_org_ai_credit_usage`](#organizaciones) ·
 [`gh_org_billing_usage`](#organizaciones) · [`gh_package`](#cuenta) ·
 [`gh_package_version`](#cuenta) · [`gh_pinned_item`](#cuenta) ·
 [`gh_policy_file`](#configuración-y-entrega) · [`gh_profile_flag`](#cuenta) ·
@@ -276,6 +284,8 @@ Noventa y nueve, y cada enlace cae en la tabla en la que está.
 [`gh_repo_policy`](#configuración-y-entrega) ·
 [`gh_repo_topic`](#repositorios) · [`gh_repo_total`](#configuración-y-entrega) ·
 [`gh_review_thread`](#desarrollo) · [`gh_ruleset`](#configuración-y-entrega) ·
+[`gh_rule_failure`](#configuración-y-entrega) ·
+[`gh_rule_suite`](#configuración-y-entrega) ·
 [`gh_ruleset_rule`](#configuración-y-entrega) ·
 [`gh_ruleset_version`](#configuración-y-entrega) · [`gh_secret`](#seguridad) ·
 [`gh_security_feature`](#seguridad) · [`gh_security_setting`](#seguridad) ·
@@ -296,11 +306,11 @@ Noventa y nueve, y cada enlace cae en la tabla en la que está.
 
 ## Audiencia
 
-| Medida                | Fechado                   | Etiquetas              | Campos                             |
-| --------------------- | ------------------------- | ---------------------- | ---------------------------------- |
-| `gh_traffic`          | fechado, un punto por día | `kind` (views, clones) | `count`, `uniques`, `url`          |
-| `gh_traffic_referrer` | diario | `referrer` | `count`, `uniques`, `url`, `referrer_url` |
-| `gh_traffic_path`     | diario                    | `path`                 | `count`, `uniques`, `title`, `url` |
+| Medida                | Fechado                   | Etiquetas              | Campos                                    |
+| --------------------- | ------------------------- | ---------------------- | ----------------------------------------- |
+| `gh_traffic`          | fechado, un punto por día | `kind` (views, clones) | `count`, `uniques`, `url`                 |
+| `gh_traffic_referrer` | diario                    | `referrer`             | `count`, `uniques`, `url`, `referrer_url` |
+| `gh_traffic_path`     | diario                    | `path`                 | `count`, `uniques`, `title`, `url`        |
 
 GitHub sirve catorce días y la ventana entera se reescribe en cada pasada, así
 que un colector caído un día se repara solo en la siguiente ejecución. Los
@@ -309,12 +319,12 @@ por eso son una instantánea y no una serie.
 
 ## Estrellas y forks
 
-| Medida          | Fechado                            | Etiquetas                  | Campos                                                 |
-| --------------- | ---------------------------------- | -------------------------- | ------------------------------------------------------ |
-| `gh_star` | fechado, cuando se dio la estrella | `user` | `starred`, `url`, `user_url` |
-| `gh_star_day` | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC | | `stars` |
-| `gh_star_given` | fechado                            | `user`, `language` | `stars`, `repo_stars`, `url`                           |
-| `gh_fork`       | fechado, cuando se creó el fork    | `by`                       | `forks`, `stars`, `seconds_to_push`, `advanced`, `url` |
+| Medida          | Fechado                                                         | Etiquetas          | Campos                                                 |
+| --------------- | --------------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `gh_star`       | fechado, cuando se dio la estrella                              | `user`             | `starred`, `url`, `user_url`                           |
+| `gh_star_day`   | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC |                    | `stars`                                                |
+| `gh_star_given` | fechado                                                         | `user`, `language` | `stars`, `repo_stars`, `url`                           |
+| `gh_fork`       | fechado, cuando se creó el fork                                 | `by`               | `forks`, `stars`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` son las estrellas que ganó un repositorio cada día, leídas del
 [historial de estrellas](https://docs.github.com/es/rest/activity/starring#get-repository-star-history)
@@ -388,16 +398,16 @@ y cada reescritura costaba un fichero en la partición del propio fork.
 
 ## Repositorios
 
-| Medida              | Fechado | Etiquetas                                                                 | Campos                                                                                                                                                |
-| ------------------- | ------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_repo` | ahora | `language`, `visibility`, `license`, `archived`, `fork`, `default_branch` | `stars`, `forks`, `watchers`, `open_issues`, `size_kb`, `age_days`, `days_since_push`, `days_since_config_change`, `network`, `repo_id`, `is_template`, `has_pages`, `web_commit_signoff_required`, `allow_update_branch`, `pull_request_creation_policy`, `url` |
-| `gh_repo_language`  | ahora   | `language`                                                                | `bytes`                                                                                                                                               |
-| `gh_repo_topic`     | ahora   | `topic`                                                                   | `present`, `url`                                                                                                                                      |
-| `gh_repo_community` | ahora   |                                                                           | `health_percentage`, `url`, `has_readme`, `has_license`, `has_contributing`, `has_code_of_conduct`, `has_issue_template`, `has_pull_request_template` |
-| `gh_repo_archived` | fechado, al archivarse el repositorio | | `archived`, `age_days_at_archive`, `url` |
-| `gh_release`        | ahora   | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                              |
-| `gh_release_asset` | diario | `tag`, `asset` | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url` |
-| `gh_release_published` | fechado, al publicarse | `tag` | `published`, `prerelease`, `url` |
+| Medida                 | Fechado                               | Etiquetas                                                                 | Campos                                                                                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_repo`              | ahora                                 | `language`, `visibility`, `license`, `archived`, `fork`, `default_branch` | `stars`, `forks`, `watchers`, `open_issues`, `size_kb`, `age_days`, `days_since_push`, `days_since_config_change`, `network`, `repo_id`, `is_template`, `has_pages`, `web_commit_signoff_required`, `allow_update_branch`, `pull_request_creation_policy`, `url` |
+| `gh_repo_language`     | ahora                                 | `language`                                                                | `bytes`                                                                                                                                                                                                                                                          |
+| `gh_repo_topic`        | ahora                                 | `topic`                                                                   | `present`, `url`                                                                                                                                                                                                                                                 |
+| `gh_repo_community`    | ahora                                 |                                                                           | `health_percentage`, `url`, `has_readme`, `has_license`, `has_contributing`, `has_code_of_conduct`, `has_issue_template`, `has_pull_request_template`                                                                                                            |
+| `gh_repo_archived`     | fechado, al archivarse el repositorio |                                                                           | `archived`, `age_days_at_archive`, `url`                                                                                                                                                                                                                         |
+| `gh_release`           | ahora                                 | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                                                                                                                                         |
+| `gh_release_asset`     | diario                                | `tag`, `asset`                                                            | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url`                                                                                                                                                                               |
+| `gh_release_published` | fechado, al publicarse                | `tag`                                                                     | `published`, `prerelease`, `url`                                                                                                                                                                                                                                 |
 
 `open_issues` es el campo de GitHub y GitHub cuenta las pull requests dentro.
 Usa `gh_issue` para contar issues.
@@ -445,20 +455,20 @@ de forks por omisión es el único tipo sin fila.
 
 ## Desarrollo
 
-| Medida                     | Fechado                                           | Etiquetas                                                | Campos                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_pull_request` | fechado al cerrarse, diario mientras está abierto | `number`, `state`, `author` | `is_draft`, `decision`, `title`, `labels`, `label_names`, `author_association`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `comments`, `total_comments`, `reviews`, `review_requests`, `review_threads`, `base_ref`, `head_ref`, `merged_by`, `merge_commit`, `mergeable`, `merge_state`, `stack`, `stack_size`, `stack_position`, `seconds_to_first_review`, `seconds_to_first_human_review`, `seconds_to_merge`, `seconds_open`, `url` |
-| `gh_pull_request_review` | fechado, al enviarse | `number`, `author`, `reviewer`, `bot`, `self` | `review_state`, `reviews`, `seconds_to_review`, `url` |
-| `gh_issue` | fechado al cerrarse, diario mientras está abierto | `number`, `state`, `author` | `resolution`, `assigned_to`, `milestone_title`, `parent_issue`, `comments`, `reactions`, `labels`, `label_names`, `sub_issues_total`, `sub_issues_completed`, `pull_request`, `seconds_to_close`, `seconds_open`, `url` |
-| `gh_commit`                | fechado, cuando se hizo el commit                 | `sha`, `author`, `branch`, `signature`                   | `gate`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `signed`, `oid`, `headline`, `url`, `pull_request`, `checks_total`, `checks_failed` |
-| `gh_commit_check`          | fechado, al terminar la comprobación              | `sha`, `app`, `check`, `conclusion`                      | `checks`, `failed`, `url`                                                                                                                                  |
-| `gh_issue_event` | fechado, cuando ocurrió | `event`, `actor`, `kind`, `bot`, `label`, `milestone`, `requested_reviewer`, `review_requester`, `mentioned` | `events`, `number`, `title`, `url`, `commit_id`, `rename_from`, `rename_to` |
-| `gh_review_thread` | fechado, al escribirse el primer comentario del hilo | `thread`, `number`, `author`, `bot` | `path`, `comments`, `resolved`, `outdated`, `subject_type`, `resolved_by` |
-| `gh_discussion` | fechado, al crearse | `category`, `answerable`, `author`, `number` | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url` |
-| `gh_label`                 | diario                                            | `label`                                                  | `issues`, `pull_requests`, `used`, `url`                                                                                                                   |
-| `gh_milestone`             | diario                                            | `milestone`, `state`                                     | `progress`, `issues`, `pull_requests`, `days_to_due`, `seconds_to_close`, `url`                                                                            |
-| `gh_external_contribution` | fechado                                           | `user`, `number`, `kind`, `state`                | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `url`                                                                  |
-| `gh_upstream_repo` | ahora | | `stars`, `forks`, `private`, `language`, `url` |
+| Medida                     | Fechado                                              | Etiquetas                                                                                                    | Campos                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gh_pull_request`          | fechado al cerrarse, diario mientras está abierto    | `number`, `state`, `author`                                                                                  | `is_draft`, `decision`, `title`, `labels`, `label_names`, `author_association`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `comments`, `total_comments`, `reviews`, `review_requests`, `review_threads`, `base_ref`, `head_ref`, `merged_by`, `merge_commit`, `mergeable`, `merge_state`, `stack`, `stack_size`, `stack_position`, `seconds_to_first_review`, `seconds_to_first_human_review`, `seconds_to_merge`, `seconds_open`, `url` |
+| `gh_pull_request_review`   | fechado, al enviarse                                 | `number`, `author`, `reviewer`, `bot`, `self`                                                                | `review_state`, `reviews`, `seconds_to_review`, `url`                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `gh_issue`                 | fechado al cerrarse, diario mientras está abierto    | `number`, `state`, `author`                                                                                  | `resolution`, `assigned_to`, `milestone_title`, `parent_issue`, `comments`, `reactions`, `labels`, `label_names`, `sub_issues_total`, `sub_issues_completed`, `pull_request`, `seconds_to_close`, `seconds_open`, `url`                                                                                                                                                                                                                                      |
+| `gh_commit`                | fechado, cuando se hizo el commit                    | `sha`, `author`, `branch`, `signature`                                                                       | `gate`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `signed`, `oid`, `headline`, `url`, `pull_request`, `checks_total`, `checks_failed`                                                                                                                                                                                                                                                                                                   |
+| `gh_commit_check`          | fechado, al terminar la comprobación                 | `sha`, `app`, `check`, `conclusion`                                                                          | `checks`, `failed`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `gh_issue_event`           | fechado, cuando ocurrió                              | `event`, `actor`, `kind`, `bot`, `label`, `milestone`, `requested_reviewer`, `review_requester`, `mentioned` | `events`, `number`, `title`, `url`, `commit_id`, `rename_from`, `rename_to`                                                                                                                                                                                                                                                                                                                                                                                  |
+| `gh_review_thread`         | fechado, al escribirse el primer comentario del hilo | `thread`, `number`, `author`, `bot`                                                                          | `path`, `comments`, `resolved`, `outdated`, `subject_type`, `resolved_by`                                                                                                                                                                                                                                                                                                                                                                                    |
+| `gh_discussion`            | fechado, al crearse                                  | `category`, `answerable`, `author`, `number`                                                                 | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url`                                                                                                                                                                                                                                                                                                               |
+| `gh_label`                 | diario                                               | `label`                                                                                                      | `issues`, `pull_requests`, `used`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `gh_milestone`             | diario                                               | `milestone`, `state`                                                                                         | `progress`, `issues`, `pull_requests`, `days_to_due`, `seconds_to_close`, `url`                                                                                                                                                                                                                                                                                                                                                                              |
+| `gh_external_contribution` | fechado                                              | `user`, `number`, `kind`, `state`                                                                            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `url`                                                                                                                                                                                                                                                                                                              |
+| `gh_upstream_repo`         | ahora                                                |                                                                                                              | `stars`, `forks`, `private`, `language`, `url`                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 `gh_commit` es lo que sustituye a `stats/code_frequency`, que devuelve 202 con
 cuerpo vacío para siempre en una cuenta personal. `signature` vale `unsigned`
@@ -584,18 +594,18 @@ leyó uno de ellos, o del último relleno.
 
 ## Integración continua
 
-| Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                  |
-| ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_workflow_run` | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor` | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
-| `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                  |
-| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `head_sha`, `head_branch`, `url`                                          |
-| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`                                                                                                                       |
-| `gh_workflow` | ahora | `workflow`, `path`, `state` | `active`, `age_days`, `days_since_change`, `url` |
-| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                            |
-| `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                           |
-| `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                   |
-| `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                             |
-| `gh_repo_activity`       | fechado              | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                              |
+| Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                                                                                          |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
+| `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
+| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                  |
+| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`                                                                                                                                                                                               |
+| `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
+| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                    |
+| `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
+| `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
+| `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
+| `gh_repo_activity`       | fechado              | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                                                                                                      |
 
 <Aside type="caution" title="La etiqueta workflow cambió de significado">
   `workflow` llevaba el nombre de la ejecución y ahora lleva la ruta del fichero
@@ -626,6 +636,8 @@ tirar las dos tablas para publicar un valor que la propia API llama
 ahora para todos los intentos y no solo para el último. Sin ella los dos
 intentos de una reejecución son una sola serie, distinguibles solo por el
 segundo en que terminaron, y un test inestable no se puede separar de uno roto.
+"Jobs that passed on a re-run", en la sección Continuous integration, es la
+tabla que lo lee.
 
 Una ejecución cuyos jobs GitHub no puede listar conserva su propia fila y pierde
 solo sus jobs, que el barrido siguiente vuelve a pedir. Una respondió `502` a ese
@@ -767,20 +779,21 @@ los dos casos.
 
 ## Seguridad
 
-| Medida                        | Fechado                           | Etiquetas                                                                                          | Campos                                                                                                                               |
-| ----------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `gh_dependabot_alert`         | ahora                             | `severity`, `ecosystem`                                                                            | `open`, `url`                                                                                                                        |
-| `gh_dependabot_alert_item` | fechado, al abrirse | `number`, `severity`, `ecosystem`, `package`, `ghsa`, `scope`, `relationship`, `manifest` | `alert_state`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
-| `gh_code_scanning_alert`      | ahora                             | `severity`, `tool`                                                                                 | `open`, `url`                                                                                                                        |
-| `gh_code_scanning_alert_item` | fechado, al abrirse               | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref`                                    | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                       |
-| `gh_code_scanning_analysis`   | fechado, cuando corrió el escaneo | `tool`, `version`, `ref`, `category`                                                               | `analyses`, `results`, `rules`, `commit`                                                                                             |
-| `gh_security_feature`         | ahora                             | `feature`                                                                                          | `enabled`, `open_alerts`, `alerts`, `url`                                                                                            |
-| `gh_security_setting` | ahora | `setting`, `status` | `enabled` |
-| `gh_code_scanning_setup` | diario | `state`, `query_suite`, `schedule` | `setups`, `languages`, `days_since_change` |
-| `gh_secret` | diario | `kind` (actions, dependabot), `secret` | `secrets`, `age_days`, `days_since_rotation` |
-| `gh_actions_policy` | diario | `permissions` | `policies`, `can_approve_pr` |
-| `gh_repo_advisory` | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
-| `gh_advisory_reported` | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user` | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url` |
+| Medida                        | Fechado                                                         | Etiquetas                                                                                 | Campos                                                                                                                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_dependabot_alert`         | ahora                                                           | `severity`, `ecosystem`                                                                   | `open`, `url`                                                                                                                                                                                                                                  |
+| `gh_dependabot_alert_item` | fechado, al abrirse | `number`, `ecosystem`, `package`, `ghsa`, `manifest` | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
+| `gh_code_scanning_alert`      | ahora                                                           | `severity`, `tool`                                                                        | `open`, `url`                                                                                                                                                                                                                                  |
+| `gh_code_scanning_alert_item` | fechado, al abrirse                                             | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref`                           | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                                                                                                                    |
+| `gh_code_scanning_analysis`   | fechado, cuando corrió el escaneo                               | `tool`, `version`, `ref`, `category`                                                      | `analyses`, `results`, `rules`, `commit`                                                                                                                                                                                                       |
+| `gh_security_feature`         | ahora                                                           | `feature`                                                                                 | `enabled`, `open_alerts`, `alerts`, `url`                                                                                                                                                                                                      |
+| `gh_security_setting`         | ahora                                                           | `setting`, `status`                                                                       | `enabled`                                                                                                                                                                                                                                      |
+| `gh_code_scanning_setup`      | diario                                                          | `state`, `query_suite`, `schedule`                                                        | `setups`, `languages`, `days_since_change`                                                                                                                                                                                                     |
+| `gh_secret`                   | diario                                                          | `kind` (actions, dependabot), `secret`                                                    | `secrets`, `age_days`, `days_since_rotation`                                                                                                                                                                                                   |
+| `gh_actions_policy`           | diario                                                          | `permissions`                                                                             | `policies`, `can_approve_pr`                                                                                                                                                                                                                   |
+| `gh_repo_advisory`            | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`                                                                                    | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                           |
+| `gh_advisory_reported`        | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user`                                                                            | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`              |
+| `gh_advisory_fix` | fechado, al mergearse o cerrarse; diario mientras está abierto | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
 
 `gh_repo_advisory` es cada advisory de seguridad de un repositorio recogido:
 los reportes que otros le enviaron por el reporte privado de vulnerabilidades,
@@ -811,6 +824,35 @@ cero. Cada advisory es un punto, etiquetado con el repositorio que nombra su
 propia página, así que un repositorio transferido desde que se encontró no se
 escribe con los dos nombres.
 
+`gh_advisory_fix` es cada pull request que la cuenta abrió en el fork privado
+temporal de un advisory que reportó, el fork que GitHub crea junto al
+repositorio para que un arreglo se escriba bajo embargo. El advisory nombra su
+fork, y los pull requests del fork se listan a cualquiera que el advisory nombre
+como colaborador; los mantenedores mergean todos los abiertos a la vez desde el
+advisory, y después el pull request se lee como mergeado igual que uno
+corriente (medido el 2026-12-08 con un advisory desechable). `fix_state` es
+`open`, `merged`, `closed` o `unknown`, y `merged` lo mismo como 1 o 0. Un arreglo abierto
+es una foto diaria, y uno mergeado o cerrado se fecha cuando lo dijo el fork,
+con `seconds_to_merge` si se mergeó. Publicar un advisory borra su fork, así que
+el fichero de estado guarda cada arreglo visto abierto por última vez con su
+cabeza y la rama a la que iba; cuando el fork ya no está, la pasada siguiente
+pregunta al repositorio si esa cabeza llegó a la rama, donde la deja un merge
+desde el advisory, y escribe el arreglo como `merged`, o como `unknown` si no
+llegó: una cabeza reescrita después de la última lectura y mergeada como la
+reescritura acaba igual que un arreglo nunca mergeado. Esa fila se fecha cuando
+el advisory se publicó, se retiró o se cerró, porque el momento del merge se fue
+con el fork, o un segundo después de la última pasada que vio el arreglo
+abierto si esa fue posterior, así que es más nueva que toda fila abierta; y el
+fichero de estado olvida el arreglo solo cuando todos los destinos aceptaron la
+fila. `read_from` dice cuál de los dos lo resolvió, `fork` o `upstream`. Un
+fichero de estado que no se conserva, el de la Action, deja abierto en los
+almacenes un arreglo abierto. `title` nombra el fallo tan claro como un resumen
+y se retiene en los mismos términos, `(not published)` salvo que el advisory
+esté publicado o `advisories.unpublished_details` esté activado, y la `url` es
+la página del advisory, que lista los pull requests de su fork y sobrevive al
+fork. Solo se escriben los pull requests de la propia cuenta; el arreglo de un
+mantenedor en el mismo fork no es trabajo de esta cuenta.
+
 Las etiquetas de las dos medidas de ítem no cuestan nada: los dos listados ya
 las traían, y la serie siempre estuvo indexada por `number`, así que agrupan
 filas que ya existen una por alerta en vez de multiplicarlas. Todas se escriben
@@ -826,6 +868,54 @@ filas junto a las de hoy: `-migrate` las encuentra, bajo
 `1.0.0/gh_dependabot_alert_item/state` y
 `1.0.0/gh_code_scanning_alert_item/state`, en los almacenes a los que se les
 puede preguntar.
+
+`severity`, `relationship` y `scope` de una alerta de Dependabot también eran
+etiquetas hasta la 2.8.1, y dos de ellas cambian. GitHub recalifica un aviso, y
+resuelve la relación de una dependencia después de abrir la alerta, `unknown`
+hasta entonces: medido en producción el 2026-12-08, el almacén guardaba 462
+filas para 456 alertas, dos alertas con dos severidades y cuatro con dos
+relaciones, cada una en un mismo instante, y comparado con la respuesta de
+GitHub para las 441 alertas de ocho repositorios, solo esas dos y `alert_state`
+diferían. Ninguna alerta había cambiado su `scope`, `manifest`, `ghsa`,
+`package` ni `ecosystem`. `scope` pasó a campo con las otras dos porque sale del
+mismo grafo de dependencias, que GitHub documenta como anulable, y un cambio de
+identidad se hace una sola vez. La 2.9.0 las escribe como `alert_severity`,
+`alert_relationship` y `alert_scope`, y `-migrate` encuentra la forma antigua
+bajo `2.9.0/gh_dependabot_alert_item/severity_relationship_scope`. El ítem de
+code scanning conserva sus etiquetas: ninguna de sus 1.639 filas tenía un
+segundo valor en ninguna de ellas, y las 1.638 alertas que GitHub aún lista
+coincidían exactamente con el almacén.
+
+**Una alerta que GitHub retira se escribe como retirada.** Cuando GitHub retira
+un aviso, las alertas abiertas por él salen de todos los listados, en todos los
+estados, y pedidas por número responden 410, "Alert number N has been
+withdrawn". Hasta la 2.8.1 una alerta así conservaba la última fila que escribió
+una pasada, abierta para siempre si estaba abierta: medido el 2026-12-08, 15
+alertas guardadas respondieron 410, 4 de ellas abiertas en el almacén. Desde la
+2.9.0 el fichero de estado guarda entera cada alerta que una pasada leyó
+abierta, y una alerta guardada que la siguiente lectura completa del listado no
+devuelve se pide por número: un 410 vuelve a escribir su fila, con las mismas
+etiquetas, el mismo instante y los mismos campos, y `alert_state` `withdrawn`;
+una respuesta la escribe como GitHub la tiene ahora, que es como se cierra
+también una alerta corregida detrás de las cien que lee una pasada; un 403 o un
+fallo no dicen nada, así que sigue guardada y se vuelve a pedir, el 403 una vez
+al día; y un 404, con el listado respondiendo en la misma pasada, es que no hay
+ninguna alerta con ese número, un repositorio borrado y creado de nuevo con su
+nombre, así que se olvida y su fila queda como estaba. No se pide nada cuando el
+listado estaba desactivado, se rechazó o se cortó. El fichero de estado olvida
+una alerta solo cuando todos los destinos aceptaron la fila que la cerró, y una
+pasada que un destino rechazó añade igualmente lo que encontró abierto, porque
+los destinos que aceptaron una fila abierta la mantendrían abierta para siempre
+si la alerta se retirara antes de que una pasada llegara a todos. La memoria
+empieza vacía, así que las alertas retiradas antes de actualizar las arregla la
+migración. Su relectura escribe solo lo que GitHub aún lista, y cada fila de una
+alerta que no volvió a escribir se traslada desde la copia que la migración
+apartó, con la forma nueva, al almacén donde está la copia: InfluxDB 3,
+PostgreSQL y Elasticsearch. Una fila trasladada que dice abierta se pide antes
+por número, y se escribe retirada ante un 410. Un almacén cuyo traslado falló
+sigue debiendo la relectura, y su copia no se purga hasta que se salda. Un
+almacén que no guarda copia, InfluxDB 2, Graphite, el fichero SQL o el almacén
+detrás de Telegraf, pierde esas filas, y el plan lo dice antes de aplicar nada.
 
 Los campos son lo contrario: `cve`, `cwe`, `first_patched`, `epss`,
 `epss_percentile` y `seconds_to_detect` se escriben solo cuando el aviso los
@@ -903,33 +993,33 @@ en ambos casos, y quedan completas tras un backfill.
 
 ## Cuenta
 
-| Medida                   | Fechado                                  | Etiquetas                                                             | Campos                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ---------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_account`             | ahora                                    |                                                                       | `followers`, `following`, `following_users`, `public_repos`, `gists`, `packages`, `projects`, `starred`, `watching`, `sponsors`, `sponsoring`, `account_age_days`, `pronouns`, `url`                                                                                                      |
-| `gh_contributions_total` | ahora                                    |                                                                       | `calendar_total`, `commits`, `pull_requests`, `reviews`, `issues`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `url`                                                                                               |
-| `gh_contribution_day`    | fechado, un punto por día del calendario |                                                                       | `contributions`, `level`, `url`                                                                                                                                                                                                                                                                    |
-| `gh_contribution_year` | fechado, fin del año; el año en curso a diario | `year` | `contributions`, `commits`, `issues`, `pull_requests`, `reviews`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `partial` |
-| `gh_contribution_repo` | ahora | `kind` (commits, issues, pulls, reviews) | `contributions`, `commits`, `days`, `commits_dated`, `url` |
-| `gh_contribution_day_repo` | fechado, el día al que pertenecen los commits | `private`, `own` | `commits`, `url` |
-| `gh_commits_week`        | fechado, el domingo de su semana         |                                                                       | `commits`, `owner_commits`                                                                                                                                                                                                                                                                |
-| `gh_commit_punchcard`    | ahora                                    | `weekday`, `hour`                                                     | `commits`                                                                                                                                                                                                                                                                                 |
-| `gh_package`             | ahora                                    | `package`, `type`, `visibility`                               | `versions`, `tagged_versions`, `age_days`, `days_since_update`, `url`                                                                                                                                                                                                                     |
-| `gh_package_version`     | fechado, al publicarse                   | `package`, `type`, `visibility`, `tag`                        | `digest`, `published`, `url`                                                                                                                                                                                                                                                              |
-| `gh_gist`                | ahora                                    | `gist`, `public`                                                      | `files`, `comments`, `size_bytes`, `description`, `url`, `age_days`, `days_since_update`                                                                                                                                                                                                  |
-| `gh_achievement`         | diario                                   | `achievement`                                                         | `name`, `tier_number`, `tier_name`, `present`, `image`, `url` |
-| `gh_achievement_progress` | diario                                  | `achievement`                                                         | `name`, `count`, `tier_number`, `next_threshold`, `percent`, `page_tier`, `agrees`, `image`, `url` |
-| `gh_social_account`       | ahora; la fila `orcid` a diario         | `provider`                                                            | `url`, `present`                                                                                   |
-| `gh_pinned_item`         | ahora                                    |                                                                       | `pinned`, `position`, `kind`, `stars`, `days_since_push`, `url`                                                                                                                                                                                                                           |
-| `gh_profile_flag`        | ahora                                    | `flag`                                                                | `enabled`, `message`, `age_days`, `url`                                                                                                                                                                                                                                                   |
-| `gh_sponsorship`         | fechado, cuando se hizo el patrocinio    | `direction` (sponsor, maintainer), `sponsorable`                      | `sponsorship`, `active`, `one_time`, `privacy`, `tier`, `amount_cents`, `url`                                                                                                                                                                                                             |
-| `gh_sponsors_listing`    | ahora                                    |                                                                       | `has_listing`, `listing_name`, `listing_public`, `listing_age_days`, `tiers`, `monthly_income_cents`, `next_payout_cents`, `next_payout_date`, `sponsor_spend_cents`, `lifetime_received_cents`, `sponsorships_received`, `goal_kind`, `goal_title`, `goal_target`, `goal_percent`, `url` |
-| `gh_sponsors_tier`       | diario                                   | `tier`                                                                | `tiers`, `price_cents`, `one_time`, `retired`, `age_days`, `url`                                                                                                                                                                                                                          |
-| `gh_star_list`           | diario                                   | `list`                                                                | `lists`, `items`, `private`, `name`, `age_days`, `days_since_add`, `url`                                                                                                                                                                                                                  |
-| `gh_account_total`       | ahora                                    |                                                                       | `pulls_opened`, `pulls_merged`, `pulls_open_now`, `pulls_merged_elsewhere`, `pulls_reviewed`, `issues_opened`, `issues_closed`, `issues_elsewhere`, `commented_elsewhere`, `commits`, `repositories`, `url`                                                                               |
-| `gh_repo_created`        | fechado, al crearse                      | `fork`                                                        | `created`, `private`, `url`                                                                                                                                                                                                                                                               |
-| `gh_key`                 | diario                                   | `kind` (ssh, gpg), `key`                                              | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
-| `gh_discussion_comment` | fechado | `own`, `is_reply`, `author`, `comment`, `number` | `comments`, `answers`, `upvotes`, `title`, `reply_to`, `private`, `discussion_answered`, `discussion_answerable`, `discussion_closed`, `answered_by`, `answer_chosen_by`, `state_reason`, `category`, `seconds_to_answer`, `seconds_to_close`, `url` |
-| `gh_issue_comment`       | fechado                                  | `own`, `number`                                               | `comments`, `private`, `url`                                                                                                                                                                                                                                                                         |
+| Medida                     | Fechado                                        | Etiquetas                                        | Campos                                                                                                                                                                                                                                                                                    |
+| -------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_account`               | ahora                                          |                                                  | `followers`, `following`, `following_users`, `public_repos`, `gists`, `packages`, `projects`, `starred`, `watching`, `sponsors`, `sponsoring`, `account_age_days`, `pronouns`, `url`                                                                                                      |
+| `gh_contributions_total`   | ahora                                          |                                                  | `calendar_total`, `commits`, `pull_requests`, `reviews`, `issues`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `url`                                                                                               |
+| `gh_contribution_day`      | fechado, un punto por día del calendario       |                                                  | `contributions`, `level`, `url`                                                                                                                                                                                                                                                           |
+| `gh_contribution_year`     | fechado, fin del año; el año en curso a diario | `year`                                           | `contributions`, `commits`, `issues`, `pull_requests`, `reviews`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `partial`                                                                                            |
+| `gh_contribution_repo`     | ahora                                          | `kind` (commits, issues, pulls, reviews)         | `contributions`, `commits`, `days`, `commits_dated`, `url`                                                                                                                                                                                                                                |
+| `gh_contribution_day_repo` | fechado, el día al que pertenecen los commits  | `private`, `own`                                 | `commits`, `url`                                                                                                                                                                                                                                                                          |
+| `gh_commits_week`          | fechado, el domingo de su semana               |                                                  | `commits`, `owner_commits`                                                                                                                                                                                                                                                                |
+| `gh_commit_punchcard`      | ahora                                          | `weekday`, `hour`                                | `commits`                                                                                                                                                                                                                                                                                 |
+| `gh_package`               | ahora                                          | `package`, `type`, `visibility`                  | `versions`, `tagged_versions`, `age_days`, `days_since_update`, `url`                                                                                                                                                                                                                     |
+| `gh_package_version`       | fechado, al publicarse                         | `package`, `type`, `visibility`, `tag`           | `digest`, `published`, `url`                                                                                                                                                                                                                                                              |
+| `gh_gist`                  | ahora                                          | `gist`, `public`                                 | `files`, `comments`, `size_bytes`, `description`, `url`, `age_days`, `days_since_update`                                                                                                                                                                                                  |
+| `gh_achievement`           | diario                                         | `achievement`                                    | `name`, `tier_number`, `tier_name`, `present`, `image`, `url`                                                                                                                                                                                                                             |
+| `gh_achievement_progress`  | diario                                         | `achievement`                                    | `name`, `count`, `tier_number`, `next_threshold`, `percent`, `page_tier`, `agrees`, `image`, `url`                                                                                                                                                                                        |
+| `gh_social_account`        | ahora; la fila `orcid` a diario                | `provider`                                       | `url`, `present`                                                                                                                                                                                                                                                                          |
+| `gh_pinned_item`           | ahora                                          |                                                  | `pinned`, `position`, `kind`, `stars`, `days_since_push`, `url`                                                                                                                                                                                                                           |
+| `gh_profile_flag`          | ahora                                          | `flag`                                           | `enabled`, `message`, `age_days`, `url`                                                                                                                                                                                                                                                   |
+| `gh_sponsorship`           | fechado, cuando se hizo el patrocinio          | `direction` (sponsor, maintainer), `sponsorable` | `sponsorship`, `active`, `one_time`, `privacy`, `tier`, `amount_cents`, `url`                                                                                                                                                                                                             |
+| `gh_sponsors_listing`      | ahora                                          |                                                  | `has_listing`, `listing_name`, `listing_public`, `listing_age_days`, `tiers`, `monthly_income_cents`, `next_payout_cents`, `next_payout_date`, `sponsor_spend_cents`, `lifetime_received_cents`, `sponsorships_received`, `goal_kind`, `goal_title`, `goal_target`, `goal_percent`, `url` |
+| `gh_sponsors_tier`         | diario                                         | `tier`                                           | `tiers`, `price_cents`, `one_time`, `retired`, `age_days`, `url`                                                                                                                                                                                                                          |
+| `gh_star_list`             | diario                                         | `list`                                           | `lists`, `items`, `private`, `name`, `age_days`, `days_since_add`, `url`                                                                                                                                                                                                                  |
+| `gh_account_total`         | ahora                                          |                                                  | `pulls_opened`, `pulls_merged`, `pulls_open_now`, `pulls_merged_elsewhere`, `pulls_reviewed`, `issues_opened`, `issues_closed`, `issues_elsewhere`, `commented_elsewhere`, `commits`, `repositories`, `url`                                                                               |
+| `gh_repo_created`          | fechado, al crearse                            | `fork`                                           | `created`, `private`, `url`                                                                                                                                                                                                                                                               |
+| `gh_key`                   | diario                                         | `kind` (ssh, gpg), `key`                         | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
+| `gh_discussion_comment`    | fechado                                        | `own`, `is_reply`, `author`, `comment`, `number` | `comments`, `answers`, `upvotes`, `title`, `reply_to`, `private`, `discussion_answered`, `discussion_answerable`, `discussion_closed`, `answered_by`, `answer_chosen_by`, `state_reason`, `category`, `seconds_to_answer`, `seconds_to_close`, `url`                                      |
+| `gh_issue_comment`         | fechado                                        | `own`, `number`                                  | `comments`, `private`, `url`                                                                                                                                                                                                                                                              |
 
 `following` es el número del propio perfil, y cuenta organizaciones además de
 personas. La conexión `following` de GraphQL cuenta solo usuarios, que en esta
@@ -1219,10 +1309,10 @@ las notas de la 2.7.2 para limpiarlo.
 
 ## Actividad
 
-| Medida            | Fechado                       | Etiquetas                                               | Campos                          |
-| ----------------- | ----------------------------- | ------------------------------------------------------- | ------------------------------- |
-| `gh_event`        | fechado                       | `type`, `action`, `ref_type`                    | `events`, `public`, `commits`, `url` |
-| `gh_notification` | fechado, última actualización | `reason`, `private`, `subject_type`   | `is_unread`, `notifications`, `title`, `url` |
+| Medida            | Fechado                       | Etiquetas                           | Campos                                       |
+| ----------------- | ----------------------------- | ----------------------------------- | -------------------------------------------- |
+| `gh_event`        | fechado                       | `type`, `action`, `ref_type`        | `events`, `public`, `commits`, `url`         |
+| `gh_notification` | fechado, última actualización | `reason`, `private`, `subject_type` | `is_unread`, `notifications`, `title`, `url` |
 
 Ambas son ventanas, no historias. GitHub guarda los últimos trescientos eventos
 de los últimos treinta días, y descarta las notificaciones a los tres meses
@@ -1246,6 +1336,8 @@ adivinarla, así que buena parte de las filas no llevan enlace.
 | `gh_ruleset`            | diario                 | `ruleset`, `target`, `enforcement`              | `rulesets`, `active`, `days_since_change`, `url`                                                                                                                                                                                                                                                                                                         |
 | `gh_ruleset_rule` | diario | `ruleset`, `rule` | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude` |
 | `gh_ruleset_version`    | fechado, al guardarse  | `ruleset`, `target`, `actor_type`               | `versions`, `version_id`, `ruleset_id`, `actor_id`, `url`                                                                                                                                                                                                                                                                                                |
+| `gh_rule_suite` | fechado, al hacerse el push | `result` (bypass, fail), `ref_type`, `actor` | `suites`, `suite_id`, `ref`, `before_sha`, `after_sha`, `actor_id`, `failed_rules`, `evaluation_result`, `url` |
+| `gh_rule_failure` | fechado, al hacerse el push | `result`, `ref_type`, `actor`, `source`, `ruleset_id`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_name`, `url` |
 | `gh_branch_protection` | diario | `pattern` | `rules`, `admin_enforced`, `allows_deletions`, `allows_force_pushes`, `blocks_creations`, `dismisses_stale_reviews`, `requires_approving_reviews`, `required_reviews`, `requires_code_owner_reviews`, `requires_commit_signatures`, `requires_conversation_resolution`, `requires_linear_history`, `requires_status_checks`, `requires_strict_status_checks`, `required_checks`, `requires_deployments`, `restricts_pushes`, `restricts_review_dismissals`, `url` |
 | `gh_branch` | diario | `branch`, `is_default` | `branches`, `oid`, `days_since_commit` |
 | `gh_deployment` | fechado, al crearse el despliegue | `deployment`, `environment`, `task` | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_live`, `url` |
@@ -1280,6 +1372,35 @@ por ruleset, las dos con ETag, así que un día en que nadie editó una protecci
 no cuesta nada del presupuesto. Medido el 2026-09-11 contra el ruleset que
 protege el repositorio más activo medido: veinte versiones a lo largo de cinco
 meses, 3 KB, una petición core.
+
+`gh_rule_suite` es quién se saltó esas reglas, donde `gh_ruleset_rule` dice solo
+quién puede: una fila por push que se saltó una regla o fue bloqueado por ella,
+fechada cuando se hizo el push, con las reglas que incumplió en `failed_rules`.
+`gh_rule_failure` es una fila por regla incumplida, con el motivo que da GitHub
+como campo, así que un push que rompió dos reglas son dos filas que distingue
+`rule_type`. La protección de rama clásica se juzga con la misma maquinaria y
+aparece también, con `source` `protected_branch` y `ruleset_id` `(none)`, así
+que se pregunta a todo repositorio y no solo a los que tienen un ruleset. Un
+ruleset se distingue por su id y su nombre es el campo `ruleset_name`, porque un
+ruleset se renombra en el sitio y el de un repositorio y el de su organización
+pueden llamarse igual. Una suite cuyo detalle GitHub no responde no es ninguna
+fila en esa pasada, ni el push ni sus reglas, y la siguiente pasada que lo lee
+escribe ambos. Los pases
+no se recogen: GitHub suele escribir una suite por commit, hasta seis en una rama
+en un mismo segundo, y los 242 pases del mes del repositorio más activo eran
+tres páginas que cambian con cada push. Dos suites de un mismo repositorio,
+resultado, tipo de ref y actor en el mismo segundo son una fila cuyo `suites`
+cuenta las dos.
+
+GitHub guarda un mes de suites, así que un backfill llega un mes atrás y no más,
+y solo un token con admin en el repositorio puede leerlas: cualquier otro, con
+permiso de push incluido, recibe un 404, que se recuerda un día. El listado se
+pide siempre con `time_period=month`, porque sin él GitHub mira un día atrás, y
+lo mismo hace con un valor que no conoce, `year` incluido, con un 200 y sin
+error. Preguntado sobre los 83 repositorios de la cuenta el 2026-12-08: 17 saltos
+en el mes, 16 de ellos en un repositorio, ninguno bloqueado, y 333 pases. La
+familia es la misma `rulesets` diaria: dos peticiones de listado por repositorio
+y una por suite listada, todas con ETag.
 
 Solo se guarda el host de la URL de un webhook. La ruta suele llevar un secreto.
 
@@ -1326,8 +1447,13 @@ movió: GitHub hace un informe nuevo en cada petición y cobra cada uno de su
 propio cubo, y un repositorio sin commit tiene los paquetes que tenía. Al
 informe se le espera quince segundos como máximo. El que no esté listo para
 entonces se registra como un fallo y se vuelve a pedir en la siguiente pasada de
-la familia, una vez y sin espera, y las filas de cambios esperan con él. A
-GitHub Enterprise Server, cuya documentación hasta la 3.21 no tiene ese informe,
+la familia, una vez y sin espera, y las filas de cambios esperan con él. Se lee
+aunque la cabeza se haya movido desde entonces: es la fotografía del commit para
+el que se pidió, fechada el día en que se pidió, y las filas de cambios terminan
+en ese commit. Después se pide un informe para la cabeza nueva, sin esperarlo,
+para que lo lea la pasada siguiente, así que un repositorio cuyo informe siempre
+tarda y cuya cabeza se mueve entre cada dos pasadas se fotografía con una pasada
+de retraso en lugar de no fotografiarse nunca. A GitHub Enterprise Server, cuya documentación hasta la 3.21 no tiene ese informe,
 se le pregunta con la llamada única que github.com está cerrando.
 
 `gh_rate_limit` y `gh_collector_family` son lo que el colector mide de sí
@@ -1460,9 +1586,10 @@ haciendo aquí, por cuándo terminó la ejecución.
 
 ## Coste
 
-| Medida             | Fechado          | Etiquetas                               | Campos                                                          |
-| ------------------ | ---------------- | --------------------------------------- | --------------------------------------------------------------- |
-| `gh_billing_usage` | fechado, por día | `user`, `product`, `sku`, `unit` | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
+| Medida               | Fechado          | Etiquetas                                 | Campos                                                                                                                                                                                                                  |
+| -------------------- | ---------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_billing_usage`   | fechado, por día | `user`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                         |
+| `gh_ai_credit_usage` | fechado, por día | `user`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url` |
 
 `unit` es el propio `unitType` de GitHub, con la mayúscula con la que GitHub lo
 manda: `Minutes`, `GigabyteHours`, `AICredits`, `Requests`. Se pasa tal cual, sin
@@ -1487,14 +1614,38 @@ en vez de derivar uno de los otros. La fila se sella al inicio de su día: el
 las filas, lo que habría duplicado la fila si GitHub informara de otro minuto
 en la siguiente lectura.
 
+`gh_ai_credit_usage` son otra vez los créditos de IA de la misma factura, por el
+modelo que los gastó, leídos de `/users/LOGIN/settings/billing/ai_credit/usage`.
+La factura no trae modelo y ese informe no trae fecha, así que se le pregunta
+por cada día en que la factura cobró créditos de IA, una petición por día, y
+cada línea es una fila de ese día a las 00:00 UTC; en cada día comprobado las
+líneas suman la línea del día de la factura. Un día en que la factura no cobró
+créditos de IA no se pregunta. Es el mismo dinero que las filas `AICredits` de
+la factura, repartido por modelo en vez de por repositorio, así que ningún panel
+suma las dos. El informe nombra las cosas a su manera: `product` es `Copilot` o
+`Advanced Security` donde la factura dice `copilot` o `ghas`, y `unit` es
+`ai-credits` donde la factura dice `AICredits`. `model` es el nombre que le da
+GitHub, y un modelo que Copilot eligió por su cuenta lleva `Auto:` delante, una
+serie aparte del mismo modelo elegido a mano. `quantity` son los créditos antes
+del descuento del plan, `discount_quantity` los que cubrió y `net_quantity` los
+facturados, y `gross`, `discount` y `net` lo mismo en dólares; `net` fue de unos
+870 dólares en junio de 2026 en la cuenta con la que se desarrolló esto. Los seis
+recuentos `token_` se escriben juntos, y solo cuando alguno no es cero: todas
+las líneas de junio a noviembre de 2026 tenían los seis a cero, las de diciembre
+no, y un cero ahí es un recuento que GitHub aún no llevaba y no un modelo que no
+leyó nada. Por eso ningún panel los lee, ya que una columna que ninguna fila ha
+escrito se rechaza. GitHub sirve este informe dos años atrás y no más, así que un
+relleno no pregunta por ningún día anterior.
+
 ## Organizaciones
 
-| Medida                 | Fechado          | Etiquetas                       | Campos                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gh_org`               | ahora            | `org`                           | `members`, `admins`, `teams`, `outside_collaborators`, `pending_invitations`, `copilot_seats`, `copilot_active`, `two_factor_required`, `plan`, `public_repos`, `private_repos`, `followers`, `runners`, `secrets`, `variables`, `hooks`, `installations`, `projects`, `custom_properties`, `actions_caches`, `actions_cache_bytes`, `url` |
-| `gh_org_billing_usage` | fechado, por día | `org`, `product`, `sku`, `unit` | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                  |
+| Medida                   | Fechado          | Etiquetas                                | Campos                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gh_org`                 | ahora            | `org`                                    | `members`, `admins`, `teams`, `outside_collaborators`, `pending_invitations`, `copilot_seats`, `copilot_active`, `two_factor_required`, `plan`, `public_repos`, `private_repos`, `followers`, `runners`, `secrets`, `variables`, `hooks`, `installations`, `projects`, `custom_properties`, `actions_caches`, `actions_cache_bytes`, `url` |
+| `gh_org_billing_usage`   | fechado, por día | `org`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                                                            |
+| `gh_org_ai_credit_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
 
-Las dos se escriben para cada organización de `targets.orgs` y para nada más:
+Las tres se escriben para cada organización de `targets.orgs` y para nada más:
 una organización en la que la cuenta solo trabaja no tiene fila, y sus
 repositorios se nombran en `targets.repos`. `gh_org` es lo que la familia `orgs`
 lee de cada una, un estado actual fechado en la pasada: `admins` es cuántos de
@@ -1520,6 +1671,14 @@ los paneles de Coste suman `gh_billing_usage`, y los minutos de una organizació
 ahí se leerían como gasto de la cuenta. Solo los propietarios de una
 organización pueden leerla; a cualquier otro le responde 404, que es un mes sin
 nada y no un fallo.
+
+`gh_org_ai_credit_usage` son los créditos de IA de la organización por modelo,
+leídos de `/organizations/ORG/settings/billing/ai_credit/usage` por cada día en
+que la factura de la propia organización cobró créditos de IA, con la forma de
+[`gh_ai_credit_usage`](#coste) y `org` en lugar de `user`. A una organización
+cuya factura no cobró ninguno no se le pregunta. Medido el 2026-12-08,
+kleidos-dev, de la que la cuenta es propietaria, respondió 200 sin líneas, y
+conda-forge, donde es miembro, 404.
 
 ## Columnas que solo existen una vez escritas
 

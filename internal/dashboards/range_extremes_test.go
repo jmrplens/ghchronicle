@@ -30,6 +30,9 @@ var rangeExtremes = map[string]string{
 	"Queue wait over time": "Worst queue is the longest wait of each bucket, a peak by design.",
 	"Slowest jobs":         "the slowest run of each job, a peak by design.",
 	"Slowest steps":        "the slowest run of each step, a peak by design.",
+	ciRerunTitle: "the first attempt a job failed in and the last it passed in, inside one " +
+		"run, and the url of that first failure: job rows are events, never rewritten, and " +
+		"the order of the attempts is the question the table asks.",
 	"Largest merged pull requests": "a merged pull request's size no longer changes, " +
 		"and the largest are what the table lists.",
 	"Comments left": "whether any comment of a repository was left elsewhere: the rows are " +
@@ -249,9 +252,11 @@ func TestTheSnapshotTablesReadTheirNewestDocumentInElasticsearch(t *testing.T) {
 		"Ruleset rules and bypasses":  {"full_name.keyword", "repo.keyword", "ruleset.keyword", "rule.keyword"},
 		"Security settings":           {"full_name.keyword", "repo.keyword", "setting.keyword"},
 		"Sponsorship tiers":           {"tier.keyword"},
-		"Stale branches":              {"full_name.keyword", "repo.keyword", "branch.keyword"},
-		"Star lists":                  {"list.keyword"},
-		"Workflow token permissions":  {"full_name.keyword", "repo.keyword"},
+		// The repository's newest list, not each branch's newest row: a
+		// branch deleted inside the range kept its last day otherwise.
+		"Stale branches":             {"full_name.keyword", "repo.keyword"},
+		"Star lists":                 {"list.keyword"},
+		"Workflow token permissions": {"full_name.keyword", "repo.keyword"},
 	} {
 		kind := "table"
 		if strings.HasPrefix(title, "Commits by") {

@@ -169,7 +169,8 @@ no se hace dos veces. Una línea bajo el plan dice qué pasó con cada uno:
   o por qué la relectura no terminó: ver [volver a leer el
   historial](#volver-a-leer-el-historial).
 - `reconciled`: cada copia de las filas antiguas comparada con lo que volvió,
-  y los elementos que GitHub ya no sirve.
+  los elementos que GitHub ya no sirve y, para un cambio que los traslada, las
+  filas escritas de nuevo desde la copia.
 
 Sale con 0 cuando todo lo pendiente se aplicó y se volvió a leer, y con 1
 cuando quedó algo, con la frase que dice cómo seguir. Se niega antes de cambiar
@@ -324,9 +325,17 @@ sirve el GitHub falso:
               no longer serves, whose rows are only in the copy until it is purged: 1
 ```
 
-Traspasarlas queda en manos del lector, desde la copia, mientras está: para un
-elemento cuya forma antigua eran dos filas en un mismo instante, cuál de las
-dos era la buena no es algo que un programa pueda saber sin conexión. Medido
+Un cambio cuyas etiquetas antiguas pueden decirse como campos traspasa esas
+filas por sí mismo, como hacen las alertas de la 2.9.0: cada almacén vuelve a
+escribir desde su propia copia, con la forma nueva, las filas de los elementos
+que le faltan a su tabla, antes de dar la relectura por saldada, y uno cuyo
+traspaso falló sigue debiendo la relectura y conserva su copia hasta saldarla.
+Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser la
+fila cuyos valores ordenan los últimos, porque no consta cuál de las dos aceptó
+el almacén en último lugar. Para cualquier otro cambio, traspasarlas queda en
+manos del lector, desde la copia, mientras está: para un elemento cuya forma
+antigua eran dos filas en un mismo instante, cuál de las dos era la buena no es
+algo que un programa pueda saber sin conexión. Medido
 en solo lectura contra el InfluxDB 3.11.5 de producción, la copia que guardó
 InfluxDB de la tabla borrada a mano para la 2.6.1 tenía 114 comentarios, y la
 tabla releída 121, sin que faltara ninguno de los 114.
@@ -557,6 +566,44 @@ versiones hasta la 2.8.0 perdían los commits subidos más de dos horas después
 hacerse; ejecuta `-backfill -families commits` una vez para completar lo
 anterior a treinta días. Un commit ya guardado con otro nombre de rama, autor o
 firma tiene una segunda fila, tanto por esa pasada como por el backfill.
+
+## A la 2.9.0
+
+### La severidad, la relación y el alcance de una alerta de Dependabot son campos
+
+`gh_dependabot_alert_item` llevaba `severity`, `relationship` y `scope` como
+etiquetas, y GitHub recalifica un aviso, y resuelve la relación de una
+dependencia, después de abrirse la alerta, así que una alerta leída antes y
+después eran dos filas en un mismo instante, contadas dos veces por cada panel
+sobre la medida. Medido en producción el 2026-12-08: 462 filas para 456
+alertas. La 2.9.0 escribe las tres como los campos `alert_severity`,
+`alert_relationship` y `alert_scope`, y el cambio es la migración
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`: ver
+[Migraciones](#migraciones). GitHub lista cada alerta en todos los estados, así
+que con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
+Elasticsearch por su cuenta y vuelve a leer `security` solo para las alertas.
+Los ficheros antiguos de Graphite están tres nodos más abajo que los nuevos, y
+sus paneles leen solo la profundidad nueva, así que el historial que guardaba
+queda fuera de todos los paneles hasta que se ejecuten los comandos que imprime
+el plan y un `-backfill -families security` lo vuelva a escribir; su tabla Time
+to resolve an alert agrupa por repositorio y paquete, porque Graphite no guarda
+ningún campo como texto. A través de Prometheus la etiqueta es
+`alert_severity`, donde era `severity`.
+
+La relectura escribe lo que GitHub aún lista, y GitHub no lista ninguna alerta
+cuyo aviso retiró: 15 en producción el 2026-12-08, 4 de ellas abiertas en el
+almacén. Así que al terminar la relectura, cada fila de una alerta que no volvió
+a escribir se traslada desde la copia que la migración apartó, con la forma
+nueva, al almacén donde está la copia, y una fila trasladada que dice abierta se
+pide por número y se escribe como `withdrawn` ante el 410 de GitHub. La línea
+`reconciled` de la relectura cuenta las alertas trasladadas y sus filas. Un
+traslado que falla, porque la copia no responde o el destino rechaza, deja la
+relectura pendiente, así que el siguiente arranque vuelve a leer `security` y
+traslada lo que aún falta, y la copia no se purga mientras esté pendiente.
+InfluxDB 2, Graphite, el fichero SQL y un almacén detrás de Telegraf no guardan
+copia desde la que trasladar, y el plan dice que esas filas no vuelven. Desde
+entonces una alerta retirada se escribe como `withdrawn`: ver [los ítems de
+alerta](/ghchronicle/es/collectors/measurements/#seguridad).
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

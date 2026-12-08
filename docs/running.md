@@ -49,7 +49,7 @@ keep it running once you are done watching it.
   ship as `tar.gz` (`zip` on Windows).
 
   ```sh
-  tar -xzf ghchronicle_2.8.1_linux_amd64.tar.gz
+  tar -xzf ghchronicle_2.9.0_linux_amd64.tar.gz
   sudo install -m 755 ghchronicle /usr/local/bin/
   ```
 
@@ -165,7 +165,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.8.1 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -190,7 +190,7 @@ Release archives are named
 | `aarch64`          | `linux_arm64`       |
 
 ```sh
-VERSION=2.8.1
+VERSION=2.9.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_linux_${arch}.tar.gz"
@@ -228,7 +228,7 @@ the file, then verify the archive against the file.
     ```
 
     ```text
-    ghchronicle_2.8.1_linux_amd64.tar.gz: OK
+    ghchronicle_2.9.0_linux_amd64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -298,7 +298,7 @@ meant to.
 the build date of that release.
 
 ```text
-ghchronicle 2.8.1 (commit <commit>, built <date>)
+ghchronicle 2.9.0 (commit <commit>, built <date>)
 ```
 
 ### Run it once
@@ -348,7 +348,7 @@ find.
   the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
   The first version comes from the `VERSION` file the module embeds.
@@ -419,7 +419,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.8.1 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -444,7 +444,7 @@ architecture.
 | `x86_64`           | Intel              | `darwin_amd64`      |
 
 ```sh
-VERSION=2.8.1
+VERSION=2.9.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_darwin_${arch}.tar.gz"
@@ -482,7 +482,7 @@ signature over that file.
     ```
 
     ```text
-    ghchronicle_2.8.1_darwin_arm64.tar.gz: OK
+    ghchronicle_2.9.0_darwin_arm64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -598,7 +598,7 @@ make first is agent or daemon.
 
 The agent is the one to start with. It needs no `sudo`, and a collector that
 stops while the laptop's owner is logged out loses nothing that the next sweep
-does not pick up.
+does not pick up. `-setup` writes one like this, with the paths it chose.
 
 ```xml title="~/Library/LaunchAgents/io.jmrp.ghchronicle.plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -612,12 +612,9 @@ does not pick up.
     <string>/usr/local/bin/ghchronicle</string>
     <string>-config</string>
     <string>/Users/you/Library/Application Support/ghchronicle/config.yaml</string>
+    <string>-env-file</string>
+    <string>/Users/you/Library/Application Support/ghchronicle/ghchronicle.env</string>
   </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>GITHUB_TOKEN</key>
-    <string>github_pat_...</string>
-  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -630,10 +627,15 @@ does not pick up.
 </plist>
 ```
 
-1. Protect the file before it holds a token, then load it.
+1. Write the token into the credentials file, readable by you alone, then
+   load the agent.
+
+    ```sh title="~/Library/Application Support/ghchronicle/ghchronicle.env"
+    GITHUB_TOKEN=github_pat_...
+    ```
 
     ```sh
-    chmod 600 ~/Library/LaunchAgents/io.jmrp.ghchronicle.plist
+    chmod 600 ~/Library/"Application Support"/ghchronicle/ghchronicle.env
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.jmrp.ghchronicle.plist
     ```
 
@@ -652,14 +654,19 @@ does not pick up.
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.jmrp.ghchronicle.plist
     ```
 
-> **The token sits in the property list**
+> **launchd hands the job no credentials of its own**
 >
-> A launchd job does not read your shell profile, so `EnvironmentVariables` is
-> where the token has to be. That file is then the macOS equivalent of the
-> systemd environment file, and it deserves the same treatment: mode `600`,
-> never in a repository, and remembered when the token is rotated. `launchctl
-> setenv` is the alternative, and it is worse: it puts the token in every
-> process of the session.
+> A launchd job does not read your shell profile, and launchd has nothing like
+> systemd's `EnvironmentFile`, so the agent hands the binary the file with
+> [`-env-file`](https://docs.jmrp.io/ghchronicle/reference/cli/#the-credentials-file) and the
+> binary reads it itself. The token can also go in the agent, under
+> `EnvironmentVariables`; the agent is then the file that needs mode `600`,
+> stays out of every repository and is remembered when the token is rotated.
+> `launchctl setenv` is worse than either: it puts the token in every process
+> of the session. Up to 2.8.x the agent `-setup` wrote named the credentials
+> file in a variable nothing read, and started without a token over and over;
+> 2.9.0 reads that variable too, so such an agent starts once the binary is
+> replaced, and `-setup` run again writes the one above, mode `600`.
 
 #### Or one sweep on a timer
 
@@ -695,7 +702,7 @@ so the Xcode command line tools are not needed for it.
   module version the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
 - **make**
@@ -774,7 +781,7 @@ takes parameters, which needs the slightly longer form because `iex` has
 nowhere to put them:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.8.1 -BinDir C:\tools -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.9.0 -BinDir C:\tools -NoPathUpdate
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -794,8 +801,9 @@ ghchronicle -setup
 ```
 
 It asks for a token and where the numbers go, checks each answer against the
-thing it names, and writes a `config.yaml` under `%APPDATA%\ghchronicle` and,
-if you want one, a scheduled task you register with `schtasks`.
+thing it names, and writes a `config.yaml` under `%APPDATA%\ghchronicle`, the
+credentials beside it in `ghchronicle.env` and, if you want one, a scheduled
+task you register with `schtasks`: [the task it writes](https://docs.jmrp.io/ghchronicle/install/windows/#the-task--setup-writes).
 
 ### What is different here
 
@@ -836,7 +844,7 @@ rather than the shell:
 ```
 
 ```powershell
-$version = "2.8.1"
+$version = "2.9.0"
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $base = "https://github.com/jmrplens/ghchronicle/releases/download/v$version"
 $zip = "ghchronicle_${version}_windows_${arch}.zip"
@@ -959,7 +967,7 @@ It answers with one line: the release number, then the commit and the build
 date of that release.
 
 ```text
-ghchronicle 2.8.1 (commit <commit>, built <date>)
+ghchronicle 2.9.0 (commit <commit>, built <date>)
 ```
 
 > **If Windows warns about the file**
@@ -1008,6 +1016,17 @@ has to be in the file.
 > to lean on. A scheduled task running as `SYSTEM` reads the machine scope, so
 > a token put there is readable by every service on the box: prefer the user
 > scope and a task that runs as that user.
+
+Or keep them in a file, which is what `-setup` does: `NAME=value` lines in
+UTF-8, handed to the binary with
+[`-env-file`](https://docs.jmrp.io/ghchronicle/reference/cli/#the-credentials-file), which reads
+them before the configuration and leaves any variable already set as it is.
+Go cannot give a file a mode on Windows, so close it yourself: Properties,
+Security, and remove every account but yours.
+
+```powershell
+ghchronicle -config "$env:APPDATA\ghchronicle\config.yaml" -env-file "$env:APPDATA\ghchronicle\ghchronicle.env" -once
+```
 
 ### Run it once
 
@@ -1127,6 +1146,11 @@ Start-ScheduledTask -TaskName ghchronicle
 Get-ScheduledTaskInfo -TaskName ghchronicle   # last run, last result
 ```
 
+With the credentials in a file rather than in the registry, add
+`-env-file "C:\ProgramData\ghchronicle\ghchronicle.env"` to `-Argument` in
+either shape: a task gives the program no environment of its own beyond the
+account's.
+
 `Stop-ScheduledTask` ends the process rather than asking it to finish: it is
 `taskkill /F` by another name, and it closes no sink on its way out. In the
 timer shape there is nothing to stop, which is most of why it is the better
@@ -1137,6 +1161,28 @@ default.
 > A task has no console, so the log has to be a file: set `log.file` in the
 > configuration. Standard output from a scheduled task is discarded, and
 > `Get-ScheduledTaskInfo` reports only the exit code.
+
+#### The task `-setup` writes
+
+`-setup` writes the running-all-the-time shape as an XML file,
+`%APPDATA%\ghchronicle\ghchronicle-task.xml`, in the UTF-16 its declaration
+names, and says the two commands that register and start it:
+
+```powershell
+schtasks /create /tn ghchronicle /xml "$env:APPDATA\ghchronicle\ghchronicle-task.xml"
+schtasks /run /tn ghchronicle
+```
+
+It starts at your own logon and runs as you, only while you are logged on,
+with `-config` and `-env-file` naming the two files beside it; it is started
+again a minute after it fails, three times, and battery power neither keeps it
+from starting nor stops it. Up to 2.8.x the task named no credentials file, so
+it had a token only when one was set for the account; it started at boot,
+which Microsoft documents as taking an administrator to register; and its
+file declared UTF-16 while being written in one byte a character. Every
+change is checked on a Windows runner by registering the task and deleting it
+again, under the runner's account, which is an administrator: whether an
+account that is not one may register it has not been tried.
 
 ### Build it from source
 
@@ -1158,7 +1204,7 @@ means no MSVC, no MinGW and no Windows SDK.
   compiled it:
 
   ```text
-  ghchronicle 2.8.1 (module v2.8.1, built with <go version>)
+  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
   ```
 
 - **From a checkout**
@@ -1913,11 +1959,11 @@ tag, recorded in a public transparency log. With
 cosign verify \
   --certificate-identity-regexp 'https://github.com/jmrplens/ghchronicle/.github/workflows/release.yml@refs/tags/.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/jmrplens/ghchronicle:v2.8.1 > /dev/null
+  ghcr.io/jmrplens/ghchronicle:v2.9.0 > /dev/null
 ```
 
 ```text
-Verification for ghcr.io/jmrplens/ghchronicle:v2.8.1 --
+Verification for ghcr.io/jmrplens/ghchronicle:v2.9.0 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
@@ -2175,7 +2221,27 @@ it downloads a release binary and calls it.
 | `card-width`      | `""`                 | Card width in pixels. Empty draws the layout at its own width; each one draws between two ends of its own, stated in its [section](https://docs.jmrp.io/ghchronicle/card/layouts/). Only `activity-heatmap` spends the room on data, a whole year of the calendar at its far end |
 | `card-speed`      | `""`                 | How fast an animated layout plays, as a decimal from 0 to 1. Empty means 0.5, the pace every card has always been drawn at; below it the card is slower, above it faster, and every animated layout scales together. 0 is the slowest animation and not a still card, `card-motion: off` is |
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
-| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.8.1` and `v2.8.1` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.9.0` and `v2.9.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+
+### How the binary is installed
+
+The Action downloads the archive for the runner's system and processor from
+the release `version` names, and the `checksums.txt` published beside it, and
+installs the binary only when the archive's SHA-256 matches the line that file
+has for it, as `install.sh` does. That catches a download that was damaged, or
+that is not the file the release lists. It is no defence against someone able
+to replace a release's files, because `checksums.txt` comes from the same
+release: only the signature bundle beside it covers that, which `install.sh`
+checks when cosign is installed and the Action does not.
+
+With `version: latest` the step first asks the GitHub API for the ten newest
+releases, to find the newest whose tag has a version in three parts. On
+github.com it asks with the workflow's own `GITHUB_TOKEN`, never the `token`
+input, and asks again without it if that is refused; on GitHub Enterprise Server
+it sends no token, since that one belongs to another host. Without a token the
+API allows sixty requests an hour, shared by every job on the runner's address,
+and a lookup refused for that fails the step with a message that says so.
+Naming a release in `version`, such as `2.9.0`, skips the lookup.
 
 ### The four modes
 
@@ -2648,8 +2714,9 @@ the plan says what happened to each:
 - `refill`: what was read back from GitHub, from when and into which stores,
   or why reading it back did not finish: see [reading the history
   back](https://docs.jmrp.io/ghchronicle/install/upgrading/#reading-the-history-back).
-- `reconciled`: each copy of the old rows compared with what came back, and
-  the items GitHub no longer serves.
+- `reconciled`: each copy of the old rows compared with what came back, the
+  items GitHub no longer serves, and, for a change that carries them over, the
+  rows written back from the copy.
 
 It exits 0 when everything pending was applied and read again, and 1 when
 anything was left, with the sentence that says how to go on. It refuses before
@@ -2794,9 +2861,16 @@ containerised suite, whose seeded comment the fake GitHub does not serve:
               no longer serves, whose rows are only in the copy until it is purged: 1
 ```
 
-Carrying them over is left to the reader, from the copy, while it is there: for
-an item whose old shape was two rows at one instant, which of the two was right
-is not something a program can tell offline. Measured read-only against
+A change whose old tags can be said as fields carries those rows over itself,
+which 2.9.0's alerts do: each store writes the rows of the items its table lacks
+back from its own copy, in the new shape, before the refill is recorded as paid,
+and one whose carry failed still owes the refill and keeps its copy until it is
+paid. An item whose old shape was two rows at one instant becomes the one row
+whose values sort last, since which of the two the store took last is not
+recorded. For any other change, carrying them over is left to the reader, from
+the copy, while it is there: for an item whose old shape was two rows at one
+instant, which of the two was right is not something a program can tell
+offline. Measured read-only against
 production's InfluxDB 3.11.5, the copy InfluxDB kept of the table dropped by
 hand for 2.6.1 held 114 comments, and the table read back 121, none of the 114
 missing.
@@ -3016,6 +3090,42 @@ pushed more than two hours after they were made; run
 `-backfill -families commits` once to fill what is older than thirty days. A
 commit already stored under another branch name, author or signature gets a
 second row, from that pass and from the backfill alike.
+
+### To 2.9.0
+
+#### A Dependabot alert's severity, relationship and scope are fields
+
+`gh_dependabot_alert_item` carried `severity`, `relationship` and `scope` as
+tags, and GitHub re-rates an advisory, and resolves a dependency's relationship,
+after the alert was raised, so an alert read before and after was two rows at
+one instant, counted twice by every panel over the measurement. Measured in
+production on 2026-12-08: 462 rows for 456 alerts. 2.9.0 writes the three as
+the fields `alert_severity`, `alert_relationship` and `alert_scope`, and the
+change is the migration
+`2.9.0/gh_dependabot_alert_item/severity_relationship_scope`: see
+[Migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations). GitHub lists every alert in every state, so under
+`migrate: auto` a start brings InfluxDB 3, PostgreSQL and Elasticsearch along
+on its own and reads `security` again for the alerts alone. Graphite's old
+files are three nodes deeper than the new ones, and its panels read the new
+depth only, so the history it held is out of every panel until the commands
+the plan prints have run and a `-backfill -families security` has written it
+again; its Time to resolve an alert table groups by repository and package,
+since Graphite keeps no field as text. Through Prometheus the label is
+`alert_severity`, where it was `severity`.
+
+The refill writes what GitHub still lists, and GitHub lists no alert whose
+advisory it withdrew: 15 in production on 2026-12-08, 4 of them open in the
+store. So once the refill ends, every row of an alert it did not write again is
+carried over from the copy the migration set aside, in the new shape, into the
+store the copy is in, and a carried row that says open is asked for by number
+and written as `withdrawn` on GitHub's 410. The refill's `reconciled` line
+counts the alerts carried over and their rows. A carry that fails, the copy not
+answering or the sink refusing, leaves the refill owed, so the next start reads
+`security` again and carries what is still missing, and the copy is not purged
+while it is owed. InfluxDB 2, Graphite, the SQL file and a store behind Telegraf
+keep no copy to carry from, and the plan says those rows do not come back. From
+then on a withdrawn alert is written as `withdrawn`: see [the alert
+items](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security).
 
 > **What else changed**
 >

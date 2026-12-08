@@ -25,7 +25,8 @@ carga y, si pediste servicio, una unidad, un agente o una tarea programada
 según el sistema.
 
 Las credenciales nunca van en la configuración. Van a un fichero al lado que
-solo puedes leer tú, y la configuración las nombra.
+solo puedes leer tú, y la configuración las nombra. El servicio que escribe, y
+la orden con la que acaba, le pasan ese fichero al binario.
 
 El instalador de arriba lo ofrece como último paso, así que en una máquina
 nueva los dos juntos son todo lo que hay que hacer.
@@ -183,12 +184,14 @@ dónde llega y lo que cuesta.
 
 <Aside type="caution" title="Conserva el fichero de estado">
   `state_file` es lo que recuerda por dónde iba cada familia, y
-  [dentro viven once cosas](/ghchronicle/es/configuration/#state_file). Bórralo
+  [dentro viven doce cosas](/ghchronicle/es/configuration/#state_file). Bórralo
   y la siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y nada más
-  en siete de las once. Las otras cuatro son el commit desde el que arranca cada
+  en siete de las doce. Las otras cinco son el commit desde el que arranca cada
   diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
   repositorios que solo nombró un hilo de la bandeja que ya no está; qué commits
-  se escribieron, cuyo último mes se escribe entonces otra vez; y lo que el
+  se escribieron, cuyo último mes se escribe entonces otra vez; las alertas de
+  Dependabot leídas abiertas por última vez, de modo que una que GitHub retire
+  en el hueco sigue abierta; y lo que el
   fichero registra de cada almacén, entre ello una relectura que una migración
   aún debe, que entonces nada vuelve a leer.
 </Aside>

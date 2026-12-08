@@ -87,7 +87,11 @@ for free.
 ## No mapping is written
 
 The sink creates no index template. Dynamic mapping gives every string field a
-`.keyword` sub-field, which is what the dashboard aggregates on.
+`.keyword` sub-field, which is what the dashboard aggregates on, and takes a
+field's type from the first document that carries it, so the sink writes a
+whole float as `10.0`: written as `10`, which ghchronicle did up to 2.8.1, it
+is mapped `long`, and every fractional value summed over that field afterwards
+is truncated. An index mapped then keeps its mapping until it is recreated.
 
 If you want explicit mappings, create the index templates before the first
 write. Nothing in the sink depends on them; only the panels' choice of
@@ -102,7 +106,12 @@ InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
 The panels read the default prefix, `ghchronicle`, and no other: with another
-prefix the dashboard is empty, and publishing it prints a warning. Set the
+prefix the dashboard is empty, and publishing it prints a warning. `-setup`
+writes `ghchronicle`; run over a configuration that names another prefix, as
+the one `-setup` wrote from 2.4.0 to 2.8.0 does (`ghchronicle-`, which with
+the sink's own hyphen is `ghchronicle--gh_repo`), it says so and keeps that
+prefix unless told otherwise, because the rows already stored are not sent again to new
+indices: moving them is a reindex of each index into its new name. Set the
 datasource's time field to `@timestamp`; the one ghchronicle creates has it. A
 per-item table there is the newest documents themselves, or the newest document
 of each item where an item has several; everything else is a bucket aggregation.
@@ -162,6 +171,20 @@ dashboard names its index whole, `_index:ghchronicle-gh_discussion_comment`,
 so no panel reads the clone: a panel's query over `ghchronicle-*` counted the
 one new document and not the clone's three. A Kibana data view over the same
 pattern without that filter does read it, for the day it is kept.
+
+**What GitHub no longer serves is carried over from the clone** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the clone and the index are compared item by
+item, the clone is searched for the documents of the items the index lacks, by
+their keyword fields, and the sink writes them in the new shape, under the id that shape gives them: in the
+containerised suite, an alert the refill did not write came back with its
+severity, relationship and scope as fields. A number in a document is a float
+when its text has a point or an exponent, whatever the mapping says: up to
+2.8.1 the sink wrote a float of 7 as `7`, so a float field whose first
+document was whole is mapped `long` and keeps 8.2 in the source. A whole number
+is a float only where the mapping says so, and is written back as `7.0` there
+and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
+deleted while it is.
 
 ## Where to go next
 

@@ -115,29 +115,37 @@ var rest = map[string]string{
 	// inbox thread, the search and the contributions, someone/credited by
 	// the global database alone.
 	"/advisories": "global_advisories.json",
-	"/repos/someone/elsewhere/security-advisories":      "reported_advisories.json",
-	"/repos/someone/credited/security-advisories":       "reported_advisories.json",
-	repoPath + "/code-scanning/alerts":                  "code_scanning_alerts.json",
-	repoPath + "/code-scanning/analyses":                "code_scanning_analyses.json",
-	repoPath + "/stats/participation":                   "stats_participation.json",
-	repoPath + "/stats/punch_card":                      "stats_punch_card.json",
-	repoPath + "/activity":                              "repo_activity.json",
-	repoPath + "/forks":                                 "forks.json",
-	repoPath + "/hooks":                                 "hooks.json",
-	repoPath + "/hooks/12345678/deliveries":             "hook_deliveries.json",
-	repoPath + "/rulesets":                              "rulesets.json",
-	repoPath + "/rulesets/21/history":                   "ruleset_history.json",
-	repoPath + "/rulesets/22/history":                   "ruleset_history_single.json",
-	repoPath + "/actions/permissions/workflow":          "actions_permissions_workflow.json",
-	repoPath + "/actions/secrets":                       "actions_secrets.json",
-	repoPath + "/dependabot/secrets":                    "dependabot_secrets.json",
-	repoPath + "/code-scanning/default-setup":           "code_scanning_setup.json",
-	repoPath + "/environments":                          "environments.json",
-	repoPath + "/keys":                                  "deploy_keys.json",
-	"/users/octocat/events":                             "events.json",
-	"/notifications":                                    "notifications.json",
-	"/users/octocat/settings/billing/usage":             "billing_usage.json",
-	"/organizations/" + Org + "/settings/billing/usage": "billing_usage_org.json",
+	"/repos/someone/elsewhere/security-advisories": "reported_advisories.json",
+	"/repos/someone/credited/security-advisories":  "reported_advisories.json",
+	// The temporary private fork of the third, where octocat sent two fixes.
+	"/repos/someone/elsewhere-ghsa-e2e0-bbbb-0003/pulls": "advisory_fork_pulls.json",
+	repoPath + "/code-scanning/alerts":                   "code_scanning_alerts.json",
+	repoPath + "/code-scanning/analyses":                 "code_scanning_analyses.json",
+	repoPath + "/stats/participation":                    "stats_participation.json",
+	repoPath + "/stats/punch_card":                       "stats_punch_card.json",
+	repoPath + "/activity":                               "repo_activity.json",
+	repoPath + "/forks":                                  "forks.json",
+	repoPath + "/hooks":                                  "hooks.json",
+	repoPath + "/hooks/12345678/deliveries":              "hook_deliveries.json",
+	repoPath + "/rulesets":                               "rulesets.json",
+	repoPath + "/rulesets/21/history":                    "ruleset_history.json",
+	repoPath + "/rulesets/22/history":                    "ruleset_history_single.json",
+	repoPath + "/rulesets/rule-suites/5462078537":        "rule_suite_5462078537.json",
+	repoPath + "/rulesets/rule-suites/5277256979":        "rule_suite_5277256979.json",
+	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
+	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
+	repoPath + "/actions/secrets":                        "actions_secrets.json",
+	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
+	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",
+	repoPath + "/environments":                           "environments.json",
+	repoPath + "/keys":                                   "deploy_keys.json",
+	"/users/octocat/events":                              "events.json",
+	"/notifications":                                     "notifications.json",
+	"/users/octocat/settings/billing/usage":              "billing_usage.json",
+	"/organizations/" + Org + "/settings/billing/usage":  "billing_usage_org.json",
+	// Asked about each day the bill above charged AI credits on.
+	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
+	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
 	orgPath:                                         "org.json",
 	orgPath + "/repos":                              emptyPage,
 	orgPath + "/members":                            "org_members.json",
@@ -828,6 +836,19 @@ func route(r *http.Request, body []byte) string {
 	case "/user/packages":
 		if q.Get("package_type") == "container" {
 			return "packages_container.json"
+		}
+		return emptyPage
+	case repoPath + "/rulesets/rule-suites":
+		// GitHub filters by result and looks back a day without a window,
+		// so the fake answers only the month, and each result its own.
+		if q.Get("time_period") != "month" || (q.Get("page") != "" && q.Get("page") != "1") {
+			return emptyPage
+		}
+		switch q.Get("rule_suite_result") {
+		case "bypass":
+			return "rule_suites_bypass.json"
+		case "fail":
+			return "rule_suites_fail.json"
 		}
 		return emptyPage
 	}

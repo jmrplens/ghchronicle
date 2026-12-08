@@ -31,7 +31,7 @@ flowchart TD
     B -- "sí" --> C["Recoger"]
     C --> P["Puntos fechados"]
     P --> H["Destinos que conservan la fecha<br/>InfluxDB, fichero, stdout, Telegraf, Graphite,<br/>PostgreSQL a fichero, PostgreSQL,<br/>Elasticsearch"]
-    P --> L["Loki<br/>las veinticuatro representaciones de evento"]
+    P --> L["Loki<br/>las veintiséis representaciones de evento"]
     P --> RD["Reductor<br/>valores actuales"]
     RD --> G["Prometheus<br/>OTLP, cuando raw: false"]
     C --> M["Marcar la familia como hecha<br/>en el fichero de estado"]
@@ -118,9 +118,40 @@ siguiente cadencia, que para las familias de doce horas es medio día.
 level=WARN msg="family failed everywhere, not marking it as run" family=security
 ```
 
+Un almacén que rechaza las filas es el otro caso. Una familia cuyas filas
+rechazó cualquier destino tampoco se marca como hecha, y lo que su pasada
+aprendió que estrecha la siguiente lectura se queda donde estaba: los recorridos
+de una sola vez de la lista de stargazers y de la historia de estrellas, la
+cabeza de las dependencias, la lectura del día de los elementos abiertos, y
+dónde se detuvieron el feed, la bandeja de entrada y las lecturas de avisos. Dos
+cosas se mueven igualmente: la cuenta de `coauthored`, un total acumulado que
+cada pasada escribe entero, y los repositorios que encontró `reported`, que solo
+ensanchan la siguiente lectura.
+
+Así que las familias que leen hasta su última pasada, `commits`, `issues`,
+`issueevents`, `actions`, `outbound` y `joblogs`, y aquellas cuyas marcas se
+retuvieron, `events`, `notifs`, `reported`, `deps` y `stars`, vuelven a leer las
+filas rechazadas. Las demás leen un estado actual, que la siguiente pasada
+escribe tal como esté entonces, o una ventana dentro de la cual queda un día de
+rechazo, como los catorce días de tráfico, o la página más nueva de una lista:
+`artifacts`, `analyses`, `activity`, `discussions`, `deployments`, `rulesets`,
+`security`, `forks` y las releases de `repo`. Lo que salió de esa página
+mientras el almacén rechazaba, y el estado actual de un día que rechazó entero,
+queda para un [backfill](/ghchronicle/es/how/backfill/).
+
+Una familia rechazada espera un tic, y luego tanto como llevan durando los
+rechazos, nunca más que su propia cadencia, así que un almacén caído un día no
+cuesta una pasada de cada familia lenta en cada tic. Al cabo de un día la
+familia se marca diga lo que diga ese destino, para que un almacén que no vuelve
+no retenga a los demás.
+
+```text
+level=WARN msg="a sink refused this family's rows, not marking it as run" family=commits since=2026-12-08T09:00:00Z
+```
+
 ## El fichero de estado
 
-`state_file` guarda [once cosas](/ghchronicle/es/configuration/#state_file), y
+`state_file` guarda [doce cosas](/ghchronicle/es/configuration/#state_file), y
 las dos por las que se juzga una pasada son cuándo corrió cada familia por
 última vez y cuándo se vio cada repositorio por primera vez.
 

@@ -45,6 +45,13 @@ func writeSinkConfig(t *testing.T, dir, base, sinks string) string {
 // fresh state file still makes the first sweep collect every family.
 func writeSinkConfigAt(t *testing.T, dir, base, sinks string, cadences map[string]string) string {
 	t.Helper()
+	return writeSinkConfigWith(t, dir, base, sinks, cadences, "")
+}
+
+// writeSinkConfigWith is writeSinkConfigAt with top-level settings of the
+// caller's appended, already formatted as YAML.
+func writeSinkConfigWith(t *testing.T, dir, base, sinks string, cadences map[string]string, extra string) string {
+	t.Helper()
 	var every strings.Builder
 	for _, f := range families {
 		d, ok := cadences[f]
@@ -68,7 +75,7 @@ every:
 state_file: %s
 log:
   level: debug
-`, base, login, sinks, every.String(), filepath.Join(dir, "state.json"))
+%s`, base, login, sinks, every.String(), filepath.Join(dir, "state.json"), extra)
 	return writeConfigFile(t, dir, cfg)
 }
 

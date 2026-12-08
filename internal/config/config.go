@@ -668,7 +668,7 @@ var defaultEvery = map[string]family{
 	},
 	"billing": {
 		every: 1 * time.Hour, group: "account",
-		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged",
+		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, and one more for each day of the two that the bill charged AI credits on, which answers 304 once that day stops moving",
 	},
 	"orgs": {
 		every: 1 * time.Hour, group: "account",
@@ -764,7 +764,7 @@ var defaultEvery = map[string]family{
 	},
 	"rulesets": {
 		every: 24 * time.Hour, group: "repos",
-		why: "a ruleset is edited a few times a year and every version keeps its own date; both requests answer a free 304 until somebody edits one, the first pass after a restart included, since the ETag cache is kept beside the state file",
+		why: "a ruleset is edited a few times a year and every version keeps its own date, and a push that walked past a rule stays listed for a month, 17 in the month measured over 83 repositories; every request answers a free 304 until somebody edits a rule or walks past one, the first pass after a restart included, since the ETag cache is kept beside the state file",
 	},
 }
 

@@ -1,13 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y dos paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento
-sesenta y dos paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -387,20 +386,22 @@ repositorio con más elementos abiertos podían ser cualesquiera.
 
 ![La sección Pull requests and issues: un grupo de tarjetas con 467 pull requests fusionadas, 10,3 horas hasta fusionar, 9,81 horas hasta la primera revisión, 137 issues cerradas, 1,75 días hasta cerrar una y 75 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por review-bot con 209 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
 
-<Aside
-  type="caution" title="Cuidado al leer la espera de revisión" >
+<Aside type="caution" title="Cuidado al leer la espera de revisión">
   El panel cuenta la primera revisión de alguien que no es el autor ni un bot,
   así que en una cuenta revisada solo por bots dice "no human review" en vez de
-  los pocos segundos de los bots. Se llama así por eso, porque "Time to first review"
-  sobre un No data se leía como que no se había revisado nada: medido aquí el
-  2026-09-17, 703 de 825 pull requests en quince días tuvieron una primera
-  revisión y ninguna la tuvo de otra persona, y el campo tiene catorce filas en
-  todo el almacén. Nueve de cada diez pull requests tuvieron una
+  los pocos segundos de los bots. Se llama así por eso, porque "Time to first
+  review" sobre un No data se leía como que no se había revisado nada: medido
+  aquí el 2026-09-17, 703 de 825 pull requests en quince días tuvieron una
+  primera revisión y ninguna la tuvo de otra persona, y el campo tiene catorce
+  filas en todo el almacén. Nueve de cada diez pull requests tuvieron una
   revisión de un bot en menos de un minuto; la tabla Reviewers lo enseña, con
   cada bot marcado como tal y las respuestas del propio autor en una sola fila.
 </Aside>
 
-<Aside type="note" title="Las listas de qué hacer ahora dejan fuera lo que no se puede hacer">
+<Aside
+  type="note"
+  title="Las listas de qué hacer ahora dejan fuera lo que no se puede hacer"
+>
   "Open the longest", "Open issues the longest", "Workflows idle in the range" y
   "Stale branches" son los cuatro paneles que se leen como una cola de trabajo.
   En una cuenta con 17 repositorios archivados y 22 forks de proyectos de otras
@@ -421,15 +422,15 @@ Lee `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 
 ## Continuous integration
 
-Catorce paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
+Quince paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
 acabaron bien o mal, las canceladas y omitidas al lado, duración, espera en
 cola, almacenamiento de artefactos y tamaño de la caché, las siete como un solo
 grupo; luego las mismas cifras en el tiempo, los workflows, los jobs y los pasos
-más lentos, y luego los seis que dicen qué hacer al respecto: minutos gastados
-en ejecuciones que fallaron, los workflows que fallan siempre, el paso que falla
-en vez del job, los workflows declarados sin ejecuciones en el rango, los
-artefactos creados en el tiempo y cuánto del almacenamiento de artefactos se
-llegó a contar.
+más lentos, y luego los siete que dicen qué hacer al respecto: el tiempo gastado
+en ejecuciones que no salieron bien, los workflows que fallan siempre, los jobs
+que pasaron al relanzarlos, el paso que falla en vez del job, los workflows
+declarados sin ejecuciones en el rango, los artefactos creados en el tiempo y
+cuánto del almacenamiento de artefactos se llegó a contar.
 
 ![La sección Continuous integration: un grupo de tarjetas con 1,51 mil ejecuciones, un 90,2 por ciento de éxito, 84 ejecuciones sin resolver, 15,2 minutos por ejecución, 34 segundos de espera en cola, 141 mebibytes de artefactos y 3,08 gibibytes de caché; ejecuciones por día según su resultado; duración y espera en cola en el tiempo; almacenamiento de artefactos en el tiempo con una línea por repositorio; y las tablas de workflows, jobs más lentos, pasos más lentos, minutos gastados en ejecuciones fallidas, workflows que fallan una y otra vez, pasos que fallan y artefactos](../../../../assets/dashboards/continuous-integration.png)
 
@@ -458,8 +459,34 @@ aparece siempre que el rango no tenga ninguna ejecución suya, y ampliar el rang
 es lo que distingue un workflow parado de uno que no se ejecuta. Solo llega
 hasta donde llegan las ejecuciones recogidas, y un workflow reutilizable no
 tiene ejecución propia cuando lo llama otro. Necesita `gh_workflow` y
-`gh_workflow_run` a la vez, que es por lo que es el único panel aquí que solo
-pueden responder los dos almacenes SQL.
+`gh_workflow_run` a la vez, un cruce que solo pueden hacer los dos almacenes SQL.
+
+"Time on unsuccessful runs" se llamaba "Minutes spent on failed runs" hasta
+2.9.0, y cuenta como perdida una ejecución cancelada, porque su tiempo se gastó
+y no salió nada de él. Los dos almacenes SQL suman tiempo de runner: los jobs de
+cada ejecución, según cómo acabó su intento más reciente. La duración propia de
+una ejecución es el tiempo de su inicio a su fin, así que una ejecución de veinte
+jobs en paralelo contaba una vez, y en treinta días un repositorio marcaba así
+34.568 minutos donde sus jobs corrieron 213.223 y GitHub facturó 230.613. Queda
+fuera el job que ningún runner tomó, que es todo job omitido y el cancelado que
+nunca llegó a tener runner: el runner los distingue y los pasos no pueden,
+porque GitHub no sirve pasos para los jobs de ejecuciones antiguas. Relanzar los
+jobs que fallaron vuelve a listar los que ya habían pasado, y esas copias cuentan
+una vez. Elasticsearch, Graphite y Prometheus no pueden cruzar los jobs con su
+ejecución y se quedan con el tiempo transcurrido, y cada uno lo dice.
+
+"Jobs that passed on a re-run" lista los jobs que fallaron en un intento de una
+ejecución y pasaron en uno posterior, que es el mismo commit probado otra vez,
+con la parte de las ejecuciones del job que fueron así y un enlace al intento
+que falló. Solo deciden failure y success. No prueba que un test sea frágil,
+porque un job también pasa al relanzarlo cuando vuelve un servicio que
+necesitaba, y un job de resumen que repite el resultado de los demás aparece
+también. Solo los dos almacenes SQL pueden comparar los intentos dentro de cada
+ejecución y contar el resultado por job, así que los otros tres muestran una
+nota: Elasticsearch guarda la ejecución y el intento en cada job pero no puede
+subir esa comparación del grupo de cada ejecución al job, Graphite tiene el
+intento en la ruta pero la ejecución solo como valor, por el que nada agrupa, y
+Prometheus no guarda ninguno de los dos.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda
@@ -588,6 +615,17 @@ fila interesante. "Environments" le hace la pregunta de las claves de despliegue
 a los destinos de despliegue: un entorno de aquí llevaba mil ciento setenta y
 siete días sin tocarse.
 
+"Stale branches" muestra la lista más reciente de cada repositorio en el rango.
+La lista se escribe una vez al día, y hasta 2.9.0 la tabla guardaba cada rama
+que cualquier día del rango había tenido, así que una rama borrada seguía hasta
+que su última fila salía del rango: en treinta días, 560 filas donde las listas
+más recientes tenían 178. Una rama borrada después de la pasada del día sigue
+hasta la siguiente. Elasticsearch lee la misma lista más reciente; Graphite no
+puede encontrarla y se queda con las ramas listadas en los dos días anteriores
+al final del rango; Prometheus guarda una rama borrada hasta que el exportador
+la suelta un día después o, a través del sink OTLP, hasta que el colector se
+reinicia.
+
 Lee `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,
 `gh_branch_protection`, `gh_deployment` y, para las marcas de archivado y de
@@ -667,9 +705,13 @@ son las filas de las que salen esos recuentos. Una pasada escribe una fila por
 cada una de las cien alertas más recientes de un repositorio, y uno con más
 toma sus recuentos de una lectura solo de las abiertas. Así que una alerta
 abierta detrás de cien más nuevas, levantada antes de que arrancara el
-colector, se cuenta y no se lista, y una alerta arreglada mientras estaba
-detrás de las cien más recientes sigue listada como abierta, hasta que un
-relleno histórico lee la lista entera.
+colector, se cuenta y no se lista. Una alerta de Dependabot que sale de las
+abiertas la pide por número la pasada siguiente, así que una arreglada detrás de
+las cien más recientes se escribe como está ahora, y una cuyo aviso retiró
+GitHub, que ya no devuelve ningún listado, se escribe como retirada; ninguna
+sigue listada. Una alerta de code scanning arreglada mientras estaba detrás de
+las cien más recientes sigue listada como abierta, hasta que un relleno
+histórico lee la lista entera.
 
 "Security advisories" y "Advisories reported" listan cada advisory una vez, su
 fila más reciente dentro del rango: uno aún en triage o en borrador es una fila
@@ -681,17 +723,39 @@ el GHSA, solo lo abren su autor y los mantenedores del repositorio hasta
 entonces. Prometheus y Graphite no pueden listarlos, porque un advisory es su
 estado, su severidad y su resumen, todos texto, y lo dicen en el panel.
 
+"Fixes sent for advisories" lista cada pull request que la cuenta abrió en el
+fork privado de un advisory que reportó, leído igual: abierto es una fila al
+día, mergeado o cerrado una fila fechada cuando ocurrió. Publicar el advisory
+borra el fork, y un arreglo aún abierto entonces se resuelve preguntando al
+repositorio si su cabeza llegó a su rama: merged si llegó, unknown si no, y su
+Merged or closed es cuando el advisory se publicó o se cerró. El Title se retiene como un Summary, y el
+enlace abre el advisory, que sobrevive al fork.
+
+"Rules bypassed" lista cada regla que un push se saltó, y cada una que paró un
+push, una fila por regla en el segundo del push, con quién lo hizo, a qué ref, y
+el motivo que da GitHub. Es la otra mitad de "Ruleset rules and bypasses" en
+Delivery, que dice quién puede saltarse una regla. GitHub guarda un mes de esto
+y solo se lo enseña a los admins del repositorio, así que un rango que va más
+atrás del mes que lleva funcionando el colector sale vacío, y un repositorio que
+el token no administra no aparece. La columna Ruleset es el nombre del ruleset;
+la fila es su id, así que un cambio de nombre no la parte. Prometheus cuenta las
+filas de la última pasada, un push por regla que rompió, y Graphite cuenta esas
+mismas filas por repositorio, id de ruleset y regla, sin fechas. Los push de un
+mismo actor a un mismo tipo de ref en un mismo segundo son una fila en todos los
+destinos.
+
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
 `gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
-`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`
-y `gh_advisory_reported`.
+`gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
+`gh_advisory_reported`, `gh_advisory_fix` y
+`gh_rule_failure`.
 
 ## Cost
 
 Bruto, la parte cubierta por el plan, lo que de verdad se facturó, los minutos
-de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU
-y el uso por repositorio.
+de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU,
+el uso por repositorio y los créditos de IA por modelo.
 
 ![La sección Cost: un grupo de tarjetas con 360 dólares brutos, 249 cubiertos por el plan, 111 facturados de verdad y 21,9 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
 
@@ -704,6 +768,15 @@ la lista que factura y la que se recorre no son la misma. Un cargo que no
 pertenece a ningún repositorio, que es lo que es un asiento de Copilot, se queda
 fuera de esa tabla en todos los almacenes: es una fila de la factura y no un
 repositorio llamado (none). Los totales de gasto de arriba sí lo incluyen.
+
+AI credits by model son otra vez los créditos de IA de la factura, por día,
+repartidos por el modelo que los gastó en vez de por repositorio, así que se
+dibujan aparte y no se suman a nada: los totales de gasto ya cuentan ese dinero
+una vez. Un modelo que Copilot eligió por su cuenta lleva `Auto:` delante, como
+lo nombra GitHub, y es una serie aparte del mismo modelo elegido a mano. Los
+recuentos de tokens se guardan pero no se dibujan, porque GitHub solo los lleva
+desde diciembre de 2026 y una columna que ninguna fila ha escrito haría que se
+rechazara el panel.
 
 Los dos paneles de caché van del techo. GitHub limita cada repositorio a diez
 gigabytes y expulsa la entrada menos usada al pasarlo, así que la barra es cada
@@ -725,7 +798,8 @@ empujado de cada ref, así que una ref expulsada sigue contando ahí hasta que e
 exportador la descarta un día después o, empujada por OTLP, hasta que el
 proceso se reinicia.
 
-Lee `gh_billing_usage`, `gh_actions_cache` y `gh_actions_cache_entry`.
+Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
+`gh_actions_cache_entry`.
 
 ## Organizations
 

@@ -1042,14 +1042,14 @@ func TestADependabotAlertClosesOneOfThreeWays(t *testing.T) {
 	at := func(days int) *time.Time { v := created.AddDate(0, 0, days); return &v }
 	for _, tc := range []struct {
 		name    string
-		row     dependabotRow
+		row     DependabotAlert
 		resolve int // days to resolve, or -1 for an open alert
 	}{
-		{"open", dependabotRow{}, -1},
-		{"fixed", dependabotRow{FixedAt: at(2)}, 2},
-		{"dismissed", dependabotRow{DismissedAt: at(3)}, 3},
-		{"auto dismissed", dependabotRow{AutoDismissedAt: at(4)}, 4},
-		{"fixed after a dismissal was undone", dependabotRow{FixedAt: at(5), DismissedAt: at(1)}, 5},
+		{"open", DependabotAlert{}, -1},
+		{"fixed", DependabotAlert{FixedAt: at(2)}, 2},
+		{"dismissed", DependabotAlert{DismissedAt: at(3)}, 3},
+		{"auto dismissed", DependabotAlert{AutoDismissedAt: at(4)}, 4},
+		{"fixed after a dismissal was undone", DependabotAlert{FixedAt: at(5), DismissedAt: at(1)}, 5},
 	} {
 		tc.row.CreatedAt = created
 		f := dependabotAlertFields(&tc.row)
@@ -1070,11 +1070,11 @@ func TestADependabotAlertClosesOneOfThreeWays(t *testing.T) {
 // written zero reads as "less likely to be exploited than anything known".
 func TestAZeroEPSSPercentileIsNotAPercentile(t *testing.T) {
 	t.Parallel()
-	var none dependabotRow
+	var none DependabotAlert
 	if f := dependabotAlertFields(&none); hasField(sink.Point{Fields: f}, "epss_percentile") {
 		t.Errorf("a zero percentile was written: %v", f["epss_percentile"])
 	}
-	var scored dependabotRow
+	var scored DependabotAlert
 	scored.SecurityAdvisory.EPSS.Percentile = 0.2
 	if f := dependabotAlertFields(&scored); f["epss_percentile"] != 0.2 {
 		t.Errorf("epss_percentile = %v, want 0.2", f["epss_percentile"])

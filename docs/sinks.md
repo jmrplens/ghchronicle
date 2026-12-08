@@ -86,8 +86,19 @@ The author's account had 3.38 million points in it, a file of 67 MB, on
 2026-12-02. It is saved every five minutes for the first hour after a start,
 hourly from then on, and once more at a clean stop, so a process killed outright
 offers again about the last hour's rows at most. A row already known whose value
-changes is added to the file at once. It is keyed by sink, so a store that was
-unreachable still receives everything on its next write. Losing it, or setting
+changes is added to the file at once. It is keyed by sink and records a point
+only once that sink took it, so a store that was unreachable is sent every
+point it missed that a later pass offers again, and the others are not sent
+theirs twice. What a later pass offers again is what it reads again: a family
+whose rows a sink refused is not marked as run and keeps the marks that narrow
+its next read, so its next pass reads those rows again wherever its window or
+its marks reach back to them, which [most
+families](https://docs.jmrp.io/ghchronicle/how/#failure-is-per-repository-not-per-sweep) do, at the
+next tick and then at waits that double up to the family's own cadence. After a
+day of refusals the family is
+marked whatever that sink says, and what the store missed is for a
+[backfill](https://docs.jmrp.io/ghchronicle/how/backfill/), as far back as GitHub still serves it.
+Losing it, or setting
 `dedupe_file: off`, costs one sweep of rewriting and nothing else, which is
 exactly what a store that has been wiped and needs filling again wants. The jobs
 of the workflow runs the [cache
@@ -143,7 +154,7 @@ stored.
 
 - [You want alerts](https://docs.jmrp.io/ghchronicle/sinks/prometheus/): Prometheus serves the current value of everything that has one. Run it alongside a history store rather than instead of one.
 
-- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-four of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
+- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-six of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
 
 - [You already have a pipeline](https://docs.jmrp.io/ghchronicle/sinks/telegraf/): Telegraf and OpenTelemetry hand the points to something that already knows where they should go.
 
@@ -365,6 +376,17 @@ release takes one (see [below](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#
 server's to purge, and only a release from 3.10 on is said to refuse to be
 asked for that sooner. 3.2.0's system table cannot say which, and there the
 note says so.
+
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the copy is asked, by the name InfluxDB gave it, for the rows of the items
+the table lacks, each value typed by its catalog so that an integer stays an
+integer, and the sink writes them in the new shape: in the containerised suite,
+an alert the refill did not write came back with its severity, relationship and
+scope as fields. A carry that fails leaves the refill owed, and the next start
+tries again; InfluxDB purges the copy on its own schedule whatever is owed, 72
+hours later by default, so a carry still failing then loses those rows.
 
 #### Before 3.2 the copy stays
 
@@ -930,6 +952,16 @@ the old table while the state file recorded the change as applied. Run without
 the pipe, the SQL goes to the terminal and nowhere else, and the change is
 still recorded as applied.
 
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the renamed copy is asked for the rows of the items the table lacks, each
+value as its column holds it, and the sink writes them in the new shape, into
+the table keyed without the old tags: in the containerised suite, an alert the
+refill did not write came back with its severity, relationship and scope as
+columns outside the key. A carry that fails leaves the refill owed, and the copy
+is not dropped while it is.
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -968,7 +1000,7 @@ Nothing in the dashboard changes.
     SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
     ```
 
-`dashboards/ghchronicle-postgres.json` has the same 162 panels as the InfluxDB
+`dashboards/ghchronicle-postgres.json` has the same 166 panels as the InfluxDB
 one, with every query translated to PostgreSQL against this schema.
 
 The translation compares text by its bytes, as InfluxDB does: every text
@@ -1085,7 +1117,7 @@ Everything time-shaped works normally, which is most of the dashboard.
 
 ### The dashboard
 
-`dashboards/ghchronicle-graphite.json` has the same 162 panels as the InfluxDB
+`dashboards/ghchronicle-graphite.json` has the same 166 panels as the InfluxDB
 one, written against these paths with the default prefix. It needs **Graphite
 1.1 or later** for the functions it uses, and any panel a series cannot carry
 says so in its description.
@@ -1254,7 +1286,11 @@ for free.
 ### No mapping is written
 
 The sink creates no index template. Dynamic mapping gives every string field a
-`.keyword` sub-field, which is what the dashboard aggregates on.
+`.keyword` sub-field, which is what the dashboard aggregates on, and takes a
+field's type from the first document that carries it, so the sink writes a
+whole float as `10.0`: written as `10`, which ghchronicle did up to 2.8.1, it
+is mapped `long`, and every fractional value summed over that field afterwards
+is truncated. An index mapped then keeps its mapping until it is recreated.
 
 If you want explicit mappings, create the index templates before the first
 write. Nothing in the sink depends on them; only the panels' choice of
@@ -1264,12 +1300,17 @@ before it asks whose rows an index holds, so a template that maps strings as
 
 ### The dashboard
 
-`dashboards/ghchronicle-elasticsearch.json` has the same 162 panels as the
+`dashboards/ghchronicle-elasticsearch.json` has the same 166 panels as the
 InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
 The panels read the default prefix, `ghchronicle`, and no other: with another
-prefix the dashboard is empty, and publishing it prints a warning. Set the
+prefix the dashboard is empty, and publishing it prints a warning. `-setup`
+writes `ghchronicle`; run over a configuration that names another prefix, as
+the one `-setup` wrote from 2.4.0 to 2.8.0 does (`ghchronicle-`, which with
+the sink's own hyphen is `ghchronicle--gh_repo`), it says so and keeps that
+prefix unless told otherwise, because the rows already stored are not sent again to new
+indices: moving them is a reindex of each index into its new name. Set the
 datasource's time field to `@timestamp`; the one ghchronicle creates has it. A
 per-item table there is the newest documents themselves, or the newest document
 of each item where an item has several; everything else is a bucket aggregation.
@@ -1330,6 +1371,20 @@ so no panel reads the clone: a panel's query over `ghchronicle-*` counted the
 one new document and not the clone's three. A Kibana data view over the same
 pattern without that filter does read it, for the day it is kept.
 
+**What GitHub no longer serves is carried over from the clone** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the clone and the index are compared item by
+item, the clone is searched for the documents of the items the index lacks, by
+their keyword fields, and the sink writes them in the new shape, under the id that shape gives them: in the
+containerised suite, an alert the refill did not write came back with its
+severity, relationship and scope as fields. A number in a document is a float
+when its text has a point or an exponent, whatever the mapping says: up to
+2.8.1 the sink wrote a float of 7 as `7`, so a float field whose first
+document was whole is mapped `long` and keeps 8.2 in the source. A whole number
+is a float only where the mapping says so, and is written back as `7.0` there
+and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
+deleted while it is.
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Elasticsearch with the others,
@@ -1339,7 +1394,7 @@ pattern without that filter does read it, for the day it is kept.
 
 ## Loki
 
-The twenty-four measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+The twenty-six measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 
 Source: <https://docs.jmrp.io/ghchronicle/sinks/loki/>
 
@@ -1364,13 +1419,14 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-four measurements have an event rendering**: stars in both directions,
+**Twenty-six measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, code scanning analyses, the event feed, notifications,
-discussions, webhook deliveries, deployments, ruleset versions, external
-contributions, and security advisories both received and reported, once each is
-published or closed. Everything else is a gauge in disguise and is not sent.
+discussions, webhook deliveries, deployments, ruleset versions, pushes that
+bypassed or failed a rule, external contributions, security advisories both
+received and reported, once each is published or closed, and the fixes sent
+through a reported advisory's private fork, once each is merged or closed. Everything else is a gauge in disguise and is not sent.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review
@@ -1466,8 +1522,8 @@ the whole push.
 you have raised Loki's `max_chunk_age` to match, since the window is half of
 it.
 
-A release is the event that shows what the horizon costs, and one of the two
-streams that look further back. Its line is rendered from
+A release is the event that shows what the horizon costs, and why every
+stream looks further back. Its line is rendered from
 `gh_release_published`, at the moment the release was published. It used to
 come from `gh_release`, which is stamped at the sweep because its downloads
 move, so every repository pass pushed every release again. Measured on 2.5.1 in production, over 30.9 hours
@@ -1481,14 +1537,17 @@ before it, a restart. With `repo` and `max_age` both at their default hour,
 older.
 
 So the release stream looks back the `repo` cadence plus `max_age`: two hours
-at the defaults, seven with `repo: 6h`. An external contribution is the other
-stream that does, for the same reason: its line is dated when the item closed,
-and the first pass to see it is the `outbound` pass after that, so the stream
-looks back the `outbound` cadence plus `max_age`, two hours at the defaults.
-Before 2.6.1 it had `max_age` alone, and a closing was sent only when the next
-pass wrote within the hour of it, which an hourly pass does not do for an item
-closed in the seconds after the last one read the searches, nor, when it runs
-late, for one closed in the minutes it is late by.
+at the defaults, seven with `repo: 6h`. Every other stream does the same with
+the cadence of the family that writes it, since every line is dated when the
+thing happened and first seen by that family's next pass: an external
+contribution at its close by `outbound`, a fork at its creation by `forks`,
+thirteen hours at the defaults, a package version by `profile`, a webhook
+delivery by `settings`, seven hours, a push that bypassed or failed a rule by
+the daily `rulesets` pass, twenty-five. Up to 2.8.1 only releases and external
+contributions looked back, and at the defaults a fork, a package version or a
+webhook delivery reached Loki only when the next pass wrote within the hour of
+it: about eleven forks in twelve were left out. A family that is off, `joblogs`
+by default, gives its stream no lookback, since it writes nothing.
 
 Each lookback is capped at six days, a day short of the week
 `reject_old_samples_max_age` allows, and it never shortens `max_age`: one set
@@ -1500,8 +1559,9 @@ Loki keeps once. A contribution is sent twice the same way, and its line
 carries the item's comment count and title, which can move in between:
 measured against Loki 3.7.7, a line sent again with `comments` moved from 1 to
 2 was kept as a second line at the same instant. Under `-once` the cadence that
-matters is the schedule that runs the binary, so set `every.families.repo` and
-`every.families.outbound` to it. Both are in the metrics store either way.
+matters is the schedule that runs the binary, so set `every.default` to it,
+and any family whose cadence you set on its own to the schedule as well. Every
+line is in the metrics store either way.
 
 ### What Loki is not for
 

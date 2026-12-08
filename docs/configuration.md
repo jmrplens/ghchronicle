@@ -85,7 +85,9 @@ cadence reaches the collector as those characters.
 This is the whole reason the file can be committed. The configuration is the
 shape of the deployment and belongs in version control; the tokens are
 credentials and belong in an environment file with mode 600, or in a secret
-store.
+store. systemd reads that file for a service it starts; anything else hands it
+to the binary with [`-env-file`](https://docs.jmrp.io/ghchronicle/reference/cli/#the-credentials-file),
+which reads it the same way before the `${VAR}` here are expanded.
 
 - /etc/ghchronicle/
   - config.yaml world readable, version controlled
@@ -118,7 +120,7 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Eleven things, and deleting the file costs a different one for each:
+Twelve things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -127,7 +129,16 @@ Eleven things, and deleting the file costs a different one for each:
   Beside them, `actions/unfinished` is when the `actions` pass after the last
   stop that needed it first had to be taken again; a day later that pass is
   marked as run whatever it still lacks. It stays in the file, and means nothing
-  once it is older than `actions`.
+  once it is older than `actions`. And `<family>/refused` and
+  `<family>/retried` are when a sink first refused a family's rows since a pass
+  of it was last delivered, and when the last pass a sink refused ran. Such a
+  family is not marked as run, and of the marks below that its pass learned
+  only `coauthored`, a running total each pass writes whole, and the
+  repositories `reported` found, which only widen the next read, move. The
+  next pass is at the next tick, then after waits that double up to the
+  family's own cadence, and after a day the family is marked whatever that sink
+  says; [which families](https://docs.jmrp.io/ghchronicle/how/#failure-is-per-repository-not-per-sweep)
+  read the refused rows again. A pass delivered whole removes both.
 - `first_saw`, when each repository's stargazer list was first walked whole.
   It is written only after a walk that came back without an error. Without it
   the one-off full walk of the stargazer list is done again.
@@ -171,10 +182,20 @@ Eleven things, and deleting the file costs a different one for each:
   2026-09-27, a size that grows through the day with what is merged.
 - `reported`, every repository outside the account's own where the `reported`
   family found an advisory naming it, or that the inbox or the global advisory
-  database named, and how far the inbox and the database were last read.
-  Without it the next pass reads the last thirty days of both, and a repository
-  only an inbox thread since gone had named is found again only when one of its
-  advisories moves or by a backfill, which reads both whole.
+  database named, how far the inbox and the database were last read, and each
+  fix the account opened in an advisory's private fork and last saw open, with
+  its head and the branch it was for. Without it the next pass reads the last
+  thirty days of both, a repository only an inbox thread since gone had named is
+  found again only when one of its advisories moves or by a backfill, which
+  reads both whole, and a fix whose fork the advisory's publication deleted
+  stays open in the stores, since nothing else remembers which head to ask
+  about.
+- `open_alerts`, every Dependabot alert each repository's list last said was
+  open, kept whole, so that one GitHub withdraws, which then leaves every list,
+  is asked for by number and written as `withdrawn`. An alert is forgotten only
+  once every sink took the row that closed it; a read a sink refused adds what
+  it found open and forgets nothing. Without it an alert withdrawn before the
+  next read is never asked about, and its row stays open.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -185,12 +206,15 @@ Eleven things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the eleven cost only quota, because what is collected again is keyed by
+Seven of the twelve cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
 So does `reported`: a repository only an inbox thread named, once the thread has
-gone, is found again only when one of its advisories moves. `commit_head` can
+gone, is found again only when one of its advisories moves, and a fix whose fork
+has gone is never settled. And
+`open_alerts`: an alert GitHub withdraws while the file is gone leaves every
+list before a read keeps it again, and its row says open for good. `commit_head` can
 leave a second row of a commit, as its entry says. `stores` loses something too:
 which release first wrote a store that cannot be asked what its rows are keyed
 by, and a refill a migration still owes, are questions nothing can answer
@@ -205,7 +229,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the eleven. Its points reach [the
+A run with `-card-only` writes none of the twelve. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.
@@ -756,7 +780,8 @@ three switches as the account's own. Three more things follow from listing one:
 - **Its bill.** The `billing` family reads the organisation's usage report into
   `gh_org_billing_usage`, apart from the account's, since an organisation's
   repositories are billed to it and somebody else pays it. Only its owners may
-  read it; for a member it is nothing to write.
+  read it; for a member it is nothing to write. The days that bill charged AI
+  credits on are read again by model into `gh_org_ai_credit_usage`.
 - **Its work is not work elsewhere.** The pull requests, issues and comment
   counts of `gh_external_contribution` and the `_elsewhere` totals leave out
   every listed organisation and every named repository, which the repository
@@ -917,7 +942,7 @@ the same membership.
 | ----------- | -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `account`   | `account`      | `1h`    | the contribution calendar moves with every contribution and the profile's counts with every follow and star, and a pass is one GraphQL point and seven REST requests, of which only the profile is charged: GitHub all but never answered it with a 304, once in 48 conditional reads, and the six package listings answer one until a package changes     |
 | `account`   | `achievements` | `1h`    | the badges on the public profile page, which no API lists, and how far each tiered one is from its next tier; a pass transfers the page, 36 KB and off the budget, and the pull requests merged since the day before for two GraphQL points, so a tier reached in the afternoon shows in the afternoon, and the whole history is walked once a week, 24 MB |
-| `account`   | `billing`      | `1h`    | the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged                                                                                                                                  |
+| `account`   | `billing`      | `1h`    | the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, and one more for each day of the two that the bill charged AI credits on, which answers 304 once that day stops moving          |
 | `account`   | `history`      | `0`     | off until asked for by name: it walks every past year and the year so far, and the rows are idempotent                                                                                                                                                                                                                                                     |
 | `account`   | `keys`         | `24h`   | an SSH or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed                                                                                                                                                                                                                                       |
 | `account`   | `orgs`         | `1h`    | members, teams, invitations and seats are edited by hand, and every part of an organization that has not moved answers 304 at no cost                                                                                                                                                                                                                      |
@@ -940,7 +965,7 @@ the same membership.
 | `repos`     | `inventory`    | `24h`   | four core requests per repository, for settings that change only when somebody changes them                                                                                                                                                                                                                                                                |
 | `repos`     | `policyfiles`  | `24h`   | SECURITY.md, CODEOWNERS, dependabot.yml and FUNDING.yml move about once a quarter                                                                                                                                                                                                                                                                          |
 | `repos`     | `repo`         | `1h`    | stars, forks, languages and topics move slowly, and a pass is three REST requests per repository, most of them a free 304, and two GraphQL points per ten repositories                                                                                                                                                                                     |
-| `repos`     | `rulesets`     | `24h`   | a ruleset is edited a few times a year and every version keeps its own date; both requests answer a free 304 until somebody edits one, the first pass after a restart included, since the ETag cache is kept beside the state file                                                                                                                         |
+| `repos`     | `rulesets`     | `24h`   | a ruleset is edited a few times a year and every version keeps its own date, and a push that walked past a rule stays listed for a month, 17 in the month measured over 83 repositories; every request answers a free 304 until somebody edits a rule or walks past one, the first pass after a restart included, since the ETag cache is kept beside the state file                                                                                                                         |
 | `repos`     | `settings`     | `6h`    | webhooks, rulesets, environments and deploy keys change only when somebody changes them                                                                                                                                                                                                                                                                    |
 | `security`  | `advisories`   | `1h`    | a report waiting in triage is something to act on today, and a list that has not moved answers 304 at no cost                                                                                                                                                                                                                                              |
 | `security`  | `analyses`     | `1h`    | GitHub prunes code scanning analyses and every scanned push adds some, and a pass is one conditional request per repository with code scanning, three of them charged in the median pass measured, the refusals of the rest remembered for a day                                                                                                           |

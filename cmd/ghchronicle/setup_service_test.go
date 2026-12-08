@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,8 +42,9 @@ func TestTheSystemdUnitSaysWhatSystemdNeeds(t *testing.T) {
 	}
 }
 
-// TestTheLaunchdAgentIsAPlistThatLaunchdTakes. It has no EnvironmentFile, and
-// what replaces it is worth being explicit about rather than silently absent.
+// TestTheLaunchdAgentIsAPlistThatLaunchdTakes. It has no EnvironmentFile, so
+// the binary is handed the credentials file and reads it itself;
+// TestEachServiceHandsTheBinaryItsToken runs it.
 func TestTheLaunchdAgentIsAPlistThatLaunchdTakes(t *testing.T) {
 	t.Parallel()
 	plist := launchdPlist("/usr/local/bin/ghchronicle", "/Users/x/.config/ghchronicle/config.yaml",
@@ -52,6 +54,7 @@ func TestTheLaunchdAgentIsAPlistThatLaunchdTakes(t *testing.T) {
 		"<key>Label</key><string>io.jmrp.ghchronicle</string>",
 		"<string>/usr/local/bin/ghchronicle</string>",
 		"<string>-config</string>",
+		"<string>-env-file</string>\n    <string>/Users/x/.config/ghchronicle/ghchronicle.env</string>",
 		"<key>RunAtLoad</key><true/>",
 		"<key>KeepAlive</key><true/>",
 	} {
@@ -65,17 +68,23 @@ func TestTheLaunchdAgentIsAPlistThatLaunchdTakes(t *testing.T) {
 	}
 }
 
-// TestTheWindowsTaskIsXMLSchtasksTakes. The encoding line is not decoration:
-// schtasks /create /xml refuses a file that does not declare UTF-16.
+// TestTheWindowsTaskIsXMLSchtasksTakes: declared UTF-16 and written as
+// UTF-16LE with a byte order mark, started at the account's own logon and run
+// as that account, with the credentials file handed to the binary.
 func TestTheWindowsTaskIsXMLSchtasksTakes(t *testing.T) {
 	t.Parallel()
 	task := windowsTask(`C:\Users\x\AppData\Local\Programs\ghchronicle\ghchronicle.exe`,
-		`C:\Users\x\AppData\Roaming\ghchronicle\config.yaml`)
+		`C:\Users\x\AppData\Roaming\ghchronicle\config.yaml`,
+		`C:\Users\x\AppData\Roaming\ghchronicle\ghchronicle.env`, `PC\x`)
 	for _, want := range []string{
 		`<?xml version="1.0" encoding="UTF-16"?>`,
 		`xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"`,
-		"<BootTrigger><Enabled>true</Enabled></BootTrigger>",
+		`<LogonTrigger><Enabled>true</Enabled><UserId>PC\x</UserId></LogonTrigger>`,
+		`<Principal id="Author"><UserId>PC\x</UserId><LogonType>InteractiveToken</LogonType>`,
+		`<Actions Context="Author">`,
 		`<Command>C:\Users\x\AppData\Local\Programs\ghchronicle\ghchronicle.exe</Command>`,
+		`<Arguments>-config "C:\Users\x\AppData\Roaming\ghchronicle\config.yaml" ` +
+			`-env-file "C:\Users\x\AppData\Roaming\ghchronicle\ghchronicle.env"</Arguments>`,
 		"<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>",
 	} {
 		if !strings.Contains(task, want) {
@@ -84,6 +93,64 @@ func TestTheWindowsTaskIsXMLSchtasksTakes(t *testing.T) {
 	}
 	if strings.Count(task, "<Task") != 1 || !strings.Contains(task, "</Task>") {
 		t.Errorf("the task is not one closed Task element:\n%s", task)
+	}
+	// Two XML parsers refused the one-byte file its declaration contradicted.
+	raw := host{goos: "windows"}.encode(task)
+	if !bytes.HasPrefix(raw, []byte{0xff, 0xfe, '<', 0, '?', 0}) {
+		t.Errorf("the task begins % x, want a UTF-16LE byte order mark and then <?", raw[:6])
+	}
+	// No account leaves the principal to Task Scheduler, rather than naming
+	// an empty one it refuses.
+	if bare := windowsTask("x.exe", "c", "e", ""); strings.Contains(bare, "<UserId>") {
+		t.Errorf("a task with no account names one:\n%s", bare)
+	}
+}
+
+// TestAPathIsEscapedInBothXMLFiles. A folder called R&D made the agent and the
+// task documents no XML parser takes.
+func TestAPathIsEscapedInBothXMLFiles(t *testing.T) {
+	t.Parallel()
+	const dir = "/Users/x/R&D <one>"
+	for name, body := range map[string]string{
+		"agent": launchdPlist(dir+"/ghchronicle", dir+"/config.yaml", dir+"/ghchronicle.env"),
+		"task":  windowsTask(dir+`\ghchronicle.exe`, dir+`\config.yaml`, dir+`\ghchronicle.env`, `R&D\x`),
+	} {
+		if strings.Contains(body, "R&D ") || strings.Contains(body, "<one>") {
+			t.Errorf("the %s carries the path unescaped:\n%s", name, body)
+		}
+		if !strings.Contains(body, "R&amp;D &lt;one&gt;") {
+			t.Errorf("the %s does not carry the path escaped:\n%s", name, body)
+		}
+	}
+}
+
+// TestTheUnitQuotesWhatSystemdWouldSplitOrExpand: a space split the binary's
+// path in two, and a % in it was a specifier. systemd-analyze, where it is
+// installed, checks the same unit in TestEachServiceHandsTheBinaryItsToken.
+func TestTheUnitQuotesWhatSystemdWouldSplitOrExpand(t *testing.T) {
+	t.Parallel()
+	unit := systemdUnit(`/opt/my apps/100% "real"/ghchronicle`, `/etc/gh $HOME/config.yaml`,
+		"/etc/gh 100%/ghchronicle.env", host{goos: "linux", root: true})
+	for _, want := range []string{
+		`ExecStart="/opt/my apps/100%% \"real\"/ghchronicle" -config "/etc/gh $$HOME/config.yaml"` + "\n",
+		"EnvironmentFile=/etc/gh 100%%/ghchronicle.env\n",
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("the unit does not carry %q:\n%s", want, unit)
+		}
+	}
+	// And a plain path stays as plain as it always was.
+	for word, want := range map[string]string{
+		"/usr/local/bin/ghchronicle": "/usr/local/bin/ghchronicle",
+		"/var/lib/a%b":               "/var/lib/a%%b",
+		`/var/lib/a b\c`:             `"/var/lib/a b\\c"`,
+	} {
+		if got := systemdWord(word, false); got != want {
+			t.Errorf("systemdWord(%q) = %s, want %s", word, got, want)
+		}
+	}
+	if got := systemdWord("/a $b", false); got != `"/a $b"` {
+		t.Errorf("a dollar outside ExecStart= is %s, want it left as itself", got)
 	}
 }
 

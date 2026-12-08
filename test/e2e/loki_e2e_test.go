@@ -30,8 +30,8 @@ var lokiKinds = map[string]bool{
 	"pull_request": true, "review": true, "issue": true, "commit": true,
 	"workflow_run": true, "repo_activity": true, "alert": true, "code_scanning": true,
 	"event": true, "notification": true, "discussion": true, "webhook": true,
-	"job_log": true, "external_contribution": true, "advisory": true, "advisory_reported": true,
-	"deployment": true, "review_thread": true, "ruleset": true,
+	"job_log": true, "external_contribution": true, "advisory": true, "advisory_reported": true, "advisory_fix": true,
+	"deployment": true, "review_thread": true, "ruleset": true, "rule_suite": true,
 }
 
 func decodeLoki(t *testing.T, body []byte) lokiBody {

@@ -18,7 +18,60 @@ func advisories(b *builder) []Panel {
 	return []Panel{
 		advisoryTable(b, "Security advisories", "gh_repo_advisory", 60, true),
 		advisoryTable(b, "Advisories reported", "gh_advisory_reported", 69, false),
+		advisoryFixTable(b, 78),
 	}
+}
+
+// advisoryFixTable is the fixes this account sent through the temporary
+// private fork of an advisory it reported, read like the two tables above:
+// an open one is a daily snapshot, a merged or closed one a row dated when
+// that happened, so the newest row of each pull request inside the range.
+func advisoryFixTable(b *builder, y int) Panel {
+	const m = "gh_advisory_fix"
+	query := `SELECT x.full_name AS "Repository", x.ghsa AS "GHSA", x.number AS "Pull request",` +
+		` ` + agoSQL("x.time", "x.seconds_open") + ` AS "Opened",` +
+		` CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS "Merged or closed",` +
+		` x.fix_state AS "State", x.title AS "Title", x.url AS "Link" FROM (` +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn" +
+		" FROM " + m + " WHERE $__timeFilter(time)) x" +
+		" WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name, x.ghsa, x.number LIMIT 40"
+	esT, esTF := esTbl(m, []any{
+		b.tm("full_name", 100), b.tm("ghsa", 200), b.tm("number", 20), b.newestDoc(),
+		b.tmURL("fix_state"), b.tmURL("title"), b.tmURL(),
+	}, nil, []named{
+		{panelFullNameField, "Repository"},
+		{"ghsa.keyword", "GHSA"},
+		{"number.keyword", "Pull request"},
+		{"fix_state.keyword", "State"},
+		{"title.keyword", "Title"},
+		{panelURLField, "Link"},
+	}, nil, hideColumns(panelESTime))
+	return panel("table", "Fixes sent for advisories", box{W: 24, H: 7, X: 0, Y: y}, []Target{sqlT(query)}, &P{
+		PromNote: cannot("each fix, newest first, with its state and a link to its advisory.",
+			"A fix's rows are dated in the past or are a daily snapshot, and the exporter keeps neither; "+
+				"its state and title are strings besides."),
+		GRNote: cannot("each fix, newest first, with its state and a link to its advisory.",
+			"Graphite keeps no strings, and a fix is its state and its title.", "graphite"),
+		Desc: "The pull requests this account opened in the temporary private fork of an " +
+			"advisory it reported, where a fix waits under embargo until the maintainers merge " +
+			"it from the advisory. Merged or closed is when the fork said so. Publishing an " +
+			"advisory deletes its fork, and a fix still open when the fork went is settled by " +
+			"asking the repository whether its head reached the branch it was for, merged if it " +
+			"did and unknown if not: the row is then dated when the advisory was published or " +
+			"closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads " +
+			"(not published) unless advisories.unpublished_details is on. The link opens the " +
+			"advisory, which lists its fork's pull requests and outlives the fork.",
+		Overrides: []any{
+			fullNameColumn(), width("GHSA", 170), width("Pull request", 110), when("Opened"),
+			unitOf("Merged or closed", "time: YYYY-MM-DD HH:mm", 165), width("State", 90),
+			ownerLinkOn("GHSA", "the advisory"),
+		},
+		ES: esT, ESTF: esTF,
+		ESDesc: "Elasticsearch reads each fix's newest document in the range. It has no Opened " +
+			"column, that being the row's date less how long the fix has been open, which a " +
+			"bucket cannot subtract, and no Merged or closed column, which is the row's date " +
+			"for some states and nothing for the rest.",
+	})
 }
 
 // advisoryTable is one of the two tables. received reads the account's own

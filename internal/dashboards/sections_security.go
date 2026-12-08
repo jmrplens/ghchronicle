@@ -9,7 +9,91 @@ import "fmt"
 // find any of it at all; and what people reported, to these repositories and
 // from this account to others.
 func security(b *builder) []Panel {
-	return append(append(append(openAlerts(b), scanningAndResolution(b)...), posture(b)...), advisories(b)...)
+	out := append(append(append(openAlerts(b), scanningAndResolution(b)...), posture(b)...), advisories(b)...)
+	return append(out, rulesBypassed(b))
+}
+
+// rulesBypassed is every rule a push walked past or was stopped by, one row
+// per rule, dated when the push happened.
+//
+// gh_rule_failure is read the way the ruleset changelog is: every row inside
+// the range, never the newest per series, since each row is a push that
+// happened once. The Ruleset rules and bypasses panel says who MAY walk past a
+// rule; this is who did, and GitHub keeps the answer for a month.
+func rulesBypassed(b *builder) Panel {
+	rf := "gh_rule_failure"
+	// The suite's id is GitHub's serial and the before and after commits are
+	// in the link, so neither is a column.
+	rows := `SELECT rule_type AS "Rule", time AS "Pushed", repo AS "Repository",` +
+		` actor AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
+		` ref AS "Ref", reason AS "Reason", url AS "Link"` +
+		" FROM gh_rule_failure WHERE $__timeFilter(time) AND " + RF +
+		" ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200"
+	// Graphite has no rows and no strings, so the rules become a count per
+	// repository, ruleset and rule, named from the path, where the ruleset is
+	// its id. counted makes each row a 1 whatever its failures field holds,
+	// so Pushes counts rows, as Prometheus does.
+	failGR, failGRtf := gTbl(fmt.Sprintf(`sortBy(%s, "sum", true)`,
+		grGroupBy(counted(rp(rf, "failures")), rf, "sum", "repo", "ruleset_id", "rule_type")),
+		"Repository, ruleset id, rule", []col{{"sum", "Pushes"}})
+	// The documents themselves, newest first: a push is dated when it
+	// happened, which never moves, so a sweep replaces its document rather
+	// than adding a second.
+	failES, failEStf := b.esRaw(rf, 200, []named{
+		{"rule_type", "Rule"},
+		{panelESTime, "Pushed"},
+		{"repo", "Repository"},
+		{"actor", "Actor"},
+		{"result", "Result"},
+		{"ruleset_name", "Ruleset"},
+		{"source", "Source"},
+		{"ref", "Ref"},
+		{"reason", "Reason"},
+		{"url", "Link"},
+	}, []string{ESF})
+
+	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 85}, []Target{sqlT(rows)}, &P{
+		// The count of the last sweep, as Ruleset changes reads it: every
+		// sweep re-reads GitHub's month, so increase() over the running total
+		// would read 0 once the month had been seen.
+		Prom: []Target{promTbl(fmt.Sprintf(
+			"sum by (full_name, repo, result, source, ruleset_id, ruleset_name, rule_type) (github_rule_failures_count{%s})", PF,
+		))},
+		PromTF: []any{organize(map[string]string{
+			"rule_type": "Rule", "repo": "Repository", "result": "Result",
+			"ruleset_name": "Ruleset", "source": "Source", "Value": "Pushes",
+		}, []string{"owner", "full_name", "ruleset_id", "instance", "job", "__name__"})},
+		Desc: "Every rule a push walked past, and every one that stopped a push, dated " +
+			"when it was pushed. Ruleset rules and bypasses says who may walk past a rule; " +
+			"this is who did. Result is bypass for a push that went through anyway and fail " +
+			"for one the rule stopped. Source is ruleset, protected_branch for classic " +
+			"branch protection, which has no ruleset name, or a feature that judges pushes " +
+			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +
+			"is the ruleset's id, so a rename moves the name and two rulesets of one name " +
+			"stay apart. One push that broke two rules is two rows. GitHub keeps a month of " +
+			"this and lists it only to a repository's admins, so a range reaching further " +
+			"back than the collector has been running is empty there, and a repository " +
+			"the token does not administer is absent.",
+		PromDesc: "Prometheus counts the rows, a push per rule it broke, and drops the Pushed " +
+			"date, the actor, the ref and the reason, because a series per push would never " +
+			"move again. Pushes by one actor to one kind of ref in one second are one row, " +
+			"as they are in every store; GitHub's own count of them, a suite per commit, is " +
+			"gh_rule_suite's suites. " + sweepCount,
+		Overrides: []any{
+			when("Pushed"), width("Rule", 170), width("Actor", 110), width("Result", 80),
+			width("Source", 130), linkOn("Rule"),
+		},
+		PromOver: []any{width("Result", 80), width("Pushes", 90)},
+		GR:       failGR, GRTF: failGRtf,
+		GRDesc: "Graphite has no way to list by date and keeps no strings, so this is the " +
+			"number of rows, a push per rule it broke, per repository, ruleset id and rule " +
+			"over the range, named from the path, with no ruleset name, Pushed date, Result, " +
+			"Source, actor, ref or reason. Pushes by one actor to one kind of ref in one " +
+			"second are one row, as they are in every store; GitHub's own count of them, a " +
+			"suite per commit, is gh_rule_suite's suites.",
+		ES: failES, ESTF: failEStf,
+		ESDesc: "Elasticsearch lists the documents themselves, newest first.",
+	})
 }
 
 // How the word columns below are drawn: the cell option that colors the text
@@ -317,9 +401,12 @@ const securityOldestDesc = "The alerts still open, oldest first, whatever the da
 	"alerts of a repository in every state, and a repository with more has its " +
 	"counts taken from a read of the open ones alone. There an open alert no sweep " +
 	"has reached, behind a hundred newer ones since before the collector started, " +
-	"is counted and not listed here, and an alert fixed while it sat behind the " +
-	"newest hundred stays listed here as open, until a backfill reads the whole " +
-	"list. Open for is counted from " +
+	"is counted and not listed here. A Dependabot alert that leaves the open ones " +
+	"is asked for by number by the next sweep, so one fixed behind the newest " +
+	"hundred is written as it is now and one GitHub withdrew, which no list " +
+	"returns any more, is written as withdrawn, and neither stays here. A code " +
+	"scanning alert fixed behind the newest hundred stays listed here as open " +
+	"until a backfill reads the whole list. Open for is counted from " +
 	"the row's own date to now, so it is right when the panel is drawn rather than " +
 	"when the last sweep ran. The " +
 	"link opens the alert, which GitHub shows to the owner alone."
@@ -346,8 +433,12 @@ func scanningAndResolution(b *builder) []Panel {
 	// of this measurement carries `alert_state`, whatever the account has done
 	// with its alerts, and fixed against dismissed is what the column was there
 	// to say.
+	//
+	// The severity is alert_severity, a field, since 2.9.0: an advisory
+	// GitHub re-rated after the alert was raised was two rows of it as a tag,
+	// and this table counted it twice.
 	resolve := `SELECT package AS "Package", time AS "Raised", repo AS "Repository",` +
-		` severity AS "Severity", summary AS "Advisory",` +
+		` alert_severity AS "Severity", summary AS "Advisory",` +
 		` COALESCE(cvss_v4, cvss) AS "` + securityCVSS + `", alert_state AS "` + securityOutcome + `",` +
 		` seconds_to_resolve AS "Time to resolve", url AS "Link"` +
 		" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND " + RF +
@@ -356,6 +447,10 @@ func scanningAndResolution(b *builder) []Panel {
 	// field on the row, since it moves after the date the row carries, and
 	// the exporter reads it back as a label.
 	resolved := `alert_state!="open",` + PF
+	// A Dependabot alert GitHub withdrew is no longer open and was not
+	// resolved either: nobody fixed or dismissed it, and it has no time to
+	// resolve, which is what keeps it out of the SQL table.
+	resolvedDep := `alert_state!~"open|withdrawn",` + PF
 	csi := "gh_code_scanning_alert_item"
 	scanResolve := `SELECT severity AS "Severity", COUNT(*) AS "Alerts",` +
 		` median(CAST(seconds_to_resolve AS DOUBLE)) AS "Time to resolve"` +
@@ -379,7 +474,7 @@ func scanningAndResolution(b *builder) []Panel {
 	openAlerts := " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'"
 	openFor := `date_part('epoch', now() - time) AS "Open for"`
 	oldest := `SELECT package AS "What", time AS "Raised", 'dependabot' AS "Kind",` +
-		` repo AS "Repository", severity AS "Severity", summary AS "Detail",` +
+		` repo AS "Repository", alert_severity AS "Severity", summary AS "Detail",` +
 		" " + openFor + `, url AS "Link"` +
 		securityFrom + di + openAlerts +
 		" UNION ALL " +
@@ -397,14 +492,14 @@ func scanningAndResolution(b *builder) []Panel {
 		[]named{{"severity.keyword", "Severity"}, {"n", "Alerts"}, {"t", securityResolveTime}},
 		[]string{ESF, "NOT alert_state:open"})
 
-	resGR, resGRtf := gTbl(grGroupBy(rp(di, "seconds_to_resolve"), di, "avg", "repo", "severity", "package"),
-		"Repository, severity, package", []col{{"count", "Alerts"}, {"median", securityResolveTime}})
+	resGR, resGRtf := gTbl(grGroupBy(rp(di, "seconds_to_resolve"), di, "avg", "repo", "package"),
+		"Repository, package", []col{{"count", "Alerts"}, {"median", securityResolveTime}})
 	// The documents themselves: the advisory text is a string, and a
 	// top_metrics over a string panics the plugin.
 	resES, resEStf := b.esRaw(di, 25, []named{
-		{"@timestamp", "Raised"},
+		{panelESTime, "Raised"},
 		{"repo", "Repository"},
-		{"severity", "Severity"},
+		{"alert_severity", "Severity"},
 		{"package", "Package"},
 		{"summary", "Advisory"},
 		{"cvss_v4", "CVSS v4"},
@@ -428,12 +523,12 @@ func scanningAndResolution(b *builder) []Panel {
 	// requires the metric to be its own direct child, and this one sits four
 	// buckets deeper, so Elasticsearch would refuse the order path outright.
 	oldestES, oldestEStf := esTbl(di,
-		append(b.tmRepo(50), b.tm("number", 25), b.tm("severity", 5), b.tm("package", 5), b.tmURL()),
-		[]any{b.metric("min", "@timestamp", nil)},
+		append(b.tmRepo(50), b.tm("number", 25), b.tm("alert_severity", 5), b.tm("package", 5), b.tmURL()),
+		[]any{b.metric("min", panelESTime, nil)},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{"number.keyword", "Number"},
-			{"severity.keyword", "Severity"},
+			{"alert_severity.keyword", "Severity"},
 			{"package.keyword", "What"},
 			{"url.keyword", "Link"},
 			{"m", "Raised"},
@@ -476,12 +571,12 @@ func scanningAndResolution(b *builder) []Panel {
 			}),
 		panel("table", "Time to resolve an alert", box{W: 12, H: 8, X: 12, Y: 12}, []Target{sqlT(resolve)}, &P{
 			Prom: []Target{
-				promTbl(fmt.Sprintf("sum by (severity) (increase(github_dependabot_alerts_total{%s}[$__range]))", resolved), "A"),
-				promTbl(fmt.Sprintf("max by (severity) (github_dependabot_alerts_cvss_mean{%s})", resolved), "B"),
-				promTbl(fmt.Sprintf("avg by (severity) (github_dependabot_alerts_seconds_to_resolve_mean{%s})", resolved), "C"),
+				promTbl(fmt.Sprintf("sum by (alert_severity) (increase(github_dependabot_alerts_total{%s}[$__range]))", resolvedDep), "A"),
+				promTbl(fmt.Sprintf("max by (alert_severity) (github_dependabot_alerts_cvss_mean{%s})", resolvedDep), "B"),
+				promTbl(fmt.Sprintf("avg by (alert_severity) (github_dependabot_alerts_seconds_to_resolve_mean{%s})", resolvedDep), "C"),
 			},
 			PromTF: merged(map[string]string{
-				"severity": "Severity", inventoryValueCol + "A": "Alerts",
+				"alert_severity": "Severity", inventoryValueCol + "A": "Alerts",
 				inventoryValueCol + "B": securityWorstCVSS, inventoryValueCol + "C": securityResolveTime,
 			}, nil),
 
@@ -504,8 +599,10 @@ func scanningAndResolution(b *builder) []Panel {
 				width(securityWorstCVSS, 120),
 			},
 			GR: resGR, GRTF: resGRtf, GRAt: map[string]string{"Alerts": "Advisory"},
-			GRDesc: "Graphite names each row repository, severity and package from the path " +
-				"and keeps no text, so the advisory is missing. " + grRows + " " + grSlot,
+			GRDesc: "Graphite names each row repository and package from the path and keeps " +
+				"no text, so the advisory and the severity are missing: the severity moves " +
+				"after an alert is raised, so it is a field, which Graphite does not keep as " +
+				"text. " + grRows + " " + grSlot,
 			ES: resES, ESTF: resEStf, ESDesc: esNewest,
 		}),
 		scanResultsByTool(b),

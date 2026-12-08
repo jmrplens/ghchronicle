@@ -1,0 +1,8 @@
+[
+  {"number": 2, "title": "Bound the path parameter on the 1.x branch", "state": "open", "user": {"login": "octocat"},
+   "created_at": "@DAYS_AGO_3@T09:00:00Z", "closed_at": null, "merged_at": null,
+   "head": {"sha": "e2e0f1a0000000000000000000000000000000002"}, "base": {"ref": "release-1.x"}},
+  {"number": 1, "title": "Bound the path parameter", "state": "closed", "user": {"login": "octocat"},
+   "created_at": "@DAYS_AGO_5@T09:00:00Z", "closed_at": "@DAYS_AGO_2@T11:00:00Z", "merged_at": "@DAYS_AGO_2@T11:00:00Z",
+   "head": {"sha": "e2e0f1a0000000000000000000000000000000001"}, "base": {"ref": "main"}}
+]

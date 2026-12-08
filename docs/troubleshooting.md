@@ -281,18 +281,21 @@ log:
 
 A family that is not due yet simply does not appear.
 
-> **Deleting the state file costs quota, and four things more**
+> **Deleting the state file costs quota, and five things more**
 >
-> It remembers eleven things, and seven of them cost only quota when they go:
+> It remembers twelve things, and seven of them cost only quota when they go:
 > what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
-> repositories that only an inbox thread since gone had named. `commit_head`
+> repositories that only an inbox thread since gone had named, and the fixes
+> whose merge is read upstream once the advisory's fork is deleted. `commit_head`
 > holds which commits were written: without it the last thirty days are written
 > again, and one whose branch, author or signature changed gets a second row.
 > `stores` is what the file records of each store, a refill a migration still
 > owes among it, and without it nothing reads that history back until a
-> `-backfill -families` does. See [the state
+> `-backfill -families` does. `open_alerts` holds the Dependabot alerts last
+> seen open: one GitHub withdraws while the file is gone is never asked about by
+> number, and its row stays open. See [the state
 > file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
@@ -510,9 +513,16 @@ store as `owed there`.
 
 **`not reconciled: the copy and the table could not be compared`.** The
 history was read back, and the copy of the old rows could not be read, or was
-already due to be purged. What came back is in the table; only the list of the
-items GitHub no longer serves is missing, and while the copy is there it can be
-read by hand.
+one InfluxDB 3 had already purged on its own. What came back is in the table;
+only the list of the items GitHub no longer serves is missing, and while the
+copy is there it can be read by hand.
+
+**`refill still owed: what GitHub no longer serves was not carried over from the
+copy`.** A migration that carries rows over, the Dependabot alerts of 2.9.0,
+read the history back and could not read the copy's rows or write them. The
+refill stays owed and the copy is kept, past its day, so the next start or
+`-migrate -yes` reads it again and carries what is still missing, and
+`-migrate -yes` exits 1 until then. The `err` says which of the two failed.
 
 **`set-aside copy not purged` or `set-aside copies not listed`.** A day after a
 migration set it aside, ghchronicle could not drop PostgreSQL's copy or delete
@@ -573,8 +583,10 @@ is no unique or exclusion constraint matching the ON CONFLICT specification`,
 replayed into a table a release before 2.6.1 made. That table keeps
 `is_answer` in its key, which 2.6.1 no longer writes, and the file cannot read
 a table's key the way the connecting sink does, so its upserts name a key the
-table does not have. The rest of the file loads. `-migrate -yes` writes the
-drop of that table into the file, ahead of the rows it reads again, so the file
+table does not have. The rest of the file loads. `gh_dependabot_alert_item` is
+refused the same way in a table a release before 2.9.0 made, keyed on
+`severity`, `relationship` and `scope`. `-migrate -yes` writes the drop of that
+table into the file, ahead of the rows it reads again, so the file
 replayed in order loads whole: see [what applying does in each
 store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-applying-does-in-each-store). By
 hand, drop the table, as [the measurements

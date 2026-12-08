@@ -1,0 +1,4 @@
+{"id": 5277256979, "actor_id": 583231, "actor_name": "octocat", "before_sha": "4a7dcf80f51f98c5c23a227fe805af1fb80f947a", "after_sha": "c5c23a227fe805af1fb80f947a4a7dcf80f51f98", "ref": "refs/tags/v1.1.0", "repository_id": 1296269, "repository_name": "hello-world", "pushed_at": "@DAYS_AGO_12@T14:06:39+01:00", "result": "bypass", "rule_evaluations": [
+  {"rule_source": {"type": "ruleset", "id": 22, "name": "tag policy"}, "enforcement": "active", "result": "fail", "rule_type": "creation", "details": "Cannot create ref due to creations being restricted."},
+  {"rule_source": {"type": "secret_scanning"}, "enforcement": "active", "result": "pass", "rule_type": "secret_scanning"}
+]}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -290,5 +292,28 @@ func TestElasticsearchRefusesAnEndpointItCannotUse(t *testing.T) {
 	closed.Close()
 	if _, err := NewElasticsearch(closed.URL, "", "", "", "", 0, 0).Write(context.Background(), point); err == nil {
 		t.Error("Write reported success to a cluster that is not there")
+	}
+}
+
+// TestAWholeFloatIsSentAsAFloat: Elasticsearch fixes a field's type from the
+// first document that carries it, and a float written as 10 is taken for a
+// long, which then truncates every fractional value summed over it.
+func TestAWholeFloatIsSentAsAFloat(t *testing.T) {
+	doc := esDocument(Point{
+		Measurement: "gh_billing_usage", Tags: map[string]string{"sku": "x"},
+		Fields: map[string]any{"net": 10.0, "gross": 0.4865148, "big": 1e21, "count": int64(3), "nan": math.NaN()},
+		Time:   time.Unix(0, 0),
+	})
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"net":10.0`, `"gross":0.4865148`, `"big":1000000000000000000000.0`, `"count":3`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("document %s lacks %s", raw, want)
+		}
+	}
+	if strings.Contains(string(raw), "nan") {
+		t.Errorf("document %s carries a value JSON cannot hold", raw)
 	}
 }

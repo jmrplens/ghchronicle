@@ -21,7 +21,8 @@ package dashboards
 //
 // A tag whose value moves after the row's own date is not in this table
 // because it is not a tag any more: an artifact's expiry, a commit's gate,
-// an alert's state and the reason it closed, an issue's resolution, holder,
+// an alert's state and the reason it closed, a Dependabot alert's severity,
+// relationship and scope, an issue's resolution, holder,
 // milestone and parent, whether a pull request is a draft and what its
 // reviewers decided, whether a discussion has its answer, and whether a
 // discussion comment is the accepted one. Each of those opened
@@ -49,11 +50,14 @@ var tags = map[string][]string{
 	"gh_actions_cache_entry":      {"cache", "full_name", "owner", "ref", "repo"},
 	"gh_actions_policy":           {"full_name", "owner", "permissions", "repo"},
 	"gh_advisory_reported":        {"full_name", "ghsa", "owner", "repo", "user"},
+	"gh_advisory_fix":             {"full_name", "ghsa", "number", "owner", "repo", "user"},
 	"gh_artifact":                 {"artifact", "full_name", "owner", "repo"},
 	"gh_artifact_total":           {"full_name", "owner", "repo"},
 	"gh_billing_usage":            {"full_name", "owner", "product", "repo", "sku", "unit", "user"},
+	"gh_ai_credit_usage":          {"model", "product", "sku", "unit", "user"},
 	"gh_org":                      {"org"},
 	"gh_org_billing_usage":        {"full_name", "org", "owner", "product", "repo", "sku", "unit"},
+	"gh_org_ai_credit_usage":      {"model", "org", "product", "sku", "unit"},
 	"gh_branch":                   {"branch", "full_name", "is_default", "owner", "repo"},
 	"gh_branch_protection":        {"full_name", "owner", "pattern", "repo"},
 	"gh_code_scanning_alert":      {"full_name", "owner", "repo", "severity", "tool"},
@@ -72,7 +76,7 @@ var tags = map[string][]string{
 	"gh_contributions_total":      {"user"},
 	"gh_dependabot_alert":         {"ecosystem", "full_name", "owner", "repo", "severity"},
 	"gh_dependabot_ecosystem":     {"ecosystem", "full_name", "interval", "owner", "repo"},
-	"gh_dependabot_alert_item":    {"ecosystem", "full_name", "ghsa", "manifest", "number", "owner", "package", "relationship", "repo", "scope", "severity"},
+	"gh_dependabot_alert_item":    {"ecosystem", "full_name", "ghsa", "manifest", "number", "owner", "package", "repo"},
 	"gh_dependency":               {"ecosystem", "full_name", "owner", "repo"},
 	"gh_dependency_change":        {"change", "ecosystem", "full_name", "owner", "repo"},
 	"gh_dependency_license":       {"full_name", "license", "owner", "repo"},
@@ -117,6 +121,8 @@ var tags = map[string][]string{
 	"gh_ruleset":                  {"enforcement", "full_name", "owner", "repo", "ruleset", "target"},
 	"gh_ruleset_rule":             {"full_name", "owner", "repo", "rule", "ruleset"},
 	"gh_ruleset_version":          {"actor_type", "full_name", "owner", "repo", "ruleset", "target"},
+	"gh_rule_failure":             {"actor", "full_name", "owner", "ref_type", "repo", "result", "rule_type", "ruleset_id", "source"},
+	"gh_rule_suite":               {"actor", "full_name", "owner", "ref_type", "repo", "result"},
 	"gh_secret":                   {"full_name", "kind", "owner", "repo", "secret"},
 	"gh_security_feature":         {"feature", "full_name", "owner", "repo"},
 	"gh_security_setting":         {"full_name", "owner", "repo", "setting", "status"},

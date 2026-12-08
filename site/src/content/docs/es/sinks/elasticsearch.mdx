@@ -91,7 +91,12 @@ InfluxDB da de balde.
 ## No se escribe ningún mapping
 
 El destino no crea plantilla de índice. El mapping dinámico da a cada campo de
-texto un subcampo `.keyword`, que es sobre lo que agrega el dashboard.
+texto un subcampo `.keyword`, que es sobre lo que agrega el dashboard, y toma el
+tipo de un campo del primer documento que lo lleva, así que el destino escribe
+un float entero como `10.0`: escrito como `10`, como hacía ghchronicle hasta la
+2.8.1, queda mapeado como `long`, y todo valor fraccionario que se sume después
+sobre ese campo se trunca. Un índice mapeado entonces conserva su mapping hasta
+que se recrea.
 
 Si quieres mappings explícitos, crea las plantillas de índice antes de la
 primera escritura. Nada del destino depende de ellas; solo la elección de
@@ -108,7 +113,14 @@ apuntando a `<prefijo>-*`, porque cada objetivo nombra su propio índice en su
 consulta.
 
 Los paneles leen el prefijo por omisión, `ghchronicle`, y ningún otro: con otro
-prefijo el dashboard sale vacío, y publicarlo imprime un aviso. Pon el campo de
+prefijo el dashboard sale vacío, y publicarlo imprime un aviso. `-setup`
+escribe `ghchronicle`; ejecutado sobre una configuración que nombra otro
+prefijo, como la que escribía `-setup` de la 2.4.0 a la 2.8.0
+(`ghchronicle-`, que con el guion propio del destino da
+`ghchronicle--gh_repo`), lo dice y conserva ese
+prefijo salvo que se le diga otra cosa, porque las filas ya guardadas no se
+vuelven a enviar a índices nuevos: moverlas es reindexar cada índice a su
+nombre nuevo. Pon el campo de
 tiempo del datasource a `@timestamp`; el que crea ghchronicle ya lo lleva. Una
 tabla por elemento allí son los documentos más nuevos en sí, o el más nuevo de
 cada elemento cuando un elemento tiene varios; todo lo demás es una agregación
@@ -172,6 +184,22 @@ Toda consulta del dashboard que se distribuye nombra su índice entero,
 la consulta de un panel sobre `ghchronicle-*` contó el único documento nuevo y
 no los tres del clon. Una data view de Kibana sobre el mismo patrón sin ese
 filtro sí lo lee, durante el día que se guarda.
+
+**Lo que GitHub ya no sirve se traslada desde el clon** en un cambio cuyas
+etiquetas antiguas se dicen como campos en la forma nueva, como las alertas de
+Dependabot de la 2.9.0. Al terminar la relectura, el clon y el índice se
+comparan elemento a elemento, se buscan en el clon los documentos de los
+elementos que le faltan al índice, por sus campos keyword, y el destino los
+escribe con la forma nueva,
+con el id que esa forma les da: en la batería en contenedores, una alerta que la
+relectura no escribió volvió con su severidad, su relación y su alcance como
+campos. Un número de un documento es un float cuando su texto lleva punto o
+exponente, diga lo que diga el mapping: hasta la 2.8.1 el destino escribía un
+float de 7 como `7`, así que un campo float cuyo primer documento era entero
+queda mapeado como `long` y conserva 8.2 en la fuente. Un número entero es float
+solo donde el mapping lo dice, y se vuelve a escribir como `7.0` ahí y como `7`
+donde el clon lo mapeó como `long`. Un traslado que falla deja la relectura pendiente, y el clon no
+se borra mientras lo esté.
 
 ## Por dónde seguir
 

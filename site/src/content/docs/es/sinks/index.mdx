@@ -91,8 +91,20 @@ el 2026-12-02. Se guarda cada cinco minutos durante la primera hora tras un
 arranque, cada hora a partir de ahí y una vez más en una parada limpia, así que
 un proceso matado sin más vuelve a ofrecer como mucho las filas de la última
 hora, más o menos. Una fila ya conocida cuyo valor cambia se añade al fichero en
-el momento. Va indexado por destino, así que un almacén que estuvo inalcanzable
-recibe todo en su siguiente escritura. Perderlo, o poner `dedupe_file: off`,
+el momento. Va indexado por destino y apunta un punto solo cuando ese destino lo
+ha aceptado, así que a un almacén que estuvo inalcanzable se le envía todo punto
+que le faltó y que una pasada posterior vuelve a ofrecer, y a los demás no se les
+envía dos veces. Lo que una pasada posterior vuelve a ofrecer es lo que vuelve a
+leer: una familia cuyas filas rechazó un destino no se marca como ejecutada y
+conserva las marcas que estrechan su siguiente lectura, así que su siguiente
+pasada vuelve a leer esas filas allí donde su ventana o sus marcas llegan hasta
+ellas, como hacen [la mayoría de las
+familias](/ghchronicle/es/how/#el-fallo-es-por-repositorio-no-por-pasada), en el
+siguiente tic y luego con esperas que se doblan hasta la cadencia de la propia
+familia. Tras un día de rechazos la familia se marca diga lo que diga ese
+destino, y lo que le faltó al almacén queda para un
+[backfill](/ghchronicle/es/how/backfill/), hasta donde GitHub lo siga sirviendo.
+Perderlo, o poner `dedupe_file: off`,
 cuesta una pasada de reescritura y nada más, que es justo lo que quiere un
 almacén que se ha vaciado y hay que volver a llenar. Los jobs de las ejecuciones
 de workflow que recuerda [la
@@ -160,7 +172,7 @@ que Loki había guardado.
   />
   <LinkCard
     title="Quieres leer qué pasó"
-    description="Loki convierte veinticuatro de las medidas en líneas de log que se leen como frases y llevan detrás cada etiqueta en logfmt."
+    description="Loki convierte veintiséis de las medidas en líneas de log que se leen como frases y llevan detrás cada etiqueta en logfmt."
     href="/ghchronicle/es/sinks/loki/"
   />
   <LinkCard

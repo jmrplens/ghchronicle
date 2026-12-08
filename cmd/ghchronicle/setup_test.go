@@ -54,7 +54,8 @@ func TestTheGuidedSetupWritesAConfigurationThatLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	if try := " -config " + config.QuotePath(path) + " -once"; !strings.Contains(said, try) {
+	if try := " -config " + config.QuotePath(path) + " -env-file " +
+		config.QuotePath(credentialsPath(path)) + " -once"; !strings.Contains(said, try) {
 		t.Errorf("the command it says to try is not %q:\n%s", try, said)
 	}
 	written, err := os.ReadFile(path)
@@ -377,7 +378,7 @@ func TestTheServiceFileAndItsCredentialsLandWithTheRightPermissions(t *testing.T
 	// below, rather than a mode that was never applied.
 	if runtime.GOOS != "windows" {
 		for path, want := range map[string]os.FileMode{
-			unit:                                  serviceMode,
+			unit:                                  thisHost().serviceMode(),
 			filepath.Join(dir, "ghchronicle.env"): 0o600,
 		} {
 			info, statErr := os.Stat(path)

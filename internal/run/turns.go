@@ -71,7 +71,8 @@ func (r *Runner) takeTurns(now time.Time) {
 		if shortest == 0 || every < shortest {
 			shortest = every
 		}
-		if r.due(name, every, now) {
+		// One waiting out a refusal does not start, so it takes no turn.
+		if r.due(name, every, now) && !r.backingOff(name, every, now) {
 			due = append(due, name)
 		}
 	}

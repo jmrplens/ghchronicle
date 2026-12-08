@@ -193,6 +193,19 @@ servidor, y solo de una versión desde la 3.10 se dice que se niega a que se le
 pida antes. La tabla de sistema de la 3.2.0 no puede decir cuáles, y allí la
 nota lo dice.
 
+**Lo que GitHub ya no sirve se traslada desde la copia** en un cambio cuyas
+etiquetas antiguas se dicen como campos en la forma nueva, como las alertas de
+Dependabot de la 2.9.0. Al terminar la relectura, la copia y la tabla se
+comparan elemento a elemento, se piden a la copia, por el nombre que le dio
+InfluxDB, las filas de los elementos que le faltan a la tabla, cada valor con el
+tipo que dice su catálogo para que un entero siga siendo un entero, y el destino
+las escribe con la forma nueva: en la batería en contenedores, una alerta que la
+relectura no escribió volvió con su severidad, su relación y su alcance como
+campos. Un traslado que falla deja la relectura pendiente, y el siguiente
+arranque lo vuelve a intentar; InfluxDB purga la copia según su propio
+calendario, debiera lo que debiera, 72 horas después por defecto, así que un
+traslado que siga fallando entonces pierde esas filas.
+
 ### Antes de la 3.2 la copia se queda
 
 **Medido contra InfluxDB 3 Core 3.0.0, 3.0.3 y 3.1.0**, ninguna de las cuales

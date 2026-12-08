@@ -50,6 +50,10 @@ func ItemReaders(cfg *config.Config) []ItemReader {
 	return out
 }
 
+// ErrNotThere is a table, index or copy the store does not hold: for the table
+// read back after a refill, one that GitHub served no item of.
+var ErrNotThere = errors.New("not there")
+
 // tableName is what a table asked about has to look like: a measurement this
 // project writes, or one of its copies. The name goes into a query, so
 // anything else is refused before a store is called.
@@ -109,7 +113,7 @@ func (i *influx) Items(ctx context.Context, table string, tags []string) ([]stri
 		return nil, err
 	}
 	if len(cols) == 0 {
-		return nil, fmt.Errorf("%s is not there", table)
+		return nil, fmt.Errorf("%s is %w", table, ErrNotThere)
 	}
 	has := map[string]bool{}
 	for _, c := range cols {
@@ -157,7 +161,7 @@ func (p *postgres) Items(ctx context.Context, table string, tags []string) ([]st
 		return nil, err
 	}
 	if len(cols) == 0 {
-		return nil, fmt.Errorf("%s is not there", table)
+		return nil, fmt.Errorf("%s is %w", table, ErrNotThere)
 	}
 	if missing := missingTag(table, tags, func(t string) bool { return cols[t] }); missing != nil {
 		return nil, missing
@@ -222,7 +226,7 @@ func (e *elastic) Items(ctx context.Context, table string, tags []string) ([]str
 	if _, status, err := e.call(ctx, http.MethodPost, endpoint+"/_refresh",
 		map[int]bool{http.StatusNotFound: true}); err != nil || status == http.StatusNotFound {
 		if err == nil {
-			err = fmt.Errorf("%s is not there", index)
+			err = fmt.Errorf("%s is %w", index, ErrNotThere)
 		}
 		return nil, err
 	}

@@ -227,7 +227,7 @@ make first is agent or daemon.
 
 The agent is the one to start with. It needs no `sudo`, and a collector that
 stops while the laptop's owner is logged out loses nothing that the next sweep
-does not pick up.
+does not pick up. `-setup` writes one like this, with the paths it chose.
 
 ```xml title="~/Library/LaunchAgents/io.jmrp.ghchronicle.plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -241,12 +241,9 @@ does not pick up.
     <string>/usr/local/bin/ghchronicle</string>
     <string>-config</string>
     <string>/Users/you/Library/Application Support/ghchronicle/config.yaml</string>
+    <string>-env-file</string>
+    <string>/Users/you/Library/Application Support/ghchronicle/ghchronicle.env</string>
   </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>GITHUB_TOKEN</key>
-    <string>github_pat_...</string>
-  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -261,10 +258,15 @@ does not pick up.
 
 <Steps>
 
-1. Protect the file before it holds a token, then load it.
+1. Write the token into the credentials file, readable by you alone, then
+   load the agent.
+
+    ```sh title="~/Library/Application Support/ghchronicle/ghchronicle.env"
+    GITHUB_TOKEN=github_pat_...
+    ```
 
     ```sh
-    chmod 600 ~/Library/LaunchAgents/io.jmrp.ghchronicle.plist
+    chmod 600 ~/Library/"Application Support"/ghchronicle/ghchronicle.env
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.jmrp.ghchronicle.plist
     ```
 
@@ -285,13 +287,18 @@ does not pick up.
 
 </Steps>
 
-<Aside type="caution" title="The token sits in the property list">
-  A launchd job does not read your shell profile, so `EnvironmentVariables` is
-  where the token has to be. That file is then the macOS equivalent of the
-  systemd environment file, and it deserves the same treatment: mode `600`,
-  never in a repository, and remembered when the token is rotated. `launchctl
-  setenv` is the alternative, and it is worse: it puts the token in every
-  process of the session.
+<Aside type="caution" title="launchd hands the job no credentials of its own">
+  A launchd job does not read your shell profile, and launchd has nothing like
+  systemd's `EnvironmentFile`, so the agent hands the binary the file with
+  [`-env-file`](/ghchronicle/reference/cli/#the-credentials-file) and the
+  binary reads it itself. The token can also go in the agent, under
+  `EnvironmentVariables`; the agent is then the file that needs mode `600`,
+  stays out of every repository and is remembered when the token is rotated.
+  `launchctl setenv` is worse than either: it puts the token in every process
+  of the session. Up to 2.8.x the agent `-setup` wrote named the credentials
+  file in a variable nothing read, and started without a token over and over;
+  2.9.0 reads that variable too, so such an agent starts once the binary is
+  replaced, and `-setup` run again writes the one above, mode `600`.
 </Aside>
 
 ### Or one sweep on a timer

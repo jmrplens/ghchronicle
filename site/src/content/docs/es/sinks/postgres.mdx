@@ -229,6 +229,17 @@ destino conservaba la tabla antigua mientras el fichero de estado registraba el
 cambio como aplicado. Ejecutado sin la tubería, el SQL va a la terminal y a
 ningún otro sitio, y el cambio igualmente se registra como aplicado.
 
+**Lo que GitHub ya no sirve se traslada desde la copia** en un cambio cuyas
+etiquetas antiguas se dicen como campos en la forma nueva, como las alertas de
+Dependabot de la 2.9.0. Al terminar la relectura, la copia y la tabla se
+comparan elemento a elemento, se piden a la copia renombrada las filas de los
+elementos que le faltan a la tabla, cada valor como lo guarda su columna, y el
+destino las escribe con la forma nueva, en la tabla cuya clave ya no lleva las
+etiquetas antiguas: en la batería en contenedores, una alerta que la relectura
+no escribió volvió con su severidad, su relación y su alcance como columnas
+fuera de la clave. Un traslado que falla deja la relectura pendiente, y la copia
+no se borra mientras lo esté.
+
 ## TimescaleDB
 
 Convierte cada tabla en hypertable una vez exista. La clave primaria ya incluye

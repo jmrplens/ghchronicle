@@ -97,6 +97,11 @@ type Applying struct {
 	// sink's name, for the comparison with the copy of the old rows once the
 	// refill ends. A store with none is not compared.
 	Readers map[string]teardown.ItemReader
+	// Rows are the stores that can read the rows of an item back from a
+	// copy, and Carry writes them into one store: what a change with
+	// Migration.Carry writes back of the items GitHub no longer served.
+	Rows  map[string]teardown.RowReader
+	Carry Carrier
 	// Cleared, when set, is told of every item applied, once it is recorded
 	// and before the refill, so that what this process remembers of the
 	// measurement in that store is forgotten and the refill writes every row

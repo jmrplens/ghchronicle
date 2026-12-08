@@ -45,7 +45,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 99               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 104               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -86,7 +86,8 @@ dashboard and offers to set it up to run by itself. What it writes is a
 a scheduled task for whichever system this is.
 
 Credentials never go in the configuration. They go in a file beside it that
-only you can read, and the configuration refers to them by name.
+only you can read, and the configuration refers to them by name. The service
+it writes, and the command it ends with, hand that file to the binary.
 
 The installer above offers to run it as its last step, so on a new machine the
 two together are the whole of getting started.
@@ -239,12 +240,14 @@ it costs.
 > **Keep the state file**
 >
 > `state_file` is what remembers where each family got to, and
-> [eleven things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
+> [twelve things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
 > and the next sweep re-collects everything, which costs quota and nothing else
-> for seven of the eleven. The other four are the commit each dependency diff
+> for seven of the twelve. The other five are the commit each dependency diff
 > starts from, whose changes in the gap are not collected again; the
 > repositories only an inbox thread since gone had named; which commits were
-> written, whose last month is then written again; and what the file records of
+> written, whose last month is then written again; the Dependabot alerts last
+> read open, one of which GitHub withdraws in the gap then staying open; and
+> what the file records of
 > each store, a refill a migration still owes among it, which nothing then reads
 > back.
 

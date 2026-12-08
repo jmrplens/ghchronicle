@@ -473,6 +473,62 @@ func TestLokiRendersARulesetVersion(t *testing.T) {
 	}
 }
 
+// TestLokiRendersAPushPastTheRules pins the sentence of a bypass and of a
+// blocked push: who, which rules, which ref, which repository. The rules are
+// the suite row's own field, so the one line says what the per-rule rows say.
+func TestLokiRendersAPushPastTheRules(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	now := time.Now()
+	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
+		{
+			Measurement: "gh_rule_suite",
+			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch", "actor": "octocat"},
+			Fields: map[string]any{
+				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main",
+				"failed_rules": "pull_request,required_status_checks",
+			},
+			Time: now.Add(-time.Minute),
+		},
+		{
+			Measurement: "gh_rule_suite",
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch", "actor": "hubot"},
+			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward"},
+			Time:        now,
+		},
+		{
+			Measurement: "gh_rule_failure",
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "rule_type": "non_fast_forward"},
+			Fields:      map[string]any{"failures": 1},
+			Time:        now,
+		},
+	})
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(got.Streams) != 1 || len(got.Streams[0].Values) != 2 {
+		t.Fatalf("expected the two pushes in one stream and no line per rule, got %+v", got.Streams)
+	}
+	if kind := got.Streams[0].Stream["kind"]; kind != "rule_suite" {
+		t.Errorf("kind = %q, want rule_suite", kind)
+	}
+	lines := []string{got.Streams[0].Values[0][1], got.Streams[0].Values[1][1]}
+	for _, want := range []string{
+		"octocat bypassed pull_request, required_status_checks pushing refs/heads/main of o/r",
+		"hubot was blocked by non_fast_forward pushing refs/heads/main of o/r",
+	} {
+		if !strings.HasPrefix(lines[0], want) && !strings.HasPrefix(lines[1], want) {
+			t.Errorf("no line reads %q: %q", want, lines)
+		}
+	}
+}
+
 // TestLokiReadsTheDemotedStatesFromFields pins the sentences whose state
 // moved from a tag to a field: an alert's state, whether a discussion has its
 // answer, the branch a repository activity touched, and a review's state.
@@ -491,8 +547,8 @@ func TestLokiReadsTheDemotedStatesFromFields(t *testing.T) {
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
 			Measurement: "gh_dependabot_alert_item",
-			Tags:        map[string]string{"severity": "high", "package": "vite", "full_name": "o/r", "ecosystem": "npm"},
-			Fields:      map[string]any{"alerts": 1, "alert_state": "fixed"},
+			Tags:        map[string]string{"package": "vite", "full_name": "o/r", "ecosystem": "npm"},
+			Fields:      map[string]any{"alerts": 1, "alert_state": "fixed", "alert_severity": "high"},
 			Time:        now,
 		},
 		{
@@ -647,6 +703,41 @@ func TestLokiSendsNothingForAnOpenContribution(t *testing.T) {
 	}
 	if written != 0 || len(rec.pushes) != 0 {
 		t.Errorf("wrote %d lines in %d pushes for two open items, want none: %+v", written, len(rec.pushes), rec.pushes)
+	}
+}
+
+// TestLokiSendsAFixOnlyOnceItIsSettled: an open fix in an advisory's private
+// fork is a daily snapshot rewritten every pass, and a line for each would say
+// every hour for the whole embargo that nothing happened.
+func TestLokiSendsAFixOnlyOnceItIsSettled(t *testing.T) {
+	rec, url := newLokiRecorder(t, 0)
+	now := time.Now()
+	fix := func(number, state string) Point {
+		return Point{
+			Measurement: "gh_advisory_fix",
+			Tags: map[string]string{
+				"user": "octocat", "full_name": "o/r", "owner": "o", "repo": "r",
+				"ghsa": "GHSA-aaaa-bbbb-cccc", "number": number,
+			},
+			Fields: map[string]any{"fix_state": state, "merged": 0}, Time: now.Add(-time.Minute),
+		}
+	}
+	written, err := NewLoki(url, "", nil, 0, time.Hour, 0).Write(context.Background(), []Point{
+		fix("1", "open"), fix("2", "merged"), fix("3", "unknown"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range rec.pushes {
+		for _, s := range p.Streams {
+			for _, v := range s.Values {
+				lines = append(lines, v[1])
+			}
+		}
+	}
+	if written != 2 || len(lines) != 2 || strings.Contains(strings.Join(lines, "\n"), "#1 ") {
+		t.Errorf("wrote %d lines %q, want the merged and the unknown fix and not the open one", written, lines)
 	}
 }
 

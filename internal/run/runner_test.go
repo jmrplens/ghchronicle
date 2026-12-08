@@ -873,7 +873,23 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 	if got := r.jobLogs(now); !got.Since.Equal(now.Add(-2*time.Hour)) || got.Walk.Pages != 0 || got.MaxJobs != 0 || got.Warn == nil {
 		t.Errorf("a sweep = %+v, want two hours back on the collector's own page", got)
 	}
+	// Left unmarked by passes a sink refused, or stopped: back to a cadence
+	// before the last run, on every page, and never past ninety days.
 	ninety := now.AddDate(0, 0, -90)
+	for _, tc := range []struct {
+		last, reach time.Time
+	}{
+		{now.Add(-90 * time.Minute), now.Add(-2 * time.Hour)},
+		{now.Add(-9 * time.Hour), now.Add(-10 * time.Hour)},
+		{now.AddDate(0, 0, -200), ninety},
+	} {
+		r.State.Mark("joblogs", tc.last)
+		got := r.jobLogs(now)
+		widened := tc.reach.Before(now.Add(-2 * time.Hour))
+		if !got.Since.Equal(tc.reach) || widened != (got.Walk.Pages == -1 && got.Walk.Since.Equal(tc.reach)) {
+			t.Errorf("a sweep after a run at %s = %+v, want %s back", tc.last, got, tc.reach)
+		}
+	}
 	r.Backfill = true
 	for _, tc := range []struct {
 		name         string
@@ -973,6 +989,50 @@ func TestTheDependencyDiffStartsWhereTheLastOneEnded(t *testing.T) {
 	sweep(start.Add(4*time.Minute), "")
 	if got := r.State.LastHead["o/n"]; got != "bbb" {
 		t.Errorf("a sweep that could not read the head left %q, want bbb kept", got)
+	}
+}
+
+// TestACompareThatFailedKeepsTheHeadItHad: the photograph was delivered, the
+// range was not, and a head recorded past the range would start the next
+// diff after it, so the changes in it would reach no store.
+func TestACompareThatFailedKeepsTheHeadItHad(t *testing.T) {
+	t.Parallel()
+	var broken atomic.Bool
+	broken.Store(true)
+	r := sweepRunner(t, func(w http.ResponseWriter, req *http.Request) {
+		switch path := req.URL.Path; {
+		case strings.HasSuffix(path, "/commits/HEAD"):
+			_, _ = w.Write([]byte("bbb"))
+		case strings.HasSuffix(path, "/sbom/generate-report"):
+			answerSBOMRequest(w)
+		case strings.HasSuffix(path, "/sbom/fetch-report/1"):
+			_, _ = w.Write([]byte(`{"packages":[]}`))
+		case strings.Contains(path, "/dependency-graph/compare/aaa...bbb") && broken.Load():
+			http.Error(w, "<html>bad gateway</html>", http.StatusBadGateway)
+		case strings.Contains(path, "/dependency-graph/compare/aaa...bbb"):
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		}
+	})
+	r.Cfg.Every = everyOnly("deps")
+	if err := r.Cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.State.LastHead = map[string]string{"o/n": "aaa"}
+	start := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	if err := r.repoFamilies(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.State.LastHead["o/n"]; got != "aaa" {
+		t.Errorf("a compare that failed left the head at %q, want aaa kept", got)
+	}
+	broken.Store(false)
+	if err := r.repoFamilies(t.Context(), start.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.State.LastHead["o/n"]; got != "bbb" {
+		t.Errorf("the compare answered on the next sweep and left the head at %q, want bbb", got)
 	}
 }
 

@@ -184,6 +184,17 @@ server's to purge, and only a release from 3.10 on is said to refuse to be
 asked for that sooner. 3.2.0's system table cannot say which, and there the
 note says so.
 
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the copy is asked, by the name InfluxDB gave it, for the rows of the items
+the table lacks, each value typed by its catalog so that an integer stays an
+integer, and the sink writes them in the new shape: in the containerised suite,
+an alert the refill did not write came back with its severity, relationship and
+scope as fields. A carry that fails leaves the refill owed, and the next start
+tries again; InfluxDB purges the copy on its own schedule whatever is owed, 72
+hours later by default, so a carry still failing then loses those rows.
+
 ### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has

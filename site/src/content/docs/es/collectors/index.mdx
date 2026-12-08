@@ -6,7 +6,7 @@ searchTitle: Qué recoge ghchronicle de GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Treinta y seis familias, noventa y nueve medidas. Esta página es para qué sirve
+Treinta y seis familias, ciento cuatro medidas. Esta página es para qué sirve
 cada familia; la [referencia de medidas](/ghchronicle/es/collectors/measurements/)
 es cada etiqueta y cada campo.
 
@@ -91,7 +91,11 @@ y una latencia.
 guardada con actor y fecha, que es el único rastro que GitHub conserva del
 momento en que se desactivó una protección. El ruleset en sí, lo que impone y
 quién puede saltárselo, es una instantánea diaria en `repo`; esto es la
-historia que el `days_since_change` de esa instantánea solo resume.
+historia que el `days_since_change` de esa instantánea solo resume. También
+recoge cada push que esas reglas, o la protección de rama clásica, no dejaron
+pasar sin más: cada salto y cada push bloqueado, con las reglas que incumplió y
+por qué, que es quién SE SALTÓ una regla donde la instantánea dice quién puede.
+GitHub los guarda un mes, y solo se los enseña a los admins del repositorio.
 
 **`branches`** recoge la lista viva de ramas, una fila por rama con la edad de
 su punta. Nada más responde a "qué ramas se abandonaron": la propia lista de
@@ -256,8 +260,13 @@ a los que GitHub dice que contribuyó, que contienen un reporte aún en triage
 que todavía no ha notificado nada; y la base global de advisories revisados,
 leída por actualización, que nombra el repositorio de un advisory que acredita
 a la cuenta aunque no hiciera nada más allí. Cada repositorio que nombró alguno
-se guarda en el fichero de estado. Lo que un advisory aún no publicado dice del
-fallo solo se escribe con `advisories.unpublished_details` activado.
+se guarda en el fichero de estado. Donde un advisory nombra su fork privado
+temporal, los pull requests que la cuenta abrió allí son sus arreglos, leídos
+hasta que los mantenedores los mergean; la publicación borra el fork, así que un
+arreglo visto abierto por última vez se resuelve entonces preguntando al
+repositorio si su cabeza llegó a su rama. Lo que un advisory aún no publicado
+dice del fallo, el título de un arreglo incluido, solo se escribe con
+`advisories.unpublished_details` activado.
 
 ## Cuenta
 

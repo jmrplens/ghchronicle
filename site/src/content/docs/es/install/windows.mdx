@@ -65,8 +65,9 @@ ghchronicle -setup
 ```
 
 Pide un token y dónde van los números, comprueba cada respuesta contra aquello
-que nombra, y escribe un `config.yaml` en `%APPDATA%\ghchronicle` y, si lo
-quieres, una tarea programada que registras con `schtasks`.
+que nombra, y escribe un `config.yaml` en `%APPDATA%\ghchronicle`, las
+credenciales a su lado en `ghchronicle.env` y, si la quieres, una tarea
+programada que registras con `schtasks`: [la tarea que escribe](#la-tarea-que-escribe--setup).
 
 ## Lo que cambia aquí
 
@@ -293,6 +294,17 @@ nunca tiene que estar en el fichero.
   como ese usuario.
 </Aside>
 
+O guárdalas en un fichero, que es lo que hace `-setup`: líneas `NOMBRE=valor`
+en UTF-8, que se le pasan al binario con
+[`-env-file`](/ghchronicle/es/reference/cli/#el-fichero-de-credenciales), que
+las lee antes que la configuración y deja como está cualquier variable que ya
+tenga valor. Go no puede darle un modo a un fichero en Windows, así que
+ciérralo tú: Propiedades, Seguridad, y quita todas las cuentas menos la tuya.
+
+```powershell
+ghchronicle -config "$env:APPDATA\ghchronicle\config.yaml" -env-file "$env:APPDATA\ghchronicle\ghchronicle.env" -once
+```
+
 ## Ejecutarlo una vez
 
 El binario necesita un fichero de configuración, y
@@ -420,6 +432,11 @@ Start-ScheduledTask -TaskName ghchronicle
 Get-ScheduledTaskInfo -TaskName ghchronicle   # última ejecución, último resultado
 ```
 
+Con las credenciales en un fichero y no en el registro, añade
+`-env-file "C:\ProgramData\ghchronicle\ghchronicle.env"` a `-Argument` en
+cualquiera de las dos formas: una tarea no le da al programa más entorno que el
+de la cuenta.
+
 `Stop-ScheduledTask` termina el proceso en vez de pedirle que acabe: es
 `taskkill /F` con otro nombre, y no cierra ningún destino al salir. En la forma
 con temporizador no hay nada que parar, que es buena parte de por qué es la
@@ -430,6 +447,29 @@ mejor opción por omisión.
   `log.file` en la configuración. La salida estándar de una tarea programada se
   descarta, y `Get-ScheduledTaskInfo` informa solo del código de salida.
 </Aside>
+
+### La tarea que escribe `-setup`
+
+`-setup` escribe la forma que corre todo el tiempo como un fichero XML,
+`%APPDATA%\ghchronicle\ghchronicle-task.xml`, en el UTF-16 que nombra su
+declaración, y dice las dos órdenes que la registran y la arrancan:
+
+```powershell
+schtasks /create /tn ghchronicle /xml "$env:APPDATA\ghchronicle\ghchronicle-task.xml"
+schtasks /run /tn ghchronicle
+```
+
+Arranca cuando inicias sesión y corre como tú, solo mientras tienes la sesión
+iniciada, con `-config` y `-env-file` nombrando los dos ficheros de al lado;
+se vuelve a arrancar un minuto después de fallar, tres veces, y la batería ni
+le impide arrancar ni la para. Hasta la 2.8.x la tarea no nombraba ningún
+fichero de credenciales, así que solo tenía token si la cuenta tenía uno
+puesto; arrancaba con el sistema, que según Microsoft necesita un
+administrador para registrarse; y su fichero declaraba UTF-16 mientras se
+escribía con un byte por carácter. Cada cambio se comprueba en un runner de
+Windows registrando la tarea y borrándola después, con la cuenta del runner,
+que es administradora: si una cuenta que no lo es puede registrarla no se ha
+probado.
 
 ## Compilarlo desde fuente
 

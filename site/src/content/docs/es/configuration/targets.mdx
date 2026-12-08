@@ -81,7 +81,9 @@ interruptores que los de la cuenta. Listar una trae tres cosas más:
 - **Su factura.** La familia `billing` lee el informe de uso de la organización
   en `gh_org_billing_usage`, aparte del de la cuenta, porque los repositorios de
   una organización se le facturan a ella y la paga otro. Solo sus propietarios
-  pueden leerlo; para un miembro no hay nada que escribir.
+  pueden leerlo; para un miembro no hay nada que escribir. Los días en que esa
+  factura cobró créditos de IA se leen otra vez por modelo en
+  `gh_org_ai_credit_usage`.
 - **Su trabajo no es trabajo fuera.** Las pull requests, issues y recuentos de
   comentarios de `gh_external_contribution` y los totales `_elsewhere` dejan
   fuera cada organización listada y cada repositorio nombrado, que ya escriben

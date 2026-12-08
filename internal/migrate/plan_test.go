@@ -179,6 +179,7 @@ const (
 	dependabot = "1.0.0/gh_dependabot_alert_item/state"
 	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
 	caches     = "2.6.0/gh_actions_cache_entry/sum"
+	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
@@ -211,6 +212,55 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p.Print(&out)
 	if !strings.HasSuffix(out.String(), "Nothing to migrate. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
+	}
+}
+
+// TestTheAlertsOfTwoEightAreBroughtAlong is the store 2.8.1 left: the
+// Dependabot alerts tagged with their severity, relationship and scope. Each
+// store that can be asked finds the shape, and unattended it is safe, since
+// GitHub serves every alert again; the refill reads security alone, and only
+// the alerts; Graphite's old files are three nodes deeper than the new ones,
+// and removing them leaves the new ones and every other measurement.
+func TestTheAlertsOfTwoEightAreBroughtAlong(t *testing.T) {
+	t.Parallel()
+	oldest := time.Date(2025, 3, 2, 9, 0, 0, 0, time.UTC)
+	held := map[string]teardown.Shape{
+		"gh_dependabot_alert_item": {Exists: true, Old: []string{"relationship", "scope", "severity"}, Rows: 462, Oldest: oldest},
+	}
+	in := upgradeInput(t, held, held, nil)
+	p := Make(t.Context(), in)
+	for _, store := range []string{"influxdb", "postgres"} {
+		it := itemOf(t, p, store, alerts)
+		if it.Status != Pending || !it.Safe {
+			t.Errorf("the 2.8.1 alerts in %s are %s, safe %v: %v", store, it.Status, it.Safe, it.Unsafe)
+		}
+		if !slices.Equal(it.Refill, []string{"security"}) || !it.Since.Equal(oldest.Truncate(24*time.Hour)) {
+			t.Errorf("%s reads %v again since %s, want security since %s", store, it.Refill, it.Since, oldest)
+		}
+		if got := itemOf(t, p, store, dependabot); got.Status != NotNeeded {
+			t.Errorf("the pre-1.0 state tag in %s is %s beside them", store, got.Status)
+		}
+	}
+	// Only a store that keeps a copy can carry over what GitHub no longer
+	// serves; the others say it does not come back.
+	var out bytes.Buffer
+	p.Print(&out)
+	if n := strings.Count(out.String(), "carried over: the rows of what GitHub no longer serves, from the copy, with "+
+		"relationship as alert_relationship, scope as alert_scope, severity as alert_severity"); n != 2 {
+		t.Errorf("the plan says the carry %d times, want for influxdb and postgres:\n%s", n, out.String())
+	}
+	graphite := itemOf(t, p, "graphite", alerts)
+	want := []string{
+		"find <storage>/whisper/github/dependabot_alert_item -mindepth 12 -name '*.wsp' -delete",
+		"find <storage>/whisper/github/dependabot_alert_item -type d -empty -delete",
+	}
+	if !slices.Equal(graphite.Commands, want) || !strings.Contains(graphite.Action, "3 nodes deeper") {
+		t.Errorf("Graphite would %q: %v, want %v", graphite.Action, graphite.Commands, want)
+	}
+	// The new shape's files are a node per tag and the field: eight tags
+	// today, so nine levels down, which the command leaves.
+	if tags, _ := Tags("gh_dependabot_alert_item"); len(tags)+1 >= 12 {
+		t.Errorf("the new shape is %d levels deep, which the command would remove", len(tags)+1)
 	}
 }
 

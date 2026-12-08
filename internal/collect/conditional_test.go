@@ -84,6 +84,7 @@ func restCollectors(now time.Time) []struct {
 		{"RepoCore", repo(&RepoCore{})},
 		{"RepoInventory", repo(&RepoInventory{})},
 		{"RulesetHistory", repo(&RulesetHistory{})},
+		{"RuleSuites", repo(&RuleSuites{})},
 		{"Security", repo(&Security{})},
 		{"Settings", repo(&Settings{})},
 		{"Stargazers", repo(&Stargazers{Full: true})},

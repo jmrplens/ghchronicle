@@ -1,0 +1,24 @@
+{
+  "organization": "octo-org",
+  "usageItems": [
+    {
+      "product": "Advanced Security",
+      "sku": "Code Security AI Credits",
+      "model": "Claude Opus 5",
+      "unitType": "ai-credits",
+      "pricePerUnit": 0.01,
+      "grossQuantity": 703.465044999,
+      "grossAmount": 7.034650449,
+      "discountQuantity": 703.465044999,
+      "discountAmount": 7.034650449,
+      "netQuantity": 0.0,
+      "netAmount": 0.0,
+      "tokenInput": 0,
+      "tokenOutput": 0,
+      "tokenImageInput": 0,
+      "tokenImageOutput": 0,
+      "tokenCacheRead": 0,
+      "tokenCacheWrite": 0
+    }
+  ]
+}

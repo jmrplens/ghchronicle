@@ -6,7 +6,7 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, ninety-nine measurements. This page is what each family
+Thirty-six families, one hundred and four measurements. This page is what each family
 is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -87,7 +87,11 @@ latency.
 version with an actor and a date, which is the only record GitHub keeps of the
 moment a protection was turned off. The ruleset itself, what it enforces and
 who may walk past it, is a daily snapshot in `repo`; this is the history that
-snapshot's `days_since_change` only summarizes.
+snapshot's `days_since_change` only summarizes. It also collects every push
+those rules, or classic branch protection, did not simply let through: each
+bypass and each blocked push, with the rules it failed and why, which is who
+DID walk past a rule where the snapshot says who may. GitHub keeps those for a
+month, and shows them only to a repository's admins.
 
 **`branches`** collects the live branch list, one row per branch carrying the
 age of its tip. Nothing else answers "which branches were abandoned": GitHub's
@@ -244,8 +248,12 @@ and the repositories GitHub says it contributed to, which hold a report still
 in triage that has notified nothing yet; and the reviewed global advisory
 database, read by update, which names the repository of an advisory crediting
 the account even when it did nothing else there. Every repository that named
-one is kept in the state file. What an advisory not yet published says about
-the flaw is written only when `advisories.unpublished_details` is on.
+one is kept in the state file. Where an advisory names its temporary private
+fork, the pull requests the account opened there are its fixes, read until the
+maintainers merge them; publication deletes the fork, so a fix last seen open is
+then settled by asking the repository whether its head reached its branch. What
+an advisory not yet published says about the flaw, a fix's title included, is
+written only when `advisories.unpublished_details` is on.
 
 ## Account
 

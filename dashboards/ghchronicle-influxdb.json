@@ -4964,7 +4964,7 @@
         "x": 0,
         "y": 210
       },
-      "id": 67,
+      "id": 68,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -6000,7 +6000,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Minutes that produced nothing. On the account this was written against, one repository burned 8,530 of its 15,111 minutes in a week on runs that failed.",
+          "description": "Time that produced nothing: Wasted is the time of the runs that did not succeed, and Share is its part of Total, the time of every run. A canceled run is wasted time too, since it was spent and nothing came of it. Here the time is runner time, the jobs of each run added up, so twenty parallel jobs of ten minutes are two hundred minutes. That is close to what GitHub bills, which rounds each job up to a minute. A job no runner took is left out, which is every skipped job and a canceled one that never got a runner, and a re-run counts the jobs it ran again and not the copies GitHub lists of the ones that had already passed. A run counts once, by how its newest attempt ended, so the failed attempt of a run that passed on a re-run is not wasted here. Over thirty days on the account this was written against, one repository's runs took 34,568 minutes from start to end and 213,223 of runner time, and GitHub billed 230,613. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6093,11 +6093,11 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN duration_seconds ELSE 0 END) AS \"Wasted\", SUM(duration_seconds) AS \"Total\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN duration_seconds ELSE 0 END) / NULLIF(SUM(duration_seconds), 0) AS \"Share\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY full_name, repo ORDER BY 2 DESC, full_name",
+              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN r.conclusion \u003c\u003e 'success' THEN j.seconds ELSE 0 END) AS \"Wasted\", SUM(j.seconds) AS \"Total\", 100.0 * SUM(CASE WHEN r.conclusion \u003c\u003e 'success' THEN j.seconds ELSE 0 END) / NULLIF(SUM(j.seconds), 0) AS \"Share\" FROM (SELECT full_name, repo, run_id, conclusion, ROW_NUMBER() OVER (PARTITION BY full_name, run_id ORDER BY time DESC) AS rn FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) r JOIN (SELECT full_name, run_id, SUM(seconds) AS seconds FROM (SELECT DISTINCT full_name, run_id, workflow, job_name, time, CASE WHEN duration_seconds \u003e 0 THEN duration_seconds ELSE 0 END AS seconds FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND COALESCE(runner, '') \u003c\u003e '') d GROUP BY 1, 2) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE r.rn = 1 GROUP BY r.full_name, r.repo ORDER BY 2 DESC, r.full_name",
               "refId": "A"
             }
           ],
-          "title": "Minutes spent on failed runs",
+          "title": "Time on unsuccessful runs",
           "type": "table"
         },
         {
@@ -6241,6 +6241,181 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
+          "description": "Jobs that failed and then passed in a later attempt of the same run, which is a re-run of the same commit. Failed then passed counts those runs, and Share is their part of every run of the job that failed or passed. It shows the jobs that did not fail twice, not proof of a faulty test: a job also passes on a re-run when a service it needed came back. A summary job that only repeats the others' result is here as well. The link opens the attempt that failed, of the newest run that passed on a re-run. Canceled and skipped jobs decide nothing and are left out. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Failed then passed"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "mode": "gradient",
+                      "type": "gauge"
+                    }
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "min",
+                    "value": 0
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repository"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Workflow"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Runs"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Share"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percent"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Job"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 257
+          },
+          "id": 63,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Failed then passed"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT a.job_name AS \"Job\", a.passed AS \"Failed then passed\", a.repo AS \"Repository\", REPLACE(a.workflow, '.github/workflows/', '') AS \"Workflow\", a.runs AS \"Runs\", 100.0 * a.passed / a.runs AS \"Share\", f.url AS \"Link\" FROM (SELECT full_name, repo, workflow, job_name, SUM(passed) AS passed, COUNT(*) AS runs, MAX(CASE WHEN passed = 1 THEN run_id END) AS newest FROM (SELECT full_name, repo, workflow, job_name, run_id, CASE WHEN MIN(CASE WHEN conclusion = 'failure' THEN CAST(attempt AS BIGINT) END) \u003c MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END) THEN 1 ELSE 0 END AS passed FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion IN ('failure', 'success') GROUP BY full_name, repo, workflow, job_name, run_id) r GROUP BY full_name, repo, workflow, job_name HAVING SUM(passed) \u003e 0) a JOIN (SELECT full_name, workflow, job_name, run_id, MIN(url) AS url FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion = 'failure' GROUP BY full_name, workflow, job_name, run_id) f ON f.full_name = a.full_name AND f.workflow = a.workflow AND f.job_name = a.job_name AND f.run_id = a.newest ORDER BY 2 DESC, 1, a.full_name, a.workflow LIMIT 20",
+              "refId": "A"
+            }
+          ],
+          "title": "Jobs that passed on a re-run",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
           "description": "Which step, not which job. This is the question that otherwise gets answered by reading job logs, and it comes from a table already collected. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
           "fieldConfig": {
             "defaults": {
@@ -6312,9 +6487,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 257
+            "y": 265
           },
-          "id": 63,
+          "id": 64,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -6432,9 +6607,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 257
+            "y": 265
           },
-          "id": 64,
+          "id": 65,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -6489,9 +6664,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 265
+            "y": 273
           },
-          "id": 65,
+          "id": 66,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -6592,9 +6767,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 265
+            "y": 273
           },
-          "id": 66,
+          "id": 67,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -6634,9 +6809,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 274
+        "y": 282
       },
-      "id": 77,
+      "id": 78,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -6776,9 +6951,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 275
+            "y": 283
           },
-          "id": 68,
+          "id": 69,
           "options": {
             "colorMode": "value",
             "graphMode": "none",
@@ -6867,9 +7042,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 279
+            "y": 287
           },
-          "id": 69,
+          "id": 70,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -6928,9 +7103,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 279
+            "y": 287
           },
-          "id": 70,
+          "id": 71,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -7054,9 +7229,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 287
+            "y": 295
           },
-          "id": 71,
+          "id": 72,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7110,9 +7285,9 @@
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 287
+            "y": 295
           },
-          "id": 72,
+          "id": 73,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -7181,9 +7356,9 @@
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 287
+            "y": 295
           },
-          "id": 73,
+          "id": 74,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7330,9 +7505,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 295
+            "y": 303
           },
-          "id": 74,
+          "id": 75,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -7421,9 +7596,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 295
+            "y": 303
           },
-          "id": 75,
+          "id": 76,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7610,9 +7785,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 302
+            "y": 310
           },
-          "id": 76,
+          "id": 77,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7648,9 +7823,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 311
+        "y": 319
       },
-      "id": 88,
+      "id": 89,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -7767,9 +7942,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 312
+            "y": 320
           },
-          "id": 78,
+          "id": 79,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7926,9 +8101,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 312
+            "y": 320
           },
-          "id": 79,
+          "id": 80,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -7989,9 +8164,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 320
+            "y": 328
           },
-          "id": 80,
+          "id": 81,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -8114,9 +8289,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 320
+            "y": 328
           },
-          "id": 81,
+          "id": 82,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8274,9 +8449,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 328
+            "y": 336
           },
-          "id": 82,
+          "id": 83,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8469,9 +8644,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 328
+            "y": 336
           },
-          "id": 83,
+          "id": 84,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8532,9 +8707,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 336
+            "y": 344
           },
-          "id": 84,
+          "id": 85,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -8634,9 +8809,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 336
+            "y": 344
           },
-          "id": 85,
+          "id": 86,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8739,9 +8914,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 344
+            "y": 352
           },
-          "id": 86,
+          "id": 87,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8899,9 +9074,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 344
+            "y": 352
           },
-          "id": 87,
+          "id": 88,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -8941,9 +9116,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 353
+        "y": 361
       },
-      "id": 103,
+      "id": 104,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -8981,9 +9156,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 354
+            "y": 362
           },
-          "id": 89,
+          "id": 90,
           "options": {
             "reduceOptions": {
               "calcs": [
@@ -9038,9 +9213,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 354
+            "y": 362
           },
-          "id": 90,
+          "id": 91,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -9180,9 +9355,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 362
+            "y": 370
           },
-          "id": 91,
+          "id": 92,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9318,9 +9493,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 362
+            "y": 370
           },
-          "id": 92,
+          "id": 93,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9409,9 +9584,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 370
+            "y": 378
           },
-          "id": 93,
+          "id": 94,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9451,9 +9626,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 370
+            "y": 378
           },
-          "id": 94,
+          "id": 95,
           "options": {
             "content": "### Failed job output\n\nThe last lines of every job that failed are collected too, but they are text\nrather than measurements, so they go to a log store rather than here. With the\nLoki sink enabled, this is the query:\n\n```\n{job=\"ghchronicle\", kind=\"job_log\"} |= \"error\"\n```\n\nSet `every.families.joblogs` to switch the collection on. GitHub deletes job\nlogs after the repository's retention period, ninety days by default, and\nanswers 410 afterwards, so an older log cannot be backfilled: what exists is\nwhat was captured while it was there.\n\nPublished to a Grafana that has a Loki datasource, with\n`cmd/publish_dashboard -loki \u003cdatasource-uid\u003e`, this panel shows those lines\ninstead of this note.\n",
             "mode": "markdown"
@@ -9520,9 +9695,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 378
+            "y": 386
           },
-          "id": 95,
+          "id": 96,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9641,9 +9816,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 378
+            "y": 386
           },
-          "id": 96,
+          "id": 97,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9675,7 +9850,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out.",
+          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. Each repository's newest list in the range, so a branch deleted before the last daily pass of `branches` is gone; one deleted since stays until the next day's list, and a repository no longer collected keeps its last list until that leaves the range.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -9761,9 +9936,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 386
+            "y": 394
           },
-          "id": 97,
+          "id": 98,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -9786,7 +9961,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT b.branch AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name, 1",
+              "rawSql": "SELECT b.branch AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn, MAX(time) OVER (PARTITION BY full_name) AS newest FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND b.time = b.newest AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name, 1",
               "refId": "A"
             }
           ],
@@ -10063,9 +10238,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 386
+            "y": 394
           },
-          "id": 98,
+          "id": 99,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -10172,9 +10347,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 394
+            "y": 402
           },
-          "id": 99,
+          "id": 100,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -10296,9 +10471,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 402
+            "y": 410
           },
-          "id": 100,
+          "id": 101,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -10354,9 +10529,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 410
+            "y": 418
           },
-          "id": 101,
+          "id": 102,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -10583,9 +10758,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 410
+            "y": 418
           },
-          "id": 102,
+          "id": 103,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -10625,9 +10800,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 419
+        "y": 427
       },
-      "id": 108,
+      "id": 109,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -10681,9 +10856,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 420
+            "y": 428
           },
-          "id": 104,
+          "id": 105,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -10775,9 +10950,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 420
+            "y": 428
           },
-          "id": 105,
+          "id": 106,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -10967,9 +11142,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 428
+            "y": 436
           },
-          "id": 106,
+          "id": 107,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -11125,9 +11300,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 437
+            "y": 445
           },
-          "id": 107,
+          "id": 108,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -11167,9 +11342,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 446
+        "y": 454
       },
-      "id": 125,
+      "id": 128,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -11323,9 +11498,9 @@
             "h": 4,
             "w": 12,
             "x": 0,
-            "y": 447
+            "y": 455
           },
-          "id": 109,
+          "id": 110,
           "options": {
             "colorMode": "value",
             "graphMode": "none",
@@ -11382,9 +11557,9 @@
             "h": 4,
             "w": 6,
             "x": 12,
-            "y": 447
+            "y": 455
           },
-          "id": 110,
+          "id": 111,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -11437,9 +11612,9 @@
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 447
+            "y": 455
           },
-          "id": 111,
+          "id": 112,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -11561,9 +11736,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 451
+            "y": 459
           },
-          "id": 112,
+          "id": 113,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -11702,9 +11877,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 451
+            "y": 459
           },
-          "id": 113,
+          "id": 114,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -11760,9 +11935,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 459
+            "y": 467
           },
-          "id": 114,
+          "id": 115,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -11866,9 +12041,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 467
+            "y": 475
           },
-          "id": 115,
+          "id": 116,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12042,9 +12217,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 459
+            "y": 467
           },
-          "id": 116,
+          "id": 117,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12067,7 +12242,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Raised\", repo AS \"Repository\", severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name, number LIMIT 25",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL ORDER BY time DESC, full_name, number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -12159,9 +12334,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 474
+            "y": 482
           },
-          "id": 117,
+          "id": 118,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12193,7 +12368,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here, and an alert fixed while it sat behind the newest hundred stays listed here as open, until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone.",
+          "description": "The alerts still open, oldest first, whatever the dashboard range: an alert is listed while its row says it is open, however long ago it was raised. A Dependabot alert names its package and advisory, a code scanning alert its rule and tool. These are not always the rows the two counts at the top of the section are made of: a sweep writes a row for each of the newest hundred alerts of a repository in every state, and a repository with more has its counts taken from a read of the open ones alone. There an open alert no sweep has reached, behind a hundred newer ones since before the collector started, is counted and not listed here. A Dependabot alert that leaves the open ones is asked for by number by the next sweep, so one fixed behind the newest hundred is written as it is now and one GitHub withdrew, which no list returns any more, is written as withdrawn, and neither stays here. A code scanning alert fixed behind the newest hundred stays listed here as open until a backfill reads the whole list. Open for is counted from the row's own date to now, so it is right when the panel is drawn rather than when the last sweep ran. The link opens the alert, which GitHub shows to the owner alone.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12323,9 +12498,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 481
+            "y": 489
           },
-          "id": 118,
+          "id": 119,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12343,7 +12518,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"What\", time AS \"Raised\", 'dependabot' AS \"Kind\", repo AS \"Repository\", severity AS \"Severity\", summary AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND alert_state = 'open' UNION ALL SELECT rule AS \"What\", time AS \"Raised\", 'code scanning' AS \"Kind\", repo AS \"Repository\", severity AS \"Severity\", tool AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND alert_state = 'open' ORDER BY 2, 3, 4, 1, 8 LIMIT 25",
+              "rawSql": "SELECT package AS \"What\", time AS \"Raised\", 'dependabot' AS \"Kind\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND alert_state = 'open' UNION ALL SELECT rule AS \"What\", time AS \"Raised\", 'code scanning' AS \"Kind\", repo AS \"Repository\", severity AS \"Severity\", tool AS \"Detail\", date_part('epoch', now() - time) AS \"Open for\", url AS \"Link\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND alert_state = 'open' ORDER BY 2, 3, 4, 1, 8 LIMIT 25",
               "refId": "A"
             }
           ],
@@ -12475,9 +12650,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 488
+            "y": 496
           },
-          "id": 119,
+          "id": 120,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12602,9 +12777,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 488
+            "y": 496
           },
-          "id": 120,
+          "id": 121,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12711,9 +12886,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 500
+            "y": 508
           },
-          "id": 121,
+          "id": 122,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12844,9 +13019,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 500
+            "y": 508
           },
-          "id": 122,
+          "id": 123,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13020,9 +13195,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 507
+            "y": 515
           },
-          "id": 123,
+          "id": 124,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13191,9 +13366,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 516
+            "y": 524
           },
-          "id": 124,
+          "id": 125,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13217,6 +13392,308 @@
           ],
           "title": "Advisories reported",
           "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "The pull requests this account opened in the temporary private fork of an advisory it reported, where a fix waits under embargo until the maintainers merge it from the advisory. Merged or closed is when the fork said so. Publishing an advisory deletes its fork, and a fix still open when the fork went is settled by asking the repository whether its head reached the branch it was for, merged if it did and unknown if not: the row is then dated when the advisory was published or closed, the merge's own moment being gone with the fork. The Title of a fix whose advisory is not published reads (not published) unless advisories.unpublished_details is on. The link opens the advisory, which lists its fork's pull requests and outlives the fork.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repository"
+                },
+                "properties": [
+                  {
+                    "id": "custom.minWidth",
+                    "value": 160
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GHSA"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 170
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pull request"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Opened"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Merged or closed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 165
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "State"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GHSA"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open the advisory (owner only)",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 533
+          },
+          "id": 126,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT x.full_name AS \"Repository\", x.ghsa AS \"GHSA\", x.number AS \"Pull request\", x.time - arrow_cast(x.seconds_open * 1000000000, 'Duration(Nanosecond)') AS \"Opened\", CASE WHEN x.fix_state IN ('merged', 'closed', 'unknown') THEN x.time END AS \"Merged or closed\", x.fix_state AS \"State\", x.title AS \"Title\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ghsa, number ORDER BY time DESC) AS rn FROM gh_advisory_fix WHERE $__timeFilter(time)) x WHERE x.rn = 1 ORDER BY x.time DESC, x.full_name, x.ghsa, x.number LIMIT 40",
+              "refId": "A"
+            }
+          ],
+          "title": "Fixes sent for advisories",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pushed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 170
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Result"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Source"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 540
+          },
+          "id": 127,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", actor AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200",
+              "refId": "A"
+            }
+          ],
+          "title": "Rules bypassed",
+          "type": "table"
         }
       ],
       "title": "Security",
@@ -13228,9 +13705,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 526
+        "y": 549
       },
-      "id": 132,
+      "id": 136,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -13368,9 +13845,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 527
+            "y": 550
           },
-          "id": 126,
+          "id": 129,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -13427,9 +13904,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 531
+            "y": 554
           },
-          "id": 127,
+          "id": 130,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13487,9 +13964,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 531
+            "y": 554
           },
-          "id": 128,
+          "id": 131,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13649,9 +14126,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 539
+            "y": 562
           },
-          "id": 129,
+          "id": 132,
           "links": [
             {
               "targetBlank": true,
@@ -13687,6 +14164,65 @@
           ],
           "title": "Usage by repository",
           "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "The AI credits of the bill, per day, by the model that spent them, at list price. It is the same money as the bill's AI credit lines in the panels above, split another way, so it is drawn apart and added to nothing. A model Copilot chose on its own is named as GitHub names it, \"Auto: \" first, and is a series apart from the same model chosen by hand. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisSoftMin": 0,
+                "drawStyle": "bars",
+                "fillOpacity": 50,
+                "gradientMode": "none",
+                "lineWidth": 1,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "normal"
+                }
+              },
+              "displayName": "${__field.labels.series}",
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 571
+          },
+          "id": 133,
+          "interval": "1d",
+          "maxDataPoints": 100,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "time_series",
+              "rawQuery": true,
+              "rawSql": "SELECT $__dateBin(time) AS time, model AS series, SUM(gross) AS cost FROM gh_ai_credit_usage WHERE $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1",
+              "refId": "A"
+            }
+          ],
+          "title": "AI credits by model",
+          "type": "timeseries"
         },
         {
           "datasource": "${DS_INFLUXDB}",
@@ -13765,9 +14301,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 548
+            "y": 579
           },
-          "id": 130,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13878,9 +14414,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 556
+            "y": 587
           },
-          "id": 131,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13920,9 +14456,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 565
+        "y": 596
       },
-      "id": 139,
+      "id": 143,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14120,9 +14656,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 566
+            "y": 597
           },
-          "id": 133,
+          "id": 137,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14328,9 +14864,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 602
           },
-          "id": 134,
+          "id": 138,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14496,9 +15032,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 576
+            "y": 607
           },
-          "id": 135,
+          "id": 139,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -14555,9 +15091,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 580
+            "y": 611
           },
-          "id": 136,
+          "id": 140,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14615,9 +15151,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 580
+            "y": 611
           },
-          "id": 137,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14819,9 +15355,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 588
+            "y": 619
           },
-          "id": 138,
+          "id": 142,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14861,9 +15397,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 598
+        "y": 629
       },
-      "id": 149,
+      "id": 153,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14896,9 +15432,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 599
+            "y": 630
           },
-          "id": 140,
+          "id": 144,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -14948,9 +15484,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 599
+            "y": 630
           },
-          "id": 141,
+          "id": 145,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15026,9 +15562,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 607
+            "y": 638
           },
-          "id": 142,
+          "id": 146,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15119,9 +15655,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 607
+            "y": 638
           },
-          "id": 143,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15182,9 +15718,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 646
           },
-          "id": 144,
+          "id": 148,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15339,9 +15875,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 623
+            "y": 654
           },
-          "id": 145,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15514,9 +16050,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 630
+            "y": 661
           },
-          "id": 146,
+          "id": 150,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15564,9 +16100,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 639
+            "y": 670
           },
-          "id": 147,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15727,9 +16263,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 639
+            "y": 670
           },
-          "id": 148,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15764,9 +16300,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 679
       },
-      "id": 166,
+      "id": 170,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -15790,9 +16326,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 649
+            "y": 680
           },
-          "id": 150,
+          "id": 154,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16213,9 +16749,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 649
+            "y": 680
           },
-          "id": 151,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16481,9 +17017,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 657
+            "y": 688
           },
-          "id": 152,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16577,9 +17113,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 668
+            "y": 699
           },
-          "id": 153,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16727,9 +17263,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 668
+            "y": 699
           },
-          "id": 154,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16905,9 +17441,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 668
+            "y": 699
           },
-          "id": 155,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17012,9 +17548,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 676
+            "y": 707
           },
-          "id": 156,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17235,9 +17771,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 684
+            "y": 715
           },
-          "id": 157,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17314,9 +17850,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 692
+            "y": 723
           },
-          "id": 158,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17364,9 +17900,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 692
+            "y": 723
           },
-          "id": 159,
+          "id": 163,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17448,9 +17984,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 730
           },
-          "id": 160,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17539,9 +18075,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 730
           },
-          "id": 161,
+          "id": 165,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17714,9 +18250,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 706
+            "y": 737
           },
-          "id": 162,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17838,9 +18374,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 706
+            "y": 737
           },
-          "id": 163,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17893,9 +18429,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 718
+            "y": 749
           },
-          "id": 164,
+          "id": 168,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17984,9 +18520,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 718
+            "y": 749
           },
-          "id": 165,
+          "id": 169,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -18023,9 +18559,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 726
+        "y": 757
       },
-      "id": 175,
+      "id": 179,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -18151,9 +18687,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 727
+            "y": 758
           },
-          "id": 167,
+          "id": 171,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -18360,9 +18896,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 731
+            "y": 762
           },
-          "id": 168,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18581,9 +19117,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 731
+            "y": 762
           },
-          "id": 169,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18731,9 +19267,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 772
           },
-          "id": 170,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18870,9 +19406,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 772
           },
-          "id": 171,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19069,9 +19605,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 751
+            "y": 782
           },
-          "id": 172,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19177,9 +19713,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 789
           },
-          "id": 173,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19484,9 +20020,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 768
+            "y": 799
           },
-          "id": 174,
+          "id": 178,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -19521,9 +20057,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 777
+        "y": 808
       },
-      "id": 180,
+      "id": 184,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -19555,9 +20091,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 778
+            "y": 809
           },
-          "id": 176,
+          "id": 180,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -19605,9 +20141,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 778
+            "y": 809
           },
-          "id": 177,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19734,9 +20270,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 789
+            "y": 820
           },
-          "id": 178,
+          "id": 182,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19828,9 +20364,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 789
+            "y": 820
           },
-          "id": 179,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {

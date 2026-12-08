@@ -162,7 +162,14 @@ whenever a family reads per repository. A one-shot run on a new state file
 applies nothing on its own: the Action's state file goes with its runner, and
 only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
-left it as it was. A store that
+left it as it was. Whole is about what GitHub lists, and GitHub lists no
+item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
+in any state. So an entry whose items GitHub can withdraw names in `Carry` the
+field each old tag became, and after the refill every row of an item it did not
+write again is read from the copy the clear set aside (`teardown.RowReader`,
+which reads only a copy named the way the clear names one) and written in the
+new shape through that store's sink alone. A carry that fails leaves the refill
+owed, and no copy is purged while its store owes the refill it backs. A store that
 can be asked decides whether it holds the old shape, and the state file's
 `stores` record decides for the SQL file, Graphite and Telegraf. Every
 destructive step names exactly one measurement, or the copy it made, in the
@@ -344,12 +351,33 @@ list twenty a repository until the sinks take their rows. What a head's
 `ReadHead.Commits` holds is added to and never replaced: a commit the default
 branch lost is still stored.
 
+**A family is marked, and its marks move, only once every sink took its rows.**
+A mark that narrows the next read (`last_run`, a stargazer list or star history
+read whole, the dependency head, the day's read of the open items, the newest
+event and inbox thread, the advisory read marks) is a
+claim that a store holds what the wider read would have found. Kept before the
+rows were written, a sink that refused them left the next pass reading the
+narrow window past rows no store held: two `-once` sweeps against a store that
+answered 503 to the first stored no `gh_commit` and no `gh_pull_request`. So
+each is learned as before and applied through `Runner.later`, which
+`settleMarks` and, a repository at a time, `settleRepoMarks` run only when
+`emit` says every sink took the rows. Every sink and not any: Loki takes every
+point and writes only events. A refused family runs again at the next tick and
+then backs off, doubling up to its cadence (`backingOff`), and after a day it is
+marked whatever that sink says, so one store gone for good does not hold the
+others back. commit_head, the runs whose jobs were listed, the open
+Dependabot alerts and the advisory fixes a pass settled keep their own
+stricter rules (`settleHeads`, `settleExpanded`, `settleAlerts`,
+`settleFixes`), which no day overrides. A family that reads only the newest page of
+a list, or a current state, does not get back what fell off it while a store
+refused; the How it works page lists which families do.
+
 **The ledger keeps a sweep's own instant for that sweep only.** A row stamped
 now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
 `Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
 dated, never stamped now.
 
-**A `url` field is absolute or it is absent.** 70 of the 99 measurements
+**A `url` field is absolute or it is absent.** 75 of the 104 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -438,6 +466,13 @@ Verified, so nobody spends an afternoon on it again:
 - `/settings/billing/{actions,packages,shared-storage}`: 410 Gone.
   `/user/settings/billing/usage`: 404. Only `/users/{login}/settings/billing/usage`
   works, and it returns full RFC 3339 timestamps in a field documented as a date.
+- A date on the AI credit report. `/users/{login}/settings/billing/ai_credit/usage`
+  names the model and the tokens the usage report lacks, and no day: a month is
+  one line per model. Asked with `day=`, it answers that day, which on every day
+  checked (2026-12-08) added up to the usage report's `AICredits` line of the
+  day, so `billing` asks it about those days alone. A period that begins more
+  than two years back is a 400, not an empty list, and the token counts were zero
+  on every line before December 2026.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
 - `/user/installations`: 403 without a GitHub App.
@@ -548,6 +583,18 @@ Verified, so nobody spends an afternoon on it again:
   pages by cursor and ignores `page=`, and none of the five published
   repository advisories looked up there (three received, two reported) was in
   it.
+- Whether a reporter's fix was merged, after the advisory is published. The
+  fix travels through the advisory's temporary private fork (`private_fork`),
+  whose pull requests list to its collaborators and answer 304 conditionally;
+  merging from the advisory marks the fork's pull request merged and leaves
+  upstream a merge commit "Merge commit from fork" whose second parent is the
+  fix's head, so the head keeps its id (measured 2026-12-08 on a throwaway
+  advisory). Publishing deletes the fork, documented and not measured, so
+  `gh_advisory_fix` keeps each fix last seen open in the state file and asks
+  `compare/{branch}...{head}` upstream once the fork is gone: "behind" or
+  "identical" is merged, anything else `unknown`, since a head rewritten after
+  the last read ends the same way as one never merged. A closed advisory keeps
+  its fork.
 - The SBOM in one call, for much longer. GitHub said `dependency-graph/sbom`
   would not be accessible after 2026-11-13; on 2026-12-02 it still answered,
   with a Sunset header. `generate-report` answers 201 with a new report's
@@ -558,7 +605,20 @@ Verified, so nobody spends an afternoon on it again:
   storage answers an Authorization header 401. GitHub Enterprise Server's
   documentation has only the one call up to 3.21, so `Dependencies` falls back
   to it when an answer carried `X-GitHub-Enterprise-Version`. A late report's id
-  is kept in memory for the next pass, which asks for it once.
+  is kept in memory for the next pass, which asks for it once and reads it
+  even if the head moved since: it is that commit's photograph, dated the day
+  it was asked, and the range ends there. Read only for the head it was asked
+  at, a slow report of a repository pushed to between every two passes was
+  never read, and its range never written.
+- Rule suites asked without a window, or with one it does not know. With no
+  `time_period` the list looks back a day, and so it does for `year`, `Month`
+  or `foo`, with a 200 and no error (2026-12-08: 0 suites for each, 68 for
+  `month`, its longest); an unknown `rule_suite_result` answers every result,
+  passes included. A month is all GitHub keeps. The list answers 404 to a
+  token without admin on the repository, push access included
+  (conda-forge/phonometry-feedstock, cli/cli), and the fine-grained permission
+  documented is Administration: read. The organization's list answers 403 on
+  a plan without Enterprise.
 
 ## Working here
 

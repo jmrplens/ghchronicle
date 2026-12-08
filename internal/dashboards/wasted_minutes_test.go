@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// TestElasticsearchWeighsTheWastedShareByMinutes is "Minutes spent on failed
-// runs" in Elasticsearch, evaluated over the runs of two repositories. The
+// TestElasticsearchWeighsTheWastedShareByMinutes is ciWastedTitle, "Minutes
+// spent on failed runs" until 2.9.0, in Elasticsearch, evaluated over the runs
+// of two repositories. The
 // 2.6.2 review found it drawing the success rate of the runs where the SQL
 // stores draw the minutes the failed ones took and their share of all the
 // minutes, under a description calling one the complement of the other. It is
@@ -28,7 +29,7 @@ func TestElasticsearchWeighsTheWastedShareByMinutes(t *testing.T) {
 	run("site", "failure", 50)
 	run("site", cancelledRun, 30)
 	run("docs", "success", 20)
-	rows := evalESPanel(t, mustPanel(t, rendered(t, "elasticsearch"), "Minutes spent on failed runs"), docs)
+	rows := evalESPanel(t, mustPanel(t, rendered(t, "elasticsearch"), ciWastedTitle), docs)
 	want := map[string]map[string]float64{
 		"site": {"Wasted": 80, "Total": 180, "Share": 80.0 / 180},
 		"docs": {"Wasted": 0, "Total": 20, "Share": 0},

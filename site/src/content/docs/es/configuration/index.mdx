@@ -91,7 +91,10 @@ caracteres.
 Esta es toda la razón de que el fichero se pueda versionar. La configuración es
 la forma del despliegue y le corresponde estar en control de versiones; los
 tokens son credenciales y les corresponde un fichero de entorno con modo 600, o
-un almacén de secretos.
+un almacén de secretos. systemd lee ese fichero para un servicio que arranca;
+cualquier otra cosa se lo pasa al binario con
+[`-env-file`](/ghchronicle/es/reference/cli/#el-fichero-de-credenciales), que
+lo lee del mismo modo antes de expandir los `${VAR}` de aquí.
 
 <FileTree>
 
@@ -128,7 +131,7 @@ La reserva se escala por cubo; ver [límites de la API](/ghchronicle/es/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Once cosas, y borrar el fichero cuesta una distinta por cada una:
+Doce cosas, y borrar el fichero cuesta una distinta por cada una:
 
 - `last_run`, cuándo corrió cada familia por última vez. Sin él todas las
   familias vencen a la vez, así que la pasada siguiente es completa, salvo que
@@ -137,7 +140,18 @@ Once cosas, y borrar el fichero cuesta una distinta por cada una:
   Junto a ellas, `actions/unfinished` es cuándo hubo que repetir por primera vez
   la pasada de `actions` que sigue a la última parada que lo necesitó; un día
   después esa pasada se marca como ejecutada, le falte lo que le falte. Se queda
-  en el archivo, y no significa nada cuando es anterior a `actions`.
+  en el archivo, y no significa nada cuando es anterior a `actions`. Y
+  `<family>/refused` y `<family>/retried` son cuándo un destino rechazó por
+  primera vez las filas de una familia desde la última pasada suya entregada, y
+  cuándo corrió la última pasada que un destino rechazó. Esa familia no se marca
+  como ejecutada, y de las marcas de abajo que su pasada aprendió solo se mueven
+  `coauthored`, un total acumulado que cada pasada escribe entero, y los
+  repositorios que encontró `reported`, que solo ensanchan la siguiente lectura.
+  La siguiente pasada es en el siguiente tic, luego tras esperas que se doblan
+  hasta la cadencia de la propia familia, y al cabo de un día la familia se marca
+  diga lo que diga ese destino; [qué
+  familias](/ghchronicle/es/how/#el-fallo-es-por-repositorio-no-por-pasada)
+  vuelven a leer las filas rechazadas. Una pasada entregada entera borra las dos.
 - `first_saw`, cuándo se recorrió entera por primera vez la lista de
   stargazers de cada repositorio. Solo se escribe tras un recorrido que volvió
   sin error. Sin él el recorrido completo de la lista de stargazers se vuelve a
@@ -185,11 +199,21 @@ Once cosas, y borrar el fichero cuesta una distinta por cada una:
   se fusiona.
 - `reported`, cada repositorio ajeno a la cuenta donde la familia `reported`
   encontró un advisory que la nombra, o que nombró el buzón o la base global de
-  advisories, y hasta dónde se leyeron por última vez el buzón y la base. Sin él
-  la pasada siguiente lee los últimos treinta días de los dos, y un repositorio
-  que solo nombraba un hilo del buzón ya desaparecido se vuelve a encontrar solo
-  cuando se mueve alguno de sus advisories o con un backfill, que lee los dos
-  enteros.
+  advisories, hasta dónde se leyeron por última vez el buzón y la base, y cada
+  arreglo que la cuenta abrió en el fork privado de un advisory y vio abierto
+  por última vez, con su cabeza y la rama a la que iba. Sin él la pasada
+  siguiente lee los últimos treinta días de los dos, un repositorio que solo
+  nombraba un hilo del buzón ya desaparecido se vuelve a encontrar solo cuando
+  se mueve alguno de sus advisories o con un backfill, que lee los dos enteros,
+  y un arreglo cuyo fork borró la publicación del advisory se queda abierto en
+  los almacenes, porque nada más recuerda por qué cabeza preguntar.
+- `open_alerts`, cada alerta de Dependabot que el listado de cada repositorio
+  dio por abierta la última vez, guardada entera, para que una que GitHub
+  retira, y que entonces sale de todos los listados, se pida por número y se
+  escriba como `withdrawn`. Una alerta se olvida solo cuando todos los destinos
+  aceptaron la fila que la cerró; una lectura que un destino rechazó añade lo
+  que encontró abierto y no olvida nada. Sin él una alerta retirada antes de la
+  lectura siguiente nunca se pregunta, y su fila sigue abierta.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -201,13 +225,17 @@ Once cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las once cuestan solo cuota, porque lo que se vuelve a recoger se
+Siete de las doce cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
 la cabeza ha desaparecido. También `reported`: un repositorio que solo nombró un
 hilo de la bandeja, cuando el hilo ya no está, solo se encuentra otra vez cuando
-se mueve uno de sus avisos. `commit_head` puede dejar una segunda fila de un
+se mueve uno de sus avisos, y un arreglo cuyo fork ya no está no se resuelve
+nunca. Y
+`open_alerts`: una alerta que GitHub retira mientras el fichero no está sale
+de todos los listados antes de que una lectura la vuelva a guardar, y su fila
+dice abierta para siempre. `commit_head` puede dejar una segunda fila de un
 commit, como dice su entrada. También pierde algo `stores`: qué versión escribió
 primero en un almacén al que no se le puede preguntar cuál es la clave de sus
 filas, y una relectura que una migración aún debe, son preguntas que nada puede
@@ -223,7 +251,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las once. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las doce. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

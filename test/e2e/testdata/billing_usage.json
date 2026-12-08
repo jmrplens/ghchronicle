@@ -23,6 +23,18 @@
       "discountAmount": 0,
       "netAmount": 10,
       "repositoryName": ""
+    },
+    {
+      "date": "@DAYS_AGO_9@T10:26:30Z",
+      "product": "copilot",
+      "sku": "Copilot AI Credits",
+      "quantity": 845.186435,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 8.45186435,
+      "discountAmount": 7.96534955,
+      "netAmount": 0.4865148,
+      "repositoryName": ""
     }
   ]
 }

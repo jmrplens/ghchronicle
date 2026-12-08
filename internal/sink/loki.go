@@ -133,6 +133,9 @@ func (l *Loki) Close() error { return nil }
 type lokiEvent struct {
 	// kind is the stream label, the thing you filter on first.
 	kind string
+	// family is the one that writes the measurement, whose cadence is how
+	// late its line can be when it is first seen: see LokiStreams.
+	family string
 	// message builds the human-readable half of the line. The structured half
 	// is every tag and field, attached as JSON.
 	message func(p Point) string
@@ -140,6 +143,23 @@ type lokiEvent struct {
 	// writes rows of both kinds; nil is every row. A row it turns away is not
 	// counted as dropped, since no horizon kept it out: it was never a line.
 	only func(p Point) bool
+}
+
+// LokiStream is the stream a measurement's events go to, and the family
+// that writes them.
+type LokiStream struct{ Kind, Family string }
+
+// LokiStreams is, for every measurement that has events, its stream and the
+// family that writes it. Every line is dated when the thing happened, which
+// the family sees only at its next pass, so a stream looks back its family's
+// cadence: internal/migrate's sweep of the fake holds each family here to the
+// one that writes the measurement.
+func LokiStreams() map[string]LokiStream {
+	out := make(map[string]LokiStream, len(lokiEvents))
+	for m, e := range lokiEvents {
+		out[m] = LokiStream{Kind: e.kind, Family: e.family}
+	}
+	return out
 }
 
 // A tag or field is quoted into the message by name. The rendering is
@@ -160,13 +180,13 @@ func fieldOf(p Point, k string) string {
 // repositories more often than the account's own: "octocat starred go" says
 // nothing a reader can act on, and two owners can name a repository the same.
 var lokiEvents = map[string]lokiEvent{
-	"gh_star": {kind: "star", message: func(p Point) string {
+	"gh_star": {kind: "star", family: "stars", message: func(p Point) string {
 		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
 	}},
-	"gh_star_given": {kind: "star_given", message: func(p Point) string {
+	"gh_star_given": {kind: "star_given", family: "outbound", message: func(p Point) string {
 		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
 	}},
-	"gh_fork": {kind: "fork", message: func(p Point) string {
+	"gh_fork": {kind: "fork", family: "forks", message: func(p Point) string {
 		return fmt.Sprintf("%s forked %s", tagOf(p, "by"), tagOf(p, "full_name"))
 	}},
 	// The publication, not gh_release. That row is stamped at the sweep
@@ -177,31 +197,31 @@ var lokiEvents = map[string]lokiEvent{
 	// cent, for the 2 releases published in those hours. The download count
 	// is a gauge, and the stream keeps its name so a query written against it
 	// still reads it.
-	"gh_release_published": {kind: "release", message: func(p Point) string {
+	"gh_release_published": {kind: "release", family: "repo", message: func(p Point) string {
 		what := "release"
 		if fieldOf(p, "prerelease") == "true" {
 			what = "prerelease"
 		}
 		return fmt.Sprintf("published %s %s of %s", what, tagOf(p, "tag"), tagOf(p, "full_name"))
 	}},
-	"gh_package_version": {kind: "package", message: func(p Point) string {
+	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
 		return fmt.Sprintf("published %s:%s", tagOf(p, "package"), tagOf(p, "tag"))
 	}},
-	"gh_pull_request": {kind: "pull_request", message: func(p Point) string {
+	"gh_pull_request": {kind: "pull_request", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("pull request %s#%s %s by %s, %s lines changed",
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(tagOf(p, "state")),
 			tagOf(p, "author"), fieldOf(p, "churn"))
 	}},
 	// The state is a field: a dismissal moves it after the review's own date.
-	"gh_pull_request_review": {kind: "review", message: func(p Point) string {
+	"gh_pull_request_review": {kind: "review", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("%s reviewed %s#%s: %s", tagOf(p, "reviewer"),
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(fieldOf(p, "review_state")))
 	}},
-	"gh_issue": {kind: "issue", message: func(p Point) string {
+	"gh_issue": {kind: "issue", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("issue %s#%s %s by %s", tagOf(p, "full_name"),
 			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), tagOf(p, "author"))
 	}},
-	"gh_commit": {kind: "commit", message: func(p Point) string {
+	"gh_commit": {kind: "commit", family: "commits", message: func(p Point) string {
 		return fmt.Sprintf("%s %s: %s (+%s -%s)", tagOf(p, "sha"), tagOf(p, "author"),
 			fieldOf(p, "headline"), fieldOf(p, "additions"), fieldOf(p, "deletions"))
 	}},
@@ -213,52 +233,58 @@ var lokiEvents = map[string]lokiEvent{
 	// the workflow that failed. A log line is read by tailing and grepping, and
 	// the path is what makes both work. Nothing is lost either way: logLine
 	// appends every tag and field, so name="CI" is already on the same line.
-	"gh_workflow_run": {kind: "workflow_run", message: func(p Point) string {
+	"gh_workflow_run": {kind: "workflow_run", family: "actions", message: func(p Point) string {
 		return fmt.Sprintf("%s on %s: %s after %ss", tagOf(p, "workflow"),
 			tagOf(p, "full_name"), tagOf(p, "conclusion"), fieldOf(p, "duration_seconds"))
 	}},
-	"gh_repo_activity": {kind: "repo_activity", message: func(p Point) string {
+	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),
 			tagOf(p, "full_name"), tagOf(p, "actor"))
 	}},
-	"gh_dependabot_alert_item": {kind: "alert", message: func(p Point) string {
-		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", tagOf(p, "severity"),
+	"gh_dependabot_alert_item": {kind: "alert", family: "security", message: func(p Point) string {
+		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", fieldOf(p, "alert_severity"),
 			tagOf(p, "package"), tagOf(p, "full_name"), tagOf(p, "ecosystem"), fieldOf(p, "alert_state"))
 	}},
 	// An advisory is an event when it is published or closed. The rows of
 	// one still in triage or a draft are a daily snapshot, the same row
 	// rewritten through the day, and a line for each would say every day
 	// that nothing happened.
-	"gh_repo_advisory": {kind: "advisory", message: func(p Point) string {
+	"gh_repo_advisory": {kind: "advisory", family: "advisories", message: func(p Point) string {
 		return fmt.Sprintf("%s advisory %s %s in %s", orUnknown(fieldOf(p, "severity")), tagOf(p, "ghsa"),
 			fieldOf(p, "advisory_state"), tagOf(p, "full_name"))
 	}, only: advisoryConcluded},
-	"gh_advisory_reported": {kind: "advisory_reported", message: func(p Point) string {
+	"gh_advisory_reported": {kind: "advisory_reported", family: "reported", message: func(p Point) string {
 		return fmt.Sprintf("%s's report %s %s in %s", tagOf(p, "user"), tagOf(p, "ghsa"),
 			fieldOf(p, "advisory_state"), tagOf(p, "full_name"))
 	}, only: advisoryConcluded},
-	"gh_code_scanning_analysis": {kind: "code_scanning", message: func(p Point) string {
+	// A fix is an event when it is merged or closed; open, its rows are a
+	// daily snapshot like a report's in triage.
+	"gh_advisory_fix": {kind: "advisory_fix", family: "reported", message: func(p Point) string {
+		return fmt.Sprintf("%s's fix #%s for %s %s in %s", tagOf(p, "user"), tagOf(p, "number"),
+			tagOf(p, "ghsa"), fieldOf(p, "fix_state"), tagOf(p, "full_name"))
+	}, only: func(p Point) bool { return fieldOf(p, "fix_state") != "open" }},
+	"gh_code_scanning_analysis": {kind: "code_scanning", family: "analyses", message: func(p Point) string {
 		return fmt.Sprintf("%s analyzed %s (%s): %s results", tagOf(p, "tool"),
 			tagOf(p, "full_name"), tagOf(p, "ref"), fieldOf(p, "results"))
 	}},
 	// No actor: the feed is the account's own, so the actor is the login on
 	// every row and the collector stopped writing it.
-	"gh_event": {kind: "event", message: func(p Point) string {
+	"gh_event": {kind: "event", family: "events", message: func(p Point) string {
 		return fmt.Sprintf("%s on %s", tagOf(p, "type"), tagOf(p, "full_name"))
 	}},
-	"gh_notification": {kind: "notification", message: func(p Point) string {
+	"gh_notification": {kind: "notification", family: "notifs", message: func(p Point) string {
 		return fmt.Sprintf("%s: %s (%s)", tagOf(p, "full_name"), fieldOf(p, "title"), tagOf(p, "reason"))
 	}},
-	"gh_discussion": {kind: "discussion", message: func(p Point) string {
+	"gh_discussion": {kind: "discussion", family: "discussions", message: func(p Point) string {
 		return fmt.Sprintf("discussion in %s (%s), answered %s", tagOf(p, "full_name"),
 			tagOf(p, "category"), fieldOf(p, "has_answer"))
 	}},
-	"gh_webhook_delivery": {kind: "webhook", message: func(p Point) string {
+	"gh_webhook_delivery": {kind: "webhook", family: "settings", message: func(p Point) string {
 		return fmt.Sprintf("%s delivered %s to %s: HTTP %s in %ss", tagOf(p, "hook"),
 			tagOf(p, "event"), tagOf(p, "host"), tagOf(p, "code"),
 			fieldOf(p, "duration_seconds"))
 	}},
-	"gh_job_log": {kind: "job_log", message: func(p Point) string {
+	"gh_job_log": {kind: "job_log", family: "joblogs", message: func(p Point) string {
 		return fieldOf(p, "line")
 	}},
 	// A closing, at the second the item closed. The collector also writes a
@@ -267,7 +293,7 @@ var lokiEvents = map[string]lokiEvent{
 	// rendered, it reached Loki only when an outbound pass fell in the first
 	// hour of the UTC day, and on 2026-09-28 in production none did. Opening
 	// the item is already a line of the account's event feed.
-	"gh_external_contribution": {kind: "external_contribution", message: contributionMessage, only: contributionClosed},
+	"gh_external_contribution": {kind: "external_contribution", family: "outbound", message: contributionMessage, only: contributionClosed},
 	// The environment is what a reader is looking for here, so it goes in the
 	// sentence rather than only in the logfmt tail: "which of my environments
 	// moved, and did it come up" is the question a deployment log answers.
@@ -275,7 +301,7 @@ var lokiEvents = map[string]lokiEvent{
 	// which becomes INACTIVE the moment the next deployment replaces this one
 	// and would rewrite the past of a line that was true when it was written.
 	// The outcome is a field: it moves after the deployment's own date.
-	"gh_deployment": {kind: "deployment", message: func(p Point) string {
+	"gh_deployment": {kind: "deployment", family: "deployments", message: func(p Point) string {
 		return fmt.Sprintf("%s deployed %s to %s: %s", fieldOf(p, "creator"),
 			tagOf(p, "full_name"), tagOf(p, "environment"), fieldOf(p, "outcome"))
 	}},
@@ -284,7 +310,7 @@ var lokiEvents = map[string]lokiEvent{
 	// `resolved` and `outdated` move for weeks afterwards and ride in the
 	// logfmt tail, where a reader can see they are the state at collection
 	// time rather than at the moment the line describes.
-	"gh_review_thread": {kind: "review_thread", message: func(p Point) string {
+	"gh_review_thread": {kind: "review_thread", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("%s opened a thread on %s#%s (%s), %s comments",
 			tagOf(p, "author"), tagOf(p, "full_name"), tagOf(p, "number"),
 			fieldOf(p, "path"), fieldOf(p, "comments"))
@@ -292,9 +318,23 @@ var lokiEvents = map[string]lokiEvent{
 	// The moment a protection changed, which is the one thing gh_ruleset's
 	// days_since_change cannot say afterwards. GitHub names the actor by type
 	// and id only, so the line does too; the login is not in the response.
-	"gh_ruleset_version": {kind: "ruleset", message: func(p Point) string {
+	"gh_ruleset_version": {kind: "ruleset", family: "rulesets", message: func(p Point) string {
 		return fmt.Sprintf("ruleset %s of %s saved by %s %s", tagOf(p, "ruleset"),
 			tagOf(p, "full_name"), tagOf(p, "actor_type"), fieldOf(p, "actor_id"))
+	}},
+	// The push, naming every rule it failed. A bypass is the one moment a
+	// protection did not hold, and GitHub lists it for a month.
+	"gh_rule_suite": {kind: "rule_suite", family: "rulesets", message: func(p Point) string {
+		verb := "bypassed"
+		if tagOf(p, "result") == "fail" {
+			verb = "was blocked by"
+		}
+		rules := strings.ReplaceAll(fieldOf(p, "failed_rules"), ",", ", ")
+		if rules == "" {
+			rules = "the rules"
+		}
+		return fmt.Sprintf("%s %s %s pushing %s of %s", tagOf(p, "actor"), verb, rules,
+			fieldOf(p, "ref"), tagOf(p, "full_name"))
 	}},
 }
 
@@ -396,6 +436,9 @@ var lokiNotEvents = map[string]string{
 		"re-emits every archived repository",
 	"gh_sponsorship": "a payment rather than something that happened in a repository, a " +
 		"handful a year, and every value a line would carry is already a gauge",
+	"gh_rule_failure": "the push is rendered and names every rule it failed; a line per " +
+		"rule would repeat the push once for each, and the reason GitHub gives is a value " +
+		"the tables show beside the rule",
 }
 
 type lokiStream struct {

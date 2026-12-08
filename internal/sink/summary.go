@@ -169,6 +169,16 @@ var promRules = map[string]rule{
 		mode: sum, keep: []string{"org", "product", "sku", "unit", "owner", "repo", "full_name"},
 		highest: []string{"price_per_unit"},
 	},
+	// The same money as the bill's AI credit lines, split by model; a panel
+	// reads one or the other, never both added up.
+	"gh_ai_credit_usage": {
+		mode: sum, keep: []string{"product", "sku", "model", "unit"},
+		highest: []string{"price_per_unit"},
+	},
+	"gh_org_ai_credit_usage": {
+		mode: sum, keep: []string{"org", "product", "sku", "model", "unit"},
+		highest: []string{"price_per_unit"},
+	},
 
 	// Dated items, reduced to a count and the mean of their numbers.
 	"gh_pull_request": {mode: count, as: "gh_pull_requests", keep: []string{"owner", "repo", "full_name", "state"}},
@@ -239,6 +249,7 @@ var promRules = map[string]rule{
 	// a count of reports is not a rate anyone watches.
 	"gh_repo_advisory":     {mode: skip},
 	"gh_advisory_reported": {mode: skip},
+	"gh_advisory_fix":      {mode: skip},
 
 	// Text, not a number. It goes to a log store.
 	"gh_job_log": {mode: skip},
@@ -250,8 +261,16 @@ var promRules = map[string]rule{
 	// because the changelog is the history gh_ruleset.days_since_change only
 	// summarizes, and a series per version id would never move again.
 	"gh_ruleset_version": {mode: count, as: "gh_ruleset_versions", keep: []string{"owner", "repo", "full_name", "ruleset", "actor_type"}},
-	"gh_environment":     {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
-	"gh_deploy_key":      {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
+	// Every push the rules did not simply let through, and every rule it
+	// failed, dated when it was pushed. Counted, like the versions: a series
+	// per suite would never move again, and "bypassed how often, by whom, of
+	// which rule" is the question. A ruleset is kept by its id, and its name
+	// rides along as a label, as every gauge is stamped at the sweep: a
+	// rename moves the label on the next sweep and leaves no row behind.
+	"gh_rule_suite":   {mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type", "actor"}},
+	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset_id", "rule_type"}, labels: []string{"ruleset_name"}},
+	"gh_environment":  {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
+	"gh_deploy_key":   {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
 
 	// Added with the coverage audit. The per-item ones become counts, the
 	// standing ones keep their newest value, and the pure history is skipped.
@@ -269,7 +288,10 @@ var promRules = map[string]rule{
 	// kept, since that is a series per star.
 	"gh_star_given":            {mode: count, as: "gh_stars_given", keep: []string{"user", "language"}},
 	"gh_external_contribution": {mode: count, as: "gh_external_contributions", keep: []string{"user", "owner", "repo", "full_name"}, absentIsZero: []string{"merged"}},
-	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name", "severity"}, labels: []string{"alert_state"}},
+	// The severity is a field since 2.9.0, for the reason the state is: an
+	// advisory re-rated after the alert was raised made it two rows. The
+	// label is called what the field is.
+	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "alert_severity"}},
 	"gh_label":                 {mode: keepLast, keep: []string{"owner", "repo", "full_name", "label"}},
 	"gh_milestone":             {mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone", "state"}},
 	"gh_contribution_year":     {mode: keepLast, keep: []string{"user", "year"}},
@@ -420,6 +442,10 @@ var notAveraged = map[string]bool{
 	// the ruleset it belongs to and the actor that saved it. `versions` is
 	// its marker.
 	"version_id": true, "ruleset_id": true, "actor_id": true, "versions": true,
+	// A rule suite is GitHub's serial for one evaluated push, and the two
+	// counters are its markers: a row counts more than one only when two
+	// suites share its second.
+	"suite_id": true, "suites": true, "failures": true,
 }
 
 type acc struct {

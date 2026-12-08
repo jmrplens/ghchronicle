@@ -136,13 +136,28 @@ var dashboardsDiffer = []dashboardDiffer{
 		title: "Contributions by year", stores: []string{"graphite", "elasticsearch"},
 		reason: "answers only inside the dashboard range, so years outside it are missing",
 	},
-	// Two of the four jobs queued in the same hour: 50 where the others
-	// read 47.5.
+	// The build job ran in 90, 115 and 145 seconds: a median of 115, where
+	// the exporter's means per conclusion, 130 and 90, average 110.
 	{
-		title: "Runs in range", stores: []string{"graphite"},
-		reason: "In Graphite two facts landing in the same storage slot of one series are reduced to " +
-			"one point, so the medians are over what the storage kept",
-		only: []string{"Queue wait"},
+		title: "Slowest jobs", stores: []string{"prometheus"},
+		reason: "The exporter keeps the mean duration of a job, where the other stores take the median",
+		only:   []string{"Duration"},
+	},
+	// A row per push and rule, where Graphite counts the rows per
+	// repository, ruleset and rule.
+	{
+		title: "Rules bypassed", stores: []string{"graphite"},
+		reason: "Graphite has no way to list by date and keeps no strings, so this is the " +
+			"number of rows, a push per rule it broke, per repository, ruleset id and rule",
+	},
+	// The SQL stores add up the runner time of each run's jobs, which the
+	// fixture's runs spend two at a time, so it is more than the time the
+	// runs took from start to end.
+	{
+		title: "Time on unsuccessful runs", stores: []string{"graphite", "elasticsearch", "prometheus"},
+		reason: "Here the time is the elapsed time from the start of each run to its end, not the " +
+			"runner time the InfluxDB and PostgreSQL dashboards add up",
+		only: []string{"Wasted", "Total", "Share"},
 	},
 	{
 		title: "Force pushes", stores: []string{"graphite"},

@@ -119,7 +119,7 @@ func TestAMeanIsOverTheItemsThatCarriedTheField(t *testing.T) {
 			name:        "dependabot alerts",
 			measurement: "gh_dependabot_alert_item",
 			reduced:     "gh_dependabot_alerts",
-			tags:        map[string]string{"repo": "a", "severity": "high"},
+			tags:        map[string]string{"repo": "a"},
 			items: []map[string]any{
 				{"alerts": 1, "alert_state": "fixed", "cvss": 7.5, "seconds_to_resolve": 100},
 				{"alerts": 1, "alert_state": "fixed", "cvss_v4": 8.7, "seconds_to_resolve": 300},
@@ -1088,13 +1088,13 @@ func isAnyValuedMap(expr ast.Expr) bool {
 func TestPromotedFieldsBecomeLabels(t *testing.T) {
 	at := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	alert := func(number, state string, resolve any) Point {
-		fields := map[string]any{"alerts": 1, "alert_state": state}
+		fields := map[string]any{"alerts": 1, "alert_state": state, "alert_severity": "high"}
 		if resolve != nil {
 			fields["seconds_to_resolve"] = resolve
 		}
 		return Point{
 			Measurement: "gh_dependabot_alert_item",
-			Tags:        map[string]string{"repo": "a", "severity": "high", "number": number},
+			Tags:        map[string]string{"repo": "a", "number": number},
 			Fields:      fields, Time: at,
 		}
 	}
@@ -1135,6 +1135,11 @@ func TestPromotedFieldsBecomeLabels(t *testing.T) {
 	}
 	if byState["fixed"].Fields["count"] != 2 || byState["open"].Fields["count"] != 1 {
 		t.Errorf("counts by state: fixed = %v, open = %v", byState["fixed"].Fields["count"], byState["open"].Fields["count"])
+	}
+	// The severity moved to the fields in 2.9.0, and the panels that count
+	// resolved alerts by it read it here as the label of the same name.
+	if byState["fixed"].Tags["alert_severity"] != "high" {
+		t.Errorf("the alert's severity is not a label: %v", byState["fixed"].Tags)
 	}
 	if byState["fixed"].Fields["seconds_to_resolve_mean"] != 200.0 {
 		t.Errorf("the mean time to resolve is over the resolved alerts only: got %v, want 200",

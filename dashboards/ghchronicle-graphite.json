@@ -5469,7 +5469,7 @@
         "x": 0,
         "y": 210
       },
-      "id": 67,
+      "id": 68,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -6598,7 +6598,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Minutes that produced nothing. On the account this was written against, one repository burned 8,530 of its 15,111 minutes in a week on runs that failed. Graphite has no conclusion to filter a sum by here, so this is the whole time rather than the wasted part. Graphite has no rows: each series is reduced over the range to one number, Total, so Wasted and Share are not in this table.",
+          "description": "Time that produced nothing: Wasted is the time of the runs that did not succeed, and Share is its part of Total, the time of every run. A canceled run is wasted time too, since it was spent and nothing came of it. Here the time is the elapsed time from the start of each run to its end, not the runner time the InfluxDB and PostgreSQL dashboards add up: a run with twenty parallel jobs counts once. Graphite has no conclusion to filter a sum by here, so this is the whole time rather than the wasted part. Graphite has no rows: each series is reduced over the range to one number, Total, so Wasted and Share are not in this table.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6695,7 +6695,7 @@
               "textEditor": true
             }
           ],
-          "title": "Minutes spent on failed runs",
+          "title": "Time on unsuccessful runs",
           "transformations": [
             {
               "id": "reduce",
@@ -6876,6 +6876,27 @@
           "type": "table"
         },
         {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 257
+          },
+          "id": 63,
+          "options": {
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the jobs that failed and then passed when their run was re-run, how often and in what share of their runs.\n\nA run's id is a value and not part of the path, so Graphite cannot pair the failed attempt of a job with the attempt that passed.\n\nEach row of it links to the item on GitHub.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Jobs that passed on a re-run",
+          "type": "text"
+        },
+        {
           "datasource": "${DS_GRAPHITE}",
           "description": "Which step, not which job. This is the question that otherwise gets answered by reading job logs, and it comes from a table already collected. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the counts are over what the storage kept.",
           "fieldConfig": {
@@ -6948,9 +6969,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 257
+            "y": 265
           },
-          "id": 63,
+          "id": 64,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -7024,9 +7045,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 257
+            "y": 265
           },
-          "id": 64,
+          "id": 65,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the workflows declared in a repository with no run in the range, a join between two measurements.\n\nGraphite has paths, not rows, and no operation that removes the series present in one tree from another.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -7064,9 +7085,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 265
+            "y": 273
           },
-          "id": 65,
+          "id": 66,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -7169,9 +7190,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 265
+            "y": 273
           },
-          "id": 66,
+          "id": 67,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -7245,9 +7266,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 274
+        "y": 282
       },
-      "id": 77,
+      "id": 78,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -7387,9 +7408,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 275
+            "y": 283
           },
-          "id": 68,
+          "id": 69,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "value",
@@ -7495,9 +7516,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 279
+            "y": 287
           },
-          "id": 69,
+          "id": 70,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -7563,9 +7584,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 279
+            "y": 287
           },
-          "id": 70,
+          "id": 71,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -7691,9 +7712,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 287
+            "y": 295
           },
-          "id": 71,
+          "id": 72,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -7784,9 +7805,9 @@
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 287
+            "y": 295
           },
-          "id": 72,
+          "id": 73,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -7917,9 +7938,9 @@
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 287
+            "y": 295
           },
-          "id": 73,
+          "id": 74,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -8098,9 +8119,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 295
+            "y": 303
           },
-          "id": 74,
+          "id": 75,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -8197,9 +8218,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 295
+            "y": 303
           },
-          "id": 75,
+          "id": 76,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -8273,9 +8294,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 302
+            "y": 310
           },
-          "id": 76,
+          "id": 77,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the commits that left the branch red, joined to the runs that failed on them.\n\nGraphite has no join and no strings, so neither the hash nor the commit message exists there.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -8294,9 +8315,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 311
+        "y": 319
       },
-      "id": 88,
+      "id": 89,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -8383,9 +8404,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 312
+            "y": 320
           },
-          "id": 78,
+          "id": 79,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -8546,9 +8567,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 312
+            "y": 320
           },
-          "id": 79,
+          "id": 80,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -8642,9 +8663,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 320
+            "y": 328
           },
-          "id": 80,
+          "id": 81,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -8755,9 +8776,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 320
+            "y": 328
           },
-          "id": 81,
+          "id": 82,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -8916,9 +8937,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 328
+            "y": 336
           },
-          "id": 82,
+          "id": 83,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -9118,9 +9139,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 328
+            "y": 336
           },
-          "id": 83,
+          "id": 84,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -9214,9 +9235,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 336
+            "y": 344
           },
-          "id": 84,
+          "id": 85,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -9318,9 +9339,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 336
+            "y": 344
           },
-          "id": 85,
+          "id": 86,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -9457,9 +9478,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 344
+            "y": 352
           },
-          "id": 86,
+          "id": 87,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -9621,9 +9642,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 344
+            "y": 352
           },
-          "id": 87,
+          "id": 88,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -9697,9 +9718,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 353
+        "y": 361
       },
-      "id": 103,
+      "id": 104,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -9737,9 +9758,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 354
+            "y": 362
           },
-          "id": 89,
+          "id": 90,
           "maxDataPoints": 5000,
           "options": {
             "reduceOptions": {
@@ -9793,9 +9814,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 354
+            "y": 362
           },
-          "id": 90,
+          "id": 91,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -9937,9 +9958,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 362
+            "y": 370
           },
-          "id": 91,
+          "id": 92,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10082,9 +10103,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 362
+            "y": 370
           },
-          "id": 92,
+          "id": 93,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10207,9 +10228,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 370
+            "y": 378
           },
-          "id": 93,
+          "id": 94,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10283,9 +10304,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 370
+            "y": 378
           },
-          "id": 94,
+          "id": 95,
           "options": {
             "content": "### Failed job output\n\nThe last lines of every job that failed are collected too, but they are text\nrather than measurements, so they go to a log store rather than here. With the\nLoki sink enabled, this is the query:\n\n```\n{job=\"ghchronicle\", kind=\"job_log\"} |= \"error\"\n```\n\nSet `every.families.joblogs` to switch the collection on. GitHub deletes job\nlogs after the repository's retention period, ninety days by default, and\nanswers 410 afterwards, so an older log cannot be backfilled: what exists is\nwhat was captured while it was there.\n\nPublished to a Grafana that has a Loki datasource, with\n`cmd/publish_dashboard -loki \u003cdatasource-uid\u003e`, this panel shows those lines\ninstead of this note.\n",
             "mode": "markdown"
@@ -10352,9 +10373,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 378
+            "y": 386
           },
-          "id": 95,
+          "id": 96,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10477,9 +10498,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 378
+            "y": 386
           },
-          "id": 96,
+          "id": 97,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10545,7 +10566,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. Graphite names each row repository, branch and whether it is the default from the path. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here.",
+          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. Graphite names each row repository, branch and whether it is the default from the path. It cannot find each repository's newest list, so it keeps the branches listed in the two days before the end of the range, each at its newest reading: a branch deleted in those two days is still here. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10631,9 +10652,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 386
+            "y": 394
           },
-          "id": 97,
+          "id": 98,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -10656,7 +10677,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(github.branch.*.*.*.*.$repo.days_since_commit, 6, 2, 4))",
+              "target": "removeEmptySeries(aliasByNode(consolidateBy(removeBelowValue(filterSeries(transformNull(movingWindow(github.branch.*.*.*.*.$repo.days_since_commit, \"2d\", \"last\", 0), -1), \"last\", \"\u003e=\", 0), 0), \"last\"), 6, 2, 4))",
               "textEditor": true
             }
           ],
@@ -10937,9 +10958,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 386
+            "y": 394
           },
-          "id": 98,
+          "id": 99,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -11080,9 +11101,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 394
+            "y": 402
           },
-          "id": 99,
+          "id": 100,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -11208,9 +11229,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 402
+            "y": 410
           },
-          "id": 100,
+          "id": 101,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -11298,9 +11319,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 410
+            "y": 418
           },
-          "id": 101,
+          "id": 102,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -11458,9 +11479,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 410
+            "y": 418
           },
-          "id": 102,
+          "id": 103,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -11537,9 +11558,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 419
+        "y": 427
       },
-      "id": 108,
+      "id": 109,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -11593,9 +11614,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 420
+            "y": 428
           },
-          "id": 104,
+          "id": 105,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -11668,9 +11689,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 420
+            "y": 428
           },
-          "id": 105,
+          "id": 106,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -11812,9 +11833,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 428
+            "y": 436
           },
-          "id": 106,
+          "id": 107,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -11963,9 +11984,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 437
+            "y": 445
           },
-          "id": 107,
+          "id": 108,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -12039,9 +12060,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 446
+        "y": 454
       },
-      "id": 125,
+      "id": 128,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -12195,9 +12216,9 @@
             "h": 4,
             "w": 12,
             "x": 0,
-            "y": 447
+            "y": 455
           },
-          "id": 109,
+          "id": 110,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "value",
@@ -12253,9 +12274,9 @@
             "h": 4,
             "w": 6,
             "x": 12,
-            "y": 447
+            "y": 455
           },
-          "id": 110,
+          "id": 111,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -12331,9 +12352,9 @@
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 447
+            "y": 455
           },
-          "id": 111,
+          "id": 112,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -12477,9 +12498,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 451
+            "y": 459
           },
-          "id": 112,
+          "id": 113,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -12590,9 +12611,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 451
+            "y": 459
           },
-          "id": 113,
+          "id": 114,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -12681,9 +12702,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 459
+            "y": 467
           },
-          "id": 114,
+          "id": 115,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -12789,9 +12810,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 467
+            "y": 475
           },
-          "id": 115,
+          "id": 116,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -12860,7 +12881,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Graphite names each row repository, severity and package from the path and keeps no text, so the advisory is missing. Graphite has no rows: each series is reduced over the range to two numbers, Alerts and Time to resolve, so Raised, CVSS and Outcome are not in this table. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Graphite names each row repository and package from the path and keeps no text, so the advisory and the severity are missing: the severity moves after an alert is raised, so it is a field, which Graphite does not keep as text. Graphite has no rows: each series is reduced over the range to two numbers, Alerts and Time to resolve, so CVSS and Outcome are not in this table. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12972,9 +12993,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 459
+            "y": 467
           },
-          "id": 116,
+          "id": 117,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -12997,7 +13018,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(groupByNodes(github.dependabot_alert_item.*.*.*.*.*.*.*.*.$repo.*.*.seconds_to_resolve, \"avg\", 3, 10, 12, 8), 1, 2, 3))",
+              "target": "removeEmptySeries(aliasByNode(groupByNodes(github.dependabot_alert_item.*.*.*.*.*.*.*.$repo.seconds_to_resolve, \"avg\", 3, 9, 8), 1, 2))",
               "textEditor": true
             }
           ],
@@ -13021,7 +13042,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Count": "Alerts",
-                  "Field": "Repository, severity, package",
+                  "Field": "Repository, package",
                   "Median": "Time to resolve"
                 }
               }
@@ -13032,7 +13053,7 @@
                 "excludeByName": {},
                 "indexByName": {
                   "Alerts": 1,
-                  "Repository, severity, package": 0,
+                  "Repository, package": 0,
                   "Time to resolve": 2
                 },
                 "renameByName": {}
@@ -13126,9 +13147,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 474
+            "y": 482
           },
-          "id": 117,
+          "id": 118,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13202,9 +13223,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 481
+            "y": 489
           },
-          "id": 118,
+          "id": 119,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the alerts still open, oldest first, with a link to each.\n\nGraphite keeps no strings, and has no way to list by date.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -13338,9 +13359,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 488
+            "y": 496
           },
-          "id": 119,
+          "id": 120,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13499,9 +13520,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 488
+            "y": 496
           },
-          "id": 120,
+          "id": 121,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13642,9 +13663,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 500
+            "y": 508
           },
-          "id": 121,
+          "id": 122,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13809,9 +13830,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 500
+            "y": 508
           },
-          "id": 122,
+          "id": 123,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13885,9 +13906,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 507
+            "y": 515
           },
-          "id": 123,
+          "id": 124,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each advisory, newest first, with its state, severity and summary and a link to it.\n\nGraphite keeps no strings, and an advisory is its state, its severity and its summary.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -13906,9 +13927,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 516
+            "y": 524
           },
-          "id": 124,
+          "id": 125,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each advisory, newest first, with its state, severity and summary and a link to it.\n\nGraphite keeps no strings, and an advisory is its state, its severity and its summary.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -13916,6 +13937,173 @@
           "targets": [],
           "title": "Advisories reported",
           "type": "text"
+        },
+        {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 533
+          },
+          "id": 126,
+          "options": {
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each fix, newest first, with its state and a link to its advisory.\n\nGraphite keeps no strings, and a fix is its state and its title.\n\nEach row of it links to the item on GitHub.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Fixes sent for advisories",
+          "type": "text"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Graphite has no way to list by date and keeps no strings, so this is the number of rows, a push per rule it broke, per repository, ruleset id and rule over the range, named from the path, with no ruleset name, Pushed date, Result, Source, actor, ref or reason. Pushes by one actor to one kind of ref in one second are one row, as they are in every store; GitHub's own count of them, a suite per commit, is gh_rule_suite's suites. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pushed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 170
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Result"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Source"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 540
+          },
+          "id": 127,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(sortBy(aliasByNode(groupByNodes(isNonNull(removeEmptySeries(github.rule_failure.*.*.*.*.$repo.*.*.*.*.failures)), \"sum\", 3, 6, 9, 8), 1, 2, 3), \"sum\", true), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "textEditor": true
+            }
+          ],
+          "title": "Rules bypassed",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "sum"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Repository, ruleset id, rule",
+                  "Total": "Pushes"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Repository, ruleset id, rule": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
       "title": "Security",
@@ -13927,9 +14115,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 526
+        "y": 549
       },
-      "id": 132,
+      "id": 136,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -14067,9 +14255,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 527
+            "y": 550
           },
-          "id": 126,
+          "id": 129,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -14143,9 +14331,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 531
+            "y": 554
           },
-          "id": 127,
+          "id": 130,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -14204,9 +14392,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 531
+            "y": 554
           },
-          "id": 128,
+          "id": 131,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -14368,9 +14556,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 539
+            "y": 562
           },
-          "id": 129,
+          "id": 132,
           "links": [
             {
               "targetBlank": true,
@@ -14440,6 +14628,66 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "The AI credits of the bill, per day, by the model that spent them, at list price. It is the same money as the bill's AI credit lines in the panels above, split another way, so it is drawn apart and added to nothing. A model Copilot chose on its own is named as GitHub names it, \"Auto: \" first, and is a series apart from the same model chosen by hand. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisSoftMin": 0,
+                "drawStyle": "bars",
+                "fillOpacity": 50,
+                "gradientMode": "none",
+                "lineWidth": 1,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "normal"
+                }
+              },
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 571
+          },
+          "id": 133,
+          "interval": "1d",
+          "maxDataPoints": 5000,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "aliasSub(consolidateBy(groupByNode(summarize(github.ai_credit_usage.*.*.*.*.*.gross, '$bucket_1d', \"sum\"), 2, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")",
+              "textEditor": true
+            }
+          ],
+          "title": "AI credits by model",
+          "type": "timeseries"
         },
         {
           "datasource": "${DS_GRAPHITE}",
@@ -14518,9 +14766,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 548
+            "y": 579
           },
-          "id": 130,
+          "id": 134,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -14665,9 +14913,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 556
+            "y": 587
           },
-          "id": 131,
+          "id": 135,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -14741,9 +14989,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 565
+        "y": 596
       },
-      "id": 139,
+      "id": 143,
       "panels": [
         {
           "description": "",
@@ -14755,9 +15003,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 566
+            "y": 597
           },
-          "id": 133,
+          "id": 137,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -14776,9 +15024,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 602
           },
-          "id": 134,
+          "id": 138,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -14923,9 +15171,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 576
+            "y": 607
           },
-          "id": 135,
+          "id": 139,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -14999,9 +15247,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 580
+            "y": 611
           },
-          "id": 136,
+          "id": 140,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15060,9 +15308,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 580
+            "y": 611
           },
-          "id": 137,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15236,9 +15484,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 588
+            "y": 619
           },
-          "id": 138,
+          "id": 142,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15312,9 +15560,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 598
+        "y": 629
       },
-      "id": 149,
+      "id": 153,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -15346,9 +15594,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 599
+            "y": 630
           },
-          "id": 140,
+          "id": 144,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -15400,9 +15648,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 599
+            "y": 630
           },
-          "id": 141,
+          "id": 145,
           "maxDataPoints": 5000,
           "options": {
             "displayLabels": [],
@@ -15499,9 +15747,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 607
+            "y": 638
           },
-          "id": 142,
+          "id": 146,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -15615,9 +15863,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 607
+            "y": 638
           },
-          "id": 143,
+          "id": 147,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15711,9 +15959,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 646
           },
-          "id": 144,
+          "id": 148,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15752,9 +16000,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 623
+            "y": 654
           },
-          "id": 145,
+          "id": 149,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nGraphite keeps no strings, and has no way to list by date.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -15881,9 +16129,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 630
+            "y": 661
           },
-          "id": 146,
+          "id": 150,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15965,9 +16213,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 639
+            "y": 670
           },
-          "id": 147,
+          "id": 151,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -16121,9 +16369,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 639
+            "y": 670
           },
-          "id": 148,
+          "id": 152,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16192,9 +16440,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 679
       },
-      "id": 166,
+      "id": 170,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -16218,9 +16466,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 649
+            "y": 680
           },
-          "id": 150,
+          "id": 154,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -16634,9 +16882,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 649
+            "y": 680
           },
-          "id": 151,
+          "id": 155,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16906,9 +17154,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 657
+            "y": 688
           },
-          "id": 152,
+          "id": 156,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17006,9 +17254,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 668
+            "y": 699
           },
-          "id": 153,
+          "id": 157,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17160,9 +17408,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 668
+            "y": 699
           },
-          "id": 154,
+          "id": 158,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17354,9 +17602,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 668
+            "y": 699
           },
-          "id": 155,
+          "id": 159,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17504,9 +17752,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 676
+            "y": 707
           },
-          "id": 156,
+          "id": 160,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17730,9 +17978,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 684
+            "y": 715
           },
-          "id": 157,
+          "id": 161,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17812,9 +18060,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 692
+            "y": 723
           },
-          "id": 158,
+          "id": 162,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17896,9 +18144,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 692
+            "y": 723
           },
-          "id": 159,
+          "id": 163,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -17985,9 +18233,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 730
           },
-          "id": 160,
+          "id": 164,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18055,9 +18303,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 730
           },
-          "id": 161,
+          "id": 165,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nEach combination is its own path in Graphite, and counting how many paths a repository has is not something the function list does.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18184,9 +18432,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 706
+            "y": 737
           },
-          "id": 162,
+          "id": 166,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18342,9 +18590,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 706
+            "y": 737
           },
-          "id": 163,
+          "id": 167,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18431,9 +18679,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 718
+            "y": 749
           },
-          "id": 164,
+          "id": 168,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18544,9 +18792,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 718
+            "y": 749
           },
-          "id": 165,
+          "id": 169,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -18591,9 +18839,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 726
+        "y": 757
       },
-      "id": 175,
+      "id": 179,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18719,9 +18967,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 727
+            "y": 758
           },
-          "id": 167,
+          "id": 171,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -18916,9 +19164,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 731
+            "y": 762
           },
-          "id": 168,
+          "id": 172,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19141,9 +19389,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 731
+            "y": 762
           },
-          "id": 169,
+          "id": 173,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19295,9 +19543,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 772
           },
-          "id": 170,
+          "id": 174,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19450,9 +19698,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 772
           },
-          "id": 171,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19665,9 +19913,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 751
+            "y": 782
           },
-          "id": 172,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19777,9 +20025,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 789
           },
-          "id": 173,
+          "id": 177,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20088,9 +20336,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 768
+            "y": 799
           },
-          "id": 174,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20159,9 +20407,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 777
+        "y": 808
       },
-      "id": 180,
+      "id": 184,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20192,9 +20440,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 778
+            "y": 809
           },
-          "id": 176,
+          "id": 180,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20244,9 +20492,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 778
+            "y": 809
           },
-          "id": 177,
+          "id": 181,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20407,9 +20655,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 789
+            "y": 820
           },
-          "id": 178,
+          "id": 182,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20535,9 +20783,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 789
+            "y": 820
           },
-          "id": 179,
+          "id": 183,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

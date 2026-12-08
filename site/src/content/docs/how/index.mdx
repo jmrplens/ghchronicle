@@ -31,7 +31,7 @@ flowchart TD
     B -- "yes" --> C["Collect"]
     C --> P["Dated points"]
     P --> H["Destinations that keep the date<br/>InfluxDB, file, stdout, Telegraf, Graphite,<br/>PostgreSQL to a file, PostgreSQL,<br/>Elasticsearch"]
-    P --> L["Loki<br/>the twenty-four event renderings"]
+    P --> L["Loki<br/>the twenty-six event renderings"]
     P --> RD["Reducer<br/>current values"]
     RD --> G["Prometheus<br/>OTLP, when raw: false"]
     C --> M["Mark the family as run<br/>in the state file"]
@@ -116,9 +116,36 @@ cadence, which for the twelve-hour families is half a day.
 level=WARN msg="family failed everywhere, not marking it as run" family=security
 ```
 
+A store that refuses the rows is the other case. A family whose rows any sink
+refused is not marked as run either, and what its pass learned that narrows
+the next read stays where it was: the one-off walks of the stargazer list and
+the star history, the dependency head, the day's read of the open items, and
+where the feed, the inbox and the advisory reads stopped. Two things move all
+the same: the `coauthored` count, a running total each pass writes whole, and
+the repositories `reported` found, which only widen the next read.
+
+So the families that read back to their last run, `commits`, `issues`,
+`issueevents`, `actions`, `outbound` and `joblogs`, and those whose marks were
+held, `events`, `notifs`, `reported`, `deps` and `stars`, read the refused rows
+again. The others read a current state, which the next pass writes as it is
+then, or a window a day's refusal stays inside, such as fourteen days of
+traffic, or the newest page of a list: `artifacts`, `analyses`, `activity`,
+`discussions`, `deployments`, `rulesets`, `security`, `forks` and the releases
+of `repo`. What fell off that page while the store refused, and a current state
+of a day it refused throughout, is for a [backfill](/ghchronicle/how/backfill/).
+
+A refused family waits a tick, then as long as the refusals have lasted, never
+longer than its own cadence, so a store down for a day does not cost a pass of
+every slow family every tick. After a day the family is marked whatever that
+sink says, so one store gone for good does not hold the others back.
+
+```text
+level=WARN msg="a sink refused this family's rows, not marking it as run" family=commits since=2026-12-08T09:00:00Z
+```
+
 ## The state file
 
-`state_file` holds [eleven things](/ghchronicle/configuration/#state_file), and
+`state_file` holds [twelve things](/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 

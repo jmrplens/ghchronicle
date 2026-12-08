@@ -38,6 +38,7 @@ func (r *Runner) reported(ctx context.Context, now time.Time) ([]sink.Point, err
 		Walk:      r.walk(),
 		Details:   r.Cfg.Advisories.UnpublishedDetails,
 		Refusals:  r.refusalsFor("reported"),
+		Pending:   mem.PendingFixes(),
 	}
 	switch {
 	case r.Backfill:
@@ -53,17 +54,29 @@ func (r *Runner) reported(ctx context.Context, now time.Time) ([]sink.Point, err
 	}
 	run, err := rep.Collect(ctx, r.API, now)
 	mem.Remember(run.Remember, now)
+	// A fix seen open is kept at once: keeping one costs nothing but a
+	// question upstream. One settled is forgotten only once every sink took
+	// its row (see settleFixes), since that row is written once and the fork
+	// it was read from may already be gone.
+	mem.SettleFixes(run.Pending, nil)
+	settled := run.Settled
+	r.forgetFixes = func() { mem.SettleFixes(nil, settled) }
 	// Both marks move to a little before this read started, not to the
 	// newest item it saw: what changed while the read was under way is read
 	// again next time rather than skipped, and the margin covers a clock
 	// here that runs ahead of GitHub's. Reading a thread or an advisory twice
-	// costs nothing; each only adds a repository to a set.
-	if run.InboxRead {
-		mem.Notified = now.Add(-reportedMargin)
-	}
-	if run.Scanned && !r.Backfill {
-		mem.Scanned = now.Add(-reportedMargin)
-	}
+	// costs nothing; each only adds a repository to a set. And only once the
+	// rows are delivered (see later), while the repositories found are kept
+	// at once: they only add to what the next pass asks.
+	inbox, scanned := run.InboxRead, run.Scanned && !r.Backfill
+	r.later("", func() {
+		if inbox {
+			mem.Notified = now.Add(-reportedMargin)
+		}
+		if scanned {
+			mem.Scanned = now.Add(-reportedMargin)
+		}
+	})
 	return run.Points, err
 }
 

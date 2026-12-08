@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -139,7 +140,16 @@ func (a Applying) refill(ctx context.Context) *Refilled {
 		a.Log.Error("refill did not finish, and is still owed", append(args, "err", out.Err, "resume", a.Resume)...)
 		return out
 	}
+	a.Log.Info("refill complete", args...)
+	// Before the refill is forgotten: a store whose rows could not be carried
+	// over from the copy still owes them, and the copy is kept while it does.
+	out.Reconciled = a.reconcile(ctx, owed)
 	for _, o := range owed {
+		if stillOwed(out.Reconciled, o.Store) {
+			a.Log.Warn("refill still owed: what GitHub no longer serves was not carried over from the copy",
+				"sink", o.Store, "resume", a.Resume)
+			continue
+		}
 		if rec := a.State.Stores[o.Store]; rec != nil {
 			rec.Refill = nil
 		}
@@ -149,9 +159,13 @@ func (a Applying) refill(ctx context.Context) *Refilled {
 		// which rewrites the same rows: time lost, nothing else.
 		a.Log.Warn("refill complete and not recorded: the state file was not saved", "err", err)
 	}
-	a.Log.Info("refill complete", args...)
-	out.Reconciled = a.reconcile(ctx, owed)
 	return out
+}
+
+// stillOwed says a store's carry failed while its copy is there to carry
+// from, which the next run tries again.
+func stillOwed(reconciled []Reconciliation, store string) bool {
+	return slices.ContainsFunc(reconciled, func(r Reconciliation) bool { return r.Store == store && r.Owed })
 }
 
 // Reconciliation is one cleared measurement in one store, compared, once
@@ -165,10 +179,17 @@ type Reconciliation struct {
 	// holds now.
 	Before, After int
 	// Gone is every item the copy holds and the table does not: what GitHub
-	// no longer served, whose rows are only in the copy until it is purged.
+	// no longer served, whose rows are only in the copy until it is purged,
+	// unless the change carries them over.
 	Gone []string
-	// Err is why the two could not be compared.
+	// Carried is how many rows of those items were written back from the
+	// copy in the new shape, for a change with Migration.Carry.
+	Carried int
+	// Err is why the two could not be compared, or the rows not carried.
 	Err error
+	// Owed says the rows were not carried over while the copy is there to
+	// carry them from, so the refill stays owed and the copy is kept.
+	Owed bool
 }
 
 // reconcile compares, where the store keeps a copy and can say which items a
@@ -194,16 +215,43 @@ func (a Applying) reconcile(ctx context.Context, owed []Owed) []Reconciliation {
 				continue
 			}
 			r := Reconciliation{Store: o.Store, Measurement: m.Measurement, Aside: aside.Name}
-			if due := PurgedFrom(aside); !aside.ForGood && a.now().After(due) {
+			// Only a copy the server removes on its own is gone at its
+			// day. One ghchronicle purges itself is kept past its day for
+			// as long as the refill it backs is owed (see backs), so it is
+			// read whatever its age, and the store says if it is gone.
+			if due := PurgedFrom(aside); aside.ByServer && !aside.ForGood && a.now().After(due) {
 				r.Err = fmt.Errorf("the copy was due to be purged at %s", due.UTC().Format(timeLayout))
 			} else {
 				r.Before, r.After, r.Gone, r.Err = compareItems(ctx, reader, aside.Name, m)
+				if len(m.Carry) > 0 && (r.Err != nil || len(r.Gone) > 0) {
+					a.carryGone(ctx, &r, aside.Name, m)
+				}
 			}
 			a.logReconciled(r)
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// carryGone writes back what the comparison found gone. A failure, of the
+// comparison or of the carry, leaves the store owing the refill, so the next
+// run reads it again and carries what is still gone, unless no run could.
+func (a Applying) carryGone(ctx context.Context, r *Reconciliation, aside string, m Migration) {
+	if r.Err == nil {
+		var err error
+		if r.Carried, err = a.carry(ctx, r.Store, aside, m, r.Gone); err != nil {
+			r.Err = fmt.Errorf("not carried over: %w", err)
+		}
+	}
+	// A copy the store no longer holds is not coming back either.
+	r.Owed = r.Err != nil && !errors.Is(r.Err, errCannotCarry) && !errors.Is(r.Err, teardown.ErrNotThere)
+}
+
+// owed says the refill is still owed after this run: the walk did not end, or
+// a carry failed while its copy is there to carry from.
+func (r *Refilled) owed() bool {
+	return r != nil && (r.Err != nil || slices.ContainsFunc(r.Reconciled, func(c Reconciliation) bool { return c.Owed }))
 }
 
 // compareItems reads the items of the copy and of the table.
@@ -215,7 +263,9 @@ func compareItems(ctx context.Context, reader teardown.ItemReader, aside string,
 		return 0, 0, nil, fmt.Errorf("reading the copy: %w", err)
 	}
 	now, err := reader.Items(ctx, m.Measurement, m.Item)
-	if err != nil {
+	if err != nil && !errors.Is(err, teardown.ErrNotThere) {
+		// A table not there is a refill that wrote nothing back: every
+		// item of the copy is gone.
 		return 0, 0, nil, fmt.Errorf("reading %s: %w", m.Measurement, err)
 	}
 	for _, item := range was {
@@ -239,6 +289,10 @@ func (a Applying) logReconciled(r Reconciliation) {
 	}
 	if len(r.Gone) == 0 {
 		a.Log.Info("reconciled", args...)
+		return
+	}
+	if r.Carried > 0 {
+		a.Log.Info("reconciled", append(args, "first", sample(r.Gone), "carried_over", r.Carried)...)
 		return
 	}
 	// A warning, since those rows go with the copy: carrying them over by
