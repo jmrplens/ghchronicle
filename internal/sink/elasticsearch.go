@@ -135,9 +135,8 @@ func (e *Elasticsearch) indexFor(measurement string) string {
 // ElasticsearchDocument is the _id and the document this sink writes a point
 // as, nil for one it writes nothing of: what a migration that writes
 // documents itself has to match.
-func ElasticsearchDocument(p Point) (string, map[string]any) {
-	doc := esDocument(p)
-	if doc == nil {
+func ElasticsearchDocument(p Point) (id string, doc map[string]any) {
+	if doc = esDocument(p); doc == nil {
 		return "", nil
 	}
 	return esID(p), doc

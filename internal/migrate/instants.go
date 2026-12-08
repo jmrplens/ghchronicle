@@ -11,6 +11,7 @@ import (
 // other way of bringing a store along clears the measurement and reads it
 // again, which for runs and jobs would lose every one GitHub no longer serves.
 type Mover interface {
+	// Move moves the item's measurement in the store, or says why not.
 	Move(ctx context.Context, it Item) (Outcome, error)
 }
 

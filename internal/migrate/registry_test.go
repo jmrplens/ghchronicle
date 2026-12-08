@@ -53,17 +53,7 @@ func checkEntry(t *testing.T, m Migration) {
 	if m.Kind == Value && len(m.OldTags) > 0 {
 		t.Errorf("%s changes a value and names old tags, which only an identity change has", m.ID)
 	}
-	if len(m.Families) == 0 {
-		t.Errorf("%s names no family, so nothing could read it again", m.ID)
-	}
-	for _, f := range m.Families {
-		if !slices.Contains(config.Families(), f) {
-			t.Errorf("%s names %q, which is not a family", m.ID, f)
-		}
-	}
-	if !slices.IsSorted(m.Families) {
-		t.Errorf("%s: families %v are not sorted, which the refill's checkpoint compares", m.ID, m.Families)
-	}
+	checkFamilies(t, m)
 	tags, written := Tags(m.Measurement)
 	if !written {
 		t.Errorf("%s is about %s, which a sweep of the fake does not write", m.ID, m.Measurement)
@@ -92,6 +82,22 @@ func checkEntry(t *testing.T, m Migration) {
 		}
 	}
 	checkCarry(t, m, tags)
+}
+
+// checkFamilies holds an entry's families to being families, and sorted.
+func checkFamilies(t *testing.T, m Migration) {
+	t.Helper()
+	if len(m.Families) == 0 {
+		t.Errorf("%s names no family, so nothing could read it again", m.ID)
+	}
+	for _, f := range m.Families {
+		if !slices.Contains(config.Families(), f) {
+			t.Errorf("%s names %q, which is not a family", m.ID, f)
+		}
+	}
+	if !slices.IsSorted(m.Families) {
+		t.Errorf("%s: families %v are not sorted, which the refill's checkpoint compares", m.ID, m.Families)
+	}
 }
 
 // checkMove holds an entry to the rules of a move, and reports whether it is

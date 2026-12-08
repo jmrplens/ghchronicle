@@ -3,6 +3,7 @@ package teardown
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -84,9 +85,7 @@ func moveRow(spec MoveSpec, r Row) (Row, bool) {
 		return r, false
 	}
 	out := Row{Time: within(r.Time, id), Columns: make(map[string]any, len(r.Columns)+1)}
-	for k, v := range r.Columns {
-		out.Columns[k] = v
-	}
+	maps.Copy(out.Columns, r.Columns)
 	out.Columns[spec.Moved] = id
 	return out, true
 }
@@ -102,8 +101,10 @@ func (p *postgres) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside
 	if err := clearable(spec.Measurement); err != nil {
 		return Aside{}, untouched(err)
 	}
-	aside := Aside{Name: spec.Measurement + "-" + at.UTC().Format(stampLayout), Measurement: spec.Measurement,
-		At: at.UTC().Truncate(time.Second)}
+	aside := Aside{
+		Name: spec.Measurement + "-" + at.UTC().Format(stampLayout), Measurement: spec.Measurement,
+		At: at.UTC().Truncate(time.Second),
+	}
 	if len(aside.Name) > identifierMax {
 		return Aside{}, untouched(fmt.Errorf("%s is longer than PostgreSQL keeps a name", aside.Name))
 	}

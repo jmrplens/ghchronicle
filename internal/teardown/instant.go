@@ -2,6 +2,7 @@ package teardown
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -50,6 +51,7 @@ type Whole struct {
 // WholeAsker is a store that can say whether it holds rows dated on a whole
 // second that a move would move. Every call reads.
 type WholeAsker interface {
+	// Whole asks the store about the rows of spec's measurement.
 	Whole(ctx context.Context, spec MoveSpec) (Whole, error)
 }
 
@@ -102,13 +104,14 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 		// hold nothing to move, and still be missing every row the spool
 		// has not written back.
 		st, err := readSpoolState(spec.Spool, spec.Measurement)
-		if err != nil {
+		if err != nil && !errors.Is(err, errNoSpool) {
 			return Whole{}, err
 		}
-		if st != nil && !st.ClearSent.IsZero() {
+		if err == nil && !st.ClearSent.IsZero() {
 			return Whole{Exists: true, Movable: true, Unmovable: -1, Unfinished: fmt.Sprintf(
 				"a move set the table aside on %s and has not written all of %s back yet: %d rows",
-				st.ClearSent.Format(time.DateTime), spec.Spool, st.Rows)}, nil
+				st.ClearSent.Format(time.DateTime), spec.Spool, st.Rows,
+			)}, nil
 		}
 	}
 	tags, err := i.catalog(ctx, spec.Measurement)
@@ -130,10 +133,10 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 			}
 			q := fmt.Sprintf("SELECT time FROM %s WHERE %s AND %s AND time >= '%s' AND time < '%s' LIMIT 1",
 				table, onTheSecond, alt, end.Add(-influxWindow).Format(time.RFC3339), end.Format(time.RFC3339))
-			if err = i.sql(ctx, q, &rows); err != nil {
+			if sqlErr := i.sql(ctx, q, &rows); sqlErr != nil {
 				// Unanswered, never none: a window the server refused may
 				// be the one that holds them.
-				return Whole{}, err
+				return Whole{}, sqlErr
 			}
 			if len(rows) > 0 {
 				out.Movable = true
@@ -209,13 +212,13 @@ func (p *postgres) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	if alts := movableSQL(spec, cols); len(alts) > 0 {
 		q := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE " + onTheSecond + " AND ((" +
 			strings.Join(alts, ") OR (") + ")))"
-		if err = conn.QueryRow(ctx, q).Scan(&out.Movable); err != nil {
-			return Whole{}, err
+		if scanErr := conn.QueryRow(ctx, q).Scan(&out.Movable); scanErr != nil {
+			return Whole{}, scanErr
 		}
 	}
-	if err = conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+onTheSecond+" AND "+
-		notMovable(spec, cols)).Scan(&out.Unmovable); err != nil {
-		return Whole{}, err
+	if scanErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+onTheSecond+" AND "+
+		notMovable(spec, cols)).Scan(&out.Unmovable); scanErr != nil {
+		return Whole{}, scanErr
 	}
 	return out, nil
 }
@@ -244,10 +247,11 @@ func (e *elastic) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 		if !withID {
 			clause = "must_not"
 		}
-		q := map[string]any{"bool": map[string]any{"filter": []any{onSecond}, clause: ids}}
+		boolQuery := map[string]any{"filter": []any{onSecond}, clause: ids}
 		if withID {
-			q["bool"].(map[string]any)["minimum_should_match"] = 1
+			boolQuery["minimum_should_match"] = 1
 		}
+		q := map[string]any{"bool": boolQuery}
 		n, _, countErr := e.count(ctx, index, q)
 		return n, countErr
 	}

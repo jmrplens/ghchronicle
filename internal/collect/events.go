@@ -203,26 +203,7 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 	cut := true
 	for page := 1; page <= pages; page++ {
 		path := fmt.Sprintf("/notifications?all=%t&per_page=50&page=%d%s", n.All, page, since)
-		var batch []struct {
-			// The thread, a number GitHub sends as a string.
-			ID         string    `json:"id"`
-			Reason     string    `json:"reason"`
-			Unread     bool      `json:"unread"`
-			UpdatedAt  time.Time `json:"updated_at"`
-			Repository struct {
-				FullName string `json:"full_name"`
-				Private  bool   `json:"private"`
-			} `json:"repository"`
-			Subject struct {
-				Title string `json:"title"`
-				Type  string `json:"type"`
-				URL   string `json:"url"`
-				// Measured over 500 notifications: present on 222 of them and
-				// null on every CheckSuite, and it points at the exchange that
-				// last moved the thread rather than at the thread.
-				LatestCommentURL string `json:"latest_comment_url"`
-			} `json:"subject"`
-		}
+		var batch []inboxThread
 		if _, _, err := c.GetJSON(ctx, path, &batch, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
 				cut = false
@@ -235,41 +216,7 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 			break
 		}
 		for i := range batch {
-			it := &batch[i]
-			if it.UpdatedAt.After(n.Newest) {
-				n.Newest = it.UpdatedAt
-			}
-			title := it.Subject.Title
-			if it.Subject.Type == "RepositoryAdvisory" && !n.AdvisoryTitles {
-				title = advisoryThreadTitle
-			}
-			fields := notificationFields(title,
-				notificationURL(it.Subject.URL, it.Subject.LatestCommentURL,
-					it.Subject.Type, it.Repository.FullName))
-			// Whether it is still unread is a field, not a tag: the row is
-			// dated at the thread's last update and reading it does not
-			// move that date, so the daily read with all=true, the one
-			// that lists a thread read without a reply, has to rewrite the
-			// same row rather than open a second one beside it. As the tag
-			// `unread` it did the latter, and the inbox counted every
-			// thread it had ever seen unread for ever. Under a new name so
-			// a database that already holds the tag column keeps accepting
-			// writes.
-			fields["is_unread"] = it.Unread
-			points = append(points, sink.Point{
-				Measurement: "gh_notification",
-				Tags: merge(fullNameTags(it.Repository.FullName), map[string]string{
-					"reason": it.Reason, "private": boolTag(it.Repository.Private),
-					"subject_type": it.Subject.Type,
-				}),
-				Fields: fields,
-				Time:   it.UpdatedAt,
-				// Threads of one reason, repository and subject type that
-				// moved in one second are one row that counts them: 100 of
-				// the last 1,000 of the account's inbox were (see
-				// sink.Settle).
-				Member: it.ID,
-			})
+			points = append(points, n.threadPoint(&batch[i]))
 		}
 		if len(batch) < 50 {
 			cut = false
@@ -283,6 +230,64 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 		points = withoutEdge(points, "gh_notification")
 	}
 	return points, nil
+}
+
+// inboxThread is one thread of the inbox as the listing gives it.
+type inboxThread struct {
+	// The thread, a number GitHub sends as a string.
+	ID         string    `json:"id"`
+	Reason     string    `json:"reason"`
+	Unread     bool      `json:"unread"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	Repository struct {
+		FullName string `json:"full_name"`
+		Private  bool   `json:"private"`
+	} `json:"repository"`
+	Subject struct {
+		Title string `json:"title"`
+		Type  string `json:"type"`
+		URL   string `json:"url"`
+		// Measured over 500 notifications: present on 222 of them and
+		// null on every CheckSuite, and it points at the exchange that
+		// last moved the thread rather than at the thread.
+		LatestCommentURL string `json:"latest_comment_url"`
+	} `json:"subject"`
+}
+
+// threadPoint is the row of one thread, and moves Newest.
+func (n *Notifications) threadPoint(it *inboxThread) sink.Point {
+	if it.UpdatedAt.After(n.Newest) {
+		n.Newest = it.UpdatedAt
+	}
+	title := it.Subject.Title
+	if it.Subject.Type == "RepositoryAdvisory" && !n.AdvisoryTitles {
+		title = advisoryThreadTitle
+	}
+	fields := notificationFields(title,
+		notificationURL(it.Subject.URL, it.Subject.LatestCommentURL,
+			it.Subject.Type, it.Repository.FullName))
+	// Whether it is still unread is a field, not a tag: the row is dated at
+	// the thread's last update and reading it does not move that date, so
+	// the daily read with all=true, the one that lists a thread read without
+	// a reply, has to rewrite the same row rather than open a second one
+	// beside it. As the tag `unread` it did the latter, and the inbox
+	// counted every thread it had ever seen unread for ever. Under a new
+	// name so a database that already holds the tag column keeps accepting
+	// writes.
+	fields["is_unread"] = it.Unread
+	return sink.Point{
+		Measurement: "gh_notification",
+		Tags: merge(fullNameTags(it.Repository.FullName), map[string]string{
+			"reason": it.Reason, "private": boolTag(it.Repository.Private),
+			"subject_type": it.Subject.Type,
+		}),
+		Fields: fields,
+		Time:   it.UpdatedAt,
+		// Threads of one reason, repository and subject type that moved in
+		// one second are one row that counts them: 100 of the last 1,000 of
+		// the account's inbox were (see sink.Settle).
+		Member: it.ID,
+	}
 }
 
 // notificationFields keeps a link out of the point rather than writing it

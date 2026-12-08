@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -91,13 +92,13 @@ func (s *influx3Store) serve(w http.ResponseWriter, r *http.Request) {
 		for name := range s.tables {
 			out = append(out, map[string]string{"table_name": name})
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		s.encode(w, out)
 	case strings.Contains(q, "information_schema.columns"):
 		var out []map[string]string
 		for name, typ := range s.types[strings.Split(strings.Split(q, "table_name = '")[1], "'")[0]] {
 			out = append(out, map[string]string{"column_name": name, "data_type": typ})
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		s.encode(w, out)
 	default:
 		s.query(w, q)
 	}
@@ -122,33 +123,38 @@ func (s *influx3Store) query(w http.ResponseWriter, q string) {
 		}
 		rows = in
 	}
-	onSecond := func(r fakeRow) bool { return r.at.Equal(r.at.Truncate(time.Second)) }
+	s.encode(w, s.answer(q, rows))
+}
+
+// encode writes a fake answer.
+func (s *influx3Store) encode(w http.ResponseWriter, v any) {
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		s.t.Error(err)
+	}
+}
+
+func onTheWholeSecond(r fakeRow) bool { return r.at.Equal(r.at.Truncate(time.Second)) }
+
+// answer is the rows a SELECT of a move gets.
+func (s *influx3Store) answer(q string, rows []fakeRow) []map[string]any {
 	out := []map[string]any{}
 	switch {
 	case strings.HasPrefix(q, "SELECT min(time)"):
 		if len(rows) > 0 {
-			oldest := rows[0].at
-			for _, r := range rows {
-				if r.at.Before(oldest) {
-					oldest = r.at
-				}
-			}
+			oldest := slices.MinFunc(rows, func(a, b fakeRow) int { return a.at.Compare(b.at) }).at
 			out = append(out, map[string]any{"oldest": oldest.Format("2006-01-02T15:04:05.999999999")})
 		}
 	case strings.HasPrefix(q, "SELECT count(*)"):
 		n := 0
 		for _, r := range rows {
-			if onSecond(r) && r.cols["run_id"] == nil {
+			if onTheWholeSecond(r) && r.cols["run_id"] == nil {
 				n++
 			}
 		}
 		out = append(out, map[string]any{"n": n})
 	case strings.HasPrefix(q, `SELECT "time" FROM`), strings.HasPrefix(q, "SELECT time FROM"):
-		for _, r := range rows {
-			if onSecond(r) && r.cols["run_id"] != nil {
-				out = append(out, map[string]any{"time": r.at.Format("2006-01-02T15:04:05")})
-				break
-			}
+		if i := slices.IndexFunc(rows, func(r fakeRow) bool { return onTheWholeSecond(r) && r.cols["run_id"] != nil }); i >= 0 {
+			out = append(out, map[string]any{"time": rows[i].at.Format("2006-01-02T15:04:05")})
 		}
 	case strings.HasPrefix(q, "SELECT date_trunc('day'"):
 		days := map[string]int{}
@@ -163,15 +169,13 @@ func (s *influx3Store) query(w http.ResponseWriter, q string) {
 		sort.Slice(sorted, func(a, b int) bool { return sorted[a].at.After(sorted[b].at) })
 		for _, r := range sorted {
 			row := map[string]any{"time": r.at.Format("2006-01-02T15:04:05.999999999")}
-			for k, v := range r.cols {
-				row[k] = v
-			}
+			maps.Copy(row, r.cols)
 			out = append(out, row)
 		}
 	default:
 		s.t.Errorf("an unexpected question: %s", q)
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	return out
 }
 
 // writeLines stores line protocol as rows, one row per series and instant.
@@ -191,7 +195,7 @@ func (s *influx3Store) writeLines(body string) {
 			row.cols[k] = v
 			s.types[table][k] = "Dictionary(Int32, Utf8)"
 		}
-		for _, f := range strings.Split(fields, ",") {
+		for f := range strings.SplitSeq(fields, ",") {
 			k, v, _ := strings.Cut(f, "=")
 			switch {
 			case strings.HasSuffix(v, "i"):
@@ -203,7 +207,7 @@ func (s *influx3Store) writeLines(body string) {
 		}
 		kept := s.tables[table][:0]
 		for _, r := range s.tables[table] {
-			if !(r.at.Equal(row.at) && sameTags(r, row, s.types[table])) {
+			if !r.at.Equal(row.at) || !sameTags(r, row, s.types[table]) {
 				kept = append(kept, r)
 			}
 		}
@@ -284,8 +288,8 @@ func TestInfluxDB3MovesThroughASpool(t *testing.T) {
 		t.Errorf("the spool is still there after a move that ended: %v", err)
 	}
 	before := len(s.q.changes())
-	if again, err := store.Move(t.Context(), spec, clearedAt.Add(time.Hour)); err != nil || again.Name != "" ||
-		len(s.q.changes()) != before {
+	again, err := store.Move(t.Context(), spec, clearedAt.Add(time.Hour))
+	if err != nil || again.Name != "" || len(s.q.changes()) != before {
 		t.Errorf("a second move = %+v, %v, and sent %v", again, err, s.q.changes()[before:])
 	}
 }

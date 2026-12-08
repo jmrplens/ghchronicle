@@ -120,11 +120,58 @@ func TestTheRunsAreMovedToTheirOwnInstantsInEveryStore(t *testing.T) {
 	points := oldRuns(now)
 	seedRuns(ctx, t, s, instantsNamespace, points)
 	seedRuns(ctx, t, s, instantsOther, points)
-	dir := t.TempDir()
-	cfg := instantsConfig(t, s, instantsNamespace, filepath.Join(dir, "state.json"))
+	cfg := instantsConfig(t, s, instantsNamespace, filepath.Join(t.TempDir(), "state.json"))
 	other := runsHeld(ctx, t, s, instantsOther)
-	before := runsHeld(ctx, t, s, instantsNamespace)
 
+	planChangesNothing(ctx, t, s, cfg, now)
+
+	tags, _ := migrate.Tags("gh_workflow_run")
+	spec := teardown.MoveSpec{
+		Measurement: "gh_workflow_run", Moved: "run_id", Tags: tags, Spool: cfg.MoveFile("gh_workflow_run"),
+	}
+	movers := teardown.Movers(teardown.Clearers(cfg))
+	if names := slices.Sorted(maps.Keys(movers)); !slices.Equal(names, []string{"elasticsearch", "influxdb", "postgres"}) {
+		t.Fatalf("the stores that can move are %v", names)
+	}
+	at := time.Now().UTC()
+	for name, m := range movers {
+		aside, err := m.Move(ctx, spec, at)
+		if err != nil || aside.Name == "" {
+			t.Fatalf("%s: %+v, %v", name, aside, err)
+		}
+	}
+	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+instantsNamespace+"-*/_refresh", "", "")
+
+	everyRunAtItsInstant(ctx, t, s, points[0].Time)
+	if got := runsHeld(ctx, t, s, instantsOther); got != other {
+		t.Errorf("the other namespace changed:\nbefore %s\nafter  %s", other, got)
+	}
+	for _, m := range movers {
+		if w, err := m.(teardown.WholeAsker).Whole(ctx, spec); err != nil || w.Movable {
+			t.Errorf("%s after the move: %+v, %v", m.Name(), w, err)
+		}
+	}
+	aSecondMoveMovesNothing(ctx, t, s, movers, spec, at.Add(time.Hour))
+
+	// A sink moved since writes the run onto the row the move made of it.
+	pg := sink.Settle(sink.NewPostgres(cfg.Sinks.Postgres.DSN, 10), sink.Moved)
+	defer pg.Close()
+	rewritten := points[0]
+	rewritten.Own = 19400000001
+	if _, err := pg.Write(ctx, []sink.Point{rewritten}); err != nil {
+		t.Fatal(err)
+	}
+	if got := asidePsql(ctx, t, s, "SELECT count(*) FROM "+instantsNamespace+".gh_workflow_run"); !slices.Equal(got, []string{"3"}) {
+		t.Errorf("a run written again at its own instant beside the moved one makes %v rows", got)
+	}
+}
+
+// planChangesNothing: the plan finds the move pending in every store, by
+// nobody's word but somebody's, changes nothing, and tells no store to
+// receive runs at their own instants yet.
+func planChangesNothing(ctx context.Context, t *testing.T, s *Stack, cfg *config.Config, now time.Time) {
+	t.Helper()
+	before := runsHeld(ctx, t, s, instantsNamespace)
 	plan := migrate.Make(ctx, migrate.Input{
 		Config: cfg, State: run.LoadState(cfg.StateFile), Release: "2.10.0", Now: now,
 		Repos: []string{"o/r"}, ReposKnown: true,
@@ -146,35 +193,22 @@ func TestTheRunsAreMovedToTheirOwnInstantsInEveryStore(t *testing.T) {
 	if moved := migrate.Instants(plan, run.LoadState(cfg.StateFile)); moved["postgres"]["gh_workflow_run"] {
 		t.Errorf("a store holding runs on the second is told to receive them at their own instants")
 	}
+}
 
-	tags, _ := migrate.Tags("gh_workflow_run")
-	spec := teardown.MoveSpec{
-		Measurement: "gh_workflow_run", Moved: "run_id", Tags: tags, Spool: cfg.MoveFile("gh_workflow_run"),
-	}
-	movers := teardown.Movers(teardown.Clearers(cfg))
-	if names := slices.Sorted(maps.Keys(movers)); !slices.Equal(names, []string{"elasticsearch", "influxdb", "postgres"}) {
-		t.Fatalf("the stores that can move are %v", names)
-	}
-	at := time.Now().UTC()
-	for name, m := range movers {
-		aside, err := m.Move(ctx, spec, at)
-		if err != nil || aside.Name == "" {
-			t.Fatalf("%s: %+v, %v", name, aside, err)
-		}
-	}
-	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+instantsNamespace+"-*/_refresh", "", "")
-
-	first := points[0].Time
+// everyRunAtItsInstant: each run with an id is at the instant sink.Within
+// gives it, the one without stays on its second, and nothing was lost.
+func everyRunAtItsInstant(ctx context.Context, t *testing.T, s *Stack, first time.Time) {
+	t.Helper()
+	held := runsHeld(ctx, t, s, instantsNamespace)
 	for _, want := range []string{
 		sink.Within(first, 19400000001).Format("15:04:05.000000"),
 		sink.Within(first.Add(time.Second), 19400000777).Format("15:04:05.000000"),
 		first.Add(2 * time.Second).Format("15:04:05.000000"),
 	} {
-		if held := runsHeld(ctx, t, s, instantsNamespace); !strings.Contains(held, want) {
+		if !strings.Contains(held, want) {
 			t.Errorf("after the move PostgreSQL holds no run at %s: %s", want, held)
 		}
 	}
-	held := runsHeld(ctx, t, s, instantsNamespace)
 	for _, want := range []string{"repo=1 ", "repo=[1] ", "elasticsearch runs=3 repo=1"} {
 		if !strings.Contains(held, want) {
 			t.Errorf("after the move the namespace holds %s, want %q", held, want)
@@ -183,34 +217,21 @@ func TestTheRunsAreMovedToTheirOwnInstantsInEveryStore(t *testing.T) {
 	if n := asideInfluxCount(ctx, t, s, instantsNamespace, "gh_workflow_run"); n != 3 {
 		t.Errorf("InfluxDB holds %d runs after the move, want 3: %s", n, held)
 	}
-	if got := runsHeld(ctx, t, s, instantsOther); got != other {
-		t.Errorf("the other namespace changed:\nbefore %s\nafter  %s", other, got)
-	}
-	for _, m := range teardown.Movers(teardown.Clearers(cfg)) {
-		if w, err := m.(teardown.WholeAsker).Whole(ctx, spec); err != nil || w.Movable {
-			t.Errorf("%s after the move: %+v, %v", m.Name(), w, err)
-		}
-	}
+}
 
-	again := runsHeld(ctx, t, s, instantsNamespace)
+// aSecondMoveMovesNothing: every store, moved once, keeps no copy and changes
+// nothing when moved again.
+func aSecondMoveMovesNothing(ctx context.Context, t *testing.T, s *Stack, movers map[string]teardown.Mover,
+	spec teardown.MoveSpec, at time.Time,
+) {
+	t.Helper()
+	before := runsHeld(ctx, t, s, instantsNamespace)
 	for name, m := range movers {
-		if aside, err := m.Move(ctx, spec, at.Add(time.Hour)); err != nil || aside.Name != "" {
+		if aside, err := m.Move(ctx, spec, at); err != nil || aside.Name != "" {
 			t.Errorf("a second move in %s: %+v, %v", name, aside, err)
 		}
 	}
-	if got := runsHeld(ctx, t, s, instantsNamespace); got != again {
-		t.Errorf("a second move changed the stores:\nbefore %s\nafter  %s", again, got)
-	}
-
-	// A sink moved since writes the run onto the row the move made of it.
-	pg := sink.Settle(sink.NewPostgres(cfg.Sinks.Postgres.DSN, 10), sink.Moved)
-	defer pg.Close()
-	rewritten := points[0]
-	rewritten.Own = 19400000001
-	if _, err := pg.Write(ctx, []sink.Point{rewritten}); err != nil {
-		t.Fatal(err)
-	}
-	if got := asidePsql(ctx, t, s, "SELECT count(*) FROM "+instantsNamespace+".gh_workflow_run"); !slices.Equal(got, []string{"3"}) {
-		t.Errorf("a run written again at its own instant beside the moved one makes %v rows", got)
+	if got := runsHeld(ctx, t, s, instantsNamespace); got != before {
+		t.Errorf("a second move changed the stores:\nbefore %s\nafter  %s", before, got)
 	}
 }

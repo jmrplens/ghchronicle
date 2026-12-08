@@ -52,11 +52,15 @@ type spoolState struct {
 // spoolStatePath is where the state of a spool is kept.
 func spoolStatePath(spool string) string { return spool + ".json" }
 
-// readSpoolState is the state of the spool, nil when there is none.
+// errNoSpool is a move with no spool on disk: none began, or the last one
+// ended.
+var errNoSpool = errors.New("no spool")
+
+// readSpoolState is the state of the spool, errNoSpool when there is none.
 func readSpoolState(spool, measurement string) (*spoolState, error) {
 	b, err := os.ReadFile(spoolStatePath(spool))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, errNoSpool
 	}
 	if err != nil {
 		return nil, err
@@ -108,7 +112,7 @@ func (st *spoolState) save(spool string) error {
 	if err != nil {
 		return err
 	}
-	return writeDurably(spoolStatePath(spool), func(w io.Writer) error { _, err := w.Write(b); return err })
+	return writeDurably(spoolStatePath(spool), func(w io.Writer) error { _, writeErr := w.Write(b); return writeErr })
 }
 
 // Move moves every row of InfluxDB 3's table to its own instant, through the
@@ -127,26 +131,37 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 		return Aside{}, untouched(errors.New("a move of InfluxDB 3 needs a state file to write its spool beside"))
 	}
 	st, err := readSpoolState(spec.Spool, spec.Measurement)
-	if err != nil {
+	switch {
+	case errors.Is(err, errNoSpool):
+	case err != nil:
+		return Aside{}, untouched(err)
+	case !st.ClearSent.IsZero():
+		return i.resume(ctx, spec, st, at)
+	}
+	return i.moveLive(ctx, spec, at)
+}
+
+// resume finishes a move whose table was asked to be set aside, so the spool
+// may be the only copy of its rows: it is written back first, whatever the
+// table holds now, and never written over. A row the service wrote on the
+// second since is moved by the pass after it, in this same call.
+func (i *influx) resume(ctx context.Context, spec MoveSpec, st *spoolState, at time.Time) (Aside, error) {
+	if err := i.asideSince(ctx, spec, st); err != nil {
 		return Aside{}, untouched(err)
 	}
-	if st != nil && !st.ClearSent.IsZero() {
-		// The table was asked to be set aside, so the spool may be the only
-		// copy of its rows: written back first, whatever the table holds
-		// now, and never written over. A row the service wrote on the
-		// second since is moved by the pass after it, in this same call.
-		if err = i.asideSince(ctx, spec, st); err != nil {
-			return Aside{}, untouched(err)
-		}
-		aside, err := i.writeBack(ctx, spec, st)
-		if err != nil {
-			return aside, err
-		}
-		if again, err := i.Move(ctx, spec, at); err != nil || again.Name != "" {
-			return again, err
-		}
-		return aside, nil
+	aside, err := i.writeBack(ctx, spec, st)
+	if err != nil {
+		return aside, err
 	}
+	again, err := i.moveLive(ctx, spec, at)
+	if err != nil || again.Name != "" {
+		return again, err
+	}
+	return aside, nil
+}
+
+// moveLive moves the table as it is: spooled, set aside, written back.
+func (i *influx) moveLive(ctx context.Context, spec MoveSpec, at time.Time) (Aside, error) {
 	live := spec
 	live.Spool = ""
 	w, err := i.Whole(ctx, live)
@@ -157,7 +172,8 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 		removeSpool(spec.Spool)
 		return Aside{}, nil
 	}
-	if st, err = i.spool(ctx, spec); err != nil {
+	st, err := i.spool(ctx, spec)
+	if err != nil {
 		removeSpool(spec.Spool)
 		return Aside{}, untouched(fmt.Errorf("writing the spool: %w", err))
 	}
@@ -235,9 +251,9 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 		gz := gzip.NewWriter(f)
 		buf := bufio.NewWriter(gz)
 		for end := time.Now().UTC().Add(time.Hour).Truncate(time.Hour); !end.Before(oldest); end = end.Add(-influxWindow) {
-			rows, err := i.window(ctx, table, types, end.Add(-influxWindow), end)
-			if err != nil {
-				return err
+			rows, windowErr := i.window(ctx, table, types, end.Add(-influxWindow), end)
+			if windowErr != nil {
+				return windowErr
 			}
 			for _, r := range rows {
 				moved, _ := moveRow(spec, r)
@@ -246,8 +262,8 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 					return fmt.Errorf("a row of %s at %s has no field line protocol can carry", spec.Measurement,
 						r.Time.Format(time.RFC3339Nano))
 				}
-				if _, err = buf.WriteString(line + "\n"); err != nil {
-					return err
+				if _, writeErr := buf.WriteString(line + "\n"); writeErr != nil {
+					return writeErr
 				}
 				st.Rows++
 				day := moved.Time.UTC().Format(time.DateOnly)
@@ -257,8 +273,8 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 				seen[day][seriesHash(line)] = true
 			}
 		}
-		if err := buf.Flush(); err != nil {
-			return err
+		if flushErr := buf.Flush(); flushErr != nil {
+			return flushErr
 		}
 		return gz.Close()
 	})
@@ -326,18 +342,18 @@ func (i *influx) window(ctx context.Context, table string, types map[string]stri
 	out := make([]Row, 0, len(raw))
 	for _, cols := range raw {
 		stamp, _ := cols["time"].(string)
-		at, err := time.Parse("2006-01-02T15:04:05.999999999", stamp)
-		if err != nil {
-			return nil, fmt.Errorf("a row of %s dated %q: %w", table, stamp, err)
+		at, parseErr := time.Parse("2006-01-02T15:04:05.999999999", stamp)
+		if parseErr != nil {
+			return nil, fmt.Errorf("a row of %s dated %q: %w", table, stamp, parseErr)
 		}
 		r := Row{Time: at.UTC(), Columns: map[string]any{}}
 		for k, v := range cols {
 			if k == "time" || v == nil {
 				continue
 			}
-			typed, err := influxValue(types[k], v)
-			if err != nil {
-				return nil, fmt.Errorf("%s.%s: %w", table, k, err)
+			typed, valueErr := influxValue(types[k], v)
+			if valueErr != nil {
+				return nil, fmt.Errorf("%s.%s: %w", table, k, valueErr)
 			}
 			r.Columns[k] = typed
 		}
@@ -409,15 +425,16 @@ func (i *influx) writeBack(ctx context.Context, spec MoveSpec, st *spoolState) (
 		if n == 0 {
 			return nil
 		}
-		err := i.writeLines(ctx, batch.Bytes())
+		writeErr := i.writeLines(ctx, batch.Bytes())
 		batch.Reset()
 		n = 0
-		return err
+		return writeErr
 	}
 	for lines.Scan() {
 		batch.Write(lines.Bytes())
 		batch.WriteByte('\n')
-		if n++; n >= replayBatch {
+		n++
+		if n >= replayBatch {
 			if err = flush(); err != nil {
 				return aside, fmt.Errorf("writing %s back: %w; run -migrate -yes again to resume", spec.Spool, err)
 			}
@@ -441,13 +458,15 @@ func (i *influx) writeLines(ctx context.Context, lines []byte) error {
 	endpoint := strings.TrimSuffix(i.sink.URL, "/") + "/api/v2/write?" + url.Values{
 		"org": {i.sink.Org}, "bucket": {i.sink.Bucket}, "precision": {"ns"},
 	}.Encode()
-	_, err := exchange(ctx, request{method: http.MethodPost, endpoint: endpoint, payload: lines,
+	_, err := exchange(ctx, request{
+		method: http.MethodPost, endpoint: endpoint, payload: lines,
 		prepare: func(r *http.Request) {
 			r.Header.Set("Content-Type", "text/plain; charset=utf-8")
 			if i.sink.Token != "" {
 				r.Header.Set("Authorization", "Bearer "+i.sink.Token)
 			}
-		}}, nil)
+		},
+	}, nil)
 	return err
 }
 

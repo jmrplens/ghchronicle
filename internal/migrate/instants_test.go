@@ -36,7 +36,10 @@ func TestAMoveIsPendingAndReadsNothingAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := Make(t.Context(), in)
-	after, _ := json.Marshal(in.State)
+	after, err := json.Marshal(in.State)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if string(before) != string(after) {
 		t.Errorf("planning a move changed the state file:\n%s\n%s", before, after)
 	}

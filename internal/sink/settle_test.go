@@ -28,7 +28,7 @@ func TestWithinIsTheItemsOwnInstantInsideItsSecond(t *testing.T) {
 		t.Errorf("an item with no id is at %s, want its second", got)
 	}
 	if Within(second, 11).Equal(Within(second, 12)) {
-		t.Error("two neighbouring ids share an instant")
+		t.Error("two neighboring ids share an instant")
 	}
 }
 
@@ -93,7 +93,7 @@ func TestTheLedgerBeneathSettleSeesTheTimeTheStoreGets(t *testing.T) {
 }
 
 // thread is an inbox thread as the collector writes it.
-func thread(id string, title string, unread bool) Point {
+func thread(id, title string, unread bool) Point {
 	return Point{
 		Measurement: "gh_notification",
 		Tags:        map[string]string{"full_name": "o/r", "reason": "ci_activity", "subject_type": "CheckSuite"},

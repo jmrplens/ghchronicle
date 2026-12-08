@@ -3,7 +3,6 @@ package sink
 import (
 	"context"
 	"maps"
-	"strings"
 	"sync/atomic"
 )
 
@@ -183,7 +182,7 @@ func Fold(points []Point) []Point {
 func foldGroup(members map[string]Point, order []string) Point {
 	newest := order[0]
 	for _, m := range order[1:] {
-		if a, b := memberOrder(m), memberOrder(newest); a > b || a == b && strings.Compare(m, newest) > 0 {
+		if a, b := memberOrder(m), memberOrder(newest); a > b || a == b && m > newest {
 			newest = m
 		}
 	}

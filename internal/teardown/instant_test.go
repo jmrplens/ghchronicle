@@ -145,12 +145,12 @@ func TestElasticsearchIsAskedAboutAMoveByScript(t *testing.T) {
 	if err != nil || !got.Exists || !got.Movable || got.Unmovable != 1 {
 		t.Errorf("Whole = %+v, %v", got, err)
 	}
-	if absent, err := store.Whole(t.Context(), MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id"}); err != nil ||
-		absent.Exists {
+	absent, err := store.Whole(t.Context(), MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id"})
+	if err != nil || absent.Exists {
 		t.Errorf("an index that is not there reads as %+v, %v", absent, err)
 	}
 	refuse = true
-	if _, err := store.Whole(t.Context(), spec); err == nil || !strings.Contains(err.Error(), "scripts") {
+	if _, err = store.Whole(t.Context(), spec); err == nil || !strings.Contains(err.Error(), "scripts") {
 		t.Errorf("a refused script reads as %v, want the store's reason", err)
 	}
 	a.onlyRead(t)

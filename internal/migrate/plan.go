@@ -556,7 +556,7 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 		// store's rows are the only source of the history GitHub no longer
 		// serves, so only -migrate -yes, which is somebody's word, moves them.
 		it.Status = Pending
-		it.Action, it.Commands = moveAction(st, server, m)
+		it.Action = moveAction(st, server, m)
 		it.AccountsChecked = true
 		it.Unsafe = []string{movedOnlyByYes}
 		return
@@ -791,29 +791,29 @@ const movedOnlyByYes = "a move is applied only by -migrate -yes: the store's own
 
 // moveAction is what -migrate -yes does to move one store's rows to their own
 // instants, and what somebody else has to do where ghchronicle cannot.
-func moveAction(st store, server string, m Migration) (what string, commands []string) {
+func moveAction(st store, server string, m Migration) string {
 	switch st.name {
 	case "influxdb":
 		return "move: every row of " + m.Measurement + " is first written, at its own instant, to a file " +
 			"beside the state file, a month at a time, newest first, counting each day's rows; then the table is " +
 			"set aside, which InfluxDB keeps " + influxKeeps(server) + ", and the file is written back and each day's " +
-			"rows counted again before it is removed. A stop after the file is written resumes from it", nil
+			"rows counted again before it is removed. A stop after the file is written resumes from it"
 	case "postgres":
 		return "move in place: one transaction inserts each row of " + m.Measurement + " dated on a whole second " +
-			"at its own instant and deletes the row it came from; a copy of the table is kept for 24 hours", nil
+			"at its own instant and deletes the row it came from; a copy of the table is kept for 24 hours"
 	case "elasticsearch":
 		return "move: the index is cloned, kept for 24 hours, and each document of " + m.Measurement + " dated " +
-			"on a whole second is written at its own instant before the one it came from is deleted", nil
+			"on a whole second is written at its own instant before the one it came from is deleted"
 	case "sql":
 		return "write into the file, in one transaction, the statements that move every row of " + m.Measurement +
-			" dated on a whole second to its own instant", nil
+			" dated on a whole second to its own instant"
 	case "telegraf":
 		return "nothing is sent: move every row of " + m.Measurement + " dated on a whole second in the store " +
 			"behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and " + m.Moved +
 			" modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each " +
-			"item at its own instant", nil
+			"item at its own instant"
 	}
-	return "", nil
+	return ""
 }
 
 // influxKeeps is how long the InfluxDB a plan is about keeps a table set

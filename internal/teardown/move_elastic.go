@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,8 +55,8 @@ func (e *elastic) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside,
 		}
 		return Aside{}, untouched(errors.Join(cloneErr, unblockErr))
 	}
-	if err = e.moveDocuments(ctx, spec, index); err != nil {
-		return aside, err
+	if moveErr := e.moveDocuments(ctx, spec, index); moveErr != nil {
+		return aside, moveErr
 	}
 	if _, _, err = e.call(ctx, http.MethodPost, base+url.PathEscape(index)+"/_refresh", nil); err != nil {
 		return aside, err
@@ -95,7 +96,10 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 		return fmt.Errorf("reading the point in time: %w", errors.Join(err, errors.New("no id")))
 	}
 	defer func() {
-		closing, _ := json.Marshal(map[string]string{"id": pit.ID})
+		closing, marshalErr := json.Marshal(map[string]string{"id": pit.ID})
+		if marshalErr != nil {
+			return
+		}
 		_, _ = exchange(context.WithoutCancel(ctx), request{
 			method: http.MethodDelete, endpoint: base + "_pit", payload: closing, prepare: e.jsonRequest,
 		}, map[int]bool{http.StatusNotFound: true})
@@ -110,10 +114,13 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 		if after != nil {
 			search["search_after"] = after
 		}
-		body, _ := json.Marshal(search)
-		answered, err := e.post(ctx, base+"_search", body)
-		if err != nil {
-			return fmt.Errorf("reading the documents to move: %w", err)
+		body, marshalErr := json.Marshal(search)
+		if marshalErr != nil {
+			return marshalErr
+		}
+		answered, postErr := e.post(ctx, base+"_search", body)
+		if postErr != nil {
+			return fmt.Errorf("reading the documents to move: %w", postErr)
 		}
 		var page struct {
 			PitID string `json:"pit_id"`
@@ -121,8 +128,8 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 				Hits []esHit `json:"hits"`
 			} `json:"hits"`
 		}
-		if err = json.Unmarshal(answered, &page); err != nil {
-			return fmt.Errorf("reading the documents to move: %w", err)
+		if decodeErr := json.Unmarshal(answered, &page); decodeErr != nil {
+			return fmt.Errorf("reading the documents to move: %w", decodeErr)
 		}
 		if page.PitID != "" {
 			pit.ID = page.PitID
@@ -131,8 +138,8 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 		if len(hits) == 0 {
 			return nil
 		}
-		if err = e.movePage(ctx, spec, index, types, hits); err != nil {
-			return err
+		if pageErr := e.movePage(ctx, spec, index, types, hits); pageErr != nil {
+			return pageErr
 		}
 		after = hits[len(hits)-1].Sort
 	}
@@ -169,7 +176,10 @@ func (e *elastic) movePage(ctx context.Context, spec MoveSpec, index string, typ
 		if doc == nil {
 			continue
 		}
-		action, _ := json.Marshal(map[string]any{"create": map[string]string{"_index": index, "_id": id}})
+		action, err := json.Marshal(map[string]map[string]string{"create": {"_index": index, "_id": id}})
+		if err != nil {
+			return err
+		}
 		source, err := json.Marshal(doc)
 		if err != nil {
 			return err
@@ -188,7 +198,10 @@ func (e *elastic) movePage(ctx context.Context, spec MoveSpec, index string, typ
 	}
 	var deletes bytes.Buffer
 	for _, id := range moved {
-		action, _ := json.Marshal(map[string]any{"delete": map[string]string{"_index": index, "_id": id}})
+		action, err := json.Marshal(map[string]map[string]string{"delete": {"_index": index, "_id": id}})
+		if err != nil {
+			return err
+		}
 		deletes.Write(action)
 		deletes.WriteByte('\n')
 	}
@@ -220,12 +233,12 @@ func (e *elastic) bulk(ctx context.Context, body []byte, op string, ok ...int) e
 			} `json:"error"`
 		} `json:"items"`
 	}
-	if err = json.Unmarshal(res.body, &answer); err != nil {
-		return err
+	if decodeErr := json.Unmarshal(res.body, &answer); decodeErr != nil {
+		return decodeErr
 	}
 	for _, item := range answer.Items {
 		got := item[op]
-		if !containsInt(ok, got.Status) {
+		if !slices.Contains(ok, got.Status) {
 			reason := ""
 			if got.Error != nil {
 				reason = ": " + got.Error.Reason
@@ -236,19 +249,12 @@ func (e *elastic) bulk(ctx context.Context, body []byte, op string, ok ...int) e
 	return nil
 }
 
-func containsInt(list []int, n int) bool {
-	for _, v := range list {
-		if v == n {
-			return true
-		}
-	}
-	return false
-}
-
 // post sends a JSON body with POST and reads the answer.
 func (e *elastic) post(ctx context.Context, endpoint string, payload []byte) ([]byte, error) {
-	res, err := exchange(ctx, request{method: http.MethodPost, endpoint: endpoint, payload: payload,
-		prepare: e.jsonRequest}, nil)
+	res, err := exchange(ctx, request{
+		method: http.MethodPost, endpoint: endpoint, payload: payload,
+		prepare: e.jsonRequest,
+	}, nil)
 	return res.body, err
 }
 
@@ -263,7 +269,7 @@ func (e *elastic) jsonRequest(r *http.Request) {
 func rowPoint(spec MoveSpec, r Row) sink.Point {
 	p := sink.Point{Measurement: spec.Measurement, Time: r.Time, Tags: map[string]string{}, Fields: map[string]any{}}
 	for k, v := range r.Columns {
-		if containsString(spec.Tags, k) {
+		if slices.Contains(spec.Tags, k) {
 			if s, ok := v.(string); ok {
 				p.Tags[k] = s
 			}
@@ -272,13 +278,4 @@ func rowPoint(spec MoveSpec, r Row) sink.Point {
 		p.Fields[k] = v
 	}
 	return p
-}
-
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }

@@ -9,8 +9,8 @@ import (
 // 999.999 ms, whole microseconds, from the id alone.
 //
 // Never from the item's rank in a listing: that was tried in 2.8.1 and moved a
-// run onto its neighbour's instant when the neighbour was run again or
-// deleted, which left the run at two instants and its neighbour at none. A
+// run onto its neighbor's instant when the neighbor was run again or
+// deleted, which left the run at two instants and its neighbor at none. A
 // function of the id alone gives an item the same instant whatever else was
 // listed beside it, on whichever page.
 //

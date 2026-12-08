@@ -25,7 +25,7 @@ func TestTheSQLFileMovesInOneStatementThatNamesOneTable(t *testing.T) {
 			t.Errorf("the move lacks %s:\n%s", want, block)
 		}
 	}
-	for _, line := range strings.Split(block, "\n") {
+	for line := range strings.SplitSeq(block, "\n") {
 		for _, verb := range []string{"DELETE FROM ", "INSERT INTO ", "UPDATE ", "ALTER TABLE ", "DROP TABLE "} {
 			if !strings.HasPrefix(line, verb) {
 				continue

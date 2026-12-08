@@ -27,71 +27,67 @@ func TestTheItemsOfOneSecondAreAllCounted(t *testing.T) {
 	}
 	points := parseLineProtocol(t, string(raw))
 
-	ofSecond := func(measurement string, keep func(lpPoint) bool) map[int64][]lpPoint {
-		out := map[int64][]lpPoint{}
-		for _, p := range points {
-			if p.Measurement == measurement && keep(p) {
-				sec := time.Unix(0, p.Time).Truncate(time.Second).UnixNano()
-				out[sec] = append(out[sec], p)
-			}
-		}
-		return out
-	}
-	twoInOneSecond := func(measurement string, keep func(lpPoint) bool) {
-		t.Helper()
-		found := false
-		for _, rows := range ofSecond(measurement, keep) {
-			instants := map[int64]bool{}
-			for _, p := range rows {
-				instants[p.Time] = true
-				if p.Time == time.Unix(0, p.Time).Truncate(time.Second).UnixNano() {
-					t.Errorf("%s written at its second, %d, in a moved store", measurement, p.Time)
-				}
-			}
-			if len(instants) >= 2 {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("no two rows of %s inside one second: %v", measurement, ofSecond(measurement, keep))
-		}
-	}
-	twoInOneSecond("gh_workflow_run", func(p lpPoint) bool { return p.Tags["event"] == "push" && p.Tags["conclusion"] == "success" })
-	twoInOneSecond("gh_workflow_job", func(p lpPoint) bool { return p.Tags["job_name"] == "lint" })
+	twoInOneSecond(t, points, "gh_workflow_run", func(p lpPoint) bool {
+		return p.Tags["event"] == "push" && p.Tags["conclusion"] == "success"
+	})
+	twoInOneSecond(t, points, "gh_workflow_job", func(p lpPoint) bool { return p.Tags["job_name"] == "lint" })
 
-	for _, c := range []struct {
-		measurement, count string
-		keep               func(lpPoint) bool
-		also               func(lpPoint) string
-	}{
-		{"gh_notification", "notifications", func(p lpPoint) bool { return p.Tags["reason"] == "mention" },
-			func(p lpPoint) string {
-				if p.Fields["is_unread"] != true {
-					return "the row of a read and an unread thread is not unread"
-				}
-				return ""
-			}},
-		{"gh_code_scanning_analysis", "analyses", func(p lpPoint) bool { return p.Tags["ref"] == "main" }, nil},
-		{"gh_artifact", "artifacts", func(p lpPoint) bool { return p.Tags["artifact"] == "coverage" }, nil},
-		{"gh_rule_suite", "suites", func(lpPoint) bool { return true }, nil},
-	} {
-		folded := false
-		for _, rows := range ofSecond(c.measurement, c.keep) {
-			for _, p := range rows {
-				if fmt.Sprint(p.Fields[c.count]) != "2" {
-					continue
-				}
-				folded = true
-				if c.also != nil {
-					if problem := c.also(p); problem != "" {
-						t.Error(problem)
-					}
-				}
-			}
-		}
-		if !folded {
-			t.Errorf("no row of %s counts the two items of its second as %s=2: %v", c.measurement, c.count,
-				ofSecond(c.measurement, c.keep))
+	inbox := countedTwice(t, points, "gh_notification", "notifications", func(p lpPoint) bool { return p.Tags["reason"] == "mention" })
+	for _, p := range inbox {
+		if p.Fields["is_unread"] != true {
+			t.Errorf("the row of a read and an unread thread is not unread: %v", p.Fields)
 		}
 	}
+	countedTwice(t, points, "gh_code_scanning_analysis", "analyses", func(p lpPoint) bool { return p.Tags["ref"] == "main" })
+	countedTwice(t, points, "gh_artifact", "artifacts", func(p lpPoint) bool { return p.Tags["artifact"] == "coverage" })
+	countedTwice(t, points, "gh_rule_suite", "suites", func(lpPoint) bool { return true })
+}
+
+// bySecond is the points of a measurement that keep says, by their second.
+func bySecond(points []lpPoint, measurement string, keep func(lpPoint) bool) map[int64][]lpPoint {
+	out := map[int64][]lpPoint{}
+	for _, p := range points {
+		if p.Measurement == measurement && keep(p) {
+			sec := time.Unix(0, p.Time).Truncate(time.Second).UnixNano()
+			out[sec] = append(out[sec], p)
+		}
+	}
+	return out
+}
+
+// twoInOneSecond fails unless some second holds two rows of the measurement
+// at two instants of their own, and fails on any row on its whole second.
+func twoInOneSecond(t *testing.T, points []lpPoint, measurement string, keep func(lpPoint) bool) {
+	t.Helper()
+	found := false
+	for sec, rows := range bySecond(points, measurement, keep) {
+		instants := map[int64]bool{}
+		for _, p := range rows {
+			instants[p.Time] = true
+			if p.Time == sec {
+				t.Errorf("%s written at its second, %d, in a moved store", measurement, p.Time)
+			}
+		}
+		found = found || len(instants) >= 2
+	}
+	if !found {
+		t.Errorf("no two rows of %s inside one second: %v", measurement, bySecond(points, measurement, keep))
+	}
+}
+
+// countedTwice is the rows of the measurement whose count field says two,
+// and fails when there is none.
+func countedTwice(t *testing.T, points []lpPoint, measurement, count string, keep func(lpPoint) bool) []lpPoint {
+	t.Helper()
+	var folded []lpPoint
+	for _, p := range points {
+		if p.Measurement == measurement && keep(p) && fmt.Sprint(p.Fields[count]) == "2" {
+			folded = append(folded, p)
+		}
+	}
+	if len(folded) == 0 {
+		t.Errorf("no row of %s counts the two items of its second as %s=2: %v", measurement, count,
+			bySecond(points, measurement, keep))
+	}
+	return folded
 }

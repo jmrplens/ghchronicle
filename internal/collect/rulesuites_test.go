@@ -233,7 +233,7 @@ func TestRuleSuitesOfOneSecondAreOneRow(t *testing.T) {
 		t.Fatalf("the batch carries a row twice: %v", points)
 	}
 	for _, p := range points {
-		if p.Member != strconv.FormatInt(int64(fieldInt(t, p, "suite_id")), 10) {
+		if p.Member != strconv.FormatInt(fieldInt(t, p, "suite_id"), 10) {
 			t.Errorf("%s of suite %v names member %q, want its suite", p.Measurement, p.Fields["suite_id"], p.Member)
 		}
 	}

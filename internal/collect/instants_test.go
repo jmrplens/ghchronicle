@@ -146,7 +146,7 @@ func TestRunsThatFinishInTheSameSecondAreTwoItems(t *testing.T) {
 		t.Fatalf("got %d runs, want both", len(runs))
 	}
 	for _, r := range runs {
-		if r.Own != int64(fieldInt(t, r, "run_id")) || r.Time.Nanosecond() != 0 {
+		if r.Own != fieldInt(t, r, "run_id") || r.Time.Nanosecond() != 0 {
 			t.Errorf("run %v is at %s with own %d, want its second and its id", r.Fields["run_id"], r.Time, r.Own)
 		}
 	}
@@ -156,8 +156,8 @@ func TestRunsThatFinishInTheSameSecondAreTwoItems(t *testing.T) {
 }
 
 // TestARunsInstantIsItsOwn is the failure of 2.8.1 as a test: an instant given
-// by a run's place among its neighbours moved it onto another's instant when a
-// neighbour was run again or deleted. Listed with its neighbour or without it,
+// by a run's place among its neighbors moved it onto another's instant when a
+// neighbor was run again or deleted. Listed with its neighbor or without it,
 // in either order, the run is at the same instant.
 func TestARunsInstantIsItsOwn(t *testing.T) {
 	t.Parallel()

@@ -39,40 +39,51 @@ func (s *ownSink) Write(_ context.Context, points []sink.Point) (int, error) {
 		if p.Own == 0 {
 			continue
 		}
-		equal := map[string]bool{}
-		for k, v := range p.Fields {
-			if n, ok := v.(int64); ok && n == p.Own {
-				equal[k] = true
-			}
-		}
-		if held, seen := s.fields[p.Measurement]; seen {
-			for k := range held {
-				if !equal[k] {
-					delete(held, k)
-				}
-			}
-		} else {
-			s.fields[p.Measurement] = equal
-		}
+		s.keepEqual(p)
 		for _, m := range Registry {
-			if m.Kind != Instant || m.Measurement != p.Measurement {
-				continue
-			}
-			if id, ok := teardown.IDOf(m.spec(nil), p.Fields); !ok || id != p.Own {
-				s.wrong = append(s.wrong, fmt.Sprintf("%s at %s: Own %d, a move reads %d", p.Measurement, p.Time, p.Own, id))
-			}
-			// A row written before the id field existed: the move reads
-			// the url, and finds the same id.
-			if m.MovedFrom != "" {
-				older := map[string]any{m.MovedFrom: p.Fields[m.MovedFrom]}
-				if id, ok := teardown.IDOf(m.spec(nil), older); !ok || id != p.Own {
-					s.wrong = append(s.wrong, fmt.Sprintf("%s at %s: Own %d, a move reads %d from its %s",
-						p.Measurement, p.Time, p.Own, id, m.MovedFrom))
-				}
+			if m.Kind == Instant && m.Measurement == p.Measurement {
+				s.check(m, p)
 			}
 		}
 	}
 	return len(points), nil
+}
+
+// keepEqual narrows the fields kept of p's measurement to those equal to its
+// Own.
+func (s *ownSink) keepEqual(p sink.Point) {
+	equal := map[string]bool{}
+	for k, v := range p.Fields {
+		if n, ok := v.(int64); ok && n == p.Own {
+			equal[k] = true
+		}
+	}
+	held, seen := s.fields[p.Measurement]
+	if !seen {
+		s.fields[p.Measurement] = equal
+		return
+	}
+	for k := range held {
+		if !equal[k] {
+			delete(held, k)
+		}
+	}
+}
+
+// check notes a point whose Own is not the id the move of m reads from it,
+// or, for a row written before the id field existed, from its url.
+func (s *ownSink) check(m Migration, p sink.Point) {
+	if id, ok := teardown.IDOf(m.spec(nil), p.Fields); !ok || id != p.Own {
+		s.wrong = append(s.wrong, fmt.Sprintf("%s at %s: Own %d, a move reads %d", p.Measurement, p.Time, p.Own, id))
+	}
+	if m.MovedFrom == "" {
+		return
+	}
+	older := map[string]any{m.MovedFrom: p.Fields[m.MovedFrom]}
+	if id, ok := teardown.IDOf(m.spec(nil), older); !ok || id != p.Own {
+		s.wrong = append(s.wrong, fmt.Sprintf("%s at %s: Own %d, a move reads %d from its %s",
+			p.Measurement, p.Time, p.Own, id, m.MovedFrom))
+	}
 }
 
 // TestAnInstantIsTheItemsOwn pins the collector and the move to one id: a
@@ -109,8 +120,11 @@ func TestAnInstantIsTheItemsOwn(t *testing.T) {
 		}
 	}
 	if *updateIdentity {
-		b, _ := json.MarshalIndent(got, "", "  ")
-		if err := os.WriteFile(instantsPath, append(b, '\n'), 0o600); err != nil {
+		b, err := json.MarshalIndent(got, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(instantsPath, append(b, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return

@@ -23,8 +23,10 @@ type fakeMover struct {
 
 func (f *fakeMover) Move(_ context.Context, spec teardown.MoveSpec, at time.Time) (teardown.Aside, error) {
 	f.specs = append(f.specs, spec)
-	return teardown.Aside{Name: spec.Measurement + "-" + at.UTC().Format("20060102T150405"), Measurement: spec.Measurement,
-		At: at}, nil
+	return teardown.Aside{
+		Name: spec.Measurement + "-" + at.UTC().Format("20060102T150405"), Measurement: spec.Measurement,
+		At: at,
+	}, nil
 }
 
 // TestAClearingMovesOnlyWhereTheStoreCan: a store that can move is handed
@@ -35,7 +37,8 @@ func TestAClearingMovesOnlyWhereTheStoreCan(t *testing.T) {
 	it := Item{Migration: Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == jobsMoved })]}
 	cfg := &config.Config{StateFile: "/var/lib/ghchronicle/state.json"}
 	when := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
-	mover := &fakeMover{fakeClearer: fakeClearer{name: "postgres"}}
+	mover := &fakeMover{}
+	mover.name = "postgres"
 	out, err := Clearing{Store: mover, Config: cfg, Now: func() time.Time { return when }}.Move(t.Context(), it)
 	if err != nil || len(mover.cleared) > 0 || len(mover.specs) != 1 || out.Kept == nil ||
 		out.Kept.Name != "gh_workflow_job-20261208T090000" {

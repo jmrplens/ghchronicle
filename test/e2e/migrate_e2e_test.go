@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -590,8 +591,9 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			t.Errorf("the second run sent the store %.200s", r)
 		}
 	}
-	if strings.Count(readFile(t, sqlPath), "DROP TABLE IF EXISTS") != 2 || strings.Count(readFile(t, sqlPath), "DO $ghchronicle_move$") != 2 {
-		t.Error("the second run wrote a drop or a move again")
+	sql := readFile(t, sqlPath)
+	if got := fmt.Sprint(strings.Count(sql, "DROP TABLE IF EXISTS"), " ", strings.Count(sql, "DO $ghchronicle_move$")); got != "2 2" {
+		t.Errorf("the file holds %s drops and moves after a second run, want 2 of each", got)
 	}
 }
 

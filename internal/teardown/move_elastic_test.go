@@ -55,7 +55,8 @@ func (e *elasticDocs) serve(t *testing.T) *config.ElasticsearchSink {
 		case parts[1] == "_clone" && e.blocked[parts[0]]:
 			e.indices[parts[2]] = maps.Clone(e.indices[parts[0]])
 		case parts[1] == "_mapping":
-			_, _ = io.WriteString(w, `{"`+parts[0]+`":{"mappings":{"properties":{"run_id":{"type":"long"}}}}}`)
+			// The index the move asks about, whatever it is called.
+			_, _ = io.WriteString(w, `{"ghchronicle-gh_workflow_run":{"mappings":{"properties":{"run_id":{"type":"long"}}}}}`)
 		case parts[1] == "_pit":
 			_, _ = io.WriteString(w, `{"id":"pit-1"}`)
 		default:
@@ -109,11 +110,27 @@ func (e *elasticDocs) search(w http.ResponseWriter, body string) {
 			}
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"pit_id": "pit-1", "hits": map[string]any{"hits": hits}})
+	type page struct {
+		PitID string `json:"pit_id"`
+		Hits  struct {
+			Hits []hit `json:"hits"`
+		} `json:"hits"`
+	}
+	answer := page{PitID: "pit-1"}
+	answer.Hits.Hits = hits
+	if err := json.NewEncoder(w).Encode(answer); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// bulkItem is the answer to one action of a bulk request.
+type bulkItem struct {
+	ID     string `json:"_id"`
+	Status int    `json:"status"`
 }
 
 func (e *elasticDocs) bulk(w http.ResponseWriter, body string) {
-	var items []map[string]any
+	var items []map[string]bulkItem
 	lines := bufio.NewScanner(strings.NewReader(body))
 	for lines.Scan() {
 		var action map[string]map[string]string
@@ -141,10 +158,12 @@ func (e *elasticDocs) bulk(w http.ResponseWriter, body string) {
 				}
 				delete(e.indices[index], id)
 			}
-			items = append(items, map[string]any{op: map[string]any{"_id": id, "status": status}})
+			items = append(items, map[string]bulkItem{op: {ID: id, Status: status}})
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+	if err := json.NewEncoder(w).Encode(map[string][]map[string]bulkItem{"items": items}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 // TestElasticsearchMovesEachDocumentAfterWritingIt: the index is cloned
