@@ -40,7 +40,7 @@ func promByRepo(field, aggregation string) string {
 func cost(b *builder) []Panel {
 	bu := "gh_billing_usage"
 
-	perDay := "SELECT " + timeBin + ", product AS series," +
+	perDay := codeSelect + timeBin + ", product AS series," +
 		" SUM(gross) AS cost FROM gh_billing_usage WHERE $__timeFilter(time)" +
 		" GROUP BY 1, 2 ORDER BY 1"
 	// A charge that belongs to no repository is not a repository called
@@ -53,12 +53,12 @@ func cost(b *builder) []Panel {
 		` MAX(price_per_unit) AS "Price", SUM(net) AS "Net"` +
 		" FROM gh_billing_usage WHERE $__timeFilter(time) AND repo <> " + noneSQL +
 		" GROUP BY 1, full_name, 3 ORDER BY 2 DESC, full_name, 3 LIMIT 40"
-	minutes := "SELECT " + timeBin + ", sku AS series," +
+	minutes := codeSelect + timeBin + ", sku AS series," +
 		" SUM(quantity) AS quantity FROM gh_billing_usage" +
 		" WHERE $__timeFilter(time) AND unit = 'Minutes' GROUP BY 1, 2 ORDER BY 1"
 	mins := gp(bu, "quantity", "unit", "Minutes")
 	ai := "gh_ai_credit_usage"
-	aiPerDay := "SELECT " + timeBin + ", model AS series," +
+	aiPerDay := codeSelect + timeBin + ", model AS series," +
 		" SUM(gross) AS cost FROM gh_ai_credit_usage WHERE $__timeFilter(time)" +
 		" GROUP BY 1, 2 ORDER BY 1"
 

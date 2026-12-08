@@ -56,7 +56,7 @@ const declaredWorkflows = "SELECT full_name, path, MAX(url) AS url FROM gh_workf
 // whole tail for the measurement most of this section reads.
 const (
 	ciInRange  = " WHERE $__timeFilter(time) AND "
-	ciFromRuns = " FROM " + ciRun + ciInRange
+	ciFromRuns = ciFrom + ciRun + ciInRange
 )
 
 // ciOnWorkflowPath is how a run meets its declaration: the run carries the file
@@ -614,7 +614,14 @@ const ciElapsedHere = "Here the time is the elapsed time from the start of each 
 const runnerTime = "SELECT full_name, run_id, SUM(seconds) AS seconds FROM (" +
 	"SELECT DISTINCT full_name, run_id, workflow, job_name, time," +
 	" CASE WHEN duration_seconds > 0 THEN duration_seconds ELSE 0 END AS seconds" +
-	" FROM " + ciJob + ciInRange + RF + " AND COALESCE(runner, '') <> '') d GROUP BY 1, 2"
+	ciFrom + ciJob + ciInRange + RF + " AND COALESCE(runner, '') <> '') d GROUP BY 1, 2"
+
+// ciFrom opens the FROM clause of the run and job queries.
+const ciFrom = " FROM "
+
+// ciRerunWhat is what the re-run table shows, for the stores that cannot.
+const ciRerunWhat = "the jobs that failed and then passed when their run was re-run, " +
+	"how often and in what share of their runs."
 
 // ciRerunTitle is the table of the jobs that failed and then passed when
 // their run was re-run, and ciRerunPassed the column that counts those runs.
@@ -656,11 +663,11 @@ const passedOnARerun = `SELECT a.job_name AS "Job", a.passed AS "` + ciRerunPass
 	"SELECT full_name, repo, workflow, job_name, run_id," +
 	" CASE WHEN MIN(CASE WHEN conclusion = 'failure' THEN CAST(attempt AS BIGINT) END)" +
 	" < MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END) THEN 1 ELSE 0 END AS passed" +
-	" FROM " + ciJob + ciInRange + RF + " AND conclusion IN ('failure', 'success')" +
+	ciFrom + ciJob + ciInRange + RF + " AND conclusion IN ('failure', 'success')" +
 	" GROUP BY full_name, repo, workflow, job_name, run_id) r" +
 	" GROUP BY full_name, repo, workflow, job_name HAVING SUM(passed) > 0) a JOIN (" +
 	"SELECT full_name, workflow, job_name, run_id, MIN(url) AS url" +
-	" FROM " + ciJob + ciInRange + RF + " AND conclusion = 'failure'" +
+	ciFrom + ciJob + ciInRange + RF + " AND conclusion = 'failure'" +
 	" GROUP BY full_name, workflow, job_name, run_id) f" +
 	" ON f.full_name = a.full_name AND f.workflow = a.workflow" +
 	" AND f.job_name = a.job_name AND f.run_id = a.newest" +
@@ -824,16 +831,13 @@ func whatKeepsFailing(b *builder) []Panel {
 			ESOver: []any{unitOf(ciFailureRate, "percentunit", 120)},
 		}),
 		panel("table", ciRerunTitle, box{W: 24, H: 8, X: 0, Y: 46}, []Target{sqlT(passedOnARerun)}, &P{
-			PromNote: cannot("the jobs that failed and then passed when their run was re-run, "+
-				"how often and in what share of their runs.",
+			PromNote: cannot(ciRerunWhat,
 				"The exporter keeps a count of jobs per conclusion and drops `run_id` and "+
 					"`attempt`, so it cannot tell a job's two attempts of one run apart."),
-			GRNote: cannot("the jobs that failed and then passed when their run was re-run, "+
-				"how often and in what share of their runs.",
+			GRNote: cannot(ciRerunWhat,
 				"A run's id is a value and not part of the path, so Graphite cannot pair the "+
 					"failed attempt of a job with the attempt that passed.", "graphite"),
-			ESNote: cannot("the jobs that failed and then passed when their run was re-run, "+
-				"how often and in what share of their runs.",
+			ESNote: cannot(ciRerunWhat,
 				"It takes comparing the attempt of a job's failure with the attempt of its "+
 					"success inside each run, and a terms bucket per run cannot hand that "+
 					"comparison up to the job.", "elasticsearch"),

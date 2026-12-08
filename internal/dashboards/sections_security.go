@@ -41,7 +41,7 @@ func rulesBypassed(b *builder) Panel {
 	// than adding a second.
 	failES, failEStf := b.esRaw(rf, 200, []named{
 		{"rule_type", "Rule"},
-		{"@timestamp", "Pushed"},
+		{panelESTime, "Pushed"},
 		{"repo", "Repository"},
 		{"actor", "Actor"},
 		{"result", "Result"},
@@ -497,7 +497,7 @@ func scanningAndResolution(b *builder) []Panel {
 	// The documents themselves: the advisory text is a string, and a
 	// top_metrics over a string panics the plugin.
 	resES, resEStf := b.esRaw(di, 25, []named{
-		{"@timestamp", "Raised"},
+		{panelESTime, "Raised"},
 		{"repo", "Repository"},
 		{"alert_severity", "Severity"},
 		{"package", "Package"},
@@ -524,7 +524,7 @@ func scanningAndResolution(b *builder) []Panel {
 	// buckets deeper, so Elasticsearch would refuse the order path outright.
 	oldestES, oldestEStf := esTbl(di,
 		append(b.tmRepo(50), b.tm("number", 25), b.tm("alert_severity", 5), b.tm("package", 5), b.tmURL()),
-		[]any{b.metric("min", "@timestamp", nil)},
+		[]any{b.metric("min", panelESTime, nil)},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{"number.keyword", "Number"},

@@ -130,7 +130,7 @@ func TestAWithdrawnAlertIsForgottenOnceItsRowArrived(t *testing.T) {
 	if k := keptNumbers(restarted.State); k != "5" {
 		t.Errorf("once its row arrived the file keeps %q, want 6 forgotten", k)
 	}
-	if n := len(got.rows("gh_dependabot_alert_item")); n == 0 {
+	if len(got.rows("gh_dependabot_alert_item")) == 0 {
 		t.Error("the first process wrote no alert row at all")
 	}
 }
