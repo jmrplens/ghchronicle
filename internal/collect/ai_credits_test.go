@@ -47,9 +47,9 @@ func TestAICreditsAreReadForTheDaysTheBillCharged(t *testing.T) {
 	}
 	checkPoints(t, points)
 
-	// Day 1 carries two AI credit lines and a line of minutes, day 3 one AI
-	// credit line, and August none: two requests, not one per line, and none
-	// for a day the bill charged only minutes on.
+	// Day 1 carries two AI credit lines, day 2 a line of minutes and nothing
+	// else, day 3 one AI credit line, and August none: two requests, not one
+	// per line, and none for the day the bill charged only minutes on.
 	var asked []string
 	for _, c := range f.calls("/users/octocat/settings/billing/ai_credit/usage") {
 		asked = append(asked, c.Query["year"]+"-"+c.Query["month"]+"-"+c.Query["day"])
@@ -146,21 +146,88 @@ func TestAnAICreditReportOlderThanTwoYearsIsNotAsked(t *testing.T) {
 		t.Errorf("asked the AI credit report about %d days past its two years", len(calls))
 	}
 
-	// The day two years back is still asked, a day later than GitHub's own
-	// limit, so a clock apart from GitHub's by hours never meets the 400.
+	// The same date two years back is still asked, since GitHub serves it,
+	// and the day before it is not. testNow is 2026-09-08.
 	r := billingReport{who: "octocat", aiPath: "/users/octocat/settings/billing/ai_credit/usage"}
 	g := newFixtureServer(t)
 	g.file(r.aiPath, "ai_credit_usage.json")
 	days := []time.Time{
+		time.Date(2024, 9, 7, 0, 0, 0, 0, time.UTC),
 		time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC),
-		time.Date(2024, 9, 9, 0, 0, 0, 0, time.UTC),
 	}
-	if _, failed := r.aiCredits(ctx(t), g.Client, days, testNow); failed != nil {
+	got, failed := r.aiCredits(ctx(t), g.Client, days, testNow)
+	if failed != nil {
 		t.Fatal(failed)
 	}
 	calls := g.calls(r.aiPath)
-	if len(calls) != 1 || calls[0].Query["day"] != "9" {
-		t.Errorf("asked %v, want only the 9th of September 2024", calls)
+	if len(calls) != 1 || calls[0].Query["day"] != "8" {
+		t.Errorf("asked %v, want only the 8th of September 2024", calls)
+	}
+	if len(got) != 2 {
+		t.Errorf("got %d rows of the oldest day, want its 2 lines", len(got))
+	}
+}
+
+// TestTheOldestDayRefusedIsGoneAndNoOtherIs: GitHub's date may already be
+// tomorrow's near midnight UTC, so a 400 for the oldest day is that day gone;
+// a 400 for any day after it is a failure.
+func TestTheOldestDayRefusedIsGoneAndNoOtherIs(t *testing.T) {
+	t.Parallel()
+	r := billingReport{who: "octocat", aiPath: "/users/octocat/settings/billing/ai_credit/usage"}
+	g := newFixtureServer(t)
+	g.status(r.aiPath, http.StatusBadRequest, "Time period cannot be more than 2 years in the past.")
+	oldest := []time.Time{time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC)}
+	if _, err := r.aiCredits(ctx(t), g.Client, oldest, testNow); err != nil {
+		t.Errorf("the oldest day refused is a day gone, not a failure: %v", err)
+	}
+	later := []time.Time{time.Date(2024, 9, 9, 0, 0, 0, 0, time.UTC)}
+	if _, err := r.aiCredits(ctx(t), g.Client, later, testNow); err == nil {
+		t.Error("a 400 for a day inside the window was read as nothing")
+	}
+}
+
+// TestOneAICreditDayFailingKeepsTheRest: a day GitHub could not answer twice
+// costs that day. The other day of the bill and every organization's bill and
+// AI credits are still read, and the failure goes up with them.
+func TestOneAICreditDayFailingKeepsTheRest(t *testing.T) {
+	t.Parallel()
+	f := aiCreditServer(t)
+	f.handle("/users/octocat/settings/billing/ai_credit/usage", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("day") == "1" {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+			return
+		}
+		f.write(w, "ai_credit_usage_day3.json")
+	})
+	f.file("/organizations/acme/settings/billing/usage", "billing_usage_ai.json")
+	f.file("/organizations/acme/settings/billing/ai_credit/usage", "ai_credit_usage.json")
+	points, err := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err == nil {
+		t.Fatal("a day answered 502 twice is a failure, and none was returned")
+	}
+	var day1 []string
+	for _, c := range f.calls("/users/octocat/settings/billing/ai_credit/usage") {
+		if c.Query["day"] == "1" {
+			day1 = append(day1, c.Query["day"])
+		}
+	}
+	if len(day1) != 2 {
+		t.Errorf("asked the failing day %d times, want the client's two", len(day1))
+	}
+	for _, p := range only(t, points, "gh_ai_credit_usage") {
+		if p.Time.Day() != 3 {
+			t.Errorf("a row of the day that failed: %v %v", p.Time, p.Tags)
+		}
+	}
+	if n := len(only(t, points, "gh_ai_credit_usage")); n != 2 {
+		t.Errorf("got %d rows of the account's AI credits, want the 2 of day 3", n)
+	}
+	if n := len(only(t, points, "gh_org_billing_usage")); n != 4 {
+		t.Errorf("got %d rows of the organization's bill, want its 4", n)
+	}
+	if n := len(only(t, points, "gh_org_ai_credit_usage")); n != 4 {
+		t.Errorf("got %d rows of the organization's AI credits, want the 2 of each of 2 days", n)
 	}
 }
 

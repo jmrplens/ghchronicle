@@ -682,13 +682,6 @@ func assertCacheRowsAddUpToTheTotals(t *testing.T, points []point) {
 	}
 }
 
-// assertAcceptedAnswersWereRead: the accepted answers are a walk of their own
-// beside the newest page of discussion comments. The fake's answers hold one
-// comment older than that page, which reaches the sink only through them,
-// and one the page holds too, which reaches it once. Whether a comment is the
-// answer is the answers field and no tag: it moves after the comment's date,
-// and as the tag is_answer, until 2.6.1, it gave an accepted comment a second
-// identity.
 // assertAICreditsWereReadByModel: the day the bill charged AI credits on is
 // read again by model, once, however many of the months read list it, into a
 // row of that day per model, and the token counts are written only on the line
@@ -732,6 +725,13 @@ func assertAICreditsWereReadByModel(t *testing.T, points []point) {
 	}
 }
 
+// assertAcceptedAnswersWereRead: the accepted answers are a walk of their own
+// beside the newest page of discussion comments. The fake's answers hold one
+// comment older than that page, which reaches the sink only through them,
+// and one the page holds too, which reaches it once. Whether a comment is the
+// answer is the answers field and no tag: it moves after the comment's date,
+// and as the tag is_answer, until 2.6.1, it gave an accepted comment a second
+// identity.
 func assertAcceptedAnswersWereRead(t *testing.T, points []point) {
 	t.Helper()
 	written := map[string]int{}

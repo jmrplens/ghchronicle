@@ -2,7 +2,9 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -88,14 +90,23 @@ func (b Billing) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		})
 	}
 	var points []sink.Point
+	var failed error
 	for _, r := range reports {
 		more, err := b.report(ctx, c, r, now)
 		points = append(points, more...)
-		if err != nil {
-			return points, err
+		if err == nil {
+			continue
+		}
+		failed = errors.Join(failed, err)
+		// A server error two requests met is about that report, and the
+		// next organization's bill is still GitHub's to give. A spent
+		// budget, a bad token or a canceled sweep is about every request
+		// that follows.
+		if !runAlone(err) {
+			return points, failed
 		}
 	}
-	return points, nil
+	return points, failed
 }
 
 // report walks one report back month by month.
@@ -112,6 +123,7 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 	// AI credit report is asked about, each once however many of the months
 	// read list it.
 	var aiDays []time.Time
+	var failed error
 	empty := 0
 	// Counted back from the first of the month: Go reads November 31 as
 	// December 1, so counted back from the 31st the walk asked for five months
@@ -154,7 +166,10 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 				empty++
 				continue
 			}
-			return points, err
+			// The months already read stay read, and so do the AI credit
+			// days they named.
+			failed = err
+			break
 		}
 		if len(res.UsageItems) == 0 {
 			empty++
@@ -193,8 +208,20 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 			points = addCharge(points, rows, p)
 		}
 	}
-	more, err := r.aiCredits(ctx, c, aiDays, now)
-	return append(points, more...), err
+	return r.withAICredits(ctx, c, points, aiDays, failed, now)
+}
+
+// withAICredits adds the AI credit rows of the days the bill named to its
+// rows, unless the walk of the bill ended on a failure that is about every
+// request that follows.
+func (r billingReport) withAICredits(ctx context.Context, c *ghapi.Client, points []sink.Point,
+	days []time.Time, failed error, now time.Time,
+) ([]sink.Point, error) {
+	if failed != nil && !runAlone(failed) {
+		return points, failed
+	}
+	more, err := r.aiCredits(ctx, c, days, now)
+	return append(points, more...), errors.Join(failed, err)
 }
 
 // billingDay is the day a line of the bill is stamped at.
@@ -227,8 +254,9 @@ const aiCreditUnit = "AICredits"
 // aiCreditYears is how far back the AI credit report answers: a period that
 // begins earlier is refused with a 400, "Time period cannot be more than 2
 // years in the past", which would fail the family where the bill's own walk
-// reads an old month as one with nothing in it. Measured on 2026-12-08: day 8
-// of December 2024 answered, day 7 and the whole of that December did not.
+// reads an old month as one with nothing in it. Measured on 2026-12-08 at
+// about 12:00 UTC: day 8 of December 2024 answered, day 7 and the whole of
+// that December did not.
 const aiCreditYears = 2
 
 // aiCredits reads the AI credit report for each day the bill charged AI
@@ -251,10 +279,14 @@ const aiCreditYears = 2
 // of by repository, which is why it is a measurement apart: a panel adding up
 // both would count it twice.
 func (r billingReport) aiCredits(ctx context.Context, c *ghapi.Client, days []time.Time, now time.Time) ([]sink.Point, error) {
-	// A day inside the window GitHub keeps, so that a clock a few hours apart
-	// from GitHub's never asks for the one day it has just let go.
-	oldest := now.UTC().Truncate(24*time.Hour).AddDate(-aiCreditYears, 0, 1)
+	// The oldest day GitHub serves, which it does serve: the same date two
+	// years back. Which clock GitHub counts that date by was measured at
+	// midday UTC only, so near midnight its date may already be tomorrow's
+	// and the oldest day refused; that one day's 400 is read as the day
+	// having gone, which by then it has, and any other 400 is a failure.
+	oldest := now.UTC().Truncate(24*time.Hour).AddDate(-aiCreditYears, 0, 0)
 	var points []sink.Point
+	var failed error
 	rows := make(map[string]int, len(days))
 	for _, day := range days {
 		if day.Before(oldest) {
@@ -267,10 +299,17 @@ func (r billingReport) aiCredits(ctx context.Context, c *ghapi.Client, days []ti
 		if _, _, err := c.GetJSON(ctx, path, &res, ""); err != nil {
 			// An organization whose AI credit report is not the token's to
 			// read, or a GitHub Enterprise Server that has none.
-			if isSkippable(err) {
+			if isSkippable(err) || (day.Equal(oldest) && isBadRequest(err)) {
 				continue
 			}
-			return points, err
+			failed = errors.Join(failed, err)
+			// One day GitHub could not answer twice is that day's: the
+			// days after it are still asked, and the failure goes up with
+			// the rows they gave.
+			if !runAlone(err) {
+				return points, failed
+			}
+			continue
 		}
 		for k := range res.UsageItems {
 			u := &res.UsageItems[k]
@@ -283,7 +322,13 @@ func (r billingReport) aiCredits(ctx context.Context, c *ghapi.Client, days []ti
 			points = sumInto(points, rows, p, aiCreditAmounts)
 		}
 	}
-	return points, nil
+	return points, failed
+}
+
+// isBadRequest reports whether GitHub answered 400.
+func isBadRequest(err error) bool {
+	status, ok := errors.AsType[*ghapi.StatusError](err)
+	return ok && status.Code == http.StatusBadRequest
 }
 
 // aiCreditLine is one line of the AI credit report.
