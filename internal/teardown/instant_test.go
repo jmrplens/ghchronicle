@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
@@ -36,9 +38,9 @@ func influx3Runs(t *testing.T, a *asked) *config.InfluxSink {
 		case strings.HasPrefix(q, "SELECT count(*)"):
 			_, _ = io.WriteString(w, `[{"n":4}]`)
 		case strings.Contains(q, `"run_id" IS NOT NULL`) && strings.Contains(q, `"gh_workflow_run"`) &&
-			strings.Contains(q, "time >= '2026-11-0"):
+			inWindow(q, time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)):
 			_, _ = io.WriteString(w, `[{"time":"2026-11-14T10:00:00"}]`)
-		case strings.HasPrefix(q, "SELECT time FROM"):
+		case strings.HasPrefix(q, `SELECT "time" FROM`):
 			_, _ = io.WriteString(w, `[]`)
 		default:
 			t.Errorf("an unexpected question: %s", q)
@@ -75,12 +77,12 @@ func TestInfluxDB3IsAskedAboutAMoveAMonthAtATime(t *testing.T) {
 		if strings.Contains(q, " OR ") && !strings.HasPrefix(q, "GET /api/v3/query_sql SELECT count(*)") {
 			t.Errorf("a question about a move holds an OR: %s", q)
 		}
-		if strings.Contains(q, "SELECT time FROM") {
+		if strings.Contains(q, `SELECT "time" FROM`) {
 			windows++
 			if !strings.Contains(q, `"url" ~ '/job/[0-9]+$'`) {
 				t.Errorf("a job's id is not read from the end of its url: %s", q)
 			}
-			reached = reached || strings.Contains(q, "time >= '2025-10")
+			reached = reached || strings.Contains(q, `"time" >= '2025-10`)
 		}
 	}
 	if windows < 13 || !reached {
@@ -154,4 +156,24 @@ func TestElasticsearchIsAskedAboutAMoveByScript(t *testing.T) {
 		t.Errorf("a refused script reads as %v, want the store's reason", err)
 	}
 	a.onlyRead(t)
+}
+
+// windowOf is the span of rows a question reads, its end optional.
+var windowOf = regexp.MustCompile(`"time" >= '([^']+)'(?: AND "time" < '([^']+)')?`)
+
+// inWindow says whether a question reads the rows of instant at.
+func inWindow(q string, at time.Time) bool {
+	m := windowOf.FindStringSubmatch(q)
+	if m == nil {
+		return true
+	}
+	from, _ := time.Parse(time.RFC3339Nano, m[1])
+	if at.Before(from) {
+		return false
+	}
+	if m[2] == "" {
+		return true
+	}
+	to, _ := time.Parse(time.RFC3339Nano, m[2])
+	return at.Before(to)
 }

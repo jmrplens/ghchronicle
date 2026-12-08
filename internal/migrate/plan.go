@@ -814,9 +814,10 @@ func moveAction(st store, server string, m Migration) string {
 	switch st.name {
 	case "influxdb":
 		return "move: every row of " + m.Measurement + " is first written, at its own instant, to a file " +
-			"beside the state file, a month at a time, newest first, counting each day's rows; then the table is " +
-			"set aside, which InfluxDB keeps " + influxKeeps(server) + ", and the file is written back and each day's " +
-			"rows counted again before it is removed. A stop after the file is written resumes from it"
+			"beside the state file, a day at a time, newest first, each day held to the rows the server counts " +
+			"in it; then the table is set aside, which InfluxDB keeps " + influxKeeps(server) + ", and the file " +
+			"is written back and each day's rows counted again before it is removed. A stop after the file is " +
+			"written resumes from it at the next -migrate -yes"
 	case "postgres":
 		return "move in place: one transaction inserts each row of " + m.Measurement + " dated on a whole second " +
 			"at its own instant and deletes the row it came from; a copy of the table is kept for 24 hours"

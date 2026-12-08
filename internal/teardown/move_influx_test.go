@@ -43,7 +43,11 @@ type influx3Store struct {
 	writes int
 	// failWrite fails the write of that number, counted from one.
 	failWrite int
-	q         requests
+	// refuseOldest refuses min(time), as Core does past its file limit.
+	refuseOldest bool
+	// shortDay answers a day's rows one short of what it counts.
+	shortDay string
+	q        requests
 }
 
 func newInflux3Store(t *testing.T) (*influx3Store, *config.InfluxSink) {
@@ -54,10 +58,7 @@ func newInflux3Store(t *testing.T) (*influx3Store, *config.InfluxSink) {
 	return s, &config.InfluxSink{URL: srv.URL, Token: "t", Org: "o", Bucket: "github"}
 }
 
-var (
-	windowFrom = regexp.MustCompile(`"time" >= '([^']+)' AND "time" < '([^']+)'`)
-	tableOf    = regexp.MustCompile(`FROM "([^"]+)"`)
-)
+var tableOf = regexp.MustCompile(`FROM "([^"]+)"`)
 
 func (s *influx3Store) serve(w http.ResponseWriter, r *http.Request) {
 	body := s.q.note(r)
@@ -113,18 +114,20 @@ func (s *influx3Store) query(w http.ResponseWriter, q string) {
 		return
 	}
 	rows := s.tables[m[1]]
-	if win := windowFrom.FindStringSubmatch(q); win != nil {
-		from, _ := time.Parse(time.RFC3339Nano, win[1])
-		to, _ := time.Parse(time.RFC3339Nano, win[2])
-		var in []fakeRow
-		for _, r := range rows {
-			if !r.at.Before(from) && r.at.Before(to) {
-				in = append(in, r)
-			}
+	var in []fakeRow
+	for _, r := range rows {
+		if inWindow(q, r.at) {
+			in = append(in, r)
 		}
-		rows = in
 	}
-	s.encode(w, s.answer(q, rows))
+	rows = in
+	answer := s.answer(q, rows)
+	if answer == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"error":"Query would scan 433 Parquet files, exceeding the file limit"}`)
+		return
+	}
+	s.encode(w, answer)
 }
 
 // encode writes a fake answer.
@@ -140,6 +143,8 @@ func onTheWholeSecond(r fakeRow) bool { return r.at.Equal(r.at.Truncate(time.Sec
 func (s *influx3Store) answer(q string, rows []fakeRow) []map[string]any {
 	out := []map[string]any{}
 	switch {
+	case strings.HasPrefix(q, "SELECT min(time)") && s.refuseOldest:
+		return nil
 	case strings.HasPrefix(q, "SELECT min(time)"):
 		if len(rows) > 0 {
 			oldest := slices.MinFunc(rows, func(a, b fakeRow) int { return a.at.Compare(b.at) }).at
@@ -168,6 +173,9 @@ func (s *influx3Store) answer(q string, rows []fakeRow) []map[string]any {
 	case strings.HasPrefix(q, "SELECT * FROM"):
 		sorted := slices.Clone(rows)
 		sort.Slice(sorted, func(a, b int) bool { return sorted[a].at.After(sorted[b].at) })
+		if len(sorted) > 0 && sorted[0].at.Format(time.DateOnly) == s.shortDay {
+			sorted = sorted[1:]
+		}
 		for _, r := range sorted {
 			row := map[string]any{"time": r.at.Format("2006-01-02T15:04:05.999999999")}
 			maps.Copy(row, r.cols)
@@ -314,7 +322,7 @@ func TestAnInfluxDB3MoveCutShortResumesFromItsSpool(t *testing.T) {
 	if _, held := s.tables["gh_workflow_run"]; held {
 		t.Errorf("the refused write wrote a table")
 	}
-	lines := spoolLines(t, spec.Spool)
+	lines := readSpool(t, spec.Spool)
 	if len(lines) != 3 || !strings.HasPrefix(lines[0], "gh_workflow_run,full_name=o/old,workflow=ci url=") {
 		t.Errorf("the spool holds, newest first:\n%s", strings.Join(lines, "\n"))
 	}
@@ -397,8 +405,8 @@ func TestAnInfluxDB3MoveResumedAfterItsCopyWentKeepsTheSpool(t *testing.T) {
 	}
 }
 
-// spoolLines is the lines of a spool.
-func spoolLines(t *testing.T, spool string) []string {
+// readSpool is the lines of a spool.
+func readSpool(t *testing.T, spool string) []string {
 	t.Helper()
 	f, err := os.Open(spool)
 	if err != nil {
@@ -415,4 +423,81 @@ func spoolLines(t *testing.T, spool string) []string {
 		out = append(out, sc.Text())
 	}
 	return out
+}
+
+// TestAnInfluxDB3MoveSpoolsEveryRowWhateverItsDate: a run dated before GitHub
+// Actions opened to everyone and one dated ahead of the clock are spooled and
+// written back with the rest, a run 2.10.0 already wrote at its own instant
+// keeps its values over the row 2.9.0 left at its second, and the move then
+// holds one row per run.
+func TestAnInfluxDB3MoveSpoolsEveryRowWhateverItsDate(t *testing.T) {
+	t.Parallel()
+	s, sink := newInflux3Store(t)
+	s.runsOnTheSecond()
+	beta := time.Date(2019, 8, 20, 12, 0, 0, 0, time.UTC)
+	ahead := time.Now().UTC().Add(72 * time.Hour).Truncate(time.Second)
+	twin := gsink.Within(time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC), 19400000001)
+	s.tables["gh_workflow_run"] = append(s.tables["gh_workflow_run"],
+		fakeRow{beta, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("1234567")}},
+		fakeRow{ahead, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400000900")}},
+		fakeRow{twin, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400000001"),
+			"url": "NEW"}},
+	)
+	spec := runsSpec
+	spec.Spool = filepath.Join(t.TempDir(), "state-move-gh_workflow_run.lp.gz")
+	store := &influx{sink: sink}
+	if _, err := store.Move(t.Context(), spec, clearedAt); err != nil {
+		t.Fatalf("Move: %v", err)
+	}
+	at := map[time.Time]fakeRow{}
+	for _, r := range s.tables["gh_workflow_run"] {
+		at[r.at] = r
+	}
+	for _, want := range []time.Time{gsink.Within(beta, 1234567), gsink.Within(ahead, 19400000900), twin} {
+		if _, ok := at[want]; !ok {
+			t.Errorf("the table lacks the run at %s after the move", want.Format(time.RFC3339Nano))
+		}
+	}
+	if got := at[twin].cols["url"]; got != "NEW" {
+		t.Errorf("the run 2.10.0 wrote at its own instant holds url %v after the move, want its own", got)
+	}
+	if len(s.tables["gh_workflow_run"]) != 5 {
+		t.Errorf("the table holds %d rows after the move, want 5: one per run and the run with no id",
+			len(s.tables["gh_workflow_run"]))
+	}
+}
+
+// TestAnInfluxDB3MoveThatCannotSeeEveryRowTouchesNothing: a server that will
+// not say which row is the oldest, and one that answers a day with fewer rows
+// than it counts in it, leave the table as it was, with no spool, rather than
+// set aside a table the spool does not hold whole.
+func TestAnInfluxDB3MoveThatCannotSeeEveryRowTouchesNothing(t *testing.T) {
+	t.Parallel()
+	for name, break_ := range map[string]func(*influx3Store){
+		"the oldest row unanswered": func(s *influx3Store) { s.refuseOldest = true },
+		"a day answered short":      func(s *influx3Store) { s.shortDay = "2026-11-15" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, sink := newInflux3Store(t)
+			s.runsOnTheSecond()
+			break_(s)
+			spec := runsSpec
+			spec.Spool = filepath.Join(t.TempDir(), "state-move-gh_workflow_run.lp.gz")
+			store := &influx{sink: sink}
+			aside, err := store.Move(t.Context(), spec, clearedAt)
+			if !errors.Is(err, ErrUntouched) || aside.Name != "" {
+				t.Errorf("Move = %+v, %v, want the store left as it was", aside, err)
+			}
+			if changes := s.q.changes(); len(changes) > 0 {
+				t.Errorf("the move sent %v", changes)
+			}
+			if len(s.tables["gh_workflow_run"]) != 3 {
+				t.Errorf("the table holds %d rows, want the 3 it held", len(s.tables["gh_workflow_run"]))
+			}
+			if _, statErr := os.Stat(spec.Spool); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("a refused move left its spool: %v", statErr)
+			}
+		})
+	}
 }

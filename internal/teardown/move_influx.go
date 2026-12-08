@@ -236,41 +236,55 @@ func removeSpool(spool string) {
 	_ = os.Remove(spoolStatePath(spool) + ".partial")
 }
 
-// spool reads the whole table, a month at a time from the newest, and writes
-// it to the spool as line protocol, each movable row at its own instant.
+// spool reads the whole table and writes it to the spool as line protocol,
+// each movable row at its own instant. It counts the rows of each day of a
+// month first, newest first, and then reads each day that holds any on its
+// own, which keeps one answer to a day's rows rather than a month's: 130,376
+// jobs in production's last thirty days, some 74 MB of JSON, against a query
+// pool that has refused a large read before. A day that answers fewer rows
+// than it counted stops the move before anything is touched.
 func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) {
 	types, err := i.columnTypes(ctx, spec.Measurement)
 	if err != nil {
 		return nil, err
 	}
 	table := quoteIdent(spec.Measurement)
-	oldest := i.oldest(ctx, table)
+	oldest, found, err := i.oldest(ctx, table)
+	if err != nil {
+		return nil, err
+	}
 	st := &spoolState{Measurement: spec.Measurement, Days: map[string]int64{}}
-	seen := map[string]map[uint64]bool{}
+	if !found {
+		return nil, fmt.Errorf("%s holds no row to spool", spec.Measurement)
+	}
 	err = writeDurably(spec.Spool, func(f io.Writer) error {
 		gz := gzip.NewWriter(f)
 		buf := bufio.NewWriter(gz)
-		for end := time.Now().UTC().Add(time.Hour).Truncate(time.Hour); !end.Before(oldest); end = end.Add(-influxWindow) {
-			rows, windowErr := i.window(ctx, table, types, end.Add(-influxWindow), end)
-			if windowErr != nil {
-				return windowErr
+		for _, win := range influxWindows(oldest, time.Now()) {
+			days, countErr := i.dayCounts(ctx, table, win)
+			if countErr != nil {
+				return countErr
 			}
-			for _, r := range rows {
-				moved, _ := moveRow(spec, r)
-				line := sink.LineProtocol(influxPoint(spec.Measurement, types, moved))
-				if line == "" {
-					return fmt.Errorf("a row of %s at %s has no field line protocol can carry", spec.Measurement,
-						r.Time.Format(time.RFC3339Nano))
+			for _, day := range days {
+				rows, readErr := i.window(ctx, table, types, timeWindow{from: day.at, to: day.at.Add(24 * time.Hour)})
+				if readErr != nil {
+					return readErr
 				}
-				if _, writeErr := buf.WriteString(line + "\n"); writeErr != nil {
-					return writeErr
+				if int64(len(rows)) < day.n {
+					return fmt.Errorf("%s counted %d rows on %s and answered %d", spec.Measurement, day.n,
+						day.at.Format(time.DateOnly), len(rows))
 				}
-				st.Rows++
-				day := moved.Time.UTC().Format(time.DateOnly)
-				if seen[day] == nil {
-					seen[day] = map[uint64]bool{}
+				lines, lineErr := spoolLines(spec, types, rows)
+				if lineErr != nil {
+					return lineErr
 				}
-				seen[day][seriesHash(line)] = true
+				for _, line := range lines {
+					if _, writeErr := buf.WriteString(line + "\n"); writeErr != nil {
+						return writeErr
+					}
+				}
+				st.Rows += int64(len(lines))
+				st.Days[day.at.Format(time.DateOnly)] += int64(len(lines))
 			}
 		}
 		if flushErr := buf.Flush(); flushErr != nil {
@@ -281,10 +295,76 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 	if err != nil {
 		return nil, err
 	}
-	for day, rows := range seen {
-		st.Days[day] = int64(len(rows))
-	}
 	return st, nil
+}
+
+// spooledDay is a day of a table and how many rows the server counted in it.
+type spooledDay struct {
+	at time.Time
+	n  int64
+}
+
+// dayCounts is every day of a window that holds a row, newest first, with
+// the rows the server counts in it.
+func (i *influx) dayCounts(ctx context.Context, table string, win timeWindow) ([]spooledDay, error) {
+	var counted []struct {
+		D string `json:"d"`
+		N int64  `json:"n"`
+	}
+	q := fmt.Sprintf(`SELECT date_trunc('day', "time") AS d, count(*) AS n FROM %s WHERE %s GROUP BY 1`, table,
+		win.where())
+	if err := i.sql(ctx, q, &counted); err != nil {
+		return nil, fmt.Errorf("counting the rows of %s: %w", table, err)
+	}
+	out := make([]spooledDay, 0, len(counted))
+	for _, c := range counted {
+		at, err := time.Parse(time.DateOnly, strings.SplitN(c.D, "T", 2)[0])
+		if err != nil {
+			return nil, fmt.Errorf("a day of %s counted as %q: %w", table, c.D, err)
+		}
+		out = append(out, spooledDay{at: at, n: c.N})
+	}
+	slices.SortFunc(out, func(a, b spooledDay) int { return b.at.Compare(a.at) })
+	return out, nil
+}
+
+// spoolLines is a day's rows as the lines the spool keeps, one per identity.
+// A row moved onto an instant a row of the table already holds, a run 2.10.0
+// wrote at its own instant beside the row 2.9.0 left at its second, gives way
+// to it: that row is the newer read, and the stores that move in place keep it
+// too (PostgreSQL's ON CONFLICT DO NOTHING, Elasticsearch's create). Written
+// in the order read, newest first, the moved row came last and overwrote it.
+func spoolLines(spec MoveSpec, types map[string]string, rows []Row) ([]string, error) {
+	type spooled struct {
+		line  string
+		key   uint64
+		moved bool
+	}
+	all := make([]spooled, 0, len(rows))
+	held := map[uint64]bool{}
+	for _, r := range rows {
+		moved, ok := moveRow(spec, r)
+		line := sink.LineProtocol(influxPoint(spec.Measurement, types, moved))
+		if line == "" {
+			return nil, fmt.Errorf("a row of %s at %s has no field line protocol can carry", spec.Measurement,
+				r.Time.Format(time.RFC3339Nano))
+		}
+		key := seriesHash(line)
+		all = append(all, spooled{line: line, key: key, moved: ok})
+		if !ok {
+			held[key] = true
+		}
+	}
+	out := make([]string, 0, len(all))
+	written := map[uint64]bool{}
+	for _, s := range all {
+		if s.moved && held[s.key] || written[s.key] {
+			continue
+		}
+		written[s.key] = true
+		out = append(out, s.line)
+	}
+	return out, nil
 }
 
 // seriesHash is a line's identity: everything before its fields, and its
@@ -319,12 +399,11 @@ func (i *influx) columnTypes(ctx context.Context, measurement string) (map[strin
 	return out, nil
 }
 
-// window is every row of a table in [from, to), newest first.
-func (i *influx) window(ctx context.Context, table string, types map[string]string, from, to time.Time) ([]Row, error) {
+// window is every row of a table in a window, newest first.
+func (i *influx) window(ctx context.Context, table string, types map[string]string, win timeWindow) ([]Row, error) {
 	endpoint := strings.TrimSuffix(i.sink.URL, "/") + "/api/v3/query_sql?" + url.Values{
 		"db": {i.sink.Bucket}, "format": {"json"},
-		"q": {fmt.Sprintf(`SELECT * FROM %s WHERE "time" >= '%s' AND "time" < '%s' ORDER BY "time" DESC`,
-			table, from.Format(time.RFC3339Nano), to.Format(time.RFC3339Nano))},
+		"q": {fmt.Sprintf(`SELECT * FROM %s WHERE %s ORDER BY "time" DESC`, table, win.where())},
 	}.Encode()
 	body, _, err := i.call(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

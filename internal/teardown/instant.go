@@ -88,6 +88,38 @@ const onTheSecond = `date_trunc('second', "time") = "time"`
 // thirty days of production's gh_workflow_job answered in 15 to 50 ms.
 const influxWindow = 30 * 24 * time.Hour
 
+// timeWindow is a span of a table's rows: from its start, to its end, or
+// without an end when to is zero.
+type timeWindow struct{ from, to time.Time }
+
+// where is the window as a condition on "time".
+func (w timeWindow) where() string {
+	out := `"time" >= '` + w.from.Format(time.RFC3339Nano) + `'`
+	if !w.to.IsZero() {
+		out += ` AND "time" < '` + w.to.Format(time.RFC3339Nano) + `'`
+	}
+	return out
+}
+
+// influxWindows is every row of a table from oldest on, thirty days at a
+// time from the newest, each starting at midnight UTC so that no day is split
+// between two. The newest has no end: a row dated ahead of the clock is a row
+// of the table too, and one bounded by the clock was never read and never
+// written back.
+func influxWindows(oldest, now time.Time) []timeWindow {
+	var out []timeWindow
+	var to time.Time
+	from := now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+	for {
+		from = from.Add(-influxWindow)
+		out = append(out, timeWindow{from: from, to: to})
+		if !from.After(oldest) {
+			return out
+		}
+		to = from
+	}
+}
+
 // Whole asks InfluxDB 3, thirty days at a time from the newest back to the
 // oldest row, whether any row a move would move is there. Every alternative
 // is its own question, since InfluxDB 3 Enterprise has been measured to cut
@@ -125,14 +157,18 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	}
 	out := Whole{Exists: true, Unmovable: -1}
 	table := quoteIdent(spec.Measurement)
-	oldest := i.oldest(ctx, table)
+	oldest, found, err := i.oldest(ctx, table)
+	if err != nil || !found {
+		return out, err
+	}
+	windows := influxWindows(oldest, time.Now())
 	for _, alt := range movableSQL(spec, cols) {
-		for end := time.Now().UTC().Add(time.Hour); !end.Before(oldest); end = end.Add(-influxWindow) {
+		for _, win := range windows {
 			var rows []struct {
 				Time string `json:"time"`
 			}
-			q := fmt.Sprintf("SELECT time FROM %s WHERE %s AND %s AND time >= '%s' AND time < '%s' LIMIT 1",
-				table, onTheSecond, alt, end.Add(-influxWindow).Format(time.RFC3339), end.Format(time.RFC3339))
+			q := fmt.Sprintf(`SELECT "time" FROM %s WHERE %s AND %s AND %s LIMIT 1`, table, onTheSecond, alt,
+				win.where())
 			if sqlErr := i.sql(ctx, q, &rows); sqlErr != nil {
 				// Unanswered, never none: a window the server refused may
 				// be the one that holds them.
@@ -157,28 +193,28 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	return out, nil
 }
 
-// actionsBegan is the oldest a run or job can be dated: GitHub Actions
-// opened to everyone in November 2019.
-var actionsBegan = time.Date(2019, 11, 1, 0, 0, 0, 0, time.UTC)
-
-// oldest is the oldest row of a table, or the oldest one could be when the
-// server will not say: min(time) reads every file of the table, which Core
-// refuses past its query file limit, and a walk back to the start of Actions
-// costs some ninety questions of a few milliseconds each.
-func (i *influx) oldest(ctx context.Context, table string) time.Time {
+// oldest is the oldest row of a table, and whether it holds one. A server
+// that will not say, as Core past its query file limit, leaves the move
+// unanswered rather than guessed: a floor at the start of GitHub Actions,
+// used up to the review of 2.10.0, left a row dated before it out of the
+// spool, and the table was then set aside and written back without it while
+// the move reported success.
+func (i *influx) oldest(ctx context.Context, table string) (time.Time, bool, error) {
 	var answer []struct {
 		Oldest *string `json:"oldest"`
 	}
-	if i.sql(ctx, "SELECT min(time) AS oldest FROM "+table, &answer) != nil || len(answer) != 1 ||
-		answer[0].Oldest == nil {
-		return actionsBegan
+	if err := i.sql(ctx, "SELECT min(time) AS oldest FROM "+table, &answer); err != nil {
+		return time.Time{}, false, fmt.Errorf("reading the oldest row of %s: %w", table, err)
+	}
+	if len(answer) != 1 || answer[0].Oldest == nil {
+		return time.Time{}, false, nil
 	}
 	// The JSON format writes a timestamp without a zone, in UTC.
 	at, err := time.Parse("2006-01-02T15:04:05.999999999", *answer[0].Oldest)
-	if err != nil || at.Before(actionsBegan) {
-		return actionsBegan
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("the oldest row of %s: %w", table, err)
 	}
-	return at
+	return at, true, nil
 }
 
 // notMovable is the predicate of a row on a whole second that carries no id,
