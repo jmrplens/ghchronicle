@@ -106,6 +106,9 @@ var rest = map[string]string{
 	repoPath + "/actions/runs/1000163135/jobs": "actions_jobs.json",
 	repoPath + "/actions/runs/1000163134/jobs": "actions_jobs_failed.json",
 	repoPath + "/actions/runs/1000163136/jobs": "actions_jobs_twin.json",
+	// The jobs of WaitingRun once approved: GitHub lists only the attempt
+	// that ran, the second.
+	repoPath + "/actions/runs/1000163140/jobs": "actions_jobs_approved.json",
 	repoPath + "/actions/cache/usage":          "actions_cache.json",
 	repoPath + "/actions/caches":               "actions_caches.json",
 	repoPath + "/actions/artifacts":            "artifacts.json",
@@ -305,6 +308,8 @@ type Server struct {
 	// reports is how often each SBOM report was asked after, by its id. The
 	// first ask is answered 202, which is what makes the collector wait.
 	reports map[string]int
+	// approval is what has become of WaitingRun: see SetApproval.
+	approval Approval
 }
 
 // budgets is the limit of each bucket the fake prices. Search has its own
@@ -516,6 +521,9 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		return answer{status: http.StatusFound, location: s.storage.URL + "/storage/2000000011.txt", cost: 1}
 	}
 	if a, ok := s.report(r.URL.Path); ok {
+		return a
+	}
+	if a, ok := s.waiting(r); ok {
 		return a
 	}
 	var query string
@@ -839,8 +847,13 @@ func route(r *http.Request, body []byte) string {
 	case "/graphql":
 		return graphQLFixture(body)
 	case repoPath + "/actions/runs":
-		if q.Get("status") == "failure" {
+		switch q.Get("status") {
+		case "failure":
 			return "actions_runs_failed.json"
+		case "action_required":
+			// No run of the fixtures waits for approval unless a test says
+			// one does: see SetApproval.
+			return "actions_runs_none_waiting.json"
 		}
 		return "actions_runs.json"
 	case "/user/packages":

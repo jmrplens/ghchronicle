@@ -441,7 +441,12 @@ not:
   runs newer than the window, up to a thousand runs, plus one request per run whose jobs this
   process has not written yet, at most twenty a sweep, or three hundred a repository on the pass after a stop longer than the window, whose listings spend at most half of the budget above the reserve (twenty a repository are always allowed). A repository with
   continuous integration on every push generates runs continuously; a quiet one
-  costs the one page, answered 304, and nothing else.
+  costs the one page, answered 304, and nothing else. Beside them, a request
+  per run [waiting for approval](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration)
+  each pass until it concludes, and once a day per repository the listing of
+  the runs waiting. Both are asked with the validator of their last answer, and
+  a repeat of either answered 304 and was charged nothing (measured on
+  2026-12-08), so a run that waits costs a round trip a pass and no quota.
 - **`artifacts`** walks up to five pages per repository, and a busy repository
   fills them and has them charged again whenever an artifact was added or
   expired.

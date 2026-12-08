@@ -332,6 +332,15 @@ junto al estado, nada se pregunta con un ETag, así que ninguna respuesta es un
 muchas estrellas, repositorios antiguos o una historia larga, guárdalo en
 caché.
 
+También guarda las ejecuciones de workflow [que esperan
+aprobación](/ghchronicle/es/collectors/measurements/#integración-continua), que
+solo se escriben cuando concluyen. Cada ejecución lee el listado diario de las
+que siguen esperando y las vuelve a retener, pero una ejecución cerrada sin
+aprobación entre dos ejecuciones de la Action, una vez detrás de las páginas
+que lee una ejecución, no la pregunta nadie y no recibe fila. No corrió nada;
+hasta 2.10.0 se guardaba en su lugar su fila de espera. Con el fichero de
+estado en caché se pregunta por su id hasta que concluye, y se escribe.
+
 Guardarlo en caché necesita un fichero `config:`. Sin él la Action escribe una
 configuración propia y pone el estado en un directorio temporal nuevo dentro de
 `RUNNER_TEMP` en cada ejecución, que ningún paso de caché puede nombrar. Con

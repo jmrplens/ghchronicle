@@ -212,7 +212,13 @@ Esto no:
   cada ejecución cuyos jobs este proceso aún no ha escrito, como mucho veinte
   por pasada, o trescientas por repositorio en la pasada tras una parada más larga que la ventana, cuyos listados gastan como mucho la mitad de la cuota que queda sobre la reserva (veinte por repositorio están siempre permitidos). Un repositorio con integración continua en cada push
   genera ejecuciones sin parar; uno tranquilo cuesta esa página, contestada con
-  304, y nada más.
+  304, y nada más. Además, una petición por cada ejecución [que espera
+  aprobación](/ghchronicle/es/collectors/measurements/#integración-continua) en
+  cada pasada hasta que concluye, y una vez al día por repositorio el listado de
+  las ejecuciones que esperan. Las dos se piden con el validador de su última
+  respuesta, y una repetición de cualquiera se contestó 304 y no se cobró
+  (medido el 2026-12-08), así que una ejecución que espera cuesta un viaje de ida
+  y vuelta por pasada y nada de cuota.
 - **`artifacts`** recorre hasta cinco páginas por repositorio, y un repositorio
   activo las llena y se las vuelve a cobrar cada vez que se añadió o caducó un
   artefacto.

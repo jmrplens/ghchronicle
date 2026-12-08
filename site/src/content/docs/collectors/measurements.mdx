@@ -637,6 +637,23 @@ other way, the run gets no row in that pass and is asked again in the next,
 because a row at its `updated_at` would stay beside the one written where it
 finished.
 
+A run waiting for approval, which is what a fork's pull request runs as on a
+repository that asks first, is written once it concludes and not while it
+waits. GitHub lists it completed with the conclusion `action_required` until
+somebody approves it, which starts a new attempt, or the pull request is
+closed, which concludes the same attempt `failure` at the close. Up to 2.10.0
+the waiting row was written and stayed beside the row of how the run ended,
+since `conclusion` is a tag: 42 runs in production held both on 2026-12-08.
+Since 2.11.0 such a run is held in the [state
+file](/ghchronicle/configuration/#state_file) and asked about by id every
+pass until it concludes. Approved, it is written at its new attempt, where that
+attempt finished, with that attempt's jobs, which are the only ones it has.
+Closed without an approval, it is written `failure` at the close, lasting the
+whole wait. Deleted while it waited, it ran nothing and gets no row. One that
+reaches the 35 days a run can last without concluding is let go with no row. An
+earlier attempt is stored only when a sweep saw it finish: the listing and the
+run answer only the newest.
+
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to
 `run_started_at` is the time a person took to press the button, not a runner

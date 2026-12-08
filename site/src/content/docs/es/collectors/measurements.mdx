@@ -666,6 +666,23 @@ la ejecución no recibe fila en esa pasada y se pregunta de nuevo en la
 siguiente, porque una fila en su `updated_at` quedaría junto a la escrita donde
 terminó.
 
+Una ejecución que espera aprobación, que es como corre el pull request de un
+fork en un repositorio que pregunta antes, se escribe cuando concluye y no
+mientras espera. GitHub la lista terminada con la conclusión `action_required`
+hasta que alguien la aprueba, lo que empieza un intento nuevo, o se cierra el
+pull request, lo que concluye el mismo intento `failure` al cerrarse. Hasta
+2.10.0 la fila de la espera se escribía y quedaba junto a la de cómo terminó la
+ejecución, porque `conclusion` es una etiqueta: 42 ejecuciones de producción
+tenían las dos el 2026-12-08. Desde 2.11.0 una ejecución así se retiene en el
+[fichero de estado](/ghchronicle/es/configuration/#state_file) y se pregunta por
+su id en cada pasada hasta que concluye. Aprobada, se escribe en su intento
+nuevo, donde terminó ese intento, con los jobs de ese intento, que son los
+únicos que tiene. Cerrada sin aprobación, se escribe `failure` al cerrarse,
+con la espera entera como duración. Borrada mientras esperaba, no corrió nada y
+no recibe fila. Una que llega a los 35 días que puede durar una ejecución sin
+concluir se suelta sin fila. Un intento anterior solo se guarda si un barrido
+lo vio terminar: el listado y la ejecución responden solo el más nuevo.
+
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un
 segundo intento la distancia hasta `run_started_at` es el tiempo que tardó una

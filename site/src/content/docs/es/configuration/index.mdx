@@ -214,6 +214,15 @@ Doce cosas, y borrar el fichero cuesta una distinta por cada una:
   aceptaron la fila que la cerró; una lectura que un destino rechazó añade lo
   que encontró abierto y no olvida nada. Sin él una alerta retirada antes de la
   lectura siguiente nunca se pregunta, y su fila sigue abierta.
+- `held_runs`, las ejecuciones de workflow que esperan aprobación, por el id de
+  su repositorio, cada una con cuándo se creó. Una ejecución se retiene en
+  cuanto una pasada la encuentra esperando, y se suelta cuando todos los
+  destinos aceptaron la fila de cómo concluyó, cuando GitHub responde que ya no
+  está o a los 35 días que puede durar una ejecución. Sin él una ejecución
+  aprobada o cerrada mientras el fichero no está, una vez fuera de la página
+  más nueva de su listado, no se vuelve a preguntar y no recibe fila: el listado
+  diario de las ejecuciones que esperan vuelve a retener solo las que siguen
+  esperando.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -225,7 +234,7 @@ Doce cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las doce cuestan solo cuota, porque lo que se vuelve a recoger se
+Siete de las trece cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -235,7 +244,8 @@ se mueve uno de sus avisos, y un arreglo cuyo fork ya no está no se resuelve
 nunca. Y
 `open_alerts`: una alerta que GitHub retira mientras el fichero no está sale
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
-dice abierta para siempre. `commit_head` puede dejar una segunda fila de un
+dice abierta para siempre. También `held_runs`: una ejecución que dejó de
+esperar mientras el fichero no estaba no tiene fila. `commit_head` puede dejar una segunda fila de un
 commit, como dice su entrada. También pierde algo `stores`: qué versión escribió
 primero en un almacén al que no se le puede preguntar cuál es la clave de sus
 filas, y una relectura que una migración aún debe, son preguntas que nada puede
@@ -251,7 +261,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las doce. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las trece. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

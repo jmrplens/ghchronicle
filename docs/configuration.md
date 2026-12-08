@@ -196,6 +196,14 @@ Twelve things, and deleting the file costs a different one for each:
   once every sink took the row that closed it; a read a sink refused adds what
   it found open and forgets nothing. Without it an alert withdrawn before the
   next read is never asked about, and its row stays open.
+- `held_runs`, the workflow runs waiting for approval, by the id of their
+  repository, each with when it was created. A run is held as soon as a pass
+  finds it waiting, and let go once every sink took the row of how it
+  concluded, once GitHub answers that it is gone, or at the 35 days a run can
+  last. Without it a run approved or closed while the file is gone, once it has
+  left the newest page of its listing, is never asked about again and gets no
+  row: the day's listing of the runs waiting holds again only the ones still
+  waiting.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -206,7 +214,7 @@ Twelve things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the twelve cost only quota, because what is collected again is keyed by
+Seven of the thirteen cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
@@ -214,7 +222,9 @@ So does `reported`: a repository only an inbox thread named, once the thread has
 gone, is found again only when one of its advisories moves, and a fix whose fork
 has gone is never settled. And
 `open_alerts`: an alert GitHub withdraws while the file is gone leaves every
-list before a read keeps it again, and its row says open for good. `commit_head` can
+list before a read keeps it again, and its row says open for good. So does
+`held_runs`: a run that stopped waiting while the file was gone has no row.
+`commit_head` can
 leave a second row of a commit, as its entry says. `stores` loses something too:
 which release first wrote a store that cannot be asked what its rows are keyed
 by, and a refill a migration still owes, are questions nothing can answer
@@ -229,7 +239,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the twelve. Its points reach [the
+A run with `-card-only` writes none of the thirteen. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.

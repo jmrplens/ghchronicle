@@ -54,6 +54,10 @@ func (f *runsFake) serve(w http.ResponseWriter, req *http.Request) {
 		f.listings++
 		_, _ = io.WriteString(w, `{"jobs":[{"name":"b","status":"completed","conclusion":"success","run_attempt":1,`+
 			`"started_at":"2026-12-01T00:00:00Z","completed_at":"2026-12-01T00:01:00Z"}]}`)
+	case strings.HasSuffix(req.URL.Path, "/actions/runs") && req.URL.Query().Get("status") == "action_required":
+		// Every run here succeeded, so none waits for approval, and the
+		// day's listing of those is one empty page as GitHub's is.
+		_, _ = io.WriteString(w, `{"total_count":0,"workflow_runs":[]}`)
 	case strings.HasSuffix(req.URL.Path, "/actions/runs"):
 		var repo int
 		_, _ = fmt.Sscanf(req.URL.Path, "/repos/o/n%d/actions/runs", &repo)
