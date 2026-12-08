@@ -32,6 +32,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   second show the move pending again. A SQL file and a store behind Telegraf
   receive the new instants only once `-migrate -yes` has recorded the move
   there, so a new install with either shows the two moves pending until then.
+  `-migrate -yes` records Telegraf's move as soon as it runs, taking that as
+  your word that the rows behind Telegraf were moved, so move them first, to
+  the instant the plan prints; where they cannot be moved, run it with a
+  configuration that leaves the `telegraf` sink out, and the move stays
+  pending there.
   The star migration, `2.10.0/gh_star_given/language`, is applied on its own
   at the first start under `migrate: auto`, the default, in InfluxDB 3,
   PostgreSQL and Elasticsearch, and reads `outbound` again for the stars
@@ -48,7 +53,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   microseconds, so the same run gets the same instant whatever GitHub listed
   beside it and a re-read still converges. A store receives those instants
   only once it holds no run or job on the second: a store new to this release,
-  one a start found holding none, or one `-migrate -yes` moved. PostgreSQL is
+  one a start found holding none, or one `-migrate -yes` moved. A store that
+  does not answer at a start and has no record of either is handed no run or
+  job until it says, rather than either instant on a guess: they are refused,
+  so the family is read again, and the store is asked again before a later
+  write, at most every two minutes: either instant sent on a guess doubles
+  every run read again in a store that holds the other, which on the Action's
+  new state file is a month of runs. PostgreSQL is
   moved in place in one transaction after a copy of the table. Elasticsearch
   writes each document at its new instant before it deletes the one it came
   from. InfluxDB 3 counts each day and reads it into a gzipped spool beside
@@ -67,11 +78,14 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   Graphite gives the two new ids no path and keeps `run_id` and `suite_id`
   where they were. `backfill.jobs: false` reads back the last 90 days of runs
   after the move without listing their jobs, a page of a hundred runs a
-  request. Production's busiest day is 9,739 jobs, read in 0.08 s. Not proven:
-  no move has run against a real InfluxDB 3 or Elasticsearch, PostgreSQL's
-  only against a scratch PostgreSQL 17, and the containerised tests of the
-  moves are written and compiled, not run; the write-back time on 600,000 rows
-  was not measured.
+  request. Production's busiest day is 9,739 jobs, read in 0.08 s, and spooling
+  production's 78,195 runs and 526,058 jobs, read and not deleted, took 6.1 s
+  and 28.6 s into 5.0 MB and 21.0 MB. The containerised suite moves runs and
+  jobs in InfluxDB 3.12.3 Core, PostgreSQL 19.0 and Elasticsearch 9.5.7, and
+  its first run found a new InfluxDB 3 bucket answering the
+  move's question with "database not found", which is now read as a store
+  holding nothing. Not proven: no move has run against production, and the
+  write-back time on 600,000 rows was not measured.
 - **A workflow run GitHub touched months after it finished is written where it
   finished, and a burst of runs longer than seven pages is read whole.** A
   completed run's `updated_at` can move long after the run ended with nothing
@@ -101,11 +115,14 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   short. Left unproven: why GitHub moves `updated_at`, and what the timing
   endpoint will answer once it closes; a refusal remembered for a day that
   GitHub later answers still leaves the run at two instants.
-- **Inbox threads, code scanning analyses, artifacts and rule suites that
-  share a second and every tag are one row that counts them.** Each was a row
-  standing for whichever of them was written last: the inbox had lost 100 of
-  its last 1,000 threads that way on 2026-12-08. The row now counts them in
-  `notifications`, `analyses`, `artifacts`, `suites` and `failures`; a group
+- **Inbox threads, code scanning analyses and artifacts that share a second
+  and every tag are one row that counts them.** Each was a row standing for
+  whichever of them was written last: the inbox had lost 100 of its last 1,000
+  threads that way on 2026-12-08. The row now counts them in `notifications`,
+  `analyses` and `artifacts`. Rule suites and their failures were already
+  counted in `suites` and `failures` when they were read, and their rows do not
+  change; that fold moves from the collector to the stores, so the exporter and
+  Loki now see each suite. A group
   of threads is unread when any of them is, analyses add up their `results`
   and keep the largest `rules`, and artifacts add up their sizes and are
   `live` when any is. The reads of the inbox between the daily one list read
@@ -142,8 +159,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   Graphite's Languages starred becomes a text panel, the Prometheus label is
   `repo_language` (the panel counts the old `language` series under their
   language), and Loki's lines say `repo_language=`. Each store's star panels
-  say what that store does with a star still in 2.9.0's shape. Not run yet
-  against the real stores in the containerised suite.
+  say what that store does with a star still in 2.9.0's shape. The
+  containerised suite applies it in InfluxDB 3, PostgreSQL and Elasticsearch
+  and carries back the stars GitHub no longer lists; it has not run against production.
 - **A ruleset version is tagged with the name and target the ruleset had when
   that version was saved,** read from `history/{version_id}`. Until 2.9.0 it
   carried today's name, so a rename would have written the whole history again
@@ -205,7 +223,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   The other fails when a section's panels differ from the titles its
   screenshot is recorded as showing or as missing, with why, when an image
   lacks its record or a page, or when a retired title is listed either way.
-  Neither sees a change inside a panel.
+  Neither sees a change inside a panel. The six images of Continuous
+  integration, Delivery and access, Security, Cost, Organizations, which had
+  none, and The collector itself are retaken from the demonstration account on
+  this release's dashboard, so every panel of those sections is in its image
+  and none is recorded as missing.
 - **The containerised suite dates every process it runs by one instant.** Its
   stores are loaded by three processes started seconds to minutes apart, and a
   value the collector computes from its clock, such as a secret's days since
@@ -224,7 +246,8 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   apart wrote the same 347 rows, and a second either side of the fixture's
   15:07:14 the secret turned from 353 to 354 days and the comparison named it.
   A UTC midnight crossed during a run now fails by name instead of drawing a
-  day apart. No release build links it: the release workflow asks every binary
+  day apart. The suite's run on this release, 70 tests in 403 s, passed with
+  every store loaded at one instant. No release build links it: the release workflow asks every binary
   and image whether it was, and a binary that was says so in `-version` and in
   its first log line. Nothing changes in what a release collects.
 - **Known and not changed.** `gh_ruleset_version` still tags the ruleset by
