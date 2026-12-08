@@ -28,7 +28,8 @@ import (
 
 // TestExecuteMigratePlansWhatItCannotCompareToo: a GitHub that refuses the
 // token, or no token at all, still gives a plan, which says what it could
-// not compare; the plan exits 0, since a dry run that found work to do has
+// not compare, and the move of runs and jobs, which a SQL file owes until
+// somebody applies it; the plan exits 0, since a dry run that found work to do has
 // not failed; and the state file is neither created nor written. -migrate
 // -yes with no token refuses before it touches anything.
 func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
@@ -38,7 +39,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.HasSuffix(got.stdout, "Nothing to migrate. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n2 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {

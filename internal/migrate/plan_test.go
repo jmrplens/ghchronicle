@@ -194,7 +194,10 @@ const (
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
-// history. Nothing is pending anywhere and the plan says so in one line.
+// history. Nothing is pending in a store that can be asked. The move of runs
+// and jobs stays pending in the SQL file and Telegraf, which cannot be asked:
+// a new state file and a new file say nothing of the store they are replayed
+// into or feed, and the Action starts every run on both.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -213,14 +216,24 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			if it.Status != NotNeeded {
+			blind := it.Migration.Kind == Instant && (st.Name == "sql" || st.Name == "telegraf")
+			switch {
+			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, movedOnlyByYes)):
+				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
+					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
+			case !blind && it.Status != NotNeeded:
 				t.Errorf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, st.Name, it.Status, it.Evidence)
 			}
 		}
 	}
+	if moved := Instants(p, in.State); moved["sql"]["gh_workflow_run"] || moved["telegraf"]["gh_workflow_job"] ||
+		!moved["influxdb"]["gh_workflow_run"] {
+		t.Errorf("a fresh install moves %v, want every store that answered and neither the SQL file nor Telegraf",
+			moved)
+	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "Nothing to migrate. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "4 pending. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }

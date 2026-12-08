@@ -376,7 +376,7 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 	var held bool
 	switch {
 	case m.Kind == Instant:
-		held = in.instant(ctx, &it, st, asker, server, rec, retargeted)
+		held = in.instant(ctx, &it, st, asker, server, rec)
 	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
 	default:
@@ -426,7 +426,7 @@ func (in *Input) ask(ctx context.Context, it *Item, asker teardown.Inspector, re
 // InfluxDB 2, which keeps no copy of a table and cannot move a row, is only
 // spoken about.
 func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string,
-	rec *run.StoreRecord, retargeted bool,
+	rec *run.StoreRecord,
 ) bool {
 	m := it.Migration
 	switch {
@@ -435,7 +435,7 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 			"lands where it was"
 		return false
 	case st.reach != asked:
-		return in.recall(it, st, rec, retargeted)
+		return recallMove(it, rec)
 	case isInfluxDB2(server):
 		it.Status, it.Evidence = Noted, "InfluxDB 2 keeps no copy of a table and has no way to move a row"
 		it.Action = "nothing is changed: it keeps receiving each run and job at its second, as before, so the " +
@@ -474,6 +474,25 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 			m.Measurement, orList(m.idFields()), unmovable(w))
 	}
 	return false
+}
+
+// recallMove decides a move in a store that cannot be asked, the SQL file and
+// Telegraf: only the record of the move applied there says the store holds no
+// run or job on the second. Unlike a change of tags, the release that first
+// wrote the sink says nothing here, and neither does a new state file: what
+// the file is replayed into, or what Telegraf feeds, may be a store 2.9.0
+// wrote, and the Action starts every run on a new state file and a new file,
+// so taking either as moved doubled every run it read again in a store
+// nobody had moved.
+func recallMove(it *Item, rec *run.StoreRecord) bool {
+	m := it.Migration
+	if when, applied := appliedOn(rec, m.ID); applied {
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
+		return false
+	}
+	it.Evidence = "this store cannot be asked, and what it is replayed into or feeds may hold " + m.Measurement +
+		" on the second whoever first wrote it: only the move recorded as applied says otherwise"
+	return true
 }
 
 // unmovable is the rows a move leaves where they are, as the tail of a

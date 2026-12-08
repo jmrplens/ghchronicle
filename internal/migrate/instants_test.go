@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
@@ -184,5 +187,84 @@ func TestInstantsMovesOnlyAStoreThatHoldsNoneOnTheSecond(t *testing.T) {
 	}
 	if !got["sql"]["gh_workflow_run"] {
 		t.Errorf("the SQL file, the move applied, still receives each run at its second")
+	}
+}
+
+// TestAnActionKeepsTheSecondWhereItCannotAsk is the Action's run: a new state
+// file, stamped as every start stamps it, Telegraf and a SQL file beside a
+// store that holds runs on the second. The record names this release as the
+// first to write the SQL file and Telegraf, which says nothing of the store
+// behind them, so neither is sent a run at its own instant, at this start or
+// at the next one that trusts the record; only the move applied there moves
+// them.
+func TestAnActionKeepsTheSecondWhereItCannotAsk(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	in := Input{
+		Config: planConfig(t, dir, nil), State: run.LoadState(filepath.Join(dir, "state.json")),
+		Release: "2.10.0", Now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC),
+		Inspectors: []teardown.Inspector{
+			&fakeStore{name: "influxdb", server: "InfluxDB 3 Enterprise 3.12.3", wholes: movableRuns()},
+			&fakeStore{name: "postgres", server: "PostgreSQL 18.6"},
+			&fakeStore{name: "elasticsearch", server: "Elasticsearch 9.5.3"},
+		},
+	}
+	Stamp(in.State, in.Config, in.Release)
+	for _, store := range []string{"sql", "telegraf"} {
+		if rec := in.State.Stores[store]; rec == nil || rec.FirstWrittenBy != "2.10.0" {
+			t.Fatalf("the stamp of a new state file left %s with %+v, want first written by 2.10.0", store, rec)
+		}
+	}
+	for _, trust := range []bool{false, true} {
+		in.TrustRecord = trust
+		p := Make(t.Context(), in)
+		got := Instants(p, in.State)
+		for _, store := range []string{"sql", "telegraf"} {
+			for _, m := range []string{"gh_workflow_run", "gh_workflow_job"} {
+				if got[store][m] {
+					t.Errorf("trusting the record %v, %s is sent %s at each item's own instant on a new state file",
+						trust, store, m)
+				}
+			}
+			if it := itemOf(t, p, store, runsMoved); it.Status != Pending {
+				t.Errorf("trusting the record %v, the move in %s plans %s (%s), want pending", trust, store,
+					it.Status, it.Evidence)
+			}
+		}
+		if got["influxdb"]["gh_workflow_run"] {
+			t.Errorf("InfluxDB, holding runs on the second, is sent each at its own instant")
+		}
+	}
+	in.State.Stores["telegraf"].MarkApplied(runsMoved, in.Now)
+	if got := Instants(Make(t.Context(), in), in.State); !got["telegraf"]["gh_workflow_run"] ||
+		got["telegraf"]["gh_workflow_job"] {
+		t.Errorf("Telegraf, the move of runs applied, is moved %v, want the runs alone", got["telegraf"])
+	}
+}
+
+// TestAStoreFoundNotNeededStaysMovedWhenItDoesNotAnswer: a start that found a
+// store holding no run on the second records it, and from then on sends each
+// run at its own instant. A later start that has to ask the store about
+// another change and gets no answer still does, or every run read again
+// would be a second row beside the one the store holds at its own instant.
+func TestAStoreFoundNotNeededStaysMovedWhenItDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	in := upgradeInput(t, nil, nil, nil)
+	in.TrustRecord = true
+	Stamp(in.State, in.Config, in.Release)
+	in.State.Stores["postgres"].MarkNotNeeded(runsMoved, in.Now)
+	in.Inspectors[1] = &fakeStore{name: "postgres", err: errors.New("connection refused")}
+	p := Make(t.Context(), in)
+	for _, st := range p.Stores {
+		if st.Name == "postgres" && st.Err == nil {
+			t.Fatalf("the store was not asked, so this is not the case: another change is settled by no record")
+		}
+	}
+	got := Instants(p, in.State)
+	if !got["postgres"]["gh_workflow_run"] {
+		t.Errorf("a store found not needed and not answering now is sent each run at its second")
+	}
+	if got["postgres"]["gh_workflow_job"] {
+		t.Errorf("a store not answering, with no record of the jobs, is sent each job at its own instant")
 	}
 }

@@ -68,12 +68,12 @@ telegraf  url=http://telegraf:8186/telegraf
               why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
               nothing is changed
   pending     2.10.0/gh_workflow_job/instant
-              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_job on the second whoever first wrote it: only the move recorded as applied says otherwise
               why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
               nothing is sent: move every row of gh_workflow_job dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and job_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
               needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
   pending     2.10.0/gh_workflow_run/instant
-              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_run on the second whoever first wrote it: only the move recorded as applied says otherwise
               why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
               nothing is sent: move every row of gh_workflow_run dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and run_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
               needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
@@ -158,12 +158,12 @@ sql  path=<dir>/points.sql
               why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
               nothing is changed
   pending     2.10.0/gh_workflow_job/instant
-              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_job on the second whoever first wrote it: only the move recorded as applied says otherwise
               why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
               write into the file, in one transaction, the statements that move every row of gh_workflow_job dated on a whole second to its own instant
               needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
   pending     2.10.0/gh_workflow_run/instant
-              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_run on the second whoever first wrote it: only the move recorded as applied says otherwise
               why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
               write into the file, in one transaction, the statements that move every row of gh_workflow_run dated on a whole second to its own instant
               needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked

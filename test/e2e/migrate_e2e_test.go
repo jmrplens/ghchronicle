@@ -273,7 +273,9 @@ func TestMigrateIsADryRunThatChangesNothing(t *testing.T) {
 }
 
 // TestMigrateOnAFreshInstallHasNothingToDo: no state file, no SQL file yet
-// and a store with no table. Nothing is pending, and nothing is created.
+// and a store with no table. Nothing is pending but the move of runs and jobs
+// in the SQL file, which says nothing of the database it is replayed into,
+// and nothing is created.
 func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	t.Parallel()
 	gh := newFakeGitHub(t)
@@ -285,9 +287,14 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("-migrate failed: %v\n%s", err, out)
 	}
-	if !strings.HasSuffix(string(out), "Nothing to migrate. Nothing was changed.\n") ||
-		strings.Contains(string(out), "pending") {
-		t.Errorf("a fresh install's plan:\n%s", out)
+	plan := string(out)
+	if !strings.Contains(plan, "\n2 pending. Nothing was changed.\n") ||
+		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
+		strings.Count(plan, "  pending     ") != 2 {
+		t.Errorf("a fresh install's plan, want the SQL file's two moves pending and nothing else:\n%s", out)
+	}
+	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 {
+		t.Errorf("the moves pending are not the SQL file's:\n%s", out)
 	}
 	if after := snapshot(t, dir); !maps.Equal(before, after) {
 		t.Errorf("a dry run created %v", fileNames(after))
