@@ -4,13 +4,22 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"sync/atomic"
 )
 
 // Settled is a store's sink behind Settle.
 type Settled struct {
 	inner Sink
-	moved func(measurement string) bool
+	moved atomic.Pointer[func(measurement string) bool]
 }
+
+// Moved is the answer of a store that keeps nothing an instant could double,
+// or that keeps only the second: a dump, a terminal, Graphite.
+func Moved(string) bool { return true }
+
+// Unmoved is the answer of a store that still holds, or may hold, rows dated
+// on the whole second, which is every store until its record says otherwise.
+func Unmoved(string) bool { return false }
 
 // Settle hands a store the rows it should hold: the items of one identity
 // folded into the row of that identity (see foldRules), and each item that has
@@ -27,13 +36,27 @@ type Settled struct {
 // Reducer counts every item by Key.
 //
 // It sits outside the write ledger, so the ledger digests the time the store
-// receives and the folded values. A nil moved is a store never moved.
+// receives and the folded values. A nil moved is Unmoved, until Move says
+// otherwise.
 func Settle(inner Sink, moved func(measurement string) bool) Sink {
-	if moved == nil {
-		moved = func(string) bool { return false }
-	}
-	return &Settled{inner: inner, moved: moved}
+	s := &Settled{inner: inner}
+	s.Move(moved)
+	return s
 }
+
+// Move says, for each measurement, whether the store has been moved. Decided
+// once a process, once the migration plan has asked each store, and before the
+// first sweep writes; nil is Unmoved.
+func (s *Settled) Move(moved func(measurement string) bool) {
+	if moved == nil {
+		moved = Unmoved
+	}
+	s.moved.Store(&moved)
+}
+
+// Moves says whether the store receives a measurement's items at their own
+// instants.
+func (s *Settled) Moves(measurement string) bool { return (*s.moved.Load())(measurement) }
 
 // Name is the store's.
 func (s *Settled) Name() string { return s.inner.Name() }
@@ -56,9 +79,10 @@ func (s *Settled) Write(ctx context.Context, points []Point) (int, error) {
 // settle is the rows the store receives for one batch, in the order each
 // first appeared.
 func (s *Settled) settle(points []Point) []Point {
+	moved := *s.moved.Load()
 	timed := make([]Point, len(points))
 	for i, p := range points {
-		if p.Own != 0 && s.moved(p.Measurement) {
+		if p.Own != 0 && moved(p.Measurement) {
 			p.Time = Within(p.Time, p.Own)
 		}
 		timed[i] = p

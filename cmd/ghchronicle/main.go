@@ -1293,7 +1293,10 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, loki)
 	}
 	if f := cfg.Sinks.File; f != nil {
-		out = append(out, sink.Settle(sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep), nil))
+		// A dump keeps nothing an instant could double: it is what the
+		// collector found, each item at its own instant. Replayed into a store
+		// an earlier release wrote, it waits for that store's -migrate -yes.
+		out = append(out, sink.Settle(sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep), sink.Moved))
 	}
 	if p := cfg.Sinks.Prometheus; p != nil && !oneShot {
 		exporter := sink.NewProm(p.Listen, p.Path)
@@ -1314,7 +1317,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewGraphite(g.Addr, g.Prefix, g.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(g.Dedupe),
-		), nil))
+		), sink.Moved)) // a path holds one value a second, so an item's own instant lands where it was
 	}
 	if s := cfg.Sinks.SQL; s != nil {
 		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)), nil))
@@ -1331,9 +1334,9 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 	}
 	if cfg.Sinks.Stdout {
 		if cfg.Sinks.StdoutFormat == "json" {
-			out = append(out, sink.Settle(sink.NewStdoutJSON(), nil))
+			out = append(out, sink.Settle(sink.NewStdoutJSON(), sink.Moved))
 		} else {
-			out = append(out, sink.Settle(sink.NewStdout(), nil))
+			out = append(out, sink.Settle(sink.NewStdout(), sink.Moved))
 		}
 	}
 	return out, ledger, nil

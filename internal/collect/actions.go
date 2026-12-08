@@ -404,6 +404,12 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 			}),
 			Fields: workflowRunFields(r, base),
 			Time:   r.UpdatedAt, // when it finished
+			// Two runs of one workflow, event, conclusion and actor that
+			// finish in one second are two runs: 106 of 1,000 of one busy
+			// repository's week were one row. Each has an instant of its own
+			// inside the second, from its id, wherever the store has been
+			// moved (sink.Settle).
+			Own: r.ID,
 		})
 	}
 	if unasked {
@@ -821,6 +827,8 @@ func (a Actions) jobsFor(ctx context.Context, c *ghapi.Client, repo Repo, r *run
 			}),
 			Fields: fields,
 			Time:   j.CompletedAt,
+			// Two jobs of one name in two runs of one second, as a run.
+			Own: j.ID,
 		})
 		// The slowest step is what a maintainer would act on, so each step is
 		// kept rather than only the job total.
