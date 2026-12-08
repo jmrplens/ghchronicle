@@ -82,12 +82,15 @@ that id:
   answers the old name with a redirect to the repository's id for as long as
   nobody takes the name, which is what lets the old name be followed at all.
   Before 2.11.0 it was collected under the configured name, and when the
-  account also owned it, a second time under the new one, every sweep. The
-  searches for work elsewhere leave it out under both names, since search
+  account also owned it, a second time under the new one, every sweep; the
+  first sweep that keeps its id carries what the state file kept under the
+  configured name to GitHub's, as for any rename. The searches for work
+  elsewhere leave it out under both names, since search
   does not follow a rename.
 - **An `exclude` entry naming a former name** still excludes the repository,
   with a warning naming both names, as long as the rename was found by a sweep
-  this state file kept.
+  this state file kept. Once another repository of the listing has that name,
+  the entry is that one's, and excludes it alone.
 
 A name that differs from GitHub's only in case is not a rename: GitHub serves
 a name in any case, and the configured spelling is kept, since it is the one

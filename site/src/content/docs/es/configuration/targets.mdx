@@ -82,12 +82,16 @@ los repositorios por ese id:
   responde el nombre antiguo con una redirección al id del repositorio mientras
   nadie coja el nombre, que es lo que permite seguir el nombre antiguo. Antes
   de 2.11.0 se recogía con el nombre configurado, y cuando la cuenta también lo
-  tenía, una segunda vez con el nuevo, en cada pasada. Las búsquedas del
+  tenía, una segunda vez con el nuevo, en cada pasada; la primera pasada que
+  guarda su id lleva lo que el fichero de estado guardaba con el nombre
+  configurado al de GitHub, como en cualquier renombrado. Las búsquedas del
   trabajo en otros sitios lo dejan fuera con los dos nombres, porque la búsqueda
   no sigue un renombrado.
 - **Una entrada de `exclude` que nombra un nombre anterior** sigue excluyendo el
   repositorio, con un aviso que nombra los dos nombres, siempre que el
-  renombrado lo encontrara una pasada que guardó este fichero de estado.
+  renombrado lo encontrara una pasada que guardó este fichero de estado. Cuando
+  otro repositorio del listado tiene ya ese nombre, la entrada es de ese otro, y
+  solo lo excluye a él.
 
 Un nombre que solo se distingue del de GitHub en mayúsculas no es un
 renombrado: GitHub sirve un nombre en cualquier caja, y se conserva la
