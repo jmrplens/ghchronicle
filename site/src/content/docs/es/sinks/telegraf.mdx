@@ -92,6 +92,13 @@ envía nada: la relectura que sigue a una migración solo escribe en los
 almacenes que ghchronicle vació por sí mismo, y un Telegraf que escribe en un
 fichero guardaría cada fila de ella dos veces.
 
+El movimiento de la 2.10.0, una ejecución o un job de su segundo a un instante
+propio, se dice igual: `-migrate -yes` imprime el instante que ghchronicle da a
+una fila, su segundo más 1 ms y su id módulo 999.000 en microsegundos, para el
+almacén que hay detrás de Telegraf, y una vez registrado Telegraf recibe cada
+ejecución y cada job en ese instante. Ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100).
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Telegraf con los demás, y

@@ -131,12 +131,21 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 		return Aside{}, untouched(err)
 	}
 	if st != nil && !st.ClearSent.IsZero() {
-		if again, err := i.spoolAgain(ctx, spec, st); err != nil || !again {
-			if err != nil {
-				return Aside{}, untouched(err)
-			}
-			return i.writeBack(ctx, spec, st)
+		// The table was asked to be set aside, so the spool may be the only
+		// copy of its rows: written back first, whatever the table holds
+		// now, and never written over. A row the service wrote on the
+		// second since is moved by the pass after it, in this same call.
+		if err = i.asideSince(ctx, spec, st); err != nil {
+			return Aside{}, untouched(err)
 		}
+		aside, err := i.writeBack(ctx, spec, st)
+		if err != nil {
+			return aside, err
+		}
+		if again, err := i.Move(ctx, spec, at); err != nil || again.Name != "" {
+			return again, err
+		}
+		return aside, nil
 	}
 	live := spec
 	live.Spool = ""
@@ -166,9 +175,11 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 		return Aside{}, err
 	case err != nil:
 		return aside, fmt.Errorf("%w; the rows are in %s, which the next -migrate -yes writes back", err, spec.Spool)
-	case !held:
-		removeSpool(spec.Spool)
-		return Aside{}, nil
+	}
+	if !held {
+		// The table went between the spool and the delete, by another
+		// hand: the spool is all that is left of its rows, and goes back.
+		aside = Aside{}
 	}
 	st.Aside = aside.Name
 	if err = st.save(spec.Spool); err != nil {
@@ -179,32 +190,25 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 	return aside, err
 }
 
-// spoolAgain says whether a spool whose table was asked to be set aside has
-// to be read again: only when no copy made since was found and the table is
-// still there holding rows to move, which is a clear that never happened.
-// Anything else writes the spool back, which is the only safe answer when the
-// table may be gone.
-func (i *influx) spoolAgain(ctx context.Context, spec MoveSpec, st *spoolState) (bool, error) {
+// asideSince records in the spool's state the copy the server made of the
+// table since the delete was sent, when it lists one: what the move reports
+// as kept aside. A delete that never happened leaves none, and the spool is
+// written back all the same, beside rows a later pass moves.
+func (i *influx) asideSince(ctx context.Context, spec MoveSpec, st *spoolState) error {
 	if st.Aside != "" {
-		return false, nil
+		return nil
 	}
 	names, err := i.tables(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	for _, name := range names {
 		if a, ok := asideOf(name, []string{spec.Measurement}); ok && !a.At.Before(st.ClearSent.Add(-time.Minute)) {
 			st.Aside = a.Name
-			return false, st.save(spec.Spool)
+			return st.save(spec.Spool)
 		}
 	}
-	live := spec
-	live.Spool = ""
-	w, err := i.Whole(ctx, live)
-	if err != nil {
-		return false, err
-	}
-	return w.Exists && w.Movable, nil
+	return nil
 }
 
 // removeSpool deletes a spool and its state, which only ever happens before

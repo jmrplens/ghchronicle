@@ -336,6 +336,62 @@ func TestAnInfluxDB3MoveCutShortResumesFromItsSpool(t *testing.T) {
 	}
 }
 
+// TestAnInfluxDB3MoveResumedAfterItsCopyWentKeepsTheSpool: a move stopped
+// before it recorded the copy, whose copy the server has since purged, and
+// whose table the service has since written a run on the second into, still
+// writes back every row the spool holds, and moves the new run beside them:
+// the table holding rows to move is no sign the delete never happened.
+func TestAnInfluxDB3MoveResumedAfterItsCopyWentKeepsTheSpool(t *testing.T) {
+	t.Parallel()
+	s, sink := newInflux3Store(t)
+	s.runsOnTheSecond()
+	s.failWrite = 1
+	spec := runsSpec
+	spec.Spool = filepath.Join(t.TempDir(), "state-move-gh_workflow_run.lp.gz")
+	store := &influx{sink: sink}
+	if _, err := store.Move(t.Context(), spec, clearedAt); err == nil {
+		t.Fatal("a move whose write was refused ended")
+	}
+	st, err := readSpoolState(spec.Spool, spec.Measurement)
+	if err != nil || st == nil {
+		t.Fatalf("the spool's state: %+v, %v", st, err)
+	}
+	st.Aside = ""
+	if err = st.save(spec.Spool); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	for name := range s.tables {
+		if strings.HasPrefix(name, "gh_workflow_run-") {
+			delete(s.tables, name)
+		}
+	}
+	later := fakeRow{time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC), map[string]any{
+		"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400009999"),
+	}}
+	s.tables["gh_workflow_run"] = []fakeRow{later}
+	s.types["gh_workflow_run"] = map[string]string{
+		"time": "Timestamp(ns)", "workflow": "Dictionary(Int32, Utf8)", "full_name": "Dictionary(Int32, Utf8)",
+		"run_id": "Int64", "url": "Utf8",
+	}
+	s.mu.Unlock()
+	if _, err = store.Move(t.Context(), spec, clearedAt.Add(time.Hour)); err != nil {
+		t.Fatalf("the resumed move: %v", err)
+	}
+	rows := s.tables["gh_workflow_run"]
+	if len(rows) != 4 {
+		t.Fatalf("the table holds %d rows after the resumed move, want the spool's 3 and the later run", len(rows))
+	}
+	for _, r := range rows {
+		if _, id := r.cols["run_id"]; id && r.at.Truncate(time.Second).Equal(r.at) {
+			t.Errorf("a run is still on its second: %v %v", r.at, r.cols)
+		}
+	}
+	if _, err = os.Stat(spec.Spool); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the spool is still there after the move ended: %v", err)
+	}
+}
+
 // spoolLines is the lines of a spool.
 func spoolLines(t *testing.T, spool string) []string {
 	t.Helper()

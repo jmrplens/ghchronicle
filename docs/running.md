@@ -49,7 +49,7 @@ keep it running once you are done watching it.
   ship as `tar.gz` (`zip` on Windows).
 
   ```sh
-  tar -xzf ghchronicle_2.9.0_linux_amd64.tar.gz
+  tar -xzf ghchronicle_2.10.0_linux_amd64.tar.gz
   sudo install -m 755 ghchronicle /usr/local/bin/
   ```
 
@@ -165,7 +165,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.10.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -190,7 +190,7 @@ Release archives are named
 | `aarch64`          | `linux_arm64`       |
 
 ```sh
-VERSION=2.9.0
+VERSION=2.10.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_linux_${arch}.tar.gz"
@@ -228,7 +228,7 @@ the file, then verify the archive against the file.
     ```
 
     ```text
-    ghchronicle_2.9.0_linux_amd64.tar.gz: OK
+    ghchronicle_2.10.0_linux_amd64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -298,7 +298,7 @@ meant to.
 the build date of that release.
 
 ```text
-ghchronicle 2.9.0 (commit <commit>, built <date>)
+ghchronicle 2.10.0 (commit <commit>, built <date>)
 ```
 
 ### Run it once
@@ -348,7 +348,7 @@ find.
   the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
+  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
   ```
 
   The first version comes from the `VERSION` file the module embeds.
@@ -419,7 +419,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.9.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.10.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -444,7 +444,7 @@ architecture.
 | `x86_64`           | Intel              | `darwin_amd64`      |
 
 ```sh
-VERSION=2.9.0
+VERSION=2.10.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_darwin_${arch}.tar.gz"
@@ -482,7 +482,7 @@ signature over that file.
     ```
 
     ```text
-    ghchronicle_2.9.0_darwin_arm64.tar.gz: OK
+    ghchronicle_2.10.0_darwin_arm64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -702,7 +702,7 @@ so the Xcode command line tools are not needed for it.
   module version the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
+  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
   ```
 
 - **make**
@@ -781,7 +781,7 @@ takes parameters, which needs the slightly longer form because `iex` has
 nowhere to put them:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.9.0 -BinDir C:\tools -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.10.0 -BinDir C:\tools -NoPathUpdate
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -844,7 +844,7 @@ rather than the shell:
 ```
 
 ```powershell
-$version = "2.9.0"
+$version = "2.10.0"
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $base = "https://github.com/jmrplens/ghchronicle/releases/download/v$version"
 $zip = "ghchronicle_${version}_windows_${arch}.zip"
@@ -967,7 +967,7 @@ It answers with one line: the release number, then the commit and the build
 date of that release.
 
 ```text
-ghchronicle 2.9.0 (commit <commit>, built <date>)
+ghchronicle 2.10.0 (commit <commit>, built <date>)
 ```
 
 > **If Windows warns about the file**
@@ -1204,7 +1204,7 @@ means no MSVC, no MinGW and no Windows SDK.
   compiled it:
 
   ```text
-  ghchronicle 2.9.0 (module v2.9.0, built with <go version>)
+  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
   ```
 
 - **From a checkout**
@@ -1959,11 +1959,11 @@ tag, recorded in a public transparency log. With
 cosign verify \
   --certificate-identity-regexp 'https://github.com/jmrplens/ghchronicle/.github/workflows/release.yml@refs/tags/.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/jmrplens/ghchronicle:v2.9.0 > /dev/null
+  ghcr.io/jmrplens/ghchronicle:v2.10.0 > /dev/null
 ```
 
 ```text
-Verification for ghcr.io/jmrplens/ghchronicle:v2.9.0 --
+Verification for ghcr.io/jmrplens/ghchronicle:v2.10.0 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
@@ -2221,7 +2221,7 @@ it downloads a release binary and calls it.
 | `card-width`      | `""`                 | Card width in pixels. Empty draws the layout at its own width; each one draws between two ends of its own, stated in its [section](https://docs.jmrp.io/ghchronicle/card/layouts/). Only `activity-heatmap` spends the room on data, a whole year of the calendar at its far end |
 | `card-speed`      | `""`                 | How fast an animated layout plays, as a decimal from 0 to 1. Empty means 0.5, the pace every card has always been drawn at; below it the card is slower, above it faster, and every animated layout scales together. 0 is the slowest animation and not a still card, `card-motion: off` is |
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
-| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.9.0` and `v2.9.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.10.0` and `v2.10.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
 
 ### How the binary is installed
 
@@ -2241,7 +2241,7 @@ input, and asks again without it if that is refused; on GitHub Enterprise Server
 it sends no token, since that one belongs to another host. Without a token the
 API allows sixty requests an hour, shared by every job on the runner's address,
 and a lookup refused for that fails the step with a message that says so.
-Naming a release in `version`, such as `2.9.0`, skips the lookup.
+Naming a release in `version`, such as `2.10.0`, skips the lookup.
 
 ### The four modes
 
@@ -2742,6 +2742,9 @@ inputs](https://docs.jmrp.io/ghchronicle/install/actions/#inputs).
 | Graphite                                                                      | Prints the commands that remove the old paths on the Graphite host                                                                         |
 | Telegraf                                                                      | Says what to do in the store behind it                                                                                                     |
 
+A move of 2.10.0 is not a clear: see [what moving does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store).
+
 Each store touches that one measurement and nothing else: the table, index or
 paths named exactly, in the database, bucket, schema or prefix the sink writes
 to. A measurement that looks like it, another collector's tables and another
@@ -3126,6 +3129,98 @@ while it is owed. InfluxDB 2, Graphite, the SQL file and a store behind Telegraf
 keep no copy to carry from, and the plan says those rows do not come back. From
 then on a withdrawn alert is written as `withdrawn`: see [the alert
 items](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security).
+
+### To 2.10.0
+
+#### Runs and jobs of one second are rows of their own
+
+Two runs of one workflow, event, conclusion and actor that finish in the same
+second had one identity, and every store kept one of them. Measured in
+production on 2026-12-08: 106 of 1,000 runs of one busy repository's week, and
+by estimate about 2% of the account's November. Two jobs of one name in two such
+runs were one row the same way. 2.10.0 writes each run and each job at an
+instant of its own inside its second, the second plus 1 ms and its id modulo
+999,000 in microseconds, the same instant on every read whatever else GitHub
+listed beside it, so re-collection still converges. A step stays one row of its
+job's name and second, the newest job's when two jobs of one pass meet there,
+now with `run_id` and `job_id`.
+
+A store that holds runs or jobs at their second would get each of them twice,
+at the second and at its own instant, so a store receives the new instant only
+once it holds none on the second: a store new to 2.10.0, or one `-migrate -yes`
+has moved. The change is two migrations, `2.10.0/gh_workflow_run/instant` and
+`2.10.0/gh_workflow_job/instant`, of a kind of their own: no tag changes, and
+nothing is read from GitHub again, since GitHub keeps runs for 90 days by
+default and the store's rows are the only copy of the older ones (29,322 of
+production's 78,142 runs and 181,949 of its 525,656 jobs on 2026-12-08). So **a
+start never moves them**, whatever `migrate` says. It says at every start that
+the move is pending, and until it is applied the store keeps receiving runs and
+jobs at their second, as 2.9.0 did. A run with no `run_id`, written before that
+field existed, and a job whose `url` names no job stay at their second. A job
+written before 2.10.0 has no `job_id`; the move reads it from the end of its
+`url` and writes it.
+
+Every instance that writes to a store has to run 2.10.0 before the move. One
+still on 2.9.0 writes the runs it reads again at their second, beside the moved
+ones, and the plan then shows the move pending again; another `-migrate -yes`
+puts it right.
+
+#### What moving does in each store
+
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Reads the table a month at a time, newest first, into a spool of gzipped line protocol beside the state file, `<state>-move-<measurement>.lp.gz`, synced to disk; deletes the table, which InfluxDB keeps aside as it keeps any; writes every row back, a run at its own instant; and removes the spool only once every day holds at least the rows it spooled |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                  |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                          |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                          |
+| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                         |
+| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                   |
+| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied                                                                                                                                                                                                                                   |
+
+Stop the service before applying it: `-migrate -yes` holds the state file's
+lock, and a move of InfluxDB 3 sets the table aside while it writes it back. A
+move cut short after the delete keeps the spool, and the next `-migrate -yes`
+resumes from it, so the history is lost only if both the spool and the server's
+copy of the table are. A second move finds nothing on the second and moves
+nothing.
+
+#### Reading the runs back
+
+The runs a store never held come back only from GitHub, and only for as long as
+GitHub holds them, 90 days by default. After the move, a backfill of `actions`
+with `backfill.jobs: false` reads the runs alone, a page of a hundred a request,
+without listing every run's jobs again:
+
+```yaml
+backfill:
+  since: 90d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+Before the move the runs it reads are written at their second, and collapse
+again. The jobs of the runs it recovers come back only with `jobs: true`, one
+request a run.
+
+#### Threads, analyses, artifacts and rule suites of one second are counted
+
+Inbox threads of one reason, repository and subject type that moved in one
+second were one row standing for one of them: 100 of the last 1,000 threads of
+the account's inbox on 2026-12-08. 2.10.0 writes one row that counts them,
+`notifications`, unread when any of them is, and does the same for code
+scanning analyses (`analyses`, `results` summed, the largest `rules`),
+artifacts (`artifacts`, `size_bytes` summed, `live` when any is) and rule
+suites and their failures (`suites`, `failures`). No migration is owed: the next
+read of each window writes the counted row over the old one, and a row older
+than GitHub's window keeps the count it had. The reads of the inbox between the
+daily one list read threads too, at the same page cost, so a read thread is
+counted beside an unread one of its second. A listing that stops with more to
+read leaves its oldest second to a deeper read, since part of a second would
+overwrite a whole row with a smaller count. Loki is handed every item as before,
+a line each.
 
 > **What else changed**
 >

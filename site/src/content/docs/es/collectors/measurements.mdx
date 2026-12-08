@@ -598,10 +598,10 @@ leyó uno de ellos, o del último relleno.
 | ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
-| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                  |
-| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`                                                                                                                                                                                               |
+| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
+| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
 | `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
-| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                    |
+| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                       |
 | `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
 | `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
 | `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
@@ -712,6 +712,23 @@ otro job conserva `steps` como la longitud de su lista, porque su cero puede ser
 cierto: un job omitido no ejecuta ningún paso (medido), y uno cancelado puede
 pararse antes del primero.
 
+Dos ejecuciones de un mismo workflow, evento, conclusión y actor que terminan en
+el mismo segundo tienen una sola identidad, y hasta la 2.9.0 todos los almacenes
+guardaban una de ellas: 106 de 1.000 ejecuciones de una semana de un repositorio
+con mucha actividad. Dos jobs de un mismo nombre en dos ejecuciones así eran una
+fila del mismo modo. Desde la 2.10.0 cada ejecución y cada job se escribe en un
+instante propio dentro de su segundo, el segundo más 1 ms y su id módulo 999.000
+en microsegundos, que es el mismo instante en cada lectura, liste GitHub lo que
+liste a su lado. Un almacén recibe ese instante cuando no guarda ninguna
+ejecución ni job en el segundo, lo que para un almacén escrito antes de la
+2.10.0 es cuando `-migrate -yes` los ha movido: ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100). Un paso sigue siendo una
+fila del nombre y el segundo de su job, la del job más reciente cuando dos jobs
+de una misma pasada coinciden ahí, con `run_id` y `job_id` diciendo cuál. Los
+artefactos de un mismo nombre creados en el mismo segundo son una fila,
+`artifacts` contándolos, `size_bytes` su suma y `live` verdadero cuando lo es
+alguno.
+
 `retention_days` es la retención que un artefacto tuvo de verdad, que casi
 nunca es la configurada por omisión: ochenta y ocho de cada cien artefactos
 medidos vivían un día frente a un ajuste de noventa.
@@ -794,6 +811,10 @@ los dos casos.
 | `gh_repo_advisory`            | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`                                                                                    | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                           |
 | `gh_advisory_reported`        | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user`                                                                            | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`              |
 | `gh_advisory_fix` | fechado, al mergearse o cerrarse; diario mientras está abierto | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
+
+Dos análisis de una misma herramienta, versión, ref y categoría en el mismo
+segundo son una fila de `gh_code_scanning_analysis`, `analyses` contándolos,
+`results` su suma y `rules` el mayor.
 
 `gh_repo_advisory` es cada advisory de seguridad de un repositorio recogido:
 los reportes que otros le enviaron por el reporte privado de vulnerabilidades,
@@ -1321,7 +1342,14 @@ porque el feed es el de la propia cuenta y el actor era el login en todas las
 filas; `action` y `ref_type` se escriben en todas las filas, `(none)` en un
 push. `is_unread` es un campo: leer un hilo no mueve su `updated_at`, así que la
 lectura diaria con `all=true`, la que lista un hilo leído sin respuesta,
-reescribe la misma fila en vez de abrir una segunda al lado.
+reescribe la misma fila en vez de abrir una segunda al lado. Los hilos de un
+mismo motivo, repositorio y tipo de asunto que se movieron en el mismo segundo
+son una fila: `notifications` los cuenta, e `is_unread` es verdadero cuando lo
+es alguno. 100 de los últimos 1.000 hilos de la bandeja de la cuenta
+compartían segundo así el 2026-12-08, y hasta la 2.9.0 cada una de esas filas
+valía por uno de ellos. Desde la 2.10.0 las lecturas entre una diaria y la
+siguiente piden `all=true` también, así que un hilo leído se cuenta junto a uno
+no leído de su segundo.
 
 La `url` de una notificación se deriva de la dirección de API de su asunto, y un
 asunto con una forma que el mapeo no reconoce se queda sin ella en vez de
@@ -1390,7 +1418,8 @@ no se recogen: GitHub suele escribir una suite por commit, hasta seis en una ram
 en un mismo segundo, y los 242 pases del mes del repositorio más activo eran
 tres páginas que cambian con cada push. Dos suites de un mismo repositorio,
 resultado, tipo de ref y actor en el mismo segundo son una fila cuyo `suites`
-cuenta las dos.
+cuenta las dos, y dos fallos de una misma regla en ese segundo son una fila cuyo
+`failures` cuenta los dos.
 
 GitHub guarda un mes de suites, así que un backfill llega un mes atrás y no más,
 y solo un token con admin en el repositorio puede leerlas: cualquier otro, con

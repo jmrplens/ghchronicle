@@ -174,6 +174,10 @@ left the new shape's and every other measurement's. The files are the host's
 and the order does not matter, since the two shapes are different files. A
 start never applies this on its own.
 
+The move of 2.10.0, a run or a job from its second to an instant of its own,
+has nothing to do here: a path holds one value a second, and no panel reads a
+single run from Graphite, so it is recorded as not needed.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Graphite with the others,

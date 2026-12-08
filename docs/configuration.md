@@ -356,10 +356,17 @@ next save writes over it. It wants the same persistent path as the other two.
 ```yaml
 backfill:
   since: 2y
+  jobs: true
 ```
 
-Only applies to a run started with `-backfill`, and is overridden by
+Only applies to a run started with `-backfill`, and `since` is overridden by
 `-backfill-since`. See [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/).
+
+`jobs`, on unless set to `false`, says whether a backfill of `actions` lists
+every run's jobs as well as the runs, one request a run. Off, it reads the runs
+alone, a page of a hundred a request: how the runs of one second that a release
+before 2.10.0 kept one row of are read back without listing every job again
+(see [reading the runs back](https://docs.jmrp.io/ghchronicle/install/upgrading/#reading-the-runs-back)).
 
 A backfill keeps one more file beside `state_file`, `<name>-progress.json`,
 which is where it records what it has already written so a stop costs one
@@ -622,6 +629,7 @@ This page is a form that writes a configuration. What follows is the inventory i
   - `state_file`: string, defaults to `ghchronicle-state.json`, like `/var/lib/ghchronicle/state.json`
   - `backfill`: a block of settings
   - `backfill.since`: string, like `2y`
+  - `backfill.jobs`: bool, defaults to `true`, like `true`
   - `advisories`: a block of settings
   - `advisories.unpublished_details`: bool, defaults to `false`, like `false`
   - `migrate`: string, defaults to `auto`, one of `auto`, `warn`

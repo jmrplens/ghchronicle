@@ -28,7 +28,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
   pending     2.10.0/gh_workflow_run/instant
               rows of gh_workflow_run dated on a whole second carry run_id
               why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
-              move: every row of gh_workflow_run is first written, at its own instant, to a file beside the state file, a day at a time and checked against the day's count; then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back, newest day first. A stop after the file is written resumes from it
+              move: every row of gh_workflow_run is first written, at its own instant, to a file beside the state file, a month at a time, newest first, counting each day's rows; then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back and each day's rows counted again before it is removed. A stop after the file is written resumes from it
               needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 loki

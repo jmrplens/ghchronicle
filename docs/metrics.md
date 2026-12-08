@@ -918,10 +918,10 @@ last sweep that read one of them, or of the last backfill.
 | ------------------------ | ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | now                     |                                                                           | `runs`                                                                                                                                                                                                                          |
-| `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                  |
-| `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`                                                                                                                                                                                               |
+| `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
+| `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
 | `gh_workflow`            | now                     | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
-| `gh_artifact`            | dated, when created     | `artifact`                                                                | `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                    |
+| `gh_artifact`            | dated, when created     | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                       |
 | `gh_artifact_total`      | now                     |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
 | `gh_actions_cache`       | now                     |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
 | `gh_actions_cache_entry` | daily                   | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
@@ -1021,6 +1021,20 @@ backfill reached. Every other job keeps `steps` as the length of its list,
 because its zero can be true: a skipped job runs no step (measured), and a
 cancelled one can stop before its first.
 
+Two runs of one workflow, event, conclusion and actor that finish in the same
+second have one identity, and up to 2.9.0 every store kept one of them: 106 of
+1,000 runs of one busy repository's week. Two jobs of one name in two such runs
+were one row the same way. Since 2.10.0 each run and each job is written at an
+instant of its own inside its second, the second plus 1 ms and its id modulo
+999,000 in microseconds, which is the same instant on every read whatever else
+GitHub listed beside it. A store receives that instant once it holds no run or
+job on the second, which for a store written before 2.10.0 is once `-migrate
+-yes` has moved them: see [To 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
+A step stays one row of its job's name and second, the newest job's when two
+jobs of one pass meet there, with `run_id` and `job_id` saying which. Artifacts
+of one name created in the same second are one row, `artifacts` counting them,
+`size_bytes` their sum and `live` true when any is.
+
 `retention_days` is the retention an artifact actually got, which is rarely the
 configured default: eighty-eight of a hundred artifacts measured lived one day
 against a setting of ninety.
@@ -1099,6 +1113,10 @@ listing, is written either way.
 | `gh_repo_advisory`            | dated, when published or closed; daily while open | `ghsa`                                                                                    | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                           |
 | `gh_advisory_reported`        | dated, when published or closed; daily while open | `ghsa`, `user`                                                                            | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`              |
 | `gh_advisory_fix` | dated, when merged or closed; daily while open | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
+
+Two analyses of one tool, version, ref and category in the same second are one
+`gh_code_scanning_analysis` row, `analyses` counting them, `results` their sum
+and `rules` the largest.
 
 `gh_repo_advisory` is every security advisory of a collected repository: the
 reports others sent it through private vulnerability reporting, in triage,
@@ -1598,7 +1616,13 @@ feed is the account's own and the actor was the login on every row; `action`
 and `ref_type` are written on every row, `(none)` on a push. `is_unread` is a
 field: reading a thread does not move its `updated_at`, so the daily read with
 `all=true`, the one that lists a thread read without a reply, rewrites the same
-row rather than opening a second one beside it.
+row rather than opening a second one beside it. Threads of one reason,
+repository and subject type that moved in the same second are one row:
+`notifications` counts them, and `is_unread` is true when any of them is. 100
+of the last 1,000 threads of the account's inbox shared a second that way on
+2026-12-08, and up to 2.9.0 each such row stood for one of them. Since 2.10.0
+the reads between the daily one ask `all=true` too, so a read thread is counted
+beside an unread one of its second.
 
 A notification's `url` is derived from the API address of its subject, and a
 subject shape the mapping does not recognise is left without one rather than
@@ -1664,7 +1688,8 @@ and the next pass that reads it writes both. Passes are not collected: GitHub of
 per commit, up to six on one branch in one second, and the 242 passes of the
 busiest repository's month were three pages that change with every push. Two
 suites of one repository, result, ref kind and actor in the same second are one
-row whose `suites` counts both.
+row whose `suites` counts both, and two failures of one rule in that second are
+one row whose `failures` counts both.
 
 GitHub keeps a month of suites, so a backfill reaches back a month and no
 further, and only a token with admin on the repository may read them: any other,

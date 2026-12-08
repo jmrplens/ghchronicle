@@ -154,6 +154,10 @@ shape of the release that wrote it, and
 are. Replayed into a store, a file brings back every shape it holds, and the
 store then needs the migration again.
 
+A file written before 2.10.0 holds runs and jobs at their second. Replay it into
+a store before that store is moved, never after, or its runs come back on the
+second beside the moved ones and the move is owed again.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares the file sink with the others,
