@@ -203,9 +203,16 @@ func TestNoReleaseBuildFreezesTheClock(t *testing.T) {
 		rel, _ := filepath.Rel(root, w)
 		paths = append(paths, rel)
 	}
-	// The release workflow names both to refuse them; any other mention is a
-	// link or an environment.
-	refusal := regexp.MustCompile(`clock from|clockFrom|GHC_E2E_NOW`)
+	// The release workflow names the link and the version line to refuse
+	// them, in exactly these lines and no others: a marker that excused any
+	// line carrying it would excuse a link that carried it too. Every one is
+	// required as well, so a refusal removed fails here and not after a
+	// release is published.
+	refusals := map[string]bool{
+		`if grep -F 'main.clockFrom' <<<"${info}"; then`: false,
+		`*"clock from"*)`: false,
+	}
+	mention := regexp.MustCompile(`clock from|clockFrom|GHC_E2E_NOW`)
 	for _, p := range paths {
 		raw, readErr := os.ReadFile(filepath.Join(root, p))
 		if errors.Is(readErr, os.ErrNotExist) {
@@ -215,14 +222,21 @@ func TestNoReleaseBuildFreezesTheClock(t *testing.T) {
 			t.Fatal(readErr)
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
 			// A comment links nothing, in any of these files.
-			if !refusal.MatchString(line) || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			if !mention.MatchString(line) || strings.HasPrefix(trimmed, "#") {
 				continue
 			}
-			if filepath.Base(p) == "release.yml" && strings.Contains(line, "# refuses a frozen clock") {
+			if _, isRefusal := refusals[trimmed]; isRefusal && filepath.Base(p) == "release.yml" {
+				refusals[trimmed] = true
 				continue
 			}
-			t.Errorf("%s:%d names the test builds' frozen clock: %s", p, i+1, strings.TrimSpace(line))
+			t.Errorf("%s:%d names the test builds' frozen clock: %s", p, i+1, trimmed)
+		}
+	}
+	for line, seen := range refusals {
+		if !seen {
+			t.Errorf("release.yml no longer refuses a frozen build with: %s", line)
 		}
 	}
 }

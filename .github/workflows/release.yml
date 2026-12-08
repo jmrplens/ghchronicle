@@ -318,7 +318,13 @@ jobs:
           found=0
           while IFS= read -r -d '' bin; do
             found=$((found + 1))
-            if go version -m "${bin}" | grep -F 'main.clockFrom'; then  # refuses a frozen clock
+            # Read on its own: in a pipeline into grep, a binary go cannot
+            # read would make the test false and be counted as clean.
+            if ! info="$(go version -m "${bin}")"; then
+              echo "::error::go version -m could not read ${bin}, so whether it was linked with a frozen clock is not known. The release is published and latest was not moved."
+              exit 1
+            fi
+            if grep -F 'main.clockFrom' <<<"${info}"; then
               echo "::error::${bin} was linked to date every sweep at one instant. The release is published and latest was not moved."
               exit 1
             fi
@@ -374,11 +380,20 @@ jobs:
             echo "${image}: signed by ${identity}"
           done
           for platform in linux/amd64 linux/arm64; do
-            out="$(docker run --rm --pull=always --platform "${platform}" \
-              "ghcr.io/jmrplens/ghchronicle:v${VERSION}" -version)"
+            # A build linked with a frozen clock and started without its
+            # variable, as the image is, exits 2 before it prints a version,
+            # so a failed run is reported with what it said rather than left
+            # to end the step without a word. stderr is kept apart because
+            # the pull writes its progress there.
+            errors="$(mktemp)"
+            if ! out="$(docker run --rm --pull=always --platform "${platform}" \
+                "ghcr.io/jmrplens/ghchronicle:v${VERSION}" -version 2>"${errors}")"; then
+              echo "::error::the ${platform} image did not answer -version: $(tail -n 3 "${errors}" | tr '\n' ' '). The release is published and latest was not moved."
+              exit 1
+            fi
             echo "${platform}: ${out}"
             case "${out}" in
-              *"clock from"*)  # refuses a frozen clock
+              *"clock from"*)
                 echo "::error::the ${platform} image reports '${out}', a build that dates every sweep at one instant. The release is published and latest was not moved."
                 exit 1
                 ;;
