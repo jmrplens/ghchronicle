@@ -432,9 +432,11 @@ the table is set aside, the file is written back and checked day by day as a
 move's is, and the rows named are asked for again, none of which may be there.
 Every reason one `-migrate -yes` has to remove rows of a measurement goes into
 one pass, so a table is set aside once. The file's record names what it
-applies, so a prune cut short is written back first by the next `-migrate -yes`
-and recorded as exactly that, and what is pending by then is read again, from
-the whole table, at the run after. A move and a prune of one table never run
+applies and the rows it removes, so a prune cut short is written back first by
+the next `-migrate -yes`, which asks for those rows again: none there, and it is
+recorded as exactly what it applied; still there, because the run was cut short
+before the table was set aside, and nothing is recorded. What is pending by
+then is read again, from the whole table, at the run after. A move and a prune of one table never run
 while the other's file waits to be written back. A tag the table still holds
 that this release does not write could make one identity name two rows, and
 refuses the prune before anything changes. **Measured against production's

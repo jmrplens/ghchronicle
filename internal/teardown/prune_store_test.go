@@ -301,8 +301,8 @@ func TestAnInfluxRewriteResumes(t *testing.T) {
 				t.Fatalf("a prune whose write was refused = %+v, %v", aside, err)
 			}
 			st, err := readSpoolState(spec.Spool, spec.Measurement)
-			if err != nil || !slices.Equal(st.Steps, spec.Steps) || st.ClearSent.IsZero() {
-				t.Fatalf("the spool's state = %+v, %v, want the steps it applies", st, err)
+			if err != nil || !slices.Equal(st.Steps, spec.Steps) || st.ClearSent.IsZero() || len(st.Drop) != 1 {
+				t.Fatalf("the spool's state = %+v, %v, want the steps it applies and the row it removes", st, err)
 			}
 			later := spec
 			later.Steps = []string{"rename/2/o/other"}
@@ -319,6 +319,83 @@ func TestAnInfluxRewriteResumes(t *testing.T) {
 				t.Errorf("the spool is still there after the prune ended: %v", err)
 			}
 		})
+	}
+}
+
+// TestAPruneKilledBeforeItsDeleteAppliesNothing: a run killed after the
+// spool's state recorded ClearSent and before the delete reached the server
+// left the table whole. The next prune writes the spool back into it, which
+// removes nothing, and says its steps were not applied rather than applied;
+// the prune after that, which reads the whole table, removes the row. A state
+// that names steps and no rows cannot say what it removed, and says the same.
+func TestAPruneKilledBeforeItsDeleteAppliesNothing(t *testing.T) {
+	t.Parallel()
+	steps := []string{"2.11.0/gh_workflow_run/superseded"}
+	for name, named := range map[string]bool{"the state names its rows": true, "the state names none": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, sink := newInflux3Store(t)
+			s.waitingThenFailed()
+			before := heldRows(s, "gh_workflow_run")
+			spec := PruneSpec{
+				Measurement: "gh_workflow_run", Tags: runTags, Drop: []Identity{waitingRow()},
+				Spool: filepath.Join(t.TempDir(), "state-rewrite-gh_workflow_run.lp.gz"), Steps: steps,
+			}
+			store := &influx{sink: sink}
+			killedBeforeDelete(t, store, spec, named)
+			later := spec
+			later.Steps = []string{"rename/2/o/other"}
+			_, err := store.Prune(t.Context(), later, clearedAt)
+			var resumed *ResumedError
+			if !errors.As(err, &resumed) || len(resumed.Steps) > 0 || !slices.Equal(resumed.Unapplied, steps) {
+				t.Fatalf("the resumed prune = %#v, want it to say it applied nothing of %v", err, steps)
+			}
+			if named && resumed.Left != 1 {
+				t.Errorf("the resumed prune says %d rows are left, want the one it was to remove", resumed.Left)
+			}
+			if got := heldRows(s, "gh_workflow_run"); !slices.Equal(got, before) {
+				t.Errorf("after the resumed prune the table holds\n%s\nwant every row it held\n%s",
+					strings.Join(got, "\n"), strings.Join(before, "\n"))
+			}
+			if _, err = os.Stat(spec.Spool); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the spool is still there once it was written back: %v", err)
+			}
+			if _, err = store.Prune(t.Context(), spec, clearedAt.Add(time.Hour)); err != nil {
+				t.Fatalf("the prune after it = %v", err)
+			}
+			if got, want := heldRows(s, "gh_workflow_run"), before[1:]; !slices.Equal(got, want) {
+				t.Errorf("after the prune that read the whole table it holds %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// killedBeforeDelete leaves what rewriteLive leaves when the process ends
+// right after it saved ClearSent: the spool of every kept row and its state,
+// with the steps and, when named, the rows the prune removes, and the table
+// as it was.
+func killedBeforeDelete(t *testing.T, store *influx, spec PruneSpec, named bool) {
+	t.Helper()
+	drops := newDropSet(spec)
+	st, err := store.spool(t.Context(), rewrite{
+		measurement: spec.Measurement, spool: spec.Spool,
+		lines: func(types map[string]string, rows []Row) ([]string, error) {
+			return keptLines(spec.Measurement, types, rows, drops.names)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = spec.Steps
+	if named {
+		st.DropTags = spec.Tags
+		for _, id := range spec.Drop {
+			st.Drop = append(st.Drop, spooledIdentity{Time: id.Time, Tags: id.Tags})
+		}
+	}
+	st.ClearSent = time.Now().UTC()
+	if err = st.save(spec.Spool); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -422,11 +499,44 @@ func TestPruneBlock(t *testing.T) {
 	if block != want {
 		t.Errorf("PruneBlock =\n%s\nwant\n%s", block, want)
 	}
+	// What a rule of the superseded runs and a rename of a repository named
+	// with two hyphens look like: a subquery of the same table, a list of
+	// columns, a comment marker inside a literal.
+	for _, taken := range []string{
+		`DELETE FROM "gh_workflow_run" WHERE run_id IN (SELECT run_id FROM "gh_workflow_run" WHERE conclusion = 'action_required' ` +
+			`UNION SELECT run_id FROM "gh_workflow_run" GROUP BY run_id, attempt HAVING count(DISTINCT date_trunc('second', "time")) > 1)`,
+		`DELETE FROM "gh_workflow_run" o USING "gh_workflow_run" AS n WHERE n.run_id = o.run_id AND n."x" IS DISTINCT FROM o."x"`,
+		`DELETE FROM "gh_workflow_run" WHERE full_name = 'o/a--b' OR full_name = 'o/a/*b'`,
+	} {
+		if _, err = PruneBlock("gh_workflow_run", []string{taken}); err != nil {
+			t.Errorf("PruneBlock refused %s: %v", taken, err)
+		}
+	}
 	for _, refused := range []string{
 		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM "gh_repo")`,
 		`DELETE FROM "gh_star_day" o USING gh_repo r WHERE true`,
 		`DELETE FROM "gh_star_day" WHERE true; DROP TABLE "gh_repo"`,
 		`DELETE FROM "gh_repo" WHERE true`,
+		// A second table in a list, and one a comment stands between a
+		// keyword and: PostgreSQL reads /**/ as white space.
+		`DELETE FROM "gh_star_day" USING "gh_star_day" a, gh_repo b WHERE a.stars = b.stars`,
+		`DELETE FROM "gh_star_day" USING "gh_star_day", "gh_repo" WHERE true`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM/**/gh_repo)`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM "gh_star_day" a, "gh_repo" b)`,
+		"DELETE FROM \"gh_star_day\" WHERE full_name IN (SELECT full_name FROM --\n gh_repo)",
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM "public"."gh_repo")`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM "gh_star_day"."x")`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT n FROM (SELECT full_name AS n FROM "gh_star_day") s, "gh_repo" r)`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM "gh_star_day" JOIN "gh_repo" USING (full_name))`,
+		`DELETE FROM "gh_star_day" WHERE EXISTS (SELECT DISTINCT FROM gh_repo)`,
+		`DELETE FROM "gh_star_day" USING "gh_star_day" AS a (x, y), "gh_repo" WHERE true`,
+		`DELETE FROM "gh_star_day" USING "gh_star_day" TABLESAMPLE SYSTEM (10), "gh_repo" WHERE true`,
+		// What would end the DO block's quoting, or hide a name behind an
+		// escape, and a literal left open.
+		`DELETE FROM "gh_star_day" WHERE full_name = '$ghchronicle_prune$'`,
+		`DELETE FROM "gh_star_day" WHERE full_name IN (SELECT full_name FROM U&"gh_r!0065po" UESCAPE '!')`,
+		`DELETE FROM "gh_star_day" WHERE full_name = E'\'' OR full_name IN (SELECT full_name FROM gh_repo) OR '' = ''`,
+		`DELETE FROM "gh_star_day" WHERE full_name = 'o/r`,
 	} {
 		if _, err = PruneBlock("gh_star_day", []string{refused}); err == nil {
 			t.Errorf("PruneBlock took %s", refused)

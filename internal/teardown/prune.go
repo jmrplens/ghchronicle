@@ -141,16 +141,27 @@ func Finders(clearers []Clearer) map[string]Finder {
 }
 
 // ResumedError is a prune that found a rewrite an earlier run left unfinished
-// and finished that instead: its steps are applied, and the drop handed this
-// time is not, since it was read from a table still missing the rows the
-// spool held. The next -migrate -yes reads the table again whole.
+// and finished that instead. The drop handed this time is not applied, since
+// it may have been read from a table still missing the rows the spool held.
+// The next -migrate -yes reads the table again whole.
 type ResumedError struct {
 	Measurement string
-	// Steps is what the rewrite finished had recorded that it applies.
+	// Steps is what the rewrite finished applied: it had recorded them, and
+	// none of the rows it named is in the table once it was written back.
 	Steps []string
+	// Unapplied is what it had recorded and did not apply: the table still
+	// holds Left of the rows it named, since the run cut short never set it
+	// aside, or its state named no rows to ask for.
+	Unapplied []string
+	Left      int
 }
 
 func (e *ResumedError) Error() string {
+	if len(e.Unapplied) > 0 {
+		return fmt.Sprintf("a rewrite of %s an earlier run left unfinished was written back into a table it had "+
+			"not set aside, which still holds %d of the rows it was to remove: %s was not applied, so run "+
+			"-migrate -yes again", e.Measurement, e.Left, stepsSaid(e.Unapplied))
+	}
 	return fmt.Sprintf("a rewrite of %s an earlier run left unfinished was written back, which applied %s; "+
 		"what is pending now was read while the table was missing rows, so run -migrate -yes again",
 		e.Measurement, stepsSaid(e.Steps))

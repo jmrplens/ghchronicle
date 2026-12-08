@@ -1,8 +1,8 @@
 package teardown
 
 import (
+	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
@@ -76,9 +76,153 @@ func MoveBlock(spec MoveSpec) string {
 	return b.String()
 }
 
-// sqlTarget is every table a statement names after a keyword that takes one,
-// and IS NOT DISTINCT FROM, whose FROM names a value, apart.
-var sqlTarget = regexp.MustCompile(`(?i)\b(DISTINCT\s+)?(?:FROM|JOIN|INTO|UPDATE|TABLE|USING)\s+("(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_.]*)`)
+// sqlToken is one token of a statement: a word, a quoted name with its
+// quotes, a string literal with its quotes, or one character of punctuation.
+type sqlToken struct {
+	text string
+	kind byte // 'w' word, 'n' quoted name, 's' string literal, 'p' punctuation
+}
+
+// sqlTokens splits a statement a prune of the SQL file holds. It refuses
+// whatever could hide a name from the tokens or end the block early: a
+// comment, which PostgreSQL reads as white space between a keyword and a
+// name; a semicolon; a dollar sign, which would end the DO block's own
+// quoting or open another, wherever it is; a backslash and an ampersand,
+// the escapes of the E and U& forms of a literal or a name; and a quote left
+// open. A comment marker inside a literal is the literal's: a repository may
+// be named a--b.
+func sqlTokens(stmt string) ([]sqlToken, error) {
+	if i := strings.IndexAny(stmt, ";$\\&"); i >= 0 {
+		return nil, fmt.Errorf("it holds %q", stmt[i])
+	}
+	var out []sqlToken
+	for i := 0; i < len(stmt); {
+		c := stmt[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f':
+			i++
+		case c == '"' || c == '\'':
+			end := quotedEnd(stmt, i)
+			if end < 0 {
+				return nil, errors.New("it leaves a quote open")
+			}
+			kind := byte('n')
+			if c == '\'' {
+				kind = 's'
+			}
+			out = append(out, sqlToken{stmt[i:end], kind})
+			i = end
+		case wordByte(c):
+			j := i + 1
+			for j < len(stmt) && wordByte(stmt[j]) {
+				j++
+			}
+			out = append(out, sqlToken{stmt[i:j], 'w'})
+			i = j
+		case strings.HasPrefix(stmt[i:], "--"), strings.HasPrefix(stmt[i:], "/*"):
+			return nil, errors.New("it holds a comment")
+		default:
+			out = append(out, sqlToken{string(c), 'p'})
+			i++
+		}
+	}
+	return out, nil
+}
+
+// quotedEnd is where the literal or quoted name that opens at i ends, just
+// past its closing quote, a doubled quote being one inside it; -1 when it
+// never closes.
+func quotedEnd(stmt string, i int) int {
+	q := stmt[i]
+	for j := i + 1; j < len(stmt); j++ {
+		if stmt[j] != q {
+			continue
+		}
+		if j+1 < len(stmt) && stmt[j+1] == q {
+			j++
+			continue
+		}
+		return j + 1
+	}
+	return -1
+}
+
+// wordByte says whether c is part of an unquoted word or number.
+func wordByte(c byte) bool {
+	return c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}
+
+// sqlTableKeywords is every keyword a table name follows.
+var sqlTableKeywords = map[string]bool{"FROM": true, "JOIN": true, "INTO": true, "UPDATE": true, "TABLE": true, "USING": true}
+
+// onlyTable says why a statement names a table other than the one quoted,
+// nil when it names no other. Every keyword a table follows must be followed
+// by the table itself, under its quoted name and not schema qualified, and
+// a FROM or a USING must list nothing beside it. The FROM of IS [NOT] DISTINCT FROM names a value; the
+// FROM of SELECT DISTINCT FROM, an empty list, names a table. A subquery or a
+// function after a keyword is refused, as anything else would be, and so is
+// a join's USING list of columns: a rule joins with ON.
+func onlyTable(stmt, table string) error {
+	toks, err := sqlTokens(stmt)
+	if err != nil {
+		return err
+	}
+	for i, t := range toks {
+		kw := strings.ToUpper(t.text)
+		if t.kind != 'w' || !sqlTableKeywords[kw] {
+			continue
+		}
+		if kw == "FROM" && i > 1 && strings.EqualFold(toks[i-1].text, "DISTINCT") &&
+			(strings.EqualFold(toks[i-2].text, "IS") || strings.EqualFold(toks[i-2].text, "NOT")) {
+			continue
+		}
+		at := func(j int) sqlToken {
+			if j < len(toks) {
+				return toks[j]
+			}
+			return sqlToken{}
+		}
+		if name := at(i + 1); name.kind != 'n' || name.text != table || at(i+2).text == "." {
+			return fmt.Errorf("it names %s after %s", name.text, kw)
+		}
+		if (kw == "FROM" || kw == "USING") && listsAnother(toks[i+2:]) {
+			return fmt.Errorf("it lists a second table after %s %s", kw, table)
+		}
+	}
+	return nil
+}
+
+// sqlListEnds is every keyword that ends the list of a FROM or a USING: a
+// clause after it, or a join, whose table onlyTable holds on its own.
+var sqlListEnds = map[string]bool{
+	"WHERE": true, "GROUP": true, "HAVING": true, "ORDER": true, "LIMIT": true, "OFFSET": true, "FETCH": true,
+	"UNION": true, "INTERSECT": true, "EXCEPT": true, "WINDOW": true, "RETURNING": true, "FOR": true, "ON": true,
+	"JOIN": true, "INNER": true, "LEFT": true, "RIGHT": true, "FULL": true, "CROSS": true, "NATURAL": true,
+}
+
+// listsAnother says whether what follows the first table of a FROM or a
+// USING lists a second one: a comma at the list's own depth before the list
+// ends, whatever stands between, an alias, its columns or a TABLESAMPLE.
+func listsAnother(toks []sqlToken) bool {
+	depth := 0
+	for _, t := range toks {
+		switch {
+		case t.text == "(":
+			depth++
+		case t.text == ")":
+			if depth == 0 {
+				return false
+			}
+			depth--
+		case depth > 0:
+		case t.text == ",":
+			return true
+		case t.kind == 'w' && sqlListEnds[strings.ToUpper(t.text)]:
+			return false
+		}
+	}
+	return false
+}
 
 // PruneBlock is a prune of one measurement as one PostgreSQL statement, for
 // the SQL file: a DO block is one transaction, and it does nothing where the
@@ -89,7 +233,9 @@ var sqlTarget = regexp.MustCompile(`(?i)\b(DISTINCT\s+)?(?:FROM|JOIN|INTO|UPDATE
 // block of its own that a column the replayed table lacks ends alone
 // (undefined_column), since such a table holds no row the rule names. A
 // statement that names any other table, or more than one statement, is
-// refused.
+// refused, by onlyTable: these statements are this release's own, and the
+// check is against its own mistakes, the one thing that holds the file's
+// prune to one measurement.
 func PruneBlock(measurement string, deletes []string) (string, error) {
 	if err := clearable(measurement); err != nil {
 		return "", err
@@ -99,10 +245,8 @@ func PruneBlock(measurement string, deletes []string) (string, error) {
 		if !strings.HasPrefix(d, "DELETE FROM "+table+" ") || strings.Contains(d, ";") {
 			return "", fmt.Errorf("a prune of %s is one DELETE FROM %s without a semicolon, not %.80q", measurement, table, d)
 		}
-		for _, m := range sqlTarget.FindAllStringSubmatch(d, -1) {
-			if m[1] == "" && m[2] != table {
-				return "", fmt.Errorf("a prune of %s names %s: %.80q", measurement, m[2], d)
-			}
+		if err := onlyTable(d, table); err != nil {
+			return "", fmt.Errorf("a prune of %s names only %s, and %w: %.80q", measurement, table, err, d)
 		}
 	}
 	if len(deletes) == 0 {

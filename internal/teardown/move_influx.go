@@ -55,6 +55,29 @@ type spoolState struct {
 	// keys of a prune, none for a move. A rewrite a later run resumes
 	// applied exactly these, whatever that run has pending by then.
 	Steps []string `json:"steps,omitempty"`
+	// Drop is the rows a prune removes, and DropTags the tags each is held
+	// to. A run cut short after ClearSent was saved and before the delete
+	// reached the server leaves the table whole, and writing the spool back
+	// into it removes nothing: a resumed prune asks for these again, and
+	// says its steps applied only when none is there.
+	Drop     []spooledIdentity `json:"drop,omitempty"`
+	DropTags []string          `json:"drop_tags,omitempty"`
+}
+
+// spooledIdentity is an Identity as a spool's state keeps it.
+type spooledIdentity struct {
+	Time time.Time         `json:"time"`
+	Tags map[string]string `json:"tags"`
+}
+
+// pruned is the drop a resumed prune asks for again, and whether the state
+// named one: a state that names steps and no drop cannot say what it removed.
+func (st *spoolState) pruned() (PruneSpec, bool) {
+	spec := PruneSpec{Measurement: st.Measurement, Tags: st.DropTags}
+	for _, id := range st.Drop {
+		spec.Drop = append(spec.Drop, Identity{Time: id.Time, Tags: id.Tags})
+	}
+	return spec, len(spec.Drop) > 0
 }
 
 // spoolStatePath is where the state of a spool is kept.
@@ -130,6 +153,8 @@ type rewrite struct {
 	spool string
 	// steps is what the rewrite applies, kept with the spool.
 	steps []string
+	// drop is the rows a prune removes, kept with the spool; none for a move.
+	drop PruneSpec
 	// lines is one day's rows as the lines the table keeps of them.
 	lines func(types map[string]string, rows []Row) ([]string, error)
 	// spooled is told once the spool is whole and before the table is
@@ -178,11 +203,7 @@ func (i *influx) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside
 	case err != nil:
 		return Aside{}, untouched(err)
 	case !st.ClearSent.IsZero():
-		aside, finishErr := i.finish(ctx, spec.Measurement, spec.Spool, st)
-		if finishErr != nil {
-			return aside, finishErr
-		}
-		return aside, &ResumedError{Measurement: spec.Measurement, Steps: st.Steps}
+		return i.resumePrune(ctx, spec, st)
 	}
 	drops := newDropSet(spec)
 	types, err := i.typesOf(ctx, spec.Measurement)
@@ -201,7 +222,7 @@ func (i *influx) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside
 	}
 	drops.recount()
 	aside, err := i.rewriteLive(ctx, rewrite{
-		measurement: spec.Measurement, spool: spec.Spool, steps: spec.Steps,
+		measurement: spec.Measurement, spool: spec.Spool, steps: spec.Steps, drop: spec,
 		lines: func(types map[string]string, rows []Row) ([]string, error) {
 			return keptLines(spec.Measurement, types, rows, drops.names)
 		},
@@ -218,18 +239,61 @@ func (i *influx) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside
 	}
 	// A failure here is said, and changes nothing: the spool held every row
 	// that was kept, and it is written back.
-	left := 0
-	if types, err = i.typesOf(ctx, spec.Measurement); err == nil && len(types) > 0 {
-		left, err = i.dropsHeld(ctx, spec.Measurement, types, drops)
-	}
+	left, err := i.dropsLeft(ctx, spec.Measurement, drops)
 	if err != nil {
-		return aside, fmt.Errorf("asking %s again for the rows it removed: %w", spec.Measurement, err)
+		return aside, err
 	}
 	if left > 0 {
 		return aside, fmt.Errorf("%s still holds %d of the rows the prune removed once it was written back",
 			spec.Measurement, left)
 	}
 	return aside, nil
+}
+
+// dropsLeft is how many of the rows a prune names the table holds once its
+// spool is written back.
+func (i *influx) dropsLeft(ctx context.Context, measurement string, drops *dropSet) (int, error) {
+	left := 0
+	types, err := i.typesOf(ctx, measurement)
+	if err == nil && len(types) > 0 {
+		left, err = i.dropsHeld(ctx, measurement, types, drops)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("asking %s again for the rows it removed: %w", measurement, err)
+	}
+	return left, nil
+}
+
+// resumePrune writes back a prune's spool an earlier run left after it saved
+// ClearSent, and says with a ResumedError which of its steps that applied.
+// The spool alone does not say the table was ever set aside: a run killed
+// before the delete reached the server, or whose delete failed with the
+// listing after it, left the table whole, and the spool written back into it
+// removed nothing. So the rows the spool's state names are asked for again,
+// and its steps are said applied only when none is there.
+func (i *influx) resumePrune(ctx context.Context, spec PruneSpec, st *spoolState) (Aside, error) {
+	aside, err := i.finish(ctx, spec.Measurement, spec.Spool, st)
+	if err != nil {
+		return aside, err
+	}
+	resumed := &ResumedError{Measurement: spec.Measurement, Steps: st.Steps}
+	if len(st.Steps) == 0 {
+		return aside, resumed
+	}
+	named, ok := st.pruned()
+	if !ok {
+		resumed.Steps, resumed.Unapplied = nil, st.Steps
+		return aside, resumed
+	}
+	left, err := i.dropsLeft(ctx, spec.Measurement, newDropSet(named))
+	if err != nil {
+		return aside, fmt.Errorf("a rewrite of %s an earlier run left unfinished was written back, and %w; "+
+			"run -migrate -yes again", spec.Measurement, err)
+	}
+	if left > 0 {
+		resumed.Steps, resumed.Unapplied, resumed.Left = nil, st.Steps, left
+	}
+	return aside, resumed
 }
 
 // typesOf is each column of a live table and its data type, none when there
@@ -420,6 +484,10 @@ func (i *influx) rewriteLive(ctx context.Context, rw rewrite, at time.Time) (Asi
 		}
 	}
 	st.Steps = rw.steps
+	st.DropTags = rw.drop.Tags
+	for _, id := range rw.drop.Drop {
+		st.Drop = append(st.Drop, spooledIdentity{Time: id.Time, Tags: id.Tags})
+	}
 	if err = i.secondOfItsOwn(ctx, rw.measurement); err != nil {
 		removeSpool(rw.spool)
 		return Aside{}, untouched(err)

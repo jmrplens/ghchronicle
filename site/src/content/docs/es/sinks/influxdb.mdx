@@ -256,10 +256,12 @@ estado, la tabla se aparta, el fichero se reescribe y se comprueba día a día
 como el de un movimiento, y se vuelven a pedir las filas nombradas, de las que
 no puede quedar ninguna. Todas las razones que un `-migrate -yes` tiene para
 quitar filas de una medida van en una sola pasada, así que una tabla se aparta
-una vez. El registro del fichero nombra lo que aplica, así que una poda cortada
-la reescribe primero el siguiente `-migrate -yes` y la registra como eso
-exactamente, y lo que quede pendiente entonces se vuelve a leer, de la tabla
-entera, en la ejecución siguiente. Un movimiento y una poda de una misma tabla
+una vez. El registro del fichero nombra lo que aplica y las filas que quita, así
+que una poda cortada la reescribe primero el siguiente `-migrate -yes`, que
+vuelve a pedir esas filas: si no queda ninguna, la registra como exactamente lo
+que aplicó; si siguen ahí, porque la ejecución se cortó antes de apartar la
+tabla, no registra nada. Lo que quede pendiente entonces se vuelve a leer, de la
+tabla entera, en la ejecución siguiente. Un movimiento y una poda de una misma tabla
 nunca corren mientras el fichero del otro espera a reescribirse. Una etiqueta
 que la tabla aún guarda y que esta versión no escribe podría hacer que una
 identidad nombre dos filas, y rechaza la poda antes de cambiar nada. **Medido
