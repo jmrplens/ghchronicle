@@ -68,8 +68,11 @@ func TestTheWastedTimeIsRunnerTimeWhereTheJobsCanBeJoined(t *testing.T) {
 // in a later attempt than the failure (a run holding both let in one of 125
 // where the job had passed first), the attempts are compared as numbers
 // rather than as the text a tag is, only failure and success decide, and the
-// link is the url of a failed attempt. The other three stores keep no run id
-// or attempt for a job they can pair, and draw a note.
+// link is the url of a failed attempt, read by a join and not by a window,
+// which InfluxDB 3 Core refused for memory at 180 days. Elasticsearch keeps
+// the run and the attempt but cannot carry the comparison from a run's bucket
+// up to the job, Graphite has the run only as a value it cannot group by, the
+// exporter keeps neither, and the three draw a note.
 func TestJobsThatPassedOnAReRunAreOrderedByAttempt(t *testing.T) {
 	t.Parallel()
 	for _, store := range []string{"influxdb", "postgres"} {
@@ -78,13 +81,18 @@ func TestJobsThatPassedOnAReRunAreOrderedByAttempt(t *testing.T) {
 			"MIN(CASE WHEN conclusion = 'failure' THEN CAST(attempt AS BIGINT) END)" +
 				" < MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END)",
 			"conclusion IN ('failure', 'success')",
-			"MIN(CASE WHEN conclusion = 'failure' THEN url END",
 			"GROUP BY full_name, repo, workflow, job_name, run_id",
-			`100.0 * SUM(passed) / COUNT(*) AS "Share"`,
+			"MAX(CASE WHEN passed = 1 THEN run_id END) AS newest",
+			"AND conclusion = 'failure' GROUP BY full_name, workflow, job_name, run_id) f",
+			"f.run_id = a.newest",
+			`100.0 * a.passed / a.runs AS "Share"`,
 		} {
 			if !strings.Contains(sql, part) {
 				t.Errorf("%s: %s lacks %q:\n%s", store, ciRerunTitle, part, sql)
 			}
+		}
+		if strings.Contains(sql, " OVER (") {
+			t.Errorf("%s: %s sorts with a window, which InfluxDB 3 Core refused for memory:\n%s", store, ciRerunTitle, sql)
 		}
 	}
 	for _, store := range []string{"prometheus", "graphite", "elasticsearch"} {

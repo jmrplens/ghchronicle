@@ -441,8 +441,12 @@ run and passed in a later one, which is the same commit tried again, with the
 share of the job's runs that went that way and a link to the attempt that
 failed. Only failure and success decide. It is not proof of a faulty test, since
 a job also passes on a re-run when a service it needed came back, and a summary
-job that repeats the others' result is listed too. Only the two SQL stores keep
-a job's run and attempt, so the other three show a note.
+job that repeats the others' result is listed too. Only the two SQL stores can
+compare the attempts inside each run and count the result per job, so the other
+three show a note: Elasticsearch keeps the run and the attempt on every job but
+cannot carry that comparison from a run's bucket up to the job, Graphite has the
+attempt in the path but the run only as a value, which nothing groups by, and
+Prometheus keeps neither.
 
 "Artifact storage counted" exists because the total is a floor. GitHub reports how many artifacts a repository has, the collector
 records how many it actually walked, and when the second is smaller the live

@@ -21,6 +21,14 @@ const deliveryNewestRow = ") x WHERE rn = 1"
 // breaks the tie its own way.
 func deliveryIdlestFirst(identity string) string { return " ORDER BY 2 DESC, " + identity }
 
+// newestBranchList is what "Stale branches" says in the stores that find each
+// repository's newest list, the two SQL stores and Elasticsearch. Graphite and
+// the exporter cannot, and their own descriptions say what they show instead.
+const newestBranchList = "Each repository's newest list in the range, so a branch deleted before " +
+	"the last daily pass of `branches` is gone; one deleted since stays until " +
+	"the next day's list, and a repository no longer collected keeps its last " +
+	"list until that leaves the range."
+
 // listedLately is the Graphite twin of a daily list's newest day: each series
 // that has a point in the two days before the end of the range, reading the
 // newest of those points. Graphite cannot find a repository's newest day the
@@ -550,11 +558,8 @@ func branchesAndProtections(b *builder) []Panel {
 				"repositories only: a branch of a fork is the upstream project's history and " +
 				"not the account's, and a branch of an archived repository can be neither " +
 				"pushed to nor deleted. Of the 1,208 branches in the picker when this was " +
-				"measured, 1,083 were a fork's and those are the rows this leaves out. " +
-				"Each repository's newest list in the range, so a branch deleted before " +
-				"the last daily pass of `branches` is gone; one deleted since stays until " +
-				"the next day's list, and a repository no longer collected keeps its last " +
-				"list until that leaves the range.",
+				"measured, 1,083 were a fork's and those are the rows this leaves out.",
+			SQLDesc: newestBranchList,
 			Overrides: []any{
 				repoColumn(), width("Branch", 200), width("Default", 90),
 				unitOf("Idle", "d", 100),
@@ -566,9 +571,9 @@ func branchesAndProtections(b *builder) []Panel {
 				"newest reading: a branch deleted in those two days is still here. " +
 				noRepoFlagsHere,
 			ES: branchES, ESTF: branchEStf,
-			ESDesc: "A branch whose ref points at something that is not a commit has no age " +
-				"at all, in this dashboard or any of the others, and its cell is empty. " +
-				noRepoFlagsHere,
+			ESDesc: newestBranchList + " A branch whose ref points at something that is " +
+				"not a commit has no age at all, in this dashboard or any of the others, and " +
+				"its cell is empty. " + noRepoFlagsHere,
 		}),
 		panel("table", "Branch protection rules", box{W: 12, H: 8, X: 12, Y: 32},
 			[]Target{sqlT(protections)}, &P{

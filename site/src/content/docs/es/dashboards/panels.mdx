@@ -480,8 +480,12 @@ con la parte de las ejecuciones del job que fueron así y un enlace al intento
 que falló. Solo deciden failure y success. No prueba que un test sea frágil,
 porque un job también pasa al relanzarlo cuando vuelve un servicio que
 necesitaba, y un job de resumen que repite el resultado de los demás aparece
-también. Solo los dos almacenes SQL guardan la ejecución y el intento de un job,
-así que los otros tres muestran una nota.
+también. Solo los dos almacenes SQL pueden comparar los intentos dentro de cada
+ejecución y contar el resultado por job, así que los otros tres muestran una
+nota: Elasticsearch guarda la ejecución y el intento en cada job pero no puede
+subir esa comparación del grupo de cada ejecución al job, Graphite tiene el
+intento en la ruta pero la ejecución solo como valor, por el que nada agrupa, y
+Prometheus no guarda ninguno de los dos.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda

@@ -58,9 +58,26 @@ func TestStaleBranchesListsEachRepositorysNewestList(t *testing.T) {
 		t.Errorf("elasticsearch: Stale branches lists %v, want %v", got, want)
 	}
 
+	// Spelled out rather than built with listedLately, so that a narrower
+	// window, a filter dropped or a read that is not the last slot's fails.
 	expr, _ := targetList(mustPanel(t, rendered(t, "graphite"), "Stale branches"))[0].(map[string]any)["target"].(string)
-	if !strings.Contains(expr, listedLately(rp("gh_branch", "days_since_commit"))) {
-		t.Errorf("graphite: Stale branches does not keep the branches of the last two days alone: %s", expr)
+	wantGR := `consolidateBy(removeBelowValue(filterSeries(transformNull(movingWindow(` +
+		rp("gh_branch", "days_since_commit") + `, "2d", "last", 0), -1), "last", ">=", 0), 0), "last")`
+	if !strings.Contains(expr, wantGR) {
+		t.Errorf("graphite: Stale branches does not keep the branches of the last two days alone:\n got %s\nwant it to hold %s", expr, wantGR)
+	}
+
+	// Only the stores that find each repository's newest list may say they do.
+	newest := "Each repository's newest list in the range"
+	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
+		if desc, _ := mustPanel(t, rendered(t, store), "Stale branches")["description"].(string); !strings.Contains(desc, newest) {
+			t.Errorf("%s: Stale branches does not say it lists each repository's newest list: %q", store, desc)
+		}
+	}
+	for _, store := range []string{"graphite", "prometheus"} {
+		if desc, _ := mustPanel(t, rendered(t, store), "Stale branches")["description"].(string); strings.Contains(desc, newest) {
+			t.Errorf("%s: Stale branches says it lists each repository's newest list, which this store cannot find: %q", store, desc)
+		}
 	}
 
 	desc, _ := mustPanel(t, rendered(t, "prometheus"), "Stale branches")["description"].(string)

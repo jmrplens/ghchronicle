@@ -624,36 +624,46 @@ const (
 	ciRerunPassed = "Failed then passed"
 )
 
-// passedOnARerun is ciRerunTitle in the two SQL stores, which alone keep the
-// run and the attempt of a job: one row per job and run with the first
-// attempt it failed in and the last it passed in, then one per job.
+// passedOnARerun is ciRerunTitle in the two SQL stores: one row per job and
+// run saying whether the first attempt the job failed in came before the last
+// it passed in, then one per job. Elasticsearch keeps the run and the attempt
+// on every job document too, but a terms bucket per run cannot hand that
+// comparison up to the job, Graphite has the attempt in the path but the run
+// only as a value, which no function groups by, and the exporter keeps neither.
 //
 // The success has to come in a later attempt than the failure: a run that
 // merely holds both let in one of 125 over thirty days where the job had
 // passed first. Only failure and success decide, as in the other failure
 // tables, and the attempts are compared as numbers since the tag is text.
 // "Runs" is every run of the job that failed or passed, which is what Share is
-// taken over. The link is the attempt that failed: the smallest url among a
-// run's failed attempts of the job, since GitHub numbers a job of a later
-// attempt after the earlier ones and the url ends in that number under one
-// prefix per run; of the run that is newest among those that passed on a
-// re-run, by its id. The 2026-12-02 review was refused for memory (429) by a
-// version that also counted distinct commits in this grouping, and this one
-// answered in a quarter of a second over thirty days.
-const passedOnARerun = `SELECT job_name AS "Job", SUM(passed) AS "` + ciRerunPassed + `",` +
-	` repo AS "Repository", REPLACE(workflow, '.github/workflows/', '') AS "Workflow",` +
-	` COUNT(*) AS "Runs", 100.0 * SUM(passed) / COUNT(*) AS "Share",` +
-	` MAX(CASE WHEN newest = 1 THEN failed_url END) AS "Link" FROM (` +
-	"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, workflow, job_name" +
-	" ORDER BY passed DESC, run_id DESC) AS newest FROM (" +
+// taken over. The link is the attempt that failed, in the newest run by id
+// that passed on a re-run: the smallest url among that run's failed attempts
+// of the job, since GitHub numbers a job of a later attempt after the earlier
+// ones and the url ends in that number under one prefix per run.
+//
+// That run is found by MAX and its url read by a join, never by a window: a
+// ROW_NUMBER over every job and run sorted all of them, and InfluxDB 3 Core
+// refused it at 180 and 365 days with the repository list Grafana sends at
+// All (429, memory exhausted while sorting). This answered on 2026-12-08 in
+// 0.26, 0.46, 0.64, 0.68 and 0.72 s over 30, 90, 180, 365 and 730 days, with
+// the window version's rows at 30 and 90.
+const passedOnARerun = `SELECT a.job_name AS "Job", a.passed AS "` + ciRerunPassed + `",` +
+	` a.repo AS "Repository", REPLACE(a.workflow, '.github/workflows/', '') AS "Workflow",` +
+	` a.runs AS "Runs", 100.0 * a.passed / a.runs AS "Share", f.url AS "Link" FROM (` +
+	"SELECT full_name, repo, workflow, job_name, SUM(passed) AS passed, COUNT(*) AS runs," +
+	" MAX(CASE WHEN passed = 1 THEN run_id END) AS newest FROM (" +
 	"SELECT full_name, repo, workflow, job_name, run_id," +
 	" CASE WHEN MIN(CASE WHEN conclusion = 'failure' THEN CAST(attempt AS BIGINT) END)" +
-	" < MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END) THEN 1 ELSE 0 END AS passed," +
-	" MIN(CASE WHEN conclusion = 'failure' THEN url END) AS failed_url" +
+	" < MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END) THEN 1 ELSE 0 END AS passed" +
 	" FROM " + ciJob + ciInRange + RF + " AND conclusion IN ('failure', 'success')" +
-	" GROUP BY full_name, repo, workflow, job_name, run_id) r) x" +
-	" GROUP BY 1, full_name, 3, workflow HAVING SUM(passed) > 0" +
-	" ORDER BY 2 DESC, 1, full_name, workflow LIMIT 20"
+	" GROUP BY full_name, repo, workflow, job_name, run_id) r" +
+	" GROUP BY full_name, repo, workflow, job_name HAVING SUM(passed) > 0) a JOIN (" +
+	"SELECT full_name, workflow, job_name, run_id, MIN(url) AS url" +
+	" FROM " + ciJob + ciInRange + RF + " AND conclusion = 'failure'" +
+	" GROUP BY full_name, workflow, job_name, run_id) f" +
+	" ON f.full_name = a.full_name AND f.workflow = a.workflow" +
+	" AND f.job_name = a.job_name AND f.run_id = a.newest" +
+	" ORDER BY 2 DESC, 1, a.full_name, a.workflow LIMIT 20"
 
 // whatKeepsFailing is the cost of the failures: the time spent on runs that
 // did not succeed, the workflows, jobs and steps that keep failing, and the
