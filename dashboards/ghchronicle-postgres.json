@@ -12074,7 +12074,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN tool ELSE 'other' END AS metric, SUM(v) AS analyses FROM (SELECT time, tool, v, DENSE_RANK() OVER (ORDER BY total DESC, tool COLLATE \"C\") AS rk FROM (SELECT $__timeGroupAlias(time, $__interval), tool, SUM(1) AS v, SUM(SUM(1)) OVER (PARTITION BY tool) AS total FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN tool ELSE 'other' END AS metric, SUM(v) AS analyses FROM (SELECT time, tool, v, DENSE_RANK() OVER (ORDER BY total DESC, tool COLLATE \"C\") AS rk FROM (SELECT $__timeGroupAlias(time, $__interval), tool, SUM(analyses) AS v, SUM(SUM(analyses)) OVER (PARTITION BY tool) AS total FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -12479,7 +12479,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT tool COLLATE \"C\" AS \"Tool\", SUM(results) AS \"Results\", repo AS \"Repository\", COUNT(*) AS \"Runs\", MAX(rules) AS \"Rules\" FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT tool COLLATE \"C\" AS \"Tool\", SUM(results) AS \"Results\", repo AS \"Repository\", SUM(analyses) AS \"Runs\", MAX(rules) AS \"Rules\" FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -15896,7 +15896,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The threads behind the counts above, newest first. Updates is how many times the thread moved in one sweep; the link opens the comment or review that caused the newest one.",
+          "description": "The threads behind the counts above, newest first, each at its last update. Threads is how many moved in that same second, almost always one; the title and the link are then the newest one's, and the link opens the comment or review that moved it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -15965,7 +15965,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Updates"
+                  "options": "Threads"
                 },
                 "properties": [
                   {
@@ -16043,7 +16043,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT title AS \"Title\", time AS \"Updated\", full_name AS \"Repository\", subject_type AS \"Kind\", reason AS \"Reason\", notifications AS \"Updates\", url AS \"Link\" FROM gh_notification WHERE $__timeFilter(time) ORDER BY time DESC, full_name COLLATE \"C\", subject_type COLLATE \"C\", reason COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT title AS \"Title\", time AS \"Updated\", full_name AS \"Repository\", subject_type AS \"Kind\", reason AS \"Reason\", notifications AS \"Threads\", url AS \"Link\" FROM gh_notification WHERE $__timeFilter(time) ORDER BY time DESC, full_name COLLATE \"C\", subject_type COLLATE \"C\", reason COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],

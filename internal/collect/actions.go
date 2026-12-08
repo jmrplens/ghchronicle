@@ -409,7 +409,7 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 	if unasked {
 		err = &JobsUnaskedError{err}
 	}
-	return points, expanded, err
+	return oneEachItem(points), expanded, err
 }
 
 // workflowRunFields is everything about one run that is a value to read rather
@@ -713,6 +713,7 @@ func isHex(s string) bool {
 func (a Actions) jobsFor(ctx context.Context, c *ghapi.Client, repo Repo, r *runRow, base map[string]string) ([]sink.Point, error) {
 	var res struct {
 		Jobs []struct {
+			ID          int64     `json:"id"`
 			Name        string    `json:"name"`
 			Status      string    `json:"status"`
 			Conclusion  string    `json:"conclusion"`
@@ -778,8 +779,11 @@ func (a Actions) jobsFor(ctx context.Context, c *ghapi.Client, repo Repo, r *run
 			// Pairs a job with the run it belongs to, and a retried job with
 			// the commit it retried. Both unbounded, both fields, for the same
 			// reason as on the run itself.
-			"run_id":      r.ID,
-			"head_sha":    headSHA,
+			"run_id":   r.ID,
+			"head_sha": headSHA,
+			// The job itself, which before 2.10.0 only the end of url said:
+			// what a migration moves the job to its own instant by.
+			"job_id":      j.ID,
 			"head_branch": branch,
 			// A hosted runner is named uniquely per run ("GitHub Actions
 			// 1000163135"), so this is a field. As a tag it would create one
@@ -840,6 +844,12 @@ func (a Actions) jobsFor(ctx context.Context, c *ghapi.Client, repo Repo, r *run
 					// it and what orders two steps that finished in the same
 					// second.
 					"step_number": s.Number,
+					// The run and the job the step was of. Two jobs of one
+					// name in two runs can finish a step in one second, and a
+					// step has no id of its own to tell the two apart by, so
+					// it stays one row, the newest job's: these say which.
+					"run_id": r.ID,
+					"job_id": j.ID,
 				},
 				Time: s.CompletedAt,
 			})
@@ -885,6 +895,7 @@ type Artifacts struct {
 }
 
 type artifactRow struct {
+	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	SizeBytes int64     `json:"size_in_bytes"`
 	Expired   bool      `json:"expired"`
@@ -946,6 +957,9 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// Paginated. Summing only the first hundred artifacts published a live
 	// total of three megabytes next to a count of twenty-eight thousand, which
 	// is not a small error but a wrong answer.
+	// cut says the listing stopped with artifacts still to read, which
+	// leaves the second of its oldest one to a deeper read: see withoutEdge.
+	cut := true
 	for page := 1; page <= most; page++ {
 		var res struct {
 			TotalCount int           `json:"total_count"`
@@ -954,6 +968,7 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 		path := fmt.Sprintf("/repos/%s/actions/artifacts?per_page=100&page=%d", repo.FullName, page)
 		if _, _, err := c.GetJSON(ctx, path, &res, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
+				cut = false
 				break
 			}
 			if page > 1 {
@@ -967,12 +982,13 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 				// repository's storage an hour stale. A failed page 1 still
 				// writes nothing: then nothing is known, and a row of zeros
 				// would read as every artifact gone.
-				points = append(points, total())
+				points = append(withoutEdge(points, "gh_artifact"), total())
 			}
 			return points, err
 		}
 		declared = res.TotalCount
 		if len(res.Artifacts) == 0 {
+			cut = false
 			break
 		}
 		walked += len(res.Artifacts)
@@ -984,17 +1000,26 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 			}
 			points = append(points, artifactPoint(repo, base, art))
 		}
-		if len(res.Artifacts) < 100 || a.Walk.past(res.Artifacts[len(res.Artifacts)-1].CreatedAt) {
+		if len(res.Artifacts) < 100 {
+			cut = false
+			break
+		}
+		if a.Walk.past(res.Artifacts[len(res.Artifacts)-1].CreatedAt) {
 			break
 		}
 	}
-
+	if cut {
+		points = withoutEdge(points, "gh_artifact")
+	}
 	return append(points, total()), nil
 }
 
 // artifactPoint is one artifact, dated when it was created.
 func artifactPoint(repo Repo, base map[string]string, art *artifactRow) sink.Point {
 	fields := map[string]any{
+		// One artifact; a row two of one name created in one second share
+		// counts both (see sink.Settle).
+		"artifacts":  1,
 		"size_bytes": art.SizeBytes,
 		"run_id":     art.Workflow.ID,
 		"head_sha":   art.Workflow.HeadSHA,
@@ -1035,5 +1060,6 @@ func artifactPoint(repo Repo, base map[string]string, art *artifactRow) sink.Poi
 		Tags:        merge(base, map[string]string{"artifact": art.Name}),
 		Fields:      fields,
 		Time:        art.CreatedAt,
+		Member:      member(art.ID),
 	}
 }

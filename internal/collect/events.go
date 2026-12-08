@@ -199,9 +199,13 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 		since = "&since=" + n.Since.UTC().Format(time.RFC3339)
 	}
 	var points []sink.Point
+	// cut says the walk stopped with threads still to read: see withoutEdge.
+	cut := true
 	for page := 1; page <= pages; page++ {
 		path := fmt.Sprintf("/notifications?all=%t&per_page=50&page=%d%s", n.All, page, since)
 		var batch []struct {
+			// The thread, a number GitHub sends as a string.
+			ID         string    `json:"id"`
 			Reason     string    `json:"reason"`
 			Unread     bool      `json:"unread"`
 			UpdatedAt  time.Time `json:"updated_at"`
@@ -221,11 +225,13 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 		}
 		if _, _, err := c.GetJSON(ctx, path, &batch, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
+				cut = false
 				break
 			}
-			return points, err
+			return withoutEdge(points, "gh_notification"), err
 		}
 		if len(batch) == 0 {
+			cut = false
 			break
 		}
 		for i := range batch {
@@ -258,11 +264,23 @@ func (n *Notifications) Collect(ctx context.Context, c *ghapi.Client, _ time.Tim
 				}),
 				Fields: fields,
 				Time:   it.UpdatedAt,
+				// Threads of one reason, repository and subject type that
+				// moved in one second are one row that counts them: 100 of
+				// the last 1,000 of the account's inbox were (see
+				// sink.Settle).
+				Member: it.ID,
 			})
 		}
-		if len(batch) < 50 || n.Walk.past(batch[len(batch)-1].UpdatedAt) {
+		if len(batch) < 50 {
+			cut = false
 			break
 		}
+		if n.Walk.past(batch[len(batch)-1].UpdatedAt) {
+			break
+		}
+	}
+	if cut {
+		points = withoutEdge(points, "gh_notification")
 	}
 	return points, nil
 }

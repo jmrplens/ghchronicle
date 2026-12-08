@@ -3,5 +3,9 @@
   {"id":"1.0.0/gh_dependabot_alert_item/state","release":"1.0.0","measurement":"gh_dependabot_alert_item","kind":1,"old_tags":["state"]},
   {"id":"2.6.0/gh_actions_cache_entry/sum","release":"2.6.0","measurement":"gh_actions_cache_entry","kind":2,"old_tags":null},
   {"id":"2.6.1/gh_discussion_comment/is_answer","release":"2.6.1","measurement":"gh_discussion_comment","kind":1,"old_tags":["is_answer"]},
-  {"id":"2.9.0/gh_dependabot_alert_item/severity_relationship_scope","release":"2.9.0","measurement":"gh_dependabot_alert_item","kind":1,"old_tags":["relationship","scope","severity"]}
+  {"id":"2.9.0/gh_dependabot_alert_item/severity_relationship_scope","release":"2.9.0","measurement":"gh_dependabot_alert_item","kind":1,"old_tags":["relationship","scope","severity"]},
+  {"id":"2.10.0/gh_artifact/fold","release":"2.10.0","measurement":"gh_artifact","kind":2,"old_tags":null},
+  {"id":"2.10.0/gh_code_scanning_analysis/fold","release":"2.10.0","measurement":"gh_code_scanning_analysis","kind":2,"old_tags":null},
+  {"id":"2.10.0/gh_notification/fold","release":"2.10.0","measurement":"gh_notification","kind":2,"old_tags":null},
+  {"id":"2.10.0/gh_rule_suite/fold","release":"2.10.0","measurement":"gh_rule_suite","kind":2,"old_tags":null}
 ]

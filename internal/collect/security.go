@@ -921,6 +921,10 @@ func (a Analyses) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 	base := repoTags(repo.Owner, repo.Name)
 	var points []sink.Point
 	most := a.Walk.limit(1)
+	// cut says the listing stopped with analyses still to read: see
+	// withoutEdge. A sweep reads one page, so a repository with more than a
+	// hundred leaves the second of its hundredth to a backfill.
+	cut := true
 	for page := 1; page <= most; page++ {
 		var batch []struct {
 			ID           int64     `json:"id"`
@@ -939,11 +943,13 @@ func (a Analyses) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 		path := fmt.Sprintf("/repos/%s/code-scanning/analyses?per_page=100&page=%d", repo.FullName, page)
 		if _, _, err := a.Refusals.GetJSON(ctx, c, path, &batch, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
+				cut = false
 				break
 			}
-			return points, err
+			return withoutEdge(points, "gh_code_scanning_analysis"), err
 		}
 		if len(batch) == 0 {
+			cut = false
 			break
 		}
 		for i := range batch {
@@ -959,11 +965,21 @@ func (a Analyses) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 					"commit": an.CommitSHA,
 				},
 				Time: an.CreatedAt,
+				// Two analyses of one tool, version, ref and category in one
+				// second are one row that counts both (see sink.Settle).
+				Member: member(an.ID),
 			})
 		}
-		if len(batch) < 100 || a.Walk.past(batch[len(batch)-1].CreatedAt) {
+		if len(batch) < 100 {
+			cut = false
 			break
 		}
+		if a.Walk.past(batch[len(batch)-1].CreatedAt) {
+			break
+		}
+	}
+	if cut {
+		points = withoutEdge(points, "gh_code_scanning_analysis")
 	}
 	return points, nil
 }

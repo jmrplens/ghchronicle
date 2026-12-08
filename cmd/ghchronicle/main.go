@@ -1279,7 +1279,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		influx.OnReject = func(line string) {
 			log.Error("influxdb rejected a line as unparseable", "line", line)
 		}
-		out = append(out, sink.OnlyChanged(influx, dedupe(i.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(influx, dedupe(i.Dedupe)), nil))
 	}
 	if o := cfg.Sinks.OTLP; o != nil {
 		otlp := sink.NewOTLP(o.Endpoint, o.Service, o.Headers, o.Raw, o.Batch, cfg.GitHub.HTTPTimeout())
@@ -1293,7 +1293,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, loki)
 	}
 	if f := cfg.Sinks.File; f != nil {
-		out = append(out, sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep))
+		out = append(out, sink.Settle(sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep), nil))
 	}
 	if p := cfg.Sinks.Prometheus; p != nil && !oneShot {
 		exporter := sink.NewProm(p.Listen, p.Path)
@@ -1305,35 +1305,35 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, exporter)
 	}
 	if t := cfg.Sinks.Telegraf; t != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewTelegraf(t.URL, t.Username, t.Password, t.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(t.Dedupe),
-		))
+		), nil))
 	}
 	if g := cfg.Sinks.Graphite; g != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewGraphite(g.Addr, g.Prefix, g.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(g.Dedupe),
-		))
+		), nil))
 	}
 	if s := cfg.Sinks.SQL; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)), nil))
 	}
 	if s := cfg.Sinks.Postgres; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)), nil))
 	}
 	if e := cfg.Sinks.Elasticsearch; e != nil {
 		es := sink.NewElasticsearch(e.URL, e.Prefix, e.Username, e.Password, e.APIKey, e.Batch, cfg.GitHub.HTTPTimeout())
 		es.OnReject = func(reason string) {
 			log.Error("elasticsearch rejected a document", "reason", reason)
 		}
-		out = append(out, sink.OnlyChanged(es, dedupe(e.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(es, dedupe(e.Dedupe)), nil))
 	}
 	if cfg.Sinks.Stdout {
 		if cfg.Sinks.StdoutFormat == "json" {
-			out = append(out, sink.NewStdoutJSON())
+			out = append(out, sink.Settle(sink.NewStdoutJSON(), nil))
 		} else {
-			out = append(out, sink.NewStdout())
+			out = append(out, sink.Settle(sink.NewStdout(), nil))
 		}
 	}
 	return out, ledger, nil

@@ -761,6 +761,11 @@ func artifactPage(t *testing.T, n, total, firstID int) []byte {
 		row["name"] = fmt.Sprintf("artifact-%d", firstID+i)
 		row["size_in_bytes"] = 1000
 		row["expired"] = i%2 == 1
+		// Newest first, a minute apart, as the listing gives them: the
+		// oldest second of a walk cut short is left out (withoutEdge), and
+		// one second for every row would leave out the whole walk.
+		row["created_at"] = time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC).
+			Add(-time.Duration(firstID+i) * time.Minute).Format(time.RFC3339)
 	})
 	// repeat keeps the envelope's total_count; override it through a small
 	// rewrite so the declared total can exceed what is served.
@@ -794,8 +799,11 @@ func TestArtifactsWalkedVersusCount(t *testing.T) {
 	if n := len(f.calls("/repos/octocat/hello-world/actions/artifacts")); n != 2 {
 		t.Errorf("made %d requests, want the 2 the page cap allows", n)
 	}
-	if len(only(t, points, "gh_artifact")) != 200 {
-		t.Errorf("got %d artifact points, want 200", len(only(t, points, "gh_artifact")))
+	// The cap stopped the walk on a full page, so the oldest second is left
+	// to a deeper read, while walked still counts it.
+	if len(only(t, points, "gh_artifact")) != 199 {
+		t.Errorf("got %d artifact points, want 199, the 200 walked less the oldest second",
+			len(only(t, points, "gh_artifact")))
 	}
 	total := only(t, points, "gh_artifact_total")[0]
 	// The page cap was hit: the declared total and what was walked disagree,
@@ -886,8 +894,8 @@ func TestArtifactsKeepATotalFromThePagesBeforeTheOneThatFailed(t *testing.T) {
 		t.Fatalf("err = %v, want the 502 of page 2", err)
 	}
 	checkPoints(t, points)
-	if n := len(only(t, points, "gh_artifact")); n != 100 {
-		t.Errorf("got %d artifact rows, want page 1's 100", n)
+	if n := len(only(t, points, "gh_artifact")); n != 99 {
+		t.Errorf("got %d artifact rows, want page 1's 100 less its oldest second, which page 2 may go on", n)
 	}
 	totals := only(t, points, "gh_artifact_total")
 	if len(totals) != 1 {

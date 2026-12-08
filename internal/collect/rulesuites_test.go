@@ -202,9 +202,11 @@ func TestRuleSuitesKeepOnlyTheResultAsked(t *testing.T) {
 	}
 }
 
-// TestRuleSuitesOfOneSecondAreOneRow is the merge a batch owes: GitHub writes
-// a suite per commit, so a push of two commits past a rule is two suites with
-// one identity, and a batch must carry that row once, counted twice.
+// TestRuleSuitesOfOneSecondAreOneRow: GitHub writes a suite per commit, so a
+// push of two commits past a rule is two suites with one identity. Each is a
+// member of its own, so the batch carries no row twice and the Reducer counts
+// two, and a store receives the one row sink.Fold makes of them, counted
+// twice.
 func TestRuleSuitesOfOneSecondAreOneRow(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
@@ -230,6 +232,12 @@ func TestRuleSuitesOfOneSecondAreOneRow(t *testing.T) {
 	if len(sink.Distinct(points)) != len(points) {
 		t.Fatalf("the batch carries a row twice: %v", points)
 	}
+	for _, p := range points {
+		if p.Member != strconv.FormatInt(int64(fieldInt(t, p, "suite_id")), 10) {
+			t.Errorf("%s of suite %v names member %q, want its suite", p.Measurement, p.Fields["suite_id"], p.Member)
+		}
+	}
+	points = sink.Fold(points)
 	suite := only(t, points, "gh_rule_suite")
 	if len(suite) != 1 || fieldInt(t, suite[0], "suites") != 2 || fieldInt(t, suite[0], "suite_id") != 12 {
 		t.Errorf("suites = %v, want one row counting two, with the newest suite's id", suite)

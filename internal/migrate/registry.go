@@ -162,6 +162,42 @@ var Registry = []Migration{
 		Why: "severity, relationship and scope were tags, so an alert GitHub re-rated, or whose " +
 			"relationship it resolved after raising it, is two rows at one instant",
 	},
+	// The four folds of 2.10.0. No identity changed: a row before it is the
+	// item of its second that was written last, and a row since counts every
+	// item of the second. Nothing is doubled, and none of the items a row
+	// before it left out can be read again.
+	{
+		ID: "2.10.0/gh_artifact/fold", Release: "2.10.0",
+		Measurement: "gh_artifact", Kind: Value,
+		Families: []string{"artifacts"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the artifacts of one name created in one second; " +
+			"a row since counts them in the new field artifacts and adds up their sizes, and GitHub " +
+			"deletes artifacts at their retention, so the older rows are kept as they are",
+	},
+	{
+		ID: "2.10.0/gh_code_scanning_analysis/fold", Release: "2.10.0",
+		Measurement: "gh_code_scanning_analysis", Kind: Value,
+		Families: []string{"analyses"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one " +
+			"second; a row since counts them in analyses, and GitHub prunes analyses, so the older rows " +
+			"are kept as they are",
+	},
+	{
+		ID: "2.10.0/gh_notification/fold", Release: "2.10.0",
+		Measurement: "gh_notification", Kind: Value,
+		Families: []string{"notifs"}, Account: "owner", Reach: Current,
+		Why: "rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that " +
+			"moved in one second (100 of the last 1,000 of the inbox were left out so); a row since " +
+			"counts them in notifications, and the inbox forgets after three months",
+	},
+	{
+		ID: "2.10.0/gh_rule_suite/fold", Release: "2.10.0",
+		Measurement: "gh_rule_suite", Kind: Value,
+		Families: []string{"rulesets"}, Account: "owner", Reach: Current,
+		Why: "the suites of one push past a rule were already one row that counts them; since 2.10.0 the " +
+			"stores fold them, so the exporter counts each suite and Loki writes a line of each, and no " +
+			"stored value changes",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot

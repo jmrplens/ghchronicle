@@ -1232,7 +1232,7 @@ func (r *Runner) finish() {
 		r.Log.Info("rate budget", "bucket", name, "remaining", rate.Remaining, "limit", rate.Limit)
 	}
 	for _, s := range r.Sinks {
-		if u, ok := s.(*sink.Unchanged); ok {
+		if u := sink.Filtered(s); u != nil {
 			r.Log.Info("points already written and not sent again",
 				"sink", u.Name(), "skipped", u.Dropped())
 		}
@@ -2513,7 +2513,7 @@ func (r *Runner) emit(ctx context.Context, family string, points []sink.Point, a
 		// says what reached the store rather than what was offered to it.
 		var filter *sink.Unchanged
 		before := uint64(0)
-		if u, ok := s.(*sink.Unchanged); ok {
+		if u := sink.Filtered(s); u != nil {
 			filter, before = u, u.Dropped()
 		}
 		accepted, err := s.Write(ctx, batch)

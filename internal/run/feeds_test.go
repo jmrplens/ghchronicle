@@ -100,8 +100,11 @@ func TestTheInboxIsReadSinceTheLastThreadThatMoved(t *testing.T) {
 	// cadences, which is an hour before noon on the 7th.
 	r.accountFamilies(context.Background(), start.Add(30*time.Minute))
 	got := srv.asked("/notifications")
-	if len(got) != 2 || !strings.Contains(got[1], "since=2026-09-07T11:00:00Z") || !strings.Contains(got[1], "all=false") {
-		t.Errorf("the second sweep must ask for the unread threads since the newest one minus two cadences, asked %v", got)
+	// Read threads included as well: a second's threads are folded into one
+	// row that counts them, and a window of the unread ones alone would write
+	// a smaller count over the row the whole read wrote.
+	if len(got) != 2 || !strings.Contains(got[1], "since=2026-09-07T11:00:00Z") || !strings.Contains(got[1], "all=true") {
+		t.Errorf("the second sweep must ask for every thread since the newest one minus two cadences, asked %v", got)
 	}
 
 	// A day later the full pass is due again.
