@@ -1047,11 +1047,12 @@ func shownPath(path string) string {
 // totals, which is where the account's stars and forks count it, and a
 // backfill collects the rest of it.
 func listRepositories(ctx context.Context, api *ghapi.Client, cfg *config.Config, stdout io.Writer) error {
-	found, err := collect.Discover(ctx, api, &collect.Filter{
-		User: cfg.Targets.User, Orgs: cfg.Targets.Orgs, Repos: cfg.Targets.Repos,
-		Exclude: cfg.Targets.Exclude, IncludeForks: cfg.Targets.IncludeForks,
-		IncludeArchived: cfg.Targets.IncludeArchived, IncludePrivate: cfg.Targets.PrivateIncluded(),
-	})
+	// The former names a sweep found are read from the state file, which
+	// this only reads, so an exclude entry naming one lists what a sweep
+	// collects.
+	filter := run.DiscoveryFilter(cfg, false)
+	filter.Former = run.LoadState(cfg.StateFile).Former()
+	found, err := collect.Discover(ctx, api, filter)
 	if err != nil {
 		return err
 	}

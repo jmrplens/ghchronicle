@@ -305,6 +305,9 @@ type Server struct {
 	// reports is how often each SBOM report was asked after, by its id. The
 	// first ask is answered 202, which is what makes the collector wait.
 	reports map[string]int
+	// renamed is the name hello-world is served under since Rename, empty
+	// while it has its own.
+	renamed string
 }
 
 // budgets is the limit of each bucket the fake prices. Search has its own
@@ -397,8 +400,16 @@ func (s *Server) Requests() []Request {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	asked := r.URL.Path
+	r, moved := s.underItsName(r)
 	bucket := bucketOf(r.URL.Path)
-	a := s.answer(r, body)
+	var a answer
+	if moved {
+		a = s.movedPermanently(r)
+	} else {
+		a = s.answer(r, body)
+	}
+	a = s.renamedAnswer(a)
 	// A validator that still names the fixture the request would be served
 	// is answered 304 with no body, as GitHub does, and is charged nothing.
 	// The ETag is per fixture and not per rendering, so the tokens a fixture
@@ -411,7 +422,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.used[bucket] += a.cost
 	used := s.used[bucket]
 	s.requests = append(s.requests, Request{
-		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Auth: r.Header.Get("Authorization"),
+		Method: r.Method, Path: asked, Query: r.URL.RawQuery, Auth: r.Header.Get("Authorization"),
 		Status: a.status, Cost: a.cost, GraphQL: a.graphQL,
 	})
 	s.mu.Unlock()

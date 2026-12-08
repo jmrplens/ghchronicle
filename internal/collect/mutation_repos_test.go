@@ -294,6 +294,10 @@ func TestDiscoverReadsTwentyFullPagesAndNoMore(t *testing.T) {
 		_, _ = w.Write(repeat(t, "user_repos.json", "", 100, func(i int, row map[string]any) {
 			row["name"] = fmt.Sprintf("p%s-r%d", page, i)
 			row["full_name"] = fmt.Sprintf("octocat/p%s-r%d", page, i)
+			// An id of its own, as GitHub gives every repository: one
+			// shared would be one repository listed two thousand times.
+			pageNumber, _ := strconv.Atoi(page)
+			row["id"] = pageNumber*1000 + i
 		}))
 	})
 	got, err := Discover(ctx(t), f.Client, &Filter{User: "octocat"})
@@ -328,6 +332,7 @@ func TestDiscoverReportsABrokenListingWithWhatItRead(t *testing.T) {
 		_, _ = w.Write(repeat(t, "user_repos.json", "", 100, func(i int, row map[string]any) {
 			row["name"] = fmt.Sprintf("r%d", i)
 			row["full_name"] = fmt.Sprintf("octocat/r%d", i)
+			row["id"] = 1000 + i
 		}))
 	})
 	got, err := Discover(ctx(t), f.Client, &Filter{User: "octocat"})

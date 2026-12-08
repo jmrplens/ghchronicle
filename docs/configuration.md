@@ -120,7 +120,7 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Twelve things, and deleting the file costs a different one for each:
+Fourteen things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -157,8 +157,8 @@ Twelve things, and deleting the file costs a different one for each:
   are dated, and how the next push writes only its own. Without it the last
   thirty days of every repository that has commits in them are read and written
   once more, and a commit whose branch, author or signature changed since it was
-  first written gets a second row. A repository renamed or transferred is in
-  that case once, under its new name. Nothing is recorded until every sink took
+  first written gets a second row. A repository renamed or transferred keeps
+  its entry, which follows its id (`repo_ids` below). Nothing is recorded until every sink took
   the rows, so while one refuses them a repository without it is read and
   offered again on every pass.
 - `last_full`, when each family that normally reads what changed last took
@@ -196,6 +196,21 @@ Twelve things, and deleting the file costs a different one for each:
   once every sink took the row that closed it; a read a sink refused adds what
   it found open and forgets nothing. Without it an alert withdrawn before the
   next read is never asked about, and its row stays open.
+- `repo_ids`, the name each repository's GitHub id was last listed under,
+  archived repositories set aside included. A sweep that lists an id under
+  another name knows it for a rename or a transfer, not a new repository, and
+  carries every mark above kept by name (`first_saw`, `history_read`,
+  `last_head`, `commit_head`, the day's read of `last_full` and `open_alerts`)
+  to the new name, keeping one the new name already has, and says so:
+  `repository renamed; -migrate removes the rows both names hold`. Without it
+  a repository renamed before the next listing is read as a new one under its
+  new name: its stargazer list and star history walked whole, its month of
+  commits and issues written once more, its dependency diff started over and
+  its open alerts forgotten.
+- `renames`, every rename found, with the repository's id, the old name, the
+  name it has now and how it was found. A rename the listing found is what
+  keeps an `exclude` entry naming the old name excluding the repository, with
+  a warning naming both names. Without it such an entry no longer excludes it.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -206,7 +221,7 @@ Twelve things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the twelve cost only quota, because what is collected again is keyed by
+Seven of the fourteen cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
@@ -214,7 +229,11 @@ So does `reported`: a repository only an inbox thread named, once the thread has
 gone, is found again only when one of its advisories moves, and a fix whose fork
 has gone is never settled. And
 `open_alerts`: an alert GitHub withdraws while the file is gone leaves every
-list before a read keeps it again, and its row says open for good. `commit_head` can
+list before a read keeps it again, and its row says open for good. `repo_ids`
+and `renames` cost what a rename cost before they were kept: a repository
+renamed while the file is gone is read as a new one under its new name, its
+marks left under the old, and an `exclude` entry naming the old name no longer
+excludes it. `commit_head` can
 leave a second row of a commit, as its entry says. `stores` loses something too:
 which release first wrote a store that cannot be asked what its rows are keyed
 by, and a refill a migration still owes, are questions nothing can answer
@@ -229,7 +248,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the twelve. Its points reach [the
+A run with `-card-only` writes none of the fourteen. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.
@@ -773,6 +792,41 @@ costs no request to discover it: the listing already returned it, with the
 four things discovery wants to know about it. Only a name no listing returns,
 someone else's repository or one of an organisation not in `orgs`, is read on
 its own each time the list is rebuilt.
+
+### A renamed or transferred repository
+
+A rename or a transfer keeps a repository's GitHub id and changes its name,
+which is what every row is tagged with. Discovery tells repositories apart by
+that id:
+
+- **One the listing returns under a new name** is read on under it, not as a
+  new repository: the state file keeps each repository's id, and the sweep that
+  finds it under another name carries every mark of the old name to the new.
+  See [a repository is known by its
+  id](https://docs.jmrp.io/ghchronicle/how/#a-repository-is-known-by-its-id).
+- **A name in `repos` that GitHub now serves under another** is collected once,
+  under GitHub's name, with a warning to put the configuration right. GitHub
+  answers the old name with a redirect to the repository's id for as long as
+  nobody takes the name, which is what lets the old name be followed at all.
+  Before 2.11.0 it was collected under the configured name, and when the
+  account also owned it, a second time under the new one, every sweep; the
+  first sweep that keeps its id carries what the state file kept under the
+  configured name to GitHub's, as for any rename. The searches for work
+  elsewhere leave it out under both names, since search
+  does not follow a rename.
+- **An `exclude` entry naming a former name** still excludes the repository,
+  with a warning naming both names, as long as the rename was found by a sweep
+  this state file kept. Once another repository of the listing has that name,
+  the entry is that one's, and excludes it alone.
+
+A name that differs from GitHub's only in case is not a rename: GitHub serves
+a name in any case, and the configured spelling is kept, since it is the one
+every row has carried. A repository the account owns and the configuration
+names in another case is collected once, under the configured spelling.
+
+```text
+level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the configuration"
+```
 
 ### An organisation
 
