@@ -1,0 +1,323 @@
+package run
+
+import (
+	"bytes"
+	"log/slog"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
+)
+
+// notByName is every map of State that a rename leaves where it is, with the
+// reason. A map added to State is on this list or moved by State.Rename, or
+// TestEveryRepositoryKeyOfTheStateIsCarried fails: a mark kept by full name
+// and not carried is a walk a renamed repository does again from the start,
+// or a claim left under a name nothing reads.
+var notByName = map[string]string{
+	"LastRun":        "per family, and the families' own records of refusals and stops",
+	"RepoIDs":        "by repository id, which a rename keeps; followRenames rewrites the name it holds",
+	"HeldRuns":       "by repository id, which a rename keeps",
+	"Stores":         "by the sink's name in the configuration",
+	"Reported.Repos": "other people's repositories, which no listing of the account's finds renamed",
+	"Reported.Fixes": "by advisory and pull request, in other people's repositories",
+}
+
+// TestEveryRepositoryKeyOfTheStateIsCarried walks State by reflection, puts a
+// mark under an old name in every map it holds, renames, and holds every map
+// either to carrying the mark to the new name or to being on notByName. A
+// last_full key is "<family>/<full_name>", and is carried for any family.
+func TestEveryRepositoryKeyOfTheStateIsCarried(t *testing.T) {
+	t.Parallel()
+	const from, to = "octocat/old", "octocat/new"
+	s := decodeState(nil)
+	maps := map[string]reflect.Value{}
+	var walk func(prefix string, v reflect.Value)
+	walk = func(prefix string, v reflect.Value) {
+		for i := range v.NumField() {
+			f := v.Type().Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			field := v.Field(i)
+			switch field.Kind() {
+			case reflect.Map:
+				if field.IsNil() {
+					field.Set(reflect.MakeMap(field.Type()))
+				}
+				maps[prefix+f.Name] = field
+			case reflect.Struct:
+				walk(prefix+f.Name+".", field)
+			}
+		}
+	}
+	walk("", reflect.ValueOf(s).Elem())
+
+	for name, m := range maps {
+		if m.Type().Key().Kind() != reflect.String {
+			if _, listed := notByName[name]; !listed {
+				t.Errorf("%s is a map keyed by %s: say on notByName why a rename leaves it", name, m.Type().Key())
+			}
+			continue
+		}
+		zero := reflect.Zero(m.Type().Elem())
+		if name == "LastFull" {
+			for _, key := range []string{"issues/" + from, "actions/" + from, "issues"} {
+				m.SetMapIndex(reflect.ValueOf(key), zero)
+			}
+			continue
+		}
+		m.SetMapIndex(reflect.ValueOf(from), zero)
+	}
+
+	carried := s.Rename(from, to)
+
+	for name, m := range maps {
+		if _, listed := notByName[name]; listed || m.Type().Key().Kind() != reflect.String {
+			continue
+		}
+		keys := []string{to}
+		gone := []string{from}
+		if name == "LastFull" {
+			keys = []string{"issues/" + to, "actions/" + to, "issues"}
+			gone = []string{"issues/" + from, "actions/" + from}
+		}
+		for _, k := range keys {
+			if !m.MapIndex(reflect.ValueOf(k)).IsValid() {
+				t.Errorf("%s: a rename did not carry %q; carry it in State.Rename, or say on notByName why not", name, k)
+			}
+		}
+		for _, k := range gone {
+			if m.MapIndex(reflect.ValueOf(k)).IsValid() {
+				t.Errorf("%s still holds %q after the rename", name, k)
+			}
+		}
+	}
+	for listed := range notByName {
+		if _, there := maps[listed]; !there {
+			t.Errorf("notByName names %s, which State no longer has", listed)
+		}
+	}
+	want := []string{"first_saw", "history_read", "last_head", "commit_head", "open_alerts", "last_full/actions", "last_full/issues"}
+	if !slices.Equal(carried, want) {
+		t.Errorf("Rename said it carried %v, want %v", carried, want)
+	}
+}
+
+// TestARenameCarriesEveryMark: the marks move with their values, and a mark
+// the new name already has is its own and wins.
+func TestARenameCarriesEveryMark(t *testing.T) {
+	t.Parallel()
+	seen := time.Date(2026, 11, 28, 1, 45, 19, 0, time.UTC)
+	own := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	s := decodeState(nil)
+	s.FirstSaw["jmrplens/cxxward"] = seen
+	s.HistoryRead["jmrplens/cxxward"] = seen
+	s.HistoryRead["jmrplens/safekeel"] = own
+	s.LastHead["jmrplens/cxxward"] = "abc123"
+	s.CommitHead["jmrplens/cxxward"] = ReadHead{OID: "abc123", Commits: "abc123@2026-12-05"}
+	s.LastFull["issues/jmrplens/cxxward"] = seen
+	s.LastFull["issues"] = seen
+	s.KeepOpenAlerts("jmrplens/cxxward", []collect.DependabotAlert{{Number: 3}})
+
+	s.Rename("jmrplens/cxxward", "jmrplens/safekeel")
+
+	if got := s.FirstSaw["jmrplens/safekeel"]; !got.Equal(seen) {
+		t.Errorf("first_saw = %v, want %v", got, seen)
+	}
+	if got := s.HistoryRead["jmrplens/safekeel"]; !got.Equal(own) {
+		t.Errorf("history_read = %v, want the new name's own %v", got, own)
+	}
+	if got := s.LastHead["jmrplens/safekeel"]; got != "abc123" {
+		t.Errorf("last_head = %q", got)
+	}
+	if got := s.CommitHead["jmrplens/safekeel"]; got.OID != "abc123" || got.Commits != "abc123@2026-12-05" {
+		t.Errorf("commit_head = %+v", got)
+	}
+	if got := s.LastFull["issues/jmrplens/safekeel"]; !got.Equal(seen) {
+		t.Errorf("last_full = %v", got)
+	}
+	if got := s.OpenAlerts["jmrplens/safekeel"]; len(got) != 1 || got[0].Number != 3 {
+		t.Errorf("open_alerts = %+v", got)
+	}
+	if _, kept := s.LastFull["issues"]; !kept {
+		t.Error("the family's own last_full was taken for a repository's")
+	}
+	for _, m := range []map[string]time.Time{s.FirstSaw, s.HistoryRead} {
+		if _, left := m["jmrplens/cxxward"]; left {
+			t.Error("the old name kept a mark")
+		}
+	}
+	if _, left := s.CommitHead["jmrplens/cxxward"]; left {
+		t.Error("the old name kept its commit head")
+	}
+}
+
+// discovered is a Discovery of the repositories given.
+func discovered(repos ...collect.Repo) collect.Discovery {
+	return collect.Discovery{Repos: repos}
+}
+
+// TestARenameChainPointsEveryOldNameAtTheCurrentOne: A renamed B, then B
+// renamed C, leaves the marks under C and two records, A to C and B to C,
+// each kept once however many discoveries find it.
+func TestARenameChainPointsEveryOldNameAtTheCurrentOne(t *testing.T) {
+	t.Parallel()
+	var log bytes.Buffer
+	r := &Runner{State: LoadState(""), Log: slog.New(slog.NewTextHandler(&log, nil))}
+	at := time.Date(2026, 12, 6, 22, 0, 0, 0, time.UTC)
+	repo := func(name string) collect.Repo { return collect.Repo{ID: 1475026730, FullName: name} }
+
+	r.followRenames(discovered(repo("jmrplens/a")), at)
+	r.State.FirstSaw["jmrplens/a"] = at
+	r.followRenames(discovered(repo("jmrplens/b")), at.Add(time.Hour))
+	r.followRenames(discovered(repo("jmrplens/b")), at.Add(2*time.Hour))
+	r.followRenames(discovered(repo("jmrplens/c")), at.Add(3*time.Hour))
+
+	if _, carried := r.State.FirstSaw["jmrplens/c"]; !carried || len(r.State.FirstSaw) != 1 {
+		t.Errorf("first_saw after the chain is %v, want the mark under jmrplens/c alone", r.State.FirstSaw)
+	}
+	got := map[string]string{}
+	for _, rn := range r.State.Renames {
+		got[rn.From] = rn.To
+		if rn.By != "listing" || rn.RepoID != 1475026730 {
+			t.Errorf("record %+v", rn)
+		}
+	}
+	if len(r.State.Renames) != 2 || got["jmrplens/a"] != "jmrplens/c" || got["jmrplens/b"] != "jmrplens/c" {
+		t.Errorf("renames recorded %+v, want a to c and b to c, once each", r.State.Renames)
+	}
+	if !r.State.Renames[0].Found.Equal(at.Add(time.Hour)) {
+		t.Errorf("the first record's Found moved to %v", r.State.Renames[0].Found)
+	}
+	if r.State.RepoIDs["1475026730"] != "jmrplens/c" {
+		t.Errorf("repo_ids = %v", r.State.RepoIDs)
+	}
+	if former := r.State.Former()[1475026730]; !slices.Equal(former, []string{"jmrplens/a", "jmrplens/b"}) {
+		t.Errorf("former names %v", former)
+	}
+	if n := strings.Count(log.String(), "repository renamed"); n != 2 {
+		t.Errorf("%d rename lines, want one per rename:\n%s", n, log.String())
+	}
+	if !strings.Contains(log.String(), "from=jmrplens/a to=jmrplens/b carried=first_saw") {
+		t.Errorf("the rename line does not say what was carried:\n%s", log.String())
+	}
+}
+
+// TestAReusedOldNameStartsWithNoMarks: a name a renamed repository left, taken
+// by a new repository of the account, is a new id, and its walks are its own.
+// Whether the rename was seen or not: an id the file has never listed, under
+// a name another id held, finds the marks under it forgotten.
+func TestAReusedOldNameStartsWithNoMarks(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 6, 22, 0, 0, 0, time.UTC)
+	old := collect.Repo{ID: 1, FullName: "octocat/tool"}
+
+	t.Run("the rename seen", func(t *testing.T) {
+		t.Parallel()
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		r.followRenames(discovered(old), at)
+		r.State.FirstSaw["octocat/tool"] = at
+		r.State.LastHead["octocat/tool"] = "abc"
+		r.followRenames(discovered(collect.Repo{ID: 1, FullName: "octocat/tool-v1"}, collect.Repo{ID: 2, FullName: "octocat/tool"}), at)
+		if _, has := r.State.FirstSaw["octocat/tool"]; has {
+			t.Error("the new repository under the old name inherited first_saw")
+		}
+		if r.State.LastHead["octocat/tool-v1"] != "abc" {
+			t.Errorf("the renamed repository lost its marks: %v", r.State.LastHead)
+		}
+	})
+
+	t.Run("the rename missed", func(t *testing.T) {
+		t.Parallel()
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		r.followRenames(discovered(old), at)
+		r.State.FirstSaw["octocat/tool"] = at
+		r.State.HistoryRead["octocat/tool"] = at
+		// Transferred to another owner the account does not list, and the
+		// name taken by a new repository, between two discoveries.
+		r.followRenames(discovered(collect.Repo{ID: 2, FullName: "octocat/tool"}), at)
+		if len(r.State.FirstSaw)+len(r.State.HistoryRead) != 0 {
+			t.Errorf("the new repository inherited marks: %v %v", r.State.FirstSaw, r.State.HistoryRead)
+		}
+		if got := r.State.RepoIDs; len(got) != 1 || got["2"] != "octocat/tool" {
+			t.Errorf("repo_ids = %v, want the name held by the new id alone", got)
+		}
+		// And the first id, listed again under yet another name, is not
+		// handed what the second has since earned under the name.
+		r.State.FirstSaw["octocat/tool"] = at
+		r.followRenames(discovered(collect.Repo{ID: 1, FullName: "octocat/tool-moved"}, collect.Repo{ID: 2, FullName: "octocat/tool"}), at)
+		if _, kept := r.State.FirstSaw["octocat/tool"]; !kept {
+			t.Error("the first id's return took the second's marks")
+		}
+	})
+
+	t.Run("renamed onto a name another repository left", func(t *testing.T) {
+		t.Parallel()
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		r.followRenames(discovered(old, collect.Repo{ID: 3, FullName: "octocat/next"}), at)
+		r.State.LastHead["octocat/tool"] = "tool's"
+		r.State.LastHead["octocat/next"] = "next's"
+		r.State.HistoryRead["octocat/next"] = at
+		// next deleted, and tool renamed to the name it left.
+		r.followRenames(discovered(collect.Repo{ID: 1, FullName: "octocat/next"}), at)
+		if got := r.State.LastHead["octocat/next"]; got != "tool's" {
+			t.Errorf("last_head under the name is %q, want the renamed repository's own", got)
+		}
+		if _, has := r.State.HistoryRead["octocat/next"]; has {
+			t.Error("the renamed repository inherited a mark of the one that had its name")
+		}
+	})
+
+	t.Run("two repositories swap names", func(t *testing.T) {
+		t.Parallel()
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		a, b := collect.Repo{ID: 1, FullName: "octocat/a"}, collect.Repo{ID: 2, FullName: "octocat/b"}
+		r.followRenames(discovered(a, b), at)
+		r.State.LastHead["octocat/a"] = "a's"
+		r.State.LastHead["octocat/b"] = "b's"
+		a.FullName, b.FullName = b.FullName, a.FullName
+		r.followRenames(discovered(a, b), at)
+		if got := r.State.LastHead; got["octocat/b"] != "a's" || got["octocat/a"] != "b's" || len(got) != 2 {
+			t.Errorf("last_head after the swap is %v, want each repository's own under its new name", got)
+		}
+	})
+}
+
+// TestARenameIsFollowedInTheCheckpoint: a backfill that delivered a
+// repository under its old name does not walk it again under the new.
+func TestARenameIsFollowedInTheCheckpoint(t *testing.T) {
+	t.Parallel()
+	p := &Progress{path: "checkpoint.json", Written: map[string][]string{
+		"stars":   {"octocat/a", "octocat/old"},
+		"commits": {"octocat/old", "octocat/new"},
+		"issues":  {"octocat/a"},
+	}}
+	p.Rename("octocat/old", "octocat/new")
+	want := map[string][]string{
+		"stars":   {"octocat/a", "octocat/new"},
+		"commits": {"octocat/new"},
+		"issues":  {"octocat/a"},
+	}
+	if !reflect.DeepEqual(p.Written, want) {
+		t.Errorf("checkpoint after the rename %v, want %v", p.Written, want)
+	}
+}
+
+// TestADiscoveryKeepsEveryListedID: repo_ids holds every repository the
+// listing gave an id, the archived ones set aside included, and none for a
+// name the token cannot see.
+func TestADiscoveryKeepsEveryListedID(t *testing.T) {
+	t.Parallel()
+	r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+	r.followRenames(collect.Discovery{
+		Repos:    []collect.Repo{{ID: 10, FullName: "octocat/live"}, {FullName: "nobody/unseen"}},
+		Archived: []collect.Repo{{ID: 11, FullName: "octocat/archived"}},
+	}, time.Now())
+	if want := map[string]string{"10": "octocat/live", "11": "octocat/archived"}; !reflect.DeepEqual(r.State.RepoIDs, want) {
+		t.Errorf("repo_ids = %v, want %v", r.State.RepoIDs, want)
+	}
+}

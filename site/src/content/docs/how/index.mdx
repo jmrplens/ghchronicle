@@ -100,6 +100,42 @@ listing them costs a page per hundred, so anything shorter spends quota to
 learn nothing. Forks and archived repositories are excluded by
 default, for the reason set out in [targets](/ghchronicle/configuration/targets/).
 
+### A repository is known by its id
+
+Every mark the state file keeps about a repository is kept by its full name,
+and a rename or a transfer, which GitHub allows any repository at any time,
+changes the name and keeps the id. So the state file keeps the id too:
+`repo_ids` is the name each listed repository's id was last listed under,
+written at every discovery, archived repositories set aside included. A
+listing that returns an id under another name is a rename, and before any
+family runs every mark of the old name moves to the new: the stargazer list
+and star history walked whole, the commits read and delivered, the day's read
+of the open items, the dependency head and the open Dependabot alerts. A mark
+the new name already has is its own and is kept. The rename is recorded in
+`renames`, which is also what keeps an `exclude` entry naming the old name
+excluding the repository.
+
+```text
+level=WARN msg="repository renamed; -migrate removes the rows both names hold" id=1475026730 from=jmrplens/cxxward to=jmrplens/safekeel carried=first_saw,history_read,last_head,commit_head,last_full/issues
+```
+
+Before 2.11.0 a repository renamed was read as a new one: jmrplens/cxxward,
+renamed jmrplens/safekeel on 2026-12-06, had its stargazer list and star
+history walked whole, its thirty days of commits written again and its
+dependency diff started over. What the carry cannot save is what each family
+reads on an ordinary pass, fourteen days of traffic or the newest page of runs,
+read again under the new name beside the old name's rows of the same days;
+`-migrate` removes those. History GitHub still serves past those windows stays
+under the old name, and only a [backfill](/ghchronicle/how/backfill/) writes it
+again under the new.
+
+A name another repository takes after the state file listed it is a new id,
+and starts with no marks: what was kept under the name is the other
+repository's. The [cache beside the state
+file](/ghchronicle/configuration/#the-cache-beside-it) is not carried, since
+its answers are keyed by URL: the first pass under the new name pays in full,
+once.
+
 ## Failure is per repository, not per sweep
 
 A family that fails on one repository is logged and skipped; the sweep
@@ -145,7 +181,7 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ## The state file
 
-`state_file` holds [twelve things](/ghchronicle/configuration/#state_file), and
+`state_file` holds [fourteen things](/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 

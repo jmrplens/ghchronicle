@@ -68,9 +68,11 @@ import (
 //     reached the stores. Absent reads the repository's last thirty days once
 //     and writes them all again, which leaves a second row of a commit whose
 //     branch, author or signature is another than when it was first written.
-//     A repository renamed or transferred is absent under its new name, so
-//     its thirty days are written once more under it, as its star history is.
-//     Nothing is recorded until every sink took the rows, so while one
+//     A repository renamed or transferred has its entry carried to its new
+//     name when a sweep's listing finds the rename, as every mark kept by
+//     name is (see Runner.followRenames); one renamed before its id was on
+//     record is absent under its new name, so its thirty days are written
+//     once more under it, as its star history is. Nothing is recorded until every sink took the rows, so while one
 //     refuses them a repository that is absent is read and offered again on
 //     every pass, its whole month to every sink.
 //   - last_full: when each family that normally reads what changed last took
@@ -198,6 +200,120 @@ type Rename struct {
 // repository takes later is another id.
 func (r Rename) Key() string {
 	return "rename/" + strconv.FormatInt(r.RepoID, 10) + "/" + r.From
+}
+
+// Former is every name each repository id had before a rename on record,
+// which is what keeps an exclude entry written for an old name excluding the
+// repository under its new one.
+func (s *State) Former() map[int64][]string {
+	if len(s.Renames) == 0 {
+		return nil
+	}
+	out := map[int64][]string{}
+	for _, rn := range s.Renames {
+		if !slices.Contains(out[rn.RepoID], rn.From) {
+			out[rn.RepoID] = append(out[rn.RepoID], rn.From)
+		}
+	}
+	return out
+}
+
+// RecordRename keeps rn among the renames, once by its Key, and points every
+// earlier record of the same id at rn.To, so a chain A to B to C reads A to C
+// and B to C and every old name names the rows of the repository as it is
+// now. A record already kept keeps when and how it was first found.
+func (s *State) RecordRename(rn Rename) {
+	known := false
+	for i := range s.Renames {
+		if s.Renames[i].RepoID != rn.RepoID {
+			continue
+		}
+		s.Renames[i].To = rn.To
+		known = known || s.Renames[i].Key() == rn.Key()
+	}
+	if !known {
+		s.Renames = append(s.Renames, rn)
+	}
+}
+
+// Rename moves every mark the state keeps by a repository's full name from
+// one name to the other, and says which it moved. The new name's own mark
+// wins where it has one, since it is a claim about the rows under the name
+// they are written with now, and the old name's goes either way: nothing is
+// discovered under it any more, and a repository that takes the name later
+// is another one and owes its own walks.
+//
+// last_run is per family, held_runs and repo_ids by id, and reported names
+// other people's repositories, none of which a rename of the account's moves.
+// TestEveryRepositoryKeyOfTheStateIsCarried holds every map of State to being
+// moved here or named there with its reason.
+func (s *State) Rename(from, to string) (carried []string) {
+	return s.byName(from, to, true)
+}
+
+// Forget drops every mark the state keeps under a repository's full name,
+// and says which, for a name another repository took: what is kept under it
+// is the other one's.
+func (s *State) Forget(full string) (forgotten []string) {
+	return s.byName(full, "", false)
+}
+
+// byName drops every mark kept under full, moving each to the name to first
+// when move is set, and returns the name in the file of each field it found
+// one in.
+func (s *State) byName(full, to string, move bool) []string {
+	var fields []string
+	take := func(field string, m any) {
+		var found bool
+		switch m := m.(type) {
+		case map[string]time.Time:
+			found = takeKey(m, full, to, move)
+		case map[string]string:
+			found = takeKey(m, full, to, move)
+		case map[string]ReadHead:
+			found = takeKey(m, full, to, move)
+		case map[string][]collect.DependabotAlert:
+			found = takeKey(m, full, to, move)
+		}
+		if found {
+			fields = append(fields, field)
+		}
+	}
+	take("first_saw", s.FirstSaw)
+	take("history_read", s.HistoryRead)
+	take("last_head", s.LastHead)
+	take("commit_head", s.CommitHead)
+	take("open_alerts", s.OpenAlerts)
+	// last_full keeps one key per family that takes a day's read of a
+	// repository, "<family>/<full_name>", beside the families' own: a family
+	// name holds no slash, so what follows the first one is the repository.
+	var days []string
+	for key := range s.LastFull {
+		if _, repo, perRepo := strings.Cut(key, "/"); perRepo && repo == full {
+			days = append(days, key)
+		}
+	}
+	slices.Sort(days)
+	for _, key := range days {
+		family, _, _ := strings.Cut(key, "/")
+		takeKey(s.LastFull, key, family+"/"+to, move)
+		fields = append(fields, "last_full/"+family)
+	}
+	return fields
+}
+
+// takeKey removes from, putting its value under to first when move is set
+// and to has no value of its own, and reports whether there was one.
+func takeKey[V any](m map[string]V, from, to string, move bool) bool {
+	v, has := m[from]
+	if !has {
+		return false
+	}
+	delete(m, from)
+	if _, own := m[to]; move && !own {
+		m[to] = v
+	}
+	return true
 }
 
 // ReadHead is a default branch head whose commits were read and delivered.

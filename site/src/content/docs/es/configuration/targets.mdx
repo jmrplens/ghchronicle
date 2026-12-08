@@ -66,6 +66,37 @@ cuatro cosas que el descubrimiento quiere saber de él. Solo un nombre que ning�
 listado devuelve, el repositorio de otra persona o uno de una organización que
 no está en `orgs`, se lee aparte cada vez que se reconstruye la lista.
 
+## Un repositorio renombrado o transferido
+
+Un renombrado o una transferencia conservan el id de GitHub de un repositorio y
+cambian su nombre, que es la etiqueta de cada fila. El descubrimiento distingue
+los repositorios por ese id:
+
+- **Uno que el listado devuelve con un nombre nuevo** se sigue leyendo con él,
+  no como un repositorio nuevo: el fichero de estado guarda el id de cada
+  repositorio, y la pasada que lo encuentra con otro nombre lleva cada marca del
+  nombre antiguo al nuevo. Ver [un repositorio se conoce por su
+  id](/ghchronicle/es/how/#un-repositorio-se-conoce-por-su-id).
+- **Un nombre de `repos` que GitHub sirve ahora con otro** se recoge una vez,
+  con el nombre de GitHub, con un aviso para corregir la configuración. GitHub
+  responde el nombre antiguo con una redirección al id del repositorio mientras
+  nadie coja el nombre, que es lo que permite seguir el nombre antiguo. Antes
+  de 2.11.0 se recogía con el nombre configurado, y cuando la cuenta también lo
+  tenía, una segunda vez con el nuevo, en cada pasada.
+- **Una entrada de `exclude` que nombra un nombre anterior** sigue excluyendo el
+  repositorio, con un aviso que nombra los dos nombres, siempre que el
+  renombrado lo encontrara una pasada que guardó este fichero de estado.
+
+Un nombre que solo se distingue del de GitHub en mayúsculas no es un
+renombrado: GitHub sirve un nombre en cualquier caja, y se conserva la
+grafía configurada, que es la que ha llevado cada fila. Un repositorio de la
+cuenta que la configuración nombra en otra caja se recoge una vez, con la
+grafía configurada.
+
+```text
+level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the configuration"
+```
+
 ## Una organización
 
 `orgs` recoge todos los repositorios que el listado de la organización devuelve

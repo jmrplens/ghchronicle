@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -480,16 +482,110 @@ func (r *Runner) discoverRepos(ctx context.Context, now time.Time) error {
 	if r.repos != nil && now.Sub(r.reposAt) < discoverInterval-r.slack() {
 		return nil
 	}
-	found, err := collect.Discover(ctx, r.API, DiscoveryFilter(r.Cfg, r.Backfill))
+	filter := DiscoveryFilter(r.Cfg, r.Backfill)
+	filter.Former, filter.Warn = r.State.Former(), r.warnOnce
+	found, err := collect.Discover(ctx, r.API, filter)
 	if err != nil {
 		r.noteFamily(discoverFamily, 0, 1, 0)
 		r.noteFamilyFailure(discoverFamily, err)
 		return err
 	}
+	r.followRenames(found, now)
 	r.repos, r.archived, r.reposAt = found.Repos, found.Archived, now
 	r.cacheDirty = true
 	r.Log.Info("repositories discovered", "count", len(r.repos), "archived_aside", len(r.archived))
 	return nil
+}
+
+// followRenames keeps each listed repository's id against the name it was
+// listed under, and carries every mark of a repository the listing found
+// under another name than last time to the new one, before any family reads
+// a mark.
+//
+// A rename or a transfer keeps the id and changes the name every mark is
+// kept by, so before this a repository renamed was read as a new one: its
+// stargazer list and star history walked whole again, its month of commits
+// and issues read and written again under the new name, its dependency diff
+// started over from a photograph, and the Dependabot alerts it had open
+// forgotten (jmrplens/cxxward, renamed jmrplens/safekeel on 2026-12-06).
+// What a carry cannot save is each family's ordinary window, read again under
+// the new name beside the rows the old one holds, which -migrate removes.
+//
+// Applied at once, not through later: it moves claims already settled and
+// makes none. Only a rename the listing finds carries anything; one found in
+// a store or on GitHub names rows to remove and touches no mark, since the
+// old name's marks are then inert: nothing is discovered under it.
+//
+// A name another repository held when the state file last listed it is that
+// one's, and what is kept under it is forgotten before anything is carried
+// onto it: a new repository that took a renamed one's old name owes its own
+// walks. So every renamed repository's marks are taken aside before any is
+// put down, and two that swapped names in one listing each keep their own.
+func (r *Runner) followRenames(found collect.Discovery, now time.Time) {
+	if r.State.RepoIDs == nil {
+		r.State.RepoIDs = map[string]string{}
+	}
+	listed := slices.DeleteFunc(append(slices.Clone(found.Repos), found.Archived...),
+		func(repo collect.Repo) bool { return repo.ID == 0 })
+	before := maps.Clone(r.State.RepoIDs)
+	holder := make(map[string]string, len(before))
+	for id, full := range before {
+		holder[full] = id
+	}
+	listedNow := map[string]bool{}
+	for _, repo := range listed {
+		listedNow[strconv.FormatInt(repo.ID, 10)] = true
+	}
+
+	type move struct {
+		repo     collect.Repo
+		id, from string
+		carried  []string
+	}
+	var moves []move
+	for _, repo := range listed {
+		id := strconv.FormatInt(repo.ID, 10)
+		if was, known := before[id]; known && was != repo.FullName {
+			// Aside under a key no repository can be named, which is the
+			// id after a character GitHub refuses in a name.
+			moves = append(moves, move{repo: repo, id: id, from: was, carried: r.renameMarks(was, "\x00"+id)})
+		}
+	}
+	for _, repo := range listed {
+		id := strconv.FormatInt(repo.ID, 10)
+		other, held := holder[repo.FullName]
+		if !held || other == id {
+			continue
+		}
+		if !listedNow[other] {
+			delete(r.State.RepoIDs, other)
+		}
+		if forgotten := r.State.Forget(repo.FullName); len(forgotten) > 0 {
+			r.Log.Info("a repository took a name another one had, and the marks kept under it are forgotten",
+				"name", repo.FullName, "id", id, "had", other, "forgotten", strings.Join(forgotten, ","))
+		}
+	}
+	for _, m := range moves {
+		r.renameMarks("\x00"+m.id, m.repo.FullName)
+		r.State.RecordRename(Rename{RepoID: m.repo.ID, From: m.from, To: m.repo.FullName, Found: now, By: "listing"})
+		r.Log.Warn("repository renamed; -migrate removes the rows both names hold",
+			"id", m.id, "from", m.from, "to", m.repo.FullName, "carried", strings.Join(m.carried, ","))
+	}
+	for _, repo := range listed {
+		r.State.RepoIDs[strconv.FormatInt(repo.ID, 10)] = repo.FullName
+	}
+}
+
+// renameMarks moves what this process keeps by a repository's name, in the
+// state file, in a backfill's checkpoint and in memory, from one name to the
+// other, and says which marks of the state file it moved.
+func (r *Runner) renameMarks(from, to string) []string {
+	r.Progress.Rename(from, to)
+	if pending, late := r.lateReports[from]; late {
+		delete(r.lateReports, from)
+		r.lateReports[to] = pending
+	}
+	return r.State.Rename(from, to)
 }
 
 // DiscoveryFilter is which repositories a sweep, or a backfill, of cfg

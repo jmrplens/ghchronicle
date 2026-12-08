@@ -232,13 +232,13 @@ func TestDiscoverTakesANamedRepositoryFromTheListing(t *testing.T) {
 	}
 
 	want := map[string]Repo{
-		"octocat/old-fork": {Owner: "octocat", Name: "old-fork", FullName: "octocat/old-fork", Fork: true, Archived: true},
+		"octocat/old-fork": {ID: 1296277, Owner: "octocat", Name: "old-fork", FullName: "octocat/old-fork", Fork: true, Archived: true},
 		"OctoCat/Linguist": {
-			Owner: "OctoCat", Name: "Linguist", FullName: "OctoCat/Linguist", Fork: true,
+			ID: 1296270, Owner: "OctoCat", Name: "Linguist", FullName: "OctoCat/Linguist", Fork: true,
 			CreatedAt: time.Date(2026, 7, 8, 0, 10, 27, 0, time.UTC),
 		},
 		"someone/a-fork-i-maintain": {
-			Owner: "someone", Name: "a-fork-i-maintain", FullName: "someone/a-fork-i-maintain",
+			ID: 99, Owner: "someone", Name: "a-fork-i-maintain", FullName: "someone/a-fork-i-maintain",
 			Fork: true, Archived: true, HasDiscussions: true,
 		},
 	}
