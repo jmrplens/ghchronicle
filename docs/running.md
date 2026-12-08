@@ -3174,7 +3174,12 @@ written before 2.10.0 has no `job_id`; the move reads it from the end of its
 `url` and writes it.
 
 A store found holding none keeps receiving each run at its own instant at a
-later start it does not answer. A SQL file and Telegraf cannot be asked, so
+later start it does not answer. A store that does not answer at a start and has
+no record of either, which on the Action's new state file is any store whose
+question fails, is handed no run or job until it says: they are refused, so the
+family is read again, and the store is asked again before a later write, at
+most every two minutes. Either instant sent on a guess would double every run
+read again in a store that holds the other. A SQL file and Telegraf cannot be asked, so
 they receive the new instant only once `-migrate -yes` has recorded the move
 there, even when the file or the state file is new: a new file can be replayed
 into a database 2.9.0 wrote, Telegraf can feed one, and the Action starts every
@@ -3196,7 +3201,7 @@ puts it right.
 | [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                          |
 | SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                         |
 | Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                   |
-| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied                                                                                                                                                                                                                                   |
+| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied as soon as it runs: move the rows there first                                                                                                                                                                                     |
 
 Stop the service before applying it: `-migrate -yes` holds the state file's
 lock, and a move of InfluxDB 3 sets the table aside while it writes it back. A
@@ -3204,6 +3209,25 @@ move cut short after the delete keeps the spool, and the next `-migrate -yes`
 resumes from it, so the history is lost only if both the spool and the server's
 copy of the table are. A start does not resume it, and warns until then. A
 second move finds nothing on the second and moves nothing.
+
+What InfluxDB 3's move costs was measured against production's InfluxDB 3
+Enterprise 3.12.3 on 2026-12-08 by reading the tables into a spool without
+deleting anything: 78,195 runs took 6.1 seconds into 5.0 MB of gzipped line
+protocol, 50 MB unpacked, and 526,058 jobs 28.6 seconds into 21.0 MB, 294 MB
+unpacked. The spool is written beside the state file, which is
+`ghchronicle-state.json` in the working directory when `state_file` is not set,
+so that disk needs room for it while the move runs, and keeps it after a move
+cut short. How long writing the rows back takes was not measured, and for that
+long the panels over runs and jobs show only what has been written back.
+
+Telegraf's store is moved by whoever runs it. `-migrate -yes` prints the
+instant each row moves to, and records the move as applied there as soon as it
+runs, taking that as your word that the rows were moved: from then on Telegraf
+is sent each run and job at its own instant, and a row still on its second
+stays beside it. So move them first, with the service stopped. Where they
+cannot be moved, run `-migrate -yes` with a configuration that leaves the
+`telegraf` sink out: the move stays pending there, and Telegraf keeps being
+sent each run and job at its second.
 
 #### Reading the runs back
 
@@ -3233,10 +3257,12 @@ second were one row standing for one of them: 100 of the last 1,000 threads of
 the account's inbox on 2026-12-08. 2.10.0 writes one row that counts them,
 `notifications`, unread when any of them is, and does the same for code
 scanning analyses (`analyses`, `results` summed, the largest `rules`),
-artifacts (`artifacts`, `size_bytes` summed, `live` when any is) and rule
-suites and their failures (`suites`, `failures`). No migration is owed: the next
-read of each window writes the counted row over the old one, and a row older
-than GitHub's window keeps the count it had. The reads of the inbox between the
+artifacts (`artifacts`, `size_bytes` summed, `live` when any is). Rule suites
+and their failures were already counted in `suites` and `failures` when they
+were read, so their rows do not change; the fold moves from the collector to
+the stores, and the exporter and Loki now see each suite. No migration is owed:
+the next read of each window writes the counted row over the old one, and a row
+older than GitHub's window keeps the count it had. The reads of the inbox between the
 daily one list read threads too, at the same page cost, so a read thread is
 counted beside an unread one of its second. A listing that stops with more to
 read leaves its oldest second to a deeper read, since part of a second would
@@ -3306,7 +3332,9 @@ GitHub can move a completed run's `updated_at` months after it finished, and
 up to 2.9.0 such a run was written a second time at the instant it was moved
 to, with a `duration_seconds` of months: two runs in production on 2026-12-08.
 2.10.0 asks such a run its timing and writes it where it finished, so it is
-stored once from now on. The rows already written at the moved instant stay
+stored once from now on while GitHub answers that request. Where GitHub refuses
+it, a run it moved is written at its `updated_at` with no `duration_seconds`,
+which the query below does not find. The rows already written at the moved instant stay
 until removed by hand: they are the rows of `gh_workflow_run` whose
 `duration_seconds` is above 3,024,000, the seconds in the 35 days a run may
 last.

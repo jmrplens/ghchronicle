@@ -397,7 +397,11 @@ date, and reads each day on its own, each value typed by its catalog, into a
 gzipped line protocol file beside the state file,
 `<state>-move-<measurement>.lp.gz`, written and synced before anything is
 deleted. A day of production's jobs is at most 9,739 rows, 5.5 MB of JSON
-answered in 0.08 s. A day that answers fewer rows than the server counted in
+answered in 0.08 s. Measured against production's InfluxDB 3 Enterprise 3.12.3
+on 2026-12-08, spooling without deleting, the 78,195 runs took 6.1 s and 5.0 MB
+and the 526,058 jobs 28.6 s and 21.0 MB, so the disk the state file is on,
+`ghchronicle-state.json` in the working directory when `state_file` is not set,
+needs room for both. How long the write-back takes was not measured. A day that answers fewer rows than the server counted in
 it, or a table whose oldest row the server will not name, which Core refuses
 past its query file limit, stops the move before anything is deleted, so such
 a store keeps receiving runs and jobs at their second. A run 2.10.0 already
@@ -1779,9 +1783,14 @@ to a file would keep every row of it a second time.
 The move of 2.10.0, a run or a job from its second to an instant of its own, is
 said the same way: `-migrate -yes` prints the instant ghchronicle gives a row,
 its second plus 1 ms and its id modulo 999,000 in microseconds, for the store
-behind Telegraf, and once it is recorded Telegraf is sent each run and job at
-that instant. Until then it is sent each at its second, even on a new state
-file: the store behind it may be one 2.9.0 wrote. See [To
+behind Telegraf, and records the move as applied as soon as it runs, taking
+that as your word that the rows there were moved. From then on Telegraf is sent
+each run and job at that instant, and a row still on its second stays beside
+it, so move the rows before `-migrate -yes`, with the service stopped. Until
+the move is recorded Telegraf is sent each at its second, even on a new state
+file: the store behind it may be one 2.9.0 wrote. Where the rows cannot be
+moved, run `-migrate -yes` with a configuration that leaves this sink out, and
+the move stays pending here. See [To
 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
 
 ### Where to go next

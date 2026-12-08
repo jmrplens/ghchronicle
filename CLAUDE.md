@@ -31,8 +31,9 @@ internal/ghapi      REST and GraphQL client, ETag cache, per-bucket rate state, 
 internal/collect    one file per family of metrics, Walk (the pagination bound),
                     Refusals (the memory of 403 and 404), Movements (the gate)
 internal/sink       Point, line protocol, twelve sink types, the Unchanged wrapper
-                    that holds the write ledger, and the Reducer that makes
-                    gauges. The published count is eleven: stdout in two formats
+                    that holds the write ledger, Settle (the fold, one point per
+                    identity, and each item's own instant once a store is
+                    moved), and the Reducer that makes gauges. The published count is eleven: stdout in two formats
                     is one destination to configure, which is what
                     site/scripts/gen-stats.mjs counts
 internal/render     the SVG card: thirteen layouts in two families, and the accumulator sink
@@ -45,9 +46,10 @@ internal/run        the sweep scheduler, its state file, the cache file that
 internal/grafana    the little Grafana client, and the panel run both the
                     dashboard checker and the containerised suite use
 internal/httpx      a connection pool per client, never http.DefaultTransport's
-internal/teardown   what -uninstall drops from each store, and what a migration
-                    asks it and sets aside there, found by asking the store.
-                    Destructive by design, and the caller confirms
+internal/teardown   what -uninstall drops from each store, what a migration
+                    asks it and sets aside there, found by asking the store,
+                    and the Movers that move runs and jobs to their own
+                    instants. Destructive by design, and the caller confirms
 internal/migrate    the registry of every change to what a stored row is keyed
                     by, the plan -migrate prints, what a start applies on its
                     own, the refill, and the purge of what was set aside
@@ -385,13 +387,16 @@ frozen at. And the comparison of two stores pairs rows by a maximum matching
 (`grafana.pairRows`): under a slack, first come, first served reported 352
 against 354 where no row was more than a day apart.
 
-**A batch carries each row once.** Two points with one identity in one batch
-both reach every sink: the write ledger reserves the whole batch before it
-records any of it, so it does not dedupe within one; a store keeps one row,
-with whichever came last; the Reducer reduces the batch to one row per
-identity first (`rows`), since 2.6.2; and a sink that prints or streams what
-it is handed, stdout, the SQL file or Loki, carries both. So a collector
-merges before it returns: the entries of one Actions cache on one ref are
+**A batch carries each row once.** The write ledger reserves the whole batch
+before it records any of it, so it does not dedupe within one. Since 2.10.0
+every sink behind `sink.Settle`, which is every store, the file, the SQL file
+and stdout, is handed one point per identity (`oneEach`: the larger `Own`, and
+otherwise the last given); Loki, which is not behind it, is handed every point
+and carries both; and the Reducer reduces the batch by `sink.Key` (`rows`),
+which keeps two members or two own instants of one identity apart. So two
+points a collector meant as one row are still a defect: what `oneEach` keeps
+is one of them, not their sum, and Loki prints both. So a collector merges
+before it returns: the entries of one Actions cache on one ref are
 summed into their row, an answer both comment walks read is rendered once, and
 the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
@@ -425,6 +430,13 @@ that was tried in 2.8.1 and dropped, since a re-run or a deletion changes the
 place, and the row left moves onto its neighbor's instant while its old one
 stays, counted twice for good. A step stays one row of its job's name and
 second, the newest job's within a batch, with `run_id` and `job_id` beside it.
+Which instant a store gets is decided per store at each start
+(`migrate.Instants`), from its answer or the state file's record, never by
+guess: a store that neither answered nor has a record has its runs and jobs
+held back (`migrate.Undecided`, `sink.Settled.Hold`) and is asked again before
+a later write, because either guess doubles every run read again in a store
+that holds the other instant, and the Action's new state file reads a month of
+them.
 
 **The actions pass after a stop is the only one that reads those runs.** It is
 left unmarked while it lacks rows (the reserve, a run listing, job listings a
@@ -819,7 +831,10 @@ dashboard panels rejected for naming something that does not exist.
 what turn that into one failure naming the family.
 
 A new measurement in an existing family owes the same `promRules` entry, Loki
-rendering, measurements row and line in `identity.json`. A new field on an existing measurement is a
+rendering, measurements row and line in `identity.json`. A collector that
+starts setting `Point.Own` on a measurement owes an `Instant` entry in the
+registry and a line in `internal/migrate/testdata/instants.json`, which
+`TestAnInstantIsTheItemsOwn` fails without. A new field on an existing measurement is a
 field, never a tag (see above), and one written only under a condition goes in
 `conditionalColumns` (`internal/dashboards/conditional_columns_test.go`) if a
 SQL panel reads it.
@@ -836,7 +851,12 @@ the destination, never a credential, that a record is kept against;
 `TestEverySinkIsAStoreThePlannerKnows` fails on a sink left out. A store that
 keeps rows needs its way to be brought along too, a `teardown.Clearer` or an
 entry in `storeWays` (`cmd/ghchronicle/migrate.go`), and a section on its page
-saying what a migration does there.
+saying what a migration does there. Every sink that writes rows goes behind
+`sink.Settle` in `buildSinks`, with `sink.Moved` when it keeps nothing a
+second instant could double and nil otherwise, so that `migrate.Instants`
+decides it; such a store owes a `teardown.Mover`, or a plan item that says
+why it has none (InfluxDB 2, Graphite), since only a Mover applies an
+`Instant` entry.
 
 `docs/` is generated, never hand-edited either. The English pages of the site
 are the source, `site/scripts/gen-docs.mjs` writes every file under `docs/` from
