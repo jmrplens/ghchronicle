@@ -1,0 +1,5 @@
+[
+  {"id": 5462078537, "actor_id": 583231, "actor_name": "octocat", "before_sha": "87b15a14177969d0fe4021307cdf72409f6cae56", "after_sha": "2bde80c2774c2db77282cd3b719b2852aa8f3093", "ref": "refs/heads/main", "repository_id": 1296269, "repository_name": "hello-world", "pushed_at": "2026-08-30T18:00:24+02:00", "result": "bypass"},
+  {"id": 5292579994, "actor_id": 583231, "actor_name": "octocat", "before_sha": "0000000000000000000000000000000000000000", "after_sha": "0f947a4a7dcf80f51f98c5c23a227fe805af1fb8", "ref": "refs/tags/v3.8.0", "repository_id": 1296269, "repository_name": "hello-world", "pushed_at": "2026-08-22T19:04:28+02:00", "result": "bypass"},
+  {"id": 5277256979, "actor_id": 583231, "actor_name": "octocat", "before_sha": "4a7dcf80f51f98c5c23a227fe805af1fb80f947a", "after_sha": "c5c23a227fe805af1fb80f947a4a7dcf80f51f98", "ref": "refs/heads/main", "repository_id": 1296269, "repository_name": "hello-world", "pushed_at": "2026-08-21T14:06:39+02:00", "result": "bypass"}
+]

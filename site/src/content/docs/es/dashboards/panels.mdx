@@ -1,13 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y tres paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento
-sesenta y tres paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -728,11 +727,25 @@ repositorio si su cabeza llegó a su rama: merged si llegó, unknown si no, y su
 Merged or closed es cuando el advisory se publicó o se cerró. El Title se retiene como un Summary, y el
 enlace abre el advisory, que sobrevive al fork.
 
+"Rules bypassed" lista cada regla que un push se saltó, y cada una que paró un
+push, una fila por regla en el segundo del push, con quién lo hizo, a qué ref, y
+el motivo que da GitHub. Es la otra mitad de "Ruleset rules and bypasses" en
+Delivery, que dice quién puede saltarse una regla. GitHub guarda un mes de esto
+y solo se lo enseña a los admins del repositorio, así que un rango que va más
+atrás del mes que lleva funcionando el colector sale vacío, y un repositorio que
+el token no administra no aparece. La columna Ruleset es el nombre del ruleset;
+la fila es su id, así que un cambio de nombre no la parte. Prometheus cuenta las
+filas de la última pasada, un push por regla que rompió, y Graphite cuenta esas
+mismas filas por repositorio, id de ruleset y regla, sin fechas. Los push de un
+mismo actor a un mismo tipo de ref en un mismo segundo son una fila en todos los
+destinos.
+
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
 `gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
 `gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
-`gh_advisory_reported` y `gh_advisory_fix`.
+`gh_advisory_reported`, `gh_advisory_fix` y
+`gh_rule_failure`.
 
 ## Cost
 

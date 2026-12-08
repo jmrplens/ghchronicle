@@ -261,8 +261,16 @@ var promRules = map[string]rule{
 	// because the changelog is the history gh_ruleset.days_since_change only
 	// summarizes, and a series per version id would never move again.
 	"gh_ruleset_version": {mode: count, as: "gh_ruleset_versions", keep: []string{"owner", "repo", "full_name", "ruleset", "actor_type"}},
-	"gh_environment":     {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
-	"gh_deploy_key":      {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
+	// Every push the rules did not simply let through, and every rule it
+	// failed, dated when it was pushed. Counted, like the versions: a series
+	// per suite would never move again, and "bypassed how often, by whom, of
+	// which rule" is the question. A ruleset is kept by its id, and its name
+	// rides along as a label, as every gauge is stamped at the sweep: a
+	// rename moves the label on the next sweep and leaves no row behind.
+	"gh_rule_suite":   {mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type", "actor"}},
+	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset_id", "rule_type"}, labels: []string{"ruleset_name"}},
+	"gh_environment":  {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
+	"gh_deploy_key":   {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
 
 	// Added with the coverage audit. The per-item ones become counts, the
 	// standing ones keep their newest value, and the pure history is skipped.
@@ -431,6 +439,10 @@ var notAveraged = map[string]bool{
 	// the ruleset it belongs to and the actor that saved it. `versions` is
 	// its marker.
 	"version_id": true, "ruleset_id": true, "actor_id": true, "versions": true,
+	// A rule suite is GitHub's serial for one evaluated push, and the two
+	// counters are its markers: a row counts more than one only when two
+	// suites share its second.
+	"suite_id": true, "suites": true, "failures": true,
 }
 
 type acc struct {

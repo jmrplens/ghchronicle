@@ -9,7 +9,91 @@ import "fmt"
 // find any of it at all; and what people reported, to these repositories and
 // from this account to others.
 func security(b *builder) []Panel {
-	return append(append(append(openAlerts(b), scanningAndResolution(b)...), posture(b)...), advisories(b)...)
+	out := append(append(append(openAlerts(b), scanningAndResolution(b)...), posture(b)...), advisories(b)...)
+	return append(out, rulesBypassed(b))
+}
+
+// rulesBypassed is every rule a push walked past or was stopped by, one row
+// per rule, dated when the push happened.
+//
+// gh_rule_failure is read the way the ruleset changelog is: every row inside
+// the range, never the newest per series, since each row is a push that
+// happened once. The Ruleset rules and bypasses panel says who MAY walk past a
+// rule; this is who did, and GitHub keeps the answer for a month.
+func rulesBypassed(b *builder) Panel {
+	rf := "gh_rule_failure"
+	// The suite's id is GitHub's serial and the before and after commits are
+	// in the link, so neither is a column.
+	rows := `SELECT rule_type AS "Rule", time AS "Pushed", repo AS "Repository",` +
+		` actor AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
+		` ref AS "Ref", reason AS "Reason", url AS "Link"` +
+		" FROM gh_rule_failure WHERE $__timeFilter(time) AND " + RF +
+		" ORDER BY time DESC, full_name, rule_type LIMIT 200"
+	// Graphite has no rows and no strings, so the rules become a count per
+	// repository, ruleset and rule, named from the path, where the ruleset is
+	// its id. counted makes each row a 1 whatever its failures field holds,
+	// so Pushes counts rows, as Prometheus does.
+	failGR, failGRtf := gTbl(fmt.Sprintf(`sortBy(%s, "sum", true)`,
+		grGroupBy(counted(rp(rf, "failures")), rf, "sum", "repo", "ruleset_id", "rule_type")),
+		"Repository, ruleset id, rule", []col{{"sum", "Pushes"}})
+	// The documents themselves, newest first: a push is dated when it
+	// happened, which never moves, so a sweep replaces its document rather
+	// than adding a second.
+	failES, failEStf := b.esRaw(rf, 200, []named{
+		{"rule_type", "Rule"},
+		{"@timestamp", "Pushed"},
+		{"repo", "Repository"},
+		{"actor", "Actor"},
+		{"result", "Result"},
+		{"ruleset_name", "Ruleset"},
+		{"source", "Source"},
+		{"ref", "Ref"},
+		{"reason", "Reason"},
+		{"url", "Link"},
+	}, []string{ESF})
+
+	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 85}, []Target{sqlT(rows)}, &P{
+		// The count of the last sweep, as Ruleset changes reads it: every
+		// sweep re-reads GitHub's month, so increase() over the running total
+		// would read 0 once the month had been seen.
+		Prom: []Target{promTbl(fmt.Sprintf(
+			"sum by (full_name, repo, result, source, ruleset_id, ruleset_name, rule_type) (github_rule_failures_count{%s})", PF,
+		))},
+		PromTF: []any{organize(map[string]string{
+			"rule_type": "Rule", "repo": "Repository", "result": "Result",
+			"ruleset_name": "Ruleset", "source": "Source", "Value": "Pushes",
+		}, []string{"owner", "full_name", "ruleset_id", "instance", "job", "__name__"})},
+		Desc: "Every rule a push walked past, and every one that stopped a push, dated " +
+			"when it was pushed. Ruleset rules and bypasses says who may walk past a rule; " +
+			"this is who did. Result is bypass for a push that went through anyway and fail " +
+			"for one the rule stopped. Source is ruleset, protected_branch for classic " +
+			"branch protection, which has no ruleset name, or a feature that judges pushes " +
+			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +
+			"is the ruleset's id, so a rename moves the name and two rulesets of one name " +
+			"stay apart. One push that broke two rules is two rows. GitHub keeps a month of " +
+			"this and lists it only to a repository's admins, so a range reaching further " +
+			"back than the collector has been running is empty there, and a repository " +
+			"the token does not administer is absent.",
+		PromDesc: "Prometheus counts the rows, a push per rule it broke, and drops the Pushed " +
+			"date, the actor, the ref and the reason, because a series per push would never " +
+			"move again. Pushes by one actor to one kind of ref in one second are one row, " +
+			"as they are in every store; GitHub's own count of them, a suite per commit, is " +
+			"gh_rule_suite's suites. " + sweepCount,
+		Overrides: []any{
+			when("Pushed"), width("Rule", 170), width("Actor", 110), width("Result", 80),
+			width("Source", 130), linkOn("Rule"),
+		},
+		PromOver: []any{width("Result", 80), width("Pushes", 90)},
+		GR:       failGR, GRTF: failGRtf,
+		GRDesc: "Graphite has no way to list by date and keeps no strings, so this is the " +
+			"number of rows, a push per rule it broke, per repository, ruleset id and rule " +
+			"over the range, named from the path, with no ruleset name, Pushed date, Result, " +
+			"Source, actor, ref or reason. Pushes by one actor to one kind of ref in one " +
+			"second are one row, as they are in every store; GitHub's own count of them, a " +
+			"suite per commit, is gh_rule_suite's suites.",
+		ES: failES, ESTF: failEStf,
+		ESDesc: "Elasticsearch lists the documents themselves, newest first.",
+	})
 }
 
 // How the word columns below are drawn: the cell option that colors the text

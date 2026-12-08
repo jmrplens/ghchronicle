@@ -11344,7 +11344,7 @@
         "x": 0,
         "y": 454
       },
-      "id": 127,
+      "id": 128,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -13551,6 +13551,149 @@
           ],
           "title": "Fixes sent for advisories",
           "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pushed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 170
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Result"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Source"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 540
+          },
+          "id": 127,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", actor AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type LIMIT 200",
+              "refId": "A"
+            }
+          ],
+          "title": "Rules bypassed",
+          "type": "table"
         }
       ],
       "title": "Security",
@@ -13562,9 +13705,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 541
+        "y": 549
       },
-      "id": 135,
+      "id": 136,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -13702,9 +13845,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 542
+            "y": 550
           },
-          "id": 128,
+          "id": 129,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -13761,9 +13904,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 546
+            "y": 554
           },
-          "id": 129,
+          "id": 130,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13821,9 +13964,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 546
+            "y": 554
           },
-          "id": 130,
+          "id": 131,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13983,9 +14126,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 554
+            "y": 562
           },
-          "id": 131,
+          "id": 132,
           "links": [
             {
               "targetBlank": true,
@@ -14052,9 +14195,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 563
+            "y": 571
           },
-          "id": 132,
+          "id": 133,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14158,9 +14301,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 579
           },
-          "id": 133,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14271,9 +14414,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 579
+            "y": 587
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14313,9 +14456,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 588
+        "y": 596
       },
-      "id": 142,
+      "id": 143,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14513,9 +14656,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 589
+            "y": 597
           },
-          "id": 136,
+          "id": 137,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14721,9 +14864,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 594
+            "y": 602
           },
-          "id": 137,
+          "id": 138,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14889,9 +15032,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 599
+            "y": 607
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -14948,9 +15091,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 603
+            "y": 611
           },
-          "id": 139,
+          "id": 140,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15008,9 +15151,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 603
+            "y": 611
           },
-          "id": 140,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15212,9 +15355,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 611
+            "y": 619
           },
-          "id": 141,
+          "id": 142,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15254,9 +15397,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 621
+        "y": 629
       },
-      "id": 152,
+      "id": 153,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -15289,9 +15432,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 622
+            "y": 630
           },
-          "id": 143,
+          "id": 144,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15341,9 +15484,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 622
+            "y": 630
           },
-          "id": 144,
+          "id": 145,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15419,9 +15562,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 630
+            "y": 638
           },
-          "id": 145,
+          "id": 146,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15512,9 +15655,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 630
+            "y": 638
           },
-          "id": 146,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15575,9 +15718,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 638
+            "y": 646
           },
-          "id": 147,
+          "id": 148,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15732,9 +15875,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 646
+            "y": 654
           },
-          "id": 148,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15907,9 +16050,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 653
+            "y": 661
           },
-          "id": 149,
+          "id": 150,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15957,9 +16100,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 662
+            "y": 670
           },
-          "id": 150,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16120,9 +16263,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 662
+            "y": 670
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16157,9 +16300,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 671
+        "y": 679
       },
-      "id": 169,
+      "id": 170,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -16183,9 +16326,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 672
+            "y": 680
           },
-          "id": 153,
+          "id": 154,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16606,9 +16749,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 672
+            "y": 680
           },
-          "id": 154,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16874,9 +17017,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 680
+            "y": 688
           },
-          "id": 155,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16970,9 +17113,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 691
+            "y": 699
           },
-          "id": 156,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17120,9 +17263,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 691
+            "y": 699
           },
-          "id": 157,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17298,9 +17441,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 691
+            "y": 699
           },
-          "id": 158,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17405,9 +17548,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 699
+            "y": 707
           },
-          "id": 159,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17628,9 +17771,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 707
+            "y": 715
           },
-          "id": 160,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17707,9 +17850,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 715
+            "y": 723
           },
-          "id": 161,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17757,9 +17900,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 715
+            "y": 723
           },
-          "id": 162,
+          "id": 163,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17841,9 +17984,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 722
+            "y": 730
           },
-          "id": 163,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17932,9 +18075,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 722
+            "y": 730
           },
-          "id": 164,
+          "id": 165,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18107,9 +18250,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 729
+            "y": 737
           },
-          "id": 165,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18231,9 +18374,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 729
+            "y": 737
           },
-          "id": 166,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18286,9 +18429,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 749
           },
-          "id": 167,
+          "id": 168,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18377,9 +18520,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 749
           },
-          "id": 168,
+          "id": 169,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -18416,9 +18559,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 749
+        "y": 757
       },
-      "id": 178,
+      "id": 179,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -18544,9 +18687,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 750
+            "y": 758
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -18753,9 +18896,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 754
+            "y": 762
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18974,9 +19117,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 754
+            "y": 762
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19124,9 +19267,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 764
+            "y": 772
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19263,9 +19406,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 764
+            "y": 772
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19462,9 +19605,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 774
+            "y": 782
           },
-          "id": 175,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19570,9 +19713,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 781
+            "y": 789
           },
-          "id": 176,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19877,9 +20020,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 791
+            "y": 799
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -19914,9 +20057,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 800
+        "y": 808
       },
-      "id": 183,
+      "id": 184,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -19948,9 +20091,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 801
+            "y": 809
           },
-          "id": 179,
+          "id": 180,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -19998,9 +20141,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 801
+            "y": 809
           },
-          "id": 180,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20127,9 +20270,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 812
+            "y": 820
           },
-          "id": 181,
+          "id": 182,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20221,9 +20364,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 812
+            "y": 820
           },
-          "id": 182,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {

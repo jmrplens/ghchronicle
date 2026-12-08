@@ -18465,7 +18465,7 @@
         "x": 0,
         "y": 454
       },
-      "id": 127,
+      "id": 128,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -22443,6 +22443,223 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_ELASTICSEARCH}",
+          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Elasticsearch lists the documents themselves, newest first.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pushed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 170
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Result"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Source"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rule"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 540
+          },
+          "id": 127,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "bucketAggs": [],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "524",
+                  "settings": {
+                    "order": "desc",
+                    "size": "200",
+                    "useTimeRange": true
+                  },
+                  "type": "raw_data"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_rule_failure AND repo.keyword:${repo:lucene}",
+              "refId": "A",
+              "timeField": "@timestamp"
+            }
+          ],
+          "title": "Rules bypassed",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "includeByName": {
+                  "@timestamp": true,
+                  "actor": true,
+                  "reason": true,
+                  "ref": true,
+                  "repo": true,
+                  "result": true,
+                  "rule_type": true,
+                  "ruleset_name": true,
+                  "source": true,
+                  "url": true
+                },
+                "indexByName": {
+                  "@timestamp": 1,
+                  "actor": 3,
+                  "reason": 8,
+                  "ref": 7,
+                  "repo": 2,
+                  "result": 4,
+                  "rule_type": 0,
+                  "ruleset_name": 5,
+                  "source": 6,
+                  "url": 9
+                },
+                "renameByName": {
+                  "@timestamp": "Pushed",
+                  "actor": "Actor",
+                  "reason": "Reason",
+                  "ref": "Ref",
+                  "repo": "Repository",
+                  "result": "Result",
+                  "rule_type": "Rule",
+                  "ruleset_name": "Ruleset",
+                  "source": "Source",
+                  "url": "Link"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Actor": 3,
+                  "Link": 9,
+                  "Pushed": 1,
+                  "Reason": 8,
+                  "Ref": 7,
+                  "Repository": 2,
+                  "Result": 4,
+                  "Rule": 0,
+                  "Ruleset": 5,
+                  "Source": 6
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
       "title": "Security",
@@ -22454,9 +22671,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 541
+        "y": 549
       },
-      "id": 135,
+      "id": 136,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -22642,9 +22859,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 542
+            "y": 550
           },
-          "id": 128,
+          "id": 129,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -22664,7 +22881,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "527",
+                  "id": "528",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -22678,24 +22895,24 @@
                 {
                   "field": "gross",
                   "hide": true,
-                  "id": "524",
+                  "id": "525",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "525",
+                  "id": "526",
                   "type": "count"
                 },
                 {
-                  "id": "526",
+                  "id": "527",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "524"
+                      "pipelineAgg": "525"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "525"
+                      "pipelineAgg": "526"
                     }
                   ],
                   "settings": {
@@ -22712,7 +22929,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "531",
+                  "id": "532",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -22726,24 +22943,24 @@
                 {
                   "field": "discount",
                   "hide": true,
-                  "id": "528",
+                  "id": "529",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "529",
+                  "id": "530",
                   "type": "count"
                 },
                 {
-                  "id": "530",
+                  "id": "531",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "528"
+                      "pipelineAgg": "529"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "529"
+                      "pipelineAgg": "530"
                     }
                   ],
                   "settings": {
@@ -22760,7 +22977,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "535",
+                  "id": "536",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -22774,24 +22991,24 @@
                 {
                   "field": "net",
                   "hide": true,
-                  "id": "532",
+                  "id": "533",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "533",
+                  "id": "534",
                   "type": "count"
                 },
                 {
-                  "id": "534",
+                  "id": "535",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "532"
+                      "pipelineAgg": "533"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "533"
+                      "pipelineAgg": "534"
                     }
                   ],
                   "settings": {
@@ -22808,7 +23025,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "539",
+                  "id": "540",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -22822,24 +23039,24 @@
                 {
                   "field": "quantity",
                   "hide": true,
-                  "id": "536",
+                  "id": "537",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "537",
+                  "id": "538",
                   "type": "count"
                 },
                 {
-                  "id": "538",
+                  "id": "539",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "536"
+                      "pipelineAgg": "537"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "537"
+                      "pipelineAgg": "538"
                     }
                   ],
                   "settings": {
@@ -22885,9 +23102,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 546
+            "y": 554
           },
-          "id": 129,
+          "id": 130,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -22911,7 +23128,7 @@
               "bucketAggs": [
                 {
                   "field": "product.keyword",
-                  "id": "541",
+                  "id": "542",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -22922,7 +23139,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "542",
+                  "id": "543",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -22935,7 +23152,7 @@
               "metrics": [
                 {
                   "field": "gross",
-                  "id": "540",
+                  "id": "541",
                   "type": "sum"
                 }
               ],
@@ -22977,9 +23194,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 546
+            "y": 554
           },
-          "id": 130,
+          "id": 131,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -23003,7 +23220,7 @@
               "bucketAggs": [
                 {
                   "field": "sku.keyword",
-                  "id": "544",
+                  "id": "545",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23014,7 +23231,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "545",
+                  "id": "546",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -23027,7 +23244,7 @@
               "metrics": [
                 {
                   "field": "quantity",
-                  "id": "543",
+                  "id": "544",
                   "type": "sum"
                 }
               ],
@@ -23172,9 +23389,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 554
+            "y": 562
           },
-          "id": 131,
+          "id": 132,
           "links": [
             {
               "targetBlank": true,
@@ -23204,7 +23421,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "546",
+                  "id": "547",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23215,7 +23432,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "547",
+                  "id": "548",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23226,7 +23443,7 @@
                 },
                 {
                   "field": "sku.keyword",
-                  "id": "548",
+                  "id": "549",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23237,7 +23454,7 @@
                 },
                 {
                   "field": "unit.keyword",
-                  "id": "549",
+                  "id": "550",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23251,22 +23468,22 @@
               "metrics": [
                 {
                   "field": "quantity",
-                  "id": "550",
+                  "id": "551",
                   "type": "sum"
                 },
                 {
                   "field": "price_per_unit",
-                  "id": "551",
+                  "id": "552",
                   "type": "max"
                 },
                 {
                   "field": "gross",
-                  "id": "552",
+                  "id": "553",
                   "type": "sum"
                 },
                 {
                   "field": "net",
-                  "id": "553",
+                  "id": "554",
                   "type": "sum"
                 }
               ],
@@ -23351,9 +23568,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 563
+            "y": 571
           },
-          "id": 132,
+          "id": 133,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -23377,7 +23594,7 @@
               "bucketAggs": [
                 {
                   "field": "model.keyword",
-                  "id": "555",
+                  "id": "556",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23388,7 +23605,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "556",
+                  "id": "557",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -23401,7 +23618,7 @@
               "metrics": [
                 {
                   "field": "gross",
-                  "id": "554",
+                  "id": "555",
                   "type": "sum"
                 }
               ],
@@ -23490,9 +23707,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 579
           },
-          "id": 133,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23515,7 +23732,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "557",
+                  "id": "558",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23526,7 +23743,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "558",
+                  "id": "559",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23537,7 +23754,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "559",
+                  "id": "560",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23548,7 +23765,7 @@
                 },
                 {
                   "field": "cache.keyword",
-                  "id": "560",
+                  "id": "561",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23562,17 +23779,17 @@
               "metrics": [
                 {
                   "field": "size_bytes",
-                  "id": "561",
-                  "type": "sum"
-                },
-                {
-                  "field": "caches",
                   "id": "562",
                   "type": "sum"
                 },
                 {
-                  "field": "days_since_use",
+                  "field": "caches",
                   "id": "563",
+                  "type": "sum"
+                },
+                {
+                  "field": "days_since_use",
+                  "id": "564",
                   "type": "min"
                 }
               ],
@@ -23706,9 +23923,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 579
+            "y": 587
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23731,7 +23948,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "564",
+                  "id": "565",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23742,7 +23959,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "565",
+                  "id": "566",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -23755,7 +23972,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "566",
+                  "id": "567",
                   "settings": {
                     "metrics": [
                       "size_bytes",
@@ -23821,9 +24038,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 588
+        "y": 596
       },
-      "id": 142,
+      "id": 143,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -24021,9 +24238,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 589
+            "y": 597
           },
-          "id": 136,
+          "id": 137,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -24046,7 +24263,7 @@
               "bucketAggs": [
                 {
                   "field": "org.keyword",
-                  "id": "567",
+                  "id": "568",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -24057,7 +24274,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "568",
+                  "id": "569",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -24068,7 +24285,7 @@
                 },
                 {
                   "field": "plan.keyword",
-                  "id": "577",
+                  "id": "578",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -24080,7 +24297,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "578",
+                  "id": "579",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -24095,42 +24312,42 @@
               "metrics": [
                 {
                   "field": "members",
-                  "id": "569",
-                  "type": "max"
-                },
-                {
-                  "field": "admins",
                   "id": "570",
                   "type": "max"
                 },
                 {
-                  "field": "teams",
+                  "field": "admins",
                   "id": "571",
                   "type": "max"
                 },
                 {
-                  "field": "outside_collaborators",
+                  "field": "teams",
                   "id": "572",
                   "type": "max"
                 },
                 {
-                  "field": "pending_invitations",
+                  "field": "outside_collaborators",
                   "id": "573",
                   "type": "max"
                 },
                 {
-                  "field": "copilot_seats",
+                  "field": "pending_invitations",
                   "id": "574",
                   "type": "max"
                 },
                 {
-                  "field": "copilot_active",
+                  "field": "copilot_seats",
                   "id": "575",
                   "type": "max"
                 },
                 {
-                  "field": "two_factor_required",
+                  "field": "copilot_active",
                   "id": "576",
+                  "type": "max"
+                },
+                {
+                  "field": "two_factor_required",
+                  "id": "577",
                   "type": "max"
                 }
               ],
@@ -24370,9 +24587,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 594
+            "y": 602
           },
-          "id": 137,
+          "id": 138,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -24395,7 +24612,7 @@
               "bucketAggs": [
                 {
                   "field": "org.keyword",
-                  "id": "579",
+                  "id": "580",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -24406,7 +24623,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "580",
+                  "id": "581",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -24417,7 +24634,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "590",
+                  "id": "591",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -24432,47 +24649,47 @@
               "metrics": [
                 {
                   "field": "public_repos",
-                  "id": "581",
-                  "type": "max"
-                },
-                {
-                  "field": "private_repos",
                   "id": "582",
                   "type": "max"
                 },
                 {
-                  "field": "runners",
+                  "field": "private_repos",
                   "id": "583",
                   "type": "max"
                 },
                 {
-                  "field": "secrets",
+                  "field": "runners",
                   "id": "584",
                   "type": "max"
                 },
                 {
-                  "field": "variables",
+                  "field": "secrets",
                   "id": "585",
                   "type": "max"
                 },
                 {
-                  "field": "hooks",
+                  "field": "variables",
                   "id": "586",
                   "type": "max"
                 },
                 {
-                  "field": "installations",
+                  "field": "hooks",
                   "id": "587",
                   "type": "max"
                 },
                 {
-                  "field": "projects",
+                  "field": "installations",
                   "id": "588",
                   "type": "max"
                 },
                 {
-                  "field": "actions_cache_bytes",
+                  "field": "projects",
                   "id": "589",
+                  "type": "max"
+                },
+                {
+                  "field": "actions_cache_bytes",
+                  "id": "590",
                   "type": "max"
                 }
               ],
@@ -24720,9 +24937,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 599
+            "y": 607
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -24742,7 +24959,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "594",
+                  "id": "595",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -24756,24 +24973,24 @@
                 {
                   "field": "gross",
                   "hide": true,
-                  "id": "591",
+                  "id": "592",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "592",
+                  "id": "593",
                   "type": "count"
                 },
                 {
-                  "id": "593",
+                  "id": "594",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "591"
+                      "pipelineAgg": "592"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "592"
+                      "pipelineAgg": "593"
                     }
                   ],
                   "settings": {
@@ -24790,7 +25007,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "598",
+                  "id": "599",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -24804,24 +25021,24 @@
                 {
                   "field": "discount",
                   "hide": true,
-                  "id": "595",
+                  "id": "596",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "596",
+                  "id": "597",
                   "type": "count"
                 },
                 {
-                  "id": "597",
+                  "id": "598",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "595"
+                      "pipelineAgg": "596"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "596"
+                      "pipelineAgg": "597"
                     }
                   ],
                   "settings": {
@@ -24838,7 +25055,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "602",
+                  "id": "603",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -24852,24 +25069,24 @@
                 {
                   "field": "net",
                   "hide": true,
-                  "id": "599",
+                  "id": "600",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "600",
+                  "id": "601",
                   "type": "count"
                 },
                 {
-                  "id": "601",
+                  "id": "602",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "599"
+                      "pipelineAgg": "600"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "600"
+                      "pipelineAgg": "601"
                     }
                   ],
                   "settings": {
@@ -24886,7 +25103,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "606",
+                  "id": "607",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "0",
@@ -24900,24 +25117,24 @@
                 {
                   "field": "quantity",
                   "hide": true,
-                  "id": "603",
+                  "id": "604",
                   "type": "sum"
                 },
                 {
                   "hide": true,
-                  "id": "604",
+                  "id": "605",
                   "type": "count"
                 },
                 {
-                  "id": "605",
+                  "id": "606",
                   "pipelineVariables": [
                     {
                       "name": "s",
-                      "pipelineAgg": "603"
+                      "pipelineAgg": "604"
                     },
                     {
                       "name": "n",
-                      "pipelineAgg": "604"
+                      "pipelineAgg": "605"
                     }
                   ],
                   "settings": {
@@ -24963,9 +25180,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 603
+            "y": 611
           },
-          "id": 139,
+          "id": 140,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -24989,7 +25206,7 @@
               "bucketAggs": [
                 {
                   "field": "org.keyword",
-                  "id": "608",
+                  "id": "609",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25000,7 +25217,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "609",
+                  "id": "610",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -25013,7 +25230,7 @@
               "metrics": [
                 {
                   "field": "gross",
-                  "id": "607",
+                  "id": "608",
                   "type": "sum"
                 }
               ],
@@ -25055,9 +25272,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 603
+            "y": 611
           },
-          "id": 140,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -25081,7 +25298,7 @@
               "bucketAggs": [
                 {
                   "field": "org.keyword",
-                  "id": "611",
+                  "id": "612",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25092,7 +25309,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "612",
+                  "id": "613",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -25105,7 +25322,7 @@
               "metrics": [
                 {
                   "field": "quantity",
-                  "id": "610",
+                  "id": "611",
                   "type": "sum"
                 }
               ],
@@ -25292,9 +25509,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 611
+            "y": 619
           },
-          "id": 141,
+          "id": 142,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -25317,7 +25534,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "613",
+                  "id": "614",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25328,7 +25545,7 @@
                 },
                 {
                   "field": "sku.keyword",
-                  "id": "614",
+                  "id": "615",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25339,7 +25556,7 @@
                 },
                 {
                   "field": "unit.keyword",
-                  "id": "615",
+                  "id": "616",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25350,7 +25567,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "616",
+                  "id": "617",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -25365,22 +25582,22 @@
               "metrics": [
                 {
                   "field": "quantity",
-                  "id": "617",
+                  "id": "618",
                   "type": "sum"
                 },
                 {
                   "field": "price_per_unit",
-                  "id": "618",
+                  "id": "619",
                   "type": "max"
                 },
                 {
                   "field": "gross",
-                  "id": "619",
+                  "id": "620",
                   "type": "sum"
                 },
                 {
                   "field": "net",
-                  "id": "620",
+                  "id": "621",
                   "type": "sum"
                 }
               ],
@@ -25438,9 +25655,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 621
+        "y": 629
       },
-      "id": 152,
+      "id": 153,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -25472,9 +25689,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 622
+            "y": 630
           },
-          "id": 143,
+          "id": 144,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -25498,7 +25715,7 @@
               "bucketAggs": [
                 {
                   "field": "type.keyword",
-                  "id": "622",
+                  "id": "623",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25509,7 +25726,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "623",
+                  "id": "624",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -25522,7 +25739,7 @@
               "metrics": [
                 {
                   "field": "events",
-                  "id": "621",
+                  "id": "622",
                   "type": "sum"
                 }
               ],
@@ -25557,9 +25774,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 622
+            "y": 630
           },
-          "id": 144,
+          "id": 145,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -25588,11 +25805,11 @@
               "bucketAggs": [
                 {
                   "field": "type.keyword",
-                  "id": "625",
+                  "id": "626",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
-                    "orderBy": "624",
+                    "orderBy": "625",
                     "size": "30"
                   },
                   "type": "terms"
@@ -25602,7 +25819,7 @@
               "metrics": [
                 {
                   "field": "events",
-                  "id": "624",
+                  "id": "625",
                   "type": "sum"
                 }
               ],
@@ -25665,9 +25882,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 630
+            "y": 638
           },
-          "id": 145,
+          "id": 146,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -25690,11 +25907,11 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "627",
+                  "id": "628",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
-                    "orderBy": "626",
+                    "orderBy": "627",
                     "size": "10"
                   },
                   "type": "terms"
@@ -25704,7 +25921,7 @@
               "metrics": [
                 {
                   "field": "events",
-                  "id": "626",
+                  "id": "627",
                   "type": "sum"
                 }
               ],
@@ -25790,9 +26007,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 630
+            "y": 638
           },
-          "id": 146,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -25815,18 +26032,18 @@
               "bucketAggs": [
                 {
                   "field": "reason.keyword",
-                  "id": "629",
+                  "id": "630",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
-                    "orderBy": "628",
+                    "orderBy": "629",
                     "size": "25"
                   },
                   "type": "terms"
                 },
                 {
                   "field": "subject_type.keyword",
-                  "id": "630",
+                  "id": "631",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25840,7 +26057,7 @@
               "metrics": [
                 {
                   "field": "notifications",
-                  "id": "628",
+                  "id": "629",
                   "type": "sum"
                 }
               ],
@@ -25908,9 +26125,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 638
+            "y": 646
           },
-          "id": 147,
+          "id": 148,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -25934,7 +26151,7 @@
               "bucketAggs": [
                 {
                   "field": "reason.keyword",
-                  "id": "632",
+                  "id": "633",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -25945,7 +26162,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "633",
+                  "id": "634",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -25958,7 +26175,7 @@
               "metrics": [
                 {
                   "field": "notifications",
-                  "id": "631",
+                  "id": "632",
                   "type": "sum"
                 }
               ],
@@ -26098,9 +26315,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 646
+            "y": 654
           },
-          "id": 148,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -26119,7 +26336,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "634",
+                  "id": "635",
                   "settings": {
                     "order": "desc",
                     "size": "25",
@@ -26335,9 +26552,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 653
+            "y": 661
           },
-          "id": 149,
+          "id": 150,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -26360,7 +26577,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "635",
+                  "id": "636",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26371,7 +26588,7 @@
                 },
                 {
                   "field": "kind.keyword",
-                  "id": "636",
+                  "id": "637",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26382,7 +26599,7 @@
                 },
                 {
                   "field": "number.keyword",
-                  "id": "637",
+                  "id": "638",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26393,7 +26610,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "638",
+                  "id": "639",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26404,7 +26621,7 @@
                 },
                 {
                   "field": "state.keyword",
-                  "id": "639",
+                  "id": "640",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26415,7 +26632,7 @@
                 },
                 {
                   "field": "title.keyword",
-                  "id": "640",
+                  "id": "641",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -26427,7 +26644,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "641",
+                  "id": "642",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -26442,12 +26659,12 @@
               "metrics": [
                 {
                   "field": "@timestamp",
-                  "id": "642",
+                  "id": "643",
                   "type": "max"
                 },
                 {
                   "field": "comments",
-                  "id": "643",
+                  "id": "644",
                   "type": "max"
                 }
               ],
@@ -26527,9 +26744,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 662
+            "y": 670
           },
-          "id": 150,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -26552,7 +26769,7 @@
               "bucketAggs": [
                 {
                   "field": "language.keyword",
-                  "id": "644",
+                  "id": "645",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26565,7 +26782,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "645",
+                  "id": "646",
                   "type": "count"
                 }
               ],
@@ -26721,9 +26938,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 662
+            "y": 670
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -26742,7 +26959,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "646",
+                  "id": "647",
                   "settings": {
                     "order": "desc",
                     "size": "25",
@@ -26812,9 +27029,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 671
+        "y": 679
       },
-      "id": 169,
+      "id": 170,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -26838,9 +27055,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 672
+            "y": 680
           },
-          "id": 153,
+          "id": 154,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -26863,7 +27080,7 @@
               "bucketAggs": [
                 {
                   "field": "language.keyword",
-                  "id": "647",
+                  "id": "648",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26874,7 +27091,7 @@
                 },
                 {
                   "field": "full_name.keyword",
-                  "id": "648",
+                  "id": "649",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -26887,7 +27104,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "649",
+                  "id": "650",
                   "settings": {
                     "metrics": [
                       "bytes"
@@ -27338,9 +27555,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 672
+            "y": 680
           },
-          "id": 154,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -27363,7 +27580,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "657",
+                  "id": "658",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -27374,7 +27591,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "658",
+                  "id": "659",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -27385,7 +27602,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "659",
+                  "id": "660",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -27396,7 +27613,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "660",
+                  "id": "661",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -27411,37 +27628,37 @@
               "metrics": [
                 {
                   "field": "health_percentage",
-                  "id": "650",
-                  "type": "max"
-                },
-                {
-                  "field": "has_readme",
                   "id": "651",
                   "type": "max"
                 },
                 {
-                  "field": "has_license",
+                  "field": "has_readme",
                   "id": "652",
                   "type": "max"
                 },
                 {
-                  "field": "has_contributing",
+                  "field": "has_license",
                   "id": "653",
                   "type": "max"
                 },
                 {
-                  "field": "has_code_of_conduct",
+                  "field": "has_contributing",
                   "id": "654",
                   "type": "max"
                 },
                 {
-                  "field": "has_issue_template",
+                  "field": "has_code_of_conduct",
                   "id": "655",
                   "type": "max"
                 },
                 {
-                  "field": "has_pull_request_template",
+                  "field": "has_issue_template",
                   "id": "656",
+                  "type": "max"
+                },
+                {
+                  "field": "has_pull_request_template",
+                  "id": "657",
                   "type": "max"
                 }
               ],
@@ -27738,9 +27955,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 680
+            "y": 688
           },
-          "id": 155,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -27763,7 +27980,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "661",
+                  "id": "662",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -27774,17 +27991,6 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "662",
-                  "settings": {
-                    "min_doc_count": "1",
-                    "order": "desc",
-                    "orderBy": "_count",
-                    "size": "1"
-                  },
-                  "type": "terms"
-                },
-                {
-                  "field": "language.keyword",
                   "id": "663",
                   "settings": {
                     "min_doc_count": "1",
@@ -27795,7 +28001,7 @@
                   "type": "terms"
                 },
                 {
-                  "field": "visibility.keyword",
+                  "field": "language.keyword",
                   "id": "664",
                   "settings": {
                     "min_doc_count": "1",
@@ -27806,7 +28012,7 @@
                   "type": "terms"
                 },
                 {
-                  "field": "license.keyword",
+                  "field": "visibility.keyword",
                   "id": "665",
                   "settings": {
                     "min_doc_count": "1",
@@ -27817,8 +28023,19 @@
                   "type": "terms"
                 },
                 {
-                  "field": "url.keyword",
+                  "field": "license.keyword",
                   "id": "666",
+                  "settings": {
+                    "min_doc_count": "1",
+                    "order": "desc",
+                    "orderBy": "_count",
+                    "size": "1"
+                  },
+                  "type": "terms"
+                },
+                {
+                  "field": "url.keyword",
+                  "id": "667",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -27832,7 +28049,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "667",
+                  "id": "668",
                   "settings": {
                     "metrics": [
                       "stars",
@@ -27978,9 +28195,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 691
+            "y": 699
           },
-          "id": 156,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28003,18 +28220,18 @@
               "bucketAggs": [
                 {
                   "field": "topic.keyword",
-                  "id": "669",
+                  "id": "670",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
-                    "orderBy": "668",
+                    "orderBy": "669",
                     "size": "30"
                   },
                   "type": "terms"
                 },
                 {
                   "field": "url.keyword",
-                  "id": "670",
+                  "id": "671",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -28029,7 +28246,7 @@
               "metrics": [
                 {
                   "field": "full_name.keyword",
-                  "id": "668",
+                  "id": "669",
                   "type": "cardinality"
                 }
               ],
@@ -28185,9 +28402,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 691
+            "y": 699
           },
-          "id": 157,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28210,7 +28427,7 @@
               "bucketAggs": [
                 {
                   "field": "package.keyword",
-                  "id": "671",
+                  "id": "672",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28221,7 +28438,7 @@
                 },
                 {
                   "field": "type.keyword",
-                  "id": "672",
+                  "id": "673",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28232,7 +28449,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "673",
+                  "id": "674",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -28246,7 +28463,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "674",
+                  "id": "675",
                   "settings": {
                     "metrics": [
                       "versions",
@@ -28457,9 +28674,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 691
+            "y": 699
           },
-          "id": 158,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28477,7 +28694,7 @@
               "bucketAggs": [
                 {
                   "field": "gist.keyword",
-                  "id": "675",
+                  "id": "676",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28488,7 +28705,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "676",
+                  "id": "677",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -28502,7 +28719,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "677",
+                  "id": "678",
                   "settings": {
                     "metrics": [
                       "files",
@@ -28636,9 +28853,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 699
+            "y": 707
           },
-          "id": 159,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28657,7 +28874,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "678",
+                  "id": "679",
                   "settings": {
                     "order": "desc",
                     "size": "30",
@@ -28909,9 +29126,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 707
+            "y": 715
           },
-          "id": 160,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28929,7 +29146,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "679",
+                  "id": "680",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28940,7 +29157,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "680",
+                  "id": "681",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28951,7 +29168,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "681",
+                  "id": "682",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -28962,7 +29179,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "682",
+                  "id": "683",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -28977,32 +29194,32 @@
               "metrics": [
                 {
                   "field": "security_policy",
-                  "id": "683",
-                  "type": "max"
-                },
-                {
-                  "field": "delete_branch_on_merge",
                   "id": "684",
                   "type": "max"
                 },
                 {
-                  "field": "auto_merge",
+                  "field": "delete_branch_on_merge",
                   "id": "685",
                   "type": "max"
                 },
                 {
-                  "field": "branch_protection_rules",
+                  "field": "auto_merge",
                   "id": "686",
                   "type": "max"
                 },
                 {
-                  "field": "issue_templates",
+                  "field": "branch_protection_rules",
                   "id": "687",
                   "type": "max"
                 },
                 {
-                  "field": "codeowners_errors",
+                  "field": "issue_templates",
                   "id": "688",
+                  "type": "max"
+                },
+                {
+                  "field": "codeowners_errors",
+                  "id": "689",
                   "type": "max"
                 }
               ],
@@ -29113,9 +29330,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 715
+            "y": 723
           },
-          "id": 161,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29133,7 +29350,7 @@
               "bucketAggs": [
                 {
                   "field": "key.keyword",
-                  "id": "689",
+                  "id": "690",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29144,7 +29361,7 @@
                 },
                 {
                   "field": "kind.keyword",
-                  "id": "690",
+                  "id": "691",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29155,7 +29372,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "691",
+                  "id": "692",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29166,7 +29383,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "692",
+                  "id": "693",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -29181,17 +29398,17 @@
               "metrics": [
                 {
                   "field": "days_since_use",
-                  "id": "693",
-                  "type": "max"
-                },
-                {
-                  "field": "never_used",
                   "id": "694",
                   "type": "max"
                 },
                 {
-                  "field": "days_to_expiry",
+                  "field": "never_used",
                   "id": "695",
+                  "type": "max"
+                },
+                {
+                  "field": "days_to_expiry",
+                  "id": "696",
                   "type": "max"
                 }
               ],
@@ -29268,9 +29485,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 715
+            "y": 723
           },
-          "id": 162,
+          "id": 163,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -29293,7 +29510,7 @@
               "bucketAggs": [
                 {
                   "field": "license.keyword",
-                  "id": "696",
+                  "id": "697",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29304,7 +29521,7 @@
                 },
                 {
                   "field": "full_name.keyword",
-                  "id": "697",
+                  "id": "698",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29317,7 +29534,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "698",
+                  "id": "699",
                   "settings": {
                     "metrics": [
                       "packages"
@@ -29429,9 +29646,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 722
+            "y": 730
           },
-          "id": 163,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29449,7 +29666,7 @@
               "bucketAggs": [
                 {
                   "field": "provider.keyword",
-                  "id": "699",
+                  "id": "700",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29460,7 +29677,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "700",
+                  "id": "701",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29474,7 +29691,7 @@
               "metrics": [
                 {
                   "field": "present",
-                  "id": "701",
+                  "id": "702",
                   "type": "max"
                 }
               ],
@@ -29521,9 +29738,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 722
+            "y": 730
           },
-          "id": 164,
+          "id": 165,
           "options": {
             "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nA cardinality aggregation counts distinct values of one field; six of them per repository, with a filter on the result, is beyond what the datasource builds.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -29680,9 +29897,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 729
+            "y": 737
           },
-          "id": 165,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29700,7 +29917,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "702",
+                  "id": "703",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29711,7 +29928,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "703",
+                  "id": "704",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29722,7 +29939,7 @@
                 },
                 {
                   "field": "file.keyword",
-                  "id": "704",
+                  "id": "705",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29733,7 +29950,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "705",
+                  "id": "706",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29744,7 +29961,7 @@
                 },
                 {
                   "field": "path.keyword",
-                  "id": "706",
+                  "id": "707",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29755,7 +29972,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "707",
+                  "id": "708",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -29770,12 +29987,12 @@
               "metrics": [
                 {
                   "field": "present",
-                  "id": "708",
+                  "id": "709",
                   "type": "max"
                 },
                 {
                   "field": "changes",
-                  "id": "709",
+                  "id": "710",
                   "type": "max"
                 }
               ],
@@ -29927,9 +30144,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 729
+            "y": 737
           },
-          "id": 166,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29952,7 +30169,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "710",
+                  "id": "711",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29963,7 +30180,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "711",
+                  "id": "712",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29974,7 +30191,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "712",
+                  "id": "713",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29985,7 +30202,7 @@
                 },
                 {
                   "field": "ecosystem.keyword",
-                  "id": "713",
+                  "id": "714",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -29996,7 +30213,7 @@
                 },
                 {
                   "field": "interval.keyword",
-                  "id": "714",
+                  "id": "715",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -30010,7 +30227,7 @@
               "metrics": [
                 {
                   "field": "blocks",
-                  "id": "715",
+                  "id": "716",
                   "type": "max"
                 }
               ],
@@ -30084,9 +30301,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 749
           },
-          "id": 167,
+          "id": 168,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -30109,7 +30326,7 @@
               "bucketAggs": [
                 {
                   "field": "ecosystem.keyword",
-                  "id": "716",
+                  "id": "717",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -30120,7 +30337,7 @@
                 },
                 {
                   "field": "full_name.keyword",
-                  "id": "717",
+                  "id": "718",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -30133,7 +30350,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "718",
+                  "id": "719",
                   "settings": {
                     "metrics": [
                       "packages"
@@ -30251,9 +30468,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 749
           },
-          "id": 168,
+          "id": 169,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -30277,7 +30494,7 @@
               "bucketAggs": [
                 {
                   "field": "change.keyword",
-                  "id": "720",
+                  "id": "721",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -30288,7 +30505,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "721",
+                  "id": "722",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -30301,7 +30518,7 @@
               "metrics": [
                 {
                   "field": "packages",
-                  "id": "719",
+                  "id": "720",
                   "type": "sum"
                 }
               ],
@@ -30314,7 +30531,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "723",
+                  "id": "724",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -30327,7 +30544,7 @@
               "metrics": [
                 {
                   "field": "vulnerable",
-                  "id": "722",
+                  "id": "723",
                   "type": "sum"
                 }
               ],
@@ -30349,9 +30566,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 749
+        "y": 757
       },
-      "id": 178,
+      "id": 179,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -30477,9 +30694,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 750
+            "y": 758
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -30499,7 +30716,7 @@
               "bucketAggs": [
                 {
                   "field": "@timestamp",
-                  "id": "724",
+                  "id": "725",
                   "settings": {
                     "interval": "36500d",
                     "min_doc_count": "1",
@@ -30511,7 +30728,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "725",
+                  "id": "726",
                   "settings": {
                     "metrics": [
                       "lifetime_received_cents",
@@ -30789,9 +31006,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 754
+            "y": 762
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -30810,7 +31027,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "726",
+                  "id": "727",
                   "settings": {
                     "order": "desc",
                     "size": "200",
@@ -31076,9 +31293,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 754
+            "y": 762
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31101,7 +31318,7 @@
               "bucketAggs": [
                 {
                   "field": "tier.keyword",
-                  "id": "727",
+                  "id": "728",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31112,7 +31329,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "728",
+                  "id": "729",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31123,7 +31340,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "729",
+                  "id": "730",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31136,7 +31353,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "730",
+                  "id": "731",
                   "settings": {
                     "metrics": [
                       "price_cents"
@@ -31148,17 +31365,17 @@
                 },
                 {
                   "field": "one_time",
-                  "id": "731",
-                  "type": "max"
-                },
-                {
-                  "field": "retired",
                   "id": "732",
                   "type": "max"
                 },
                 {
-                  "field": "age_days",
+                  "field": "retired",
                   "id": "733",
+                  "type": "max"
+                },
+                {
+                  "field": "age_days",
+                  "id": "734",
                   "type": "max"
                 }
               ],
@@ -31330,9 +31547,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 764
+            "y": 772
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31350,7 +31567,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "734",
+                  "id": "735",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31361,7 +31578,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "735",
+                  "id": "736",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31372,7 +31589,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "736",
+                  "id": "737",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31383,7 +31600,7 @@
                 },
                 {
                   "field": "kind.keyword",
-                  "id": "737",
+                  "id": "738",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31394,7 +31611,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "738",
+                  "id": "739",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31407,7 +31624,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "739",
+                  "id": "740",
                   "settings": {
                     "metrics": [
                       "position"
@@ -31419,12 +31636,12 @@
                 },
                 {
                   "field": "stars",
-                  "id": "740",
+                  "id": "741",
                   "type": "max"
                 },
                 {
                   "field": "days_since_push",
-                  "id": "741",
+                  "id": "742",
                   "type": "max"
                 }
               ],
@@ -31603,9 +31820,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 764
+            "y": 772
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31623,7 +31840,7 @@
               "bucketAggs": [
                 {
                   "field": "flag.keyword",
-                  "id": "742",
+                  "id": "743",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -31634,7 +31851,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "743",
+                  "id": "744",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31645,7 +31862,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "744",
+                  "id": "745",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -31660,7 +31877,7 @@
               "metrics": [
                 {
                   "field": "enabled",
-                  "id": "745",
+                  "id": "746",
                   "type": "max"
                 }
               ],
@@ -31880,9 +32097,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 774
+            "y": 782
           },
-          "id": 175,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31905,7 +32122,7 @@
               "bucketAggs": [
                 {
                   "field": "list.keyword",
-                  "id": "746",
+                  "id": "747",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31916,7 +32133,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "747",
+                  "id": "748",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31927,7 +32144,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "748",
+                  "id": "749",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31940,7 +32157,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "749",
+                  "id": "750",
                   "settings": {
                     "metrics": [
                       "items"
@@ -31952,12 +32169,12 @@
                 },
                 {
                   "field": "age_days",
-                  "id": "750",
+                  "id": "751",
                   "type": "max"
                 },
                 {
                   "field": "days_since_add",
-                  "id": "751",
+                  "id": "752",
                   "type": "max"
                 }
               ],
@@ -32085,9 +32302,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 781
+            "y": 789
           },
-          "id": 176,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32110,7 +32327,7 @@
               "bucketAggs": [
                 {
                   "field": "achievement.keyword",
-                  "id": "752",
+                  "id": "753",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -32121,7 +32338,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "753",
+                  "id": "754",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32135,7 +32352,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "754",
+                  "id": "755",
                   "settings": {
                     "metrics": [
                       "tier_number"
@@ -32455,9 +32672,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 791
+            "y": 799
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -32475,7 +32692,7 @@
               "bucketAggs": [
                 {
                   "field": "achievement.keyword",
-                  "id": "755",
+                  "id": "756",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -32486,7 +32703,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "756",
+                  "id": "757",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32497,7 +32714,7 @@
                 },
                 {
                   "field": "image.keyword",
-                  "id": "757",
+                  "id": "758",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32509,7 +32726,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "758",
+                  "id": "759",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32524,27 +32741,27 @@
               "metrics": [
                 {
                   "field": "percent",
-                  "id": "759",
-                  "type": "max"
-                },
-                {
-                  "field": "count",
                   "id": "760",
                   "type": "max"
                 },
                 {
-                  "field": "next_threshold",
+                  "field": "count",
                   "id": "761",
                   "type": "max"
                 },
                 {
-                  "field": "tier_number",
+                  "field": "next_threshold",
                   "id": "762",
                   "type": "max"
                 },
                 {
-                  "field": "agrees",
+                  "field": "tier_number",
                   "id": "763",
+                  "type": "max"
+                },
+                {
+                  "field": "agrees",
+                  "id": "764",
                   "type": "max"
                 }
               ],
@@ -32612,9 +32829,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 800
+        "y": 808
       },
-      "id": 183,
+      "id": 184,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -32645,9 +32862,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 801
+            "y": 809
           },
-          "id": 179,
+          "id": 180,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -32671,7 +32888,7 @@
               "bucketAggs": [
                 {
                   "field": "resource.keyword",
-                  "id": "765",
+                  "id": "766",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32682,7 +32899,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "766",
+                  "id": "767",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -32695,7 +32912,7 @@
               "metrics": [
                 {
                   "field": "used_ratio",
-                  "id": "764",
+                  "id": "765",
                   "type": "max"
                 }
               ],
@@ -32728,9 +32945,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 801
+            "y": 809
           },
-          "id": 180,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32753,7 +32970,7 @@
               "bucketAggs": [
                 {
                   "field": "resource.keyword",
-                  "id": "767",
+                  "id": "768",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32767,17 +32984,17 @@
               "metrics": [
                 {
                   "field": "limit",
-                  "id": "768",
+                  "id": "769",
                   "type": "max"
                 },
                 {
                   "field": "remaining",
-                  "id": "769",
+                  "id": "770",
                   "type": "min"
                 },
                 {
                   "field": "used",
-                  "id": "770",
+                  "id": "771",
                   "type": "max"
                 }
               ],
@@ -32914,9 +33131,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 812
+            "y": 820
           },
-          "id": 181,
+          "id": 182,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32939,7 +33156,7 @@
               "bucketAggs": [
                 {
                   "field": "family.keyword",
-                  "id": "771",
+                  "id": "772",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32950,7 +33167,7 @@
                 },
                 {
                   "field": "reason.keyword",
-                  "id": "772",
+                  "id": "773",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32964,16 +33181,16 @@
               "metrics": [
                 {
                   "field": "failed",
-                  "id": "773",
+                  "id": "774",
                   "type": "sum"
                 },
                 {
-                  "id": "774",
+                  "id": "775",
                   "type": "count"
                 },
                 {
                   "field": "repos",
-                  "id": "775",
+                  "id": "776",
                   "type": "max"
                 }
               ],
@@ -33077,9 +33294,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 812
+            "y": 820
           },
-          "id": 182,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -33098,7 +33315,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "776",
+                  "id": "777",
                   "settings": {
                     "order": "desc",
                     "size": "100",

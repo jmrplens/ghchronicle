@@ -154,7 +154,7 @@ stored.
 
 - [You want alerts](https://docs.jmrp.io/ghchronicle/sinks/prometheus/): Prometheus serves the current value of everything that has one. Run it alongside a history store rather than instead of one.
 
-- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-five of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
+- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-six of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
 
 - [You already have a pipeline](https://docs.jmrp.io/ghchronicle/sinks/telegraf/): Telegraf and OpenTelemetry hand the points to something that already knows where they should go.
 
@@ -979,7 +979,7 @@ Nothing in the dashboard changes.
     SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
     ```
 
-`dashboards/ghchronicle-postgres.json` has the same 163 panels as the InfluxDB
+`dashboards/ghchronicle-postgres.json` has the same 166 panels as the InfluxDB
 one, with every query translated to PostgreSQL against this schema.
 
 The translation compares text by its bytes, as InfluxDB does: every text
@@ -1096,7 +1096,7 @@ Everything time-shaped works normally, which is most of the dashboard.
 
 ### The dashboard
 
-`dashboards/ghchronicle-graphite.json` has the same 163 panels as the InfluxDB
+`dashboards/ghchronicle-graphite.json` has the same 166 panels as the InfluxDB
 one, written against these paths with the default prefix. It needs **Graphite
 1.1 or later** for the functions it uses, and any panel a series cannot carry
 says so in its description.
@@ -1275,7 +1275,7 @@ before it asks whose rows an index holds, so a template that maps strings as
 
 ### The dashboard
 
-`dashboards/ghchronicle-elasticsearch.json` has the same 163 panels as the
+`dashboards/ghchronicle-elasticsearch.json` has the same 166 panels as the
 InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
@@ -1355,7 +1355,7 @@ pattern without that filter does read it, for the day it is kept.
 
 ## Loki
 
-The twenty-five measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+The twenty-six measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 
 Source: <https://docs.jmrp.io/ghchronicle/sinks/loki/>
 
@@ -1380,14 +1380,14 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-five measurements have an event rendering**: stars in both directions,
+**Twenty-six measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, code scanning analyses, the event feed, notifications,
-discussions, webhook deliveries, deployments, ruleset versions, external
-contributions, security advisories both received and reported, once each is
-published or closed, and the fixes sent through a reported advisory's private
-fork, once each is merged or closed. Everything else is a gauge in disguise and is not sent.
+discussions, webhook deliveries, deployments, ruleset versions, pushes that
+bypassed or failed a rule, external contributions, security advisories both
+received and reported, once each is published or closed, and the fixes sent
+through a reported advisory's private fork, once each is merged or closed. Everything else is a gauge in disguise and is not sent.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review
@@ -1498,14 +1498,17 @@ before it, a restart. With `repo` and `max_age` both at their default hour,
 older.
 
 So the release stream looks back the `repo` cadence plus `max_age`: two hours
-at the defaults, seven with `repo: 6h`. An external contribution is the other
+at the defaults, seven with `repo: 6h`. An external contribution is a second
 stream that does, for the same reason: its line is dated when the item closed,
 and the first pass to see it is the `outbound` pass after that, so the stream
 looks back the `outbound` cadence plus `max_age`, two hours at the defaults.
 Before 2.6.1 it had `max_age` alone, and a closing was sent only when the next
 pass wrote within the hour of it, which an hourly pass does not do for an item
 closed in the seconds after the last one read the searches, nor, when it runs
-late, for one closed in the minutes it is late by.
+late, for one closed in the minutes it is late by. A push that bypassed or
+failed a rule is the third: its line is dated when it was pushed, and the first
+pass to see it is the daily `rulesets` pass after that, so its stream looks
+back the `rulesets` cadence plus `max_age`, twenty-five hours at the defaults.
 
 Each lookback is capped at six days, a day short of the week
 `reject_old_samples_max_age` allows, and it never shortens `max_age`: one set
@@ -1517,8 +1520,9 @@ Loki keeps once. A contribution is sent twice the same way, and its line
 carries the item's comment count and title, which can move in between:
 measured against Loki 3.7.7, a line sent again with `comments` moved from 1 to
 2 was kept as a second line at the same instant. Under `-once` the cadence that
-matters is the schedule that runs the binary, so set `every.families.repo` and
-`every.families.outbound` to it. Both are in the metrics store either way.
+matters is the schedule that runs the binary, so set `every.families.repo`,
+`every.families.outbound` and `every.families.rulesets` to it. All three are in
+the metrics store either way.
 
 ### What Loki is not for
 

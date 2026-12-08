@@ -302,6 +302,20 @@ var lokiEvents = map[string]lokiEvent{
 		return fmt.Sprintf("ruleset %s of %s saved by %s %s", tagOf(p, "ruleset"),
 			tagOf(p, "full_name"), tagOf(p, "actor_type"), fieldOf(p, "actor_id"))
 	}},
+	// The push, naming every rule it failed. A bypass is the one moment a
+	// protection did not hold, and GitHub lists it for a month.
+	"gh_rule_suite": {kind: "rule_suite", message: func(p Point) string {
+		verb := "bypassed"
+		if tagOf(p, "result") == "fail" {
+			verb = "was blocked by"
+		}
+		rules := strings.ReplaceAll(fieldOf(p, "rules"), ",", ", ")
+		if rules == "" {
+			rules = "the rules"
+		}
+		return fmt.Sprintf("%s %s %s pushing %s of %s", tagOf(p, "actor"), verb, rules,
+			fieldOf(p, "ref"), tagOf(p, "full_name"))
+	}},
 }
 
 // contributionState is what the outbound searches fix about an item: which
@@ -402,6 +416,9 @@ var lokiNotEvents = map[string]string{
 		"re-emits every archived repository",
 	"gh_sponsorship": "a payment rather than something that happened in a repository, a " +
 		"handful a year, and every value a line would carry is already a gauge",
+	"gh_rule_failure": "the push is rendered and names every rule it failed; a line per " +
+		"rule would repeat the push once for each, and the reason GitHub gives is a value " +
+		"the tables show beside the rule",
 }
 
 type lokiStream struct {

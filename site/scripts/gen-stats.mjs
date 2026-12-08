@@ -160,7 +160,8 @@ const NUMBER_WORDS = {
 		97: "noventa y siete",
 		99: "noventa y nueve",
 		100: "cien",
-		101: "ciento uno",
+		// Feminine, since the only counts past a hundred it spells are of medidas.
+		101: "ciento una",
 		102: "ciento dos",
 		103: "ciento tres",
 		104: "ciento cuatro",
@@ -186,13 +187,13 @@ const CLAIMS = [
 		file: "../README.md",
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z][a-z -]*?) measurements across [a-z-]+ families/m,
+		pattern: /^([A-Za-z][A-Za-z -]*?) measurements across [a-z-]+ families/m,
 	},
 	{
 		file: "../README.md",
 		locale: "en",
 		key: "families",
-		pattern: /^[A-Za-z][a-z -]*? measurements across ([a-z-]+) families/m,
+		pattern: /^[A-Za-z][A-Za-z -]*? measurements across ([a-z-]+) families/m,
 	},
 	{
 		file: "../README.md",
@@ -228,7 +229,7 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z][a-z -]*?) measurements\. Each row/m,
+		pattern: /^([A-Za-z][A-Za-z -]*?) measurements\. Each row/m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,
@@ -243,7 +244,8 @@ const CLAIMS = [
 		file: `${docs}/collectors/measurements.mdx`,
 		locale: "en",
 		key: "measurements",
-		pattern: /^([A-Za-z][a-z -]*?), each link landing on the table it is in\./m,
+		pattern:
+			/^([A-Za-z][A-Za-z -]*?), each link landing on the table it is in\./m,
 	},
 	{
 		file: `${docs}/es/collectors/measurements.mdx`,
