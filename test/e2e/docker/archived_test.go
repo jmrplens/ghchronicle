@@ -38,6 +38,7 @@ func TestAnArchivedRepositorySetAsideReachesTheAccountTotals(t *testing.T) {
 	ctx := t.Context()
 	const archivedStars = 3
 	gh := newSuiteGitHub(t, fakegh.ArchivedOverlay(t, sqlStoresFixtures, archivedStars))
+	dropInfluxDatabaseAtEnd(ctx, t, s, s.InfluxDatabase+"_archived")
 	sweep, err := sqlStoresSweepWith(ctx, t, s, "archived", s.InfluxDatabase+"_archived", gh, suiteNow())
 	if err != nil {
 		t.Fatalf("the sweep with an archived repository set aside failed: %v", err)

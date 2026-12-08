@@ -5,7 +5,10 @@ package docker
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -300,6 +303,7 @@ func TestInfluxDBTypedEveryColumnTheWayTheSinkMeantIt(t *testing.T) {
 func TestInfluxDBAcceptsTheSameSweepTwice(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
+	dropInfluxDatabaseAtEnd(ctx, t, s, s.InfluxDatabase+"_twice")
 	first, err := sqlStoresSweepInto(ctx, t, s, "twice-first", s.InfluxDatabase+"_twice", suiteNow())
 	if err != nil {
 		t.Fatalf("the first sweep failed: %v", err)
@@ -405,6 +409,7 @@ func TestInfluxDBRefusesAColumnThatChangesKind(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
 	database := s.InfluxDatabase + "_typeflip"
+	dropInfluxDatabaseAtEnd(ctx, t, s, database)
 	influxSeedFlippedColumn(ctx, t, s, database)
 
 	t.Run("the store refuses the write", func(t *testing.T) {
@@ -558,4 +563,36 @@ func tail(log string) string {
 		return log
 	}
 	return "..." + log[len(log)-keep:]
+}
+
+// dropInfluxDatabaseAtEnd deletes a database a test made for itself once the
+// test is over. InfluxDB 3 Core holds at most five databases and refuses the
+// write that would make a sixth (measured on 3.12.3: "Adding a new database
+// would exceed limit of 5 databases", 422 through write_lp and 400 through
+// /api/v2/write), and a deleted one frees its place. The suite's own database
+// stays for the whole run and each migration test holds two of its own at
+// once, so a private database left behind takes a place a later test needs.
+// A test that failed before it wrote anything left no database, which is not
+// a second failure.
+func dropInfluxDatabaseAtEnd(ctx context.Context, t *testing.T, s *Stack, database string) {
+	t.Helper()
+	t.Cleanup(func() {
+		req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodDelete,
+			s.InfluxURL+"/api/v3/configure/database?db="+url.QueryEscape(database), http.NoBody)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+s.InfluxToken)
+		res, err := stackClient.Do(req)
+		if err != nil {
+			t.Errorf("dropping the database %s: %v", database, err)
+			return
+		}
+		defer res.Body.Close()
+		if res.StatusCode > 299 && res.StatusCode != http.StatusNotFound {
+			answer, _ := io.ReadAll(res.Body)
+			t.Errorf("dropping the database %s: %s %s", database, res.Status, answer)
+		}
+	})
 }
