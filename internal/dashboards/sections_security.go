@@ -64,8 +64,8 @@ func rulesBypassed(b *builder) Panel {
 			"ruleset_name": "Ruleset", "source": "Source", "Value": "Pushes",
 		}, []string{"owner", "full_name", "ruleset_id", "instance", "job", "__name__"})},
 		Desc: "Every rule a push walked past in the range, and every one that stopped a " +
-			"push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; " +
-			"this is who did. Result is bypass for a push that went through anyway and fail " +
+			"push, dated when it was pushed. Ruleset rules and bypasses says who may walk " +
+			"past a rule; this is who did. Result is bypass for a push that went through anyway and fail " +
 			"for one the rule stopped. Source is ruleset, protected_branch for classic " +
 			"branch protection, which has no ruleset name, or a feature that judges pushes " +
 			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +

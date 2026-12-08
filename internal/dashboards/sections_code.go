@@ -408,8 +408,9 @@ func commitChecks(b *builder) []Panel {
 				"a red branch actually raises, which is which commit did it. GitHub marks a " +
 				"commit red when a check was only canceled, so a commit is listed only where a " +
 				"run failed: it ended in any conclusion but success, canceled, skipped or " +
-				"waiting for approval, or it was canceled with a failed job in it. Failed runs counts a run once however " +
-				"often it was re-run, and Run and Run number are the newest of those runs. " +
+				"waiting for approval, or it was canceled with a failed job in it. Failed " +
+				"runs counts a run once however often it was re-run, and Run and Run number " +
+				"are the newest of those runs. " +
 				commitBound,
 			Overrides: []any{
 				when("When"), repoColumn(), width("Author", 130),

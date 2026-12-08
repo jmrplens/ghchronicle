@@ -50,7 +50,10 @@ const (
 // it, and that is measured: the largest of the nine, gh_star, opens 991 files
 // against a limit of 40,000, and the whole set together opens 2,969. Each
 // panel is on the list in bounds_test.go with the reason a narrower window
-// would change its answer.
+// would change its answer. Five joined in 2.11.0, the three advisory tables and
+// the two of resolved alerts, whose files production could not count (its
+// InfluxDB 3 Enterprise answers system.parquet_files with no row): together
+// they read 2,218 rows there on 2026-12-08, 1,641 of them code scanning alerts.
 //
 // A tenth reader is not a panel: repoFlagsJoin reads gh_repo on this window so
 // that the four lists of what to do next can leave out what nobody can act on

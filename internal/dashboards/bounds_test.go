@@ -189,8 +189,8 @@ func TestNoPanelBoundsItselfWithASubquery(t *testing.T) {
 // 2026-09-14 with system.parquet_files, against a limit of 40,000 files per
 // scan: the largest of them opens 991, which is 2.5 per cent of it.
 //
-// The list is here so that a tenth is a deliberate act and so that the next
-// round has the reasons in one place rather than spread over six files.
+// The list is here so that each new one is a deliberate act and so that the
+// next round has the reasons in one place rather than spread over six files.
 var wholeHistoryPanels = map[string]string{
 	"Repositories created": "every repository the account ever created, and the table has no LIMIT; " +
 		"gh_repo_created, 69 files",
