@@ -65,7 +65,9 @@ func (r *Runner) audienceWalk(ctx context.Context, family string, repo collect.R
 		full := r.State.FirstSight(repo.FullName)
 		list, listErr = collect.Stargazers{Full: full || r.Backfill}.Collect(ctx, r.API, repo, now)
 		if full && listErr == nil {
-			r.State.MarkSeen(repo.FullName, now)
+			// And once its rows are delivered, since no sweep walks it again:
+			// see later.
+			r.later(repo.FullName, func() { r.State.MarkSeen(repo.FullName, now) })
 		}
 	}
 	history, historyErr := r.starHistory(ctx, repo, now)
@@ -106,7 +108,8 @@ func (r *Runner) starHistory(ctx context.Context, repo collect.Repo, now time.Ti
 	}
 	points, complete, err := collect.StarHistory{Walk: walk}.Read(ctx, r.API, repo, now)
 	if whole && complete {
-		r.State.MarkHistory(repo.FullName, now)
+		// Once its rows are delivered as well: see later.
+		r.later(repo.FullName, func() { r.State.MarkHistory(repo.FullName, now) })
 	}
 	return points, err
 }

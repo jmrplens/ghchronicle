@@ -116,6 +116,20 @@ cadence, which for the twelve-hour families is half a day.
 level=WARN msg="family failed everywhere, not marking it as run" family=security
 ```
 
+A store that refuses the rows is the other case. A family whose rows any sink
+refused is not marked as run either, and what its pass learned that narrows
+the next read, the windows and the one-off walks, stays where it was, so the
+next pass reads the same rows again. It waits a tick, then as long as the
+refusals have lasted, never longer than the family's own cadence, so a store
+down for a day does not cost a pass of every slow family every tick. After a
+day the family is marked whatever that sink says, so one store gone for good
+does not hold the others back, and what it missed is for a
+[backfill](https://docs.jmrp.io/ghchronicle/how/backfill/).
+
+```text
+level=WARN msg="a sink refused this family's rows, not marking it as run" family=commits since=2026-12-08T09:00:00Z
+```
+
 ### The state file
 
 `state_file` holds [eleven things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and

@@ -127,7 +127,14 @@ Eleven things, and deleting the file costs a different one for each:
   Beside them, `actions/unfinished` is when the `actions` pass after the last
   stop that needed it first had to be taken again; a day later that pass is
   marked as run whatever it still lacks. It stays in the file, and means nothing
-  once it is older than `actions`.
+  once it is older than `actions`. And `<family>/refused` and
+  `<family>/retried` are when a sink first refused a family's rows since a pass
+  of it was last delivered, and when the last pass a sink refused ran. Such a
+  family is not marked as run, and none of the marks below that its pass
+  learned move, so the next pass reads the same rows again: at the next tick,
+  then after waits that double up to the family's own cadence, and after a day
+  the family is marked whatever that sink says. A pass delivered whole removes
+  both.
 - `first_saw`, when each repository's stargazer list was first walked whole.
   It is written only after a walk that came back without an error. Without it
   the one-off full walk of the stargazer list is done again.

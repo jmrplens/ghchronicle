@@ -35,6 +35,12 @@ import (
 //     everything at once. Beside them, actions/unfinished is when the actions
 //     pass after a stop last had to be left unmarked for the first time: see
 //     leftBehind. One older than last_run's actions means nothing any more.
+//     And <family>/refused and <family>/retried are when a sink first refused
+//     a family's rows since a pass of it was last delivered, and when the last
+//     pass a sink refused ran, which is what spaces the passes after a refusal
+//     and gives up on the sink after a day: see Runner.taken. A pass delivered
+//     whole removes both. A family a sink refused is not marked as run, and
+//     none of the marks below that its pass learned move either.
 //   - first_saw: when each repository's one full walk of the stargazer list
 //     came back, so that walk happens once instead of every sweep. Written
 //     after the walk and only when it returned no error, so a walk a 502 cut

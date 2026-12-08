@@ -86,8 +86,16 @@ The author's account had 3.38 million points in it, a file of 67 MB, on
 2026-12-02. It is saved every five minutes for the first hour after a start,
 hourly from then on, and once more at a clean stop, so a process killed outright
 offers again about the last hour's rows at most. A row already known whose value
-changes is added to the file at once. It is keyed by sink, so a store that was
-unreachable still receives everything on its next write. Losing it, or setting
+changes is added to the file at once. It is keyed by sink and records a point
+only once that sink took it, so a store that was unreachable is sent every
+point it missed that a later pass offers again, and the others are not sent
+theirs twice. What a later pass offers again is what it reads again: a family
+whose rows a sink refused is not marked as run and keeps the window it read, so
+its next pass reads the same rows, at the next tick and then at waits that
+double up to the family's own cadence. After a day of refusals the family is
+marked whatever that sink says, and what the store missed is for a
+[backfill](https://docs.jmrp.io/ghchronicle/how/backfill/), as far back as GitHub still serves it.
+Losing it, or setting
 `dedupe_file: off`, costs one sweep of rewriting and nothing else, which is
 exactly what a store that has been wiped and needs filling again wants. The jobs
 of the workflow runs the [cache

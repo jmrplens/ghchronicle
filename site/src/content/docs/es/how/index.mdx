@@ -118,6 +118,21 @@ siguiente cadencia, que para las familias de doce horas es medio día.
 level=WARN msg="family failed everywhere, not marking it as run" family=security
 ```
 
+Un almacén que rechaza las filas es el otro caso. Una familia cuyas filas
+rechazó cualquier destino tampoco se marca como hecha, y lo que su pasada
+aprendió que estrecha la siguiente lectura, las ventanas y los recorridos de una
+sola vez, se queda donde estaba, así que la siguiente pasada vuelve a leer las
+mismas filas. Espera un tic, y luego tanto como llevan durando los rechazos,
+nunca más que la cadencia de la propia familia, así que un almacén caído un día
+no cuesta una pasada de cada familia lenta en cada tic. Al cabo de un día la
+familia se marca diga lo que diga ese destino, para que un almacén que no vuelve
+no retenga a los demás, y lo que le faltó queda para un
+[backfill](/ghchronicle/es/how/backfill/).
+
+```text
+level=WARN msg="a sink refused this family's rows, not marking it as run" family=commits since=2026-12-08T09:00:00Z
+```
+
 ## El fichero de estado
 
 `state_file` guarda [once cosas](/ghchronicle/es/configuration/#state_file), y

@@ -10,15 +10,18 @@ import (
 
 // events reads the activity feed down to the page that carries the newest
 // event the previous sweep saw, and remembers this sweep's newest for the
-// next. A backfill reads the whole feed, which is three pages at most.
+// next once its rows are delivered (see later): the feed keeps three hundred
+// events, so a mark past events no store holds is a stop at a page those
+// events are gone from by the time anything reads it again. A backfill reads
+// the whole feed, which is three pages at most.
 func (r *Runner) events(ctx context.Context, login string, now time.Time) ([]sink.Point, error) {
 	feed := &collect.Events{Login: login}
 	if !r.Backfill {
 		feed.After = r.State.LastEvent
 	}
 	points, err := feed.Collect(ctx, r.API, now)
-	if err == nil && feed.Newest != "" {
-		r.State.LastEvent = feed.Newest
+	if newest := feed.Newest; err == nil && newest != "" {
+		r.later("", func() { r.State.LastEvent = newest })
 	}
 	return points, err
 }
@@ -42,7 +45,9 @@ const fullInboxEvery = 24 * time.Hour
 // previous sweep saw, minus two cadences so a late sweep still overlaps the
 // one before, and the whole inbox, read threads included, once a day, on a
 // backfill, and when the state has no window to cut from, which is what a
-// first sweep and an older state file both look like.
+// first sweep and an older state file both look like. Where the window was cut
+// and when the whole inbox was read move once the rows are delivered: see
+// later.
 func (r *Runner) notifications(ctx context.Context, now time.Time) ([]sink.Point, error) {
 	full := r.Backfill || r.State.LastNotified.IsZero() || r.State.FullDue("notifs", fullInboxEvery-r.slack(), now)
 	inbox := &collect.Notifications{All: full, Walk: r.walk(), AdvisoryTitles: r.Cfg.Advisories.UnpublishedDetails}
@@ -54,12 +59,15 @@ func (r *Runner) notifications(ctx context.Context, now time.Time) ([]sink.Point
 	if err != nil {
 		return points, err
 	}
-	if inbox.Newest.After(r.State.LastNotified) {
-		r.State.LastNotified = inbox.Newest
-	}
-	if full {
-		r.State.MarkFull("notifs", now)
-	}
+	newest := inbox.Newest
+	r.later("", func() {
+		if newest.After(r.State.LastNotified) {
+			r.State.LastNotified = newest
+		}
+		if full {
+			r.State.MarkFull("notifs", now)
+		}
+	})
 	return points, nil
 }
 

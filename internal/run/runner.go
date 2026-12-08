@@ -107,7 +107,10 @@ type Runner struct {
 	// saw; last_event would stop the next feed read at an event they never
 	// got; and reported would move the inbox and the global database past
 	// advisories no store holds. The state file is still read: what it remembers only makes this
-	// sweep cheaper, never less complete.
+	// sweep cheaper, never less complete. Every sweep now holds those marks
+	// until the sinks took the rows (see later), and a card's accumulator
+	// takes everything, so in a card-only sweep they do move, in memory, and
+	// it is finish declining to save them that keeps them out of the file.
 	CardOnly bool
 
 	// CacheFile is where what this process learned about GitHub is kept for
@@ -258,6 +261,68 @@ type Runner struct {
 	// settleHeads move them into the state file once every sink took the rows,
 	// and drop them when one did not.
 	headsRead map[string]ReadHead
+
+	// pending is what the family under way learned that narrows a later
+	// read, held until its rows are delivered: see later.
+	pending []pendingMark
+}
+
+// pendingMark is one mark a family's pass has learned and may not keep until
+// the rows it was learned with are delivered. repo is the repository it is
+// about, empty for the account, so that a walk that delivers a repository at a
+// time settles a repository's marks with its rows.
+type pendingMark struct {
+	repo  string
+	apply func()
+}
+
+// later holds a mark until the rows of the pass that learned it are delivered.
+//
+// Every mark that later narrows a read is a claim that a store holds what the
+// wider read would have found: a stargazer list walked whole, a star history
+// read back to its first week, the dependency head the next range starts from,
+// the day's read of the open items, the newest event and inbox thread, and
+// where the advisory inbox and database were read to. Kept before the rows
+// were written, a sink that refused them, a store still starting, a wrong
+// token, left the next pass reading the narrow window past rows no store
+// holds: two -once sweeps against a store that answered 503 to the first
+// stored no gh_commit and no gh_pull_request at all, against two of each with
+// the store up. Each mark is still learned the way it was and only applied
+// later, so what a mark says is unchanged; what changed is when.
+//
+// Not every mark in State is held. commit_head and the runs whose jobs were
+// listed are settled by their own rules (settleHeads, settleExpanded), which
+// predate this and are stricter. coauthored is a running total the state file
+// itself holds, rewritten whole by every pass, so a pass whose row was refused
+// leaves nothing for the next to read back. reported's repositories only widen
+// a read, and are kept at once.
+func (r *Runner) later(repo string, apply func()) {
+	r.pending = append(r.pending, pendingMark{repo: repo, apply: apply})
+}
+
+// settleRepoMarks applies, or drops, the marks one repository's rows carried,
+// for a walk that delivers a repository at a time.
+func (r *Runner) settleRepoMarks(full string, delivered bool) {
+	kept := r.pending[:0]
+	for _, m := range r.pending {
+		switch {
+		case m.repo != full:
+			kept = append(kept, m)
+		case delivered:
+			m.apply()
+		}
+	}
+	r.pending = kept
+}
+
+// settleMarks applies, or drops, every mark the family's pass still holds.
+func (r *Runner) settleMarks(delivered bool) {
+	if delivered {
+		for _, m := range r.pending {
+			m.apply()
+		}
+	}
+	r.pending = nil
 }
 
 // walk is the pagination bound for the current sweep: the collector's own
@@ -341,8 +406,9 @@ func (r *Runner) Once(ctx context.Context) error {
 	r.openProgress(now)
 	r.beginHealth()
 	// headsRead with them: a sweep canceled between reading a repository and
-	// delivering it leaves a head nothing may record.
-	r.moved, r.movedAsked, r.unmoved, r.headsRead = nil, false, nil, nil
+	// delivering it leaves a head nothing may record, and pending the same for
+	// every other mark.
+	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending = nil, false, nil, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -588,7 +654,7 @@ func (r *Runner) repoFamilies(ctx context.Context, now time.Time) error {
 	for _, family := range perRepoFamilies {
 		every, enabled := r.Cfg.Interval(family)
 		due := enabled && r.due(family, every, now)
-		if !enabled || !r.runs(family) || (!r.prime && !due) || r.held[family] {
+		if !enabled || !r.runs(family) || (!r.prime && (!due || r.backingOff(family, every, now))) || r.held[family] {
 			continue
 		}
 		// A family the interrupted walk finished is not run again. Its rows
@@ -626,6 +692,11 @@ func (r *Runner) repoFamilies(ctx context.Context, now time.Time) error {
 			r.Log.Info("nothing moved since the window, repositories left unread", "family", family, "repos", n)
 		}
 		delivered := r.emit(ctx, family, pass.points)
+		// Every row of the pass, which a walk that keeps a checkpoint has
+		// already sent a repository at a time. settlePass and unfinished keep
+		// reading emit's own answer, which is what they were written against.
+		taken := r.taken(family, pass.offered || len(pass.points) > 0, delivered && !pass.refused, now)
+		r.settleMarks(taken)
 		r.settlePass(family, delivered, now)
 		r.noteFamily(family, pass.covered+written, pass.failed, pass.written)
 		r.saveCacheSoon()
@@ -644,6 +715,9 @@ func (r *Runner) repoFamilies(ctx context.Context, now time.Time) error {
 			// per-repository records already carry the points, and the count
 			// is what the family covered.
 			r.checkpointFamily(family, len(r.repos), 0)
+		}
+		if !taken {
+			continue
 		}
 		r.markRun(family, due, now)
 	}
@@ -777,6 +851,105 @@ func (r *Runner) markRun(family string, due bool, now time.Time) {
 	r.State.Mark(family, now)
 }
 
+// refusedFor is how long a family whose rows a sink keeps refusing is left
+// unmarked, the same day the actions pass after a stop is given (see
+// leftBehind). After it the pass is taken as delivered whatever that sink says,
+// until a pass of the family is delivered whole again.
+const refusedFor = 24 * time.Hour
+
+// refusedSince and refusedLast are the suffixes of the two LastRun keys a
+// refused family keeps beside its own: when a sink first refused its rows since
+// a pass of it was last delivered, and when the last pass a sink refused ran.
+// Kept in the state file, as actions/unfinished is, because a run started by
+// cron is a process of its own each time and has to back off all the same.
+const (
+	refusedSince = "/refused"
+	refusedLast  = "/retried"
+)
+
+// taken reports whether a family's pass counts as delivered, which is what
+// lets it be marked as run and its marks move (see later), and keeps the
+// record backingOff reads.
+//
+// Delivered is every sink that was offered rows taking them. That is stricter
+// than the Correction of item 15 asked for, which was "not every sink that was
+// offered rows failed", and on purpose: with InfluxDB and Loki configured, as
+// production is, Loki takes every point it is offered and writes only the
+// events, so a commit refused by InfluxDB would count as delivered to Loki and
+// the family would be marked exactly as before. Any sink that took the rows
+// would have made the rule a no-op for every configuration of two sinks. The
+// price of the strict rule is what the retries cost the sinks that took the
+// rows: one behind the write ledger is not sent them again, since the ledger
+// answers per sink and records only what its sink took; one with none, stdout,
+// the file, Loki, OTLP, the exporter, and every sink of a -once run, which
+// opens no ledger, is sent the same rows again. What they keep of that
+// converges: Loki keeps a line sent twice at the same instant once (see its
+// page) and drops what is older than its max_age, the Reducer behind the
+// exporter and OTLP counts an item by its identity, and a dump replayed into a
+// store keys each row by it. The file and a terminal carry the copy.
+//
+// What stops one broken sink holding the others back for ever is refusedFor:
+// a family refused for a day is marked whatever that sink says, until one pass
+// of it is delivered whole, so a store down for good costs each family a day
+// of retries and nothing after it, and loses for itself what it lost before
+// this, which a backfill reads back as far as GitHub still serves it.
+//
+// A pass with nothing to deliver says nothing about the sinks, and leaves the
+// record as it was.
+func (r *Runner) taken(family string, offered, delivered bool, now time.Time) bool {
+	switch {
+	case !offered:
+		return true
+	case delivered:
+		delete(r.State.LastRun, family+refusedSince)
+		delete(r.State.LastRun, family+refusedLast)
+		return true
+	}
+	first, refused := r.State.LastRun[family+refusedSince]
+	if !refused {
+		first = now
+		r.State.LastRun[family+refusedSince] = now
+	}
+	r.State.LastRun[family+refusedLast] = now
+	if now.Sub(first) >= refusedFor {
+		r.Log.Warn("a sink has refused this family's rows for a day, marking it as run, "+
+			"a backfill of the family reads what GitHub still serves", "family", family, "since", first.Format(time.RFC3339))
+		return true
+	}
+	r.Log.Warn("a sink refused this family's rows, not marking it as run", "family", family, "since", first.Format(time.RFC3339))
+	return false
+}
+
+// backingOff reports whether a family a sink refused waits before it is taken
+// again, although it is due.
+//
+// Left unmarked, a refused family is due on every tick, and a store down for
+// a day would have every slow family read GitHub again every quarter of an
+// hour for rows that cannot land: one pass of the daily and twelve hour
+// families costs several times the median sweep (see slowCadence). So the
+// wait after a refusal is the time since the first refusal, never less than a
+// tick and never more than the family's own cadence. At the quarter hour
+// tick a twelve hour family refused from 00:00 runs at 00:15, 00:30, 01:00,
+// 02:00, 04:00, 08:00 and 16:00, and is marked at the pass a day after the
+// first: nine passes where it would have had two, against one every tick
+// unmarked. A store back after a restart has its rows within a tick or two,
+// no family waits longer than its own cadence, and the fast families, whose
+// cadence is the tick, are not slowed at all.
+//
+// A primed sweep, a card and a backfill run every family whatever this says.
+func (r *Runner) backingOff(family string, every time.Duration, now time.Time) bool {
+	first, refused := r.State.LastRun[family+refusedSince]
+	last := r.State.LastRun[family+refusedLast]
+	// Marked since, by a pass with nothing to deliver or by the day being up,
+	// the family follows its cadence again.
+	if !refused || !last.After(r.State.LastRun[family]) || now.Sub(first) >= refusedFor {
+		return false
+	}
+	tick, _ := r.tick()
+	wait := min(max(last.Sub(first), tick), every)
+	return now.Sub(last) < wait-r.slack()
+}
+
 // reposToCover is how many repositories a family's pass is about to ask, which
 // is all of them and, on a resumed walk, all of them but the ones already
 // written.
@@ -836,6 +1009,15 @@ type familyPass struct {
 	// unasked counts the ones whose job listings stopped with runs still to
 	// ask about: see collect.JobsUnaskedError.
 	unasked int
+	// offered and refused are, on a walk that keeps a checkpoint, whether it
+	// sent any of its rows itself and whether a sink refused some of them.
+	offered, refused bool
+}
+
+// sent counts one of the walk's own writes.
+func (p *familyPass) sent(rows int, delivered bool) {
+	p.offered = p.offered || rows > 0
+	p.refused = p.refused || !delivered
 }
 
 // collectFamily runs one family over every repository and reports what it
@@ -863,7 +1045,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 		// slice. The batch itself is never checkpointed: it is one query for
 		// every repository at once, a resume runs it again, and running it
 		// again rewrites the rows it wrote the first time.
-		r.emit(ctx, family, batch, "part", "batch")
+		pass.sent(len(batch), r.emit(ctx, family, batch, "part", "batch"))
 	} else {
 		pass.points = append(pass.points, batch...)
 	}
@@ -928,8 +1110,10 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			// only by a backfill carrying a checkpoint; an ordinary sweep
 			// gathers the family and writes it once.
 			delivered := r.emit(ctx, family, pts, "repo", repo.FullName)
+			pass.sent(len(pts), delivered)
 			// Before the checkpoint, which saves the state with it.
 			r.settleHead(family, repo, err == nil && delivered, now)
+			r.settleRepoMarks(repo.FullName, delivered)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}
@@ -1182,9 +1366,11 @@ func (r *Runner) sinceWindow(ctx context.Context, family string, repo collect.Re
 // all of them answered, and a backfill, which takes no read of the open
 // items, or a pass stopped for want of budget recorded it for repositories
 // it never read that way.
+//
+// Recorded once its rows are delivered: see later.
 func (r *Runner) dayReadDone(family string, repo collect.Repo, done bool, now time.Time) {
 	if done {
-		r.State.MarkFull(dayReadKey(family, repo), now)
+		r.later(repo.FullName, func() { r.State.MarkFull(dayReadKey(family, repo), now) })
 	}
 }
 
@@ -1948,7 +2134,8 @@ func (r *Runner) movements(ctx context.Context) map[string]collect.Movement {
 
 // dependencies diffs the dependency graph from where the last diff ended, so
 // the ranges join up instead of overlapping or leaving a gap, and remembers
-// where this one ended for the next.
+// where this one ended for the next, once its rows are delivered: a head
+// recorded past a range no store holds is a range nothing can name again.
 func (r *Runner) dependencies(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
 	deps := &collect.Dependencies{
 		Base: r.State.LastHead[repo.FullName], SBOM: true, Refusals: r.refusalsFor("deps"),
@@ -1959,8 +2146,8 @@ func (r *Runner) dependencies(ctx context.Context, repo collect.Repo, now time.T
 		r.lateReports = map[string]collect.PendingReport{}
 	}
 	r.lateReports[repo.FullName] = deps.Pending
-	if deps.ResolvedHead != "" {
-		r.State.LastHead[repo.FullName] = deps.ResolvedHead
+	if head := deps.ResolvedHead; head != "" {
+		r.later(repo.FullName, func() { r.State.LastHead[repo.FullName] = head })
 	}
 	return points, err
 }
@@ -2024,16 +2211,7 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	}
 	sizing := name == "totals" && r.sizeFirst
 	due := r.due(name, every, now)
-	if !due && !r.prime {
-		if !sizing {
-			return
-		}
-		r.Log.Info("no page sizes remembered, running totals before the pull requests it sizes")
-	}
-	// Due, and waiting behind another slow family: see takeTurns. Unless it
-	// is the totals that size the pull request page, which this sweep needs
-	// whatever its cadence.
-	if r.held[name] && !sizing {
+	if !r.accountStarts(name, every, due, sizing, now) {
 		return
 	}
 	// Already written by the walk this run resumes. An account family is its
@@ -2061,6 +2239,8 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	// length: several of these families read every repository in batches of
 	// fourteen, and the batches that answered answered.
 	delivered := r.emit(ctx, name, points)
+	taken := r.taken(name, len(points) > 0, delivered, now)
+	r.settleMarks(taken)
 	// An account-wide family asks about no repository, so it fails as one
 	// thing or not at all.
 	failed := 0
@@ -2074,6 +2254,9 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 		// Nothing at all came back, so the family has not run. Marking it
 		// would hide the outage until its next cadence, which for the twelve
 		// hour families is half a day.
+		return
+	}
+	if !taken {
 		return
 	}
 	// Marked although some of it failed, which is the rule repoFamilies
@@ -2092,6 +2275,22 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 		// per-repository records and its points are counted here.
 		r.checkpointFamily(name, 0, len(points))
 	}
+}
+
+// accountStarts reports whether an account-wide family runs in this sweep: due
+// and not waiting out a refusal (see backingOff), or run whatever its cadence
+// says, by a primed sweep or as the totals that size the pull request page.
+func (r *Runner) accountStarts(name string, every time.Duration, due, sizing bool, now time.Time) bool {
+	if (!due || r.backingOff(name, every, now)) && !r.prime {
+		if !sizing {
+			return false
+		}
+		r.Log.Info("no page sizes remembered, running totals before the pull requests it sizes")
+	}
+	// Due, and waiting behind another slow family: see takeTurns. Unless it
+	// is the totals that size the pull request page, which this sweep needs
+	// whatever its cadence.
+	return !r.held[name] || sizing
 }
 
 // budgetLeft brakes before the token runs out, leaving the reserve untouched so
@@ -2189,11 +2388,13 @@ func (r *Runner) reserveFor(rate ghapi.RateState) int {
 // emit sends one family's points, or one repository's of them, and reports
 // whether every sink took them.
 //
-// The answer is what the backfill checkpoint is written on, and what the
-// memory of the workflow runs whose jobs were written is settled on (see
-// settleExpanded): each is a claim that a store already holds those rows, and
-// a sink that failed is the one case where that claim would be false. Nothing
-// else reads it, because nothing else may skip work on the strength of it.
+// The answer is what every claim that a store already holds those rows is
+// written on, and a sink that failed is the one case where that claim would
+// be false: the backfill checkpoint, the memory of the workflow runs whose
+// jobs were written (see settleExpanded), the heads commits were read up to,
+// and, through taken, whether a family is marked as run and its marks move.
+// Up to 2.8.1 only the first three read it, and a family whose rows a store
+// refused was marked all the same, so the next pass read past them.
 //
 // attrs are added to each line this writes. A walk that keeps a checkpoint
 // sends a repository at a time, and without the repository's name the journal
