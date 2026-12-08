@@ -5727,19 +5727,19 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), \"Workflow runs\")",
+              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), \"Workflow runs\")",
               "textEditor": true
             },
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "B",
-              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{success,failure}.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
+              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{success,failure}.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
               "textEditor": true
             },
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "C",
-              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{cancelled,skipped}.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
+              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{cancelled,skipped}.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
               "textEditor": true
             },
             {
@@ -5915,7 +5915,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds), '$bucket_1d', \"sum\"), 3, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")",
+              "target": "aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.attempt), '$bucket_1d', \"sum\"), 3, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")",
               "textEditor": true
             }
           ],
@@ -6834,7 +6834,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped)\\.\"))), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.attempt, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped)\\.\"))), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
               "textEditor": true
             }
           ],

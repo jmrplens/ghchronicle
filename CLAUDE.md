@@ -598,6 +598,23 @@ Verified, so nobody spends an afternoon on it again:
   `onlyAnswers: true` exists on github.com and in the schema of GHES 3.17, lists
   the same way and costs a point a page.
 - A draft release has `published_at` null.
+- A completed workflow run's `updated_at` that stays put. Seven of the newest
+  hundred runs of forty repositories, all created in June 2026, were moved to
+  2026-12-05 and 07 with nothing else changed (why is not known: the
+  repositories keep logs ninety days); 2.9.0 stored two of them a second time
+  with a `duration_seconds` of months. The run carries no other end. The jobs'
+  `completed_at` is not it either, up to 22 minutes before `updated_at` on
+  runs never moved. `runs/{id}/timing` is: its `run_duration_ms` was fixed when
+  the run ended, and equalled `updated_at` less `run_started_at` on every run
+  asked that had not moved. It is "closing down" since February 2025 and still
+  answered on 2026-12-08, so `ended` asks it only of a run longer than the 35
+  days GitHub lets one last, and a refusal (any 4xx but a 401) leaves the row
+  at `updated_at` without a duration. Any other failure writes no row for that
+  run in that pass, since one at `updated_at` would stay beside the row the
+  next answered pass writes where it finished.
+- The run listing's order: newest created first, so a run created long before
+  it finished sits deep in it. A sweep reads it to its window, not to a page
+  count: seven pages of thirty lost 26 runs of a burst of 235 on 2026-11-14.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month

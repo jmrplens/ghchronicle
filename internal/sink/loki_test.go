@@ -243,6 +243,20 @@ func TestLokiNamesTheWorkflowByItsPath(t *testing.T) {
 	}
 }
 
+// TestLokiSaysNoDurationOfARunWithoutOne: a run GitHub moved whose timing it no
+// longer serves is written without duration_seconds, and its sentence ends at
+// the conclusion rather than at "after s".
+func TestLokiSaysNoDurationOfARunWithoutOne(t *testing.T) {
+	msg := lokiEvents["gh_workflow_run"].message(Point{
+		Measurement: "gh_workflow_run",
+		Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": "success"},
+		Fields:      map[string]any{"run_id": 1},
+	})
+	if msg != "ci.yml on o/r: success" {
+		t.Errorf("message = %q, want it to end at the conclusion", msg)
+	}
+}
+
 // TestEveryDatedItemIsRenderedOrRefused is the forcing function for the event
 // table.
 //

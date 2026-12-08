@@ -101,7 +101,7 @@ func TestWorkflowRunFieldsLeaveOutWhatWouldSayNothing(t *testing.T) {
 		Name: "CI", DisplayTitle: "CI", RunAttempt: 1,
 		CreatedAt: testNow.Add(-10 * time.Minute), UpdatedAt: testNow,
 	}
-	fields := workflowRunFields(&plain, activityBase)
+	fields := runFields(t, &plain)
 	if _, ok := fields["title"]; ok {
 		t.Errorf("a title equal to the workflow name was written: %v", fields["title"])
 	}
@@ -120,7 +120,7 @@ func TestWorkflowRunFieldsLeaveOutWhatWouldSayNothing(t *testing.T) {
 		Name: "CI", DisplayTitle: "Bump docker/build-push-action", RunNumber: 1, RunAttempt: 1,
 		RunStartedAt: testNow.Add(-8 * time.Minute), UpdatedAt: testNow,
 	}
-	fields = workflowRunFields(&titled, activityBase)
+	fields = runFields(t, &titled)
 	if fields["title"] != "Bump docker/build-push-action" || fields["run_number"] != 1 {
 		t.Errorf("title/run_number = %v/%v", fields["title"], fields["run_number"])
 	}
@@ -130,6 +130,17 @@ func TestWorkflowRunFieldsLeaveOutWhatWouldSayNothing(t *testing.T) {
 	if _, ok := fields["queued_seconds"]; ok {
 		t.Errorf("a run with no creation time has queued_seconds %v", fields["queued_seconds"])
 	}
+}
+
+// runFields is a run's fields with the duration ended measures, for a run that
+// lasted less than a run can and so asks nothing.
+func runFields(t *testing.T, r *runRow) map[string]any {
+	t.Helper()
+	_, lasted, known, err := Actions{}.ended(ctx(t), nil, testRepo, r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workflowRunFields(r, activityBase, lasted, known)
 }
 
 // TestCachePointsWriteTheTotalAndAgeEveryEntry reads both cache listings and

@@ -644,6 +644,23 @@ solo sus jobs, que el barrido siguiente vuelve a pedir. Una respondió `502` a e
 listado durante 41 horas, y hasta 2.8.1 impedía escribir las que iban detrás, y
 el total y la caché del repositorio.
 
+Una ejecución se fecha en su `updated_at`, que es cuándo terminó hasta que
+GitHub lo mueve: una ejecución terminada puede tocarse meses después sin que
+nada de ella cambie. El 2026-12-08 las cien ejecuciones más nuevas de cuarenta
+repositorios tenían siete con el `updated_at` en diciembre y el inicio en
+junio, y hasta 2.9.0 una ejecución así se escribía una segunda vez en el
+instante nuevo con un `duration_seconds` de los meses que había en medio,
+15.568.722 para una ejecución de 58 segundos. Ninguna ejecución dura más de
+los 35 días que GitHub le permite, esperas y aprobaciones incluidas, así que
+desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
+`run_duration_ms` GitHub fijó al terminar la ejecución, y se escribe donde
+terminó, en la fila que ya tenía. GitHub anunció en febrero de 2025 que el
+endpoint de timing se va a retirar; donde lo rechace, la ejecución se escribe
+en su `updated_at` sin `duration_seconds`. Donde la petición falle de otro modo,
+la ejecución no recibe fila en esa pasada y se pregunta de nuevo en la
+siguiente, porque una fila en su `updated_at` quedaría junto a la escrita donde
+terminó.
+
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un
 segundo intento la distancia hasta `run_started_at` es el tiempo que tardó una
@@ -670,10 +687,17 @@ conserva seiscientos bytes, y a cien ejecuciones era un mega y medio por
 repositorio activo cada cuarto de hora, el cuarenta y seis por ciento de todo
 lo que se descarga en un día. Los almacenes no pierden nada: el recorrido sigue
 pasando de página mientras una página venga llena de ejecuciones más nuevas que
-la ventana, hasta siete páginas, que son las doscientas diez ejecuciones a las
-que llegaban dos páginas de cien, y la primera pasada de un fichero de estado
-nuevo, un backfill y la pasada tras una parada más larga que la ventana piden
-cien. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
+la ventana, y la primera pasada de un fichero de estado nuevo, un backfill y la
+pasada tras una parada más larga que la ventana piden cien. Hasta 2.9.0 el
+recorrido además se detenía en siete páginas, y una ráfaga más larga perdía
+para siempre sus ejecuciones más antiguas, porque la pasada siguiente vuelve a
+empezar por las más nuevas: el 2026-11-14 la pasada que siguió a 235
+ejecuciones de un repositorio terminadas en nueve minutos leyó las 210 más
+nuevas, y 26 de las 28 de detrás que habían terminado dentro de su ventana no
+tienen fila en ningún almacén. Desde 2.10.0 lo que termina el recorrido es la
+ventana, que leyó esa ráfaga en ocho páginas, y mil ejecuciones son solo su
+techo fuera de un backfill: un recorrido que el techo corta dentro de la
+ventana lo dice en un aviso, y un backfill lee lo que dejó. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
 recogió la última pasada y muestra las treinta ejecuciones más nuevas entre
 builds en vez de las cien.
 

@@ -33,7 +33,7 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 			}
 		case "graphite":
 			want = []string{
-				fmt.Sprintf(`exclude(%s, "%s")`, rp(ciRun, "duration_seconds"), didNotFail()),
+				fmt.Sprintf(`exclude(%s, "%s")`, runCounted, didNotFail()),
 				fmt.Sprintf(`"sum", ">", %d)`, keepsFailing),
 			}
 			if strings.Contains(text, ".failure.") {

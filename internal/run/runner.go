@@ -1629,24 +1629,32 @@ func (r *Runner) noteCounts(points []sink.Point) {
 // charts a workflow history that starts fifteen minutes ago. It asks for pages
 // of a hundred, as a backfill does; every later sweep asks for thirty, which
 // is a third of the bytes for the same runs, since the window it covers is
-// two hours and the walk pages on when thirty is not enough. Seven pages of
-// thirty, so the walk reaches the two hundred and ten runs two pages of a
-// hundred did and a burst of Dependabot runs is not cut at sixty; a quiet
-// repository still stops at the first page, whose oldest run is already
-// past the window.
+// two hours and the walk pages on when thirty is not enough. A quiet
+// repository stops at the first page, whose oldest run is already past the
+// window.
+//
+// The window is what ends the walk, and passRuns only its ceiling. Up to 2.9.0
+// an ordinary sweep stopped at seven pages of thirty wherever they ended, and a
+// burst longer than that lost its oldest runs for good, since the next sweep
+// starts at the newest again: on 2026-11-14 235 runs of
+// jmrplens/gitlab-mcp-server finished between 14:40 and 14:49, and the sweep of
+// 14:56 read the newest 210 of the listing, and of the 28 runs behind them that
+// had finished inside its window 26 have no row in any store. Read to the
+// window, that sweep reads eight pages, and each sweep of the two hours after
+// it about one more than it did.
 //
 // A sweep whose last run is older than that window, after a stop, a token that
 // expired or a budget spent for hours, reaches back to a cadence before that
 // run, as issues and issueevents do, and never past the first sweep's month.
-// It asks for the first sweep's ten pages of a hundred, because seven of thirty
-// end at two hundred and ten runs: over the ten days to 2026-12-02 the busiest
-// repository of the account had 294 in eight hours and 479 in a day. Past the
-// newest thirty, which an ordinary sweep shows however old they are, it keeps
-// only the runs that finished since. It lists the jobs of up to lateJobRuns runs
-// a repository rather than twenty, as far as latePass lets it: the runs past the
-// cap are behind the window of the sweep after it, which is two hours again, so
-// what this pass leaves nobody lists. A cron that runs once every few hours with
-// its state file kept takes this pass each time.
+// It asks for the first sweep's pages of a hundred: over the ten days to
+// 2026-12-02 the busiest repository of the account had 294 runs in eight hours
+// and 479 in a day. Past the newest thirty, which an ordinary sweep shows
+// however old they are, it keeps only the runs that finished since. It lists
+// the jobs of up to lateJobRuns runs a repository rather than twenty, as far as
+// latePass lets it: the runs past the cap are behind the window of the sweep
+// after it, which is two hours again, so what this pass leaves nobody lists. A
+// cron that runs once every few hours with its state file kept takes this pass
+// each time.
 //
 // A backfill lists the jobs of every run, whatever this process remembers;
 // a sweep skips the runs whose jobs this process already wrote, which after
@@ -1666,13 +1674,13 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		return collect.Actions{Since: r.BackfillSince, Jobs: true, MaxJobRuns: 0, Walk: r.walk()}
 	}
 	every, since := r.actionsWindow(now)
-	pages, perPage, jobRuns, older := 7, 30, 20, 0
+	perPage, jobRuns, older := 30, 20, 0
 	month := now.AddDate(0, 0, -30)
 	switch last, ran := r.State.LastRun["actions"]; {
 	case !ran:
-		since, pages, perPage = month, 10, 100
+		since, perPage = month, 100
 	case r.actionsCatchUp("actions", now):
-		since, pages, perPage, older = last.Add(-every), 10, 100, 30
+		since, perPage, older = last.Add(-every), 100, 30
 		jobRuns = r.late.jobRuns()
 		if since.Before(month) {
 			since = month
@@ -1683,14 +1691,28 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 	}
 	return collect.Actions{
 		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded,
-		PerPage: perPage, Older: older, Walk: collect.Walk{Pages: pages},
+		PerPage: perPage, Older: older, Walk: collect.Walk{Pages: (passRuns + perPage - 1) / perPage},
+		Refusals: r.refusalsFor("actions"),
 	}
 }
+
+// passRuns is the most runs of one repository a pass other than a backfill
+// lists, whatever its window: thirty four pages of thirty, or ten of a hundred.
+// More than three times the most the production store holds of one
+// repository in two hours, 307 of jmrplens/arcane-mcp on 2026-11-10 from
+// 22:00, a count that runs which finished in one second, stored as one row,
+// keep below what GitHub listed. A walk it ends inside the window is said,
+// since what lies past it waits for a backfill.
+const passRuns = 1000
 
 // workflowRuns reads the runs of one repository, and counts what it listed the
 // jobs of against the pass.
 func (r *Runner) workflowRuns(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
 	actions, before := r.actions(now), len(r.expanded)
+	actions.Cut = func(listed int) {
+		r.Log.Warn("actions: more runs since the window than a pass lists, the older ones are left without a row, "+
+			"a backfill of actions reads them", "repo", repo.FullName, "runs", listed, "since", actions.Since.Format(time.RFC3339))
+	}
 	points, err := actions.Collect(ctx, r.API, repo, now)
 	r.late.listed(actions.MaxJobRuns, len(r.expanded)-before)
 	return points, err
