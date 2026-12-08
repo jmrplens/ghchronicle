@@ -342,6 +342,37 @@ func TestALateReportOfAHeadThatMovedIsRead(t *testing.T) {
 	}
 }
 
+// TestALateReportOfTheSameHeadIsToday: a report asked the day before for the
+// head that is still the head holds today's packages, so it is today's
+// photograph and not the day before's. Dated when it was asked, today would
+// have no row at all.
+func TestALateReportOfTheSameHeadIsToday(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	compareRoute(f)
+	sbomRoutes(f, 0, leftPad)
+	d := photographer(&Refusals{})
+	asked := testNow.Add(-20 * time.Hour)
+	if asked.Truncate(24 * time.Hour).Equal(testNow.Truncate(24 * time.Hour)) {
+		t.Fatalf("the fixture asked for the report on %s, which is not the day before %s", asked, testNow)
+	}
+	d.Pending = PendingReport{ID: sbomReportID, Head: "head1234", Asked: asked}
+	points, err := d.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	npm := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"})
+	if want := testNow.Truncate(24 * time.Hour); !npm.Time.Equal(want) {
+		t.Errorf("photograph dated %s, want %s, today, since its commit is still the head", npm.Time, want)
+	}
+	if d.ResolvedHead != "head1234" || d.Pending != (PendingReport{}) {
+		t.Errorf("ResolvedHead %q and %+v pending, want head1234 and nothing", d.ResolvedHead, d.Pending)
+	}
+	if g, r := len(f.calls(sbomGenerate)), len(f.calls(sbomFetch)); g != 0 || r != 1 {
+		t.Errorf("%d reports asked for and %d asks for one, want the late one read and no other", g, r)
+	}
+}
+
 // TestALateReportOfAHeadThatMovedIsWaitedFor: one not built yet is still the
 // nearest photograph, so it is kept for the next pass and no other is asked
 // for, as for a head that did not move.

@@ -3,6 +3,7 @@ package ghchronicle
 import (
 	"encoding/json"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -847,32 +848,58 @@ func (r installRun) checkNotInstalled(t *testing.T, reason string) {
 	}
 }
 
-// listingAsks is every request for the release listing, with its header.
-func (r installRun) listingAsks() []string {
-	var asks []string
-	for _, h := range r.headers {
-		if strings.HasPrefix(h, "https://api.github.com/") {
-			asks = append(asks, h)
+// curlRequest is one request the stand-in curl recorded: its URL and, when it
+// was handed one, the header and where it came from, "argument" or "stdin".
+type curlRequest struct {
+	url, source, header string
+}
+
+// requests is every request the stand-in curl recorded, in order.
+func (r installRun) requests() []curlRequest {
+	var reqs []curlRequest
+	for _, line := range r.headers {
+		if line == "" {
+			continue
 		}
+		parts := strings.SplitN(line, "\t", 3)
+		req := curlRequest{url: parts[0]}
+		if len(parts) == 3 {
+			req.source, req.header = parts[1], parts[2]
+		}
+		reqs = append(reqs, req)
 	}
-	return asks
+	return reqs
 }
 
 // checkListingAsks holds the requests for the release listing to one per
-// entry of want, each carrying the bearer header exactly when want says, and
-// each asking for ten releases.
-func (r installRun) checkListingAsks(t *testing.T, bearer string, want []bool) {
+// entry of want, each carrying the token exactly when want says and then on
+// curl's standard input, and each asking for exactly ten releases. No request
+// at all may carry the token among curl's arguments, where any process on the
+// runner can read it.
+func (r installRun) checkListingAsks(t *testing.T, token string, want []bool) {
 	t.Helper()
-	asks := r.listingAsks()
+	var asks []curlRequest
+	for _, req := range r.requests() {
+		if strings.Contains(req.header, token) && req.source != "stdin" {
+			t.Errorf("%s was handed the token as %q, want it on standard input", req.url, req.source)
+		}
+		if strings.HasPrefix(req.url, "https://api.github.com/") {
+			asks = append(asks, req)
+		}
+	}
 	if len(asks) != len(want) {
-		t.Fatalf("asked for the listing %d times, want %d: %q", len(asks), len(want), asks)
+		t.Fatalf("asked for the listing %d times, want %d: %+v", len(asks), len(want), asks)
 	}
 	for i, ask := range asks {
-		if got := strings.HasSuffix(ask, bearer); got != want[i] {
-			t.Errorf("request %d for the listing carried the token: %v, want %v (%q)", i+1, got, want[i], ask)
+		if got := ask.header == "Authorization: Bearer "+token; got != want[i] {
+			t.Errorf("request %d for the listing carried the token: %v, want %v (%+v)", i+1, got, want[i], ask)
 		}
-		if !strings.Contains(ask, "per_page=10") {
-			t.Errorf("the listing was asked as %q, want ten releases", ask)
+		u, err := url.Parse(ask.url)
+		if err != nil {
+			t.Fatalf("the listing was asked at %q: %v", ask.url, err)
+		}
+		if got := u.Query()["per_page"]; len(got) != 1 || got[0] != "10" {
+			t.Errorf("the listing was asked as %q, per_page %q, want exactly 10", ask.url, got)
 		}
 	}
 }
@@ -960,7 +987,6 @@ func TestTheActionLooksUpTheLatestReleaseWithTheWorkflowsToken(t *testing.T) {
 	}
 	step := newInstallStep(t)
 	const token = "ghs_workflowtoken"
-	bearer := "\tAuthorization: Bearer " + token
 	for _, tc := range []struct {
 		name string
 		env  []string
@@ -975,7 +1001,7 @@ func TestTheActionLooksUpTheLatestReleaseWithTheWorkflowsToken(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			run := step.run(t, "latest", tc.env...)
-			run.checkListingAsks(t, bearer, tc.asks)
+			run.checkListingAsks(t, token, tc.asks)
 			if strings.Contains(run.out, token) {
 				t.Errorf("the token is in the step's output:\n%s", run.out)
 			}
@@ -1073,8 +1099,10 @@ func (r installRun) checkInstalled(t *testing.T, want string) {
 
 // writeInstallStepStubs puts a stand-in curl and uname on a PATH directory of
 // their own. uname answers as a Linux x86_64 runner whatever this machine is.
-// curl records every URL it is asked for to $FETCHED, and with it the header
-// it was handed, by argument or on standard input, to $HEADERS. It answers
+// curl records every URL it is asked for to $FETCHED, and to $HEADERS with
+// the header it was handed and where from: "argument" for -H with a value,
+// "stdin" for -H @-, so a test can tell a token kept out of the process list
+// from one put back in it. It answers
 // the releases listing with $RELEASES, unless $REFUSE_LISTING is set or
 // $REFUSE_TOKEN is and the request carries a header, $ARCHIVE_URL with
 // $ARCHIVE, $CHECKSUMS_URL with $CHECKSUMS when that names a file, and
@@ -1088,18 +1116,18 @@ func writeInstallStepStubs(t *testing.T) string {
 case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac
 `,
 		"curl": `#!/usr/bin/env bash
-out= url= header=
+out= url= header= source=
 while [ $# -gt 0 ]; do
   case $1 in
     -o) out=$2; shift 2 ;;
-    -H) header=$2; shift 2 ;;
+    -H|--header) header=$2; source=argument; shift 2 ;;
     -*) shift ;;
     *) url=$1; shift ;;
   esac
 done
-[ "$header" = @- ] && IFS= read -r header
+if [ "$header" = @- ]; then IFS= read -r header; source=stdin; fi
 printf '%s\n' "$url" >> "$FETCHED"
-printf '%s%s\n' "$url" "${header:+	$header}" >> "$HEADERS"
+printf '%s%s\n' "$url" "${header:+	$source	$header}" >> "$HEADERS"
 refuse() { echo "curl: (22) The requested URL returned error: $1" >&2; exit 22; }
 case $url in
   https://api.github.com/repos/jmrplens/ghchronicle/releases*)
