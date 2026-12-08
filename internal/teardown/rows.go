@@ -412,7 +412,7 @@ func (e *elastic) searchItems(ctx context.Context, endpoint string, tags []strin
 		return nil, err
 	}
 	if res.status == http.StatusNotFound {
-		return nil, errors.New("the copy is not there")
+		return nil, fmt.Errorf("the copy is %w", ErrNotThere)
 	}
 	var found struct {
 		Hits struct {
@@ -467,23 +467,46 @@ func esRow(source json.RawMessage, types map[string]string) (Row, error) {
 			row.Time = at.UTC()
 			continue
 		}
-		switch v.(type) {
+		switch typed := v.(type) {
 		case nil:
 			continue
-		case string, bool, json.Number:
+		case string, bool:
+			row.Columns[name] = v
+		case json.Number:
+			row.Columns[name] = esNumber(typed, types[name])
 		default:
 			return Row{}, fmt.Errorf("%s holds a %T, which the sink never writes", name, v)
 		}
-		typed, err := typedNumber(v, types[name])
-		if err != nil {
-			return Row{}, fmt.Errorf("%s: %w", name, err)
-		}
-		row.Columns[name] = typed
 	}
 	if row.Time.IsZero() {
 		return Row{}, errors.New("a document without its @timestamp")
 	}
 	return row, nil
+}
+
+// esNumber types a number of a document's source. The mapping is no guide to
+// it: the sink sends none, so a field's first document decides it, and
+// encoding/json writes float64(7) as 7, so a float field whose first value was
+// whole is mapped long, and a later 8.2 is coerced in the index and kept as
+// 8.2 in the source. So the text decides: one with a point or an exponent is a
+// float, whatever the mapping says. A whole one is a float only where the
+// mapping says so; either way the sink writes it back as the same text, 7, so
+// the document carried over is the one the copy held, and a clone's rows are
+// only ever written back into Elasticsearch.
+func esNumber(n json.Number, typ string) any {
+	if strings.ContainsAny(n.String(), ".eE") {
+		if f, err := n.Float64(); err == nil {
+			return f
+		}
+	}
+	if typed, err := typedNumber(n, typ); err == nil {
+		return typed
+	}
+	if i, err := n.Int64(); err == nil {
+		return i
+	}
+	f, _ := n.Float64()
+	return f
 }
 
 // mappedTypes is the type the mapping gives each top-level field.

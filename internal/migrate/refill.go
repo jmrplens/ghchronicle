@@ -215,7 +215,11 @@ func (a Applying) reconcile(ctx context.Context, owed []Owed) []Reconciliation {
 				continue
 			}
 			r := Reconciliation{Store: o.Store, Measurement: m.Measurement, Aside: aside.Name}
-			if due := PurgedFrom(aside); !aside.ForGood && a.now().After(due) {
+			// Only a copy the server removes on its own is gone at its
+			// day. One ghchronicle purges itself is kept past its day for
+			// as long as the refill it backs is owed (see backs), so it is
+			// read whatever its age, and the store says if it is gone.
+			if due := PurgedFrom(aside); aside.ByServer && !aside.ForGood && a.now().After(due) {
 				r.Err = fmt.Errorf("the copy was due to be purged at %s", due.UTC().Format(timeLayout))
 			} else {
 				r.Before, r.After, r.Gone, r.Err = compareItems(ctx, reader, aside.Name, m)
@@ -240,7 +244,14 @@ func (a Applying) carryGone(ctx context.Context, r *Reconciliation, aside string
 			r.Err = fmt.Errorf("not carried over: %w", err)
 		}
 	}
-	r.Owed = r.Err != nil && !errors.Is(r.Err, errCannotCarry)
+	// A copy the store no longer holds is not coming back either.
+	r.Owed = r.Err != nil && !errors.Is(r.Err, errCannotCarry) && !errors.Is(r.Err, teardown.ErrNotThere)
+}
+
+// owed says the refill is still owed after this run: the walk did not end, or
+// a carry failed while its copy is there to carry from.
+func (r *Refilled) owed() bool {
+	return r != nil && (r.Err != nil || slices.ContainsFunc(r.Reconciled, func(c Reconciliation) bool { return c.Owed }))
 }
 
 // compareItems reads the items of the copy and of the table.

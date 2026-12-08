@@ -59,7 +59,7 @@ type Report struct {
 
 // Failed says whether anything was left undone.
 func (r Report) Failed() bool {
-	if r.Refill != nil && r.Refill.Err != nil || len(r.Held) > 0 || len(r.Unreached) > 0 {
+	if r.Refill.owed() || len(r.Held) > 0 || len(r.Unreached) > 0 {
 		return true
 	}
 	for _, res := range r.Results {
@@ -107,7 +107,7 @@ func (r Report) Print(w io.Writer) {
 	switch {
 	case len(r.Results) > 0 || r.Refill == nil:
 		parts = append(parts, fmt.Sprintf("%d applied", applied))
-	case r.Refill.Err == nil:
+	case !r.Refill.owed():
 		// A run that only paid what an earlier one left owed.
 		parts = append(parts, "Nothing to apply, and the refill owed was read")
 	default:

@@ -67,10 +67,25 @@ func TestInfluxDBRowsReadsTheItemsFromTheCopyTypedByItsCatalog(t *testing.T) {
 	a.onlyRead(t)
 }
 
+// checkESRow holds the one document the clone answers, typed.
+func checkESRow(t *testing.T, r Row) {
+	t.Helper()
+	if _, has := r.Columns["measurement"]; has || r.Columns["alerts"] != int64(1) || r.Columns["cvss"] != float64(7) ||
+		!r.Time.Equal(time.Date(2025, 2, 19, 21, 20, 0, 0, time.UTC)) {
+		t.Errorf("row %+v", r)
+	}
+	// A float field whose first document was whole is mapped long by the
+	// dynamic mapping, and keeps 8.2 in the source: the text decides.
+	if r.Columns["cvss_v4"] != 8.2 || r.Columns["epss"] != int64(7) {
+		t.Errorf("a clone mapped long holding 8.2 and 7 read as %v and %v (%T and %T)", r.Columns["cvss_v4"],
+			r.Columns["epss"], r.Columns["cvss_v4"], r.Columns["epss"])
+	}
+}
+
 // TestElasticsearchRowsSearchesTheCloneForTheItems: the clone is searched for
 // the documents of the items named, by their keyword fields, and nothing is
-// sent but reads; a number is typed by the clone's mapping, @timestamp is the
-// row's time and the measurement is left out; and a search whose documents do
+// sent but reads; a number is a float when its text says so or the mapping
+// does, @timestamp is the row's time and the measurement is left out; and a search whose documents do
 // not fit in its page is an error, never part of an item.
 func TestElasticsearchRowsSearchesTheCloneForTheItems(t *testing.T) {
 	t.Parallel()
@@ -88,11 +103,13 @@ func TestElasticsearchRowsSearchesTheCloneForTheItems(t *testing.T) {
 					`"number":{"mapping":{"number":{"type":"keyword"}}}}}}`)
 			case "/" + clone + "/_mapping":
 				_, _ = io.WriteString(w, `{"`+clone+`":{"mappings":{"properties":{"alerts":{"type":"long"},`+
-					`"cvss":{"type":"float"},"full_name":{"type":"keyword"},"number":{"type":"keyword"}}}}}`)
+					`"cvss":{"type":"float"},"cvss_v4":{"type":"long"},"epss":{"type":"long"},`+
+					`"full_name":{"type":"keyword"},"number":{"type":"keyword"}}}}}`)
 			case "/" + clone + "/_search":
 				searched = string(body)
 				_, _ = io.WriteString(w, `{"hits":{"total":{"value":`+strconv.Itoa(total)+`},"hits":[{"_source":{"@timestamp":"2025-02-19T21:20:00Z","measurement":"gh_dependabot_alert_item",`+
-					`"full_name":"o/r","number":"7","severity":"high","alerts":1,"cvss":7,"alert_state":"open"}}]}}`)
+					`"full_name":"o/r","number":"7","severity":"high","alerts":1,"cvss":7,"cvss_v4":8.2,"epss":7,`+
+					`"alert_state":"open"}}]}}`)
 			default:
 				t.Errorf("an unexpected request: %s %s", r.Method, r.URL.Path)
 				w.WriteHeader(http.StatusBadRequest)
@@ -110,11 +127,7 @@ func TestElasticsearchRowsSearchesTheCloneForTheItems(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("rows %v, %v", rows, err)
 		}
-		r := rows[0]
-		if _, has := r.Columns["measurement"]; has || r.Columns["alerts"] != int64(1) || r.Columns["cvss"] != float64(7) ||
-			!r.Time.Equal(time.Date(2025, 2, 19, 21, 20, 0, 0, time.UTC)) {
-			t.Errorf("row %+v", r)
-		}
+		checkESRow(t, rows[0])
 		if !strings.Contains(searched, `{"term":{"full_name":"o/r"}},{"term":{"number":"7"}}`) {
 			t.Errorf("the search asked %s", searched)
 		}
