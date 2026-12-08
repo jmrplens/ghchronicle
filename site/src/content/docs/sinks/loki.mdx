@@ -126,6 +126,15 @@ whole.
 What falls outside is left out and counted, at debug level, rather than costing
 the whole push.
 
+The second check knows only what this process sent, so the first push of a
+stream after a restart can still carry an entry behind one the process before
+it sent. Loki then keeps the rest of the push and answers the whole of it with
+a 400 that names the entries it ignored. A 400 whose every reason is an entry
+too far behind or out of order is read as that: the entries it names are
+counted as dropped and the rest as written, measured against Loki 3.7.11, which
+stored the other entries of that stream and of another stream in the same
+push. A 400 for any other reason is a failure.
+
 `max_age` defaults to one hour, which is Loki's default window. Raise it only if
 you have raised Loki's `max_chunk_age` to match, since the window is half of
 it.

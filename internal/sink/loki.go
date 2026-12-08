@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -478,9 +480,12 @@ func (l *Loki) Write(ctx context.Context, points []Point) (int, error) {
 		written += len(entries)
 	}
 	if len(values) > 0 {
-		if err := l.push(ctx, values); err != nil {
+		ignored, err := l.push(ctx, values)
+		if err != nil {
 			return 0, err
 		}
+		written -= ignored
+		dropped += ignored
 	}
 	if dropped > 0 {
 		return written, &DroppedError{N: dropped, Older: l.MaxAge}
@@ -551,7 +556,7 @@ func (l *Loki) admit(grouped map[string][]lokiEntry) (values map[string][][2]str
 
 // push sends the streams, flushing once a batch has filled. Streams go in name
 // order so two runs over the same points make the same requests.
-func (l *Loki) push(ctx context.Context, values map[string][][2]string) error {
+func (l *Loki) push(ctx context.Context, values map[string][][2]string) (ignored int, err error) {
 	kinds := make([]string, 0, len(values))
 	for k := range values {
 		kinds = append(kinds, k)
@@ -564,9 +569,13 @@ func (l *Loki) push(ctx context.Context, values map[string][][2]string) error {
 		if len(streams) == 0 {
 			return nil
 		}
-		err := l.post(ctx, lokiPush{Streams: streams})
+		postErr := l.post(ctx, lokiPush{Streams: streams})
 		streams, batched = nil, 0
-		return err
+		if behind, ok := errors.AsType[*lokiBehindError](postErr); ok {
+			ignored += behind.n
+			return nil
+		}
+		return postErr
 	}
 	for _, kind := range kinds {
 		entries := values[kind]
@@ -577,12 +586,57 @@ func (l *Loki) push(ctx context.Context, values map[string][][2]string) error {
 		streams = append(streams, lokiStream{Stream: labels, Values: entries})
 		batched += len(entries)
 		if batched >= l.Batch {
-			if err := flush(); err != nil {
-				return err
+			if flushErr := flush(); flushErr != nil {
+				return ignored, flushErr
 			}
 		}
 	}
-	return flush()
+	return ignored, flush()
+}
+
+// lokiBehindError is a push Loki took all of but the entries it ignored for being
+// behind the newest entry of their stream. A process that starts knows no
+// stream's newest entry, so a stream that looks back further than max_age
+// sends, on its first pass, what the process before it already sent newer
+// than: measured in production on 2026-12-08, the first workflow_run push of
+// 2.9.0 after a restart had 1 of 26 entries ignored, and Loki answered the
+// whole push with a 400. It keeps the rest, which a write of each stream's
+// other entries after one too far behind read back: against Loki 3.7.11 the
+// fresh entry of that stream and the one entry of another stream in the same
+// push were both there.
+type lokiBehindError struct{ n int }
+
+func (b *lokiBehindError) Error() string { return fmt.Sprintf("%d entries behind their stream", b.n) }
+
+var (
+	lokiReason  = regexp.MustCompile(`reason: '([^']*)'`)
+	lokiIgnored = regexp.MustCompile(`total ignored: (\d+) out of \d+`)
+)
+
+// behindOnly reads a 400's body as the entries Loki ignored for being behind
+// their stream, and nil when any reason it gives is another, or it names
+// none: a push refused for anything else is a failure.
+func behindOnly(body []byte) *lokiBehindError {
+	reasons := lokiReason.FindAllSubmatch(body, -1)
+	if len(reasons) == 0 {
+		return nil
+	}
+	for _, r := range reasons {
+		if !bytes.HasPrefix(r[1], []byte("entry too far behind")) && !bytes.HasPrefix(r[1], []byte("entry out of order")) {
+			return nil
+		}
+	}
+	n := 0
+	for _, m := range lokiIgnored.FindAllSubmatch(body, -1) {
+		// The expression matched digits alone, so only a count past an int
+		// fails, and that one reads as the largest there is.
+		c, _ := strconv.Atoi(string(m[1]))
+		n += c
+	}
+	if n == 0 {
+		return nil
+	}
+	return &lokiBehindError{n: n}
 }
 
 // DroppedError reports entries a sink refused to send. It is not a failure: the
@@ -640,7 +694,16 @@ func (l *Loki) post(ctx context.Context, body lokiPush) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		// Read whole enough to hold every stream's count of what it ignored.
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if resp.StatusCode == http.StatusBadRequest {
+			if behind := behindOnly(b); behind != nil {
+				return behind
+			}
+		}
+		if len(b) > 512 {
+			b = b[:512]
+		}
 		return fmt.Errorf("loki push: %s: %s", resp.Status, bytes.TrimSpace(b))
 	}
 	return nil

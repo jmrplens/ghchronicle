@@ -131,6 +131,15 @@ un stream vacío se aceptó entero.
 Lo que cae fuera se deja fuera y se cuenta, a nivel de depuración, en vez de
 costar el envío entero.
 
+La segunda comprobación solo conoce lo que envió este proceso, así que el primer
+envío de un stream tras un reinicio aún puede llevar una entrada atrasada
+respecto a otra que envió el proceso anterior. Loki guarda entonces el resto del
+envío y responde a todo él con un 400 que nombra las entradas que ignoró. Un 400
+en el que todas las razones son una entrada demasiado atrasada o fuera de orden
+se lee así: las entradas que nombra se cuentan como descartadas y el resto como
+escrito, medido contra Loki 3.7.11, que guardó las demás entradas de ese stream
+y de otro stream del mismo envío. Un 400 por cualquier otra razón es un fallo.
+
 `max_age` vale una hora por omisión, que es la ventana por defecto de Loki.
 Súbelo solo si has subido a juego el `max_chunk_age` de Loki, ya que la ventana
 es la mitad.

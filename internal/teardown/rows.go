@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -135,8 +136,8 @@ func (i *influx) Rows(ctx context.Context, aside string, tags, items []string) (
 		return nil, missing
 	}
 	var out []Row
-	for _, group := range chunks(asked) {
-		rows, readErr := i.sqlNumbers(ctx, "SELECT * FROM "+quoteIdent(aside)+" WHERE "+itemsWhere(tags, group, nil))
+	for _, where := range influxItemsWhere(tags, asked) {
+		rows, readErr := i.sqlNumbers(ctx, "SELECT * FROM "+quoteIdent(aside)+" WHERE "+where)
 		if readErr != nil {
 			return nil, readErr
 		}
@@ -220,28 +221,84 @@ func (i *influx) sqlNumbers(ctx context.Context, q string) ([]map[string]any, er
 	return rows, nil
 }
 
-// itemsWhere is a WHERE clause naming the items, each the AND of its tags'
-// values: a literal from InfluxDB, a parameter from PostgreSQL, where args
-// collects them. An empty value is a row without the tag, which InfluxDB
-// reads as NULL and the PostgreSQL sink writes as the empty string.
-func itemsWhere(tags []string, items [][]string, args *[]any) string {
+// isNull is how InfluxDB is asked for a row without the tag.
+const isNull = " IS NULL"
+
+// pgItemsWhere is a WHERE clause naming the items, each the AND of its tags'
+// values as parameters, which args collects. The PostgreSQL sink writes a
+// missing tag as the empty string, and a table an older release made may
+// hold NULL, so both are the empty value. PostgreSQL answers the OR whole;
+// InfluxDB 3 Enterprise did not, which is why influxItemsWhere has none.
+func pgItemsWhere(tags []string, items [][]string, args *[]any) string {
 	ors := make([]string, 0, len(items))
 	for _, values := range items {
 		ands := make([]string, len(tags))
 		for n, t := range tags {
-			switch {
-			case args != nil:
-				*args = append(*args, values[n])
-				ands[n] = "coalesce(" + quoteIdent(t) + ", '') = $" + strconv.Itoa(len(*args))
-			case values[n] == "":
-				ands[n] = quoteIdent(t) + " IS NULL"
-			default:
-				ands[n] = quoteIdent(t) + " = " + sqlString(values[n])
-			}
+			*args = append(*args, values[n])
+			ands[n] = "coalesce(" + quoteIdent(t) + ", '') = $" + strconv.Itoa(len(*args))
 		}
 		ors = append(ors, "("+strings.Join(ands, " AND ")+")")
 	}
 	return strings.Join(ors, " OR ")
+}
+
+// influxItemsWhere is the WHERE of each query that reads the items from
+// InfluxDB 3, one per value of every tag but the last, which is asked with IN.
+// InfluxDB 3 Enterprise 3.12.3 answers an OR of ANDs wrongly: measured in
+// production on 2026-12-08 against the copy of gh_dependabot_alert_item, the
+// rows of alerts 2 and 43 of one repository OR alert 155 of another came back
+// as the last alone, while each alone, any two, and the same items asked with
+// IN per repository came back whole. The first carry of 2.9.0 read 12 of the
+// 15 items it asked for that way and wrote nothing of the other three.
+func influxItemsWhere(tags []string, items [][]string) []string {
+	last := len(tags) - 1
+	type group struct {
+		prefix []string
+		values []string
+		null   bool
+	}
+	var order []string
+	groups := map[string]*group{}
+	for _, values := range items {
+		null := values[last] == ""
+		key := strings.Join(values[:last], "\x00") + fmt.Sprintf("\x00%t", null)
+		g, seen := groups[key]
+		if !seen {
+			g = &group{prefix: values[:last], null: null}
+			groups[key] = g
+			order = append(order, key)
+		}
+		if !null {
+			g.values = append(g.values, values[last])
+		}
+	}
+	var out []string
+	for _, key := range order {
+		g := groups[key]
+		ands := make([]string, 0, len(tags))
+		for n, v := range g.prefix {
+			if v == "" {
+				ands = append(ands, quoteIdent(tags[n])+isNull)
+			} else {
+				ands = append(ands, quoteIdent(tags[n])+" = "+sqlString(v))
+			}
+		}
+		if g.null {
+			out = append(out, strings.Join(append(ands, quoteIdent(tags[last])+isNull), " AND "))
+			continue
+		}
+		for len(g.values) > 0 {
+			n := min(len(g.values), rowsAsked)
+			in := make([]string, n)
+			for k, v := range g.values[:n] {
+				in[k] = sqlString(v)
+			}
+			g.values = g.values[n:]
+			out = append(out, strings.Join(append(slices.Clone(ands),
+				quoteIdent(tags[last])+" IN ("+strings.Join(in, ", ")+")"), " AND "))
+		}
+	}
+	return out
 }
 
 // readableCopy refuses anything but a copy Clear made, and a tag nobody here
@@ -284,7 +341,7 @@ func (p *postgres) Rows(ctx context.Context, aside string, tags, items []string)
 	var out []Row
 	for _, group := range chunks(asked) {
 		var args []any
-		where := itemsWhere(tags, group, &args)
+		where := pgItemsWhere(tags, group, &args)
 		rows, queryErr := conn.Query(ctx, "SELECT * FROM "+quoteIdent(aside)+" WHERE "+where, args...)
 		if queryErr != nil {
 			return nil, queryErr

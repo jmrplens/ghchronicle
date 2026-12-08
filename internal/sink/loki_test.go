@@ -1095,3 +1095,45 @@ func TestTheDroppedMessageSaysHowManyAndHowOld(t *testing.T) {
 		}
 	}
 }
+
+// TestAPushLokiTookButForEntriesBehindIsWritten: Loki keeps every entry of a
+// push but the ones behind their stream's newest, and answers the whole push
+// with a 400. The body is production's, from the first pass after a restart
+// on 2026-12-08. Read as a failure, it held the family unmarked and sent the
+// pass again; read as written, the one ignored is a drop. A 400 for any other
+// reason, or one naming none, is still a failure.
+func TestAPushLokiTookButForEntriesBehindIsWritten(t *testing.T) {
+	behind := "entry with timestamp 2026-12-08 13:13:46 +0000 UTC ignored, reason: 'entry too far behind, " +
+		"entry timestamp is: 2026-12-08T13:13:46Z, oldest acceptable timestamp is: 2026-12-08T13:16:27Z',\n" +
+		"user 'fake', total ignored: 1 out of 26 for stream: {instance=\"nginx-server\", job=\"ghchronicle\", kind=\"workflow_run\"}"
+	for _, tc := range []struct {
+		name, body string
+		written    int
+		dropped    int
+		fails      bool
+	}{
+		{"behind", behind, 1, 1, false},
+		{"another reason", strings.Replace(behind, "entry too far behind", "line too long", 1), 0, 0, true},
+		{"no reason", "rate limited", 0, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, tc.body, http.StatusBadRequest)
+			}))
+			defer srv.Close()
+			l := NewLoki(srv.URL, "", nil, 0, 0, time.Second)
+			now := time.Now()
+			written, err := l.Write(t.Context(), []Point{
+				{Measurement: "gh_star", Tags: map[string]string{"user": "a", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now.Add(-time.Minute)},
+				{Measurement: "gh_star", Tags: map[string]string{"user": "b", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now},
+			})
+			d, dropped := errors.AsType[*DroppedError](err)
+			switch {
+			case tc.fails && (err == nil || dropped):
+				t.Errorf("Write = %d, %v, want a failure", written, err)
+			case !tc.fails && (!dropped || d.N != tc.dropped || written != tc.written):
+				t.Errorf("Write = %d, %v, want %d written and %d dropped", written, err, tc.written, tc.dropped)
+			}
+		})
+	}
+}
