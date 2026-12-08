@@ -57,6 +57,10 @@ func cost(b *builder) []Panel {
 		" SUM(quantity) AS quantity FROM gh_billing_usage" +
 		" WHERE $__timeFilter(time) AND unit = 'Minutes' GROUP BY 1, 2 ORDER BY 1"
 	mins := gp(bu, "quantity", "unit", "Minutes")
+	ai := "gh_ai_credit_usage"
+	aiPerDay := "SELECT " + timeBin + ", model AS series," +
+		" SUM(gross) AS cost FROM gh_ai_credit_usage WHERE $__timeFilter(time)" +
+		" GROUP BY 1, 2 ORDER BY 1"
 
 	// The (none) of a charge attributed to no repository is the node
 	// `_none_` in a Graphite path: the parentheses are not path characters
@@ -185,8 +189,25 @@ func cost(b *builder) []Panel {
 			GRDesc: "Graphite names each row repository and SKU from the path. " + grRows,
 			ES:     byRepoES, ESTF: byRepoEStf,
 		}),
+		panel("timeseries", "AI credits by model", box{W: 24, H: 8, X: 0, Y: 21},
+			[]Target{sqlTS(aiPerDay)}, &P{
+				Prom: []Target{promq("sum by (model) (github_ai_credit_usage_gross)",
+					legend("{{model}}"))},
+				Opts:     mergeOpts(Opts{"stack": true, "bars": true, "unit": "currencyUSD"}, dayBins),
+				SQLOpts:  seriesOpts,
+				PromOpts: Opts{"bars": false},
+				Desc: "The AI credits of the bill, per day, by the model that spent them, at " +
+					"list price. It is the same money as the bill's AI credit lines in the " +
+					"panels above, split another way, so it is drawn apart and added to " +
+					"nothing. A model Copilot chose on its own is named as GitHub names it, " +
+					"\"Auto: \" first, and is a series apart from the same model chosen by " +
+					"hand. " + bucketFollowsRange,
+				PromDesc: windowNote,
+				GR:       []Target{grq(perBucket(gp(ai, "gross"), gn(ai, "model")))},
+				ES:       []Target{b.esDaily(ai, b.mSum("gross"), "model", "", nil, "")},
+			}),
 		cacheEntries(b),
-		panel("table", "Cache against the ceiling", box{W: 24, H: 8, X: 0, Y: 29}, []Target{sqlT(
+		panel("table", "Cache against the ceiling", box{W: 24, H: 8, X: 0, Y: 37}, []Target{sqlT(
 			// Each repository's newest row. A cache is what GitHub holds now,
 			// and the largest of the range kept a repository at a size its
 			// evictions had since brought down, beside a tile and a table
@@ -296,7 +317,7 @@ func cacheEntries(b *builder) Panel {
 			{"d", costCacheIdle},
 		}, []string{ESF}, hideColumns(panelFullNameField, "@timestamp"))
 
-	return panel("table", "Cache entries by key", box{W: 24, H: 8, X: 0, Y: 21}, []Target{sqlT(
+	return panel("table", "Cache entries by key", box{W: 24, H: 8, X: 0, Y: 29}, []Target{sqlT(
 		`SELECT cache AS "Cache", SUM(size_bytes) AS "Size", repo AS "Repository",` +
 			` SUM(caches) AS "Entries",` +
 			` MIN(days_since_use) AS "` + costCacheIdle + `" FROM (` +

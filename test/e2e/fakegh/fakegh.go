@@ -140,6 +140,9 @@ var rest = map[string]string{
 	"/notifications":                                     "notifications.json",
 	"/users/octocat/settings/billing/usage":              "billing_usage.json",
 	"/organizations/" + Org + "/settings/billing/usage":  "billing_usage_org.json",
+	// Asked about each day the bill above charged AI credits on.
+	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
+	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
 	orgPath:                                         "org.json",
 	orgPath + "/repos":                              emptyPage,
 	orgPath + "/members":                            "org_members.json",

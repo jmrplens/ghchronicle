@@ -438,6 +438,13 @@ Verified, so nobody spends an afternoon on it again:
 - `/settings/billing/{actions,packages,shared-storage}`: 410 Gone.
   `/user/settings/billing/usage`: 404. Only `/users/{login}/settings/billing/usage`
   works, and it returns full RFC 3339 timestamps in a field documented as a date.
+- A date on the AI credit report. `/users/{login}/settings/billing/ai_credit/usage`
+  names the model and the tokens the usage report lacks, and no day: a month is
+  one line per model. Asked with `day=`, it answers that day, which on every day
+  checked (2026-12-08) added up to the usage report's `AICredits` line of the
+  day, so `billing` asks it about those days alone. A period that begins more
+  than two years back is a 400, not an empty list, and the token counts were zero
+  on every line before December 2026.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
 - `/user/installations`: 403 without a GitHub App.

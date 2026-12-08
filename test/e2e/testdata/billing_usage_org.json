@@ -25,6 +25,19 @@
       "netAmount": 38,
       "organizationName": "octo-org",
       "repositoryName": ""
+    },
+    {
+      "date": "@DAYS_AGO_9@T07:17:46Z",
+      "product": "ghas",
+      "sku": "Code Security AI Credits",
+      "quantity": 703.465044999,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 7.034650449,
+      "discountAmount": 7.034650449,
+      "netAmount": 0,
+      "organizationName": "octo-org",
+      "repositoryName": ""
     }
   ]
 }

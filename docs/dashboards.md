@@ -23,7 +23,7 @@ importer to choose their own.
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 162 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 163 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,13 +39,13 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
 | Security | 16 | 16 | 16 | 13 | 13 | 16 |
-| Cost | 6 | 6 | 6 | 6 | 6 | 6 |
+| Cost | 7 | 7 | 7 | 7 | 7 | 7 |
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
 | Activity | 9 | 9 | 9 | 8 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **160** | **160** | **155** | **150** | **134** | **160** |
+| **Total** | **161** | **161** | **156** | **151** | **135** | **161** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -700,14 +700,14 @@ most rows, which in a repository with more open items than that could be any.
 > **Read the review wait carefully**
 >
 > The tile counts the first review by somebody other than the author and other
-> than a bot, so on an account reviewed by bots alone it reads "no human
-> review" rather than the bots' few seconds. It is named for that, because "Time to first
-> review" over No data read as nothing having been reviewed at all: measured
-> here on 2026-09-17, 703 of 825 pull requests in a fortnight had a first
-> review and none of them had one from anybody else, and the field holds
+> than a bot, so on an account reviewed by bots alone it reads "no human review"
+> rather than the bots' few seconds. It is named for that, because "Time to
+> first review" over No data read as nothing having been reviewed at all:
+> measured here on 2026-09-17, 703 of 825 pull requests in a fortnight had a
+> first review and none of them had one from anybody else, and the field holds
 > fourteen rows in the whole store. Nine pull requests in ten had a bot review
-> inside a minute; the Reviewers table shows that, with each bot marked
-> as one and the author's own replies as one row.
+> inside a minute; the Reviewers table shows that, with each bot marked as one
+> and the author's own replies as one row.
 
 <!-- -->
 
@@ -813,13 +813,12 @@ the commit, and its Run link and run number are the newest failed run's.
 > **This section keeps its own range**
 >
 > The six panels over `gh_commit` are pinned to ninety days whatever the range
-> picker is set to, and Grafana says so beside each title. One row per commit
-> is one Parquet file per commit in InfluxDB 3 Core, which refuses a query that
-> would open more than forty thousand: measured, a range of 270 days opened
-> just under that limit and answered, 300 days was refused, and the refusal
-> reaches the reader as an empty panel rather than as an error. Ninety days
-> opens a third of the limit, which leaves room for the history to keep
-> growing.
+> picker is set to, and Grafana says so beside each title. One row per commit is
+> one Parquet file per commit in InfluxDB 3 Core, which refuses a query that
+> would open more than forty thousand: measured, a range of 270 days opened just
+> under that limit and answered, 300 days was refused, and the refusal reaches
+> the reader as an empty panel rather than as an error. Ninety days opens a
+> third of the limit, which leaves room for the history to keep growing.
 
 Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` and
 `gh_repo_activity`.
@@ -993,7 +992,8 @@ Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 ### Cost
 
 Gross, the part covered by the plan, what was actually billed, Actions minutes,
-cost over time by product, minutes over time by SKU, and usage by repository.
+cost over time by product, minutes over time by SKU, usage by repository, and
+AI credits by model.
 
 ![The Cost section: a tile group reading 360 dollars gross, 249 covered by the plan, 111 actually billed and 21.9 thousand Actions minutes, cost per day by product, minutes per day by SKU, the usage by repository table with SKU, quantity, unit and price, the cache entries by key, and the cache against the ceiling](../site/src/assets/dashboards/cost.png)
 
@@ -1006,6 +1006,14 @@ other panel, because the list that bills and the list that is swept are not the
 same list. A charge that belongs to no repository, which is what a Copilot seat
 is, is left out of that table in every store: it is a row of the bill and not a
 repository called (none). The spend totals above it include it.
+
+AI credits by model is the bill's AI credits again, per day, split by the model
+that spent them rather than by repository, so it is drawn on its own and added
+to nothing: the spend totals already count the same money once. A model Copilot
+picked on its own is named with `Auto:` first, as GitHub names it, and is a
+series apart from the same model picked by hand. The token counts are stored
+but not drawn, since GitHub has only kept them since December 2026 and a column
+no row has written would refuse the panel.
 
 The two cache panels are about the ceiling. GitHub caps a repository at ten
 gigabytes and evicts the least recently used entry past it, so the bar is each
@@ -1026,7 +1034,8 @@ value last pushed for each ref, so an evicted ref still counts there until the
 exporter drops it a day later, or, pushed over OTLP, until the process
 restarts.
 
-Reads `gh_billing_usage`, `gh_actions_cache` and `gh_actions_cache_entry`.
+Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` and
+`gh_actions_cache_entry`.
 
 ### Organizations
 

@@ -169,6 +169,16 @@ var promRules = map[string]rule{
 		mode: sum, keep: []string{"org", "product", "sku", "unit", "owner", "repo", "full_name"},
 		highest: []string{"price_per_unit"},
 	},
+	// The same money as the bill's AI credit lines, split by model; a panel
+	// reads one or the other, never both added up.
+	"gh_ai_credit_usage": {
+		mode: sum, keep: []string{"product", "sku", "model", "unit"},
+		highest: []string{"price_per_unit"},
+	},
+	"gh_org_ai_credit_usage": {
+		mode: sum, keep: []string{"org", "product", "sku", "model", "unit"},
+		highest: []string{"price_per_unit"},
+	},
 
 	// Dated items, reduced to a count and the mean of their numbers.
 	"gh_pull_request": {mode: count, as: "gh_pull_requests", keep: []string{"owner", "repo", "full_name", "state"}},
