@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/dashboards"
@@ -118,9 +121,13 @@ func setupConfig(a setupAnswers, now time.Time) string {
 		b.WriteString("  postgres:\n    dsn: ${DATABASE_URL}\n")
 	case "elasticsearch":
 		// The prefix every panel reads, with no hyphen of its own: the sink
-		// puts one between it and the measurement.
-		fmt.Fprintf(&b, "  elasticsearch:\n    url: %s\n    prefix: %s\n",
-			a.SinkURL, dashboards.ElasticsearchPrefix)
+		// puts one between it and the measurement. Unless the configuration
+		// this replaces wrote elsewhere and was told to go on doing so.
+		prefix := dashboards.ElasticsearchPrefix
+		if a.Prefix != "" {
+			prefix = yamlScalar(a.Prefix)
+		}
+		fmt.Fprintf(&b, "  elasticsearch:\n    url: %s\n    prefix: %s\n", a.SinkURL, prefix)
 		if a.SinkKey != "" {
 			b.WriteString("    api_key: ${ES_API_KEY}\n")
 		}
@@ -136,6 +143,17 @@ func setupConfig(a setupAnswers, now time.Time) string {
 	}
 	fmt.Fprintf(&b, "\nstate_file: %s\n", defaultStatePath())
 	return b.String()
+}
+
+// yamlScalar is a value read back from a configuration, written so YAML reads
+// it the same again: quoted when a plain scalar would be read as something
+// else.
+func yamlScalar(s string) string {
+	out, err := yaml.Marshal(s)
+	if err != nil {
+		return strconv.Quote(s)
+	}
+	return strings.TrimSuffix(string(out), "\n")
 }
 
 // setupEnvironment is the credentials the configuration refers to, which do not
@@ -158,9 +176,10 @@ func setupEnvironment(a setupAnswers) (string, bool) {
 	return b.String(), b.Len() > 0
 }
 
-// envLine is one assignment of the credentials file, which two readers take:
-// systemd as an EnvironmentFile, and a shell that sources it. A connection
-// string with an & in it is two commands to the second.
+// envLine is one assignment of the credentials file, which three readers take:
+// systemd as an EnvironmentFile, the binary given -env-file, which reads it as
+// systemd does, and a shell that sources it by hand. A connection string with
+// an & in it is two commands to the last.
 //
 // Double quotes with the four characters a POSIX shell reads inside them
 // escaped, which systemd reads back the same way. Not single quotes: the way a
@@ -226,30 +245,12 @@ func writeCredentials(ask *asker, answers setupAnswers, configPath string) error
 	return nil
 }
 
-// loadCredentials is what puts the credentials file into the environment of
-// the shell of goos. The system is passed rather than read, so that the form
-// for another one is at least built on every machine.
-func loadCredentials(goos, path string) string {
-	quoted := config.QuotePathFor(goos, path)
-	if goos == "windows" {
-		// PowerShell sources no such file, so this reads what envLine writes:
-		// a name, and a value with or without quotes around it and with its
-		// escapes undone.
-		return "Get-Content -Encoding UTF8 -LiteralPath " + quoted +
-			` | ForEach-Object { if ($_ -match '^(\w+)="?(.*?)"?$') ` +
-			`{ Set-Item "Env:$($Matches[1])" ($Matches[2] -replace '\\(.)', '$1') } }`
-	}
-	return "set -a; . " + quoted + "; set +a"
-}
-
-// tryOnce is the command that runs one sweep with the credentials loaded, as
-// the lines to type. In a subshell where there is one, so that they are that
-// run's and not left in the shell it was typed into.
-func tryOnce(goos, configPath string) []string {
-	once := exeName() + " -config " + config.QuotePathFor(goos, configPath) + " -once"
-	env := credentialsPath(configPath)
-	if goos == "windows" {
-		return []string{loadCredentials(goos, env), once}
-	}
-	return []string{"( " + loadCredentials(goos, env) + "; " + once + " )"}
+// tryOnce is the command that runs one sweep with the credentials loaded. The
+// binary reads the file itself, so the line is the same in every shell, and
+// what it holds is that run's and is not left in the shell it was typed into.
+// It used to source the file in a subshell, and in PowerShell, which sources
+// no such file, to parse it with a line of its own.
+func tryOnce(goos, configPath string) string {
+	return exeName() + " -config " + config.QuotePathFor(goos, configPath) +
+		" -env-file " + config.QuotePathFor(goos, credentialsPath(configPath)) + " -once"
 }

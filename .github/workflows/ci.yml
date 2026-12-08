@@ -924,6 +924,39 @@ jobs:
         shell: bash
         run: bash .github/scripts/go-test-crash-aware.sh test-results/unit-suite -count=1 -timeout=30m ./cmd/... ./internal/...
 
+      # The launchd agent and the scheduled task -setup writes, handed to the
+      # system's own reader, which is the one test of them no other machine
+      # can run: a test writes them by the path -setup takes, into a directory
+      # whose name needs every escape, and the step after it lints the agent
+      # or registers the task and deletes it again. The unit suite above
+      # already starts the binary with what each file gives it, and has
+      # systemd-analyze check the unit on Linux. A hosted runner's account is
+      # an administrator, so the task registering here says nothing of an
+      # account that is not one.
+      - name: Write the service files -setup writes
+        if: matrix.os != 'ubuntu-latest'
+        env:
+          GHC_SERVICE_FILES: ${{ runner.temp }}/service files
+        run: go test -count=1 -run '^TestWriteTheServiceFilesForTheSystem$' -v ./cmd/ghchronicle
+
+      - name: launchd reads the agent
+        if: matrix.os == 'macos-latest'
+        run: plutil -lint "$RUNNER_TEMP/service files/io.jmrp.ghchronicle.plist"
+
+      # PowerShell rather than bash: Git Bash rewrites /create into a path.
+      - name: Task Scheduler registers the task
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $task = Join-Path $env:RUNNER_TEMP 'service files\ghchronicle-task.xml'
+          schtasks /create /tn ghchronicle-ci /xml "$task"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          schtasks /query /tn ghchronicle-ci /v /fo list
+          $queried = $LASTEXITCODE
+          schtasks /delete /tn ghchronicle-ci /f
+          if ($queried -ne 0) { exit $queried }
+          exit $LASTEXITCODE
+
       # The installers, which live in the root package and so are not in the
       # suite above. This is the only place they meet the systems they are
       # written for: install.sh against a real macOS, where the shell is bash

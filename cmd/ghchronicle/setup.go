@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/dashboards"
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/grafana"
 )
@@ -34,6 +37,9 @@ type setupAnswers struct {
 	SinkURL string
 	SinkKey string
 	Bucket  string
+	// Prefix is an Elasticsearch prefix kept from the configuration this
+	// replaces, when it was not the dashboard's; see keepPrefix.
+	Prefix string
 
 	Dashboard    bool
 	GrafanaURL   string
@@ -233,6 +239,9 @@ func writeSetup(ask *asker, answers setupAnswers, path string, now time.Time) er
 	if err := mayReplace(ask, path, credentialsPath(path)); err != nil {
 		return err
 	}
+	if err := keepPrefix(ask, &answers, path); err != nil {
+		return err
+	}
 	// The state's directory as well as the configuration's: a unit names it as
 	// the one place it may write, and systemd refuses to start one whose place
 	// is not there.
@@ -241,6 +250,12 @@ func writeSetup(ask *asker, answers setupAnswers, path string, now time.Time) er
 			return err
 		}
 	}
+	// Written over rather than replaced, so a configuration already there
+	// keeps its owner and its mode, and a new one is the account's alone. It
+	// holds no credential, so its mode protects nothing this writes, and the
+	// systemd page installs it world readable for a service that runs as an
+	// account of its own: a chmod 0600, or a file replaced by root's, would
+	// leave that service unable to read its configuration at the next start.
 	if err := os.WriteFile(path, []byte(setupConfig(answers, now)), 0o600); err != nil {
 		return err
 	}
@@ -255,6 +270,59 @@ func writeSetup(ask *asker, answers setupAnswers, path string, now time.Time) er
 		}
 	}
 	sayNext(ask, path)
+	return nil
+}
+
+// keepPrefix asks, before a configuration that writes to Elasticsearch is
+// replaced, whether to keep the index prefix it names when that is not the one
+// the dashboard reads. -setup in 2.8.0 wrote `ghchronicle-`, which with the
+// sink's own hyphen is `ghchronicle--gh_repo`, and a setup run again over it
+// changed the prefix without a word: the rows already stored stayed in the old
+// indices, and the write ledger, which keys on the sink and not on the index,
+// never sent them to the new ones. Keeping it is the default, because moving
+// takes a reindex this cannot do.
+func keepPrefix(ask *asker, answers *setupAnswers, path string) error {
+	if answers.Sink != "elasticsearch" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var existing struct {
+		Sinks struct {
+			Elasticsearch *struct {
+				Prefix string `yaml:"prefix"`
+			} `yaml:"elasticsearch"`
+		} `yaml:"sinks"`
+	}
+	if yaml.Unmarshal(data, &existing) != nil || existing.Sinks.Elasticsearch == nil {
+		return nil
+	}
+	old := strings.TrimSpace(existing.Sinks.Elasticsearch.Prefix)
+	// The sink lowercases every index it names, and an empty prefix is its
+	// default, which is the dashboard's.
+	if old == "" || strings.EqualFold(old, dashboards.ElasticsearchPrefix) {
+		return nil
+	}
+	from := strings.ToLower(old) + "-<measurement>"
+	to := dashboards.ElasticsearchPrefix + "-<measurement>"
+	ask.sayf("%s writes to the indices %s, and the dashboard reads %s.", path, from, to)
+	ask.sayf("A new prefix starts empty indices: what is stored stays where it is, and")
+	ask.sayf("rows already written are not sent again.")
+	keep, err := ask.yes("Keep writing where it does?", true)
+	if err != nil {
+		return err
+	}
+	if keep {
+		answers.Prefix = old
+		ask.sayf("  kept %s. For the dashboard to read it: stop the service, reindex", old)
+		ask.sayf("  each %s into %s, change prefix to %s and start it.", from, to, dashboards.ElasticsearchPrefix)
+	} else {
+		ask.sayf("  writing %s. The dashboard shows what is written from now on until you", dashboards.ElasticsearchPrefix)
+		ask.sayf("  reindex each %s into %s.", from, to)
+	}
+	ask.sayf("")
 	return nil
 }
 
@@ -289,10 +357,8 @@ func mayReplace(ask *asker, paths ...string) error {
 // configuration only names, and where every other command finds it.
 func sayNext(ask *asker, path string) {
 	where := "Try it once, before anything runs on a timer"
-	switch h := thisHost(); {
-	case h.goos == "windows":
-		where += ", in PowerShell"
-	case h.root:
+	h := thisHost()
+	if h.root {
 		// The credentials are root's alone, so this run by anybody else
 		// answers that it may not read them.
 		where += ", as root"
@@ -300,12 +366,11 @@ func sayNext(ask *asker, path string) {
 	ask.sayf("")
 	ask.sayf("%s:", where)
 	ask.sayf("")
-	for _, line := range tryOnce(thisHost().goos, path) {
-		ask.sayf("  %s", line)
-	}
+	ask.sayf("  %s", tryOnce(h.goos, path))
 	ask.sayf("")
-	ask.sayf("Every other command needs that -config too. Without it, it reads")
-	ask.sayf("%s in the directory it is run from.", configName)
+	ask.sayf("Every other command needs that -config too, and -env-file wherever the")
+	ask.sayf("credentials are not already in the environment. Without -config, it")
+	ask.sayf("reads %s in the directory it is run from.", configName)
 }
 
 // exeName is how to call this from a shell, which is its name and not its

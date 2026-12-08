@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/base64"
 	"net/http"
 	"os"
 	"os/exec"
@@ -104,7 +103,7 @@ func TestAPlainSetupWritesWhereTheServiceWillLook(t *testing.T) {
 	if serviceKind() == "" {
 		return
 	}
-	unit, err := os.ReadFile(servicePath())
+	unit, err := readServiceFile(servicePath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +140,7 @@ func TestASetupNamesARelativeConfigWhole(t *testing.T) {
 	if serviceKind() == "" {
 		return
 	}
-	unit, err := os.ReadFile(servicePath())
+	unit, err := readServiceFile(servicePath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,9 +233,11 @@ func readBesideConfig(t *testing.T) string {
 	return string(written)
 }
 
-// TestTheCommandItSaysToTryLoadsTheCredentials, by running it. The line was
-// the binary alone, which answered that GITHUB_TOKEN was unset: only systemd
-// ever read the file beside the configuration.
+// TestTheCommandItSaysToTryLoadsTheCredentials, by running it through a
+// shell. The line was the binary alone, which answered that GITHUB_TOKEN was
+// unset: only systemd ever read the file beside the configuration. It now
+// hands the binary that file, and what the binary reads from it is what was
+// typed.
 func TestTheCommandItSaysToTryLoadsTheCredentials(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil || runtime.GOOS == "windows" {
@@ -256,26 +257,32 @@ func TestTheCommandItSaysToTryLoadsTheCredentials(t *testing.T) {
 	}
 	// A script in the binary's place, which prints what it was started with.
 	stub := filepath.Join(t.TempDir(), "stub")
-	if err = os.WriteFile(stub,
-		[]byte("printf '%s\\n' \"$GITHUB_TOKEN\" \"$DATABASE_URL\" \"$@\"\n"), 0o600); err != nil {
+	if err = os.WriteFile(stub, []byte("printf '%s\\n' \"$@\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(line, " "+exeName()+" -config ") {
+	if !strings.HasPrefix(line, exeName()+" -config ") {
 		t.Fatalf("no command to try in:\n%s", said)
 	}
-	line = strings.Replace(line, " "+exeName()+" ", " sh "+stub+" ", 1)
-	cmd := exec.CommandContext(t.Context(), sh, "-c", line+`; printf '%s' "$GITHUB_TOKEN"`)
+	line = strings.Replace(line, exeName()+" ", "sh "+stub+" ", 1)
+	cmd := exec.CommandContext(t.Context(), sh, "-c", line)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
 	got, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%q: %v\n%s", line, err, got)
 	}
 	path, _ := filepath.Abs(filepath.Join("my setup", "config.yaml"))
-	// Nothing after the last newline: the credentials are for that run and
-	// are not left in the shell it was typed into.
-	want := strings.Join([]string{"ghp_atoken", dsn, "-config", path, "-once", ""}, "\n")
+	env := credentialsPath(path)
+	want := strings.Join([]string{"-config", path, "-env-file", env, "-once", ""}, "\n")
 	if string(got) != want {
-		t.Errorf("%q ran with\n%s\nwant\n%s", line, got, want)
+		t.Fatalf("%q ran with\n%s\nwant\n%s", line, got, want)
+	}
+	read := map[string]string{}
+	if _, err = config.LoadEnvFile(env, func(string) (string, bool) { return "", false },
+		func(name, value string) error { read[name] = value; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if read["GITHUB_TOKEN"] != "ghp_atoken" || read["DATABASE_URL"] != dsn {
+		t.Errorf("the binary reads %q from %s, want what was typed", read, env)
 	}
 }
 
@@ -291,8 +298,9 @@ var credentialValues = []string{
 	"percent%h%%", "eñe", "=equals=", "=ls", "a:=ls", "ends==", "'quoted'", `"quoted"`,
 }
 
-// TestEveryCredentialReadsBackFromAShell, sourced the way the command the
-// setup prints does it.
+// TestEveryCredentialReadsBackFromAShell, sourced by hand, which the file
+// is still written to take: somebody running a command of their own with the
+// credentials loaded does it this way.
 func TestEveryCredentialReadsBackFromAShell(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -306,7 +314,7 @@ func TestEveryCredentialReadsBackFromAShell(t *testing.T) {
 		for _, value := range credentialValues {
 			env := writeCredentialFile(t, value)
 			cmd := exec.CommandContext(t.Context(), shell, "-c",
-				loadCredentials("linux", env)+`; printf '%s|' "$GITHUB_TOKEN" "$DATABASE_URL"; printenv DATABASE_URL`)
+				"set -a; . "+config.QuotePathFor("linux", env)+"; set +a"+`; printf '%s|' "$GITHUB_TOKEN" "$DATABASE_URL"; printenv DATABASE_URL`)
 			got, runErr := cmd.CombinedOutput()
 			want := "t|" + value + "|" + value + "\n"
 			if runErr != nil || string(got) != want {
@@ -359,35 +367,26 @@ func TestALeftoverTemporaryFileOpensNothing(t *testing.T) {
 	}
 }
 
-// TestEveryCredentialReadsBackFromPowerShell, where there is one: it has no
-// sourcing of such a file, so the command carries its own reading of it.
-func TestEveryCredentialReadsBackFromPowerShell(t *testing.T) {
+// TestEveryCredentialReadsBackFromTheBinary, which reads the file itself
+// wherever no systemd does: the launchd agent, the Windows task and the
+// command -setup prints all hand it -env-file. It has to read each value as
+// systemd reads it, or the one file means two things.
+func TestEveryCredentialReadsBackFromTheBinary(t *testing.T) {
 	t.Parallel()
-	var shell string
-	for _, name := range []string{"powershell", "pwsh"} {
-		if found, err := exec.LookPath(name); err == nil {
-			shell = found
-			break
-		}
-	}
-	if shell == "" {
-		t.Skip("no PowerShell here")
-	}
 	for _, value := range credentialValues {
 		env := writeCredentialFile(t, value)
-		// Encoded, because what a console prints is in the console's own
-		// encoding and not in the file's.
-		script := env + ".ps1"
-		body := loadCredentials("windows", env) +
-			"\n[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:DATABASE_URL))\n"
-		if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
+		read := map[string]string{}
+		if _, err := config.LoadEnvFile(env, func(string) (string, bool) { return "", false },
+			func(name, value string) error { read[name] = value; return nil }); err != nil {
+			t.Errorf("%q: %v", value, err)
+			continue
 		}
-		out, err := exec.CommandContext(t.Context(), shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-			"-File", script).CombinedOutput()
-		got, decodeErr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
-		if err != nil || decodeErr != nil || string(got) != value {
-			t.Errorf("read %q as %q (%v, %v):\n%s", value, got, err, decodeErr, out)
+		if read["GITHUB_TOKEN"] != "t" || read["DATABASE_URL"] != value {
+			t.Errorf("read %q as %q", value, read["DATABASE_URL"])
+		}
+		raw, _ := strings.CutPrefix(strings.TrimSuffix(envLine("X", value), "\n"), "X=")
+		if systemd := systemdReads(raw); systemd != read["DATABASE_URL"] {
+			t.Errorf("%s: systemd reads %q and the binary %q", raw, systemd, read["DATABASE_URL"])
 		}
 	}
 }

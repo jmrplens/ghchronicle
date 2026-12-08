@@ -1,11 +1,16 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf16"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
 
 // Running it by itself, on each system.
@@ -15,10 +20,16 @@ import (
 // and hoping. Somebody who reads what it wrote before enabling it is being
 // careful, not slow, and the commands are the same either way.
 
-// serviceMode is what a unit, an agent or a task is written with. It names a
-// binary and a path and nothing secret, and the thing that reads it is the
+// serviceMode is what a unit or a task is written with. It names a binary and
+// two paths and nothing secret, and the thing that reads a system unit is the
 // init system rather than the account that wrote it.
 const serviceMode = 0o644
+
+// agentMode is what the launchd agent is written with. launchd reads an agent
+// as the account it belongs to, so closing it costs nothing, and the macOS
+// page teaches a hand-written agent that carries the token in
+// EnvironmentVariables: one edited that way is already closed.
+const agentMode = 0o600
 
 // host is the three things about a machine that decide where a service goes
 // and what it is called.
@@ -33,6 +44,10 @@ type host struct {
 	root    bool
 	home    string
 	appdata string
+	// account is who a Windows task runs as and whose logon starts it, as
+	// DOMAIN\name. Empty leaves both out, and Task Scheduler then takes the
+	// account that registers it.
+	account string
 }
 
 // anotherHost, when a test sets it, is the machine the setup takes this one
@@ -46,12 +61,42 @@ func thisHost() host {
 		return *anotherHost
 	}
 	home, _ := os.UserHomeDir()
+	account := ""
+	if u, err := user.Current(); err == nil {
+		account = u.Username
+	}
 	return host{
 		goos:    runtime.GOOS,
 		root:    runtime.GOOS != "windows" && os.Geteuid() == 0,
 		home:    home,
 		appdata: os.Getenv("APPDATA"),
+		account: account,
 	}
+}
+
+// serviceMode is the mode the file for this system is written with.
+func (h host) serviceMode() os.FileMode {
+	if h.goos == "darwin" {
+		return agentMode
+	}
+	return serviceMode
+}
+
+// encode is the bytes of the file for this system. A task is UTF-16LE with a
+// byte order mark, because its declaration says UTF-16: the same text in one
+// byte a character is a document XML parsers refuse, "labelled UTF-16 but
+// has UTF-8 content", and Windows' own tools write a task that way.
+func (h host) encode(body string) []byte {
+	if h.goos != "windows" {
+		return []byte(body)
+	}
+	units := utf16.Encode([]rune(strings.ReplaceAll(body, "\n", "\r\n")))
+	out := make([]byte, 0, 2+2*len(units))
+	out = binary.LittleEndian.AppendUint16(out, 0xfeff)
+	for _, u := range units {
+		out = binary.LittleEndian.AppendUint16(out, u)
+	}
+	return out
 }
 
 // serviceKind is what this system calls a thing that runs by itself, or "" for
@@ -123,14 +168,15 @@ func writeServiceAt(ask *asker, configPath, path string) error {
 	if err != nil {
 		binary = "ghchronicle"
 	}
-	body, start := serviceFile(binary, configPath, credentialsPath(configPath), path)
+	h := thisHost()
+	body, start := h.serviceFile(binary, configPath, credentialsPath(configPath), path)
 	if mkErr := os.MkdirAll(filepath.Dir(path), configDirMode); mkErr != nil {
 		return mkErr
 	}
-	// The unit itself carries no credential, and systemd reads it as root
-	// whatever the account that wrote it: that is what serviceMode is about,
-	// and why it is not the 0600 the environment file beside it takes.
-	if writeErr := os.WriteFile(path, []byte(body), serviceMode); writeErr != nil {
+	// Replaced rather than written over, because a mode is only asked for
+	// when a file is created: os.WriteFile kept the 0644 of an agent an
+	// earlier release wrote, whatever this one asked.
+	if writeErr := replaceFileMode(path, h.encode(body), h.serviceMode()); writeErr != nil {
 		return writeErr
 	}
 	ask.sayf("Wrote %s", path)
@@ -156,11 +202,12 @@ func (h host) serviceFile(binary, configPath, envPath, servicePath string) (body
 		return systemdUnit(binary, configPath, envPath, h), h.systemdCommands()
 	case "darwin":
 		return launchdPlist(binary, configPath, envPath), []string{
-			"launchctl load " + servicePath,
+			"launchctl load " + config.QuotePathFor(h.goos, servicePath),
 		}
 	case "windows":
-		return windowsTask(binary, configPath), []string{
+		return windowsTask(binary, configPath, envPath, h.account), []string{
 			`schtasks /create /tn ghchronicle /xml "` + servicePath + `"`,
+			"schtasks /run /tn ghchronicle",
 		}
 	}
 	return "", nil
@@ -194,7 +241,45 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
 WantedBy=%s
-`, binary, configPath, envPath, filepath.Dir(defaultStatePath()), h.systemdTarget())
+`, systemdWord(binary, true), systemdWord(configPath, true), systemdSpecifiers(envPath),
+		systemdWord(filepath.Dir(defaultStatePath()), false), h.systemdTarget())
+}
+
+// systemdWord is one word of a unit's command line or of a list of paths, as
+// systemd reads it back. A word of nothing but letters, digits and
+// _-./:@+=, is written as it is, but for the % systemd reads as a specifier;
+// any other is double quoted, with a backslash and a double quote escaped. A
+// space split the path in two, and a % in a directory name was replaced by
+// what its specifier stands for, so the unit started a binary that is not
+// there or read a configuration nobody wrote.
+//
+// dollars is for ExecStart=, where systemd replaces $NAME and ${NAME} with
+// the environment and reads $$ as a dollar sign. In ReadWritePaths= a dollar
+// is itself, and $$ would be two.
+func systemdWord(s string, dollars bool) string {
+	quote := strings.ContainsFunc(s, func(r rune) bool {
+		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' ||
+			strings.ContainsRune("_-./:@+=,%", r))
+	})
+	pairs := []string{"%", "%%"}
+	if dollars {
+		pairs = append(pairs, "$", "$$")
+	}
+	if quote {
+		pairs = append(pairs, `\`, `\\`, `"`, `\"`)
+	}
+	s = strings.NewReplacer(pairs...).Replace(s)
+	if quote {
+		return `"` + s + `"`
+	}
+	return s
+}
+
+// systemdSpecifiers is a value systemd takes whole, as it takes the path of
+// EnvironmentFile=: a quote there would be part of the name, so only the %
+// it reads as a specifier is doubled.
+func systemdSpecifiers(s string) string {
+	return strings.ReplaceAll(s, "%", "%%")
 }
 
 // systemdTarget differs between a machine's own service and an account's.
@@ -224,6 +309,12 @@ func (h host) systemdCommands() []string {
 
 // launchdPlist is the agent. KeepAlive rather than RunAtLoad alone, so it comes
 // back the way the systemd unit does.
+//
+// launchd has no EnvironmentFile and starts the binary with no shell in
+// between, so the agent hands the credentials file to the binary, which reads
+// it itself. Up to 2.8.x it set a variable naming the file that nothing read,
+// and every agent started without a token, exited, and was started again by
+// KeepAlive.
 func launchdPlist(binary, configPath, envPath string) string {
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -235,46 +326,68 @@ func launchdPlist(binary, configPath, envPath string) string {
     <string>%s</string>
     <string>-config</string>
     <string>%s</string>
+    <string>-env-file</string>
+    <string>%s</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <!-- launchd has no EnvironmentFile, so the credentials are read by the
-       shell that starts it. The file is %s and only you can read it. -->
-  <key>EnvironmentVariables</key>
-  <dict><key>GHCHRONICLE_ENV_FILE</key><string>%s</string></dict>
   <key>StandardOutPath</key><string>/tmp/ghchronicle.log</string>
   <key>StandardErrorPath</key><string>/tmp/ghchronicle.log</string>
 </dict>
 </plist>
-`, binary, configPath, envPath, envPath)
+`, xmlText(binary), xmlText(configPath), xmlText(envPath))
 }
 
-// windowsTask is the task, as an XML schtasks takes. Every fifteen minutes
-// rather than one long-running process, because that is what a scheduled task
-// is for and Windows has no unit file.
-func windowsTask(binary, configPath string) string {
+// windowsTask is the task, as an XML schtasks takes: started at the account's
+// logon and left running, so each family keeps its own cadence, and started
+// again a minute after it fails. A task has no environment of its own to give,
+// so the credentials file goes to the binary, which reads it itself.
+//
+// At the account's own logon and as that account, not at boot: a boot trigger
+// belongs to the machine and takes an administrator to register, and the task
+// named no principal to run as. The two battery settings turn Task
+// Scheduler's defaults round, which would not start it on a laptop on battery
+// and would stop it when the charger came out.
+func windowsTask(binary, configPath, envPath, account string) string {
+	userID := ""
+	if account != "" {
+		userID = "<UserId>" + xmlText(account) + "</UserId>"
+	}
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>ghchronicle, GitHub metrics collector</Description>
   </RegistrationInfo>
   <Triggers>
-    <BootTrigger><Enabled>true</Enabled></BootTrigger>
+    <LogonTrigger><Enabled>true</Enabled>%s</LogonTrigger>
   </Triggers>
+  <Principals>
+    <Principal id="Author">%s<LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>
+  </Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
     <RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
   </Settings>
-  <Actions>
+  <Actions Context="Author">
     <Exec>
       <Command>%s</Command>
-      <Arguments>-config "%s"</Arguments>
+      <Arguments>-config "%s" -env-file "%s"</Arguments>
     </Exec>
   </Actions>
 </Task>
-`, binary, configPath)
+`, userID, userID, xmlText(binary), xmlText(configPath), xmlText(envPath))
+}
+
+// xmlText is s as the text of an XML element: a folder called R&D made either
+// file a document no parser takes. The three named escapes every XML reader
+// knows, and no numeric reference, so nothing hangs on how far a reader goes
+// beyond them.
+func xmlText(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 // hiddenReader reads a line without echoing it, where the terminal can be told
