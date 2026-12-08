@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
@@ -161,6 +162,20 @@ func TestEachFamilyAloneWritesWhatItWritesInTheWholeSweep(t *testing.T) {
 		if len(writers[m]) == 0 {
 			t.Errorf("%s is in identity.json, yet no family alone writes it: %v", m,
 				slices.Sorted(maps.Keys(writers)))
+		}
+	}
+}
+
+// TestEveryLokiStreamLooksBackTheFamilyThatWritesIt: a Loki stream looks back
+// the cadence of the family its table names, since a line is first seen at
+// that family's next pass. A family named wrong, or one that writes nothing
+// of the measurement, gives a stream the wrong horizon, and up to 2.8.1 the
+// streams were a hand list that left forks, packages and webhooks at max_age.
+func TestEveryLokiStreamLooksBackTheFamilyThatWritesIt(t *testing.T) {
+	writers := familyWriters(t)
+	for m, s := range sink.LokiStreams() {
+		if got := writers[m]; len(got) != 1 || got[0] != s.Family {
+			t.Errorf("the %s stream looks back %q, and %s is written by %v", s.Kind, s.Family, m, got)
 		}
 	}
 }

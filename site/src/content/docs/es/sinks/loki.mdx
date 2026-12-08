@@ -135,8 +135,8 @@ costar el envío entero.
 Súbelo solo si has subido a juego el `max_chunk_age` de Loki, ya que la ventana
 es la mitad.
 
-Una release es el evento que muestra lo que cuesta el horizonte, y uno de los
-dos streams que miran más atrás. Su línea se genera a partir de
+Una release es el evento que muestra lo que cuesta el horizonte, y por qué
+todos los streams miran más atrás. Su línea se genera a partir de
 `gh_release_published`, en el momento en que se publicó la release. Antes salía
 de `gh_release`, que se sella en la pasada porque sus descargas se mueven, así
 que cada pasada de repositorios volvía a enviar todas las releases. Medido con
@@ -151,23 +151,18 @@ corrieron antes, un reinicio. Con `repo` y `max_age` en su hora por omisión,
 veía más vieja.
 
 Así que el stream de releases mira atrás la cadencia de `repo` más `max_age`:
-dos horas por omisión, siete con `repo: 6h`. Una contribución externa es un
-segundo stream que lo hace, por la misma razón: su línea se fecha cuando se cerró
-el elemento, y la primera pasada que lo ve es la de `outbound` siguiente, así
-que el stream mira atrás la cadencia de `outbound` más `max_age`, dos horas por
-omisión. Antes de 2.6.1 tenía solo `max_age`, y un cierre se enviaba solo si la
-pasada siguiente escribía dentro de la hora, cosa que una pasada horaria no
-hace con un elemento cerrado en los segundos posteriores a que la anterior
-leyera las búsquedas, ni, cuando se retrasa, con uno cerrado en los minutos que
-lleva de retraso. Un push que se saltó o incumplió una regla es el tercero: su
-línea se fecha cuando se hizo el push, y la primera pasada que lo ve es la
-pasada diaria de `rulesets` siguiente, así que su stream mira atrás la cadencia
-de `rulesets` más `max_age`, veinticinco horas por omisión. Una versión de
-ruleset, fechada cuando se guardó y leída por la misma pasada diaria, mira atrás
-lo mismo. Y desde 2.9.0 también los advisories y los arreglos, fechados cuando
-un advisory se publicó o se cerró y cuando un arreglo se mergeó o se cerró, y
-leídos por las pasadas horarias de `advisories` y `reported` siguientes: dos
-horas por omisión.
+dos horas por omisión, siete con `repo: 6h`. Cada uno de los demás streams hace
+lo mismo con la cadencia de la familia que lo escribe, porque toda línea se
+fecha cuando ocurrió lo que cuenta y la ve primero la pasada siguiente de esa
+familia: una contribución externa en su cierre, por `outbound`; un fork en su
+creación, por `forks`, trece horas por omisión; una versión de paquete, por
+`profile`; una entrega de webhook, por `settings`, siete horas; un push que se
+saltó o incumplió una regla, por la pasada diaria de `rulesets`, veinticinco.
+Hasta 2.8.1 solo las releases y las contribuciones externas miraban atrás, y
+por omisión un fork, una versión de paquete o una entrega de webhook llegaba a
+Loki solo si la pasada siguiente escribía dentro de la hora: quedaban fuera
+unos once forks de cada doce. Una familia apagada, `joblogs` por omisión, no da
+mirada atrás a su stream, porque no escribe nada.
 
 Cada mirada atrás tiene un tope de seis días, un día menos que la semana que
 permite `reject_old_samples_max_age`, y nunca acorta `max_age`: uno fijado por
@@ -181,9 +176,9 @@ línea lleva el número de comentarios y el título del elemento, que pueden
 moverse entre medias: medido contra Loki 3.7.7, una línea enviada otra vez con
 `comments` pasado de 1 a 2 se guardó como una segunda línea en el mismo
 instante. Con `-once` la cadencia que cuenta es la del calendario que lanza el
-binario, así que pon `every.families.repo`, `every.families.outbound` y
-`every.families.rulesets` a ese valor. Los tres están en el almacén de métricas
-en cualquier caso.
+binario, así que pon `every.default` a ese valor, y también cualquier familia
+cuya cadencia fijes por separado. Todas las líneas están en el almacén de
+métricas en cualquier caso.
 
 ## Para qué no sirve Loki
 

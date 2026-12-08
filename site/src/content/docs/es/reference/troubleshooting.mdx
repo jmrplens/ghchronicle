@@ -300,9 +300,9 @@ Una familia a la que aún no le toca sencillamente no aparece.
 
 <Aside
   type="tip"
-  title="Borrar el fichero de estado cuesta cuota, y cuatro cosas más"
+  title="Borrar el fichero de estado cuesta cuota, y cinco cosas más"
 >
-  Recuerda once cosas, y siete de ellas solo cuestan cuota cuando se van: lo que
+  Recuerda doce cosas, y siete de ellas solo cuestan cuota cuando se van: lo que
   se vuelve a recoger se indexa por medida, etiquetas y marca de tiempo y
   sobrescribe. `last_head` es el commit desde el que arrancaba cada diff de
   dependencias, y sin él la pasada siguiente tiene la fotografía y no el diff.
@@ -313,7 +313,9 @@ Una familia a la que aún no le toca sencillamente no aparece.
   cambiado tiene una segunda fila. `stores` es lo que el fichero registra de
   cada almacén, entre ello una relectura que una migración aún debe, y sin él
   nada vuelve a leer ese historial hasta que lo haga un `-backfill -families`.
-  Ver [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
+  `open_alerts` guarda las alertas de Dependabot vistas abiertas por última vez:
+  una que GitHub retire mientras falta el fichero no se pregunta nunca por
+  número, y su fila sigue abierta. Ver [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
   fichero de caché que hay a su lado cuesta cuota y nada más: ver [la caché que
   hay a su lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
 </Aside>

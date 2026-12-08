@@ -182,8 +182,8 @@ severity, relationship and scope as fields. A number in a document is a float
 when its text has a point or an exponent, whatever the mapping says: up to
 2.8.1 the sink wrote a float of 7 as `7`, so a float field whose first
 document was whole is mapped `long` and keeps 8.2 in the source. A whole number
-is a float only where the mapping says so, and is written back as the same text
-either way. A carry that fails leaves the refill owed, and the clone is not
+is a float only where the mapping says so, and is written back as `7.0` there
+and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
 deleted while it is.
 
 ## Where to go next

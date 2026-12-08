@@ -1381,8 +1381,8 @@ severity, relationship and scope as fields. A number in a document is a float
 when its text has a point or an exponent, whatever the mapping says: up to
 2.8.1 the sink wrote a float of 7 as `7`, so a float field whose first
 document was whole is mapped `long` and keeps 8.2 in the source. A whole number
-is a float only where the mapping says so, and is written back as the same text
-either way. A carry that fails leaves the refill owed, and the clone is not
+is a float only where the mapping says so, and is written back as `7.0` there
+and as `7` where the clone mapped it `long`. A carry that fails leaves the refill owed, and the clone is not
 deleted while it is.
 
 ### Where to go next
@@ -1522,8 +1522,8 @@ the whole push.
 you have raised Loki's `max_chunk_age` to match, since the window is half of
 it.
 
-A release is the event that shows what the horizon costs, and one of the two
-streams that look further back. Its line is rendered from
+A release is the event that shows what the horizon costs, and why every
+stream looks further back. Its line is rendered from
 `gh_release_published`, at the moment the release was published. It used to
 come from `gh_release`, which is stamped at the sweep because its downloads
 move, so every repository pass pushed every release again. Measured on 2.5.1 in production, over 30.9 hours
@@ -1537,22 +1537,17 @@ before it, a restart. With `repo` and `max_age` both at their default hour,
 older.
 
 So the release stream looks back the `repo` cadence plus `max_age`: two hours
-at the defaults, seven with `repo: 6h`. An external contribution is a second
-stream that does, for the same reason: its line is dated when the item closed,
-and the first pass to see it is the `outbound` pass after that, so the stream
-looks back the `outbound` cadence plus `max_age`, two hours at the defaults.
-Before 2.6.1 it had `max_age` alone, and a closing was sent only when the next
-pass wrote within the hour of it, which an hourly pass does not do for an item
-closed in the seconds after the last one read the searches, nor, when it runs
-late, for one closed in the minutes it is late by. A push that bypassed or
-failed a rule is the third: its line is dated when it was pushed, and the first
-pass to see it is the daily `rulesets` pass after that, so its stream looks
-back the `rulesets` cadence plus `max_age`, twenty-five hours at the defaults.
-A ruleset version, dated when it was saved and read by the same daily pass,
-looks back as far. And since 2.9.0 so do the advisories and fixes, dated when
-an advisory was published or closed and when a fix was merged or closed, and
-read by the hourly `advisories` and `reported` passes after that: two hours at
-the defaults.
+at the defaults, seven with `repo: 6h`. Every other stream does the same with
+the cadence of the family that writes it, since every line is dated when the
+thing happened and first seen by that family's next pass: an external
+contribution at its close by `outbound`, a fork at its creation by `forks`,
+thirteen hours at the defaults, a package version by `profile`, a webhook
+delivery by `settings`, seven hours, a push that bypassed or failed a rule by
+the daily `rulesets` pass, twenty-five. Up to 2.8.1 only releases and external
+contributions looked back, and at the defaults a fork, a package version or a
+webhook delivery reached Loki only when the next pass wrote within the hour of
+it: about eleven forks in twelve were left out. A family that is off, `joblogs`
+by default, gives its stream no lookback, since it writes nothing.
 
 Each lookback is capped at six days, a day short of the week
 `reject_old_samples_max_age` allows, and it never shortens `max_age`: one set
@@ -1564,9 +1559,9 @@ Loki keeps once. A contribution is sent twice the same way, and its line
 carries the item's comment count and title, which can move in between:
 measured against Loki 3.7.7, a line sent again with `comments` moved from 1 to
 2 was kept as a second line at the same instant. Under `-once` the cadence that
-matters is the schedule that runs the binary, so set `every.families.repo`,
-`every.families.outbound` and `every.families.rulesets` to it. All three are in
-the metrics store either way.
+matters is the schedule that runs the binary, so set `every.default` to it,
+and any family whose cadence you set on its own to the schedule as well. Every
+line is in the metrics store either way.
 
 ### What Loki is not for
 

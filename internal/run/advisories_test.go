@@ -68,8 +68,10 @@ func TestReportedWithNoReadOnRecordReadsAMonth(t *testing.T) {
 
 // TestASettledFixIsForgottenOnlyOnceItsRowWasDelivered: a fix settled
 // upstream is written once, from what the state file holds, the fork being
-// gone. Forgotten before a sink took its row, a refused write would leave the
-// fix open in the stores for good; kept, the next pass writes the same row.
+// gone. Forgotten before every sink took its row, a refused write would leave
+// the fix open in that store for good, so the day after which the other marks
+// move whatever a sink says does not forget it; kept, the next pass writes the
+// same row.
 func TestASettledFixIsForgottenOnlyOnceItsRowWasDelivered(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -117,7 +119,10 @@ func TestASettledFixIsForgottenOnlyOnceItsRowWasDelivered(t *testing.T) {
 		if rows != 1 {
 			t.Fatalf("pass %d wrote %d fix rows, want the settled one", pass, rows)
 		}
-		r.settleMarks(delivered)
+		// taken gives a sink that keeps refusing its marks after a day, and
+		// the fix is not among them: only emit's own answer forgets it.
+		r.settleMarks(true)
+		r.settleFixes(delivered)
 		kept := len(r.State.Reported.PendingFixes())
 		if want := map[bool]int{false: 1, true: 0}[delivered]; kept != want {
 			t.Errorf("pass %d, delivered %v: %d fixes kept, want %d", pass, delivered, kept, want)

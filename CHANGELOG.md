@@ -33,9 +33,10 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   as the rewrite ends the same way as a fix never merged. That row is dated when
   the advisory was published, withdrawn or closed, or a second after the last
   pass that saw the fix open where that was later, so it is never older than an
-  open row, and the state file forgets the fix only once every sink took it.
-  "Fixes sent for advisories", at the foot of Security, lists them in the stores
-  that keep rows, and Loki renders each once it is settled. On this account it
+  open row, and the state file forgets the fix only once every sink took it,
+  however long one refuses. "Fixes sent for advisories", near the foot of
+  Security, lists them in InfluxDB, PostgreSQL and Elasticsearch, and Loki
+  renders each once it is settled. On this account it
   found four fixes, all open, in four zephyr advisories, for four conditional
   requests an hour that answer 304. Not verified: a real publication deleting a
   fork with a fix in it, which no advisory of this account has reached yet; the
@@ -63,9 +64,10 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   "Rules bypassed", at the foot of Security, lists the rules in the stores that
   keep rows and counts them in Prometheus and Graphite, and Loki renders each
   push as a `rule_suite` line. Passes are not collected: GitHub writes a suite
-  per commit and their pages change with every push. Not proven: what a blocked
-  push looks like, since the account has none and its fixtures follow GitHub's
-  documented shape, and whether a 304 on the list is free.
+  per commit and their pages change with every push. A conditional read of the
+  list answers 304 and leaves the core budget where it was (measured twice on
+  2026-12-08). Not proven: what a blocked push looks like, since the account has
+  none and its fixtures follow GitHub's documented shape.
 - **Copilot AI credits are collected per model and per day, with their token
   counts.** The bill (`gh_billing_usage`) says what a day of AI credits cost but
   not which model spent it. GitHub's AI credit report says which model, and how
@@ -253,15 +255,25 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   pass late rather than never. Found by reading the code: production's `deps`
   passes from 2026-12-02 to 2026-12-08 show no such failure, and no repository
   with a report that slow is known.
-- **Every Loki line a family reads after the fact looks back that family's
-  cadence.** A ruleset version is dated when it was saved and first seen by the
-  daily `rulesets` pass after it, an advisory when it was published or closed
-  and a fix when it was merged, first seen by the hourly `advisories` and
-  `reported` passes after that. With `max_age` alone, one hour by default, such
-  a line was left out whenever the pass came more than an hour after the moment,
-  which for a daily family is nearly always. Those streams now look back their
-  family's cadence plus `max_age`, as the release and contribution streams
-  already did.
+- **A dependency compare that failed no longer moves the dependency head.** The
+  head a diff ends at is where the next one starts, and it was recorded even
+  when the compare for the range failed, a 502 asked twice or a budget that ran
+  out at that call, so the next pass diffed from the new head and the changes
+  of the range reached no store. It was so in 2.8.1 too. The head now moves
+  only when the compare answered, and once every sink took the rows.
+- **Every Loki stream looks back the cadence of the family that writes it.**
+  Every line is dated when the thing happened and first seen by its family's
+  next pass: a fork at its creation by the twelve-hourly `forks` pass, a package
+  version by `profile`, a webhook delivery by the six-hourly `settings` pass, a
+  ruleset version or a push past a rule by the daily `rulesets` pass, an
+  advisory or a fix by the hourly `advisories` and `reported` passes. With
+  `max_age` alone, one hour by default, such a line was left out whenever the
+  pass came more than an hour after the moment: at the defaults about eleven
+  forks in twelve never reached Loki. Up to 2.8.1 only the release and
+  contribution streams looked back. Each stream now looks back its family's
+  cadence plus `max_age`, the family is read from the table of renderings, and
+  a test sweeping the fake GitHub one family at a time holds each to the family
+  that writes the measurement.
 - Known and not changed: `gh_ruleset_version` still tags the ruleset by name, so
   a ruleset renamed after a version was saved writes that history again under
   the new name beside the old rows, and a repository ruleset and an organization

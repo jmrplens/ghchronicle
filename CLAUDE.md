@@ -354,7 +354,7 @@ branch lost is still stored.
 **A family is marked, and its marks move, only once every sink took its rows.**
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
-event and inbox thread, the advisory read marks, a settled fix forgotten) is a
+event and inbox thread, the advisory read marks) is a
 claim that a store holds what the wider read would have found. Kept before the
 rows were written, a sink that refused them left the next pass reading the
 narrow window past rows no store held: two `-once` sweeps against a store that
@@ -365,9 +365,10 @@ each is learned as before and applied through `Runner.later`, which
 point and writes only events. A refused family runs again at the next tick and
 then backs off, doubling up to its cadence (`backingOff`), and after a day it is
 marked whatever that sink says, so one store gone for good does not hold the
-others back. commit_head, the runs whose jobs were listed and the open
-Dependabot alerts keep their own stricter rules (`settleHeads`,
-`settleExpanded`, `settleAlerts`). A family that reads only the newest page of
+others back. commit_head, the runs whose jobs were listed, the open
+Dependabot alerts and the advisory fixes a pass settled keep their own
+stricter rules (`settleHeads`, `settleExpanded`, `settleAlerts`,
+`settleFixes`), which no day overrides. A family that reads only the newest page of
 a list, or a current state, does not get back what fell off it while a store
 refused; the How it works page lists which families do.
 

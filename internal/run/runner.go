@@ -267,6 +267,9 @@ type Runner struct {
 	// the same terms: a withdrawn alert is forgotten only once the row that
 	// says so reached every sink.
 	alertsRead map[string][]collect.DependabotAlert
+	// forgetFixes drops from the state file the advisory fixes the reported
+	// pass settled, once every sink took their rows: see settleFixes.
+	forgetFixes func()
 
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
@@ -299,7 +302,8 @@ type pendingMark struct {
 //
 // Not every mark in State is held. commit_head, the runs whose jobs were
 // listed and the open Dependabot alerts are settled by their own rules
-// (settleHeads, settleExpanded, settleAlerts), which are stricter. coauthored is a running total the state file
+// (settleHeads, settleExpanded, settleAlerts), and so are the advisory fixes
+// a pass settled (settleFixes), which are stricter. coauthored is a running total the state file
 // itself holds, rewritten whole by every pass, so a pass whose row was refused
 // leaves nothing for the next to read back. reported's repositories only widen
 // a read, and are kept at once.
@@ -416,6 +420,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
 	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
+	r.forgetFixes = nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -2054,6 +2059,18 @@ func (r *Runner) settleAlerts(full string, delivered bool) {
 	}
 }
 
+// settleFixes forgets the advisory fixes the reported pass settled only when
+// every sink took their rows, never on the day taken gives a sink that keeps
+// refusing: the settled row is written once, from a fork that may already be
+// gone, and a fix forgotten before a store held it leaves that store's newest
+// row of it open for good. Kept, it costs one question upstream a pass.
+func (r *Runner) settleFixes(delivered bool) {
+	if delivered && r.forgetFixes != nil {
+		r.forgetFixes()
+	}
+	r.forgetFixes = nil
+}
+
 // settleHead records the head one repository was read up to, for a walk that
 // delivers a repository at a time, or drops it when its rows did not arrive.
 // The security pass's open alerts are settled here on the same terms.
@@ -2202,7 +2219,9 @@ func (r *Runner) dependencies(ctx context.Context, repo collect.Repo, now time.T
 		r.lateReports = map[string]collect.PendingReport{}
 	}
 	r.lateReports[repo.FullName] = deps.Pending
-	if head := deps.ResolvedHead; head != "" {
+	// A compare that failed wrote none of the range, so its head is not
+	// where the next diff may start, whatever the sinks took of the rest.
+	if head := deps.ResolvedHead; head != "" && err == nil {
 		r.later(repo.FullName, func() { r.State.LastHead[repo.FullName] = head })
 	}
 	return points, err
@@ -2316,6 +2335,7 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	delivered := r.emit(ctx, name, points)
 	taken := r.taken(name, len(points) > 0, delivered, now)
 	r.settleMarks(taken)
+	r.settleFixes(delivered)
 	// An account-wide family asks about no repository, so it fails as one
 	// thing or not at all.
 	failed := 0

@@ -486,13 +486,13 @@ func esRow(source json.RawMessage, types map[string]string) (Row, error) {
 
 // esNumber types a number of a document's source. The mapping is no guide to
 // it: the sink sends none, so a field's first document decides it, and
-// encoding/json writes float64(7) as 7, so a float field whose first value was
+// up to 2.8.1 it wrote float64(7) as 7, so a float field whose first value was
 // whole is mapped long, and a later 8.2 is coerced in the index and kept as
 // 8.2 in the source. So the text decides: one with a point or an exponent is a
 // float, whatever the mapping says. A whole one is a float only where the
-// mapping says so; either way the sink writes it back as the same text, 7, so
-// the document carried over is the one the copy held, and a clone's rows are
-// only ever written back into Elasticsearch.
+// mapping says so, and is written back as 7.0 then and as 7 where it is long,
+// the type the clone held; a clone's rows are only ever written back into
+// Elasticsearch.
 func esNumber(n json.Number, typ string) any {
 	if strings.ContainsAny(n.String(), ".eE") {
 		if f, err := n.Float64(); err == nil {

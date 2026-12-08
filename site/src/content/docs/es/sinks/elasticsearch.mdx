@@ -197,8 +197,8 @@ campos. Un número de un documento es un float cuando su texto lleva punto o
 exponente, diga lo que diga el mapping: hasta la 2.8.1 el destino escribía un
 float de 7 como `7`, así que un campo float cuyo primer documento era entero
 queda mapeado como `long` y conserva 8.2 en la fuente. Un número entero es float
-solo donde el mapping lo dice, y se vuelve a escribir con el mismo texto en
-cualquier caso. Un traslado que falla deja la relectura pendiente, y el clon no
+solo donde el mapping lo dice, y se vuelve a escribir como `7.0` ahí y como `7`
+donde el clon lo mapeó como `long`. Un traslado que falla deja la relectura pendiente, y el clon no
 se borra mientras lo esté.
 
 ## Por dónde seguir

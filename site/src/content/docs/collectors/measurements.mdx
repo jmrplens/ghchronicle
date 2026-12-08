@@ -112,13 +112,15 @@ a curve, a bar, a stat or a table line per repository, reviewer, job or check,
 where a per-item url has no row to sit on: `gh_pull_request_review`,
 `gh_workflow_job`, `gh_event`, `gh_issue_event`, `gh_artifact`,
 `gh_contribution_day`, `gh_contribution_day_repo`, `gh_commit_check`,
-`gh_issue_comment`, `gh_billing_usage`, `gh_dependabot_alert`,
-`gh_code_scanning_alert`, and the account-wide `gh_account`, `gh_account_total`,
-`gh_contributions_total` and `gh_sponsors_listing`. And two carry a url no table
-links: `gh_release_published`, which no panel reads, since the releases table
-links each release from `gh_release`, and `gh_upstream_repo`, which _Work
-elsewhere_ joins for its Stars while each of its rows links the item rather than
-the repository.
+`gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
+`gh_dependabot_alert`, `gh_code_scanning_alert`, and the account-wide
+`gh_account`, `gh_account_total`, `gh_contributions_total` and
+`gh_sponsors_listing`. And four carry a url no table links:
+`gh_release_published`, which no panel reads, since the releases table links
+each release from `gh_release`; `gh_upstream_repo`, which _Work elsewhere_ joins
+for its Stars while each of its rows links the item rather than the repository;
+`gh_rule_suite`, since _Rules bypassed_ links each rule from `gh_rule_failure`;
+and `gh_org_ai_credit_usage`, which no panel reads yet.
 
 A tag GitHub leaves empty is written as `(none)`, one spelling on every
 measurement, and the same `(none)` goes into a few string fields that say
@@ -1305,7 +1307,7 @@ core request.
 
 `gh_rule_suite` is who walked past those rules, where `gh_ruleset_rule` says
 only who may: one row per push that bypassed a rule or was blocked by one, dated
-when it was pushed, naming the rules it failed in `rules`. `gh_rule_failure` is
+when it was pushed, naming the rules it failed in `failed_rules`. `gh_rule_failure` is
 one row per rule it failed, with the reason GitHub gives as a field, so one push
 that broke two rules is two rows told apart by `rule_type`. Classic branch
 protection is judged by the same machinery and appears too, with `source`

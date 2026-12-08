@@ -117,13 +117,16 @@ barra, un stat o una línea de tabla por repositorio, revisor, job o check, dond
 una url por ítem no tiene fila en la que sentarse: `gh_pull_request_review`,
 `gh_workflow_job`, `gh_event`, `gh_issue_event`, `gh_artifact`,
 `gh_contribution_day`, `gh_contribution_day_repo`, `gh_commit_check`,
-`gh_issue_comment`, `gh_billing_usage`, `gh_dependabot_alert`,
-`gh_code_scanning_alert`, y las de toda la cuenta `gh_account`,
-`gh_account_total`, `gh_contributions_total` y `gh_sponsors_listing`. Y dos
-llevan una url que ninguna tabla enlaza: `gh_release_published`, que no lee
-ningún panel, porque la tabla de releases enlaza cada release desde
-`gh_release`, y `gh_upstream_repo`, que _Work elsewhere_ une para su columna
-Stars mientras cada una de sus filas enlaza el ítem y no el repositorio.
+`gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
+`gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
+`gh_account`, `gh_account_total`, `gh_contributions_total` y
+`gh_sponsors_listing`. Y cuatro llevan una url que ninguna tabla enlaza:
+`gh_release_published`, que no lee ningún panel, porque la tabla de releases
+enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
+elsewhere_ une para su columna Stars mientras cada una de sus filas enlaza el
+ítem y no el repositorio; `gh_rule_suite`, porque _Rules bypassed_ enlaza cada
+regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage`, que todavía no lee
+ningún panel.
 
 Una etiqueta que GitHub deja vacía se escribe como `(none)`, una sola grafía en
 todas las medidas, y ese mismo `(none)` va en unos pocos campos de texto que no
@@ -1372,7 +1375,7 @@ meses, 3 KB, una petición core.
 
 `gh_rule_suite` es quién se saltó esas reglas, donde `gh_ruleset_rule` dice solo
 quién puede: una fila por push que se saltó una regla o fue bloqueado por ella,
-fechada cuando se hizo el push, con las reglas que incumplió en `rules`.
+fechada cuando se hizo el push, con las reglas que incumplió en `failed_rules`.
 `gh_rule_failure` es una fila por regla incumplida, con el motivo que da GitHub
 como campo, así que un push que rompió dos reglas son dos filas que distingue
 `rule_type`. La protección de rama clásica se juzga con la misma maquinaria y

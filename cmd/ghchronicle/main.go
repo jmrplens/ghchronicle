@@ -1225,35 +1225,21 @@ func ledgerForgot(cfg *config.Config, ledger *sink.Ledger) (forgot, everyStart b
 	}
 }
 
-// lokiLateStreams names, for each Loki stream whose line is dated at a moment
-// only the next pass of a family can see, that family. A release is dated at
-// its publication and first seen by the repo pass after it, a contribution at
-// its close and first seen by the outbound pass after it, so one that happened
-// just after a pass read it is a cadence old when the next pass writes, plus
-// however late that pass runs. With both at the hour, max_age alone left it
-// out, and every later pass only saw it older. The stream looks back the
-// family's cadence plus max_age, which lets a pass be as late as the sink lets
-// any entry be. The same holds for every line dated at a moment the family
-// reads after the fact: a ruleset version at its saving, read by the daily
-// rulesets pass, an advisory at its publication or closing, and a fix at its
-// merge, read by the hourly advisories and reported passes.
-var lokiLateStreams = map[string]string{
-	"release":               "repo",
-	"external_contribution": "outbound",
-	"rule_suite":            "rulesets",
-	"ruleset":               "rulesets",
-	"advisory":              "advisories",
-	"advisory_reported":     "reported",
-	"advisory_fix":          "reported",
-}
-
-// lokiLookbacks is how far back each of those streams looks, for the families
-// this configuration runs; a family that is off writes nothing to look for.
+// lokiLookbacks is how far back each Loki stream looks, for the families this
+// configuration runs; a family that is off writes nothing to look for. Every
+// line is dated at a moment only the next pass of its family can see: a
+// release at its publication, first seen by the repo pass after it, a fork at
+// its creation by the forks pass twelve hours on. One that happened just
+// after a pass read it is a cadence old when the next pass writes, plus
+// however late that pass runs, and max_age alone left it out, every later
+// pass seeing it only older: up to 2.8.1 at the defaults, eleven forks in
+// twelve. So a stream looks back its family's cadence plus max_age, which lets
+// a pass be as late as the sink lets any entry be.
 func lokiLookbacks(cfg *config.Config, maxAge time.Duration) map[string]time.Duration {
 	out := map[string]time.Duration{}
-	for kind, family := range lokiLateStreams {
-		if every, ok := cfg.Interval(family); ok {
-			out[kind] = every + maxAge
+	for _, s := range sink.LokiStreams() {
+		if every, ok := cfg.Interval(s.Family); ok {
+			out[s.Kind] = every + maxAge
 		}
 	}
 	return out
