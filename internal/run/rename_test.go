@@ -214,6 +214,42 @@ func TestARenameChainPointsEveryOldNameAtTheCurrentOne(t *testing.T) {
 	}
 }
 
+// TestARenameBackLeavesNoRecordFromANameToItself: a repository renamed back
+// to a name it had is not renamed from that name any more. A record from a
+// name to itself would have every row under it twinned by itself, and the
+// name would read as a former one while the repository has it.
+func TestARenameBackLeavesNoRecordFromANameToItself(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 6, 22, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		names []string
+		want  map[string]string // from -> to
+	}{
+		{[]string{"o/a", "o/b", "o/a"}, map[string]string{"o/b": "o/a"}},
+		{[]string{"o/a", "o/b", "o/c", "o/a"}, map[string]string{"o/b": "o/a", "o/c": "o/a"}},
+		{[]string{"o/a", "o/b", "o/a", "o/b"}, map[string]string{"o/a": "o/b"}},
+	} {
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		for i, name := range tc.names {
+			r.followRenames(discovered(collect.Repo{ID: 7, FullName: name}), at.Add(time.Duration(i)*time.Hour))
+		}
+		got := map[string]string{}
+		for _, rn := range r.State.Renames {
+			if rn.From == rn.To {
+				t.Errorf("%v: a record from %s to itself", tc.names, rn.From)
+			}
+			got[rn.From] = rn.To
+		}
+		if !maps.Equal(got, tc.want) || len(r.State.Renames) != len(tc.want) {
+			t.Errorf("%v: renames %+v, want %v", tc.names, r.State.Renames, tc.want)
+		}
+		current := tc.names[len(tc.names)-1]
+		if slices.Contains(r.State.Former()[7], current) {
+			t.Errorf("%v: %s is a former name while the repository has it: %v", tc.names, current, r.State.Former())
+		}
+	}
+}
+
 // TestAReusedOldNameStartsWithNoMarks: a name a renamed repository left, taken
 // by a new repository of the account, is a new id, and its walks are its own.
 // Whether the rename was seen or not: an id the file has never listed, under
@@ -241,14 +277,22 @@ func TestAReusedOldNameStartsWithNoMarks(t *testing.T) {
 	t.Run("the rename missed", func(t *testing.T) {
 		t.Parallel()
 		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		r.Progress = &Progress{path: "checkpoint.json", Written: map[string][]string{"stars": {"octocat/a", "octocat/tool"}}}
 		r.followRenames(discovered(old), at)
 		r.State.FirstSaw["octocat/tool"] = at
 		r.State.HistoryRead["octocat/tool"] = at
+		r.lateReports = map[string]collect.PendingReport{"octocat/tool": {}}
 		// Transferred to another owner the account does not list, and the
 		// name taken by a new repository, between two discoveries.
 		r.followRenames(discovered(collect.Repo{ID: 2, FullName: "octocat/tool"}), at)
 		if len(r.State.FirstSaw)+len(r.State.HistoryRead) != 0 {
 			t.Errorf("the new repository inherited marks: %v %v", r.State.FirstSaw, r.State.HistoryRead)
+		}
+		if got := r.Progress.Written["stars"]; !slices.Equal(got, []string{"octocat/a"}) {
+			t.Errorf("the checkpoint names %v as written, and a resumed backfill would skip the new repository", got)
+		}
+		if _, late := r.lateReports["octocat/tool"]; late {
+			t.Error("the new repository was handed the old one's late SBOM report")
 		}
 		if got := r.State.RepoIDs; len(got) != 1 || got["2"] != "octocat/tool" {
 			t.Errorf("repo_ids = %v, want the name held by the new id alone", got)
@@ -312,6 +356,64 @@ func TestARenameIsFollowedInTheCheckpoint(t *testing.T) {
 	if !reflect.DeepEqual(p.Written, want) {
 		t.Errorf("checkpoint after the rename %v, want %v", p.Written, want)
 	}
+}
+
+// TestAConfiguredNameRenamedBeforeTheUpgradeCarriesItsMarks: up to 2.10.0 a
+// name in targets.repos was collected under the configured name whatever
+// GitHub called the repository, so the first discovery that keeps its id
+// finds no name on record for it and the marks under the configured name.
+// They are carried to GitHub's name, or the repository would be read whole
+// again under it.
+func TestAConfiguredNameRenamedBeforeTheUpgradeCarriesItsMarks(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	repo := collect.Repo{ID: 4242, FullName: "elsewhere/after"}
+	found := collect.Discovery{Repos: []collect.Repo{repo}, Configured: map[int64]string{4242: "someone/before"}}
+
+	t.Run("marks under the configured name", func(t *testing.T) {
+		t.Parallel()
+		var log bytes.Buffer
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.NewTextHandler(&log, nil))}
+		r.State.FirstSaw["someone/before"] = at
+		r.State.CommitHead["someone/before"] = ReadHead{OID: "abc"}
+		r.followRenames(found, at)
+		if _, carried := r.State.FirstSaw["elsewhere/after"]; !carried || len(r.State.FirstSaw) != 1 {
+			t.Errorf("first_saw = %v, want the mark under elsewhere/after alone", r.State.FirstSaw)
+		}
+		if r.State.CommitHead["elsewhere/after"].OID != "abc" {
+			t.Errorf("commit_head = %v", r.State.CommitHead)
+		}
+		if len(r.State.Renames) != 1 || r.State.Renames[0].From != "someone/before" || r.State.Renames[0].To != "elsewhere/after" {
+			t.Errorf("renames = %+v", r.State.Renames)
+		}
+		if !strings.Contains(log.String(), "from=someone/before to=elsewhere/after carried=first_saw,commit_head") {
+			t.Errorf("the rename line:\n%s", log.String())
+		}
+	})
+
+	t.Run("a new state file", func(t *testing.T) {
+		t.Parallel()
+		var log bytes.Buffer
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.NewTextHandler(&log, nil))}
+		r.followRenames(found, at)
+		if len(r.State.Renames) != 0 || strings.Contains(log.String(), "repository renamed") {
+			t.Errorf("a rename was recorded with nothing kept under the old name: %+v\n%s", r.State.Renames, log.String())
+		}
+	})
+
+	t.Run("the name another id had", func(t *testing.T) {
+		t.Parallel()
+		r := &Runner{State: LoadState(""), Log: slog.New(slog.DiscardHandler)}
+		r.State.RepoIDs["9"] = "someone/before"
+		r.State.FirstSaw["someone/before"] = at
+		r.followRenames(found, at)
+		if _, carried := r.State.FirstSaw["elsewhere/after"]; carried {
+			t.Error("the marks of another id's name were carried")
+		}
+		if len(r.State.Renames) != 0 {
+			t.Errorf("renames = %+v", r.State.Renames)
+		}
+	})
 }
 
 // TestADiscoveryKeepsEveryListedID: repo_ids holds every repository the

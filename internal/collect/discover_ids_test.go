@@ -2,6 +2,7 @@ package collect
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -101,6 +102,9 @@ func TestAConfiguredOldNameIsCollectedOnceUnderItsName(t *testing.T) {
 			t.Error("the redirect on the API was followed without the token")
 		}
 	}
+	if want := map[int64]string{1296269: "octocat/old-name", 4242: "someone/before"}; !maps.Equal(found.Configured, want) {
+		t.Errorf("Configured = %v, want %v: the names whose marks a first discovery carries", found.Configured, want)
+	}
 	said := w.all()
 	for _, want := range []string{
 		"targets.repos names octocat/old-name, which GitHub now calls octocat/hello-world (id 1296269)",
@@ -177,6 +181,32 @@ func TestAnExcludedFormerNameStaysExcluded(t *testing.T) {
 	}
 	if got, want := names(found.Repos), []string{"octocat/experiment-1", "octocat/hello-world"}; !equalNames(got, want) {
 		t.Errorf("named, collected %v, want %v", got, want)
+	}
+}
+
+// TestAFormerNameAnotherRepositoryHasExcludesThatOneAlone: once a new
+// repository takes the name a renamed one left, an exclude entry naming it
+// is written for the new one, and the renamed one goes on being collected.
+func TestAFormerNameAnotherRepositoryHasExcludesThatOneAlone(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/user/repos", "user_repos.json")
+	var w warnings
+	// hello-world was octocat/experiment-1, the name id 1296273 has now.
+	found, err := Discover(ctx(t), f.Client, &Filter{
+		User:    "octocat",
+		Exclude: []string{"octocat/experiment-1"},
+		Former:  map[int64][]string{1296269: {"octocat/experiment-1"}},
+		Warn:    w.warn,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := names(found.Repos), []string{"octocat/hello-world"}; !equalNames(got, want) {
+		t.Errorf("collected %v, want %v", got, want)
+	}
+	if said := w.all(); said != "" {
+		t.Errorf("an exclude entry of the name's holder was warned about as a former name:\n%s", said)
 	}
 }
 

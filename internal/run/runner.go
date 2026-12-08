@@ -550,41 +550,76 @@ func (r *Runner) followRenames(found collect.Discovery, now time.Time) {
 	}
 
 	type move struct {
-		repo     collect.Repo
-		id, from string
-		carried  []string
+		repo       collect.Repo
+		id, from   string
+		carried    []string
+		configured bool
 	}
 	var moves []move
 	for _, repo := range listed {
 		id := strconv.FormatInt(repo.ID, 10)
-		if was, known := before[id]; known && was != repo.FullName {
+		was, known, configured := previousName(repo, before, holder, found.Configured)
+		if known && was != repo.FullName {
 			// Aside under a key no repository can be named, which is the
 			// id after a character GitHub refuses in a name.
-			moves = append(moves, move{repo: repo, id: id, from: was, carried: r.renameMarks(was, "\x00"+id)})
+			moves = append(moves, move{repo: repo, id: id, from: was, carried: r.renameMarks(was, "\x00"+id), configured: configured})
 		}
 	}
 	for _, repo := range listed {
 		id := strconv.FormatInt(repo.ID, 10)
-		other, held := holder[repo.FullName]
-		if !held || other == id {
-			continue
-		}
-		if !listedNow[other] {
-			delete(r.State.RepoIDs, other)
-		}
-		if forgotten := r.State.Forget(repo.FullName); len(forgotten) > 0 {
-			r.Log.Info("a repository took a name another one had, and the marks kept under it are forgotten",
-				"name", repo.FullName, "id", id, "had", other, "forgotten", strings.Join(forgotten, ","))
+		if other, held := holder[repo.FullName]; held && other != id {
+			if !listedNow[other] {
+				delete(r.State.RepoIDs, other)
+			}
+			r.forgetName(repo.FullName, id, other)
 		}
 	}
 	for _, m := range moves {
 		r.renameMarks("\x00"+m.id, m.repo.FullName)
+		if m.configured && len(m.carried) == 0 {
+			// Nothing was ever kept under the configured name, a new state
+			// file: discovery's warning about the configuration is all there
+			// is to say.
+			continue
+		}
 		r.State.RecordRename(Rename{RepoID: m.repo.ID, From: m.from, To: m.repo.FullName, Found: now, By: "listing"})
 		r.Log.Warn("repository renamed; -migrate removes the rows both names hold",
 			"id", m.id, "from", m.from, "to", m.repo.FullName, "carried", strings.Join(m.carried, ","))
 	}
 	for _, repo := range listed {
 		r.State.RepoIDs[strconv.FormatInt(repo.ID, 10)] = repo.FullName
+	}
+}
+
+// previousName is the name repo's marks are under before this discovery:
+// the one its id was last listed under, and on the first discovery that
+// keeps its id, the name in targets.repos it is collected instead of, which
+// configured says. Up to 2.10.0 such a name was collected under the
+// configured spelling whatever GitHub called the repository, so that is
+// where its marks are, unless another id held the name: then they are that
+// one's.
+func previousName(repo collect.Repo, before, holder map[string]string, configured map[int64]string) (
+	was string, known, fromConfig bool,
+) {
+	if was, known = before[strconv.FormatInt(repo.ID, 10)]; known {
+		return was, true, false
+	}
+	name, renamed := configured[repo.ID]
+	if _, other := holder[name]; !renamed || other {
+		return "", false, false
+	}
+	return name, true, true
+}
+
+// forgetName drops what this process keeps by a name another repository
+// held, in the state file, in a backfill's checkpoint and in memory: a
+// repository that takes it owes its own walks.
+func (r *Runner) forgetName(full, id, had string) {
+	r.Progress.Forget(full)
+	delete(r.lateReports, full)
+	if forgotten := r.State.Forget(full); len(forgotten) > 0 {
+		r.Log.Info("a repository took a name another one had, and the marks kept under it are forgotten",
+			"name", full, "id", id, "had", had, "forgotten", strings.Join(forgotten, ","))
 	}
 }
 
@@ -595,7 +630,9 @@ func (r *Runner) renameMarks(from, to string) []string {
 	r.Progress.Rename(from, to)
 	if pending, late := r.lateReports[from]; late {
 		delete(r.lateReports, from)
-		r.lateReports[to] = pending
+		if _, own := r.lateReports[to]; !own {
+			r.lateReports[to] = pending
+		}
 	}
 	return r.State.Rename(from, to)
 }

@@ -650,6 +650,19 @@ func (p *Progress) Rename(from, to string) {
 	}
 }
 
+// Forget takes a repository out of every family the checkpoint names it as
+// written in, for a name another repository took: what the checkpoint says
+// of it is the other one's, and the one that has it now owes its own walk.
+// Saved with the next repository.
+func (p *Progress) Forget(full string) {
+	if !p.Active() {
+		return
+	}
+	for family, repos := range p.Written {
+		p.Written[family] = slices.DeleteFunc(repos, func(repo string) bool { return repo == full })
+	}
+}
+
 // FinishFamily records that a family's whole pass is written, and saves.
 //
 // The repositories it listed go with it: they are the detail of a family that

@@ -222,7 +222,19 @@ func (s *State) Former() map[int64][]string {
 // earlier record of the same id at rn.To, so a chain A to B to C reads A to C
 // and B to C and every old name names the rows of the repository as it is
 // now. A record already kept keeps when and how it was first found.
+//
+// A repository renamed back to a name it had leaves no record from that
+// name: pointed at rn.To it would read from a name to itself, every row of
+// which has a twin under the same name, and a pruner taking it at its word
+// would remove the repository's whole history. The name is no former name
+// either while the repository has it.
 func (s *State) RecordRename(rn Rename) {
+	s.Renames = slices.DeleteFunc(s.Renames, func(old Rename) bool {
+		return old.RepoID == rn.RepoID && old.From == rn.To
+	})
+	if rn.From == rn.To {
+		return
+	}
 	known := false
 	for i := range s.Renames {
 		if s.Renames[i].RepoID != rn.RepoID {
