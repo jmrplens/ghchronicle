@@ -44,10 +44,18 @@ const sqlStoresLogin = fakegh.Login
 // here without anybody remembering to add it.
 var sqlStoresFamilies = fakegh.Families()
 
-// newSQLStoresGitHub starts the shared fake on the fixture set above.
+// newSQLStoresGitHub starts the shared fake on the fixture set above, without
+// the run that finished in the same second as another of its workflow: every
+// store keeps the two apart since 2.10.0 but Graphite, whose path holds one
+// value a second, so TestTheStoresDrawTheSameValues would find Graphite one run
+// and one job short on every panel over them. The pair is held by the suite
+// one directory up (TestTheItemsOfOneSecondAreAllCounted) and, in the stores,
+// by TestTheRunsAreMovedToTheirOwnInstantsInEveryStore.
 func newSQLStoresGitHub(tb testing.TB) *fakegh.Server {
 	tb.Helper()
-	return fakegh.New(tb, sqlStoresFixtures)
+	gh := fakegh.New(tb, sqlStoresFixtures)
+	gh.DropTwinRun()
+	return gh
 }
 
 // sqlStoresPoint is one line of the file sink's JSON format. The sweep writes
