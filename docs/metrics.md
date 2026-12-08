@@ -1530,7 +1530,7 @@ guessed at, so a good part of the rows carry no link.
 | `gh_ruleset_rule` | daily | `ruleset`, `rule` | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude` |
 | `gh_ruleset_version`    | dated, when saved     | `ruleset`, `target`, `actor_type`               | `versions`, `version_id`, `ruleset_id`, `actor_id`, `url`                                                                                                                                                                                                                                                                                                |
 | `gh_rule_suite` | dated, when pushed | `result` (bypass, fail), `ref_type`, `actor` | `suites`, `suite_id`, `ref`, `before_sha`, `after_sha`, `actor_id`, `rules`, `evaluation_result`, `url` |
-| `gh_rule_failure` | dated, when pushed | `result`, `ref_type`, `actor`, `source`, `ruleset`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_id`, `url` |
+| `gh_rule_failure` | dated, when pushed | `result`, `ref_type`, `actor`, `source`, `ruleset_id`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_name`, `url` |
 | `gh_branch_protection` | daily | `pattern` | `rules`, `admin_enforced`, `allows_deletions`, `allows_force_pushes`, `blocks_creations`, `dismisses_stale_reviews`, `requires_approving_reviews`, `required_reviews`, `requires_code_owner_reviews`, `requires_commit_signatures`, `requires_conversation_resolution`, `requires_linear_history`, `requires_status_checks`, `requires_strict_status_checks`, `required_checks`, `requires_deployments`, `restricts_pushes`, `restricts_review_dismissals`, `url` |
 | `gh_branch` | daily | `branch`, `is_default` | `branches`, `oid`, `days_since_commit` |
 | `gh_deployment` | dated, when the deployment was created | `deployment`, `environment`, `task` | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_live`, `url` |
@@ -1571,8 +1571,12 @@ when it was pushed, naming the rules it failed in `rules`. `gh_rule_failure` is
 one row per rule it failed, with the reason GitHub gives as a field, so one push
 that broke two rules is two rows told apart by `rule_type`. Classic branch
 protection is judged by the same machinery and appears too, with `source`
-`protected_branch` and the ruleset `(none)`, so every repository is asked and not
-only those with a ruleset. Passes are not collected: GitHub often writes a suite
+`protected_branch` and `ruleset_id` `(none)`, so every repository is asked and
+not only those with a ruleset. A ruleset is told apart by its id and its name is
+the field `ruleset_name`, because a ruleset is renamed in place and a
+repository's and its organization's can share a name. A suite whose detail
+GitHub does not answer is no row on that pass, neither the push nor its rules,
+and the next pass that reads it writes both. Passes are not collected: GitHub often writes a suite
 per commit, up to six on one branch in one second, and the 242 passes of the
 busiest repository's month were three pages that change with every push. Two
 suites of one repository, result, ref kind and actor in the same second are one

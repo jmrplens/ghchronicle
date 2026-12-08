@@ -636,9 +636,11 @@ to which ref, and the reason GitHub gives. It is the other half of "Ruleset
 rules and bypasses" in Delivery, which says who may walk past a rule. GitHub
 keeps a month of these and shows them only to a repository's admins, so a range
 reaching back past the month the collector has been running is empty, and a
-repository the token does not administer is absent. Prometheus counts the
-pushes of the last sweep per rule, and Graphite counts them per repository,
-ruleset and rule, with no dates.
+repository the token does not administer is absent. The Ruleset column is the
+ruleset's name; the row is its id, so a rename does not split it. Prometheus
+counts the rows of the last sweep, a push per rule it broke, and Graphite counts
+the same rows per repository, ruleset id and rule, with no dates. Pushes by one
+actor to one kind of ref in one second are one row in every store.
 
 Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,

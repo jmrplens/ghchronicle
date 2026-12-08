@@ -687,9 +687,12 @@ el motivo que da GitHub. Es la otra mitad de "Ruleset rules and bypasses" en
 Delivery, que dice quién puede saltarse una regla. GitHub guarda un mes de esto
 y solo se lo enseña a los admins del repositorio, así que un rango que va más
 atrás del mes que lleva funcionando el colector sale vacío, y un repositorio que
-el token no administra no aparece. Prometheus cuenta los push de la última
-pasada por regla, y Graphite los cuenta por repositorio, ruleset y regla, sin
-fechas.
+el token no administra no aparece. La columna Ruleset es el nombre del ruleset;
+la fila es su id, así que un cambio de nombre no la parte. Prometheus cuenta las
+filas de la última pasada, un push por regla que rompió, y Graphite cuenta esas
+mismas filas por repositorio, id de ruleset y regla, sin fechas. Los push de un
+mismo actor a un mismo tipo de ref en un mismo segundo son una fila en todos los
+destinos.
 
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,

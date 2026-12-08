@@ -253,9 +253,11 @@ var promRules = map[string]rule{
 	// Every push the rules did not simply let through, and every rule it
 	// failed, dated when it was pushed. Counted, like the versions: a series
 	// per suite would never move again, and "bypassed how often, by whom, of
-	// which rule" is the question.
+	// which rule" is the question. A ruleset is kept by its id, and its name
+	// rides along as a label, as every gauge is stamped at the sweep: a
+	// rename moves the label on the next sweep and leaves no row behind.
 	"gh_rule_suite":   {mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type", "actor"}},
-	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset", "rule_type"}},
+	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset_id", "rule_type"}, labels: []string{"ruleset_name"}},
 	"gh_environment":  {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
 	"gh_deploy_key":   {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
 

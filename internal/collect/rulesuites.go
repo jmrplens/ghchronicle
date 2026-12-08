@@ -133,12 +133,19 @@ func (rs RuleSuites) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 				"result": result, "ref_type": refType(s.Ref), "actor": orNone(s.ActorName),
 			})
 			page := suitePage(repo.FullName, s)
-			pts, detailErr := rs.failures(ctx, c, repo, tags, s, page)
+			pts, answered, detailErr := rs.failures(ctx, c, repo, tags, s, page)
 			if detailErr != nil {
-				// One suite GitHub will not detail does not lose the rest:
-				// its own row is written without the rules it failed, and
-				// the others are asked.
+				// One suite GitHub will not detail does not lose the rest,
+				// and writes nothing itself: a row without the rules it
+				// failed would be counted as a push that failed none, and
+				// a later pass that reads the detail would add its rules
+				// beside it, so the pass says it failed and the next one
+				// writes the suite whole.
 				failed = append(failed, detailErr)
+				continue
+			}
+			if !answered {
+				continue
 			}
 			points = addSuite(points, rows, suiteRow(tags, s, page, pts))
 			for _, p := range pts {
@@ -155,6 +162,11 @@ func (rs RuleSuites) list(ctx context.Context, c *ghapi.Client, repo Repo, resul
 	prefix := "/repos/" + repo.FullName + "/rulesets/rule-suites?time_period=" + ruleSuiteWindow +
 		"&rule_suite_result=" + result + "&per_page=100&page="
 	var out []ruleSuite
+	// The list pages by number over a month that grows at its head, so a
+	// push between two pages moves the last suite of one onto the next: a
+	// suite read twice would be asked for its detail twice and counted
+	// twice in its row.
+	seen := map[int64]bool{}
 	for page := 1; page <= rs.Walk.limit(ruleSuitePages); page++ {
 		var batch []ruleSuite
 		if _, _, err := rs.Refusals.GetJSON(ctx, c, prefix+strconv.Itoa(page), &batch, ""); err != nil {
@@ -167,9 +179,10 @@ func (rs RuleSuites) list(ctx context.Context, c *ghapi.Client, repo Repo, resul
 			if rs.Walk.past(s.PushedAt) {
 				return out, nil
 			}
-			if s.Result != result || s.PushedAt.IsZero() {
+			if s.Result != result || s.PushedAt.IsZero() || seen[s.ID] {
 				continue
 			}
+			seen[s.ID] = true
 			out = append(out, s)
 		}
 		if len(batch) < 100 {
@@ -182,16 +195,17 @@ func (rs RuleSuites) list(ctx context.Context, c *ghapi.Client, repo Repo, resul
 // failures reads one suite's detail and makes a row of every rule that
 // failed. The rules that passed are left out: they say nothing a pass would
 // not, and the detail lists every rule the push was judged by, secret
-// scanning's included.
-func (rs RuleSuites) failures(ctx context.Context, c *ghapi.Client, repo Repo, tags map[string]string, s ruleSuite, page string) ([]sink.Point, error) {
+// scanning's included. The bool is false when there is no detail to read,
+// and then the suite is no row either.
+func (rs RuleSuites) failures(ctx context.Context, c *ghapi.Client, repo Repo, tags map[string]string, s ruleSuite, page string) ([]sink.Point, bool, error) {
 	var detail ruleSuiteDetail
 	path := "/repos/" + repo.FullName + "/rulesets/rule-suites/" + strconv.FormatInt(s.ID, 10)
 	if _, _, err := rs.Refusals.GetJSON(ctx, c, path, &detail, ""); err != nil {
 		if isSkippable(err) {
 			// Aged out between the list and the read.
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 	var points []sink.Point
 	for _, e := range detail.RuleEvaluations {
@@ -207,9 +221,16 @@ func (rs RuleSuites) failures(ctx context.Context, c *ghapi.Client, repo Repo, t
 		// Enforcement is the ruleset's, one per rule, and can be "evaluate"
 		// on an enterprise, where a failure blocked nothing.
 		setNonEmpty(fields, "enforcement", e.Enforcement)
+		// A ruleset is renamed in place and keeps its id, and a repository's
+		// ruleset and its organization's can share a name, so the row is
+		// told apart by the id and the name is only what it was called on
+		// the day. Classic branch protection and a feature such as secret
+		// scanning have no id.
+		rulesetID := noneTag
 		if e.RuleSource.ID != 0 {
-			fields["ruleset_id"] = e.RuleSource.ID
+			rulesetID = strconv.FormatInt(e.RuleSource.ID, 10)
 		}
+		setNonEmpty(fields, "ruleset_name", e.RuleSource.Name)
 		// The rule and where it came from are tags: one push that fails two
 		// rules, pull_request and required_status_checks of one ruleset as
 		// measured, is two rows, and without them the second would overwrite
@@ -217,15 +238,15 @@ func (rs RuleSuites) failures(ctx context.Context, c *ghapi.Client, repo Repo, t
 		points = append(points, sink.Point{
 			Measurement: "gh_rule_failure",
 			Tags: merge(tags, map[string]string{
-				"source":    strings.ToLower(orNone(e.RuleSource.Type)),
-				"ruleset":   orNone(e.RuleSource.Name),
-				"rule_type": orNone(e.RuleType),
+				"source":     strings.ToLower(orNone(e.RuleSource.Type)),
+				"ruleset_id": rulesetID,
+				"rule_type":  orNone(e.RuleType),
 			}),
 			Fields: fields,
 			Time:   s.PushedAt,
 		})
 	}
-	return points, nil
+	return points, true, nil
 }
 
 // suiteRow is the push itself, naming the rules it failed so that one line
