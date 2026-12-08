@@ -8228,7 +8228,7 @@
         "x": 0,
         "y": 210
       },
-      "id": 67,
+      "id": 68,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -10097,7 +10097,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Minutes that produced nothing. On the account this was written against, one repository burned 8,530 of its 15,111 minutes in a week on runs that failed.",
+          "description": "Time that produced nothing: Wasted is the time of the runs that did not succeed, and Share is its part of Total, the time of every run. A canceled run is wasted time too, since it was spent and nothing came of it. Here the time is the elapsed time from the start of each run to its end, not the runner time the InfluxDB and PostgreSQL dashboards add up: a run with twenty parallel jobs counts once. Elasticsearch aggregates one index at a time, and the jobs are another.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10281,7 +10281,7 @@
               "timeField": "@timestamp"
             }
           ],
-          "title": "Minutes spent on failed runs",
+          "title": "Time on unsuccessful runs",
           "transformations": [
             {
               "id": "merge",
@@ -10663,6 +10663,27 @@
           "type": "table"
         },
         {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 257
+          },
+          "id": 63,
+          "options": {
+            "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the jobs that failed and then passed when their run was re-run, how often and in what share of their runs.\n\nIt takes comparing the attempt of a job's failure with the attempt of its success inside each run, and a terms bucket per run cannot hand that comparison up to the job.\n\nEach row of it links to the item on GitHub.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Jobs that passed on a re-run",
+          "type": "text"
+        },
+        {
           "datasource": "${DS_ELASTICSEARCH}",
           "description": "Which step, not which job. This is the question that otherwise gets answered by reading job logs, and it comes from a table already collected. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
           "fieldConfig": {
@@ -10735,9 +10756,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 257
+            "y": 265
           },
-          "id": 63,
+          "id": 64,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -10853,9 +10874,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 257
+            "y": 265
           },
-          "id": 64,
+          "id": 65,
           "options": {
             "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the workflows declared in a repository with no run in the range, a join between two measurements.\n\nElasticsearch aggregations run inside one index, and these are two.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -10893,9 +10914,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 265
+            "y": 273
           },
-          "id": 65,
+          "id": 66,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -11040,9 +11061,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 265
+            "y": 273
           },
-          "id": 66,
+          "id": 67,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -11161,9 +11182,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 274
+        "y": 282
       },
-      "id": 77,
+      "id": 78,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -11389,9 +11410,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 275
+            "y": 283
           },
-          "id": 68,
+          "id": 69,
           "options": {
             "colorMode": "value",
             "graphMode": "none",
@@ -11630,9 +11651,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 279
+            "y": 287
           },
-          "id": 69,
+          "id": 70,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -11738,9 +11759,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 279
+            "y": 287
           },
-          "id": 70,
+          "id": 71,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -11897,9 +11918,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 287
+            "y": 295
           },
-          "id": 71,
+          "id": 72,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12021,9 +12042,9 @@
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 287
+            "y": 295
           },
-          "id": 72,
+          "id": 73,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -12123,9 +12144,9 @@
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 287
+            "y": 295
           },
-          "id": 73,
+          "id": 74,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12321,9 +12342,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 295
+            "y": 303
           },
-          "id": 74,
+          "id": 75,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -12444,9 +12465,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 295
+            "y": 303
           },
-          "id": 75,
+          "id": 76,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12548,9 +12569,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 302
+            "y": 310
           },
-          "id": 76,
+          "id": 77,
           "options": {
             "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the commits that left the branch red, joined to the runs that failed on them.\n\nThe two are separate indices and an aggregation runs inside one.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -12569,9 +12590,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 311
+        "y": 319
       },
-      "id": 88,
+      "id": 89,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -12688,9 +12709,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 312
+            "y": 320
           },
-          "id": 78,
+          "id": 79,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -12950,9 +12971,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 312
+            "y": 320
           },
-          "id": 79,
+          "id": 80,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13128,9 +13149,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 320
+            "y": 328
           },
-          "id": 80,
+          "id": 81,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -13312,9 +13333,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 320
+            "y": 328
           },
-          "id": 81,
+          "id": 82,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13529,9 +13550,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 328
+            "y": 336
           },
-          "id": 82,
+          "id": 83,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13793,9 +13814,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 328
+            "y": 336
           },
-          "id": 83,
+          "id": 84,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -13961,9 +13982,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 336
+            "y": 344
           },
-          "id": 84,
+          "id": 85,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -14095,9 +14116,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 336
+            "y": 344
           },
-          "id": 85,
+          "id": 86,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14242,9 +14263,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 344
+            "y": 352
           },
-          "id": 86,
+          "id": 87,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14514,9 +14535,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 344
+            "y": 352
           },
-          "id": 87,
+          "id": 88,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14682,9 +14703,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 353
+        "y": 361
       },
-      "id": 103,
+      "id": 104,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -14722,9 +14743,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 354
+            "y": 362
           },
-          "id": 89,
+          "id": 90,
           "options": {
             "reduceOptions": {
               "calcs": [
@@ -14858,9 +14879,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 354
+            "y": 362
           },
-          "id": 90,
+          "id": 91,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15032,9 +15053,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 362
+            "y": 370
           },
-          "id": 91,
+          "id": 92,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15270,9 +15291,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 362
+            "y": 370
           },
-          "id": 92,
+          "id": 93,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15484,9 +15505,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 370
+            "y": 378
           },
-          "id": 93,
+          "id": 94,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15628,9 +15649,9 @@
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 370
+            "y": 378
           },
-          "id": 94,
+          "id": 95,
           "options": {
             "content": "### Failed job output\n\nThe last lines of every job that failed are collected too, but they are text\nrather than measurements, so they go to a log store rather than here. With the\nLoki sink enabled, this is the query:\n\n```\n{job=\"ghchronicle\", kind=\"job_log\"} |= \"error\"\n```\n\nSet `every.families.joblogs` to switch the collection on. GitHub deletes job\nlogs after the repository's retention period, ninety days by default, and\nanswers 410 afterwards, so an older log cannot be backfilled: what exists is\nwhat was captured while it was there.\n\nPublished to a Grafana that has a Loki datasource, with\n`cmd/publish_dashboard -loki \u003cdatasource-uid\u003e`, this panel shows those lines\ninstead of this note.\n",
             "mode": "markdown"
@@ -15697,9 +15718,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 378
+            "y": 386
           },
-          "id": 95,
+          "id": 96,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15927,9 +15948,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 378
+            "y": 386
           },
-          "id": 96,
+          "id": 97,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16144,9 +16165,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 386
+            "y": 394
           },
-          "id": 97,
+          "id": 98,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16548,9 +16569,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 386
+            "y": 394
           },
-          "id": 98,
+          "id": 99,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16795,9 +16816,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 394
+            "y": 402
           },
-          "id": 99,
+          "id": 100,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17035,9 +17056,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 402
+            "y": 410
           },
-          "id": 100,
+          "id": 101,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17150,9 +17171,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 410
+            "y": 418
           },
-          "id": 101,
+          "id": 102,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -17411,9 +17432,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 410
+            "y": 418
           },
-          "id": 102,
+          "id": 103,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17657,9 +17678,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 419
+        "y": 427
       },
-      "id": 108,
+      "id": 109,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -17713,9 +17734,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 420
+            "y": 428
           },
-          "id": 104,
+          "id": 105,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -17992,9 +18013,9 @@
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 420
+            "y": 428
           },
-          "id": 105,
+          "id": 106,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18266,9 +18287,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 428
+            "y": 436
           },
-          "id": 106,
+          "id": 107,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18421,9 +18442,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 437
+            "y": 445
           },
-          "id": 107,
+          "id": 108,
           "options": {
             "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the downloads each asset gained across the range, as the difference between the first and last value of a cumulative counter.\n\nThe Elasticsearch datasource has no derivative across a terms bucket in Grafana's query builder: max minus min per asset needs a bucket script it does not expose.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18442,9 +18463,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 446
+        "y": 454
       },
-      "id": 125,
+      "id": 126,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -18598,9 +18619,9 @@
             "h": 4,
             "w": 12,
             "x": 0,
-            "y": 447
+            "y": 455
           },
-          "id": 109,
+          "id": 110,
           "options": {
             "colorMode": "value",
             "graphMode": "none",
@@ -18931,9 +18952,9 @@
             "h": 4,
             "w": 6,
             "x": 12,
-            "y": 447
+            "y": 455
           },
-          "id": 110,
+          "id": 111,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -19074,9 +19095,9 @@
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 447
+            "y": 455
           },
-          "id": 111,
+          "id": 112,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -19285,9 +19306,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 451
+            "y": 459
           },
-          "id": 112,
+          "id": 113,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -19459,9 +19480,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 451
+            "y": 459
           },
-          "id": 113,
+          "id": 114,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19632,9 +19653,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 459
+            "y": 467
           },
-          "id": 114,
+          "id": 115,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -19770,9 +19791,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 467
+            "y": 475
           },
-          "id": 115,
+          "id": 116,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20000,9 +20021,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 459
+            "y": 467
           },
-          "id": 116,
+          "id": 117,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20191,9 +20212,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 474
+            "y": 482
           },
-          "id": 117,
+          "id": 118,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20445,9 +20466,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 481
+            "y": 489
           },
-          "id": 118,
+          "id": 119,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20713,9 +20734,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 488
+            "y": 496
           },
-          "id": 119,
+          "id": 120,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20942,9 +20963,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 488
+            "y": 496
           },
-          "id": 120,
+          "id": 121,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21173,9 +21194,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 500
+            "y": 508
           },
-          "id": 121,
+          "id": 122,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21395,9 +21416,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 500
+            "y": 508
           },
-          "id": 122,
+          "id": 123,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21670,9 +21691,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 507
+            "y": 515
           },
-          "id": 123,
+          "id": 124,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21974,9 +21995,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 516
+            "y": 524
           },
-          "id": 124,
+          "id": 125,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22150,9 +22171,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 526
+        "y": 534
       },
-      "id": 132,
+      "id": 133,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -22338,9 +22359,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 527
+            "y": 535
           },
-          "id": 126,
+          "id": 127,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -22581,9 +22602,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 531
+            "y": 539
           },
-          "id": 127,
+          "id": 128,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -22673,9 +22694,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 531
+            "y": 539
           },
-          "id": 128,
+          "id": 129,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -22868,9 +22889,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 539
+            "y": 547
           },
-          "id": 129,
+          "id": 130,
           "links": [
             {
               "targetBlank": true,
@@ -23095,9 +23116,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 548
+            "y": 556
           },
-          "id": 130,
+          "id": 131,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23311,9 +23332,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 556
+            "y": 564
           },
-          "id": 131,
+          "id": 132,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23426,9 +23447,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 565
+        "y": 573
       },
-      "id": 139,
+      "id": 140,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -23626,9 +23647,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 566
+            "y": 574
           },
-          "id": 133,
+          "id": 134,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23975,9 +23996,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 579
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -24325,9 +24346,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 576
+            "y": 584
           },
-          "id": 135,
+          "id": 136,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -24568,9 +24589,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 580
+            "y": 588
           },
-          "id": 136,
+          "id": 137,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -24660,9 +24681,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 580
+            "y": 588
           },
-          "id": 137,
+          "id": 138,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -24897,9 +24918,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 588
+            "y": 596
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -25043,9 +25064,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 598
+        "y": 606
       },
-      "id": 149,
+      "id": 150,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -25077,9 +25098,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 599
+            "y": 607
           },
-          "id": 140,
+          "id": 141,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -25162,9 +25183,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 599
+            "y": 607
           },
-          "id": 141,
+          "id": 142,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -25270,9 +25291,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 607
+            "y": 615
           },
-          "id": 142,
+          "id": 143,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -25395,9 +25416,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 607
+            "y": 615
           },
-          "id": 143,
+          "id": 144,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -25513,9 +25534,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 623
           },
-          "id": 144,
+          "id": 145,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -25703,9 +25724,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 623
+            "y": 631
           },
-          "id": 145,
+          "id": 146,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -25940,9 +25961,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 630
+            "y": 638
           },
-          "id": 146,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -26132,9 +26153,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 639
+            "y": 647
           },
-          "id": 147,
+          "id": 148,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -26326,9 +26347,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 639
+            "y": 647
           },
-          "id": 148,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -26417,9 +26438,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 656
       },
-      "id": 166,
+      "id": 167,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -26443,9 +26464,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 649
+            "y": 657
           },
-          "id": 150,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -26943,9 +26964,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 649
+            "y": 657
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -27343,9 +27364,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 657
+            "y": 665
           },
-          "id": 152,
+          "id": 153,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -27583,9 +27604,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 668
+            "y": 676
           },
-          "id": 153,
+          "id": 154,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -27790,9 +27811,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 668
+            "y": 676
           },
-          "id": 154,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28062,9 +28083,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 668
+            "y": 676
           },
-          "id": 155,
+          "id": 156,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28241,9 +28262,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 676
+            "y": 684
           },
-          "id": 156,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28514,9 +28535,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 684
+            "y": 692
           },
-          "id": 157,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28718,9 +28739,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 692
+            "y": 700
           },
-          "id": 158,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -28873,9 +28894,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 692
+            "y": 700
           },
-          "id": 159,
+          "id": 160,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -29034,9 +29055,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 707
           },
-          "id": 160,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29126,9 +29147,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 707
           },
-          "id": 161,
+          "id": 162,
           "options": {
             "content": "**Not available from Elasticsearch.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nA cardinality aggregation counts distinct values of one field; six of them per repository, with a filter on the result, is beyond what the datasource builds.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -29285,9 +29306,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 706
+            "y": 714
           },
-          "id": 162,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29532,9 +29553,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 706
+            "y": 714
           },
-          "id": 163,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -29689,9 +29710,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 718
+            "y": 726
           },
-          "id": 164,
+          "id": 165,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -29856,9 +29877,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 718
+            "y": 726
           },
-          "id": 165,
+          "id": 166,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -29954,9 +29975,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 726
+        "y": 734
       },
-      "id": 175,
+      "id": 176,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -30082,9 +30103,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 727
+            "y": 735
           },
-          "id": 167,
+          "id": 168,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -30394,9 +30415,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 731
+            "y": 739
           },
-          "id": 168,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -30681,9 +30702,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 731
+            "y": 739
           },
-          "id": 169,
+          "id": 170,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -30935,9 +30956,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 741
+            "y": 749
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31208,9 +31229,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 741
+            "y": 749
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31485,9 +31506,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 751
+            "y": 759
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31690,9 +31711,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 766
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32060,9 +32081,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 768
+            "y": 776
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -32217,9 +32238,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 777
+        "y": 785
       },
-      "id": 180,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -32250,9 +32271,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 778
+            "y": 786
           },
-          "id": 176,
+          "id": 177,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -32333,9 +32354,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 778
+            "y": 786
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32519,9 +32540,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 789
+            "y": 797
           },
-          "id": 178,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32682,9 +32703,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 789
+            "y": 797
           },
-          "id": 179,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {

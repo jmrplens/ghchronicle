@@ -144,6 +144,15 @@ var dashboardsDiffer = []dashboardDiffer{
 			"one point, so the medians are over what the storage kept",
 		only: []string{"Queue wait"},
 	},
+	// The SQL stores add up the runner time of each run's jobs, which the
+	// fixture's runs spend two at a time, so it is more than the time the
+	// runs took from start to end.
+	{
+		title: "Time on unsuccessful runs", stores: []string{"graphite", "elasticsearch", "prometheus"},
+		reason: "Here the time is the elapsed time from the start of each run to its end, not the " +
+			"runner time the InfluxDB and PostgreSQL dashboards add up",
+		only: []string{"Wasted", "Total", "Share"},
+	},
 	{
 		title: "Force pushes", stores: []string{"graphite"},
 		reason: "Graphite has no way to sort by date, so this counts them per repository, branch and actor over the range",

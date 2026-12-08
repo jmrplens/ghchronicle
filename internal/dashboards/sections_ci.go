@@ -536,10 +536,10 @@ func failingESRows() []any {
 	}, append(keepLargest(ciFailureRate, 20), hideColumns(panelFullNameField, ciSucceeded))...)
 }
 
-// wastedESTable is "Minutes spent on failed runs" in Elasticsearch: the time
-// each repository's runs took, the time the ones that did not succeed took,
-// and the share of the one in the other, the three columns the SQL stores
-// select.
+// wastedESTable is ciWastedTitle in Elasticsearch: the elapsed time each
+// repository's runs took, the time the ones that did not succeed took, and the
+// share of the one in the other, the three columns the SQL stores select over
+// the runner time of the jobs, which an aggregation over the runs cannot reach.
 //
 // A bucket cannot add up a field over some of its documents, so the failed
 // runs are a query of their own, merged onto the repository's row. Their time
@@ -579,9 +579,85 @@ func wastedESTable(b *builder) (targets []Target, tf []any) {
 	}
 }
 
-// whatKeepsFailing is the cost of the failures: the minutes spent on runs
-// that failed, the workflows and steps that keep failing, and the workflows
-// with no run in the range.
+// ciWastedTitle is the table of the time spent on runs that did not succeed.
+// It was "Minutes spent on failed runs" until 2.9.0, under which it counted
+// canceled runs too and drew seconds.
+const ciWastedTitle = "Time on unsuccessful runs"
+
+// ciElapsedHere is what the three stores that cannot add up job time say
+// about the time ciWastedTitle draws in them.
+const ciElapsedHere = "Here the time is the elapsed time from the start of each run to its end, " +
+	"not the runner time the InfluxDB and PostgreSQL dashboards add up: a run with twenty " +
+	"parallel jobs counts once."
+
+// runnerTime is the runner time of each run, the twin of what GitHub bills,
+// for ciWastedTitle in the two SQL stores. A run's own duration_seconds is the
+// time from its start to its end, and a run of twenty parallel jobs counted it
+// once: measured over thirty days on 2026-12-08, the elapsed time read 34,568
+// minutes for jmrplens/kleidos, its jobs 213,223 and GitHub's bill 230,613, and
+// phonometry, not kleidos, headed the table.
+//
+// Three kinds of job row are not time a runner spent. A job no runner took
+// carries the time it waited for one: every skipped job, whose durations are
+// negative as well (11,831 rows and -4,264 minutes over those thirty days),
+// and a canceled one that never started, 6,277 rows and 33,733 minutes, which
+// put arcane-mcp's job time above its bill. The runner is what tells those
+// apart and not the steps: GitHub serves no steps for a job of a run older
+// than about five and a half months, so a canceled job that ran reads the same
+// empty list as one that never started, while its runner name is kept for as
+// long as the job (867 such old canceled jobs carry a runner and no steps).
+// Then a re-run of the failed jobs lists the jobs that had passed again under
+// the new attempt, with the same finish time and duration: counted once,
+// those copies were 18,835 of the 620,549 minutes. A negative duration left
+// after that, a few seconds of clock skew, counts as none.
+const runnerTime = "SELECT full_name, run_id, SUM(seconds) AS seconds FROM (" +
+	"SELECT DISTINCT full_name, run_id, workflow, job_name, time," +
+	" CASE WHEN duration_seconds > 0 THEN duration_seconds ELSE 0 END AS seconds" +
+	" FROM " + ciJob + ciInRange + RF + " AND COALESCE(runner, '') <> '') d GROUP BY 1, 2"
+
+// ciRerunTitle is the table of the jobs that failed and then passed when
+// their run was re-run, and ciRerunPassed the column that counts those runs.
+// Not "Flaky jobs": a job also passes on a re-run when a service it needed
+// came back, and the table cannot tell that from a test that fails at random.
+const (
+	ciRerunTitle  = "Jobs that passed on a re-run"
+	ciRerunPassed = "Failed then passed"
+)
+
+// passedOnARerun is ciRerunTitle in the two SQL stores, which alone keep the
+// run and the attempt of a job: one row per job and run with the first
+// attempt it failed in and the last it passed in, then one per job.
+//
+// The success has to come in a later attempt than the failure: a run that
+// merely holds both let in one of 125 over thirty days where the job had
+// passed first. Only failure and success decide, as in the other failure
+// tables, and the attempts are compared as numbers since the tag is text.
+// "Runs" is every run of the job that failed or passed, which is what Share is
+// taken over. The link is the attempt that failed: the smallest url among a
+// run's failed attempts of the job, since GitHub numbers a job of a later
+// attempt after the earlier ones and the url ends in that number under one
+// prefix per run; of the run that is newest among those that passed on a
+// re-run, by its id. The 2026-12-02 review was refused for memory (429) by a
+// version that also counted distinct commits in this grouping, and this one
+// answered in a quarter of a second over thirty days.
+const passedOnARerun = `SELECT job_name AS "Job", SUM(passed) AS "` + ciRerunPassed + `",` +
+	` repo AS "Repository", REPLACE(workflow, '.github/workflows/', '') AS "Workflow",` +
+	` COUNT(*) AS "Runs", 100.0 * SUM(passed) / COUNT(*) AS "Share",` +
+	` MAX(CASE WHEN newest = 1 THEN failed_url END) AS "Link" FROM (` +
+	"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, workflow, job_name" +
+	" ORDER BY passed DESC, run_id DESC) AS newest FROM (" +
+	"SELECT full_name, repo, workflow, job_name, run_id," +
+	" CASE WHEN MIN(CASE WHEN conclusion = 'failure' THEN CAST(attempt AS BIGINT) END)" +
+	" < MAX(CASE WHEN conclusion = 'success' THEN CAST(attempt AS BIGINT) END) THEN 1 ELSE 0 END AS passed," +
+	" MIN(CASE WHEN conclusion = 'failure' THEN url END) AS failed_url" +
+	" FROM " + ciJob + ciInRange + RF + " AND conclusion IN ('failure', 'success')" +
+	" GROUP BY full_name, repo, workflow, job_name, run_id) r) x" +
+	" GROUP BY 1, full_name, 3, workflow HAVING SUM(passed) > 0" +
+	" ORDER BY 2 DESC, 1, full_name, workflow LIMIT 20"
+
+// whatKeepsFailing is the cost of the failures: the time spent on runs that
+// did not succeed, the workflows, jobs and steps that keep failing, and the
+// workflows with no run in the range.
 func whatKeepsFailing(b *builder) []Panel {
 	wastedGR, wastedGRtf := gTbl(grGroupBy(rp(ciRun, "duration_seconds"), ciRun, "sum", "repo"),
 		"Repository", []col{{"sum", "Total"}})
@@ -632,14 +708,17 @@ func whatKeepsFailing(b *builder) []Panel {
 		[]string{ESF, "conclusion:failure"}, hideColumns(panelFullNameField))
 
 	return []Panel{
-		panel("table", "Minutes spent on failed runs", box{W: 12, H: 8, X: 0, Y: 38}, []Target{sqlT(
-			`SELECT repo AS "Repository",` +
-				` SUM(CASE WHEN conclusion <> 'success' THEN duration_seconds ELSE 0 END) AS "Wasted",` +
-				` SUM(duration_seconds) AS "Total",` +
-				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN duration_seconds ELSE 0 END)` +
-				` / NULLIF(SUM(duration_seconds), 0) AS "Share"` +
-				ciFromRuns + RF +
-				" GROUP BY full_name, repo ORDER BY 2 DESC, full_name",
+		panel("table", ciWastedTitle, box{W: 12, H: 8, X: 0, Y: 38}, []Target{sqlT(
+			`SELECT r.repo AS "Repository",` +
+				` SUM(CASE WHEN r.conclusion <> 'success' THEN j.seconds ELSE 0 END) AS "Wasted",` +
+				` SUM(j.seconds) AS "Total",` +
+				` 100.0 * SUM(CASE WHEN r.conclusion <> 'success' THEN j.seconds ELSE 0 END)` +
+				` / NULLIF(SUM(j.seconds), 0) AS "Share"` +
+				" FROM (SELECT full_name, repo, run_id, conclusion," +
+				" ROW_NUMBER() OVER (PARTITION BY full_name, run_id ORDER BY time DESC) AS rn" +
+				ciFromRuns + RF + ") r JOIN (" + runnerTime + ") j" +
+				" ON j.full_name = r.full_name AND j.run_id = r.run_id" +
+				" WHERE r.rn = 1 GROUP BY r.full_name, r.repo ORDER BY 2 DESC, r.full_name",
 		)}, &P{
 			Prom: []Target{
 				promTbl(wastedProm, "A"),
@@ -654,18 +733,32 @@ func whatKeepsFailing(b *builder) []Panel {
 			}, nil),
 
 			Opts: Opts{"sort": "Wasted"},
-			Desc: "Minutes that produced nothing. On the account this was written against, one " +
-				"repository burned 8,530 of its 15,111 minutes in a week on runs that failed.",
-			PromDesc: sinceStart + " " + lastSweep + " The product of a count and a mean, " +
-				"so it is an estimate rather than the sum InfluxDB adds up.",
+			Desc: "Time that produced nothing: Wasted is the time of the runs that did not " +
+				"succeed, and Share is its part of Total, the time of every run. A canceled run " +
+				"is wasted time too, since it was spent and nothing came of it.",
+			SQLDesc: "Here the time is runner time, the jobs of each run added up, so twenty " +
+				"parallel jobs of ten minutes are two hundred minutes. That is close to what " +
+				"GitHub bills, which rounds each job up to a minute. A job no runner took is " +
+				"left out, which is every skipped job and a canceled one that never got a " +
+				"runner, and a re-run counts the jobs it ran again and not the copies GitHub " +
+				"lists of the ones that had already passed. A run counts once, by how its " +
+				"newest attempt ended, so the failed attempt of a run that passed on a re-run " +
+				"is not wasted here. Over thirty days on the account " +
+				"this was written against, one repository's runs took 34,568 minutes from " +
+				"start to end and 213,223 of runner time, and GitHub billed 230,613. " + expanded,
+			PromDesc: ciElapsedHere + " " + sinceStart + " " + lastSweep + " The product of a " +
+				"count and a mean, so it is an estimate rather than a sum; the exporter keeps " +
+				"no run for a job, so job time cannot be added up per run.",
 			Overrides: []any{
 				unitOf("Wasted", "s", 130), unitOf("Total", "s", 120),
 				unitOf("Share", "percent", 100),
 			},
 			GR: wastedGR, GRTF: wastedGRtf,
-			GRDesc: "Graphite has no conclusion to filter a sum by here, so this is the whole " +
-				"time rather than the wasted part. " + grRows,
+			GRDesc: ciElapsedHere + " Graphite has no conclusion to filter a sum by here, so " +
+				"this is the whole time rather than the wasted part. " + grRows,
 			ES: wastedES, ESTF: wastedEStf,
+			ESDesc: ciElapsedHere + " Elasticsearch aggregates one index at a time, and the " +
+				"jobs are another.",
 			ESOver: []any{unitOf("Share", "percentunit", 100)},
 		}),
 		panel("table", "Workflows that keep failing", box{W: 12, H: 8, X: 12, Y: 38}, []Target{sqlT(
@@ -719,7 +812,36 @@ func whatKeepsFailing(b *builder) []Panel {
 			// The share is worked out by the panel here, as a fraction.
 			ESOver: []any{unitOf(ciFailureRate, "percentunit", 120)},
 		}),
-		panel("table", "Steps that fail", box{W: 12, H: 8, X: 0, Y: 46}, []Target{sqlT(
+		panel("table", ciRerunTitle, box{W: 24, H: 8, X: 0, Y: 46}, []Target{sqlT(passedOnARerun)}, &P{
+			PromNote: cannot("the jobs that failed and then passed when their run was re-run, "+
+				"how often and in what share of their runs.",
+				"The exporter keeps a count of jobs per conclusion and drops `run_id` and "+
+					"`attempt`, so it cannot tell a job's two attempts of one run apart."),
+			GRNote: cannot("the jobs that failed and then passed when their run was re-run, "+
+				"how often and in what share of their runs.",
+				"A run's id is a value and not part of the path, so Graphite cannot pair the "+
+					"failed attempt of a job with the attempt that passed.", "graphite"),
+			ESNote: cannot("the jobs that failed and then passed when their run was re-run, "+
+				"how often and in what share of their runs.",
+				"It takes comparing the attempt of a job's failure with the attempt of its "+
+					"success inside each run, and a terms bucket per run cannot hand that "+
+					"comparison up to the job.", "elasticsearch"),
+			Opts: Opts{"sort": ciRerunPassed},
+			Desc: "Jobs that failed and then passed in a later attempt of the same run, which " +
+				"is a re-run of the same commit. " + ciRerunPassed + " counts those runs, and " +
+				"Share is their part of every run of the job that failed or passed. It shows " +
+				"the jobs that did not fail twice, not proof of a faulty test: a job also " +
+				"passes on a re-run when a service it needed came back. A summary job that " +
+				"only repeats the others' result is here as well. The link opens the attempt " +
+				"that failed, of the newest run that passed on a re-run. Canceled and " +
+				"skipped jobs decide nothing and are left out. " + expanded,
+			Overrides: []any{
+				barCell(ciRerunPassed, "short", 150), repoColumn(),
+				width("Workflow", 150), width("Runs", 80), unitOf("Share", "percent", 90),
+				linkOn("Job"),
+			},
+		}),
+		panel("table", "Steps that fail", box{W: 12, H: 8, X: 0, Y: 54}, []Target{sqlT(
 			`SELECT step AS "Step", COUNT(*) AS "Failures", repo AS "Repository"` +
 				" FROM gh_workflow_step WHERE $__timeFilter(time) AND " + RF +
 				" AND conclusion = 'failure' GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name LIMIT 20",
@@ -743,7 +865,7 @@ func whatKeepsFailing(b *builder) []Panel {
 		// Joining name to path matched nothing, and a LEFT JOIN that matches
 		// nothing reports every workflow in the account as having no run, which
 		// looks like data rather than like a broken query.
-		panel("table", "Workflows idle in the range", box{W: 12, H: 8, X: 12, Y: 46}, []Target{sqlT(
+		panel("table", "Workflows idle in the range", box{W: 12, H: 8, X: 12, Y: 54}, []Target{sqlT(
 			`SELECT w.repo AS "Repository", w.workflow AS "Workflow",` +
 				` w.state AS "State", f.fork AS "Fork", w.url AS "Link" FROM (` +
 				"SELECT DISTINCT full_name, repo, workflow, path, state, url FROM gh_workflow" +
@@ -806,7 +928,7 @@ func artifactStorage(b *builder) []Panel {
 		}, []string{ESF}, hideColumns(panelFullNameField))
 
 	return []Panel{
-		panel("timeseries", "Artifacts created over time", box{W: 12, H: 8, X: 0, Y: 54}, []Target{sqlTS(
+		panel("timeseries", "Artifacts created over time", box{W: 12, H: 8, X: 0, Y: 62}, []Target{sqlTS(
 			topRepoSeries("gh_artifact", "size_bytes", "bytes", RF),
 		)}, &P{
 			Opts:    mergeOpts(Opts{"bars": true, "stack": true, "unit": "bytes"}, dayBins),
@@ -828,7 +950,7 @@ func artifactStorage(b *builder) []Panel {
 		// Walked from whichever sweep read furthest, so a walk cut short, whose
 		// row says so by a Walked short of Declared, was hidden by any fuller
 		// one before it, and the live size stood above the tile's.
-		panel("table", "Artifact storage counted", box{W: 12, H: 8, X: 12, Y: 54},
+		panel("table", "Artifact storage counted", box{W: 12, H: 8, X: 12, Y: 62},
 			[]Target{sqlT(`SELECT repo AS "Repository", count AS "Declared",` +
 				` walked AS "Walked", live_count AS "` + ciLiveCount + `",` +
 				` live_bytes AS "Live size" FROM (` +

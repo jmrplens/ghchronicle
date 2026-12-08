@@ -30,6 +30,9 @@ var rangeExtremes = map[string]string{
 	"Queue wait over time": "Worst queue is the longest wait of each bucket, a peak by design.",
 	"Slowest jobs":         "the slowest run of each job, a peak by design.",
 	"Slowest steps":        "the slowest run of each step, a peak by design.",
+	ciRerunTitle: "the first attempt a job failed in and the last it passed in, inside one " +
+		"run, and the url of that first failure: job rows are events, never rewritten, and " +
+		"the order of the attempts is the question the table asks.",
 	"Largest merged pull requests": "a merged pull request's size no longer changes, " +
 		"and the largest are what the table lists.",
 	"Comments left": "whether any comment of a repository was left elsewhere: the rows are " +
