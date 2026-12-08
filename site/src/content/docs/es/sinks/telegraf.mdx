@@ -106,6 +106,12 @@ filas no se puedan mover, corre `-migrate -yes` con una configuración que deje
 fuera este sink, y el movimiento sigue pendiente aquí. Ver [A la
 2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100).
 
+Una poda, las filas que una versión ya no escribe quitadas donde el almacén
+guarda la fila que sustituye a cada una, se dice igual: `-migrate -yes` imprime
+la forma SQL de cada regla para el almacén que hay detrás de Telegraf, las
+mismas sentencias que recibe el fichero SQL, y registra tu palabra de que se
+ejecutaron.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Telegraf con los demás, y

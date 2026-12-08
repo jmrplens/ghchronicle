@@ -229,6 +229,32 @@ which answered in 15 to 50 ms in production. InfluxDB 2 is not asked and not
 moved: a delete there is final, so the plan carries it as a note and the bucket
 keeps receiving runs and jobs at their second.
 
+**A prune goes through the same kind of file.** Rows a release no longer
+writes, each only where the store holds the row that replaces it, are removed
+by `-migrate -yes` alone, never by a start. They are named by their whole
+identity, read from the store first, and the days they are dated in are read
+again: a table that holds none of them is never touched. Otherwise every other
+row is written to `<state>-rewrite-<measurement>.lp.gz` beside the state file,
+the table is set aside, the file is written back and checked day by day as a
+move's is, and the rows named are asked for again, none of which may be there.
+Every reason one `-migrate -yes` has to remove rows of a measurement goes into
+one pass, so a table is set aside once. The file's record names what it
+applies and the rows it removes, so a prune cut short is written back first by
+the next `-migrate -yes`, which asks for those rows again: none there, and it is
+recorded as exactly what it applied; still there, because the run was cut short
+before the table was set aside, and nothing is recorded. What is pending by
+then is read again, from the whole table, at the run after. A move and a prune of one table never run
+while the other's file waits to be written back. A tag the table still holds
+that this release does not write could make one identity name two rows, and
+refuses the prune before anything changes. **Measured against production's
+InfluxDB 3 Enterprise 3.12.3 on 2026-12-08**, reading only: the runs to compare,
+90 of them in 135 rows, were read a month at a time in 0.6 s, the rows a rename
+left under both names in 0.1 to 0.6 s a table, and the 499, 159 and 294 such
+rows of `gh_artifact`, `gh_workflow_run` and `gh_commit` were each named again
+over the 3, 7 and 8 days they are dated in. InfluxDB 3 Enterprise's own row
+deletes are not used: they are applied a day later, keep no copy, and Core has
+none. InfluxDB 2 is not pruned, and the plan says so.
+
 ### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has

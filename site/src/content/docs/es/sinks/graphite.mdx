@@ -196,6 +196,11 @@ y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad;
 `run_id` en una ejecución, un job o un artefacto y `suite_id` en una suite de
 reglas conservan las rutas que siempre tuvieron.
 
+Una poda, las filas que una versión ya no escribe quitadas donde el almacén
+guarda la fila que sustituye a cada una, no se puede aplicar aquí: whisper no
+borra ningún punto, así que esos valores se quedan en su serie, y el plan lo
+dice.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Graphite con los demás, y

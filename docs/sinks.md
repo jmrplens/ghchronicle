@@ -422,6 +422,32 @@ which answered in 15 to 50 ms in production. InfluxDB 2 is not asked and not
 moved: a delete there is final, so the plan carries it as a note and the bucket
 keeps receiving runs and jobs at their second.
 
+**A prune goes through the same kind of file.** Rows a release no longer
+writes, each only where the store holds the row that replaces it, are removed
+by `-migrate -yes` alone, never by a start. They are named by their whole
+identity, read from the store first, and the days they are dated in are read
+again: a table that holds none of them is never touched. Otherwise every other
+row is written to `<state>-rewrite-<measurement>.lp.gz` beside the state file,
+the table is set aside, the file is written back and checked day by day as a
+move's is, and the rows named are asked for again, none of which may be there.
+Every reason one `-migrate -yes` has to remove rows of a measurement goes into
+one pass, so a table is set aside once. The file's record names what it
+applies and the rows it removes, so a prune cut short is written back first by
+the next `-migrate -yes`, which asks for those rows again: none there, and it is
+recorded as exactly what it applied; still there, because the run was cut short
+before the table was set aside, and nothing is recorded. What is pending by
+then is read again, from the whole table, at the run after. A move and a prune of one table never run
+while the other's file waits to be written back. A tag the table still holds
+that this release does not write could make one identity name two rows, and
+refuses the prune before anything changes. **Measured against production's
+InfluxDB 3 Enterprise 3.12.3 on 2026-12-08**, reading only: the runs to compare,
+90 of them in 135 rows, were read a month at a time in 0.6 s, the rows a rename
+left under both names in 0.1 to 0.6 s a table, and the 499, 159 and 294 such
+rows of `gh_artifact`, `gh_workflow_run` and `gh_commit` were each named again
+over the 3, 7 and 8 days they are dated in. InfluxDB 3 Enterprise's own row
+deletes are not used: they are applied a day later, keep no copy, and Core has
+none. InfluxDB 2 is not pruned, and the plan says so.
+
 #### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has
@@ -1011,6 +1037,20 @@ its second, a new file too, since it may be replayed into a database 2.9.0
 wrote. **Run against PostgreSQL 17**: the job 55001234567 landed at `.291567` of its
 second, a second move changed nothing, and the other tables were untouched.
 
+**A prune deletes in place.** Rows a release no longer writes, each only where
+the table holds the row that replaces it, are removed by `-migrate -yes` alone,
+never by a start. Each is named by its whole identity, read from the table
+first, and the rows are counted before anything changes: a table that holds
+none of them is not copied. Otherwise the table is copied to
+`<measurement>-<instant>` with every index and, in one transaction, each row is
+deleted by its instant and every tag it is held to, compared with
+`IS NOT DISTINCT FROM` so that a column a row holds NULL in, a tag first seen
+within one process, matches; a delete that would remove more than one row
+undoes the whole prune. ghchronicle drops the copy 24 hours later. Into the SQL
+file a prune is one `DO` block per measurement naming the one table, each rule
+a `DELETE` in a block of its own that a column the replayed table lacks ends
+alone, and nothing at all where the table does not exist.
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -1253,6 +1293,10 @@ writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
 quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
 suite keep the paths they always had.
 
+A prune, rows a release no longer writes removed where the store holds the row
+that replaces each, cannot be applied here: whisper deletes no point, so those
+values stay in their series, and the plan says so.
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Graphite with the others,
@@ -1453,6 +1497,16 @@ document a sweep already wrote there is kept. Only the documents whose new one
 was taken are deleted, a page at a time, and a refused write deletes nothing.
 ghchronicle deletes the clone 24 hours later. A cluster that refuses scripts
 cannot be asked whether the move is owed, and the plan says so.
+
+**A prune deletes by the id it read.** Rows a release no longer writes, each
+only where the index holds the document that replaces it, are removed by
+`-migrate -yes` alone, never by a start. The documents are found with
+composite aggregations and read from a point in time, and each is deleted by
+the `_id` it was read with, never one worked out again from its values. They
+are counted first, and an index that holds none of them is not cloned;
+otherwise the index is blocked, cloned to `<index>-<instant>` and unblocked,
+the documents are deleted a thousand to a bulk request, and they are counted
+again: none may be there. ghchronicle deletes the clone 24 hours later.
 
 ### Where to go next
 
@@ -1792,6 +1846,11 @@ file: the store behind it may be one 2.9.0 wrote. Where the rows cannot be
 moved, run `-migrate -yes` with a configuration that leaves this sink out, and
 the move stays pending here. See [To
 2.10.0](https://docs.jmrp.io/ghchronicle/install/upgrading/#to-2100).
+
+A prune, rows a release no longer writes removed where the store holds the row
+that replaces each, is said the same way: `-migrate -yes` prints the SQL form of
+each rule for the store behind Telegraf, the same statements the SQL file is
+given, and records your word that they were run.
 
 ### Where to go next
 

@@ -103,6 +103,11 @@ moved, run `-migrate -yes` with a configuration that leaves this sink out, and
 the move stays pending here. See [To
 2.10.0](/ghchronicle/install/upgrading/#to-2100).
 
+A prune, rows a release no longer writes removed where the store holds the row
+that replaces each, is said the same way: `-migrate -yes` prints the SQL form of
+each rule for the store behind Telegraf, the same statements the SQL file is
+given, and records your word that they were run.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Telegraf with the others,

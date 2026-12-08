@@ -1,0 +1,256 @@
+package teardown
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+)
+
+// Elasticsearch is asked with composite aggregations, which page through
+// every bucket, and documents are read from a point in time, compared in Go.
+// Every document a Finder hands back carries the _id it was read with, which
+// is what a prune deletes it by.
+
+// esBucketsPage is how many buckets one page of a composite aggregation of a
+// Finder answers.
+const esBucketsPage = 1000
+
+// esBucket is one bucket of a composite aggregation, with the sub-aggregations
+// a Finder asks for.
+type esBucket struct {
+	Key  map[string]any `json:"key"`
+	Lo   esValue        `json:"lo"`
+	Hi   esValue        `json:"hi"`
+	Wait struct {
+		Count int64 `json:"doc_count"`
+	} `json:"waiting"`
+}
+
+// esValue is a min or a max of a date: milliseconds since the epoch.
+type esValue struct {
+	Value *float64 `json:"value"`
+}
+
+// at is the value as an instant.
+func (v esValue) at() time.Time {
+	if v.Value == nil {
+		return time.Time{}
+	}
+	return time.UnixMilli(int64(*v.Value)).UTC()
+}
+
+// buckets walks a composite aggregation over the sources named, field by
+// key, with the sub-aggregations given, until a page comes back without an
+// after_key.
+func (e *elastic) buckets(ctx context.Context, index string, query map[string]any, sources [][2]string,
+	aggs map[string]any, each func(esBucket),
+) error {
+	src := make([]map[string]any, len(sources))
+	for n, s := range sources {
+		src[n] = map[string]any{s[0]: map[string]any{"terms": map[string]any{"field": s[1], "missing_bucket": true}}}
+	}
+	var after map[string]any
+	for {
+		composite := map[string]any{"size": esBucketsPage, "sources": src}
+		if after != nil {
+			composite["after"] = after
+		}
+		body := map[string]any{"size": 0, "aggs": map[string]any{"b": map[string]any{"composite": composite, "aggs": aggs}}}
+		if query != nil {
+			body["query"] = query
+		}
+		payload, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		res, err := e.read(ctx, index+"/_search", payload)
+		if err != nil {
+			return err
+		}
+		if res.status == http.StatusNotFound {
+			return nil
+		}
+		var page struct {
+			Aggs struct {
+				B struct {
+					After   map[string]any `json:"after_key"`
+					Buckets []esBucket     `json:"buckets"`
+				} `json:"b"`
+			} `json:"aggregations"`
+		}
+		// Numbers kept as written, so that a key's id is read as the
+		// integer it is and not through a float64.
+		dec := json.NewDecoder(bytes.NewReader(res.body))
+		dec.UseNumber()
+		if err = dec.Decode(&page); err != nil {
+			return fmt.Errorf("reading the aggregation: %w", err)
+		}
+		for _, b := range page.Aggs.B.Buckets {
+			each(b)
+		}
+		if page.Aggs.B.After == nil || len(page.Aggs.B.Buckets) == 0 {
+			return nil
+		}
+		after = page.Aggs.B.After
+	}
+}
+
+// findable is an index's URL, its mapped types and the field each tag named
+// is aggregated and filtered by, none of it when there is no such index.
+func (e *elastic) findable(ctx context.Context, measurement string, tags []string) (index string, types,
+	fields map[string]string, err error,
+) {
+	if clearErr := clearable(measurement); clearErr != nil {
+		return "", nil, nil, clearErr
+	}
+	url := e.indexURL(measurement)
+	_, status, err := e.call(ctx, http.MethodPost, url+"/_refresh", map[int]bool{http.StatusNotFound: true})
+	if err != nil || status == http.StatusNotFound {
+		return "", nil, nil, err
+	}
+	if types, err = e.mappedTypes(ctx, url); err != nil {
+		return "", nil, nil, err
+	}
+	if fields, err = e.keywordFields(ctx, url, tags); err != nil {
+		return "", nil, nil, err
+	}
+	return url, types, fields, nil
+}
+
+// rowsOf reads every document a query matches, each with its _id.
+func (e *elastic) rowsOf(ctx context.Context, measurement string, types map[string]string,
+	query map[string]any,
+) ([]Row, error) {
+	var out []Row
+	err := e.walk(ctx, e.index(measurement), query, "the documents of "+measurement, func(hits []esHit) error {
+		for _, h := range hits {
+			row, err := esRow(h.Source, types)
+			if err != nil {
+				return fmt.Errorf("reading document %s: %w", h.ID, err)
+			}
+			row.ID = h.ID
+			out = append(out, row)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Superseded walks every attempt of every run with its first and last
+// instant and how many of its documents wait for approval, and then reads
+// every document of the runs that names. The date field keeps milliseconds,
+// so the seconds are compared in Go.
+func (e *elastic) Superseded(ctx context.Context, measurement string) ([]Row, error) {
+	if err := unsupported(measurement); err != nil {
+		return nil, err
+	}
+	index, types, fields, err := e.findable(ctx, measurement, []string{"conclusion"})
+	if err != nil || index == "" || types["run_id"] == "" || types["attempt"] == "" {
+		return nil, err
+	}
+	aggs := map[string]any{
+		"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
+		"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+	}
+	if field, ok := fields["conclusion"]; ok {
+		aggs["waiting"] = map[string]any{"filter": map[string]any{"term": map[string]string{field: waitingForApproval}}}
+	}
+	candidates := map[int64]bool{}
+	err = e.buckets(ctx, index, map[string]any{"exists": map[string]string{"field": "run_id"}},
+		[][2]string{{"run", "run_id"}, {"attempt", "attempt"}}, aggs, func(b esBucket) {
+			run, ok := numberOf(b.Key["run"])
+			if !ok {
+				return
+			}
+			if b.Wait.Count > 0 || !b.Lo.at().Truncate(time.Second).Equal(b.Hi.at().Truncate(time.Second)) {
+				candidates[run] = true
+			}
+		})
+	if err != nil {
+		return nil, fmt.Errorf("reading the attempts of %s: %w", measurement, err)
+	}
+	var out []Row
+	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(candidates)), esMovePage) {
+		rows, readErr := e.rowsOf(ctx, measurement, types, map[string]any{"terms": map[string]any{"run_id": chunk}})
+		if readErr != nil {
+			return nil, readErr
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// Doubled reads every document under to, then the documents under from
+// dated at one of their instants, and compares them in Go.
+func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row, err error) {
+	index, types, fields, err := e.findable(ctx, measurement, []string{"full_name"})
+	if err != nil || index == "" {
+		return nil, nil, err
+	}
+	name, ok := fields["full_name"]
+	if !ok {
+		return nil, nil, fmt.Errorf("%s: full_name is mapped as neither a keyword nor text with a keyword sub-field",
+			measurement)
+	}
+	toAll, err := e.rowsOf(ctx, measurement, types, map[string]any{"term": map[string]string{name: to}})
+	if err != nil {
+		return nil, nil, err
+	}
+	instants := map[string]bool{}
+	for _, r := range toAll {
+		instants[r.Time.Format(time.RFC3339Nano)] = true
+	}
+	var fromAll []Row
+	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(instants)), esMovePage) {
+		rows, readErr := e.rowsOf(ctx, measurement, types, map[string]any{"bool": map[string]any{"filter": []any{
+			map[string]any{"term": map[string]string{name: from}},
+			map[string]any{"terms": map[string]any{"@timestamp": chunk}},
+		}}})
+		if readErr != nil {
+			return nil, nil, readErr
+		}
+		fromAll = append(fromAll, rows...)
+	}
+	fromRows, toRows = doubled(fromAll, toAll, tags)
+	return fromRows, toRows, nil
+}
+
+// Renamed walks, in each index that holds a repository's id beside its name,
+// every pair of the two with their first and last instants.
+func (e *elastic) Renamed(ctx context.Context, since time.Time) ([]RenamedID, error) {
+	found := newRenamedIDs()
+	for _, m := range renameSources {
+		index, types, fields, err := e.findable(ctx, m, []string{"full_name"})
+		if err != nil {
+			return nil, err
+		}
+		name, ok := fields["full_name"]
+		if index == "" || types["repo_id"] == "" || !ok {
+			continue
+		}
+		filter := []any{map[string]any{"exists": map[string]string{"field": "repo_id"}}}
+		if !since.IsZero() {
+			filter = append(filter, map[string]any{"range": map[string]any{"@timestamp": map[string]string{
+				"gte": since.UTC().Format(time.RFC3339Nano),
+			}}})
+		}
+		err = e.buckets(ctx, index, map[string]any{"bool": map[string]any{"filter": filter}},
+			[][2]string{{"id", "repo_id"}, {"name", name}}, map[string]any{
+				"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
+				"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+			}, func(b esBucket) {
+				id, _ := numberOf(b.Key["id"])
+				full, _ := b.Key["name"].(string)
+				found.add(m, id, full, b.Lo.at(), b.Hi.at())
+			})
+		if err != nil {
+			return nil, fmt.Errorf("reading the names of %s: %w", m, err)
+		}
+	}
+	return found.result(), nil
+}

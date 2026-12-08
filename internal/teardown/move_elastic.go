@@ -39,21 +39,9 @@ func (e *elastic) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside,
 	}
 	index := e.index(spec.Measurement)
 	base := strings.TrimSuffix(e.sink.URL, "/") + "/"
-	aside := Aside{
-		Name: index + "-" + strings.ToLower(at.UTC().Format(stampLayout)), Measurement: spec.Measurement,
-		At: at.UTC().Truncate(time.Second),
-	}
-	if _, _, err = e.call(ctx, http.MethodPut, base+url.PathEscape(index)+"/_block/write", nil); err != nil {
-		return Aside{}, untouched(errors.Join(err, e.unblock(ctx, index)))
-	}
-	cloneErr := e.cloneAside(ctx, index, aside.Name)
-	if unblockErr := e.unblock(ctx, index); cloneErr != nil || unblockErr != nil {
-		if cloneErr == nil {
-			// The index takes no writes and the clone is whole: it goes,
-			// since nothing was moved and the store is as it was.
-			unblockErr = errors.Join(unblockErr, e.Purge(ctx, aside.Name))
-		}
-		return Aside{}, untouched(errors.Join(cloneErr, unblockErr))
+	aside, err := e.copyAside(ctx, spec.Measurement, at)
+	if err != nil {
+		return Aside{}, err
 	}
 	if moveErr := e.moveDocuments(ctx, spec, index); moveErr != nil {
 		return aside, moveErr
@@ -66,6 +54,107 @@ func (e *elastic) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside,
 			spec.Measurement)
 	}
 	return aside, err
+}
+
+// copyAside blocks writes to the measurement's index, clones it to
+// <index>-<instant>, a second later for each clone of that name there is
+// already, and takes the block off. A failure wraps ErrUntouched: the clone
+// goes again when it was made, and the index takes writes.
+func (e *elastic) copyAside(ctx context.Context, measurement string, at time.Time) (Aside, error) {
+	index := e.index(measurement)
+	base := strings.TrimSuffix(e.sink.URL, "/") + "/"
+	aside := Aside{Measurement: measurement, At: at.UTC().Truncate(time.Second)}
+	for range 60 {
+		aside.Name = index + "-" + strings.ToLower(aside.At.Format(stampLayout))
+		_, taken, err := e.count(ctx, base+url.PathEscape(aside.Name), nil)
+		if err != nil {
+			return Aside{}, untouched(err)
+		}
+		if !taken {
+			break
+		}
+		aside.At = aside.At.Add(time.Second)
+	}
+	if _, _, err := e.call(ctx, http.MethodPut, base+url.PathEscape(index)+"/_block/write", nil); err != nil {
+		return Aside{}, untouched(errors.Join(err, e.unblock(ctx, index)))
+	}
+	cloneErr := e.cloneAside(ctx, index, aside.Name)
+	if unblockErr := e.unblock(ctx, index); cloneErr != nil || unblockErr != nil {
+		if cloneErr == nil {
+			// The index takes no writes and the clone is whole: it goes,
+			// since nothing was changed and the store is as it was.
+			unblockErr = errors.Join(unblockErr, e.Purge(ctx, aside.Name))
+		}
+		return Aside{}, untouched(errors.Join(cloneErr, unblockErr))
+	}
+	return aside, nil
+}
+
+// Prune clones the index, kept and purged a day later like every clone a
+// migration makes, and then deletes each document spec names by the _id it
+// was read with, never one computed again from its values, and counts that
+// none is left. An index that holds none of them is never cloned, and a
+// failure before the deletes leaves the index as it was.
+func (e *elastic) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside, error) {
+	if err := clearable(spec.Measurement); err != nil {
+		return Aside{}, untouched(err)
+	}
+	var ids []string
+	for _, id := range spec.Drop {
+		if id.ID == "" {
+			return Aside{}, untouched(fmt.Errorf("a row of %s to remove at %s was not read with its _id",
+				spec.Measurement, id.Time.Format(time.RFC3339Nano)))
+		}
+		ids = append(ids, id.ID)
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	index := e.index(spec.Measurement)
+	base := strings.TrimSuffix(e.sink.URL, "/") + "/"
+	held, err := e.countIDs(ctx, base+url.PathEscape(index), ids)
+	if err != nil || held == 0 {
+		return Aside{}, untouched(err)
+	}
+	aside, err := e.copyAside(ctx, spec.Measurement, at)
+	if err != nil {
+		return Aside{}, err
+	}
+	for chunk := range slices.Chunk(ids, esMovePage) {
+		var deletes bytes.Buffer
+		for _, id := range chunk {
+			action, marshalErr := json.Marshal(map[string]map[string]string{"delete": {"_index": index, "_id": id}})
+			if marshalErr != nil {
+				return aside, marshalErr
+			}
+			deletes.Write(action)
+			deletes.WriteByte('\n')
+		}
+		if err = e.bulk(ctx, deletes.Bytes(), "delete", http.StatusOK, http.StatusNotFound); err != nil {
+			return aside, fmt.Errorf("deleting the documents named: %w", err)
+		}
+	}
+	if _, _, err = e.call(ctx, http.MethodPost, base+url.PathEscape(index)+"/_refresh", nil); err != nil {
+		return aside, err
+	}
+	left, err := e.countIDs(ctx, base+url.PathEscape(index), ids)
+	if err == nil && left > 0 {
+		err = fmt.Errorf("%d of the documents of %s the prune deleted are still there", left, spec.Measurement)
+	}
+	return aside, err
+}
+
+// countIDs is how many of the documents named by _id the index holds, none
+// when there is no such index.
+func (e *elastic) countIDs(ctx context.Context, index string, ids []string) (int64, error) {
+	var held int64
+	for chunk := range slices.Chunk(ids, esMovePage) {
+		n, _, err := e.count(ctx, index, map[string]any{"ids": map[string]any{"values": chunk}})
+		if err != nil {
+			return 0, err
+		}
+		held += n
+	}
+	return held, nil
 }
 
 // esHit is one document a search of a move read.
@@ -85,6 +174,18 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 	if err != nil {
 		return fmt.Errorf("reading the mapping: %w", err)
 	}
+	return e.walk(ctx, index, e.movableQuery(spec), "the documents to move", func(hits []esHit) error {
+		return e.movePage(ctx, spec, index, types, hits)
+	})
+}
+
+// walk reads every document of an index a query matches, a page at a time,
+// from a point in time, so that a page a step makes changes does not move
+// the documents the next page reads. What names the documents in an error.
+func (e *elastic) walk(ctx context.Context, index string, query map[string]any, what string,
+	page func([]esHit) error,
+) error {
+	base := strings.TrimSuffix(e.sink.URL, "/") + "/"
 	opened, err := e.post(ctx, base+url.PathEscape(index)+"/_pit?keep_alive="+esKeepAlive, nil)
 	if err != nil {
 		return fmt.Errorf("opening a point in time: %w", err)
@@ -107,7 +208,7 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 	var after []json.RawMessage
 	for {
 		search := map[string]any{
-			"size": esMovePage, "query": e.movableQuery(spec),
+			"size": esMovePage, "query": query,
 			"pit":  map[string]string{"id": pit.ID, "keep_alive": esKeepAlive},
 			"sort": []any{map[string]string{"@timestamp": "asc"}, map[string]string{"_shard_doc": "asc"}},
 		}
@@ -120,25 +221,25 @@ func (e *elastic) moveDocuments(ctx context.Context, spec MoveSpec, index string
 		}
 		answered, postErr := e.post(ctx, base+"_search", body)
 		if postErr != nil {
-			return fmt.Errorf("reading the documents to move: %w", postErr)
+			return fmt.Errorf("reading %s: %w", what, postErr)
 		}
-		var page struct {
+		var read struct {
 			PitID string `json:"pit_id"`
 			Hits  struct {
 				Hits []esHit `json:"hits"`
 			} `json:"hits"`
 		}
-		if decodeErr := json.Unmarshal(answered, &page); decodeErr != nil {
-			return fmt.Errorf("reading the documents to move: %w", decodeErr)
+		if decodeErr := json.Unmarshal(answered, &read); decodeErr != nil {
+			return fmt.Errorf("reading %s: %w", what, decodeErr)
 		}
-		if page.PitID != "" {
-			pit.ID = page.PitID
+		if read.PitID != "" {
+			pit.ID = read.PitID
 		}
-		hits := page.Hits.Hits
+		hits := read.Hits.Hits
 		if len(hits) == 0 {
 			return nil
 		}
-		if pageErr := e.movePage(ctx, spec, index, types, hits); pageErr != nil {
+		if pageErr := page(hits); pageErr != nil {
 			return pageErr
 		}
 		after = hits[len(hits)-1].Sort

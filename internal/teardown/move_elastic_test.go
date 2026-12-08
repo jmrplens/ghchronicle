@@ -82,6 +82,21 @@ func (e *elasticDocs) count(index, body string) int {
 		return len(e.indices[index])
 	}
 	n := 0
+	var byID struct {
+		Query struct {
+			IDs *struct {
+				Values []string `json:"values"`
+			} `json:"ids"`
+		} `json:"query"`
+	}
+	if json.Unmarshal([]byte(body), &byID) == nil && byID.Query.IDs != nil {
+		for _, id := range byID.Query.IDs.Values {
+			if _, held := e.indices[index][id]; held {
+				n++
+			}
+		}
+		return n
+	}
 	for _, doc := range e.indices[index] {
 		if movable(doc, !strings.Contains(body, `"must_not"`)) {
 			n++
