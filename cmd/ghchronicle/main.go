@@ -135,7 +135,7 @@ func (b buildFacts) line() string {
 
 // buildLine is the line for the running binary.
 func buildLine() string {
-	return self.line()
+	return self.line() + clockLine()
 }
 
 // options is what the command line asked for, once parseFlags has read it.
@@ -343,6 +343,13 @@ func main() {
 // in rather than taken from the process, so a test can drive every path
 // through it; every exit goes through exitProcess.
 func execute(args []string, stdout, stderr io.Writer) {
+	// Before every command, -version included: a frozen build that fell back
+	// to the wall clock would pass its suite on three clocks again.
+	if frozen.err != nil {
+		fmt.Fprintln(stderr, "ghchronicle:", frozen.err)
+		exitProcess(2)
+		return
+	}
 	o, goOn := readCommandLine(args, stdout, stderr)
 	if !goOn {
 		return
@@ -365,6 +372,10 @@ func execute(args []string, stdout, stderr io.Writer) {
 	logger, logCloser := newLogger(cfg.Log, stderr)
 	if logCloser != nil {
 		defer func() { _ = logCloser.Close() }()
+	}
+	if !frozen.at.IsZero() {
+		logger.Warn("this build dates every sweep at one instant, which only the test suites link",
+			"variable", clockFrom, "at", frozen.at.Format(time.RFC3339))
 	}
 	for _, w := range append(envWarnings, cfg.Warnings()...) {
 		logger.Warn(w)
@@ -551,7 +562,7 @@ func newRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink,
 	logger *slog.Logger, o *options,
 ) *run.Runner {
 	return &run.Runner{
-		Cfg: cfg, API: api, Sinks: sinks, Log: logger,
+		Cfg: cfg, API: api, Sinks: sinks, Log: logger, Now: sweepClock(),
 		// Every kind of run reads it, and every kind but a card-only one and
 		// a backfill writes it back: see run.Runner's CacheFile.
 		CacheFile: cfg.CacheFile(),
@@ -723,7 +734,7 @@ func reported(ctx context.Context, o options, cfg *config.Config,
 	case o.backfillStatus:
 		// This run asks GitHub nothing: it reads the file a backfill leaves
 		// behind and prints it.
-		err = reportBackfill(cfg, o.path, stdout, time.Now())
+		err = reportBackfill(cfg, o.path, stdout, now())
 	case o.publishDashboard:
 		// This one asks GitHub nothing either. It talks to Grafana instead.
 		err = publishDashboards(ctx, cfg, stdout)
@@ -985,7 +996,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	if o.since != "" {
 		bound = o.since
 	}
-	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(time.Now())
+	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(now())
 	if err != nil {
 		return err
 	}
@@ -1000,7 +1011,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	// that this walk must not be resumed, and a refusal is only worth
 	// something before the quota is spent. The bound goes in as it was
 	// spelled, not as it just resolved: see run.Scope.
-	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, time.Now()); err != nil {
+	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, now()); err != nil {
 		return err
 	}
 	if runner.BackfillSince.IsZero() {
