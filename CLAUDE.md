@@ -582,6 +582,18 @@ Verified, so nobody spends an afternoon on it again:
   pages by cursor and ignores `page=`, and none of the five published
   repository advisories looked up there (three received, two reported) was in
   it.
+- Whether a reporter's fix was merged, after the advisory is published. The
+  fix travels through the advisory's temporary private fork (`private_fork`),
+  whose pull requests list to its collaborators and answer 304 conditionally;
+  merging from the advisory marks the fork's pull request merged and leaves
+  upstream a merge commit "Merge commit from fork" whose second parent is the
+  fix's head, so the head keeps its id (measured 2026-12-08 on a throwaway
+  advisory). Publishing deletes the fork, documented and not measured, so
+  `gh_advisory_fix` keeps each fix last seen open in the state file and asks
+  `compare/{branch}...{head}` upstream once the fork is gone: "behind" or
+  "identical" is merged, anything else `unknown`, since a head rewritten after
+  the last read ends the same way as one never merged. A closed advisory keeps
+  its fork.
 - The SBOM in one call, for much longer. GitHub said `dependency-graph/sbom`
   would not be accessible after 2026-11-13; on 2026-12-02 it still answered,
   with a Sunset header. `generate-report` answers 201 with a new report's
