@@ -788,6 +788,17 @@ guarda unos 180 días del historial de un ruleset, y 15 de las 67 versiones de
 producción son más antiguas, así que una versión más antigua queda solo donde
 se recogió.
 
+### Una ejecución que GitHub movió meses después se fecha donde terminó
+
+GitHub puede mover el `updated_at` de una ejecución terminada meses después de
+que terminara, y hasta la 2.9.0 esa ejecución se escribía una segunda vez en el
+instante al que se movió, con un `duration_seconds` de meses: dos ejecuciones
+en producción el 2026-12-08. La 2.10.0 le pregunta su duración y la escribe
+donde terminó, así que desde ahora se guarda una vez. Las filas ya escritas en
+el instante movido se quedan hasta que se borren a mano: son las filas de
+`gh_workflow_run` cuyo `duration_seconds` pasa de 3.024.000, los segundos de
+los 35 días que puede durar una ejecución.
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

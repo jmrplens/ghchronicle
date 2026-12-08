@@ -2783,7 +2783,7 @@ A store that was cleared holds none of the measurement's history until it is
 read again from GitHub. Right after applying, the same run reads it back with
 one backfill of its own, the refill: the families that write the measurement,
 `discussions` and `outbound` for the comments, `security` for the alert items,
-and no other; writing that measurement alone; into the stores that were cleared
+`outbound` for the stars given, and no other; writing that measurement alone; into the stores that were cleared
 and no other.
 
 ```text
@@ -2868,9 +2868,22 @@ A change whose old tags can be said as fields carries those rows over itself,
 which 2.9.0's alerts do: each store writes the rows of the items its table lacks
 back from its own copy, in the new shape, before the refill is recorded as paid,
 and one whose carry failed still owes the refill and keeps its copy until it is
-paid. An item whose old shape was two rows at one instant becomes the one row
-whose values sort last, since which of the two the store took last is not
-recorded. For any other change, carrying them over is left to the reader, from
+paid. An item whose old shape was two rows at one instant becomes one row: the
+row already in the new shape if the copy holds one, since the release that
+wrote it came after every row of the old, and otherwise the one whose values
+sort last, since which of the two the store took last is not recorded. A
+change whose items GitHub stops listing in the ordinary course,
+which 2.10.0's stars do, carries the whole copy instead, and first: before the
+refill reads anything, each store writes every row of its own copy back in the
+new shape, and the walk then rewrites what GitHub still serves. The state file
+records each copy carried before the walk starts, so a refill resumed does not
+carry it twice, and a store cleared again carries its second copy too. A store
+whose carry failed is not walked, still owes the refill and keeps its copy,
+while the other stores go on; one whose copy InfluxDB 3 has already purged
+carries nothing, says so at `WARN` and is walked, and one that keeps no copy has
+nothing to carry and is walked, which the plan said before anything was applied.
+For any other
+change, carrying them over is left to the reader, from
 the copy, while it is there: for an item whose old shape was two rows at one
 instant, which of the two was right is not something a program can tell
 offline. Measured read-only against
@@ -3229,6 +3242,74 @@ counted beside an unread one of its second. A listing that stops with more to
 read leaves its oldest second to a deeper read, since part of a second would
 overwrite a whole row with a smaller count. Loki is handed every item as before,
 a line each.
+
+#### A starred repository's language is a field
+
+`gh_star_given` carried the language of the starred repository as the tag
+`language`, and GitHub detects a repository's language again after the star,
+so a star read before and after was two rows at one instant, counted twice by
+every panel over the measurement. Measured in production on 2026-12-08: 101
+rows for 98 starred repositories, 3 of them twice. 2.10.0 writes it as the
+field `repo_language`, the language as last read, like `repo_stars` beside it:
+each pass reads the newest 500 stars again, so an older star keeps the
+language it had then. The change is the migration
+`2.10.0/gh_star_given/language`: see [Migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations).
+
+GitHub lists only the stars the account still gives, and a repository starred,
+taken back and starred again at its newest star alone, so a star taken back
+and the earlier star of a repository starred again are in no list. So before
+the stars are read again, each store that set the old rows aside writes every
+row of its copy back in the new shape, and the walk then rewrites what GitHub
+still serves; a star that was two rows becomes the one 2.10.0 already wrote if
+it swept the store before it was brought along, otherwise the one whose values
+sort last, and the walk puts GitHub's language over it while the star is still
+given.
+Under `migrate: auto` a start brings InfluxDB 3, PostgreSQL and Elasticsearch
+along on its own and reads `outbound` again for the stars alone. That walk asks
+every search `outbound` makes, to write one measurement: on the author's
+account it took 92 seconds and at most 56 GraphQL points. InfluxDB 2, Graphite,
+the SQL file and a store behind Telegraf keep no copy, so there those two kinds
+of star do not come back, and the plan says so before anything is applied.
+
+Graphite's old files are one node deeper than the new ones, and the plan
+prints the command that removes them on the Graphite host:
+
+```sh
+find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete
+```
+
+Its Languages starred is a text panel from now on, since the language is no
+node of the path any more and Graphite keeps no field as text. Through
+Prometheus the label is `repo_language`, where it was `language`, and the
+panel reads both; Loki's lines say `repo_language=`.
+
+#### A ruleset version keeps the name it was saved under
+
+`gh_ruleset_version` tagged every saved version of a ruleset with the name and
+target the ruleset has today, so a rename would have written its whole history
+again under the new name. 2.10.0 reads each version and tags it with the name
+and target the ruleset had when that version was saved. Nothing was renamed in
+production, 67 rows for 67 versions on 2026-12-08, so nothing moves there. Each
+version GitHub still serves costs one request, once: asked again it answers
+304. No row changes its identity, and the entry
+`2.10.0/gh_ruleset_version/ruleset` is a note that applies nothing: a store
+that first read a ruleset after it was renamed holds its earlier versions under
+today's name, and gains one more row for each of them GitHub still serves. The
+SQL dashboards read one row per version; Elasticsearch, Graphite and
+Prometheus list a renamed ruleset under each name. GitHub keeps about 180 days
+of a ruleset's history, 15 of production's 67 versions being older, so a
+version older than that stays only where it was collected.
+
+#### A run GitHub moved months later is dated where it finished
+
+GitHub can move a completed run's `updated_at` months after it finished, and
+up to 2.9.0 such a run was written a second time at the instant it was moved
+to, with a `duration_seconds` of months: two runs in production on 2026-12-08.
+2.10.0 asks such a run its timing and writes it where it finished, so it is
+stored once from now on. The rows already written at the moved instant stay
+until removed by hand: they are the rows of `gh_workflow_run` whose
+`duration_seconds` is above 3,024,000, the seconds in the 35 days a run may
+last.
 
 > **What else changed**
 >

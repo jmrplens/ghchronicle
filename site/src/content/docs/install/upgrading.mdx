@@ -748,6 +748,17 @@ Prometheus list a renamed ruleset under each name. GitHub keeps about 180 days
 of a ruleset's history, 15 of production's 67 versions being older, so a
 version older than that stays only where it was collected.
 
+### A run GitHub moved months later is dated where it finished
+
+GitHub can move a completed run's `updated_at` months after it finished, and
+up to 2.9.0 such a run was written a second time at the instant it was moved
+to, with a `duration_seconds` of months: two runs in production on 2026-12-08.
+2.10.0 asks such a run its timing and writes it where it finished, so it is
+stored once from now on. The rows already written at the moved instant stay
+until removed by hand: they are the rows of `gh_workflow_run` whose
+`duration_seconds` is above 3,024,000, the seconds in the 35 days a run may
+last.
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).
