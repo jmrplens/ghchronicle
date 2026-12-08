@@ -857,14 +857,25 @@ abierta, y una alerta guardada que la siguiente lectura completa del listado no
 devuelve se pide por número: un 410 vuelve a escribir su fila, con las mismas
 etiquetas, el mismo instante y los mismos campos, y `alert_state` `withdrawn`;
 una respuesta la escribe como GitHub la tiene ahora, que es como se cierra
-también una alerta corregida detrás de las cien que lee una pasada; y un 403,
-un 404 o un fallo no dicen nada, así que sigue guardada y se vuelve a pedir. No
-se pide nada cuando el listado estaba desactivado, se rechazó o se cortó, y el
-fichero de estado olvida una alerta solo cuando todos los destinos aceptaron la
-fila que la cerró. La memoria empieza vacía, así que las alertas retiradas antes
-de actualizar las arregla la migración: su relectura escribe solo lo que GitHub
-aún lista, así que sus filas quedan en la copia que la migración apartó, hasta
-que se purga.
+también una alerta corregida detrás de las cien que lee una pasada; un 403 o un
+fallo no dicen nada, así que sigue guardada y se vuelve a pedir, el 403 una vez
+al día; y un 404, con el listado respondiendo en la misma pasada, es que no hay
+ninguna alerta con ese número, un repositorio borrado y creado de nuevo con su
+nombre, así que se olvida y su fila queda como estaba. No se pide nada cuando el
+listado estaba desactivado, se rechazó o se cortó. El fichero de estado olvida
+una alerta solo cuando todos los destinos aceptaron la fila que la cerró, y una
+pasada que un destino rechazó añade igualmente lo que encontró abierto, porque
+los destinos que aceptaron una fila abierta la mantendrían abierta para siempre
+si la alerta se retirara antes de que una pasada llegara a todos. La memoria
+empieza vacía, así que las alertas retiradas antes de actualizar las arregla la
+migración. Su relectura escribe solo lo que GitHub aún lista, y cada fila de una
+alerta que no volvió a escribir se traslada desde la copia que la migración
+apartó, con la forma nueva, al almacén donde está la copia: InfluxDB 3,
+PostgreSQL y Elasticsearch. Una fila trasladada que dice abierta se pide antes
+por número, y se escribe retirada ante un 410. Un almacén cuyo traslado falló
+sigue debiendo la relectura, y su copia no se purga hasta que se salda. Un
+almacén que no guarda copia, InfluxDB 2, Graphite, el fichero SQL o el almacén
+detrás de Telegraf, pierde esas filas, y el plan lo dice antes de aplicar nada.
 
 Los campos son lo contrario: `cve`, `cwe`, `first_patched`, `epss`,
 `epss_percentile` y `seconds_to_detect` se escriben solo cuando el aviso los

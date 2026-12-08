@@ -2648,8 +2648,9 @@ the plan says what happened to each:
 - `refill`: what was read back from GitHub, from when and into which stores,
   or why reading it back did not finish: see [reading the history
   back](https://docs.jmrp.io/ghchronicle/install/upgrading/#reading-the-history-back).
-- `reconciled`: each copy of the old rows compared with what came back, and
-  the items GitHub no longer serves.
+- `reconciled`: each copy of the old rows compared with what came back, the
+  items GitHub no longer serves, and, for a change that carries them over, the
+  rows written back from the copy.
 
 It exits 0 when everything pending was applied and read again, and 1 when
 anything was left, with the sentence that says how to go on. It refuses before
@@ -2794,9 +2795,16 @@ containerised suite, whose seeded comment the fake GitHub does not serve:
               no longer serves, whose rows are only in the copy until it is purged: 1
 ```
 
-Carrying them over is left to the reader, from the copy, while it is there: for
-an item whose old shape was two rows at one instant, which of the two was right
-is not something a program can tell offline. Measured read-only against
+A change whose old tags can be said as fields carries those rows over itself,
+which 2.9.0's alerts do: each store writes the rows of the items its table lacks
+back from its own copy, in the new shape, before the refill is recorded as paid,
+and one whose carry failed still owes the refill and keeps its copy until it is
+paid. An item whose old shape was two rows at one instant becomes the one row
+whose values sort last, since which of the two the store took last is not
+recorded. For any other change, carrying them over is left to the reader, from
+the copy, while it is there: for an item whose old shape was two rows at one
+instant, which of the two was right is not something a program can tell
+offline. Measured read-only against
 production's InfluxDB 3.11.5, the copy InfluxDB kept of the table dropped by
 hand for 2.6.1 held 114 comments, and the table read back 121, none of the 114
 missing.
@@ -3040,9 +3048,16 @@ since Graphite keeps no field as text. Through Prometheus the label is
 `alert_severity`, where it was `severity`.
 
 The refill writes what GitHub still lists, and GitHub lists no alert whose
-advisory it withdrew. Those alerts, 15 in production on 2026-12-08 and 4 of them
-open in the store, are left out of the table and stay in the copy until it is
-purged, which the refill's `reconciled` line counts as no longer served. From
+advisory it withdrew: 15 in production on 2026-12-08, 4 of them open in the
+store. So once the refill ends, every row of an alert it did not write again is
+carried over from the copy the migration set aside, in the new shape, into the
+store the copy is in, and a carried row that says open is asked for by number
+and written as `withdrawn` on GitHub's 410. The refill's `reconciled` line
+counts the alerts carried over and their rows. A carry that fails, the copy not
+answering or the sink refusing, leaves the refill owed, so the next start reads
+`security` again and carries what is still missing, and the copy is not purged
+while it is owed. InfluxDB 2, Graphite, the SQL file and a store behind Telegraf
+keep no copy to carry from, and the plan says those rows do not come back. From
 then on a withdrawn alert is written as `withdrawn`: see [the alert
 items](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security).
 

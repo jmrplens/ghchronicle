@@ -193,8 +193,9 @@ Doce cosas, y borrar el fichero cuesta una distinta por cada una:
 - `open_alerts`, cada alerta de Dependabot que el listado de cada repositorio
   dio por abierta la última vez, guardada entera, para que una que GitHub
   retira, y que entonces sale de todos los listados, se pida por número y se
-  escriba como `withdrawn`. No se registra nada hasta que todos los destinos
-  aceptaron las filas de la lectura. Sin él una alerta retirada antes de la
+  escriba como `withdrawn`. Una alerta se olvida solo cuando todos los destinos
+  aceptaron la fila que la cerró; una lectura que un destino rechazó añade lo
+  que encontró abierto y no olvida nada. Sin él una alerta retirada antes de la
   lectura siguiente nunca se pregunta, y su fila sigue abierta.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las

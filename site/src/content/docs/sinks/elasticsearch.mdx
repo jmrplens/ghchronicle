@@ -163,6 +163,16 @@ so no panel reads the clone: a panel's query over `ghchronicle-*` counted the
 one new document and not the clone's three. A Kibana data view over the same
 pattern without that filter does read it, for the day it is kept.
 
+**What GitHub no longer serves is carried over from the clone** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the clone and the index are compared item by
+item, the clone is searched for the documents of the items the index lacks, by
+their keyword fields, each number typed by the clone's mapping, and the sink
+writes them in the new shape, under the id that shape gives them: in the
+containerised suite, an alert the refill did not write came back with its
+severity, relationship and scope as fields. A carry that fails leaves the refill
+owed, and the clone is not deleted while it is.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Elasticsearch with the others,

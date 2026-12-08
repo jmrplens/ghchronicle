@@ -219,6 +219,16 @@ the old table while the state file recorded the change as applied. Run without
 the pipe, the SQL goes to the terminal and nowhere else, and the change is
 still recorded as applied.
 
+**What GitHub no longer serves is carried over from the copy** for a change
+whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
+alerts are. Once the refill ends, the copy and the table are compared item by
+item, the renamed copy is asked for the rows of the items the table lacks, each
+value as its column holds it, and the sink writes them in the new shape, into
+the table keyed without the old tags: in the containerised suite, an alert the
+refill did not write came back with its severity, relationship and scope as
+columns outside the key. A carry that fails leaves the refill owed, and the copy
+is not dropped while it is.
+
 ## TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already

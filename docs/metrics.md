@@ -1151,13 +1151,24 @@ store. Since 2.9.0 the state file keeps every alert a sweep read open, whole, an
 an alert kept that the next complete read of the list does not return is asked
 for by number: a 410 writes its row again, the same tags and instant and fields,
 with `alert_state` `withdrawn`; an answer writes it as GitHub has it now, which
-is how an alert fixed behind the hundred a sweep reads is closed too; and a 403,
-a 404 or a failure says nothing, so it stays kept and is asked again. Nothing is
-asked when the list was switched off, refused or cut short, and the state file
-forgets an alert only once every sink took the row that closed it. The memory
-starts empty, so the alerts withdrawn before the upgrade are put right by the
-migration instead: its refill writes only what GitHub still lists, so their rows
-are left in the copy the migration set aside, until it is purged.
+is how an alert fixed behind the hundred a sweep reads is closed too; a 403 or a
+failure says nothing, so it stays kept and is asked again, a 403 once a day; and
+a 404, with the list answering in the same pass, is no alert of that number at
+all, a repository deleted and created again under its name, so it is forgotten
+and its row left as it was. Nothing is asked when the list was switched off,
+refused or cut short. The state file forgets an alert only once every sink took
+the row that closed it, and a pass a sink refused still adds what it found open,
+since the sinks that took an open row would otherwise keep it open for ever if
+the alert were withdrawn before a pass delivered everywhere. The memory starts
+empty, so the alerts withdrawn before the upgrade are put right by the migration
+instead. Its refill writes only what GitHub still lists, and every row of an
+alert it did not write again is carried over from the copy the migration set
+aside, in the new shape, into the store the copy is in: InfluxDB 3, PostgreSQL
+and Elasticsearch. A carried row that says open is asked for by number first,
+and written withdrawn on a 410. A store whose carry failed still owes the
+refill, and its copy is not purged until it is paid. A store that keeps no copy,
+InfluxDB 2, Graphite, the SQL file or the store behind Telegraf, loses those
+rows, which the plan says before anything is applied.
 
 The fields are the opposite: `cve`, `cwe`, `first_patched`, `epss`,
 `epss_percentile` and `seconds_to_detect` are written only when the advisory

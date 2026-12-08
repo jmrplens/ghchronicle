@@ -177,8 +177,9 @@ Twelve things, and deleting the file costs a different one for each:
   advisories moves or by a backfill, which reads both whole.
 - `open_alerts`, every Dependabot alert each repository's list last said was
   open, kept whole, so that one GitHub withdraws, which then leaves every list,
-  is asked for by number and written as `withdrawn`. Nothing is recorded until
-  every sink took the read's rows. Without it an alert withdrawn before the
+  is asked for by number and written as `withdrawn`. An alert is forgotten only
+  once every sink took the row that closed it; a read a sink refused adds what
+  it found open and forgets nothing. Without it an alert withdrawn before the
   next read is never asked about, and its row stays open.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the

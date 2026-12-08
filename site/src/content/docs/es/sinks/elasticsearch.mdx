@@ -173,6 +173,17 @@ la consulta de un panel sobre `ghchronicle-*` contó el único documento nuevo y
 no los tres del clon. Una data view de Kibana sobre el mismo patrón sin ese
 filtro sí lo lee, durante el día que se guarda.
 
+**Lo que GitHub ya no sirve se traslada desde el clon** en un cambio cuyas
+etiquetas antiguas se dicen como campos en la forma nueva, como las alertas de
+Dependabot de la 2.9.0. Al terminar la relectura, el clon y el índice se
+comparan elemento a elemento, se buscan en el clon los documentos de los
+elementos que le faltan al índice, por sus campos keyword, cada número con el
+tipo que dice el mapping del clon, y el destino los escribe con la forma nueva,
+con el id que esa forma les da: en la batería en contenedores, una alerta que la
+relectura no escribió volvió con su severidad, su relación y su alcance como
+campos. Un traslado que falla deja la relectura pendiente, y el clon no se
+borra mientras lo esté.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Elasticsearch con los demás, y
