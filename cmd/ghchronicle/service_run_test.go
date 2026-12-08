@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/xml"
 	"errors"
+	"flag"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,7 +56,8 @@ func TestEachServiceHandsTheBinaryItsToken(t *testing.T) {
 			t.Parallel()
 			s := newServiceRig(t)
 			body, _ := host{goos: goos, root: true, account: `HOST\someone`}.serviceFile(
-				s.binary, s.config, s.env, filepath.Join(s.dir, "service"))
+				s.binary, s.config, s.env, filepath.Join(s.dir, "service"),
+			)
 			argv, env := s.readService(t, goos, body)
 
 			out, seen := s.run(t, argv, env)
@@ -108,20 +110,21 @@ func TestTheVariableTheOldAgentSetIsRead(t *testing.T) {
 	}
 }
 
-// serviceFilesFor names the directory TestWriteTheServiceFilesForTheSystem
-// writes into, which the cross-platform CI job sets so that a later step can
-// hand each file to the tool of the system it is for: plutil on macOS, and
+// serviceFiles names the directory TestWriteTheServiceFilesForTheSystem writes
+// into, which the cross-platform CI job gives after -args so that a later step
+// can hand each file to the tool of the system it is for: plutil on macOS, and
 // schtasks on Windows, which registers it and deletes it again.
-const serviceFilesFor = "GHC_SERVICE_FILES"
+var serviceFiles = flag.String("service-files", "",
+	"write the service files -setup writes into this directory, for the system's own tools to read")
 
 // TestWriteTheServiceFilesForTheSystem writes the agent, the task and the unit
 // by the path -setup takes, for a CI step to read; with nowhere named, it has
 // nothing to do. The configuration sits in a directory whose name needs every
 // escape, so the system's own reader meets them too.
 func TestWriteTheServiceFilesForTheSystem(t *testing.T) {
-	dir := os.Getenv(serviceFilesFor)
+	dir := *serviceFiles
 	if dir == "" {
-		t.Skip(serviceFilesFor + " names no directory to write them to")
+		t.Skip("-service-files names no directory to write them to")
 	}
 	configPath := filepath.Join(dir, "R&D 100%done", configName)
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o750); err != nil {
@@ -333,15 +336,7 @@ func systemdSplit(t *testing.T, line string) []string {
 // has it lint the file first.
 func readAgent(t *testing.T, plist string) (argv, env []string) {
 	t.Helper()
-	if plutil, err := exec.LookPath("plutil"); err == nil {
-		path := filepath.Join(t.TempDir(), "agent.plist")
-		if err = os.WriteFile(path, []byte(plist), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if out, lintErr := exec.CommandContext(t.Context(), plutil, "-lint", path).CombinedOutput(); lintErr != nil {
-			t.Errorf("plutil -lint: %v\n%s", lintErr, out)
-		}
-	}
+	lintAgent(t, plist)
 	d := xml.NewDecoder(strings.NewReader(plist))
 	key := ""
 	for {
@@ -356,36 +351,46 @@ func readAgent(t *testing.T, plist string) (argv, env []string) {
 		if !ok {
 			continue
 		}
+		var e struct {
+			Keys    []string `xml:"key"`
+			Strings []string `xml:"string"`
+		}
 		switch {
 		case start.Name.Local == "key":
-			if err = d.DecodeElement(&key, &start); err != nil {
-				t.Fatal(err)
-			}
+			err = d.DecodeElement(&key, &start)
 		case key == "ProgramArguments" && start.Name.Local == "array":
-			var a struct {
-				Strings []string `xml:"string"`
-			}
-			if err = d.DecodeElement(&a, &start); err != nil {
-				t.Fatal(err)
-			}
-			argv = a.Strings
+			err = d.DecodeElement(&e, &start)
+			argv = e.Strings
 		case key == "EnvironmentVariables" && start.Name.Local == "dict":
-			var e struct {
-				Keys    []string `xml:"key"`
-				Strings []string `xml:"string"`
-			}
-			if err = d.DecodeElement(&e, &start); err != nil {
-				t.Fatal(err)
-			}
+			err = d.DecodeElement(&e, &start)
 			for i := range min(len(e.Keys), len(e.Strings)) {
 				env = append(env, e.Keys[i]+"="+e.Strings[i])
 			}
+		}
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 	if len(argv) == 0 {
 		t.Fatalf("the agent names no program:\n%s", plist)
 	}
 	return argv, env
+}
+
+// lintAgent has plutil, where it is installed, read the agent as launchd will.
+func lintAgent(t *testing.T, plist string) {
+	t.Helper()
+	plutil, err := exec.LookPath("plutil")
+	if err != nil {
+		return
+	}
+	path := filepath.Join(t.TempDir(), "agent.plist")
+	if err = os.WriteFile(path, []byte(plist), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, lintErr := exec.CommandContext(t.Context(), plutil, "-lint", path).CombinedOutput(); lintErr != nil {
+		t.Errorf("plutil -lint: %v\n%s", lintErr, out)
+	}
 }
 
 // readServiceFile is the text of a service file as written, which for a
@@ -440,7 +445,7 @@ func readTask(t *testing.T, raw []byte) (argv, env []string) {
 			}
 		}
 	}
-	if err := d.Decode(&task); err != nil {
+	if err = d.Decode(&task); err != nil {
 		t.Fatalf("the task is not XML: %v", err)
 	}
 	if task.Principals.Principal.UserID != `HOST\someone` || task.Principals.Principal.LogonType == "" {

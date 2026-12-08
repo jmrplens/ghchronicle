@@ -32,7 +32,7 @@ func TestAnAgentIsClosedEvenWhenItReplacesOne(t *testing.T) {
 	if err := os.WriteFile(agent, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(agent, 0o644); err != nil {
+	if err := os.Chmod(agent, serviceMode); err != nil {
 		t.Fatal(err)
 	}
 	var said strings.Builder
@@ -86,7 +86,7 @@ func TestAConfigurationWrittenOverKeepsItsMode(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0o644); err != nil {
+	if err := os.Chmod(path, serviceMode); err != nil {
 		t.Fatal(err)
 	}
 	setupWith(t, "ghp_atoken\n\n5\n"+serviceAnswer("n")+"y\n")

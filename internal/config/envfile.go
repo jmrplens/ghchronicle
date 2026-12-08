@@ -74,14 +74,14 @@ func ParseEnvFile(r io.Reader) ([]EnvAssignment, error) {
 		if !found || !validEnvName(name) {
 			return nil, fmt.Errorf("line %d is not NAME=value", n)
 		}
-		value, err := envValue(strings.TrimLeft(raw, " \t"))
-		if err != nil {
-			return nil, fmt.Errorf("line %d, %s: %w", n, name, err)
+		value, valueErr := envValue(strings.TrimLeft(raw, " \t"))
+		if valueErr != nil {
+			return nil, fmt.Errorf("line %d, %s: %w", n, name, valueErr)
 		}
 		out = append(out, EnvAssignment{Name: name, Value: value, Line: n})
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
+	if scanErr := scanner.Err(); scanErr != nil {
+		return nil, scanErr
 	}
 	return out, nil
 }
@@ -92,12 +92,9 @@ func validEnvName(name string) bool {
 	if name == "" || ('0' <= name[0] && name[0] <= '9') {
 		return false
 	}
-	for _, r := range name {
-		if !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '_') {
-			return false
-		}
-	}
-	return true
+	return !strings.ContainsFunc(name, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_'
+	})
 }
 
 // envValue undoes the quoting of one value.
@@ -178,8 +175,8 @@ func LoadEnvFile(path string, lookup func(string) (string, bool), set func(strin
 		if current, ok := lookup(a.Name); ok && current != "" {
 			continue
 		}
-		if err := set(a.Name, a.Value); err != nil {
-			return warnings, fmt.Errorf("%s: line %d, %s: %w", path, a.Line, a.Name, err)
+		if setErr := set(a.Name, a.Value); setErr != nil {
+			return warnings, fmt.Errorf("%s: line %d, %s: %w", path, a.Line, a.Name, setErr)
 		}
 	}
 	return warnings, nil

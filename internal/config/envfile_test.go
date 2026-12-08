@@ -127,6 +127,7 @@ func TestAFileOthersCanReadIsWarnedAbout(t *testing.T) {
 	if err := os.WriteFile(path, []byte("A=ghp_secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	//#nosec G302 -- the file has to be open to others for the warning to be given
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -1269,7 +1269,12 @@ InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
 The panels read the default prefix, `ghchronicle`, and no other: with another
-prefix the dashboard is empty, and publishing it prints a warning. Set the
+prefix the dashboard is empty, and publishing it prints a warning. `-setup`
+writes `ghchronicle`; run over a configuration that names another prefix, as
+the one `-setup` wrote in 2.8.0 does (`ghchronicle-`, which with the sink's
+own hyphen is `ghchronicle--gh_repo`), it says so and keeps that prefix unless
+told otherwise, because the rows already stored are not sent again to new
+indices: moving them is a reindex of each index into its new name. Set the
 datasource's time field to `@timestamp`; the one ghchronicle creates has it. A
 per-item table there is the newest documents themselves, or the newest document
 of each item where an item has several; everything else is a bucket aggregation.

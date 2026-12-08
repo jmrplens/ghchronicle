@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/binary"
+	// Named apart from the parameter that names the collector's binary.
+	byteorder "encoding/binary"
 	"fmt"
 	"os"
 	"os/user"
@@ -61,9 +62,12 @@ func thisHost() host {
 		return *anotherHost
 	}
 	home, _ := os.UserHomeDir()
+	// Only a task names its account, and only Windows writes one.
 	account := ""
-	if u, err := user.Current(); err == nil {
-		account = u.Username
+	if runtime.GOOS == "windows" {
+		if u, err := user.Current(); err == nil {
+			account = u.Username
+		}
 	}
 	return host{
 		goos:    runtime.GOOS,
@@ -84,17 +88,17 @@ func (h host) serviceMode() os.FileMode {
 
 // encode is the bytes of the file for this system. A task is UTF-16LE with a
 // byte order mark, because its declaration says UTF-16: the same text in one
-// byte a character is a document XML parsers refuse, "labelled UTF-16 but
-// has UTF-8 content", and Windows' own tools write a task that way.
+// byte a character is a document xmllint and Python's parser both refuse for
+// declaring one encoding and holding another, and Windows' own tools write a
+// task this way.
 func (h host) encode(body string) []byte {
 	if h.goos != "windows" {
 		return []byte(body)
 	}
 	units := utf16.Encode([]rune(strings.ReplaceAll(body, "\n", "\r\n")))
 	out := make([]byte, 0, 2+2*len(units))
-	out = binary.LittleEndian.AppendUint16(out, 0xfeff)
-	for _, u := range units {
-		out = binary.LittleEndian.AppendUint16(out, u)
+	for _, u := range append([]uint16{0xfeff}, units...) {
+		out = byteorder.LittleEndian.AppendUint16(out, u)
 	}
 	return out
 }
@@ -170,6 +174,7 @@ func writeServiceAt(ask *asker, configPath, path string) error {
 	}
 	h := thisHost()
 	body, start := h.serviceFile(binary, configPath, credentialsPath(configPath), path)
+	//#nosec G703 -- the path is where this system keeps a service, the machine's or the account's own
 	if mkErr := os.MkdirAll(filepath.Dir(path), configDirMode); mkErr != nil {
 		return mkErr
 	}
@@ -258,8 +263,8 @@ WantedBy=%s
 // is itself, and $$ would be two.
 func systemdWord(s string, dollars bool) string {
 	quote := strings.ContainsFunc(s, func(r rune) bool {
-		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' ||
-			strings.ContainsRune("_-./:@+=,%", r))
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') &&
+			!strings.ContainsRune("_-./:@+=,%", r)
 	})
 	pairs := []string{"%", "%%"}
 	if dollars {

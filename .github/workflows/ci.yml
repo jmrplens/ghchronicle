@@ -935,9 +935,10 @@ jobs:
       # account that is not one.
       - name: Write the service files -setup writes
         if: matrix.os != 'ubuntu-latest'
+        shell: bash
         env:
-          GHC_SERVICE_FILES: ${{ runner.temp }}/service files
-        run: go test -count=1 -run '^TestWriteTheServiceFilesForTheSystem$' -v ./cmd/ghchronicle
+          SERVICE_FILES: ${{ runner.temp }}/service files
+        run: go test -count=1 -run '^TestWriteTheServiceFilesForTheSystem$' -v ./cmd/ghchronicle -args "-service-files=$SERVICE_FILES"
 
       - name: launchd reads the agent
         if: matrix.os == 'macos-latest'

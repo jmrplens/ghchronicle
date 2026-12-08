@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -286,20 +287,13 @@ func keepPrefix(ask *asker, answers *setupAnswers, path string) error {
 		return nil
 	}
 	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
-		return nil
+		return err
 	}
-	var existing struct {
-		Sinks struct {
-			Elasticsearch *struct {
-				Prefix string `yaml:"prefix"`
-			} `yaml:"elasticsearch"`
-		} `yaml:"sinks"`
-	}
-	if yaml.Unmarshal(data, &existing) != nil || existing.Sinks.Elasticsearch == nil {
-		return nil
-	}
-	old := strings.TrimSpace(existing.Sinks.Elasticsearch.Prefix)
+	old := elasticsearchPrefix(data)
 	// The sink lowercases every index it names, and an empty prefix is its
 	// default, which is the dashboard's.
 	if old == "" || strings.EqualFold(old, dashboards.ElasticsearchPrefix) {
@@ -324,6 +318,23 @@ func keepPrefix(ask *asker, answers *setupAnswers, path string) error {
 	}
 	ask.sayf("")
 	return nil
+}
+
+// elasticsearchPrefix is the prefix a configuration's Elasticsearch sink
+// names, or "" for none. One that does not parse is being replaced because it
+// does not, and wrote to no index anybody can find.
+func elasticsearchPrefix(data []byte) string {
+	var existing struct {
+		Sinks struct {
+			Elasticsearch *struct {
+				Prefix string `yaml:"prefix"`
+			} `yaml:"elasticsearch"`
+		} `yaml:"sinks"`
+	}
+	if yaml.Unmarshal(data, &existing) != nil || existing.Sinks.Elasticsearch == nil {
+		return ""
+	}
+	return strings.TrimSpace(existing.Sinks.Elasticsearch.Prefix)
 }
 
 // mayReplace asks once about whatever is already where the setup is about to

@@ -107,10 +107,10 @@ func TestAPlainSetupWritesWhereTheServiceWillLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(unit), path) {
+	if !strings.Contains(unit, path) {
 		t.Errorf("the service does not name %s:\n%s", path, unit)
 	}
-	if runtime.GOOS == "linux" && !strings.Contains(string(unit), "\nEnvironmentFile="+env+"\n") {
+	if runtime.GOOS == "linux" && !strings.Contains(unit, "\nEnvironmentFile="+env+"\n") {
 		t.Errorf("the unit does not read %s:\n%s", env, unit)
 	}
 }
@@ -144,7 +144,7 @@ func TestASetupNamesARelativeConfigWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(unit), path) {
+	if !strings.Contains(unit, path) {
 		t.Errorf("the service does not name %s:\n%s", path, unit)
 	}
 }

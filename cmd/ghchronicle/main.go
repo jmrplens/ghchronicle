@@ -348,12 +348,8 @@ func execute(args []string, stdout, stderr io.Writer) {
 		return
 	}
 
-	envWarnings, err := loadEnvFile(o.envFile)
-	if err != nil {
-		fatal(stderr, err)
-		return
-	}
-	if ranBeforeConfig(o, stdout, stderr) {
+	envWarnings, goOn := beforeConfig(o, stdout, stderr)
+	if !goOn {
 		return
 	}
 
@@ -676,20 +672,27 @@ func newAPI(cfg *config.Config, backfill bool, logger *slog.Logger) *ghapi.Clien
 // Together rather than as two branches of execute, which each new one would
 // grow by two: they have the same shape, they write to stdout, and the run
 // ends after them.
-// ranBeforeConfig handles the modes that come before the configuration is
-// read, and says whether one of them did.
+// beforeConfig is what comes before the configuration is read: the
+// credentials file its ${VAR} are filled from, and the modes that run without
+// one. It returns the warnings for the logger the configuration makes, and
+// whether the run goes on to read it.
 //
-// Only -setup so far, and its whole reason is that one: the ordinary time to
-// run it is when there is no configuration yet, so loading one first would
-// refuse the very case it exists for.
-func ranBeforeConfig(o options, stdout, stderr io.Writer) bool {
-	if !o.setup {
-		return false
+// Only -setup runs without one so far, and its whole reason is that: the
+// ordinary time to run it is when there is no configuration yet, so loading
+// one first would refuse the very case it exists for.
+func beforeConfig(o options, stdout, stderr io.Writer) ([]string, bool) {
+	warnings, err := loadEnvFile(o.envFile)
+	if err != nil {
+		fatal(stderr, err)
+		return nil, false
 	}
-	if err := setupFrom(context.Background(), o, os.Stdin, stdout); err != nil {
+	if !o.setup {
+		return warnings, true
+	}
+	if err = setupFrom(context.Background(), o, os.Stdin, stdout); err != nil {
 		fatal(stderr, err)
 	}
-	return true
+	return nil, false
 }
 
 // withCard adds the thing that draws the SVG to the destinations, when one
