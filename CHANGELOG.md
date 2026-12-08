@@ -90,9 +90,14 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   left on its second, and every job carries `job_id`. The whole
   `-migrate -yes`, the star migration and its refill included, took 3 min 39 s.
   The backfill of `actions` that followed, `since: 90d` and `jobs: false`, read
-  back 1,691 runs the second had hidden, about 450 core requests, and the burst
-  of 2026-11-14 in one repository, 235 runs finished in nine minutes of which
-  the store held 147, is now whole.
+  back 1,691 runs with about 450 core requests: 1,163 the second had hidden and
+  520 that 2.9.0 never read, deep in a burst's listing. GitHub served no run of
+  the account older than 2026-10-11, so a run hidden before then is lost and the
+  moved rows are its history's only copy. The burst of 2026-11-14 in one
+  repository, 235 runs finished in nine minutes of which the store held 147, is
+  now whole. Checked row by row against the copies the move set aside: every
+  run and job is there once, at its own instant, with its values; the 299 runs
+  whose `title` or `pull_request` differ were read again and match GitHub.
 - **A workflow run GitHub touched months after it finished is written where it
   finished, and a burst of runs longer than seven pages is read whole.** A
   completed run's `updated_at` can move long after the run ended with nothing
@@ -265,8 +270,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   by hand; they are the rows of `gh_workflow_run` whose `duration_seconds` is
   above 3,024,000, the seconds in 35 days. A run's conclusion is a tag, so a
   run that waited for approval as `action_required` and failed once approved
-  is two rows, one of each; production holds 25 such runs, 15 of them shown
-  only now that the second hides no run. A repository renamed keeps its runs
+  is two rows, one of each: production held 25 such runs before the backfill
+  of 90 days and 42 after it, which read runs that finished long after they
+  began. A repository renamed keeps its runs
   under the old name, and a read after the rename, a backfill above all, writes
   them again under the new one: the backfill of 90 days after the move left
   159 runs of one renamed repository under both names, against 30 before it.
