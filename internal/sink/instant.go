@@ -24,8 +24,16 @@ func Within(t time.Time, id int64) time.Time {
 	if id <= 0 {
 		return sec
 	}
-	return sec.Add(time.Duration(1000+id%999000) * time.Microsecond)
+	return sec.Add(time.Duration(WithinFloor+id%WithinSpan) * time.Microsecond)
 }
+
+// WithinFloor and WithinSpan are Within's arithmetic in microseconds, the
+// second plus WithinFloor and the id modulo WithinSpan, named so that the SQL a
+// move of PostgreSQL runs is written from them and cannot drift from it.
+const (
+	WithinFloor = 1000
+	WithinSpan  = 999000
+)
 
 // ownInstant is the time a point has once its item is given an instant of its
 // own, which is where the Reducer and Key count it whatever a store receives.

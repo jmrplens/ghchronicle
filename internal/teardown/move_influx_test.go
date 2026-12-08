@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	gsink "github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // fakeRow is one row of the fake InfluxDB 3: its time and every column, each
@@ -265,8 +266,8 @@ func TestInfluxDB3MovesThroughASpool(t *testing.T) {
 		got[r.at.Format(time.RFC3339Nano)] = true
 	}
 	for _, want := range []string{
-		within(time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC), 19400000001).Format(time.RFC3339Nano),
-		within(time.Date(2026, 11, 15, 9, 30, 5, 0, time.UTC), 19400000777).Format(time.RFC3339Nano),
+		gsink.Within(time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC), 19400000001).Format(time.RFC3339Nano),
+		gsink.Within(time.Date(2026, 11, 15, 9, 30, 5, 0, time.UTC), 19400000777).Format(time.RFC3339Nano),
 		"2026-11-15T09:30:06Z",
 	} {
 		if !got[want] {

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // Mover is a store that can move the rows of a measurement dated on a whole
@@ -34,17 +36,6 @@ func Movers(clearers []Clearer) map[string]Mover {
 	return out
 }
 
-// within is the instant sink.Within gives an item of id inside the second
-// of t, repeated here because the stores' own rows are moved with it: the
-// second, then 1 ms and the id modulo 999,000 in microseconds.
-func within(t time.Time, id int64) time.Time {
-	sec := t.Truncate(time.Second)
-	if id <= 0 {
-		return sec
-	}
-	return sec.Add(time.Duration(1000+id%999000) * time.Microsecond)
-}
-
 // IDOf is the id a move reads from a row's columns, and whether it found
 // one: what the collector's Own has to equal for a moved row and a row
 // written since to be the same row.
@@ -65,9 +56,23 @@ func idOf(spec MoveSpec, columns map[string]any) (int64, bool) {
 	if spec.MovedFrom == "" {
 		return 0, false
 	}
-	u, _ := columns[spec.MovedFrom].(string)
-	_, tail, found := strings.Cut(u, "/job/")
-	if !found || tail == "" || strings.Contains(tail, "/") {
+	return jobOfURL(columns[spec.MovedFrom])
+}
+
+// jobOfURL is the id at the end of a job's url, ".../job/<id>", read the way
+// jobInURL matches it in SQL: the digits after the last "/job/" and nothing
+// after them. A repository or an owner named job puts a "/job/" earlier in the
+// url, and cut at the first one, such a row was movable to PostgreSQL and to
+// the plan and never moved by InfluxDB 3 or Elasticsearch, which left the move
+// pending for good.
+func jobOfURL(v any) (int64, bool) {
+	u, _ := v.(string)
+	at := strings.LastIndex(u, "/job/")
+	if at < 0 {
+		return 0, false
+	}
+	tail := u[at+len("/job/"):]
+	if tail == "" || strings.Trim(tail, "0123456789") != "" {
 		return 0, false
 	}
 	n, err := strconv.ParseInt(tail, 10, 64)
@@ -84,7 +89,7 @@ func moveRow(spec MoveSpec, r Row) (Row, bool) {
 	if !ok {
 		return r, false
 	}
-	out := Row{Time: within(r.Time, id), Columns: make(map[string]any, len(r.Columns)+1)}
+	out := Row{Time: sink.Within(r.Time, id), Columns: make(map[string]any, len(r.Columns)+1)}
 	maps.Copy(out.Columns, r.Columns)
 	out.Columns[spec.Moved] = id
 	return out, true

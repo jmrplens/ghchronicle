@@ -1,7 +1,10 @@
 package teardown
 
 import (
+	"fmt"
 	"strings"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // movingTable is the temporary table a PostgreSQL move holds the rows it
@@ -45,7 +48,8 @@ func moveStatements(table string, spec MoveSpec, cols map[string]bool) []string 
 	out = append(out,
 		// The instant sink.Within gives: the second, then 1 ms and the id
 		// modulo 999,000 in microseconds, which PostgreSQL keeps whole.
-		`UPDATE `+movingTable+` SET "time" = "time" + (1000 + `+id+` % 999000) * interval '1 microsecond' WHERE `+id+` > 0`,
+		fmt.Sprintf(`UPDATE %s SET "time" = "time" + (%d + %s %% %d) * interval '1 microsecond' WHERE %s > 0`,
+			movingTable, sink.WithinFloor, id, sink.WithinSpan, id),
 		"DELETE FROM "+table+" WHERE "+where,
 		"INSERT INTO "+table+" SELECT * FROM "+movingTable+" ON CONFLICT DO NOTHING",
 		"DROP TABLE "+movingTable,

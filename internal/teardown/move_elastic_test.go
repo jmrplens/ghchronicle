@@ -184,7 +184,7 @@ func TestElasticsearchMovesEachDocumentAfterWritingIt(t *testing.T) {
 	if err != nil || aside.Name != "ghchronicle-gh_workflow_run-20260929t101010" || aside.ByServer {
 		t.Fatalf("Move = %+v, %v", aside, err)
 	}
-	moved := within(time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC), 19400000001)
+	moved := sink.Within(time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC), 19400000001)
 	id, _ := sink.ElasticsearchDocument(sink.Point{
 		Measurement: "gh_workflow_run", Time: moved, Tags: map[string]string{"workflow": "ci"},
 		Fields: map[string]any{"run_id": int64(19400000001)},
