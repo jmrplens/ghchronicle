@@ -3217,8 +3217,9 @@ protocol, 50 MB unpacked, and 526,058 jobs 28.6 seconds into 21.0 MB, 294 MB
 unpacked. The spool is written beside the state file, which is
 `ghchronicle-state.json` in the working directory when `state_file` is not set,
 so that disk needs room for it while the move runs, and keeps it after a move
-cut short. How long writing the rows back takes was not measured, and for that
-long the panels over runs and jobs show only what has been written back.
+cut short. Writing the rows back took 106 seconds for the jobs and 16 for the
+runs on the same server, and for that long the panels over runs and jobs show
+only what has been written back.
 
 Telegraf's store is moved by whoever runs it. `-migrate -yes` prints the
 instant each row moves to, and records the move as applied there as soon as it

@@ -84,8 +84,15 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   jobs in InfluxDB 3.12.3 Core, PostgreSQL 19.0 and Elasticsearch 9.5.7, and
   its first run found a new InfluxDB 3 bucket answering the
   move's question with "database not found", which is now read as a store
-  holding nothing. Not proven: no move has run against production, and the
-  write-back time on 600,000 rows was not measured.
+  holding nothing. In production, on InfluxDB 3 Enterprise 3.12.3 with the
+  service stopped, `-migrate -yes` moved 526,230 jobs (spooled in 30 s, written
+  back in 106 s) and 78,216 runs (7 s and 16 s): every row came back, none was
+  left on its second, and every job carries `job_id`. The whole
+  `-migrate -yes`, the star migration and its refill included, took 3 min 39 s.
+  The backfill of `actions` that followed, `since: 90d` and `jobs: false`, read
+  back 1,691 runs the second had hidden, about 450 core requests, and the burst
+  of 2026-11-14 in one repository, 235 runs finished in nine minutes of which
+  the store held 147, is now whole.
 - **A workflow run GitHub touched months after it finished is written where it
   finished, and a burst of runs longer than seven pages is read whole.** A
   completed run's `updated_at` can move long after the run ended with nothing

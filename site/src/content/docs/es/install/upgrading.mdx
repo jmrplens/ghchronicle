@@ -702,9 +702,10 @@ protocol comprimido, 50 MB sin comprimir, y 526.058 jobs 28,6 segundos en
 21,0 MB, 294 MB sin comprimir. El fichero se escribe junto al fichero de
 estado, que es `ghchronicle-state.json` en el directorio de trabajo cuando
 `state_file` no está puesto, así que ese disco necesita sitio para él mientras
-dura el movimiento, y lo conserva tras un movimiento cortado. Cuánto tarda
-reescribir las filas no se midió, y durante ese tiempo los paneles de
-ejecuciones y jobs muestran solo lo ya reescrito.
+dura el movimiento, y lo conserva tras un movimiento cortado. Reescribir las
+filas tardó 106 segundos los jobs y 16 las ejecuciones en el mismo servidor, y
+durante ese tiempo los paneles de ejecuciones y jobs muestran solo lo ya
+reescrito.
 
 El almacén de Telegraf lo mueve quien lo lleva. `-migrate -yes` imprime el
 instante al que va cada fila, y registra allí el movimiento como aplicado en
