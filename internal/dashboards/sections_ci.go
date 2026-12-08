@@ -89,7 +89,12 @@ const (
 var cancelledRun = "cancel" + "led"
 
 var (
-	runSeconds    = rp(ciRun, "duration_seconds")
+	runSeconds = rp(ciRun, "duration_seconds")
+	// runCounted is the path Graphite counts runs by: attempt, which every
+	// run carries. duration_seconds is absent from a run GitHub moved whose
+	// timing it refused (see collect's Actions.ended), and a count by it left
+	// that run out of Graphite alone, where every other store counts rows.
+	runCounted    = rp(ciRun, "attempt")
 	jobQueued     = rp(ciJob, "queued_seconds")
 	jobSeconds    = rp(ciJob, "duration_seconds")
 	stepSeconds   = rp(ciStep, "duration_seconds")
@@ -208,12 +213,12 @@ func runOutcomes(b *builder) []Panel {
 				"counts beside it.",
 			PromDesc: sinceStart + " " + lastSweep,
 			GR: []Target{
-				grNamed("A", ciRunCount, countTotal(runSeconds)),
+				grNamed("A", ciRunCount, countTotal(runCounted)),
 				grNamed("B", ciSuccessRate, fmt.Sprintf("asPercent(%s, %s)",
-					countTotal(rp(ciRun, "duration_seconds", "conclusion", "success")),
-					countTotal(rp(ciRun, "duration_seconds", "conclusion", "{success,failure}")))),
+					countTotal(rp(ciRun, "attempt", "conclusion", "success")),
+					countTotal(rp(ciRun, "attempt", "conclusion", "{success,failure}")))),
 				grNamed("C", ciUndecidedRuns, countTotal(
-					rp(ciRun, "duration_seconds", "conclusion", "{"+cancelledRun+",skipped}"),
+					rp(ciRun, "attempt", "conclusion", "{"+cancelledRun+",skipped}"),
 				)),
 				grNamed("D", ciRunTime, medianTotal(runSeconds)),
 				grNamed("E", ciQueueWait, medianTotal(jobQueued)),
@@ -267,7 +272,7 @@ func runOutcomes(b *builder) []Panel {
 				colorOf(cancelledRun, "orange"), colorOf("skipped", "blue"),
 				colorOf("action_required", "purple"), colorOf("timed_out", "dark-red"),
 			},
-			GR:   []Target{grq(perBucket(nonNull(runSeconds), gn(ciRun, "conclusion")))},
+			GR:   []Target{grq(perBucket(nonNull(runCounted), gn(ciRun, "conclusion")))},
 			ES:   []Target{b.esDaily(ciRun, b.mCount(), "conclusion", "", []string{ESF}, "")},
 			Desc: bucketFollowsRange,
 		}),
@@ -690,7 +695,7 @@ func whatKeepsFailing(b *builder) []Panel {
 	failingGR, failingGRtf := gTbl(fmt.Sprintf(`limit(sortBy(filterSeries(%s, "sum", ">", %d), "sum", true), 20)`,
 		// Concatenated rather than quoted with %q, which would double every
 		// backslash of the expression and leave it matching nothing.
-		grGroupBy(counted(`exclude(`+rp(ciRun, "duration_seconds")+`, "`+didNotFail()+`")`),
+		grGroupBy(counted(`exclude(`+runCounted+`, "`+didNotFail()+`")`),
 			ciRun, "sum", "repo", "workflow"),
 		keepsFailing,
 	), "Repository, workflow", []col{{"sum", "Failures"}})

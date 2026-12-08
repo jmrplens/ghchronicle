@@ -571,7 +571,10 @@ Verified, so nobody spends an afternoon on it again:
   the run ended, and equalled `updated_at` less `run_started_at` on every run
   asked that had not moved. It is "closing down" since February 2025 and still
   answered on 2026-12-08, so `ended` asks it only of a run longer than the 35
-  days GitHub lets one last, and a refusal leaves the row without a duration.
+  days GitHub lets one last, and a refusal (any 4xx but a 401) leaves the row
+  at `updated_at` without a duration. Any other failure writes no row for that
+  run in that pass, since one at `updated_at` would stay beside the row the
+  next answered pass writes where it finished.
 - The run listing's order: newest created first, so a run created long before
   it finished sits deep in it. A sweep reads it to its window, not to a page
   count: seven pages of thirty lost 26 runs of a burst of 235 on 2026-11-14.

@@ -395,7 +395,7 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 		end, lasted, known, endErr := a.ended(ctx, c, repo, r, timing)
 		if endErr != nil {
 			err = errors.Join(err, endErr)
-			timing = runAlone(endErr)
+			timing = timing && runAlone(endErr)
 		}
 		key := RunKey{ID: r.ID, Attempt: r.RunAttempt}
 		_, written := a.Expanded[key]
@@ -417,6 +417,9 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 				jobs = alone && refused < maxRefusedRuns
 				unasked = unasked || (!alone && !w.past(r.UpdatedAt))
 			}
+		}
+		if end.IsZero() {
+			continue // its row waits for a pass that can tell where it finished: see ended
 		}
 		points = append(points, sink.Point{
 			Measurement: "gh_workflow_run",
@@ -467,9 +470,14 @@ func runStart(r *runRow) time.Time {
 //
 // GitHub announced in February 2025 that the endpoint is closing down, and it
 // still answered the ten runs asked on 2026-12-08 whose repository exists.
-// Refused, gone, or not asked because a failure before it was about every
-// request, the row stays at updated_at without a duration. Anything but a
-// refusal is returned, for the repository to be counted as failed.
+// Refused, which is any 4xx but a 401 since what a closed endpoint answers is
+// not known, the row stays at updated_at without a duration, and the refusal
+// is kept for the day. Any other failure, or no request because a failure
+// before it was about every request, is a zero end: the run gets no row in
+// this pass. Written at updated_at, it would stay there beside the row the
+// next pass that is answered writes where the run finished, stored twice for
+// good, which is what this exists to prevent. The failure is returned, for
+// the repository to be counted as failed and the next pass to ask again.
 func (a Actions) ended(ctx context.Context, c *ghapi.Client, repo Repo, r *runRow, ask bool) (end time.Time, lasted time.Duration, known bool, err error) {
 	start := runStart(r)
 	if start.IsZero() {
@@ -479,7 +487,7 @@ func (a Actions) ended(ctx context.Context, c *ghapi.Client, repo Repo, r *runRo
 		return r.UpdatedAt, lasted, true, nil
 	}
 	if !ask {
-		return r.UpdatedAt, 0, false, nil
+		return time.Time{}, 0, false, nil
 	}
 	var timing struct {
 		RunDurationMS *int64 `json:"run_duration_ms"`
@@ -487,18 +495,16 @@ func (a Actions) ended(ctx context.Context, c *ghapi.Client, repo Repo, r *runRo
 	path := fmt.Sprintf("/repos/%s/actions/runs/%d/timing", repo.FullName, r.ID)
 	err = a.Refusals.ask(path, func() error {
 		_, _, e := c.GetJSON(ctx, path, &timing, "")
-		// The 410 a closed endpoint answers, as the billing ones did, is
-		// a refusal like a 404, and kept as one: it carries no ETag either.
-		if gone, ok := errors.AsType[*ghapi.StatusError](e); ok && gone.Code == http.StatusGone {
-			return &ghapi.UnavailableError{Path: path, Status: gone.Code, Reason: "gone"}
+		if status, ok := errors.AsType[*ghapi.StatusError](e); ok && timingRefused(status.Code) {
+			return &ghapi.UnavailableError{Path: path, Status: status.Code, Reason: status.Status}
 		}
 		return e
 	})
+	if _, refused := errors.AsType[*ghapi.UnavailableError](err); refused {
+		return r.UpdatedAt, 0, false, nil
+	}
 	if err != nil {
-		if isSkippable(err) {
-			err = nil
-		}
-		return r.UpdatedAt, 0, false, err
+		return time.Time{}, 0, false, err
 	}
 	if timing.RunDurationMS == nil || *timing.RunDurationMS < 0 {
 		return r.UpdatedAt, 0, false, nil
@@ -508,6 +514,16 @@ func (a Actions) ended(ctx context.Context, c *ghapi.Client, repo Repo, r *runRo
 		return r.UpdatedAt, 0, false, nil
 	}
 	return start.Add(lasted), lasted, true, nil
+}
+
+// timingRefused says whether a status the timing endpoint answered is its
+// refusal of that run, to be kept as one for the day, rather than a failure.
+// A 401 is about the token and every request after it; a 403, 404 and 429
+// already arrive typed. What a closed endpoint answers was not measured: the
+// billing ones answered 410, and any other 4xx is read the same way, since
+// asking again in fifteen minutes would only hear it again.
+func timingRefused(code int) bool {
+	return code >= http.StatusBadRequest && code < http.StatusInternalServerError && code != http.StatusUnauthorized
 }
 
 // workflowRunFields is everything about one run that is a value to read rather

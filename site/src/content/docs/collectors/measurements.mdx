@@ -627,8 +627,11 @@ No run lasts longer than the 35 days GitHub allows one, waits and approvals
 included, so since 2.10.0 a run that seems to is asked its timing, whose
 `run_duration_ms` GitHub fixed when the run ended, and is written where it
 finished, on the row it already had. GitHub announced in February 2025 that
-the timing endpoint is closing down; where it no longer answers, the run is
-written at its `updated_at` without a `duration_seconds`.
+the timing endpoint is closing down; where it refuses, the run is written at
+its `updated_at` without a `duration_seconds`. Where the request fails in some
+other way, the run gets no row in that pass and is asked again in the next,
+because a row at its `updated_at` would stay beside the one written where it
+finished.
 
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to

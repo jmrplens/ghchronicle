@@ -655,8 +655,11 @@ los 35 días que GitHub le permite, esperas y aprobaciones incluidas, así que
 desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
 `run_duration_ms` GitHub fijó al terminar la ejecución, y se escribe donde
 terminó, en la fila que ya tenía. GitHub anunció en febrero de 2025 que el
-endpoint de timing se va a retirar; donde ya no responda, la ejecución se
-escribe en su `updated_at` sin `duration_seconds`.
+endpoint de timing se va a retirar; donde lo rechace, la ejecución se escribe
+en su `updated_at` sin `duration_seconds`. Donde la petición falle de otro modo,
+la ejecución no recibe fila en esa pasada y se pregunta de nuevo en la
+siguiente, porque una fila en su `updated_at` quedaría junto a la escrita donde
+terminó.
 
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un

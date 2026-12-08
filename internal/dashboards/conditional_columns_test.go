@@ -65,7 +65,7 @@ var conditionalColumns = []conditionalColumn{
 	{"days_since_use", "gh_deploy_key", "settings.go", "the deploy key has ever been used"},
 	{"days_since_use", "gh_key", "profile.go", "the SSH key has ever been used"},
 	{"days_to_expiry", "gh_key", "profile.go", "the GPG key has an expiry"},
-	{"duration_seconds", "gh_workflow_run", "actions.go", "the run lasted no longer than a run can, or GitHub answered the timing of one that seems to, which is every run but one GitHub moved after the timing endpoint closed"},
+	{"duration_seconds", "gh_workflow_run", "actions.go", "the run lasted no longer than a run can, or GitHub answered the timing of one that seems to, which is every run but one GitHub moved whose timing it refused"},
 	{"environment_url", "gh_deployment", "deployments.go", "the deployment status carried one"},
 	{"headline", "gh_workflow_run", "actions.go", "the run carries its head commit's message"},
 	{"image", "gh_achievement_progress", "achievement_progress.go", "the badge card has an image and its tiers agree with the count"},

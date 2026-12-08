@@ -84,12 +84,12 @@ func TestOnlyARunThatLastedLongerThanARunCanIsAskedItsTiming(t *testing.T) {
 }
 
 // TestAMovedRunWhoseTimingIsRefusedKeepsItsRowWithoutADuration: the endpoint
-// GitHub said is closing down answering 404 or 410 is not a failure. The row
-// stays where 2.9.0 put it, without the duration nobody can tell, and a
-// refusal is not asked again within the day.
+// GitHub said is closing down answering 404, 410 or any other 4xx but a 401 is
+// not a failure. The row stays where 2.9.0 put it, without the duration nobody
+// can tell, and a refusal is not asked again within the day.
 func TestAMovedRunWhoseTimingIsRefusedKeepsItsRowWithoutADuration(t *testing.T) {
 	t.Parallel()
-	for _, code := range []int{http.StatusNotFound, http.StatusGone} {
+	for _, code := range []int{http.StatusNotFound, http.StatusGone, http.StatusBadRequest, http.StatusUnprocessableEntity} {
 		f := newFixtureServer(t)
 		f.status(movedTiming, code, "gone")
 		a := Actions{Refusals: &Refusals{}}
@@ -113,33 +113,75 @@ func TestAMovedRunWhoseTimingIsRefusedKeepsItsRowWithoutADuration(t *testing.T) 
 }
 
 // TestAMovedRunWhoseTimingFailedIsAFailure: a 502 that a second request met
-// too is said, and the row is still written; a spent budget stops the timing
-// of the runs behind it from being asked at all.
+// too is said, and the run gets no row rather than one at updated_at that the
+// next pass would leave beside the right one; the run behind it is still
+// asked. A 401 or a spent budget stops the timing of the runs behind it from
+// being asked at all, and none of them gets a row either.
 func TestAMovedRunWhoseTimingFailedIsAFailure(t *testing.T) {
 	t.Parallel()
-	f := newFixtureServer(t)
-	f.status(movedTiming, http.StatusBadGateway, "no")
 	second := movedRun()
 	second.ID = 27159651384
+	const secondTiming = "/repos/octocat/hello-world/actions/runs/27159651384/timing"
+	f := newFixtureServer(t)
+	f.status(movedTiming, http.StatusBadGateway, "no")
+	f.handle(secondTiming, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"run_duration_ms":58000}`))
+	})
 	points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil)
 	if status, ok := errors.AsType[*ghapi.StatusError](err); !ok || status.Code != http.StatusBadGateway {
 		t.Fatalf("err = %v, want the 502", err)
 	}
-	if runs := only(t, points, "gh_workflow_run"); len(runs) != 2 {
-		t.Errorf("%d runs written, want both", len(runs))
+	if run := runPoint(t, points); run.Fields["run_id"] != second.ID {
+		t.Errorf("the row written is run %v, want only %d, whose timing answered", run.Fields["run_id"], second.ID)
 	}
-	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/27159651384/timing")); n != 1 {
+	if n := len(f.calls(secondTiming)); n != 1 {
 		t.Errorf("the run behind a failure about that run alone was asked %d times, want once", n)
 	}
 
-	f = newFixtureServer(t)
-	f.status(movedTiming, http.StatusUnauthorized, "no")
-	_, _, err = Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil)
-	if err == nil {
-		t.Error("a 401 at the timing was not said")
+	for _, code := range []int{http.StatusUnauthorized, http.StatusAccepted} {
+		f = newFixtureServer(t)
+		f.status(movedTiming, code, "no")
+		points, _, err = Actions{Refusals: &Refusals{}}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil)
+		if err == nil {
+			t.Errorf("a %d at the timing was not said", code)
+		}
+		if runs := byMeasurement(points)["gh_workflow_run"]; len(runs) != 0 {
+			t.Errorf("%d: %d rows written for runs whose end is not known, want none", code, len(runs))
+		}
+		if n := len(f.calls(secondTiming)); n != 0 {
+			t.Errorf("%d: the run behind it was asked its timing %d times", code, n)
+		}
 	}
-	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/27159651384/timing")); n != 0 {
-		t.Errorf("the run behind a refused token was asked its timing %d times", n)
+}
+
+// TestAMovedRunIsStoredOnceWhateverItsTimingFirstAnswered: a timing that
+// fails once, the client's retry included, and answers on the next pass
+// leaves the run at one instant. Up to the fix of this, the first pass wrote
+// it at updated_at and the second where it finished, and both rows stayed.
+func TestAMovedRunIsStoredOnceWhateverItsTimingFirstAnswered(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	asked := 0
+	f.handle(movedTiming, func(w http.ResponseWriter, _ *http.Request) {
+		if asked++; asked <= 2 {
+			http.Error(w, `{"message":"no"}`, http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(`{"run_duration_ms":58000}`))
+	})
+	a := Actions{Refusals: &Refusals{}}
+	instants := map[time.Time]bool{}
+	for pass := range 2 {
+		points, _, err := a.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun()}, nil)
+		if (err != nil) != (pass == 0) {
+			t.Fatalf("pass %d: err = %v", pass, err)
+		}
+		for _, p := range byMeasurement(points)["gh_workflow_run"] {
+			instants[p.Time] = true
+		}
+	}
+	if want := time.Date(2026, 6, 8, 18, 51, 11, 0, time.UTC); len(instants) != 1 || !instants[want] {
+		t.Errorf("the run was stored at %v, want at %s alone", instants, want)
 	}
 }
 

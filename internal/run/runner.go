@@ -1644,13 +1644,13 @@ func (r *Runner) noteCounts(points []sink.Point) {
 // run, as issues and issueevents do, and never past the first sweep's month.
 // It asks for the first sweep's pages of a hundred: over the ten days to
 // 2026-12-02 the busiest repository of the account had 294 runs in eight hours
-// and 479 in a day. Past the
-// newest thirty, which an ordinary sweep shows however old they are, it keeps
-// only the runs that finished since. It lists the jobs of up to lateJobRuns runs
-// a repository rather than twenty, as far as latePass lets it: the runs past the
-// cap are behind the window of the sweep after it, which is two hours again, so
-// what this pass leaves nobody lists. A cron that runs once every few hours with
-// its state file kept takes this pass each time.
+// and 479 in a day. Past the newest thirty, which an ordinary sweep shows
+// however old they are, it keeps only the runs that finished since. It lists
+// the jobs of up to lateJobRuns runs a repository rather than twenty, as far as
+// latePass lets it: the runs past the cap are behind the window of the sweep
+// after it, which is two hours again, so what this pass leaves nobody lists. A
+// cron that runs once every few hours with its state file kept takes this pass
+// each time.
 //
 // A backfill lists the jobs of every run, whatever this process remembers;
 // a sweep skips the runs whose jobs this process already wrote, which after
