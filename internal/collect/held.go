@@ -176,19 +176,29 @@ func (a Actions) askRun(ctx context.Context, c *ghapi.Client, repo Repo, id int6
 }
 
 // settle finishes what held learned once runPoints has rendered the rows:
-// a held run whose row is among points is released, and one past runLifetime
-// that this pass decided is let go whether it got a row or not.
+// a held run whose row is among points, and whose jobs are written too, is
+// released, and one past runLifetime that this pass decided is let go whether
+// it got a row or not.
+//
+// The jobs are asked of jobsDone, because a released run is asked about no
+// more: one that concluded off the pages, whose job listing failed or was cut
+// by a cap or by a refusal of another request, would keep its row and lose its
+// jobs for good, where an ordinary run is listed again by the next pass for as
+// long as it is on the pages. Kept held, the next pass asks about it again,
+// writes the same row on the same identity and lists the jobs.
 //
 // A run older than its lifetime is asked once more, by the pages or on its
 // own, since GitHub ends any run at 35 days counting its waits and approvals,
 // and what it answers then is the last there is. One this pass could not ask,
 // for want of budget or with a refused token, is held until a pass can.
-func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time) {
+func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time, jobsDone func(RunKey) bool) {
 	written := map[int64]bool{}
 	for _, p := range points {
-		if p.Measurement == "gh_workflow_run" {
-			written[p.Own] = true
+		if p.Measurement != "gh_workflow_run" {
+			continue
 		}
+		attempt, _ := p.Fields["attempt"].(int)
+		written[p.Own] = jobsDone(RunKey{ID: p.Own, Attempt: attempt})
 	}
 	gone := map[int64]bool{}
 	for _, run := range h.Gone {
@@ -196,13 +206,14 @@ func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time) {
 	}
 	for _, run := range held {
 		past := now.Sub(run.Created) > runLifetime
+		whole, rendered := written[run.ID]
 		switch {
 		case gone[run.ID]:
-		case past && written[run.ID]:
+		case past && rendered:
 			h.Final = append(h.Final, run.ID)
 		case past && h.decided[run.ID]:
 			h.Expired = append(h.Expired, run)
-		case written[run.ID]:
+		case whole:
 			h.Released = append(h.Released, run.ID)
 		}
 	}

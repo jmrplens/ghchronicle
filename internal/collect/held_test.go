@@ -391,3 +391,99 @@ func TestTheDaysListingSeedsTheHeldRuns(t *testing.T) {
 		t.Errorf("seeded %t with %d listings, want the one run listing", h.Seeded, len(f.calls(runsPath)))
 	}
 }
+
+// TestAHeldRunIsReleasedOnlyWithItsJobs: a run released is asked about no
+// more, so one that concluded off the pages and was written without its jobs
+// would lose them for good. It stays held until a pass writes both, whatever
+// kept the jobs out: its own listing failing, or a refusal of every request
+// met asking about another held run. Kept, its row is written again on the
+// same identity, which is the same row.
+func TestAHeldRunIsReleasedOnlyWithItsJobs(t *testing.T) {
+	t.Parallel()
+	started, ended := testNow.Add(-40*time.Minute), testNow.Add(-30*time.Minute)
+	approved := runJSON(waitingRun, 2, "completed", "success", waitingCreated, started, ended)
+	jobsPath := fmt.Sprintf("%s/%d/jobs", runsPath, waitingRun)
+
+	t.Run("its job listing fails", func(t *testing.T) {
+		t.Parallel()
+		f := newHeldFake(t)
+		f.run(waitingRun, approved, 0)
+		f.status(jobsPath, http.StatusBadGateway, "Bad Gateway")
+		h := &Holding{}
+		a := Actions{Jobs: true, Expanded: map[RunKey]time.Time{}, Walk: Walk{Pages: 1}, Held: heldOnce(waitingRun), Holding: h}
+		points, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err == nil {
+			t.Error("a job listing that failed twice was not reported")
+		}
+		if len(runRows(points, waitingRun)) != 1 || len(byMeasurement(points)["gh_workflow_job"]) != 0 {
+			t.Fatalf("written %v", points)
+		}
+		if len(h.Released)+len(h.Final) != 0 || len(a.Expanded) != 0 {
+			t.Errorf("released %v, final %v, expanded %v: let go without its jobs", h.Released, h.Final, a.Expanded)
+		}
+
+		// The next pass, its jobs answering, writes both and lets it go.
+		f.jobs(waitingRun, 2, started, ended)
+		h = &Holding{}
+		a.Holding = h
+		points, err = a.Collect(ctx(t), f.Client, testRepo, testNow.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runRows(points, waitingRun)) != 1 || len(only(t, points, "gh_workflow_job")) != 1 ||
+			!slices.Equal(h.Released, []int64{waitingRun}) {
+			t.Errorf("the next pass wrote %v and released %v", points, h.Released)
+		}
+	})
+
+	t.Run("another held run's ask is refused", func(t *testing.T) {
+		t.Parallel()
+		const other = waitingRun + 1
+		f := newHeldFake(t)
+		f.run(waitingRun, approved, 0)
+		f.jobs(waitingRun, 2, started, ended)
+		f.run(other, "", http.StatusUnauthorized)
+		held := append(heldOnce(waitingRun), HeldRun{ID: other, Repo: testRepo.FullName, Created: waitingCreated})
+		points, h, _ := collectHeld(t, f, held, false, testNow)
+		if len(runRows(points, waitingRun)) != 1 || len(byMeasurement(points)["gh_workflow_job"]) != 0 {
+			t.Fatalf("written %v", points)
+		}
+		if len(h.Released) != 0 {
+			t.Errorf("released %v without its jobs", h.Released)
+		}
+	})
+
+	t.Run("jobs are not read", func(t *testing.T) {
+		t.Parallel()
+		f := newHeldFake(t)
+		f.run(waitingRun, approved, 0)
+		h := &Holding{}
+		a := Actions{Jobs: false, Walk: Walk{Pages: 1}, Held: heldOnce(waitingRun), Holding: h}
+		points, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runRows(points, waitingRun)) != 1 || !slices.Equal(h.Released, []int64{waitingRun}) {
+			t.Errorf("with backfill.jobs off: written %v, released %v", runRows(points, waitingRun), h.Released)
+		}
+	})
+
+	t.Run("its jobs were written before", func(t *testing.T) {
+		t.Parallel()
+		f := newHeldFake(t)
+		f.run(waitingRun, approved, 0)
+		h := &Holding{}
+		expanded := map[RunKey]time.Time{{ID: waitingRun, Attempt: 2}: testNow.Add(-time.Hour)}
+		a := Actions{Jobs: true, Expanded: expanded, Walk: Walk{Pages: 1}, Held: heldOnce(waitingRun), Holding: h}
+		points, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runRows(points, waitingRun)) != 1 || !slices.Equal(h.Released, []int64{waitingRun}) {
+			t.Errorf("written %v, released %v", runRows(points, waitingRun), h.Released)
+		}
+		if n := len(f.calls(jobsPath)); n != 0 {
+			t.Errorf("jobs already written were listed %d times", n)
+		}
+	})
+}

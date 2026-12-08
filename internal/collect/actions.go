@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,8 +108,9 @@ type Actions struct {
 type Holding struct {
 	// Held is the runs this pass found waiting that Held did not name.
 	Held []HeldRun
-	// Released is the held runs this pass wrote the row of, which stay held
-	// until every sink has taken it.
+	// Released is the held runs this pass wrote the row of, and the jobs of
+	// unless jobs are not read, which stay held until every sink has taken
+	// them: see settle.
 	Released []int64
 	// Final is the held runs past runLifetime whose row this pass wrote at
 	// their last ask, and Expired the ones it wrote none of. Neither is asked
@@ -261,12 +263,17 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 	// alone, and not with a token or a budget that has just been refused.
 	ask := unread == nil || runAlone(unread)
 	concluded, holding, heldErr := a.held(ctx, c, repo, runs, now, ask)
+	listsJobs := a.Jobs
 	a.Jobs = a.Jobs && ask && (heldErr == nil || runAlone(heldErr))
 	// The held runs that concluded off the pages go first, so that a cap on
-	// the job listings does not leave them without their jobs: released, no
-	// pass asks about them again.
+	// the job listings reaches them last.
 	points, expanded, err := a.runPoints(ctx, c, repo, append(concluded, runs...), base)
-	holding.settle(a.Held, points, now)
+	holding.settle(a.Held, points, now, func(key RunKey) bool {
+		if _, before := a.Expanded[key]; before || !listsJobs {
+			return true
+		}
+		return slices.Contains(expanded, key)
+	})
 	if a.Holding != nil {
 		*a.Holding = *holding
 	}

@@ -85,6 +85,7 @@ type runsSink struct {
 	down   bool
 	runs   map[string]map[string]bool
 	rows   int
+	jobs   int
 	reduce *sink.Reducer
 	total  int
 }
@@ -101,6 +102,9 @@ func (s *runsSink) Write(_ context.Context, points []sink.Point) (int, error) {
 		return 0, errors.New("connection refused")
 	}
 	for _, p := range points {
+		if p.Measurement == "gh_workflow_job" {
+			s.jobs++
+		}
 		if p.Measurement != "gh_workflow_run" {
 			continue
 		}

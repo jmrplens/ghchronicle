@@ -36,6 +36,19 @@ type heldFake struct {
 	listed bool
 	asked  int
 	seeds  int
+	// jobsDown answers every job listing 502.
+	jobsDown bool
+	// ended, when set, is where the approved attempt and its job ended,
+	// instead of an hour before the pass.
+	ended time.Time
+}
+
+// end is where the approved attempt and its job ended.
+func (f *heldFake) end() time.Time {
+	if !f.ended.IsZero() {
+		return f.ended
+	}
+	return f.now.Add(-time.Hour)
 }
 
 func (f *heldFake) set(state string, listed bool) {
@@ -61,9 +74,11 @@ func (f *heldFake) serve(w http.ResponseWriter, req *http.Request) {
 	defer f.mu.Unlock()
 	waiting := f.run(heldID, 1, "completed", "action_required", f.created, f.created)
 	switch path := req.URL.Path; {
+	case strings.HasSuffix(path, "/jobs") && f.jobsDown:
+		http.Error(w, `{"message":"Bad Gateway"}`, http.StatusBadGateway)
 	case strings.HasSuffix(path, "/jobs"):
 		fmt.Fprintf(w, `{"jobs":[{"name":"b","status":"completed","conclusion":"success","run_attempt":2,`+
-			`"started_at":%q,"completed_at":%q}]}`, f.now.Add(-time.Hour).Format(time.RFC3339), f.now.Add(-time.Hour).Format(time.RFC3339))
+			`"started_at":%q,"completed_at":%q}]}`, f.end().Format(time.RFC3339), f.end().Format(time.RFC3339))
 	case path == "/repos/o/n/actions/runs" && req.URL.Query().Get("status") == "action_required":
 		f.seeds++
 		if f.state == "waiting" {
@@ -83,7 +98,7 @@ func (f *heldFake) serve(w http.ResponseWriter, req *http.Request) {
 		case "waiting":
 			_, _ = fmt.Fprint(w, waiting)
 		case "approved":
-			_, _ = fmt.Fprint(w, f.run(heldID, 2, "completed", "success", f.created, f.now.Add(-time.Hour)))
+			_, _ = fmt.Fprint(w, f.run(heldID, 2, "completed", "success", f.created, f.end()))
 		default:
 			var code int
 			_, _ = fmt.Sscan(f.state, &code)
@@ -180,6 +195,42 @@ func TestAHeldRunIsReleasedOnlyOnceEverySinkTookItsRow(t *testing.T) {
 	heldPass(t, r, fake, now.Add(30*time.Hour))
 	if again, _ := fake.counts(); again != asked {
 		t.Errorf("a run let go was asked about again: %d asks, then %d", asked, again)
+	}
+}
+
+// TestAHeldRunIsReleasedOnlyWithItsJobs: approved off the pages while its job
+// listing answers 502, the run's row is written and its jobs are not. Let go
+// then, no pass would ask about it again and its jobs would never be stored;
+// held, the next pass asks again, writes the same row and lists the jobs.
+func TestAHeldRunIsReleasedOnlyWithItsJobs(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
+	fake := &heldFake{created: now.Add(-48 * time.Hour), state: "waiting", ended: now.Add(-time.Hour)}
+	got := newRunsSink()
+	r := heldRunner(t, fake, got)
+	r.State.HeldRuns[heldKeyOf] = []collect.HeldRun{{ID: heldID, Repo: "o/n", Created: fake.created}}
+	fake.set("approved", false)
+	fake.mu.Lock()
+	fake.jobsDown = true
+	fake.mu.Unlock()
+	heldPass(t, r, fake, now)
+	if !isHeld(r) {
+		t.Fatal("let go with its jobs unlisted")
+	}
+	fake.mu.Lock()
+	fake.jobsDown = false
+	fake.mu.Unlock()
+	for _, at := range []time.Duration{time.Hour, 2 * time.Hour} {
+		heldPass(t, r, fake, now.Add(at))
+	}
+	if isHeld(r) {
+		t.Error("still held once its row and jobs were written")
+	}
+	if got.jobs == 0 {
+		t.Error("the approved run's jobs were never stored")
+	}
+	if n := rowsOf(got); n != 2 {
+		t.Errorf("%d rows stored, want the run of its own and the approved one", n)
 	}
 }
 
