@@ -539,8 +539,17 @@ muestra bajo el almacén como `owed there`.
 
 **`not reconciled: the copy and the table could not be compared`.** El
 historial se volvió a leer, y la copia de las filas antiguas no se pudo leer, o
-ya tocaba purgarla. Lo que volvió está en la tabla; solo falta la lista de lo
-que GitHub ya no sirve, y mientras la copia siga ahí se puede leer a mano.
+era una que InfluxDB 3 ya había purgado por su cuenta. Lo que volvió está en la
+tabla; solo falta la lista de lo que GitHub ya no sirve, y mientras la copia
+siga ahí se puede leer a mano.
+
+**`refill still owed: what GitHub no longer serves was not carried over from the
+copy`.** Una migración que traslada filas, las alertas de Dependabot de la
+2.9.0, volvió a leer el historial y no pudo leer las filas de la copia o
+escribirlas. La relectura sigue pendiente y la copia se conserva, pasado su día,
+así que el siguiente arranque o `-migrate -yes` la vuelve a leer y traslada lo
+que aún falta, y `-migrate -yes` sale con 1 hasta entonces. El `err` dice cuál
+de las dos cosas falló.
 
 **`set-aside copy not purged` o `set-aside copies not listed`.** Un día después
 de que una migración la apartara, ghchronicle no pudo quitar la copia de

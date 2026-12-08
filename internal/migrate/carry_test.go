@@ -223,8 +223,8 @@ func TestACarryThatFailedLeavesTheRefillOwedAndTheCopyKept(t *testing.T) {
 }
 
 // TestACarryThatCannotBeMadeIsSaidAndNotOwed: a build with no way to read a
-// copy's rows back, or a copy past its day, would owe the refill for ever, so
-// each is said and the refill paid; a reading that failed is owed.
+// copy's rows back, or a copy the store no longer holds, would owe the refill
+// for ever, so each is said and the refill paid; a reading that failed is owed.
 func TestACarryThatCannotBeMadeIsSaidAndNotOwed(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 8, 9, 10, 4, 0, time.UTC)
@@ -235,9 +235,9 @@ func TestACarryThatCannotBeMadeIsSaidAndNotOwed(t *testing.T) {
 		err   string
 	}{
 		{"no way to carry", func(a *Applying) { a.Carry = nil }, false, "this build cannot read the copy's rows back"},
-		{"past its day", func(a *Applying) {
-			a.Now = func() time.Time { return at.Add(73 * time.Hour) }
-		}, false, "due to be purged"},
+		{"the copy is gone", func(a *Applying) {
+			a.Rows["postgres"] = &fakeRows{name: "postgres", fail: fmt.Errorf("%s is %w", alertsAside, teardown.ErrNotThere)}
+		}, false, "not there"},
 		{"the copy did not answer", func(a *Applying) {
 			a.Rows["postgres"] = &fakeRows{name: "postgres", fail: errors.New("timeout")}
 		}, true, "reading the copy's rows: timeout"},
@@ -261,6 +261,79 @@ func TestACarryThatCannotBeMadeIsSaidAndNotOwed(t *testing.T) {
 				t.Errorf("postgres owes the refill: %v, want %v", owed, c.owed)
 			}
 		})
+	}
+}
+
+// TestACopyKeptPastItsDayIsCarriedFrom: a copy ghchronicle purges itself is
+// kept past its day while the refill it backs is owed, so a refill that ends
+// two days on still carries from it, and only then is the copy purged. A copy
+// InfluxDB removes on its own is gone at its day whatever is owed, and is
+// said and not owed.
+func TestACopyKeptPastItsDayIsCarriedFrom(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 8, 9, 10, 4, 0, time.UTC)
+	in, a, written := carrying(t, at, &bytes.Buffer{})
+	later := at.Add(48 * time.Hour)
+	a.Now = func() time.Time { return later }
+	purger := &fakePurger{name: "postgres"}
+	p := Purging{
+		Config: in.Config, State: in.State, Purgers: []teardown.Purger{purger}, Now: later,
+		Log: slog.New(slog.DiscardHandler),
+	}
+	if p.Run(t.Context()); len(purger.calls) != 0 {
+		t.Fatalf("a copy whose refill is owed was purged: %v", purger.calls)
+	}
+	done, err := a.Apply(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := done.Refill.Reconciled[1]; r.Store != "postgres" || r.Err != nil || r.Carried != 1 || r.Owed {
+		t.Errorf("postgres, two days on, reconciled as %+v", r)
+	}
+	checkAlertSeven(t, "postgres", written["postgres"])
+	if in.State.Stores["postgres"].Refill != nil {
+		t.Error("postgres still owes the refill its copy paid")
+	}
+	if p.Run(t.Context()); !slices.Equal(purger.calls, []string{"purge " + alertsAside}) {
+		t.Errorf("once the refill was paid the purge sent %v", purger.calls)
+	}
+
+	in, a, written = carrying(t, at, &bytes.Buffer{})
+	a.Now = func() time.Time { return at.Add(73 * time.Hour) }
+	done, err = a.Apply(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := done.Refill.Reconciled[0]; r.Store != "influxdb" || r.Owed || r.Err == nil ||
+		!strings.Contains(r.Err.Error(), "due to be purged") || len(written["influxdb"]) != 0 {
+		t.Errorf("influxdb, past the day it purges its copy, reconciled as %+v", r)
+	}
+	if in.State.Stores["influxdb"].Refill != nil {
+		t.Error("influxdb owes a refill no run could pay")
+	}
+}
+
+// TestAnOwedCarryLeavesTheRunFailed: -migrate -yes exits 1 when anything was
+// left, and a refill still owed because a carry failed is left.
+func TestAnOwedCarryLeavesTheRunFailed(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 8, 9, 10, 4, 0, time.UTC)
+	_, a, _ := carrying(t, at, &bytes.Buffer{})
+	a.Carry = func(context.Context, string, []sink.Point) error { return errors.New("connection refused") }
+	done, err := a.Apply(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Report{Results: done.Results, Refill: done.Refill, Resume: "Run the same command again."}
+	var out bytes.Buffer
+	r.Print(&out)
+	if !r.Failed() || !strings.HasSuffix(out.String(), "\nNothing to apply, and the refill is still owed. Run the same command again.\n") {
+		t.Errorf("failed %v, the report ends:\n%s", r.Failed(), out.String())
+	}
+	_, a, _ = carrying(t, at, &bytes.Buffer{})
+	done, _ = a.Apply(t.Context(), nil)
+	if r = (Report{Refill: done.Refill}); r.Failed() {
+		t.Error("a refill whose carry went through reads as failed")
 	}
 }
 

@@ -1371,11 +1371,15 @@ pattern without that filter does read it, for the day it is kept.
 whose old tags are said as fields in the new shape, which 2.9.0's Dependabot
 alerts are. Once the refill ends, the clone and the index are compared item by
 item, the clone is searched for the documents of the items the index lacks, by
-their keyword fields, each number typed by the clone's mapping, and the sink
-writes them in the new shape, under the id that shape gives them: in the
+their keyword fields, and the sink writes them in the new shape, under the id that shape gives them: in the
 containerised suite, an alert the refill did not write came back with its
-severity, relationship and scope as fields. A carry that fails leaves the refill
-owed, and the clone is not deleted while it is.
+severity, relationship and scope as fields. A number in a document is a float
+when its text has a point or an exponent, whatever the mapping says: the sink
+sends no mapping and writes a float of 7 as `7`, so a float field whose first
+document was whole is mapped `long` and keeps 8.2 in the source. A whole number
+is a float only where the mapping says so, and is written back as the same text
+either way. A carry that fails leaves the refill owed, and the clone is not
+deleted while it is.
 
 ### Where to go next
 
