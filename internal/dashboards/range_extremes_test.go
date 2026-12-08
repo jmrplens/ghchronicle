@@ -249,9 +249,11 @@ func TestTheSnapshotTablesReadTheirNewestDocumentInElasticsearch(t *testing.T) {
 		"Ruleset rules and bypasses":  {"full_name.keyword", "repo.keyword", "ruleset.keyword", "rule.keyword"},
 		"Security settings":           {"full_name.keyword", "repo.keyword", "setting.keyword"},
 		"Sponsorship tiers":           {"tier.keyword"},
-		"Stale branches":              {"full_name.keyword", "repo.keyword", "branch.keyword"},
-		"Star lists":                  {"list.keyword"},
-		"Workflow token permissions":  {"full_name.keyword", "repo.keyword"},
+		// The repository's newest list, not each branch's newest row: a
+		// branch deleted inside the range kept its last day otherwise.
+		"Stale branches":             {"full_name.keyword", "repo.keyword"},
+		"Star lists":                 {"list.keyword"},
+		"Workflow token permissions": {"full_name.keyword", "repo.keyword"},
 	} {
 		kind := "table"
 		if strings.HasPrefix(title, "Commits by") {

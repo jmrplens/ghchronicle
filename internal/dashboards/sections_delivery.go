@@ -21,6 +21,29 @@ const deliveryNewestRow = ") x WHERE rn = 1"
 // breaks the tie its own way.
 func deliveryIdlestFirst(identity string) string { return " ORDER BY 2 DESC, " + identity }
 
+// listedLately is the Graphite twin of a daily list's newest day: each series
+// that has a point in the two days before the end of the range, reading the
+// newest of those points. Graphite cannot find a repository's newest day the
+// way the SQL stores do, and the last UTC day alone, which "Cache entries by
+// key" reads, would leave this table empty from midnight until the day's pass
+// of `branches`, a family of twenty four hours. Two days always hold the last
+// pass of a family that runs daily, and keep a branch deleted since that pass
+// for a day or two rather than for the whole range.
+//
+// movingWindow's window ends just before the point it fills, so the range's
+// last slot reads the two days before it; "last" is the newest point inside,
+// and the xFilesFactor of 0 keeps one point in forty eight hourly slots, which
+// the storage's own factor would read as no value. The -1 is what tells the
+// filter a window with nothing in it, and is removed before the table reads
+// the value; consolidateBy keeps that read the last slot's on a narrow panel.
+// Measured against graphiteapp/graphite-statsd:1.1.10-5 with a branch listed
+// until two days ago, one until yesterday and one today: the first is dropped
+// and the other two read their newest day.
+func listedLately(path string) string {
+	return fmt.Sprintf(`consolidateBy(removeBelowValue(filterSeries(transformNull(`+
+		`movingWindow(%s, "2d", "last", 0), -1), "last", ">=", 0), 0), "last")`, path)
+}
+
 // What the columns of this section are called wherever they are read. The same
 // name has to reach the panel from all five stores, since the overrides, the
 // units and the sorts below match a column by it; the security section names
@@ -400,12 +423,22 @@ func branchesAndProtections(b *builder) []Panel {
 	// repository cannot be pushed to or deleted. Both won this sort outright
 	// before the join, the oldest row being `v1` in a fork of somebody else's
 	// backup tool at 10.1 years.
+	//
+	// Only the branches of each repository's newest list. gh_branch is a
+	// daily list, and a branch deleted inside the range kept its last row
+	// until that row left it: measured on 2026-12-02 over thirty days, 316 of
+	// the table's 539 rows were older than their repository's newest list,
+	// phonometry's 88 rows where GitHub listed 9 branches. Per repository, so
+	// one whose pass failed today still shows yesterday's list rather than
+	// nothing. The row number still keeps one row per branch, since a branch
+	// whose is_default flipped on that day is two series at one instant.
 	branches := `SELECT b.branch AS "Branch", b.days_since_commit AS "Idle",` +
 		` b.repo AS "Repository", b.is_default AS "Default" FROM (` +
-		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn" +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn," +
+		" MAX(time) OVER (PARTITION BY full_name) AS newest" +
 		" FROM gh_branch WHERE $__timeFilter(time) AND " + RF + ") b" +
 		repoFlagsJoin("b") +
-		" WHERE b.rn = 1 AND " + notAFork + " AND " + notArchived +
+		" WHERE b.rn = 1 AND b.time = b.newest AND " + notAFork + " AND " + notArchived +
 		deliveryIdlestFirst("b.full_name, 1")
 	protections := `SELECT repo AS "Repository", pattern AS "Pattern",` +
 		` required_reviews AS "Reviews",` +
@@ -423,7 +456,7 @@ func branchesAndProtections(b *builder) []Panel {
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ruleset, rule ORDER BY time DESC) AS rn" +
 		" FROM gh_ruleset_rule WHERE $__timeFilter(time) AND " + RF + deliveryNewestRow +
 		" ORDER BY 2 DESC, 3, 4, 1, full_name"
-	branchGR, branchGRtf := gTbl(rowsOf(rp(gb, "days_since_commit"),
+	branchGR, branchGRtf := gTbl(rowsOf(listedLately(rp(gb, "days_since_commit")),
 		gn(gb, "repo"), gn(gb, "branch"), gn(gb, "is_default")),
 		"Repository, branch, default", []col{{"lastNotNull", "Idle"}})
 	// A `max` inside each branch's newest document rather than a top_metrics,
@@ -435,8 +468,12 @@ func branchesAndProtections(b *builder) []Panel {
 	// shorter than the three bucket columns and killing the whole panel with
 	// `frame has different field lengths`. `max` appends a null instead and
 	// the row keeps its shape.
+	//
+	// The newest document is found per repository, above the branch: found
+	// per branch, a branch deleted inside the range read its own last day,
+	// where the SQL twin keeps only the repository's newest list.
 	branchES, branchEStf := esTbl(gb,
-		append(b.tmRepo(500), b.tm("branch", 500), b.newestDoc(), b.tm("is_default", 2)),
+		append(b.tmRepo(500), b.newestDoc(), b.tm("branch", 500), b.tm("is_default", 2)),
 		[]any{b.mMax("days_since_commit")},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
@@ -502,7 +539,10 @@ func branchesAndProtections(b *builder) []Panel {
 			}, nil)},
 			Opts: Opts{"sort": "Idle"},
 			PromDesc: "Prometheus has no LIMIT, so the twin is the fifty idlest branches " +
-				"rather than every one of them. " + noRepoFlagsHere,
+				"rather than every one of them. A branch GitHub no longer lists is never " +
+				"pushed again: the exporter drops it a day after the last sweep that listed " +
+				"it, and the OTLP sink sends it again until the process restarts, so until " +
+				"then it is still here. " + noRepoFlagsHere,
 			Desc: "Nothing else answers which branches were abandoned: GitHub's own branch list " +
 				"is ordered by name and keeps no history. The refs come back unordered and " +
 				"capped at a hundred per repository, so `gh_repo_total.branches` is the true " +
@@ -510,14 +550,21 @@ func branchesAndProtections(b *builder) []Panel {
 				"repositories only: a branch of a fork is the upstream project's history and " +
 				"not the account's, and a branch of an archived repository can be neither " +
 				"pushed to nor deleted. Of the 1,208 branches in the picker when this was " +
-				"measured, 1,083 were a fork's and those are the rows this leaves out.",
+				"measured, 1,083 were a fork's and those are the rows this leaves out. " +
+				"Each repository's newest list in the range, so a branch deleted before " +
+				"the last daily pass of `branches` is gone; one deleted since stays until " +
+				"the next day's list, and a repository no longer collected keeps its last " +
+				"list until that leaves the range.",
 			Overrides: []any{
 				repoColumn(), width("Branch", 200), width("Default", 90),
 				unitOf("Idle", "d", 100),
 			},
 			GR: branchGR, GRTF: branchGRtf,
 			GRDesc: "Graphite names each row repository, branch and whether it is the default " +
-				"from the path. " + noRepoFlagsHere,
+				"from the path. It cannot find each repository's newest list, so it keeps the " +
+				"branches listed in the two days before the end of the range, each at its " +
+				"newest reading: a branch deleted in those two days is still here. " +
+				noRepoFlagsHere,
 			ES: branchES, ESTF: branchEStf,
 			ESDesc: "A branch whose ref points at something that is not a commit has no age " +
 				"at all, in this dashboard or any of the others, and its cell is empty. " +

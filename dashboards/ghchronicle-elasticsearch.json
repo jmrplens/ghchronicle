@@ -16058,7 +16058,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. A branch whose ref points at something that is not a commit has no age at all, in this dashboard or any of the others, and its cell is empty. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here.",
+          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. Each repository's newest list in the range, so a branch deleted before the last daily pass of `branches` is gone; one deleted since stays until the next day's list, and a repository no longer collected keeps its last list until that leaves the range. A branch whose ref points at something that is not a commit has no age at all, in this dashboard or any of the others, and its cell is empty. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16190,24 +16190,24 @@
                   "type": "terms"
                 },
                 {
-                  "field": "branch.keyword",
-                  "id": "362",
-                  "settings": {
-                    "min_doc_count": "1",
-                    "order": "desc",
-                    "orderBy": "_count",
-                    "size": "500"
-                  },
-                  "type": "terms"
-                },
-                {
                   "field": "@timestamp",
-                  "id": "363",
+                  "id": "362",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
                     "orderBy": "_key",
                     "size": "1"
+                  },
+                  "type": "terms"
+                },
+                {
+                  "field": "branch.keyword",
+                  "id": "363",
+                  "settings": {
+                    "min_doc_count": "1",
+                    "order": "desc",
+                    "orderBy": "_count",
+                    "size": "500"
                   },
                   "type": "terms"
                 },

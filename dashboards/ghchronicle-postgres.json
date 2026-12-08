@@ -9773,7 +9773,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out.",
+          "description": "Nothing else answers which branches were abandoned: GitHub's own branch list is ordered by name and keeps no history. The refs come back unordered and capped at a hundred per repository, so `gh_repo_total.branches` is the true count and is what makes the truncation visible. The account's own live repositories only: a branch of a fork is the upstream project's history and not the account's, and a branch of an archived repository can be neither pushed to nor deleted. Of the 1,208 branches in the picker when this was measured, 1,083 were a fork's and those are the rows this leaves out. Each repository's newest list in the range, so a branch deleted before the last daily pass of `branches` is gone; one deleted since stays until the next day's list, and a repository no longer collected keeps its last list until that leaves the range.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -9885,7 +9885,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT b.branch COLLATE \"C\" AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name COLLATE \"C\", 1",
+              "rawSql": "SELECT b.branch COLLATE \"C\" AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn, MAX(time) OVER (PARTITION BY full_name) AS newest FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND b.time = b.newest AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name COLLATE \"C\", 1",
               "refId": "A"
             }
           ],
