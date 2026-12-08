@@ -75,13 +75,16 @@
           "totalContributions": 1105,
           "weeks": [
             {"contributionDays": [
-              {"date": "@DAYS_AGO_12@", "contributionCount": 0, "contributionLevel": "NONE"},
-              {"date": "@DAYS_AGO_11@", "contributionCount": 4, "contributionLevel": "FOURTH_QUARTILE"},
-              {"date": "@DAYS_AGO_10@", "contributionCount": 7, "contributionLevel": "FOURTH_QUARTILE"}
+              {"date": "2025-12-31", "contributionCount": 3}
             ]},
             {"contributionDays": [
-              {"date": "@DAYS_AGO_5@", "contributionCount": 2, "contributionLevel": "SECOND_QUARTILE"},
-              {"date": "@DAYS_AGO_4@", "contributionCount": 9, "contributionLevel": "FOURTH_QUARTILE"}
+              {"date": "@DAYS_AGO_12@", "contributionCount": 0},
+              {"date": "@DAYS_AGO_11@", "contributionCount": 4},
+              {"date": "@DAYS_AGO_10@", "contributionCount": 7}
+            ]},
+            {"contributionDays": [
+              {"date": "@DAYS_AGO_5@", "contributionCount": 2},
+              {"date": "@DAYS_AGO_4@", "contributionCount": 9}
             ]}
           ]
         },

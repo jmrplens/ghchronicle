@@ -5,7 +5,6 @@ package docker
 import (
 	"fmt"
 	"maps"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/grafana"
+	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
+	"github.com/jmrplens/ghchronicle/v2/test/e2e/pointset"
 )
 
 // ── 3. The stores draw the same thing ───────────────────────────────────────
@@ -43,7 +44,7 @@ import (
 // time: each store buckets those by a step of its own, which is not a
 // difference a reader can see.
 //
-// Four things are the harness's and not the dashboards', and each is absorbed
+// Three things are the harness's and not the dashboards', and each is absorbed
 // where it arises rather than listed:
 //
 //   - The exporter lives for the length of the test, so a Prometheus panel
@@ -51,11 +52,6 @@ import (
 //     history behind it and answers nothing, or a count of zero. Those are
 //     left out of the comparison exactly as promNeedsHistory leaves them out
 //     of the second question.
-//   - The stores were loaded by three sweeps a minute apart, and a value the
-//     collector computes from its own clock, how long a pull request has been
-//     open, differs between them by the time between the sweeps. The sweeps'
-//     own points say how far each field moved, and that is the slack the
-//     field's column is compared with; a field that did not move gets none.
 //   - The stores are asked one after another, and a column a query computes
 //     from now() moves by as much as the time between two stores' answers,
 //     which the run records and allows.
@@ -64,6 +60,14 @@ import (
 //     Where a panel's Graphite description says it names each row from the
 //     path, the row's name is several nodes joined by dots, and one of them
 //     has to be that node.
+//
+// The stores were loaded by three sweeps seconds to minutes apart, and a value
+// the collector computes from its clock, how long a pull request has been
+// open, used to differ between them by the time between the sweeps, absorbed
+// by a slack as wide as the most it moved. Every process now dates itself by
+// the suite's one instant (clock_test.go), TestTheSweepsBehindTheStoresAgree
+// holds the three sweeps to the same rows and values, and a column that reads
+// a field gets no slack at all.
 //
 // What is left is either fixed or listed in dashboardsDiffer below.
 
@@ -253,7 +257,7 @@ func TestTheStoresDrawTheSameValues(t *testing.T) {
 	s := Start(t)
 	run := dashboardsRun(t, s)
 	c := &dashboardComparison{
-		run: run, entries: dashboardsDiffer, drift: sweepDrift(run.sweeps),
+		run: run, entries: dashboardsDiffer,
 		used: map[int]bool{}, compared: map[string]map[string]bool{},
 	}
 	indexes := map[int]bool{}
@@ -309,7 +313,6 @@ func TestTheStoresDrawTheSameValues(t *testing.T) {
 func TestTheSQLStoresDrawTheRowsInOneOrder(t *testing.T) {
 	s := Start(t)
 	run := dashboardsRun(t, s)
-	drift := sweepDrift(run.sweeps)
 	apart := askedApart(run, "influxdb", "postgres")
 	held := 0
 	for _, index := range slices.Sorted(maps.Keys(run.outcomes["influxdb"])) {
@@ -319,13 +322,12 @@ func TestTheSQLStoresDrawTheRowsInOneOrder(t *testing.T) {
 		if !okA || !okB {
 			continue
 		}
-		sql := dashboardPanelSQL(run, index)
-		slack, fromNow := columnSlack(sql, drift), nowColumns(sql)
+		fromNow := nowColumns(dashboardPanelSQL(run, index))
 		like := grafana.Likeness{Slack: func(name string) float64 {
 			if fromNow[name] {
-				return max(slack[name], apart)
+				return apart
 			}
-			return slack[name]
+			return 0
 		}}
 		if diff := grafana.Order(&a, &b, like); diff != "" {
 			t.Errorf("panel %d %q draws the same rows in another order in InfluxDB and PostgreSQL, "+
@@ -629,7 +631,6 @@ type dashboardComparison struct {
 	run *dashboardRun
 	// entries is what excuses a difference in this pass.
 	entries []dashboardDiffer
-	drift   map[string]float64
 	used    map[int]bool
 	// compared is, per panel title, the stores whose picture of it was
 	// compared with another store's. An entry none of whose stores is here
@@ -658,8 +659,7 @@ func (c *dashboardComparison) panel(t *testing.T, index int) []string {
 // to the same panels.
 func (c *dashboardComparison) compare(index int, pictures map[string]grafana.Picture) []string {
 	title := dashboardPanelTitle(c.run, index)
-	sql := dashboardPanelSQL(c.run, index)
-	slack, fromNow := columnSlack(sql, c.drift), nowColumns(sql)
+	fromNow := nowColumns(dashboardPanelSQL(c.run, index))
 	var failures []string
 	for x, a := range dashboardStores {
 		for _, b := range dashboardStores[x+1:] {
@@ -678,9 +678,9 @@ func (c *dashboardComparison) compare(index int, pictures map[string]grafana.Pic
 				Equal: dashboardSameName(c.run, index, a.name, b.name),
 				Slack: func(name string) float64 {
 					if fromNow[name] {
-						return max(slack[name], apart)
+						return apart
 					}
-					return slack[name]
+					return 0
 				},
 			}
 			diffs := grafana.Compare(&pa, &pb, like)
@@ -930,68 +930,71 @@ func differsFromUnnamed(e *dashboardDiffer, store string, alike map[dashboardPan
 	return asked, differs
 }
 
-// ── What moved between the sweeps ───────────────────────────────────────────
+// ── The sweeps behind the stores ────────────────────────────────────────────
 
-// sweepDrift is how far each numeric field moved between any two of the
-// sweeps, for the same point in both: the same measurement, tags and time, or
-// the one point a series has in each when it is stamped when the sweep
-// looked. The fixtures are the same, so a field that moved is one the
-// collector computes from something that is not, which is its own clock.
-func sweepDrift(sweeps [][]sqlStoresPoint) map[string]float64 {
-	drift := map[string]float64{}
-	for i := range sweeps {
-		for j := i + 1; j < len(sweeps); j++ {
-			for _, pair := range samePoints(sweeps[i], sweeps[j]) {
-				for field, v := range pair[0].Fields {
-					a, aNumber := v.(float64)
-					b, bNumber := pair[1].Fields[field].(float64)
-					if aNumber && bNumber && math.Abs(a-b) > drift[field] {
-						drift[field] = math.Abs(a - b)
-					}
-				}
+// sweepFile is one sweep's file sink and the address of the fake it read.
+type sweepFile struct{ path, github string }
+
+// sweepSets reads each sweep's file as the rows a store keeps, with the
+// address of its fake replaced by one placeholder for all of them.
+func sweepSets(files map[string]sweepFile) (map[string]pointset.Set, error) {
+	out := map[string]pointset.Set{}
+	for name, f := range files {
+		set, err := pointset.Read(f.path, map[string]string{f.github: "FAKE-GITHUB"})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		out[name] = set
+	}
+	return out, nil
+}
+
+// TestTheSweepsBehindTheStoresAgree holds the three processes that load the
+// stores to the same rows with the same values. They read the same fixtures
+// from fakes frozen at one instant and date themselves by it, so anything one
+// wrote and another did not is a clock the suite does not hold still: a field
+// computed from it, such as the days since a secret was rotated or how long a
+// pull request has been open, or a row stamped by it. That is what every
+// comparison of two stores below rests on, since they would otherwise compare
+// two sweeps, and what absorbed it before 2.10.0 was a slack as wide as the
+// most any field moved between the sweeps, which also excused a store a day
+// off.
+func TestTheSweepsBehindTheStoresAgree(t *testing.T) {
+	s := Start(t)
+	run := dashboardsRun(t, s)
+	if run.setsErr != nil {
+		t.Fatalf("the sweeps' files could not be read as rows: %v", run.setsErr)
+	}
+	names := slices.Sorted(maps.Keys(run.sets))
+	// The floor does not rot with the fixtures: every sweep holds every
+	// measurement a family the fake answers writes, which is what
+	// TestTheSweepCollectedEveryFamily asks of the SQL sweep.
+	for _, name := range names {
+		held := run.sets[name].Measurements()
+		for _, family := range fakegh.Answering() {
+			if m := fakegh.Measurements[family]; !held[m] {
+				t.Errorf("%s holds no %s, so the comparison below does not ask about family %s", name, m, family)
 			}
 		}
 	}
-	return drift
-}
-
-// samePoints pairs the points two sweeps wrote for the same thing.
-func samePoints(a, b []sqlStoresPoint) [][2]sqlStoresPoint {
-	series := func(p sqlStoresPoint) string {
-		keys := slices.Sorted(maps.Keys(p.Tags))
-		parts := []string{p.Measurement}
-		for _, k := range keys {
-			parts = append(parts, k+"="+p.Tags[k])
+	for x, a := range names {
+		for _, b := range names[x+1:] {
+			d := pointset.Diff(run.sets[a], run.sets[b])
+			if len(d.Fields) > 0 {
+				t.Errorf("%s and %s wrote a value computed from a clock the suite does not hold still:\n%s",
+					a, b, pointset.Report{Fields: d.Fields, Example: d.Example})
+			}
+			if len(d.OnlyFirst)+len(d.OnlySecond) > 0 {
+				t.Errorf("%s and %s wrote a row stamped by a clock the suite does not hold still:\n%s",
+					a, b, pointset.Report{OnlyFirst: d.OnlyFirst, OnlySecond: d.OnlySecond, Example: d.Example})
+			}
 		}
-		return strings.Join(parts, ",")
+		t.Logf("%s: %d rows", a, len(run.sets[a]))
 	}
-	byPoint, bySeries := map[string]sqlStoresPoint{}, map[string][]sqlStoresPoint{}
-	for _, p := range b {
-		byPoint[series(p)+"@"+p.Time] = p
-		bySeries[series(p)] = append(bySeries[series(p)], p)
-	}
-	countA := map[string]int{}
-	for _, p := range a {
-		countA[series(p)]++
-	}
-	var out [][2]sqlStoresPoint
-	for _, p := range a {
-		if q, ok := byPoint[series(p)+"@"+p.Time]; ok {
-			out = append(out, [2]sqlStoresPoint{p, q})
-			continue
-		}
-		if others := bySeries[series(p)]; countA[series(p)] == 1 && len(others) == 1 {
-			out = append(out, [2]sqlStoresPoint{p, others[0]})
-		}
-	}
-	return out
 }
 
 // sqlAlias is a column a statement names.
-var (
-	sqlAlias      = regexp.MustCompile(`\s+AS\s+"([^"]+)"`)
-	sqlIdentifier = regexp.MustCompile(`[a-z_][a-z0-9_]*`)
-)
+var sqlAlias = regexp.MustCompile(`\s+AS\s+"([^"]+)"`)
 
 // columnExpressions is what each column of a statement is made of: the text
 // before its alias, back to the comma or the parenthesis that encloses it,
@@ -1024,20 +1027,6 @@ func columnExpressions(sql string) map[string]string {
 		}
 		name := sql[m[2]:m[3]]
 		out[name] += " " + expr
-	}
-	return out
-}
-
-// columnSlack is how far apart each column of a panel may be between stores
-// loaded by different sweeps: the most any field its expression reads moved
-// between them. Every store draws a column under the name the SQL gives it,
-// which is what lets the SQL name the field.
-func columnSlack(sql string, drift map[string]float64) map[string]float64 {
-	out := map[string]float64{}
-	for name, expr := range columnExpressions(sql) {
-		for _, id := range sqlIdentifier.FindAllString(expr, -1) {
-			out[name] = max(out[name], drift[id])
-		}
 	}
 	return out
 }

@@ -31,8 +31,9 @@ internal/ghapi      REST and GraphQL client, ETag cache, per-bucket rate state, 
 internal/collect    one file per family of metrics, Walk (the pagination bound),
                     Refusals (the memory of 403 and 404), Movements (the gate)
 internal/sink       Point, line protocol, twelve sink types, the Unchanged wrapper
-                    that holds the write ledger, and the Reducer that makes
-                    gauges. The published count is eleven: stdout in two formats
+                    that holds the write ledger, Settle (the fold, one point per
+                    identity, and each item's own instant once a store is
+                    moved), and the Reducer that makes gauges. The published count is eleven: stdout in two formats
                     is one destination to configure, which is what
                     site/scripts/gen-stats.mjs counts
 internal/render     the SVG card: thirteen layouts in two families, and the accumulator sink
@@ -45,15 +46,19 @@ internal/run        the sweep scheduler, its state file, the cache file that
 internal/grafana    the little Grafana client, and the panel run both the
                     dashboard checker and the containerised suite use
 internal/httpx      a connection pool per client, never http.DefaultTransport's
-internal/teardown   what -uninstall drops from each store, and what a migration
-                    asks it and sets aside there, found by asking the store.
-                    Destructive by design, and the caller confirms
+internal/teardown   what -uninstall drops from each store, what a migration
+                    asks it and sets aside there, found by asking the store,
+                    and the Movers that move runs and jobs to their own
+                    instants. Destructive by design, and the caller confirms
 internal/migrate    the registry of every change to what a stored row is keyed
                     by, the plan -migrate prints, what a start applies on its
                     own, the refill, and the purge of what was set aside
 test/e2e            builds the binary and runs it against a fake GitHub
-test/e2e/docker     the same binary against the real stores in Docker, and the
-                    five dashboards against those; behind the dockere2e tag
+test/e2e/docker     the same binary against the real stores in Docker, every
+                    process at one instant, and the five dashboards against
+                    those; behind the dockere2e tag
+test/e2e/pointset   two file sinks compared as the rows a store keeps: each
+                    identity and each value
 test/live           a few points pushed at a real Loki or OTLP endpoint named in
                     GHC_LIVE_LOKI or GHC_LIVE_OTLP; skipped without them
 cmd/                the development utilities: gen_dashboards and its checkers
@@ -89,6 +94,10 @@ in the past, where each move would rewrite history: the stars of the
 repository an outbound item went to are `gh_upstream_repo`, stamped now, beside
 `gh_external_contribution`, dated when the item closed; a release's downloads
 are `gh_release`, stamped now, and its publication `gh_release_published`.
+One exception is deliberate: a starred repository's language and stars ride
+on the star's row as the fields `repo_language` and `repo_stars`, because no
+store but SQL could join a row stamped now onto a star, and they are only as
+fresh as the last read of that star, which each pass makes of the newest 500.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample
@@ -169,13 +178,43 @@ field each old tag became, and after the refill every row of an item it did not
 write again is read from the copy the clear set aside (`teardown.RowReader`,
 which reads only a copy named the way the clear names one) and written in the
 new shape through that store's sink alone. A carry that fails leaves the refill
-owed, and no copy is purged while its store owes the refill it backs. A store that
+owed, and no copy is purged while its store owes the refill it backs. An entry
+whose items GitHub stops listing in the ordinary course, a star taken back,
+sets `CarryAll` as well: every row of the copy is written back before the walk,
+each copy recorded in the refill's `carried` once written, so a resumed refill
+does not carry it again, and a carry that fails holds back that store's walk
+alone. `Unserved` names what such an entry loses in a store that keeps no
+copy, which the plan prints there. A store that
 can be asked decides whether it holds the old shape, and the state file's
 `stores` record decides for the SQL file, Graphite and Telegraf. Every
 destructive step names exactly one measurement, or the copy it made, in the
 database, bucket, schema or prefix the sink writes to, never a pattern, and
 has a test that it touches nothing else, one that the dry run changes nothing,
-and a run against the real store in the containerised suite. The 2.0.0
+and a run against the real store in the containerised suite.
+
+A move is the third kind of entry, `Instant`: no tag changes, and each row
+goes to an instant of its own inside its second (2.10.0, runs and jobs). It
+names `Moved`, the field the id is read from, and `MovedFrom`, the url a row
+older than that field ends in the id (`teardown.IDOf`, which
+`TestAnInstantIsTheItemsOwn` holds every collector's `Own` to). A move reads
+nothing again, so GitHub's reach is no bound on it, and it is never applied on
+its own, whatever `migrate: auto` says: the store's rows are the only copy of
+the runs GitHub no longer serves. Only a `teardown.Mover` applies one,
+PostgreSQL in place in one transaction after a copy, Elasticsearch writing each
+document with create before it deletes the one it came from, InfluxDB 3 through
+a spool of line protocol beside the state file (`<state>-move-<measurement>.lp.gz`)
+that is read a day at a time against the server's count of each day, from the
+oldest row the server names (unnamed, the move is refused, never floored) to
+the newest whatever its date, written and synced before the table is set aside
+and removed only once every day is back, and the SQL file one DO block; InfluxDB
+2 is a note. A row 2.10.0 already wrote at an item's own instant wins over the
+row moved onto it, in every store. A store receives each item at its own
+instant only once the plan finds no row of it on the second, or its record says
+the move was applied or a start found it not needed (`migrate.Instants`, handed
+to each `sink.Settled` after the start's plan); the SQL file and Telegraf, which
+cannot be asked, only once the move is recorded applied there, whatever wrote
+them first, since what they feed may be a store 2.9.0 wrote. Until then a store
+gets the second, as before. The 2.0.0
 renaming of the repository tags is not in the registry, on purpose: a 1.x
 store is recreated, and the registry starts at what a 2.x store can hold.
 
@@ -257,9 +296,10 @@ their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own and the
 co-authored commits) halves the batch down to one. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
-account's, a year of history, the achievement counts) asks each half of its
-parts on its own, down to a part a query, decoding every answer into one value;
-the totals' counts are asked one by one. A new query takes one of these shapes.
+account's, its calendar years' shades, a year of history, the achievement
+counts) asks each half of its parts on its own, down to a part a query,
+decoding every answer into one value; the totals' counts are asked one by one.
+A new query takes one of these shapes.
 What still times out at the smallest hands `TooLargeError` up with what it read:
 a failure the runner writes, reports as `query too large` and keeps out of a
 backfill's checkpoint. Up to 2.6.3 `collect.isSkippableGraphQL` read it as
@@ -314,16 +354,65 @@ is ignored and rebuilt once. A card-only run and a backfill read the file and
 never write it: the card delivered no jobs to a store, and a backfill's pages
 would push the sweeps' own out.
 
-**A batch carries each row once.** Two points with one identity in one batch
-both reach every sink: the write ledger reserves the whole batch before it
-records any of it, so it does not dedupe within one; a store keeps one row,
-with whichever came last; the Reducer reduces the batch to one row per
-identity first (`rows`), since 2.6.2; and a sink that prints or streams what
-it is handed, stdout, the SQL file or Loki, carries both. So a collector
-merges before it returns: the entries of one Actions cache on one ref are
+**Every process of the containerised suite dates itself by one instant.** The
+stores it compares are loaded by three processes started seconds to minutes
+apart, and a value the collector computes from its clock (`days_since_rotation`,
+`seconds_open`, every row stamped now) differed between two of them whenever a
+fixture's time of day fell between their starts; 2.9.0's release stopped once on
+Secret rotation. So the suite fixes one instant (`suiteNow`, after the collector
+is built), freezes every fake at it (`newSuiteGitHub`, the only constructor
+there), and starts every process with `GHC_E2E_NOW` set to it, which only a
+binary linked with `-X main.clockFrom=GHC_E2E_NOW` reads;
+`TestTheSweepsBehindTheStoresAgree` holds the three sweeps to the same rows and
+values, and `TestEveryFakeOfTheSuiteIsFrozenAtItsInstant` the package to
+starting nothing any other way. Frozen is what a runner dates by its now: the
+points, the ledger's sweep instant, the marks and `last_run`, the cache header,
+progress and the backfill bound. The wall clock keeps the locks, the ledger's
+days, refusals, the rate brake, the Reducer, OTLP's republish, Loki's horizon,
+`stampOf`, `-setup` and the migrate plan, apply and purge. A frozen binary
+never runs a second pass in service mode, since nothing comes due, backs off or
+ages a day, so a test that needs one belongs in `test/e2e` or in `internal/run`
+with `Runner.Now` stepped. A UTC midnight crossed after the instant fails by
+name, because Grafana's ranges still end at the wall clock. A value reaches the
+instant only because no collector reads the wall clock for one
+(`TestNoCollectorReadsTheWallClock`, `TestEveryPointIsDatedByTheSweep`). No
+release build links it (`TestNoReleaseBuildFreezesTheClock`, and the release
+workflow's `-version` and `go version -m` checks), a linked binary says so in
+`-version` and its first log line and refuses to start without the variable,
+and `test/e2e` keeps the unlinked binary, so the path a release runs stays
+tested; its `TestABinaryDatesEverythingByTheInstantItIsGiven` runs one linked
+binary either side of a fixture's time of day. The fake's rate limits reset at
+one instant per test binary, an hour after it started, whatever a fake is
+frozen at. And the comparison of two stores pairs rows by a maximum matching
+(`grafana.pairRows`): under a slack, first come, first served reported 352
+against 354 where no row was more than a day apart.
+
+**A batch carries each row once.** The write ledger reserves the whole batch
+before it records any of it, so it does not dedupe within one. Since 2.10.0
+every sink behind `sink.Settle`, which is every store, the file, the SQL file
+and stdout, is handed one point per identity (`oneEach`: the larger `Own`, and
+otherwise the last given); Loki, which is not behind it, is handed every point
+and carries both; and the Reducer reduces the batch by `sink.Key` (`rows`),
+which keeps two members or two own instants of one identity apart. So two
+points a collector meant as one row are still a defect: what `oneEach` keeps
+is one of them, not their sum, and Loki prints both. So a collector merges
+before it returns: the entries of one Actions cache on one ref are
 summed into their row, an answer both comment walks read is rendered once, and
 the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
+
+Some items have no id GitHub dates apart and are counted instead: inbox
+threads, code scanning analyses, artifacts and rule suites (and their rule
+failures) of one second and one tag set are one row, folded by `sink.Settle`
+per store from the `Point.Member` each carries into a count (`notifications`,
+`analyses`, `artifacts`, `suites`, `failures`), sums and the newest member's
+other fields; `sink.Key`, the identity at the item's own instant and its
+member, is what `sink.Distinct` and the Reducer count by, so two members are
+two. Loki is handed every item unfolded. A listing that stops with more to read
+(a page cap on a full page, `Walk.past`, an error after page one) leaves its
+oldest second out of the fold (`withoutEdge`): a fold of part of it would
+overwrite a whole row with a smaller count. The windowed inbox read asks
+`all=true`, so a read thread of the window is counted beside an unread one.
 
 **One item GitHub refuses never ends a walk whose other items are in hand.**
 `Actions` renders every run it listed, whatever the job listings answered, and hands the failures up joined (`runAlone`).
@@ -332,10 +421,22 @@ A listing that fails part way keeps the pages before it and says so with
 say so with `collect.JobsUnaskedError`. What is an amount and arrives twice
 for one row is added up: GitHub's usage report lists a repository deleted and
 created again under its name as two lines with one name. Two runs of one
-workflow that finish in the same second are one row (185 of the 9,757 of a first sweep), and
-dating them apart by their place in the listing was tried and dropped: a re-run
-or a deletion changes the place, and the row left moves onto its neighbor's
-instant while its old one stays, counted twice for good.
+workflow that finish in the same second were one row up to 2.9.0 (106 of 1,000
+runs of one busy repository's week), and so were two jobs of one name in two
+such runs. Since 2.10.0 each carries its id as `Point.Own`, and a store that was
+moved receives it at `sink.Within`, its second plus 1 ms and the id modulo
+999,000 in microseconds. From the id alone, never from the place in the listing:
+that was tried in 2.8.1 and dropped, since a re-run or a deletion changes the
+place, and the row left moves onto its neighbor's instant while its old one
+stays, counted twice for good. A step stays one row of its job's name and
+second, the newest job's within a batch, with `run_id` and `job_id` beside it.
+Which instant a store gets is decided per store at each start
+(`migrate.Instants`), from its answer or the state file's record, never by
+guess: a store that neither answered nor has a record has its runs and jobs
+held back (`migrate.Undecided`, `sink.Settled.Hold`) and is asked again before
+a later write, because either guess doubles every run read again in a store
+that holds the other instant, and the Action's new state file reads a month of
+them.
 
 **The actions pass after a stop is the only one that reads those runs.** It is
 left unmarked while it lacks rows (the reserve, a run listing, job listings a
@@ -561,6 +662,23 @@ Verified, so nobody spends an afternoon on it again:
   `onlyAnswers: true` exists on github.com and in the schema of GHES 3.17, lists
   the same way and costs a point a page.
 - A draft release has `published_at` null.
+- A completed workflow run's `updated_at` that stays put. Seven of the newest
+  hundred runs of forty repositories, all created in June 2026, were moved to
+  2026-12-05 and 07 with nothing else changed (why is not known: the
+  repositories keep logs ninety days); 2.9.0 stored two of them a second time
+  with a `duration_seconds` of months. The run carries no other end. The jobs'
+  `completed_at` is not it either, up to 22 minutes before `updated_at` on
+  runs never moved. `runs/{id}/timing` is: its `run_duration_ms` was fixed when
+  the run ended, and equalled `updated_at` less `run_started_at` on every run
+  asked that had not moved. It is "closing down" since February 2025 and still
+  answered on 2026-12-08, so `ended` asks it only of a run longer than the 35
+  days GitHub lets one last, and a refusal (any 4xx but a 401) leaves the row
+  at `updated_at` without a duration. Any other failure writes no row for that
+  run in that pass, since one at `updated_at` would stay beside the row the
+  next answered pass writes where it finished.
+- The run listing's order: newest created first, so a run created long before
+  it finished sits deep in it. A sweep reads it to its window, not to a page
+  count: seven pages of thirty lost 26 runs of a burst of 235 on 2026-11-14.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month
@@ -619,6 +737,23 @@ Verified, so nobody spends an afternoon on it again:
   (conda-forge/phonometry-feedstock, cli/cli), and the fine-grained permission
   documented is Administration: read. The organization's list answers 403 on
   a plan without Enterprise.
+- A day's shade of its own. `contributionLevel` is a step of the day's count
+  whose thresholds GitHub sets over the range asked and does not publish: on
+  2026-12-08 the trailing year and the calendar year shaded 14 of the same 367
+  days differently with every count equal, and 161 on 2026-02-01. So every
+  family that writes `gh_contribution_day` asks whole UTC calendar years
+  (`calendarYear`). A range with `Z` bounds lists the UTC dates between them,
+  future ones as 0 and NONE, and a reversed one answers 0 with no weeks and no
+  error. The default window ends on the viewer's local date. Bounds at other
+  times than midnight answered inconsistently. Nor is the level the profile
+  page's: 6 of 367 days, and 45 of the 365 of the 2025 view, differ.
+- A ruleset's history past about 180 days. `rulesets/{id}/history` served a
+  version 142 days old and not one 190 days old (2026-12-08), and the
+  documentation of Enterprise Cloud says 180; 15 of production's 67 stored
+  versions are older. Each listed version is read at
+  `history/{version_id}`, whose `state` holds the name and target the ruleset
+  had when it was saved, and which answers 304 to `If-None-Match` without
+  being charged; the history list names neither.
 
 ## Working here
 
@@ -696,7 +831,10 @@ dashboard panels rejected for naming something that does not exist.
 what turn that into one failure naming the family.
 
 A new measurement in an existing family owes the same `promRules` entry, Loki
-rendering, measurements row and line in `identity.json`. A new field on an existing measurement is a
+rendering, measurements row and line in `identity.json`. A collector that
+starts setting `Point.Own` on a measurement owes an `Instant` entry in the
+registry and a line in `internal/migrate/testdata/instants.json`, which
+`TestAnInstantIsTheItemsOwn` fails without. A new field on an existing measurement is a
 field, never a tag (see above), and one written only under a condition goes in
 `conditionalColumns` (`internal/dashboards/conditional_columns_test.go`) if a
 SQL panel reads it.
@@ -713,7 +851,12 @@ the destination, never a credential, that a record is kept against;
 `TestEverySinkIsAStoreThePlannerKnows` fails on a sink left out. A store that
 keeps rows needs its way to be brought along too, a `teardown.Clearer` or an
 entry in `storeWays` (`cmd/ghchronicle/migrate.go`), and a section on its page
-saying what a migration does there.
+saying what a migration does there. Every sink that writes rows goes behind
+`sink.Settle` in `buildSinks`, with `sink.Moved` when it keeps nothing a
+second instant could double and nil otherwise, so that `migrate.Instants`
+decides it; such a store owes a `teardown.Mover`, or a plan item that says
+why it has none (InfluxDB 2, Graphite), since only a Mover applies an
+`Instant` entry.
 
 `docs/` is generated, never hand-edited either. The English pages of the site
 are the source, `site/scripts/gen-docs.mjs` writes every file under `docs/` from

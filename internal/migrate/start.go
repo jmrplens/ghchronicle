@@ -78,6 +78,10 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 		s.Log.Warn("migration check failed: the store did not answer", "sink", c.Store, "migration", m.ID,
 			"err", oneLine(it.Evidence), "next", "asked again at the next start")
 	case Pending:
+		if m.Kind == Instant {
+			s.Pending(c, []string{movedOnlyByYes})
+			return false
+		}
 		if why := s.notOnItsOwn(c); len(why) > 0 {
 			s.Pending(c, why)
 			return false

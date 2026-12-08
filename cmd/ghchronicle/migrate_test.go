@@ -28,7 +28,8 @@ import (
 
 // TestExecuteMigratePlansWhatItCannotCompareToo: a GitHub that refuses the
 // token, or no token at all, still gives a plan, which says what it could
-// not compare; the plan exits 0, since a dry run that found work to do has
+// not compare, and the move of runs and jobs, which a SQL file owes until
+// somebody applies it; the plan exits 0, since a dry run that found work to do has
 // not failed; and the state file is neither created nor written. -migrate
 // -yes with no token refuses before it touches anything.
 func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
@@ -38,7 +39,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.HasSuffix(got.stdout, "Nothing to migrate. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n2 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
@@ -362,7 +363,11 @@ func TestMigrateYesAppliesEveryPendingOneAndHoldsBackAnotherAccounts(t *testing.
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in graphite: on the Graphite host, " +
 			"remove the old paths, 3 nodes deeper than the new ones:",
 		"find <storage>/whisper/github/dependabot_alert_item -mindepth 12 -name '*.wsp' -delete",
-		"\n2 applied, 1 held back. Run the same command again",
+		// And the stars of 2.10.0, one tag deeper.
+		"  applied     2.10.0/gh_star_given/language in graphite: on the Graphite host, " +
+			"remove the old paths, one node deeper than the new ones:",
+		"find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete",
+		"\n3 applied, 1 held back. Run the same command again",
 	} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, got.stdout)
@@ -695,13 +700,14 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 	if got.status != notExited || got.stdout != "" {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
-	// The comments of 2.6.1 and the alerts of 2.9.0, both owed by a file
-	// 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n2 applied.\n") {
+	// The comments of 2.6.1, the alerts of 2.9.0, and the stars and the two
+	// moves of 2.10.0, all owed by a file 2.6.0 wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n5 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n") ||
+		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_star_given\";\n") ||
 		strings.Contains(sql, "what this release would change") || !strings.Contains(sql, "INSERT INTO") {
 		t.Errorf("standard output is not the SQL alone:\n%s", sql)
 	}

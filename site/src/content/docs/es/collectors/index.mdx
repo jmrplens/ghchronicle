@@ -270,11 +270,13 @@ dice del fallo, el título de un arreglo incluido, solo se escribe con
 
 ## Cuenta
 
-**`account`** es una consulta de GraphQL y lo más barato del proyecto. Devuelve
-el calendario de contribuciones completo de 366 días, todos los totales de
-contribución, el desglose de commits por repositorio y el bloque de patrocinios
-por **un punto de un presupuesto de cinco mil**. Lo mismo por REST serían
-docenas de llamadas y no incluiría el calendario en absoluto.
+**`account`** son dos consultas de GraphQL, de un punto cada una, y lo más
+barato del proyecto. La primera devuelve el calendario de contribuciones
+completo de 366 días, todos los totales de contribución, el desglose de commits
+por repositorio y el bloque de patrocinios; la segunda, el tono de cada uno de
+esos días, pedido a cada año natural que abarcan. Las dos juntas cuestan **dos
+puntos de un presupuesto de cinco mil**. Lo mismo por REST serían docenas de
+llamadas y no incluiría el calendario en absoluto.
 
 **`profile`** recoge paquetes, gists, cuentas sociales y el grafo de seguidores.
 Los paquetes vienen de REST a propósito: GraphQL informa de cero paquetes para

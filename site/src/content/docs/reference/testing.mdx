@@ -180,9 +180,14 @@ to draw the panel alike, and when a store the entry names draws the panel as
 the stores it does not name, so an entry can neither outlive its reason nor
 excuse a store that needs no excuse. What the harness
 itself causes is absorbed where it arises rather than listed: the exporter's
-half minute of history, values the collector computes from its own clock across
-three sweeps a minute apart, values a query computes from `now()` across stores
-asked seconds apart, and names Graphite holds as path nodes. A separate
+half minute of history, values a query computes from `now()` across stores
+asked seconds apart, and names Graphite holds as path nodes. The three
+processes that load the stores, started seconds to minutes apart, date
+themselves by one instant the suite fixes, with every fake frozen at it, and a
+test holds them to the same rows and values, so a value the collector computes
+from its clock, such as a secret's days since rotation, cannot differ between
+two stores; a run that crosses UTC midnight after that instant fails by name,
+since the dashboards' ranges still end at the wall clock. A separate
 assertion fails on any panel, time series included, that draws a field under the
 name its datasource gave it, such as `p50.0 seconds_to_merge`.
 

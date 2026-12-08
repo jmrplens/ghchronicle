@@ -90,6 +90,19 @@ its own, and Telegraf is sent nothing: the refill that follows a migration
 writes only into stores ghchronicle cleared itself, and a Telegraf that writes
 to a file would keep every row of it a second time.
 
+The move of 2.10.0, a run or a job from its second to an instant of its own, is
+said the same way: `-migrate -yes` prints the instant ghchronicle gives a row,
+its second plus 1 ms and its id modulo 999,000 in microseconds, for the store
+behind Telegraf, and records the move as applied as soon as it runs, taking
+that as your word that the rows there were moved. From then on Telegraf is sent
+each run and job at that instant, and a row still on its second stays beside
+it, so move the rows before `-migrate -yes`, with the service stopped. Until
+the move is recorded Telegraf is sent each at its second, even on a new state
+file: the store behind it may be one 2.9.0 wrote. Where the rows cannot be
+moved, run `-migrate -yes` with a configuration that leaves this sink out, and
+the move stays pending here. See [To
+2.10.0](/ghchronicle/install/upgrading/#to-2100).
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Telegraf with the others,

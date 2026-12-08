@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
@@ -271,7 +273,9 @@ func TestMigrateIsADryRunThatChangesNothing(t *testing.T) {
 }
 
 // TestMigrateOnAFreshInstallHasNothingToDo: no state file, no SQL file yet
-// and a store with no table. Nothing is pending, and nothing is created.
+// and a store with no table. Nothing is pending but the move of runs and jobs
+// in the SQL file, which says nothing of the database it is replayed into,
+// and nothing is created.
 func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	t.Parallel()
 	gh := newFakeGitHub(t)
@@ -283,9 +287,14 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("-migrate failed: %v\n%s", err, out)
 	}
-	if !strings.HasSuffix(string(out), "Nothing to migrate. Nothing was changed.\n") ||
-		strings.Contains(string(out), "pending") {
-		t.Errorf("a fresh install's plan:\n%s", out)
+	plan := string(out)
+	if !strings.Contains(plan, "\n2 pending. Nothing was changed.\n") ||
+		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
+		strings.Count(plan, "  pending     ") != 2 {
+		t.Errorf("a fresh install's plan, want the SQL file's two moves pending and nothing else:\n%s", out)
+	}
+	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 {
+		t.Errorf("the moves pending are not the SQL file's:\n%s", out)
 	}
 	if after := snapshot(t, dir); !maps.Equal(before, after) {
 		t.Errorf("a dry run created %v", fileNames(after))
@@ -459,12 +468,14 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in telegraf: drop " +
 			"gh_dependabot_alert_item in the store behind Telegraf, then read security again through it with " +
 			"-backfill -families security\n",
+		"  applied     2.10.0/gh_star_given/language in telegraf: drop gh_star_given in the store behind " +
+			"Telegraf, then read outbound again through it with -backfill -families outbound\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
 		}
 	}
-	if !strings.HasSuffix(stdout, "\n2 applied.\n") {
+	if !strings.HasSuffix(stdout, "\n5 applied.\n") {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -473,7 +484,8 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 	stdout, stderr, err = runSplit(t, time.Minute, "-config", cfg, "-migrate", "-yes")
 	if err != nil || !strings.HasSuffix(stdout, "\nNothing to migrate.\n") ||
 		!strings.Contains(stdout, "applied     2.6.1/gh_discussion_comment/is_answer: applied on ") ||
-		!strings.Contains(stdout, "applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope: applied on ") {
+		!strings.Contains(stdout, "applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope: applied on ") ||
+		!strings.Contains(stdout, "applied     2.10.0/gh_star_given/language: applied on ") {
 		t.Errorf("the second -migrate -yes: %v\n%s\n%s", err, stdout, stderr)
 	}
 }
@@ -532,13 +544,15 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 		// the InfluxDB, asked, holds no alert at all.
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in sql: wrote DROP TABLE IF EXISTS " +
 			"\"gh_dependabot_alert_item\";",
+		// And the stars of 2.10.0, for the same reason.
+		"  applied     2.10.0/gh_star_given/language in sql: wrote DROP TABLE IF EXISTS \"gh_star_given\";",
 		// The SQL file's bound is backfill.since, unset here, and the walk
 		// reads as far back as the furthest any store is owed.
 		"  refill      read discussions, outbound and security again, with no bound, writing gh_discussion_comment " +
-			"to influxdb; gh_dependabot_alert_item and gh_discussion_comment to sql\n",
+			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
 		"  reconciled  gh_discussion_comment in influxdb: 2 items in " + aside + ", 6 now; " +
 			"1 GitHub no longer serves, whose rows are only in the copy until it is purged: 999999\n",
-		"\n3 applied.\n",
+		"\n6 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -589,8 +603,9 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			t.Errorf("the second run sent the store %.200s", r)
 		}
 	}
-	if strings.Count(readFile(t, sqlPath), "DROP TABLE") != 2 {
-		t.Error("the second run wrote a drop again")
+	sql := readFile(t, sqlPath)
+	if got := fmt.Sprint(strings.Count(sql, "DROP TABLE IF EXISTS"), " ", strings.Count(sql, "DO $ghchronicle_move$")); got != "3 2" {
+		t.Errorf("the file holds %s drops and moves after a second run, want 3 and 2", got)
 	}
 }
 
@@ -635,20 +650,33 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 
 // refilledAfterTheDrops is refilledAfterTheDrop for a file that held
 // earlier and gets comments back. The drops come in the registry's order,
-// and every statement after them is about one of the two tables.
+// and every statement after them is about one of the three tables.
 func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	t.Helper()
+	// The moves of 2.10.0 follow, each one DO block naming its table, before
+	// any row read again.
 	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
-		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n")
+		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"})+"\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})+"\n")
 	if !dropped {
-		t.Fatalf("the SQL file does not hold what it held followed by the two drops:\n%.600s", sql)
+		t.Fatalf("the SQL file does not hold what it held followed by the three drops and the two moves:\n%.1600s", sql)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
-		comment, alert := strings.Contains(line, `"gh_discussion_comment"`), strings.Contains(line, `"gh_dependabot_alert_item"`)
-		if comment == alert || strings.Contains(line, `"is_answer"`) ||
+		tables := 0
+		for _, table := range []string{`"gh_discussion_comment"`, `"gh_dependabot_alert_item"`, `"gh_star_given"`} {
+			if strings.Contains(line, table) {
+				tables++
+			}
+		}
+		if tables != 1 || strings.Contains(line, `"is_answer"`) || strings.Contains(line, `"language"`) ||
 			strings.Contains(line, `"severity"`) || strings.Contains(line, `"relationship"`) || strings.Contains(line, `"scope"`) {
 			t.Errorf("after the drops the SQL file holds %.160s", line)
 		}
+	}
+	// The fixture's two stars, each with its language as a field.
+	if got := strings.Count(after, `INSERT INTO "gh_star_given"`); got != 2 {
+		t.Errorf("the SQL file got %d stars back, want 2", got)
 	}
 	if got := strings.Count(after, `INSERT INTO "gh_discussion_comment"`); got != comments {
 		t.Errorf("the SQL file got %d comments back, want %d", got, comments)

@@ -21,6 +21,10 @@ func TestQueriesSelectNothingNobodyDecodes(t *testing.T) {
 		{issueCommentsQuery, "issueCommentsQuery", "issue { number url"},
 		{discussionsQuery, "discussionsQuery", "emoji"},
 		{historyQuery.text(historyQuery.parts), "historyQuery", "createdAt\n"},
+		// The trailing year's shade, which 2.10.0 stopped writing: the level
+		// of a day is its calendar year's, from the shades query, and 13 KB
+		// of the 125 KB answer was this (2026-12-08).
+		{accountQuery.text(accountQuery.parts), "accountQuery", "contributionCount contributionLevel"},
 	}
 	for _, d := range dropped {
 		if strings.Contains(d.query, d.selection) {

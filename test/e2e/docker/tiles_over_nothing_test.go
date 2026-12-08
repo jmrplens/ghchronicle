@@ -74,7 +74,7 @@ func TestEveryTileIsDrawnOverNothing(t *testing.T) {
 		t.Logf("Prometheus holds nothing on this machine, so its tiles are not asked: %s", run.promSkip)
 	}
 	c := &dashboardComparison{
-		run: run, entries: tilesLeftOverNothing, drift: sweepDrift(run.sweeps),
+		run: run, entries: tilesLeftOverNothing,
 		used: map[int]bool{}, compared: map[string]map[string]bool{},
 	}
 	questions := []struct {

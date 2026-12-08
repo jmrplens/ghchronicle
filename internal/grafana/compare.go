@@ -329,19 +329,15 @@ func compareRows(a, b *Picture, like Likeness) []string {
 		}
 	}
 	aRows, bRows := rowsOf(aCols, common), rowsOf(bCols, common)
+	partner := pairRows(aRows, bRows, func(i, j int) bool { return sameRow(aRows[i], bRows[j], common, like) })
 	matched := make([]bool, len(bRows))
 	var onlyA []string
-	for _, ra := range aRows {
-		found := false
-		for j, rb := range bRows {
-			if !matched[j] && sameRow(ra, rb, common, like) {
-				matched[j], found = true, true
-				break
-			}
-		}
-		if !found {
+	for i, ra := range aRows {
+		if partner[i] < 0 {
 			onlyA = append(onlyA, rowString(ra))
+			continue
 		}
+		matched[partner[i]] = true
 	}
 	var onlyB []string
 	for j, rb := range bRows {
@@ -617,4 +613,87 @@ func OwnWords(desc, shared string) string {
 		i++
 	}
 	return desc[i:]
+}
+
+// pairRows pairs a's rows with b's as a maximum matching under alike (Kuhn's
+// augmenting paths), and says for each row of a the row of b it took, or -1.
+//
+// Under a slack a row can be alike to several, and pairing first come, first
+// served reported a difference no row had: 2.9.0's release stopped on Secret
+// rotation at [352] against [354], where every secret was within the day its
+// slack allowed, because 353 had taken 352 before 352 was asked. Rows that
+// read the same seed the matching, through their text, so a large table pairs
+// in linear time; augmentation may still take a seeded partner away, since a
+// pair fixed for good before matching is the same mistake one level down
+// ([1 2] against [1 0] at a slack of 1 pairs only when 1 gives up its 1).
+func pairRows(a, b [][]cell, alike func(i, j int) bool) []int {
+	m := &matching{
+		alike: alike, b: len(b), adj: make([][]int, len(a)),
+		partner: make([]int, len(a)), owner: make([]int, len(b)),
+	}
+	for j := range m.owner {
+		m.owner[j] = -1
+	}
+	m.seed(a, b)
+	for i := range a {
+		if m.partner[i] < 0 {
+			m.augment(i, make([]bool, len(b)))
+		}
+	}
+	return m.partner
+}
+
+// matching is pairRows' state: each row of a's partner in b, each row of b's
+// owner in a, and the rows of b each row of a is alike to, asked once.
+type matching struct {
+	alike          func(i, j int) bool
+	b              int
+	adj            [][]int
+	partner, owner []int
+}
+
+// seed pairs the rows that read the same, each with the first of b's left.
+func (m *matching) seed(a, b [][]cell) {
+	free := map[string][]int{}
+	for j, r := range b {
+		k := rowString(r)
+		free[k] = append(free[k], j)
+	}
+	for i, r := range a {
+		m.partner[i] = -1
+		k := rowString(r)
+		if js := free[k]; len(js) > 0 && m.alike(i, js[0]) {
+			m.owner[js[0]], m.partner[i] = i, js[0]
+			free[k] = js[1:]
+		}
+	}
+}
+
+// adjacent is every row of b alike to row i of a.
+func (m *matching) adjacent(i int) []int {
+	if m.adj[i] == nil {
+		m.adj[i] = []int{}
+		for j := range m.b {
+			if m.alike(i, j) {
+				m.adj[i] = append(m.adj[i], j)
+			}
+		}
+	}
+	return m.adj[i]
+}
+
+// augment looks for a path from row i of a to a row of b nobody owns,
+// moving each owner along it, and reports whether it found one.
+func (m *matching) augment(i int, seen []bool) bool {
+	for _, j := range m.adjacent(i) {
+		if seen[j] {
+			continue
+		}
+		seen[j] = true
+		if m.owner[j] < 0 || m.augment(m.owner[j], seen) {
+			m.owner[j], m.partner[i] = i, j
+			return true
+		}
+	}
+	return false
 }

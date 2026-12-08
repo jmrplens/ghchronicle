@@ -5,7 +5,10 @@ package docker
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -30,16 +33,22 @@ const (
 )
 
 // The two the fixtures spell as offsets, resolved the way the fake resolves
-// them. A fixture that pins a calendar date drifts out of the window a
-// dashboard asks for as the weeks pass; one that counts back from today does
-// not, and an assertion that spelled the date by hand would be the thing left
-// behind.
-var (
-	// The traffic day carrying 120 views (testdata/traffic_views.json).
-	trafficDayAt = fakegh.DaysAgoDate(fakegh.TrafficDaysAgo) + "T00:00:00Z"
-	// The workflow run that finished at 10:04:10 (testdata/actions_runs.json).
-	runFinishedAt = fakegh.DaysAgoDate(fakegh.RunDaysAgo) + "T10:04:10Z"
-)
+// them: as of the suite's instant, at which every fake here is frozen. A
+// fixture that pins a calendar date drifts out of the window a dashboard asks
+// for as the weeks pass; one that counts back from today does not, and an
+// assertion that spelled the date by hand would be the thing left behind.
+
+// trafficDayAt is the traffic day carrying 120 views
+// (testdata/traffic_views.json).
+func trafficDayAt() string {
+	return fakegh.DaysAgoDateFrom(suiteNow(), fakegh.TrafficDaysAgo) + "T00:00:00Z"
+}
+
+// runFinishedAt is the workflow run that finished at 10:04:10
+// (testdata/actions_runs.json).
+func runFinishedAt() string {
+	return fakegh.DaysAgoDateFrom(suiteNow(), fakegh.RunDaysAgo) + "T10:04:10Z"
+}
 
 // starDays is the sweep's own days of the star history that hold a star
 // (testdata/stargazers_history.json). That fixture spells its weeks as offsets
@@ -106,7 +115,7 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("no traffic arrived: %v", err)
 		}
-		row := rowAtTime(t, rows, trafficDayAt)
+		row := rowAtTime(t, rows, trafficDayAt())
 		wantNumber(t, row, "count", 120)
 		wantNumber(t, row, "uniques", 18)
 		wantString(t, row, "kind", "views")
@@ -119,7 +128,7 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 			t.Fatalf("no workflow run arrived: %v", err)
 		}
 		row := rows[0]
-		wantTime(t, row, runFinishedAt)
+		wantTime(t, row, runFinishedAt())
 		wantNumber(t, row, "run_id", 1000163135)
 		// 10:00:30 to 10:04:10 is what the fixture describes, and the store
 		// holding the duration proves the field survived as a number.
@@ -147,30 +156,32 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 		wantNumber(t, row, "forks", 9)
 		wantString(t, row, "language", "Go")
 		// The other half of the dating rule: what has no date of its own is
-		// stamped now, and now is inside the sweep.
-		at := timeOf(t, row)
-		if at.Before(sweep.Started) || at.After(sweep.Finished) {
-			t.Errorf("gh_repo is stamped %s, outside the sweep (%s to %s)",
-				at.Format(time.RFC3339Nano), sweep.Started.Format(time.RFC3339), sweep.Finished.Format(time.RFC3339))
+		// stamped now, and now is the instant the sweep dated itself by. A
+		// store that kept its own write time would be seconds after it.
+		if at := timeOf(t, row); !at.Equal(sweep.Now) {
+			t.Errorf("gh_repo is stamped %s, not at the sweep's instant %s",
+				at.Format(time.RFC3339Nano), sweep.Now.Format(time.RFC3339))
 		}
 	})
 
 	t.Run("nothing dated was restamped with the sweep's clock", func(t *testing.T) {
 		// The failure this is written against is a sink or a store that keeps
-		// the moment of the write. It would put every one of these rows inside
-		// the sweep window, and every one of them belongs before it. The star
-		// history is held to it as well: its newest day is today, stamped at
-		// midnight, and a day after the sweep's clock is one GitHub has not
-		// counted yet.
+		// the moment of the write. It would put every one of these rows after
+		// the sweep's instant, and every one of them belongs before it. The
+		// star history is held to it as well: its newest day is today,
+		// stamped at midnight, and a day after the sweep's clock is one GitHub
+		// has not counted yet. After, strictly: the instant is never a
+		// midnight, where today's row sits.
+		requireTheSuiteDay(t, "the instant rows are counted after")
 		for _, table := range []string{"gh_star", "gh_star_day", "gh_traffic", "gh_workflow_run"} {
 			rows, err := influxSQL(ctx, s, sweep.Database,
-				fmt.Sprintf(`SELECT count(*) AS n FROM %q WHERE time >= '%s'`,
-					table, sweep.Started.Format(time.RFC3339)))
+				fmt.Sprintf(`SELECT count(*) AS n FROM %q WHERE time > '%s'`,
+					table, sweep.Now.Format(time.RFC3339)))
 			if err != nil {
 				t.Fatalf("%s: %v", table, err)
 			}
 			if n := numberOf(t, rows[0], "n"); n != 0 {
-				t.Errorf("%s holds %.0f rows stamped after the sweep began", table, n)
+				t.Errorf("%s holds %.0f rows stamped after the sweep's instant", table, n)
 			}
 		}
 	})
@@ -283,29 +294,36 @@ func TestInfluxDBTypedEveryColumnTheWayTheSinkMeantIt(t *testing.T) {
 // the database already holds is refused, and no capture server can notice.
 // The second sweep writes the same measurements again, from a fresh state file
 // so every family is collected, into the database the first one created.
+//
+// Both go into a database of their own, and the second is dated three days
+// after the suite's instant, against the same fixtures: a later clock is what
+// rewrites a dated row in a real store, which is the convergence asked about,
+// and rows stamped three days ahead must never reach a database the
+// dashboards read, since a query with no time filter would read them.
 func TestInfluxDBAcceptsTheSameSweepTwice(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
-	first := sqlStoresRun(ctx, t, s)
+	dropInfluxDatabaseAtEnd(ctx, t, s, s.InfluxDatabase+"_twice")
+	first, err := sqlStoresSweepInto(ctx, t, s, "twice-first", s.InfluxDatabase+"_twice", suiteNow())
+	if err != nil {
+		t.Fatalf("the first sweep failed: %v", err)
+	}
 
 	// Dated rows only. What is stamped now is a new row on every sweep by
 	// design, so counting it would prove nothing either way.
-	before := datedRowCounts(ctx, t, s, first.Database, first.Started)
+	before := datedRowCounts(ctx, t, s, first.Database, first.Now)
 	if before["gh_star_day"] == 0 {
 		t.Fatal("no day of the star history is older than the first sweep's own day, " +
 			"so its convergence is not being asked about")
 	}
 
-	// The fixtures of the second sweep are dated from the first one's start,
-	// so a UTC midnight between the two moves only the runner's clock, which
-	// the cut on gh_star_day below allows for.
-	second, err := sqlStoresSweepInto(ctx, t, s, "second", first.Database, first.Started)
+	second, err := sqlStoresSweepInto(ctx, t, s, "twice-second", first.Database, first.Now.Add(72*time.Hour))
 	if err != nil {
 		t.Fatalf("the second sweep failed: %v", err)
 	}
 	assertInfluxWroteCleanly(t, second.Log)
 
-	after := datedRowCounts(ctx, t, s, first.Database, first.Started)
+	after := datedRowCounts(ctx, t, s, first.Database, first.Now)
 	for table, n := range before {
 		if after[table] != n {
 			t.Errorf("%s held %.0f dated rows and holds %.0f after the second sweep: "+
@@ -351,16 +369,16 @@ func assertInfluxWroteCleanly(t *testing.T, log string) {
 // day the star was given: it converges only if each day lands on its own row.
 //
 // Its days are counted only up to the first sweep's own UTC day, that day
-// left out. The second sweep's fake is frozen at the first sweep's start, so
-// the history is anchored to the same week, but it is cut at the runner's
-// clock, and a second sweep that ran after a UTC midnight writes the new day:
-// a row the first sweep had no day for, new by design and not by a day
-// missing its row. Every day the second sweep writes that is older
-// than the first sweep's own is one the first sweep wrote too, so below that
-// line the count moves only if a rewrite landed on a row of its own.
-func datedRowCounts(ctx context.Context, t *testing.T, s *Stack, database string, firstStarted time.Time) map[string]float64 {
+// left out. Both sweeps' fakes are frozen at the suite's instant, so the
+// history is anchored to the same week, but it is cut at the runner's clock,
+// and the second sweep, dated three days later, writes the days after the
+// first's: rows the first sweep had no day for, new by design and not by a
+// day missing its row. Every day the second sweep writes that is older than
+// the first sweep's own is one the first sweep wrote too, so below that line
+// the count moves only if a rewrite landed on a row of its own.
+func datedRowCounts(ctx context.Context, t *testing.T, s *Stack, database string, firstNow time.Time) map[string]float64 {
 	t.Helper()
-	agreed := firstStarted.UTC().Truncate(24 * time.Hour).Format(time.RFC3339)
+	agreed := firstNow.UTC().Truncate(24 * time.Hour).Format(time.RFC3339)
 	out := map[string]float64{}
 	for _, table := range []string{"gh_star", "gh_star_day", "gh_traffic", "gh_workflow_run", "gh_commit"} {
 		query := fmt.Sprintf(`SELECT count(*) AS n FROM %q`, table)
@@ -391,6 +409,7 @@ func TestInfluxDBRefusesAColumnThatChangesKind(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
 	database := s.InfluxDatabase + "_typeflip"
+	dropInfluxDatabaseAtEnd(ctx, t, s, database)
 	influxSeedFlippedColumn(ctx, t, s, database)
 
 	t.Run("the store refuses the write", func(t *testing.T) {
@@ -408,7 +427,7 @@ func TestInfluxDBRefusesAColumnThatChangesKind(t *testing.T) {
 	})
 
 	t.Run("the sink reports it and keeps the rest of the sweep", func(t *testing.T) {
-		sweep, err := sqlStoresSweepInto(ctx, t, s, "typeflip", database, time.Time{})
+		sweep, err := sqlStoresSweepInto(ctx, t, s, "typeflip", database, suiteNow())
 		if err != nil {
 			t.Fatalf("the sweep against the flipped database failed: %v", err)
 		}
@@ -544,4 +563,36 @@ func tail(log string) string {
 		return log
 	}
 	return "..." + log[len(log)-keep:]
+}
+
+// dropInfluxDatabaseAtEnd deletes a database a test made for itself once the
+// test is over. InfluxDB 3 Core holds at most five databases and refuses the
+// write that would make a sixth (measured on 3.12.3: "Adding a new database
+// would exceed limit of 5 databases", 422 through write_lp and 400 through
+// /api/v2/write), and a deleted one frees its place. The suite's own database
+// stays for the whole run and each migration test holds two of its own at
+// once, so a private database left behind takes a place a later test needs.
+// A test that failed before it wrote anything left no database, which is not
+// a second failure.
+func dropInfluxDatabaseAtEnd(ctx context.Context, t *testing.T, s *Stack, database string) {
+	t.Helper()
+	t.Cleanup(func() {
+		req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodDelete,
+			s.InfluxURL+"/api/v3/configure/database?db="+url.QueryEscape(database), http.NoBody)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+s.InfluxToken)
+		res, err := stackClient.Do(req)
+		if err != nil {
+			t.Errorf("dropping the database %s: %v", database, err)
+			return
+		}
+		defer res.Body.Close()
+		if res.StatusCode > 299 && res.StatusCode != http.StatusNotFound {
+			answer, _ := io.ReadAll(res.Body)
+			t.Errorf("dropping the database %s: %s %s", database, res.Status, answer)
+		}
+	})
 }

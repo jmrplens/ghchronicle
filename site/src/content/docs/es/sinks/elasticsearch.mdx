@@ -201,6 +201,19 @@ solo donde el mapping lo dice, y se vuelve a escribir como `7.0` ahí y como `7`
 donde el clon lo mapeó como `long`. Un traslado que falla deja la relectura pendiente, y el clon no
 se borra mientras lo esté.
 
+**El movimiento de la 2.10.0 escribe antes de borrar.** Una ejecución o un job
+guardado en su segundo se mueve a un instante propio (ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100)) solo con `-migrate -yes`,
+nunca en un arranque. El índice se bloquea, se clona a `<índice>-<instante>` y se
+desbloquea; los documentos de un segundo entero, encontrados con un script sobre
+`@timestamp`, se leen desde un punto en el tiempo de mil en mil, y cada uno se
+escribe en su instante propio con el id que le da el sink, con `create`, así que
+un documento que una pasada ya escribió ahí se conserva. Solo se borran los
+documentos cuyo nuevo se aceptó, una página cada vez, y una escritura rechazada
+no borra nada. ghchronicle borra el clon 24 horas después. A un clúster que
+rechaza los scripts no se le puede preguntar si el movimiento se debe, y el plan
+lo dice.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Elasticsearch con los demás, y

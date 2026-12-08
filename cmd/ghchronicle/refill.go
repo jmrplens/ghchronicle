@@ -32,14 +32,7 @@ import (
 func refiller(m migration) migrate.Refiller {
 	return func(ctx context.Context, w migrate.RefillWalk) error {
 		log := m.log.With("run", "refill")
-		runner := &run.Runner{
-			Cfg: m.cfg, API: newAPI(m.cfg, true, log), Sinks: refillSinks(m.sinks, w.Keep), State: m.state.Detached(),
-			Log: log, Prime: true, Backfill: true, BackfillSince: w.Since,
-			Only: set(w.Families), Keep: keepOf(w.Keep),
-			// Read for its conditional answers, which a 304 replays whole;
-			// a backfill writes nothing back to it.
-			CacheFile: m.cfg.CacheFile(),
-		}
+		runner := refillRunner(m, w, log)
 		for _, f := range w.Families {
 			if _, enabled := m.cfg.Interval(f); !enabled {
 				log.Warn("the refill cannot read a family this configuration switches off, so what it wrote "+
@@ -68,6 +61,18 @@ func refiller(m migration) migrate.Refiller {
 	}
 }
 
+// refillRunner is the runner a refill walks with.
+func refillRunner(m migration, w migrate.RefillWalk, log *slog.Logger) *run.Runner {
+	return &run.Runner{
+		Cfg: m.cfg, API: newAPI(m.cfg, true, log), Sinks: refillSinks(m.sinks, w.Keep), State: m.state.Detached(),
+		Log: log, Prime: true, Backfill: true, BackfillSince: w.Since,
+		Only: set(w.Families), Keep: keepOf(w.Keep), Now: sweepClock(),
+		// Read for its conditional answers, which a 304 replays whole;
+		// a backfill writes nothing back to it.
+		CacheFile: m.cfg.CacheFile(),
+	}
+}
+
 // openRefill opens the refill's checkpoint, and starts it afresh when it
 // belongs to another refill.
 //
@@ -79,7 +84,7 @@ func refiller(m migration) migrate.Refiller {
 // costs the time the old one had spent and loses nothing, since what it wrote
 // is written again over the same rows.
 func openRefill(path string, scope run.Scope, log *slog.Logger) (*run.Progress, error) {
-	progress, err := run.OpenProgress(path, version, scope, time.Now())
+	progress, err := run.OpenProgress(path, version, scope, now())
 	if err == nil {
 		return progress, nil
 	}
@@ -88,7 +93,7 @@ func openRefill(path string, scope run.Scope, log *slog.Logger) (*run.Progress, 
 	if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 		return nil, fmt.Errorf("the refill checkpoint %s is another refill's and cannot be removed: %w", path, removeErr)
 	}
-	return run.OpenProgress(path, version, scope, time.Now())
+	return run.OpenProgress(path, version, scope, now())
 }
 
 // refillSince is a refill's bound as the checkpoint keeps it: the day, or

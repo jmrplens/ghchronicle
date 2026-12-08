@@ -105,6 +105,7 @@ var rest = map[string]string{
 	repoPath + "/stargazers/history":           "stargazers_history.json",
 	repoPath + "/actions/runs/1000163135/jobs": "actions_jobs.json",
 	repoPath + "/actions/runs/1000163134/jobs": "actions_jobs_failed.json",
+	repoPath + "/actions/runs/1000163136/jobs": "actions_jobs_twin.json",
 	repoPath + "/actions/cache/usage":          "actions_cache.json",
 	repoPath + "/actions/caches":               "actions_caches.json",
 	repoPath + "/actions/artifacts":            "artifacts.json",
@@ -130,9 +131,14 @@ var rest = map[string]string{
 	repoPath + "/rulesets":                               "rulesets.json",
 	repoPath + "/rulesets/21/history":                    "ruleset_history.json",
 	repoPath + "/rulesets/22/history":                    "ruleset_history_single.json",
+	repoPath + "/rulesets/21/history/48940500":           "ruleset_version_48940500.json",
+	repoPath + "/rulesets/21/history/45163272":           "ruleset_version_45163272.json",
+	repoPath + "/rulesets/21/history/36188810":           "ruleset_version_36188810.json",
+	repoPath + "/rulesets/22/history/49010001":           "ruleset_version_49010001.json",
 	repoPath + "/rulesets/rule-suites/5462078537":        "rule_suite_5462078537.json",
 	repoPath + "/rulesets/rule-suites/5277256979":        "rule_suite_5277256979.json",
 	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
+	repoPath + "/rulesets/rule-suites/5501234568":        "rule_suite_5501234568.json",
 	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
 	repoPath + "/actions/secrets":                        "actions_secrets.json",
 	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
@@ -238,6 +244,10 @@ var graphQL = []struct{ marker, fixture string }{
 	{"search(type: REPOSITORY", "graphql_search_counts.json"},
 	{"fragment totals on Repository", "graphql_repo_totals.json"},
 	{"fragment detail on Repository", "graphql_repo_detail.json"},
+	// The account's shades ask each calendar year by its range, as the
+	// history query does, so the operation's name is the marker and has to
+	// come before the history's.
+	{"query contributionShades(", "graphql_contribution_shades.json"},
 	{"contributionsCollection(from:", "graphql_history.json"},
 	{"user(login: $login) { createdAt } }", "graphql_created_at.json"},
 	{"contributionCalendar", "graphql_account.json"},
@@ -406,7 +416,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	})
 	s.mu.Unlock()
 
-	soon := time.Now().UTC().Add(time.Hour)
+	soon := resetAt
 	if a.graphQL != "" && strings.Contains(a.graphQL, ghapi.RateLimitAlias) {
 		a.body = withBudget(a.body, used, soon)
 	}
@@ -1002,17 +1012,26 @@ func (s *Server) weekEpoch(marker string) string {
 //
 // Three suites need this. The card gallery draws the pictures committed under
 // site/src/assets and a test compares them byte for byte, so the data behind
-// them has to be the same data every day. And the sweep test in internal/run
-// that runs two sweeps days apart needs the fixtures to stand still between
-// them, so that only the runner's clock moves. The containerised suite's
-// check that a second sweep into one InfluxDB database adds no dated row needs
-// the same, for the same reason: its two fakes are two, and a UTC midnight
-// between them would date every fixture a day later. Everywhere else the
-// point of a relative date is that it moves. Call it before the first
-// request.
+// them has to be the same data every day. The sweep test in internal/run that
+// runs two sweeps days apart needs the fixtures to stand still between them,
+// so that only the runner's clock moves. And the containerised suite freezes
+// every fake it starts at its one instant, the one each collector it runs
+// dates itself by, so that the three processes that load its stores read the
+// same fixtures as of the same moment. Everywhere else the point of a
+// relative date is that it moves. Call it before the first request.
+//
+// The rate limits' reset does not follow it (see resetAt), so no test of the
+// reserve may rely on a reset that moves.
 func (s *Server) FreezeAt(at time.Time) {
 	s.now = at.UTC
 }
+
+// resetAt is the instant every fake of one test binary says its buckets reset
+// at. A reset computed per request moved seconds_to_reset between two sweeps
+// of one instant; one computed from a frozen clock would sit in the past of
+// the wall clock the client's brake reads, which would take the window for
+// turned over. One instant an hour from the binary's start is neither.
+var resetAt = time.Now().UTC().Truncate(time.Second).Add(time.Hour)
 
 // The offsets the fixtures spell their dates with, for the assertions that
 // have to name one. A test that wrote the date out instead would be checking a
@@ -1031,12 +1050,19 @@ const (
 // the day a fixture spelled as an offset. Resolving it here rather than
 // writing the date out is what stops the assertion and the fixture drifting
 // apart.
-func DaysAgo(n int) time.Time {
-	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -n)
-}
+func DaysAgo(n int) time.Time { return DaysAgoFrom(time.Now(), n) }
 
 // DaysAgoDate is that day as a fixture spells it.
 func DaysAgoDate(n int) string { return DaysAgo(n).Format(time.DateOnly) }
+
+// DaysAgoFrom is the UTC midnight n days before the day of at, for a test whose
+// fakes are frozen at at rather than reading the wall clock.
+func DaysAgoFrom(at time.Time, n int) time.Time {
+	return at.UTC().Truncate(24*time.Hour).AddDate(0, 0, -n)
+}
+
+// DaysAgoDateFrom is that day as a fixture spells it.
+func DaysAgoDateFrom(at time.Time, n int) string { return DaysAgoFrom(at, n).Format(time.DateOnly) }
 
 // asHelloWorld reads a request for another of octocat's repositories as the
 // same request for hello-world, and returns the name it replaced. A request
@@ -1056,4 +1082,41 @@ func asHelloWorld(r *http.Request) (routed *http.Request, repo string) {
 		routed.URL.Path += "/" + suffix
 	}
 	return routed, name
+}
+
+// TwinRun is the run of the fixtures that finished in the same second as run
+// 1000163135, of the same workflow, event, conclusion and actor, with a job
+// of the same name: the pair 2.10.0 gives an instant of its own each.
+const TwinRun = 1000163136
+
+// DropTwinRun takes TwinRun out of the run listing. A Graphite path holds one
+// value a second, so Graphite keeps one run of the pair by construction and
+// every other store two, and a suite that compares what the stores draw would
+// read that as a difference on every panel over runs or jobs. It is called
+// before the first request.
+func (s *Server) DropTwinRun() {
+	s.tb.Helper()
+	dec := json.NewDecoder(bytes.NewReader(s.bodies["actions_runs.json"]))
+	dec.UseNumber()
+	var listing struct {
+		Total json.Number      `json:"total_count"`
+		Runs  []map[string]any `json:"workflow_runs"`
+	}
+	if err := dec.Decode(&listing); err != nil {
+		s.tb.Fatalf("actions_runs.json: %v", err)
+	}
+	kept := listing.Runs[:0]
+	for _, r := range listing.Runs {
+		if id, _ := r["id"].(json.Number); id.String() != strconv.Itoa(TwinRun) {
+			kept = append(kept, r)
+		}
+	}
+	if len(kept) == len(listing.Runs) {
+		s.tb.Fatalf("actions_runs.json holds no run %d", TwinRun)
+	}
+	body, err := json.Marshal(map[string]any{"total_count": len(kept), "workflow_runs": kept})
+	if err != nil {
+		s.tb.Fatal(err)
+	}
+	s.bodies["actions_runs.json"] = body
 }

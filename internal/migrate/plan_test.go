@@ -30,9 +30,18 @@ type fakeStore struct {
 	unread    map[string]string
 	asked     []string
 	described int
+	// wholes is what the store says of the rows a move would move, none
+	// when a measurement is not named, and wholeErr its answer instead.
+	wholes   map[string]teardown.Whole
+	wholeErr error
 }
 
 func (f *fakeStore) Name() string { return f.name }
+
+func (f *fakeStore) Whole(_ context.Context, spec teardown.MoveSpec) (teardown.Whole, error) {
+	f.asked = append(f.asked, spec.Measurement)
+	return f.wholes[spec.Measurement], f.wholeErr
+}
 
 func (f *fakeStore) Describe(context.Context) (string, error) {
 	f.described++
@@ -180,11 +189,18 @@ const (
 	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
 	caches     = "2.6.0/gh_actions_cache_entry/sum"
 	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	rulesets   = "2.10.0/gh_ruleset_version/ruleset"
+	stars      = "2.10.0/gh_star_given/language"
+	jobsMoved  = "2.10.0/gh_workflow_job/instant"
+	runsMoved  = "2.10.0/gh_workflow_run/instant"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
-// history. Nothing is pending anywhere and the plan says so in one line.
+// history. Nothing is pending in a store that can be asked. The move of runs
+// and jobs stays pending in the SQL file and Telegraf, which cannot be asked:
+// a new state file and a new file say nothing of the store they are replayed
+// into or feed, and the Action starts every run on both.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -203,14 +219,24 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			if it.Status != NotNeeded {
+			blind := it.Migration.Kind == Instant && (st.Name == "sql" || st.Name == "telegraf")
+			switch {
+			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, movedOnlyByYes)):
+				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
+					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
+			case !blind && it.Status != NotNeeded:
 				t.Errorf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, st.Name, it.Status, it.Evidence)
 			}
 		}
 	}
+	if moved := Instants(p, in.State); moved["sql"]["gh_workflow_run"] || moved["telegraf"]["gh_workflow_job"] ||
+		!moved["influxdb"]["gh_workflow_run"] {
+		t.Errorf("a fresh install moves %v, want every store that answered and neither the SQL file nor Telegraf",
+			moved)
+	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "Nothing to migrate. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "4 pending. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }
@@ -565,6 +591,10 @@ func TestThePlanReadsAsWritten(t *testing.T) {
 	t.Parallel()
 	in := upgradeInput(t, oldShape(), oldShape(), nil, "octocat", "hubot")
 	in.Inspectors[2] = &fakeStore{name: "elasticsearch", err: errors.New("401 Unauthorized:\n missing authentication")}
+	in.Inspectors[0].(*fakeStore).wholes = map[string]teardown.Whole{
+		"gh_workflow_run": {Exists: true, Movable: true},
+		"gh_workflow_job": {Exists: true, Unmovable: 3},
+	}
 	p := Make(t.Context(), in)
 	var out bytes.Buffer
 	p.Print(&out)

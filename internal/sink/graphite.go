@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -104,8 +105,8 @@ func (g *Graphite) render(points []Point) (lines []string, ends []int) {
 				continue // the same rule as the line protocol: the tag wins
 			}
 			v, ok := scalar(p.Fields[field])
-			if !ok {
-				continue // a string is not a metric
+			if !ok || Identifier(p.Measurement, field) {
+				continue // a string is not a metric, and an id is no quantity
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %d\n", graphitePath(g.Prefix, p, field), formatFloat(v), stamp))
 		}
@@ -181,4 +182,23 @@ func graphiteNode(s string) string {
 		}
 		return '_'
 	}, s)
+}
+
+// identifiers is the numeric fields Graphite does not write, by measurement,
+// with "" for every measurement: an id is there to join one row to another,
+// and a path holds one number a second with nothing to join it to, so its
+// whisper file would be a series of meaningless values. Only the ids 2.10.0
+// added are here, job_id and a step's run_id, which no path ever held: run_id
+// on a run, a job or an artifact has been a path since the first release, and
+// suite_id on a rule suite or failure since 2.9.0, and leaving either out now
+// would end a series somebody may chart.
+var identifiers = map[string][]string{
+	"":                 {"job_id"},
+	"gh_workflow_step": {"run_id"},
+}
+
+// Identifier says whether a field of a measurement is an id Graphite leaves
+// out (see identifiers).
+func Identifier(measurement, field string) bool {
+	return slices.Contains(identifiers[""], field) || slices.Contains(identifiers[measurement], field)
 }

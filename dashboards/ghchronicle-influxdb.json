@@ -10381,7 +10381,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected.",
+          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. The name and target are the ones the ruleset had when that version was saved. GitHub keeps about 180 days of a ruleset's history, so an older version is here only because it was collected while GitHub still kept it. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10491,7 +10491,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT ruleset AS \"Ruleset\", time AS \"Date\", repo AS \"Repository\", target AS \"Target\", actor_type AS \"Actor\", url AS \"Link\" FROM gh_ruleset_version WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, ruleset LIMIT 200",
+              "rawSql": "SELECT ruleset AS \"Ruleset\", time AS \"Date\", repo AS \"Repository\", target AS \"Target\", actor_type AS \"Actor\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, version_id ORDER BY ruleset) AS rn FROM gh_ruleset_version WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 ORDER BY time DESC, full_name, version_id LIMIT 200",
               "refId": "A"
             }
           ],
@@ -11957,7 +11957,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN tool ELSE 'other' END AS series, SUM(v) AS analyses FROM (SELECT time, tool, v, DENSE_RANK() OVER (ORDER BY total DESC, tool) AS rk FROM (SELECT $__dateBin(time) AS time, tool, SUM(1) AS v, SUM(SUM(1)) OVER (PARTITION BY tool) AS total FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN tool ELSE 'other' END AS series, SUM(v) AS analyses FROM (SELECT time, tool, v, DENSE_RANK() OVER (ORDER BY total DESC, tool) AS rk FROM (SELECT $__dateBin(time) AS time, tool, SUM(analyses) AS v, SUM(SUM(analyses)) OVER (PARTITION BY tool) AS total FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -12359,7 +12359,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT tool AS \"Tool\", SUM(results) AS \"Results\", repo AS \"Repository\", COUNT(*) AS \"Runs\", MAX(rules) AS \"Rules\" FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name LIMIT 25",
+              "rawSql": "SELECT tool AS \"Tool\", SUM(results) AS \"Results\", repo AS \"Repository\", SUM(analyses) AS \"Runs\", MAX(rules) AS \"Rules\" FROM gh_code_scanning_analysis WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name LIMIT 25",
               "refId": "A"
             }
           ],
@@ -15749,7 +15749,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The threads behind the counts above, newest first. Updates is how many times the thread moved in one sweep; the link opens the comment or review that caused the newest one.",
+          "description": "The threads behind the counts above, newest first, each at its last update. Threads is how many moved in that same second, almost always one; the title and the link are then the newest one's, and the link opens the comment or review that moved it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -15818,7 +15818,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Updates"
+                  "options": "Threads"
                 },
                 "properties": [
                   {
@@ -15895,7 +15895,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT title AS \"Title\", time AS \"Updated\", full_name AS \"Repository\", subject_type AS \"Kind\", reason AS \"Reason\", notifications AS \"Updates\", url AS \"Link\" FROM gh_notification WHERE $__timeFilter(time) ORDER BY time DESC, full_name, subject_type, reason LIMIT 25",
+              "rawSql": "SELECT title AS \"Title\", time AS \"Updated\", full_name AS \"Repository\", subject_type AS \"Kind\", reason AS \"Reason\", notifications AS \"Threads\", url AS \"Link\" FROM gh_notification WHERE $__timeFilter(time) ORDER BY time DESC, full_name, subject_type, reason LIMIT 25",
               "refId": "A"
             }
           ],
@@ -16079,7 +16079,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it, before the store was brought along, has no language to be counted by, and is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16125,7 +16125,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT language AS \"Language\", COUNT(*) AS \"Stars given\" FROM gh_star_given WHERE $__timeFilter(time) AND language \u003c\u003e '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
               "refId": "A"
             }
           ],
@@ -16134,7 +16134,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. A star a store holds only as 2.9.0 wrote it is listed with no language.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16283,7 +16283,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM gh_star_given WHERE $__timeFilter(time) ORDER BY time DESC, full_name LIMIT 25",
+              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, user LIMIT 25",
               "refId": "A"
             }
           ],

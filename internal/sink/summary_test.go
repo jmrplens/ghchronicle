@@ -1077,6 +1077,33 @@ func isAnyValuedMap(expr ast.Expr) bool {
 // TestPromotedFieldsBecomeLabels pins the one place a moving state is still a
 // label.
 //
+// TestAStarredRepositorysLanguageIsTheLabelOfItsField: the language is a
+// field since 2.10.0, and "Languages starred" still groups the stars given
+// by it, so the exporter reads it back as the label of the same name; the
+// repository is no label, since that is a series per star.
+func TestAStarredRepositorysLanguageIsTheLabelOfItsField(t *testing.T) {
+	at := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	star := func(full, language string) Point {
+		return Point{
+			Measurement: "gh_star_given",
+			Tags:        map[string]string{"user": "octocat", "full_name": full},
+			Fields:      map[string]any{"stars": 1, "repo_stars": 10, "repo_language": language}, Time: at,
+		}
+	}
+	byLanguage := map[string]Point{}
+	for _, p := range Summarize([]Point{star("a/go1", "Go"), star("a/go2", "Go"), star("a/rs", "Rust")}) {
+		if p.Measurement == "gh_stars_given" {
+			byLanguage[p.Tags["repo_language"]] = p
+		}
+	}
+	if len(byLanguage) != 2 || byLanguage["Go"].Fields["count"] != 2 || byLanguage["Rust"].Fields["count"] != 1 {
+		t.Fatalf("three stars in two languages reduce to %v", byLanguage)
+	}
+	if _, kept := byLanguage["Go"].Tags["full_name"]; kept {
+		t.Errorf("the repository is a label: %v", byLanguage["Go"].Tags)
+	}
+}
+
 // An alert's state, an issue's resolution and whether a discussion has its
 // answer are fields in every store that keys a row by its tags and its time,
 // because as tags they doubled the row the moment they changed. The exporter

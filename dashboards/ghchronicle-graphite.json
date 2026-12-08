@@ -5727,19 +5727,19 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), \"Workflow runs\")",
+              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), \"Workflow runs\")",
               "textEditor": true
             },
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "B",
-              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{success,failure}.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
+              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{success,failure}.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
               "textEditor": true
             },
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "C",
-              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{cancelled,skipped}.*.*.*.$repo.*.duration_seconds)), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
+              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.{cancelled,skipped}.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
               "textEditor": true
             },
             {
@@ -5915,7 +5915,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds), '$bucket_1d', \"sum\"), 3, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")",
+              "target": "aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.workflow_run.*.*.*.*.*.$repo.*.attempt), '$bucket_1d', \"sum\"), 3, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")",
               "textEditor": true
             }
           ],
@@ -6834,7 +6834,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.duration_seconds, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped)\\.\"))), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.attempt, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped)\\.\"))), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
               "textEditor": true
             }
           ],
@@ -11169,7 +11169,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Graphite has no way to list by date, so this is the number of versions per repository, ruleset and actor type over the range, named from the path, which groups by no target: there is no Target column. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. The name and target are the ones the ruleset had when that version was saved. GitHub keeps about 180 days of a ruleset's history, so an older version is here only because it was collected while GitHub still kept it. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Graphite has no way to list by date, so this is the number of versions per repository, ruleset and actor type over the range, named from the path, which groups by no target: there is no Target column. After a rename a ruleset appears under each name it had. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12726,7 +12726,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "group(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8), removeEmptySeries(alias(removeBelowValue(diffSeries(sumSeries(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")), sumSeries(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(isNonNull(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses), '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8))), 1), \"other\")))",
+              "target": "group(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8), removeEmptySeries(alias(removeBelowValue(diffSeries(sumSeries(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\")), sumSeries(limit(sortByTotal(sortByName(aliasSub(consolidateBy(groupByNode(summarize(github.code_scanning_analysis.*.*.*.*.$repo.*.*.analyses, '$bucket_1d', \"sum\"), 7, \"sum\"), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))), 8))), 1), \"other\")))",
               "textEditor": true
             }
           ],
@@ -16191,22 +16191,9 @@
           "type": "table"
         },
         {
-          "datasource": "${DS_GRAPHITE}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work.",
+          "description": "",
           "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "palette-classic"
-              },
-              "custom": {
-                "axisSoftMin": 0,
-                "fillOpacity": 80,
-                "gradientMode": "hue",
-                "lineWidth": 1
-              },
-              "decimals": 0,
-              "unit": "none"
-            },
+            "defaults": {},
             "overrides": []
           },
           "gridPos": {
@@ -16216,61 +16203,17 @@
             "y": 670
           },
           "id": 151,
-          "maxDataPoints": 5000,
           "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": false
-            },
-            "orientation": "horizontal",
-            "showValue": "auto",
-            "stacking": "none",
-            "tooltip": {
-              "mode": "single",
-              "sort": "none"
-            },
-            "xTickLabelMaxLength": 22,
-            "xTickLabelRotation": 0,
-            "xTickLabelSpacing": 0
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the stars given by the language of the repository starred.\n\nGitHub detects a repository's language again after the star, so since 2.10.0 the language is a field and not a node of the path, and Graphite keeps no strings.",
+            "mode": "markdown"
           },
-          "targets": [
-            {
-              "datasource": "${DS_GRAPHITE}",
-              "refId": "A",
-              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortByMaxima(groupByNode(isNonNull(removeEmptySeries(github.star_given.*.*.*.*.*.stars)), 3, \"sum\")), 12), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
-              "textEditor": true
-            }
-          ],
+          "targets": [],
           "title": "Languages starred",
-          "transformations": [
-            {
-              "id": "reduce",
-              "options": {
-                "includeTimeField": false,
-                "mode": "seriesToRows",
-                "reducers": [
-                  "sum"
-                ]
-              }
-            },
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {},
-                "indexByName": {},
-                "renameByName": {
-                  "Field": "Language",
-                  "Total": "Stars given"
-                }
-              }
-            }
-          ],
-          "type": "barchart"
+          "type": "text"
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. Graphite has no rows: each series is reduced over the range to one number, Its stars, so When and Language are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Graphite has no rows: each series is reduced over the range to one number, Its stars, so When and Language are not in this table. Graphite reads the paths 2.10.0 writes: 2.9.0's are one node deeper, holding the language, so a star a store holds only there is not listed. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16389,7 +16332,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(keepLastValue(github.star_given.*.*.*.*.*.repo_stars), 2))",
+              "target": "removeEmptySeries(aliasByNode(keepLastValue(github.star_given.*.*.*.*.repo_stars), 2))",
               "textEditor": true
             }
           ],

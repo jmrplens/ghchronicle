@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // The file sink, which is this suite's oracle and therefore the one thing in
@@ -37,14 +39,14 @@ func TestFileSinkWritesTheDateOfTheEvent(t *testing.T) {
 	})
 
 	t.Run("a daily snapshot keeps its own day", func(t *testing.T) {
-		p := pushPointAt(t, points["gh_traffic"], "gh_traffic", trafficDayAt, map[string]string{"kind": "views"})
+		p := pushPointAt(t, points["gh_traffic"], "gh_traffic", trafficDayAt(), map[string]string{"kind": "views"})
 		if p.Fields["count"] != float64(120) || p.Fields["uniques"] != float64(18) {
 			t.Errorf("the traffic day reads %v, want 120 views from 18 uniques", p.Fields)
 		}
 	})
 
 	t.Run("a run keeps the moment it finished", func(t *testing.T) {
-		p := pushPointAt(t, points["gh_workflow_run"], "gh_workflow_run", runFinishedAt,
+		p := pushPointAt(t, points["gh_workflow_run"], "gh_workflow_run", runOwnInstant(t),
 			map[string]string{"conclusion": "success"})
 		if p.Fields["duration_seconds"] != float64(220) {
 			t.Errorf("duration_seconds = %#v, want 220", p.Fields["duration_seconds"])
@@ -53,10 +55,9 @@ func TestFileSinkWritesTheDateOfTheEvent(t *testing.T) {
 
 	t.Run("a current-state gauge is stamped when the sweep looked", func(t *testing.T) {
 		for _, p := range points["gh_repo"] {
-			at := lokiWhen(t, p.Time)
-			if at.Before(sweep.Started) || at.After(sweep.Finished) {
-				t.Errorf("gh_repo is stamped %s, outside the sweep (%s to %s)",
-					p.Time, sweep.Started.Format(time.RFC3339), sweep.Finished.Format(time.RFC3339))
+			if at := lokiWhen(t, p.Time); !at.Equal(sweep.Now) {
+				t.Errorf("gh_repo is stamped %s, not at the sweep's instant %s",
+					p.Time, sweep.Now.Format(time.RFC3339))
 			}
 		}
 	})
@@ -80,32 +81,36 @@ func TestFileSinkWritesTheSamePointsInBothFormats(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
 	sweep := pushSweepRun(ctx, t, s)
-	twin := fileInfluxTwin(ctx, t)
+	twin, twinGitHub := fileInfluxTwin(ctx, t)
 
-	want := fileDatedPoints(t, sweep)
+	want := filePoints(t, sweep)
 	if len(want) < 20 {
-		t.Fatalf("only %d dated points in the sweep, which cannot be right", len(want))
+		t.Fatalf("only %d points in the sweep, which cannot be right", len(want))
 	}
 
-	t.Run("every dated point of the JSON is a line of the line protocol", func(t *testing.T) {
+	t.Run("every point of the JSON is a line of the line protocol, with its values", func(t *testing.T) {
+		// Every point, those stamped now included, and every value, since
+		// both sweeps are dated by the suite's one instant: a value computed
+		// from the clock is the same in both, and a difference is the
+		// renderer's. The fake each sweep read is its own, and its address
+		// is in some urls.
+		hosts := strings.NewReplacer(sweep.GitHub, "FAKE-GITHUB", twinGitHub, "FAKE-GITHUB")
 		for key, p := range want {
 			line, ok := twin[key]
 			if !ok {
 				t.Errorf("the line protocol has no line for %s", key)
 				continue
 			}
-			fileWantSameFields(t, key, p, line)
+			fileWantSameFields(t, key, p, line, hosts)
 		}
 	})
 
 	t.Run("with the values the fixtures pin", func(t *testing.T) {
-		// The fields fileWantSameFields cannot compare by value are the ones
-		// computed against the wall clock; these three are not. They come
-		// from the fixture, so the two renderings have to agree on them
-		// exactly.
+		// Three named, so that a fixture that stopped writing them fails here
+		// rather than leaving the comparison above with less to compare.
 		fileWantValue(t, twin, "gh_star", starGivenAt, map[string]string{"user": "alice"}, "starred", int64(1))
-		fileWantValue(t, twin, "gh_traffic", trafficDayAt, map[string]string{"kind": "views"}, "count", int64(120))
-		fileWantValue(t, twin, "gh_workflow_run", runFinishedAt,
+		fileWantValue(t, twin, "gh_traffic", trafficDayAt(), map[string]string{"kind": "views"}, "count", int64(120))
+		fileWantValue(t, twin, "gh_workflow_run", runFinishedAt(),
 			map[string]string{"conclusion": "success"}, "duration_seconds", int64(220))
 	})
 
@@ -137,18 +142,13 @@ func fileWantSameMeasurements(t *testing.T, asJSON map[string]map[string]bool, t
 	}
 }
 
-// fileDatedPoints is every point of the sweep's JSON that carries a date of its
-// own, keyed as the line protocol keys it.
-//
-// The dated points are the ones the two sweeps can be compared on directly: a
-// gauge is stamped when its sweep looked, and these two swept at different
-// moments. Everything with a date of its own is the same point in both.
-func fileDatedPoints(t *testing.T, sweep *pushSweep) map[string]sqlStoresPoint {
+// filePoints is every point of the sweep's JSON that the line protocol can
+// carry, keyed as the line protocol keys it.
+func filePoints(t *testing.T, sweep *pushSweep) map[string]sqlStoresPoint {
 	t.Helper()
 	out := map[string]sqlStoresPoint{}
 	for _, p := range pushPoints(t, sweep) {
-		at := lokiWhen(t, p.Time)
-		if at.Before(sweep.Started) && esHasUsableField(p) {
+		if esHasUsableField(p) {
 			out[influxKeyOf(t, p)] = p
 		}
 	}
@@ -176,23 +176,33 @@ func fileIdentitiesByMeasurement(t *testing.T, sweep *pushSweep) map[string]map[
 	return out
 }
 
-// fileWantSameFields compares the field names of one point in both formats.
-//
-// The names rather than the values, and that is not a weaker test by choice:
-// the two formats come from two sweeps, and several fields are computed
-// against the wall clock when the collector looks. `seconds_open` on an issue
-// that is still open is the age of the issue now, and two sweeps eight seconds
-// apart honestly disagree about it by eight. The values that come from the
-// fixture instead are compared exactly, by the subtest above and by every
-// other store in this suite.
-func fileWantSameFields(t *testing.T, key string, want sqlStoresPoint, got influxPoint) {
+// fileWantSameFields compares the fields of one point in both formats: each
+// name, and each value, once the address of the fake each sweep read is
+// replaced in both. The values too since 2.10.0, when both sweeps came to be
+// dated by one instant: before it, `seconds_open` on an issue still open was
+// the issue's age at each sweep's own moment, and two sweeps eight seconds
+// apart honestly disagreed about it by eight.
+func fileWantSameFields(t *testing.T, key string, want sqlStoresPoint, got influxPoint, hosts *strings.Replacer) {
 	t.Helper()
 	for name, raw := range want.Fields {
 		if _, clash := want.Tags[name]; clash {
 			continue // the tag wins, as in the line protocol
 		}
-		if _, ok := got.fields[name]; !ok && influxWritten(raw) {
-			t.Errorf("%s: the line protocol has no field %s", key, name)
+		value, ok := got.fields[name]
+		if !ok {
+			if influxWritten(raw) {
+				t.Errorf("%s: the line protocol has no field %s", key, name)
+			}
+			continue
+		}
+		if text, isText := raw.(string); isText {
+			raw = hosts.Replace(text)
+		}
+		if text, isText := value.(string); isText {
+			value = hosts.Replace(text)
+		}
+		if !influxSameValue(raw, value) {
+			t.Errorf("%s: %s is %#v in the JSON and %#v in the line protocol", key, name, raw, value)
 		}
 	}
 	for name := range got.fields {
@@ -228,7 +238,7 @@ func fileWantValue(t *testing.T, twin map[string]influxPoint, measurement, stamp
 // A second sweep rather than a second sink on the first, because the sink
 // takes one format: the same fixtures, the same collectors, the other
 // renderer.
-func fileInfluxTwin(ctx context.Context, t *testing.T) map[string]influxPoint {
+func fileInfluxTwin(ctx context.Context, t *testing.T) (points map[string]influxPoint, github string) {
 	t.Helper()
 	dir, err := pushWorkDir("file-influx")
 	if err != nil {
@@ -264,7 +274,7 @@ func fileInfluxTwin(ctx context.Context, t *testing.T) map[string]influxPoint {
 	if len(out) == 0 {
 		t.Fatal("the second sweep wrote no line protocol at all")
 	}
-	return out
+	return out, strings.TrimPrefix(gh.URL(), "http://")
 }
 
 // fileInfluxConfig configures the file sink and nothing else: what the stores
@@ -301,4 +311,16 @@ log:
 		return "", err
 	}
 	return cfg, nil
+}
+
+// runOwnInstant is the instant of its own the run that finished at 10:04:10
+// has inside that second, run 1000163135 of testdata/actions_runs.json: what
+// the file, which keeps nothing a second instant could double, is handed.
+func runOwnInstant(tb testing.TB) string {
+	tb.Helper()
+	at, err := time.Parse(time.RFC3339, runFinishedAt())
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return sink.Within(at, 1000163135).Format(time.RFC3339Nano)
 }

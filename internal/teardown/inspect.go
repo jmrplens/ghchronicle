@@ -171,6 +171,9 @@ func (i *influx) catalog(ctx context.Context, measurement string) (map[string]bo
 	}
 	if err := i.sql(ctx, "SELECT column_name, data_type FROM information_schema.columns "+
 		"WHERE table_schema = 'iox' AND table_name = "+sqlString(measurement), &cols); err != nil {
+		if noDatabase(err) {
+			return map[string]bool{}, nil
+		}
 		return nil, err
 	}
 	tags := make(map[string]bool, len(cols))
@@ -178,6 +181,16 @@ func (i *influx) catalog(ctx context.Context, measurement string) (map[string]bo
 		tags[c.Name] = strings.HasPrefix(c.Type, "Dictionary(")
 	}
 	return tags, nil
+}
+
+// noDatabase says InfluxDB 3 answered that the bucket does not exist, which
+// is a store that holds no table at all: the first sweep creates it. Measured
+// on 3.12.3 Core: a query against a database nothing has written answers 404
+// with {"error":"query error: database not found: <name>"}. Read as a failure,
+// a store new to 2.10.0 could not say it holds no run on the second.
+func noDatabase(err error) bool {
+	var s *statusError
+	return errors.As(err, &s) && s.status == http.StatusNotFound && strings.Contains(s.text, "database not found")
 }
 
 // shapeV3 reads the catalog of the live table, and counts its rows only when

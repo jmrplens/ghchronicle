@@ -74,7 +74,7 @@ var storeWays = func(m migration) (map[string]migrate.Applier, migrate.Refiller)
 		"telegraf": migrate.Instructions{},
 	}
 	for _, c := range teardown.Clearers(m.cfg) {
-		clearing := migrate.Clearing{Store: c}
+		clearing := migrate.Clearing{Store: c, Config: m.cfg}
 		if pg, ok := sinkOf[*sink.Postgres](m.sinks); ok && c.Name() == pg.Name() {
 			clearing.Forget = pg.Forget
 		}
@@ -139,7 +139,10 @@ func purging(m migration, ask bool) migrate.Purging {
 // stops the run. A store it cannot bring along is said and left as it is,
 // which is how every release before this one left it, and the sweep that
 // follows writes this release's shape either way.
-func migrateOnStart(ctx context.Context, m migration, service bool) {
+//
+// It returns the plan it decided on, which is also what says which stores
+// receive each run and job at its own instant (see migrate.Instants).
+func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan {
 	ways, refill := storeWays(m)
 	in := migrate.Input{
 		Config: m.cfg, State: m.state, Release: version, Now: time.Now(),
@@ -173,7 +176,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) {
 	}
 	purge := purging(m, m.fresh)
 	if len(chosen) == 0 && len(owed) == 0 && !purge.Owed() {
-		return
+		return start.Plan
 	}
 	// The service holds the state file for as long as it runs. A one-shot
 	// run takes it for as long as it applies or purges, and does neither
@@ -185,7 +188,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) {
 			reason := "the state file is not this run's to change: " + err.Error()
 			start.Held(chosen, reason)
 			sayOwed(m.log, owed, reason, start.Apply, service)
-			return
+			return start.Plan
 		}
 		defer func() { _ = lock.Release() }()
 	}
@@ -206,6 +209,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) {
 	}
 	purge.Now = time.Now()
 	purge.Run(ctx)
+	return start.Plan
 }
 
 // holdOnItsOwn is why this start applies nothing on its own under

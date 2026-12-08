@@ -1,0 +1,604 @@
+package teardown
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+)
+
+// partialSuffix names the file a durable write fills before it is renamed.
+const partialSuffix = ".partial"
+
+// InfluxDB 3 has no UPDATE and no way to delete a row, only a table. So a
+// move writes every row of the table, at its own instant where it has one,
+// to a file beside the state file first, synced to the disk, with how many
+// rows each day holds; then sets the table aside, which the server keeps,
+// 72 hours by default; then writes the file back, newest day first, and
+// checks every day against the file before it removes it. The file is line
+// protocol, so whoever finds it after a failure can write it back by hand.
+//
+// A run cut short resumes from the file: once the table was set aside the
+// file is the only whole copy outside the server's, and nothing deletes it
+// until every day it holds is in the table again.
+
+// spoolState is what the file beside the spool says of it, written once the
+// spool is whole and again once the table is set aside.
+type spoolState struct {
+	Measurement string `json:"measurement"`
+	// Rows is how many lines the spool holds.
+	Rows int64 `json:"rows"`
+	// Days is how many distinct rows each UTC day of the spool holds, which
+	// the table holds at least once the spool is written back.
+	Days map[string]int64 `json:"days"`
+	// ClearSent is when the table was asked to be set aside. From then on the
+	// spool is never written again: the table it was read from may be gone.
+	ClearSent time.Time `json:"clear_sent,omitzero"`
+	// Aside is the copy the server made, once it said so.
+	Aside string `json:"aside,omitempty"`
+}
+
+// spoolStatePath is where the state of a spool is kept.
+func spoolStatePath(spool string) string { return spool + ".json" }
+
+// errNoSpool is a move with no spool on disk: none began, or the last one
+// ended.
+var errNoSpool = errors.New("no spool")
+
+// readSpoolState is the state of the spool, errNoSpool when there is none.
+func readSpoolState(spool, measurement string) (*spoolState, error) {
+	b, err := os.ReadFile(spoolStatePath(spool))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errNoSpool
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st spoolState
+	if err = json.Unmarshal(b, &st); err != nil {
+		return nil, fmt.Errorf("%s: %w", spoolStatePath(spool), err)
+	}
+	if st.Measurement != measurement {
+		return nil, fmt.Errorf("%s is about %s, not %s", spoolStatePath(spool), st.Measurement, measurement)
+	}
+	if _, err = os.Stat(spool); err != nil {
+		return nil, fmt.Errorf("%s says the spool is whole, and the spool: %w", spoolStatePath(spool), err)
+	}
+	return &st, nil
+}
+
+// writeDurably writes a file under a temporary name, syncs it and renames it
+// into place, so that a crash leaves either the old file or the new one.
+func writeDurably(path string, write func(io.Writer) error) error {
+	tmp := path + partialSuffix
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	err = write(f)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if dir, dirErr := os.Open(filepath.Dir(path)); dirErr == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
+}
+
+func (st *spoolState) save(spool string) error {
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeDurably(spoolStatePath(spool), func(w io.Writer) error { _, writeErr := w.Write(b); return writeErr })
+}
+
+// Move moves every row of InfluxDB 3's table to its own instant, through the
+// spool, as described above. InfluxDB 2 cannot be moved.
+func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, error) {
+	if err := clearable(spec.Measurement); err != nil {
+		return Aside{}, untouched(err)
+	}
+	if _, err := i.Describe(ctx); err != nil {
+		return Aside{}, untouched(err)
+	}
+	if i.v2 {
+		return Aside{}, untouched(errors.New("InfluxDB 2 keeps no copy of a table and cannot move a row"))
+	}
+	if spec.Spool == "" {
+		return Aside{}, untouched(errors.New("a move of InfluxDB 3 needs a state file to write its spool beside"))
+	}
+	st, err := readSpoolState(spec.Spool, spec.Measurement)
+	switch {
+	case errors.Is(err, errNoSpool):
+	case err != nil:
+		return Aside{}, untouched(err)
+	case !st.ClearSent.IsZero():
+		return i.resume(ctx, spec, st, at)
+	}
+	return i.moveLive(ctx, spec, at)
+}
+
+// resume finishes a move whose table was asked to be set aside, so the spool
+// may be the only copy of its rows: it is written back first, whatever the
+// table holds now, and never written over. A row the service wrote on the
+// second since is moved by the pass after it, in this same call.
+func (i *influx) resume(ctx context.Context, spec MoveSpec, st *spoolState, at time.Time) (Aside, error) {
+	if err := i.asideSince(ctx, spec, st); err != nil {
+		return Aside{}, untouched(err)
+	}
+	aside, err := i.writeBack(ctx, spec, st)
+	if err != nil {
+		return aside, err
+	}
+	again, err := i.moveLive(ctx, spec, at)
+	if err != nil || again.Name != "" {
+		return again, err
+	}
+	return aside, nil
+}
+
+// moveLive moves the table as it is: spooled, set aside, written back.
+func (i *influx) moveLive(ctx context.Context, spec MoveSpec, at time.Time) (Aside, error) {
+	live := spec
+	live.Spool = ""
+	w, err := i.Whole(ctx, live)
+	if err != nil {
+		return Aside{}, untouched(err)
+	}
+	if !w.Exists || !w.Movable {
+		removeSpool(spec.Spool)
+		return Aside{}, nil
+	}
+	st, err := i.spool(ctx, spec)
+	if err != nil {
+		removeSpool(spec.Spool)
+		return Aside{}, untouched(fmt.Errorf("writing the spool: %w", err))
+	}
+	st.ClearSent = time.Now().UTC()
+	if err = st.save(spec.Spool); err != nil {
+		removeSpool(spec.Spool)
+		return Aside{}, untouched(err)
+	}
+	aside, held, err := i.Clear(ctx, spec.Measurement, at)
+	switch {
+	case errors.Is(err, ErrUntouched):
+		// Nothing was set aside: the spool is of a table that is still
+		// there, and the next run reads it again.
+		removeSpool(spec.Spool)
+		return Aside{}, err
+	case err != nil:
+		return aside, fmt.Errorf("%w; the rows are in %s, which the next -migrate -yes writes back", err, spec.Spool)
+	}
+	if !held {
+		// The table went between the spool and the delete, by another
+		// hand: the spool is all that is left of its rows, and goes back.
+		aside = Aside{}
+	}
+	st.Aside = aside.Name
+	if err = st.save(spec.Spool); err != nil {
+		return aside, fmt.Errorf("%w; the rows are in %s", err, spec.Spool)
+	}
+	// The copy as Clear read it back, with when the server purges it.
+	_, err = i.writeBack(ctx, spec, st)
+	return aside, err
+}
+
+// asideSince records in the spool's state the copy the server made of the
+// table since the delete was sent, when it lists one: what the move reports
+// as kept aside. A delete that never happened leaves none, and the spool is
+// written back all the same, beside rows a later pass moves.
+func (i *influx) asideSince(ctx context.Context, spec MoveSpec, st *spoolState) error {
+	if st.Aside != "" {
+		return nil
+	}
+	names, err := i.tables(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if a, ok := asideOf(name, []string{spec.Measurement}); ok && !a.At.Before(st.ClearSent.Add(-time.Minute)) {
+			st.Aside = a.Name
+			return st.save(spec.Spool)
+		}
+	}
+	return nil
+}
+
+// removeSpool deletes a spool and its state, which only ever happens before
+// the table was asked to be set aside or once every row is back in it.
+func removeSpool(spool string) {
+	_ = os.Remove(spool)
+	_ = os.Remove(spool + partialSuffix)
+	_ = os.Remove(spoolStatePath(spool))
+	_ = os.Remove(spoolStatePath(spool) + partialSuffix)
+}
+
+// spool reads the whole table and writes it to the spool as line protocol,
+// each movable row at its own instant. It counts the rows of each day of a
+// month first, newest first, and then reads each day that holds any on its
+// own, which keeps one answer to a day's rows rather than a month's: 130,376
+// jobs in production's last thirty days, some 74 MB of JSON, against a query
+// pool that has refused a large read before. A day that answers fewer rows
+// than it counted stops the move before anything is touched.
+func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) {
+	types, err := i.columnTypes(ctx, spec.Measurement)
+	if err != nil {
+		return nil, err
+	}
+	table := quoteIdent(spec.Measurement)
+	oldest, found, err := i.oldest(ctx, table)
+	if err != nil {
+		return nil, err
+	}
+	st := &spoolState{Measurement: spec.Measurement, Days: map[string]int64{}}
+	if !found {
+		return nil, fmt.Errorf("%s holds no row to spool", spec.Measurement)
+	}
+	err = writeDurably(spec.Spool, func(f io.Writer) error {
+		gz := gzip.NewWriter(f)
+		buf := bufio.NewWriter(gz)
+		for _, win := range influxWindows(oldest, time.Now()) {
+			days, countErr := i.dayCounts(ctx, table, win)
+			if countErr != nil {
+				return countErr
+			}
+			for _, day := range days {
+				n, dayErr := i.spoolDay(ctx, buf, spec, table, types, day)
+				if dayErr != nil {
+					return dayErr
+				}
+				st.Rows += n
+				st.Days[day.at.Format(time.DateOnly)] += n
+			}
+		}
+		if flushErr := buf.Flush(); flushErr != nil {
+			return flushErr
+		}
+		return gz.Close()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// spoolDay reads one day of a table, holds it to the rows the server counted
+// in it, and writes its lines to the spool, saying how many.
+func (i *influx) spoolDay(ctx context.Context, buf *bufio.Writer, spec MoveSpec, table string,
+	types map[string]string, day spooledDay,
+) (int64, error) {
+	rows, err := i.window(ctx, table, types, timeWindow{from: day.at, to: day.at.Add(24 * time.Hour)})
+	if err != nil {
+		return 0, err
+	}
+	if int64(len(rows)) < day.n {
+		return 0, fmt.Errorf("%s counted %d rows on %s and answered %d", spec.Measurement, day.n,
+			day.at.Format(time.DateOnly), len(rows))
+	}
+	lines, err := spoolLines(spec, types, rows)
+	if err != nil {
+		return 0, err
+	}
+	for _, line := range lines {
+		if _, err = buf.WriteString(line + "\n"); err != nil {
+			return 0, err
+		}
+	}
+	return int64(len(lines)), nil
+}
+
+// spooledDay is a day of a table and how many rows the server counted in it.
+type spooledDay struct {
+	at time.Time
+	n  int64
+}
+
+// dayCounts is every day of a window that holds a row, newest first, with
+// the rows the server counts in it.
+func (i *influx) dayCounts(ctx context.Context, table string, win timeWindow) ([]spooledDay, error) {
+	var counted []struct {
+		D string `json:"d"`
+		N int64  `json:"n"`
+	}
+	q := fmt.Sprintf(`SELECT date_trunc('day', "time") AS d, count(*) AS n FROM %s WHERE %s GROUP BY 1`, table,
+		win.where())
+	if err := i.sql(ctx, q, &counted); err != nil {
+		return nil, fmt.Errorf("counting the rows of %s: %w", table, err)
+	}
+	out := make([]spooledDay, 0, len(counted))
+	for _, c := range counted {
+		at, err := time.Parse(time.DateOnly, strings.SplitN(c.D, "T", 2)[0])
+		if err != nil {
+			return nil, fmt.Errorf("a day of %s counted as %q: %w", table, c.D, err)
+		}
+		out = append(out, spooledDay{at: at, n: c.N})
+	}
+	slices.SortFunc(out, func(a, b spooledDay) int { return b.at.Compare(a.at) })
+	return out, nil
+}
+
+// spoolLines is a day's rows as the lines the spool keeps, one per identity.
+// A row moved onto an instant a row of the table already holds, a run 2.10.0
+// wrote at its own instant beside the row 2.9.0 left at its second, gives way
+// to it: that row is the newer read, and the stores that move in place keep it
+// too (PostgreSQL's ON CONFLICT DO NOTHING, Elasticsearch's create). Written
+// in the order read, newest first, the moved row came last and overwrote it.
+func spoolLines(spec MoveSpec, types map[string]string, rows []Row) ([]string, error) {
+	type spooled struct {
+		line  string
+		key   uint64
+		moved bool
+	}
+	all := make([]spooled, 0, len(rows))
+	held := map[uint64]bool{}
+	for _, r := range rows {
+		moved, ok := moveRow(spec, r)
+		line := sink.LineProtocol(influxPoint(spec.Measurement, types, moved))
+		if line == "" {
+			return nil, fmt.Errorf("a row of %s at %s has no field line protocol can carry", spec.Measurement,
+				r.Time.Format(time.RFC3339Nano))
+		}
+		key := seriesHash(line)
+		all = append(all, spooled{line: line, key: key, moved: ok})
+		if !ok {
+			held[key] = true
+		}
+	}
+	out := make([]string, 0, len(all))
+	written := map[uint64]bool{}
+	for _, s := range all {
+		if s.moved && held[s.key] || written[s.key] {
+			continue
+		}
+		written[s.key] = true
+		out = append(out, s.line)
+	}
+	return out, nil
+}
+
+// seriesHash is a line's identity: everything before its fields, and its
+// time, which is what InfluxDB keeps one row of.
+func seriesHash(line string) uint64 {
+	h := fnv.New64a()
+	key, _, _ := strings.Cut(line, " ")
+	_, _ = h.Write([]byte(key))
+	if at := strings.LastIndexByte(line, ' '); at >= 0 {
+		_, _ = h.Write([]byte(line[at:]))
+	}
+	return h.Sum64()
+}
+
+// columnTypes is each column of a table and its data type.
+func (i *influx) columnTypes(ctx context.Context, measurement string) (map[string]string, error) {
+	var cols []struct {
+		Name string `json:"column_name"`
+		Type string `json:"data_type"`
+	}
+	if err := i.sql(ctx, "SELECT column_name, data_type FROM information_schema.columns "+
+		"WHERE table_schema = 'iox' AND table_name = "+sqlString(measurement), &cols); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(cols))
+	for _, c := range cols {
+		out[c.Name] = c.Type
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("the catalog lists no column of %s", measurement)
+	}
+	return out, nil
+}
+
+// window is every row of a table in a window, newest first.
+func (i *influx) window(ctx context.Context, table string, types map[string]string, win timeWindow) ([]Row, error) {
+	endpoint := strings.TrimSuffix(i.sink.URL, "/") + "/api/v3/query_sql?" + url.Values{
+		"db": {i.sink.Bucket}, "format": {"json"},
+		"q": {fmt.Sprintf(`SELECT * FROM %s WHERE %s ORDER BY "time" DESC`, table, win.where())},
+	}.Encode()
+	body, _, err := i.call(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var raw []map[string]any
+	if err = dec.Decode(&raw); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", table, err)
+	}
+	out := make([]Row, 0, len(raw))
+	for _, cols := range raw {
+		stamp, _ := cols["time"].(string)
+		at, parseErr := time.Parse("2006-01-02T15:04:05.999999999", stamp)
+		if parseErr != nil {
+			return nil, fmt.Errorf("a row of %s dated %q: %w", table, stamp, parseErr)
+		}
+		r := Row{Time: at.UTC(), Columns: map[string]any{}}
+		for k, v := range cols {
+			if k == "time" || v == nil {
+				continue
+			}
+			typed, valueErr := influxValue(types[k], v)
+			if valueErr != nil {
+				return nil, fmt.Errorf("%s.%s: %w", table, k, valueErr)
+			}
+			r.Columns[k] = typed
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// influxValue is a value of the JSON InfluxDB 3 answers, typed as the column
+// it came from is, so that it is written back as the same type.
+func influxValue(typ string, v any) (any, error) {
+	n, isNumber := v.(json.Number)
+	switch {
+	case strings.HasPrefix(typ, "Dictionary("), typ == "Utf8":
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("%s holds a %T", typ, v)
+		}
+		return s, nil
+	case typ == "Int64" && isNumber:
+		return n.Int64()
+	case typ == "Float64" && isNumber:
+		return n.Float64()
+	case typ == "Boolean":
+		b, ok := v.(bool)
+		if !ok {
+			return nil, fmt.Errorf("%s holds a %T", typ, v)
+		}
+		return b, nil
+	}
+	return nil, fmt.Errorf("a column of type %s, which ghchronicle never writes", typ)
+}
+
+// influxPoint is a row as a point: the dictionary columns its tags, as the
+// line protocol made them, the rest its fields.
+func influxPoint(measurement string, types map[string]string, r Row) sink.Point {
+	p := sink.Point{Measurement: measurement, Time: r.Time, Tags: map[string]string{}, Fields: map[string]any{}}
+	for k, v := range r.Columns {
+		if strings.HasPrefix(types[k], "Dictionary(") {
+			p.Tags[k], _ = v.(string)
+			continue
+		}
+		p.Fields[k] = v
+	}
+	return p
+}
+
+// replayBatch is how many lines one write sends.
+const replayBatch = 5000
+
+// writeBack writes the spool into the table, in the order it was written,
+// newest first, and removes it once every day it holds is there.
+func (i *influx) writeBack(ctx context.Context, spec MoveSpec, st *spoolState) (Aside, error) {
+	aside := Aside{Name: st.Aside, Measurement: spec.Measurement, At: st.ClearSent.Truncate(time.Second), ByServer: true}
+	f, err := os.Open(spec.Spool)
+	if err != nil {
+		return aside, err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return aside, fmt.Errorf("%s: %w", spec.Spool, err)
+	}
+	lines := bufio.NewScanner(gz)
+	lines.Buffer(make([]byte, 0, 1<<20), 16<<20)
+	var batch bytes.Buffer
+	n := 0
+	flush := func() error {
+		if n == 0 {
+			return nil
+		}
+		writeErr := i.writeLines(ctx, batch.Bytes())
+		batch.Reset()
+		n = 0
+		return writeErr
+	}
+	for lines.Scan() {
+		batch.Write(lines.Bytes())
+		batch.WriteByte('\n')
+		n++
+		if n >= replayBatch {
+			if err = flush(); err != nil {
+				return aside, fmt.Errorf("writing %s back: %w; run -migrate -yes again to resume", spec.Spool, err)
+			}
+		}
+	}
+	if err = lines.Err(); err != nil {
+		return aside, fmt.Errorf("reading %s: %w", spec.Spool, err)
+	}
+	if err = flush(); err != nil {
+		return aside, fmt.Errorf("writing %s back: %w; run -migrate -yes again to resume", spec.Spool, err)
+	}
+	// Closed before it is removed: Windows refuses to remove a file still
+	// open, and the deferred Close then only meets one already closed.
+	_ = f.Close()
+	if err = i.checkDays(ctx, spec.Measurement, st.Days); err != nil {
+		return aside, fmt.Errorf("%w; %s is kept", err, spec.Spool)
+	}
+	removeSpool(spec.Spool)
+	return aside, nil
+}
+
+// writeLines sends line protocol where the sink sends it.
+func (i *influx) writeLines(ctx context.Context, lines []byte) error {
+	endpoint := strings.TrimSuffix(i.sink.URL, "/") + "/api/v2/write?" + url.Values{
+		"org": {i.sink.Org}, "bucket": {i.sink.Bucket}, "precision": {"ns"},
+	}.Encode()
+	_, err := exchange(ctx, request{
+		method: http.MethodPost, endpoint: endpoint, payload: lines,
+		prepare: func(r *http.Request) {
+			r.Header.Set("Content-Type", "text/plain; charset=utf-8")
+			if i.sink.Token != "" {
+				r.Header.Set("Authorization", "Bearer "+i.sink.Token)
+			}
+		},
+	}, nil)
+	return err
+}
+
+// checkDays holds the table to the spool: every day holds at least the rows
+// the spool held that day. More is a sweep's own rows.
+func (i *influx) checkDays(ctx context.Context, measurement string, days map[string]int64) error {
+	if len(days) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(days))
+	for d := range days {
+		keys = append(keys, d)
+	}
+	slices.Sort(keys)
+	first, _ := time.Parse(time.DateOnly, keys[0])
+	last, _ := time.Parse(time.DateOnly, keys[len(keys)-1])
+	held := map[string]int64{}
+	for from := first; !from.After(last); from = from.Add(influxWindow) {
+		var counted []struct {
+			D string `json:"d"`
+			N int64  `json:"n"`
+		}
+		q := fmt.Sprintf(`SELECT date_trunc('day', "time") AS d, count(*) AS n FROM %s WHERE "time" >= '%s' AND "time" < '%s' GROUP BY 1`,
+			quoteIdent(measurement), from.Format(time.RFC3339), from.Add(influxWindow).Format(time.RFC3339))
+		if err := i.sql(ctx, q, &counted); err != nil {
+			return fmt.Errorf("counting what was written back: %w", err)
+		}
+		for _, c := range counted {
+			held[strings.SplitN(c.D, "T", 2)[0]] += c.N
+		}
+	}
+	for _, d := range keys {
+		if held[d] < days[d] {
+			return fmt.Errorf("%s holds %d rows on %s after the move, and the spool held %d", measurement, held[d], d, days[d])
+		}
+	}
+	return nil
+}

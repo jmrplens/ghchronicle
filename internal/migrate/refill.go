@@ -114,6 +114,9 @@ type Refilled struct {
 	// Reconciled is, per store and measurement whose copy of the old rows
 	// could be read, how the copy compares with what was read back.
 	Reconciled []Reconciliation
+	// NotCarried is every store held back from the walk because the copy a
+	// CarryAll change set aside there could not be written back first.
+	NotCarried []Uncarried
 }
 
 // refill pays every refill the state file records as owed, and forgets each
@@ -124,17 +127,26 @@ func (a Applying) refill(ctx context.Context) *Refilled {
 	if len(owed) == 0 {
 		return nil
 	}
-	w := walkOf(owed)
-	out := &Refilled{Walk: w}
-	args := []any{
-		"families", strings.Join(w.Families, ","), "measurements", strings.Join(w.measurements(), ","),
-		"sinks", strings.Join(w.stores(), ","), "since", sinceAttr(w.Since),
-	}
 	if a.Refill == nil {
-		out.Err = ErrNoRefill
-		a.Log.Error("refill owed and not read: this build has no way to", append(args, "err", out.Err)...)
+		// Nothing is carried when nothing can walk, so a copy is never
+		// written back twice around a walk.
+		w := walkOf(owed)
+		out := &Refilled{Walk: w, Err: ErrNoRefill}
+		a.Log.Error("refill owed and not read: this build has no way to", append(walkArgs(w), "err", out.Err)...)
 		return out
 	}
+	ready, notCarried, err := a.carryWhole(ctx, owed)
+	if err != nil || len(ready) == 0 {
+		out := &Refilled{Walk: walkOf(owed), NotCarried: notCarried, Err: err}
+		if out.Err == nil {
+			out.Err = errNotCarried
+		}
+		return out
+	}
+	w := walkOf(ready)
+	out := &Refilled{Walk: w, NotCarried: notCarried}
+	args := walkArgs(w)
+	owed = ready
 	a.Log.Info("refill starting", args...)
 	if out.Err = a.Refill(ctx, w); out.Err != nil {
 		a.Log.Error("refill did not finish, and is still owed", append(args, "err", out.Err, "resume", a.Resume)...)
@@ -154,12 +166,137 @@ func (a Applying) refill(ctx context.Context) *Refilled {
 			rec.Refill = nil
 		}
 	}
-	if err := a.Save(); err != nil {
+	if err = a.Save(); err != nil {
 		// The next run reads the refill as still owed and walks it again,
 		// which rewrites the same rows: time lost, nothing else.
 		a.Log.Warn("refill complete and not recorded: the state file was not saved", "err", err)
 	}
 	return out
+}
+
+// walkArgs is a walk as log attributes.
+func walkArgs(w RefillWalk) []any {
+	return []any{
+		"families", strings.Join(w.Families, ","), "measurements", strings.Join(w.measurements(), ","),
+		"sinks", strings.Join(w.stores(), ","), "since", sinceAttr(w.Since),
+	}
+}
+
+// errNotCarried is a refill no store could walk, because each store's copy
+// could not be written back whole first.
+var errNotCarried = errors.New("the copy could not be carried over first")
+
+// Uncarried is a store whose copy a CarryAll change could not write back
+// before the walk: its refill stays owed, and its copy kept, until a later
+// run carries it.
+type Uncarried struct {
+	Store, Measurement, Aside string
+	Err                       error
+}
+
+// carryWhole writes back, into each store owed a refill, every row of each
+// copy a CarryAll change set aside there, in the new shape, before the walk
+// reads anything: the walk then rewrites at the same identity every row
+// GitHub still serves, and what it no longer serves is already in the table.
+// It says which stores may walk.
+//
+// A copy is carried once, oldest first so a newer copy wins at one identity,
+// and named in the refill's record before any walk, saved: a resumed walk
+// would otherwise carry again over rows it had refreshed, and its
+// checkpoint would not rewrite them. A copy that is not there, a ByServer
+// one past its day, and a store this build cannot carry into are said and
+// recorded, since no later run would do better. Any other failure holds
+// back that store alone, its refill owed and its copy kept; the others walk.
+func (a Applying) carryWhole(ctx context.Context, owed []Owed) ([]Owed, []Uncarried, error) {
+	var ready []Owed
+	var held []Uncarried
+	recorded := false
+	for _, o := range owed {
+		rec := a.State.Stores[o.Store]
+		if rec == nil || rec.Refill == nil {
+			ready = append(ready, o)
+			continue
+		}
+		failed, carried := a.carryStore(ctx, o, rec)
+		recorded = recorded || carried
+		if failed != nil {
+			held = append(held, *failed)
+			continue
+		}
+		o.Refill = *rec.Refill.Clone()
+		ready = append(ready, o)
+	}
+	if recorded {
+		if err := a.Save(); err != nil {
+			a.Log.Error("refill held back: what was carried over could not be recorded before the walk",
+				"err", err, "resume", a.Resume)
+			return nil, held, fmt.Errorf("what was carried over could not be recorded: %w", err)
+		}
+	}
+	return ready, held, nil
+}
+
+// carryStore carries every copy one store's CarryAll changes set aside and
+// its refill has not carried, naming each in the refill's record as it goes.
+// It stops at the first copy that fails, and says which, and whether it
+// recorded any.
+func (a Applying) carryStore(ctx context.Context, o Owed, rec *run.StoreRecord) (failed *Uncarried, recorded bool) {
+	for _, id := range o.Refill.Migrations {
+		m, known := registered(id)
+		if !known || !m.CarryAll {
+			continue
+		}
+		for _, aside := range uncarried(rec, m) {
+			n, items, err := a.carryCopy(ctx, o.Store, aside, m)
+			args := []any{"sink", o.Store, "measurement", m.Measurement, "aside", aside.Name}
+			switch {
+			case err == nil:
+				a.Log.Info("carried over whole", append(args, "items", items, "rows", n)...)
+			case errors.Is(err, errCannotCarry), errors.Is(err, teardown.ErrNotThere):
+				a.Log.Warn("nothing carried over from the copy", append(args, "err", err, "lost", m.Unserved)...)
+			default:
+				a.Log.Error("refill held back: the copy could not be carried over first",
+					append(args, "err", err, "resume", a.Resume)...)
+				return &Uncarried{Store: o.Store, Measurement: m.Measurement, Aside: aside.Name, Err: err}, recorded
+			}
+			rec.Refill.Carried = append(rec.Refill.Carried, aside.Name)
+			recorded = true
+		}
+	}
+	return nil, recorded
+}
+
+// uncarried is every copy of a migration in a store that its refill has not
+// carried yet, oldest first.
+func uncarried(rec *run.StoreRecord, m Migration) []run.Aside {
+	var out []run.Aside
+	for _, a := range rec.SetAside {
+		if (a.Migration == m.ID || a.Migration == "" && a.Measurement == m.Measurement) &&
+			!slices.Contains(rec.Refill.Carried, a.Name) {
+			out = append(out, a)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y run.Aside) int { return x.At.Compare(y.At) })
+	return out
+}
+
+// carryCopy writes back every row of one copy, and says how many rows and
+// items it wrote.
+func (a Applying) carryCopy(ctx context.Context, store string, aside run.Aside, m Migration) (rows, items int, err error) {
+	if due := PurgedFrom(aside); aside.ByServer && !aside.ForGood && a.now().After(due) {
+		return 0, 0, fmt.Errorf("%s was due to be purged at %s, so it is %w", aside.Name,
+			due.UTC().Format(timeLayout), teardown.ErrNotThere)
+	}
+	reader := a.Readers[store]
+	if reader == nil {
+		return 0, 0, errCannotCarry
+	}
+	all, err := reader.Items(ctx, aside.Name, m.Item)
+	if err != nil {
+		return 0, 0, fmt.Errorf("reading the copy: %w", err)
+	}
+	rows, err = a.carry(ctx, store, aside.Name, m, all)
+	return rows, len(all), err
 }
 
 // stillOwed says a store's carry failed while its copy is there to carry
@@ -207,7 +344,11 @@ func (a Applying) reconcile(ctx context.Context, owed []Owed) []Reconciliation {
 		}
 		for _, id := range o.Refill.Migrations {
 			m, known := registered(id)
-			if !known || len(m.Item) == 0 {
+			// A CarryAll change wrote its whole copy into the table before
+			// the walk, so the comparison would never find an item gone;
+			// the carry said what it wrote, and the plan what GitHub no
+			// longer serves.
+			if !known || len(m.Item) == 0 || m.CarryAll {
 				continue
 			}
 			aside, kept := newestAside(rec, m)
@@ -251,7 +392,8 @@ func (a Applying) carryGone(ctx context.Context, r *Reconciliation, aside string
 // owed says the refill is still owed after this run: the walk did not end, or
 // a carry failed while its copy is there to carry from.
 func (r *Refilled) owed() bool {
-	return r != nil && (r.Err != nil || slices.ContainsFunc(r.Reconciled, func(c Reconciliation) bool { return c.Owed }))
+	return r != nil && (r.Err != nil || len(r.NotCarried) > 0 ||
+		slices.ContainsFunc(r.Reconciled, func(c Reconciliation) bool { return c.Owed }))
 }
 
 // compareItems reads the items of the copy and of the table.

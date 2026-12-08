@@ -13,6 +13,9 @@ import (
 // parted queries declare more than once.
 const gqlString = "String!"
 
+// gqlDateTime is the declared type of a variable that bounds a range.
+const gqlDateTime = "DateTime!"
+
 // queryPart is one selection of a partedQuery: something the query asks that
 // answers on its own, with the variables it uses beyond the wrapper's.
 type queryPart struct {

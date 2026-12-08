@@ -15,14 +15,16 @@ func TestAccount(t *testing.T) {
 	f := newFixtureServer(t)
 	var gotVars map[string]any
 	f.graphQL(func(w http.ResponseWriter, r *http.Request, query string, vars map[string]any) {
-		gotVars = vars
 		if !strings.Contains(query, "contributionCalendar") {
 			t.Errorf("query does not ask for the calendar:\n%s", query)
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
 			t.Errorf("Authorization = %q", got)
 		}
-		f.write(w, "graphql_account.json")
+		if !isShadesQuery(query) {
+			gotVars = vars
+		}
+		answerAccount(f, w, query)
 	})
 	f.file("/users/octocat", "user_profile.json")
 	// The container registry, which GraphQL's packages connection does not
@@ -45,8 +47,10 @@ func TestAccount(t *testing.T) {
 	if gotVars["login"] != "octocat" {
 		t.Errorf("variables = %v", gotVars)
 	}
-	if n := len(f.calls("/graphql")); n != 1 {
-		t.Errorf("the whole account costs one query, made %d", n)
+	// The account and the shade of the one calendar year the fixture's
+	// calendar spans.
+	if n := len(f.calls("/graphql")); n != 2 {
+		t.Errorf("the whole account costs two queries, made %d", n)
 	}
 	if n := len(f.calls("/users/octocat")); n != 1 {
 		t.Errorf("the follow count costs one REST request, made %d", n)
@@ -264,16 +268,31 @@ func TestCalendarDayTakesTheDateFromTheString(t *testing.T) {
 	}
 }
 
-// accountServer answers the one GraphQL query and the one profile request the
-// collector makes.
+// accountServer answers the two GraphQL queries and the one profile request
+// the collector makes.
 func accountServer(t *testing.T) *fixtureServer {
 	t.Helper()
 	f := newFixtureServer(t)
-	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
-		f.write(w, "graphql_account.json")
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		answerAccount(f, w, query)
 	})
 	f.file("/users/octocat", "user_profile.json")
 	return f
+}
+
+// isShadesQuery tells the account's second query from its first, by the
+// operation's name, as the fake GitHub of the end-to-end suites does.
+func isShadesQuery(query string) bool {
+	return strings.Contains(query, "query contributionShades(")
+}
+
+// answerAccount answers either query of the account family from its fixture.
+func answerAccount(f *fixtureServer, w http.ResponseWriter, query string) {
+	if isShadesQuery(query) {
+		f.write(w, "graphql_contribution_shades.json")
+		return
+	}
+	f.write(w, "graphql_account.json")
 }
 
 func TestAccountFollowingKeepsTheConnectionCountWhenTheProfileIsUnreachable(t *testing.T) {
@@ -295,8 +314,8 @@ func TestAccountFollowingKeepsTheConnectionCountWhenTheProfileIsUnreachable(t *t
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixtureServer(t)
-			f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
-				f.write(w, "graphql_account.json")
+			f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+				answerAccount(f, w, query)
 			})
 			tc.route(f)
 			points, err := Account{Login: "octocat"}.Collect(ctx(t), f.Client, testNow)
@@ -453,7 +472,11 @@ func checkSponsorsTiers(t *testing.T, points []sink.Point) {
 func TestAccountPronounsAreAbsentWhenTheProfileShowsNone(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
-	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		if isShadesQuery(query) {
+			answerAccount(f, w, query)
+			return
+		}
 		page := string(fixture(t, "graphql_account.json"))
 		page = strings.Replace(page, `"pronouns": "he/him"`, `"pronouns": null`, 1)
 		if !strings.Contains(page, `"pronouns": null`) {
@@ -518,10 +541,11 @@ func TestHistoryWalksEveryPastYearFromCreation(t *testing.T) {
 	if calls[2]["from"] != "2025-01-01T00:00:00Z" || calls[2]["login"] != "octocat" {
 		t.Errorf("2025 range = %v", calls[2])
 	}
-	// The current year runs from the first of January to now, not to a
-	// December nobody has lived yet.
-	if calls[3]["from"] != "2026-01-01T00:00:00Z" || calls[3]["to"] != testNow.Format(time.RFC3339) {
-		t.Errorf("2026 range = %v, want January to now", calls[3])
+	// The current year is asked whole too, as the account asks it for the
+	// shades: the level is a step whose thresholds GitHub sets over the range
+	// asked, so two ranges would write two shades of one day.
+	if calls[3]["from"] != "2026-01-01T00:00:00Z" || calls[3]["to"] != "2026-12-31T23:59:59Z" {
+		t.Errorf("2026 range = %v, want the whole year", calls[3])
 	}
 
 	years := only(t, points, "gh_contribution_year")
@@ -651,8 +675,9 @@ func checkCalendarDays(t *testing.T, points []sink.Point) {
 	if want := time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC); !days[4].Time.Equal(want) || fieldInt(t, days[4], "contributions") != 9 {
 		t.Errorf("last day = %s %v", days[4].Time, days[4].Fields)
 	}
-	// The shade of each square is GitHub's quartile, not a function of the
-	// count, so it travels with the row as the 0 to 4 the profile draws.
+	// The shade of each square is the one the shades query answered for the
+	// day's calendar year, not anything the account query said, as the 0 to
+	// 4 GraphQL names.
 	for i, want := range []int64{0, 2, 3, 1, 4} {
 		if got := fieldInt(t, days[i], "level"); got != want {
 			t.Errorf("day %d level = %d, want %d", i, got, want)
@@ -660,14 +685,15 @@ func checkCalendarDays(t *testing.T, points []sink.Point) {
 	}
 }
 
-// checkHistoryDays reads the backfilled calendar: five days per year, and a
-// past year's squares carry their shade too, from the same query. The one
-// fixture answers every year, so the day is there once per year.
+// checkHistoryDays reads the backfilled calendar: a past year's squares carry
+// their shade too, from the same query. The one fixture answers every year
+// with 2025's days, and each is written once, from 2025's answer: a year
+// writes only its own dates.
 func checkHistoryDays(t *testing.T, points []sink.Point) {
 	t.Helper()
 	days := only(t, points, "gh_contribution_day")
-	if len(days) != 15 {
-		t.Errorf("got %d days, want 5 per year", len(days))
+	if len(days) != 5 {
+		t.Errorf("got %d days, want the fixture's 5 once", len(days))
 	}
 	for _, d := range days {
 		if d.Time.Equal(time.Date(2025, 1, 3, 0, 0, 0, 0, time.UTC)) && fieldInt(t, d, "level") != 4 {

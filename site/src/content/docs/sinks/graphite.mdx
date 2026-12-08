@@ -136,8 +136,9 @@ first band's start by. Grafana asks a panel that names no number for as many
 points as it is wide, so before 2.6.2 a panel narrower than a range's points
 lost the first hour or hours of the range, depending on where the range began.
 Measured on the same Graphite, a point at 20:00 UTC read from 19:05 over thirty
-days summed to nothing at 500 points and to 1 at 5,000, and "Languages starred"
-drew a star given at that hour as 0 in a window 640 pixels wide. Such a panel
+days summed to nothing at 500 points and to 1 at 5,000, and "Languages starred",
+which Graphite drew until 2.10.0 made the language a field, drew a star given
+at that hour as 0 in a window 640 pixels wide. Such a panel
 holds a point per storage step, so 5,000 covers the 2,880 hours of the hundred
 and twenty days the containerised suite's schema keeps at an hour a step and
 the 4,380 days of the twelve years it keeps at a day. A retention that keeps
@@ -173,6 +174,13 @@ it. Measured in that image: the command took the two files of the old shape and
 left the new shape's and every other measurement's. The files are the host's
 and the order does not matter, since the two shapes are different files. A
 start never applies this on its own.
+
+The move of 2.10.0, a run or a job from its second to an instant of its own,
+has nothing to do here: a path holds one value a second, and no panel reads a
+single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
+writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
+quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
+suite keep the paths they always had.
 
 ## Where to go next
 

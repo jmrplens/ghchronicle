@@ -9,7 +9,7 @@ package docker
 import "time"
 
 // collectorBuildArgs returns the `go build` arguments for the collector under
-// test, with the detector on.
+// test, linked with ldflags (see buildArgs), with the detector on.
 //
 // This seam exists because `go test -race` instruments the test binary and
 // nothing else. The collector is a separate process built by this suite, so
@@ -18,8 +18,8 @@ import "time"
 // suite exists to reach: the sinks writing to real stores, and the exporter
 // serving a real Prometheus while a sweep writes, can only be driven as a
 // process.
-func collectorBuildArgs(out string) []string {
-	return []string{"build", "-race", "-o", out, "github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle"}
+func collectorBuildArgs(out string, ldflags ...string) []string {
+	return buildArgs([]string{"build", "-race", "-o", out}, ldflags)
 }
 
 // collectorBuildTimeout bounds that build. A race build shares no object cache

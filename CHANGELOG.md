@@ -13,6 +13,251 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.10.0 - 2026-12-08
+
+- **Upgrading: the move of runs and jobs waits for `-migrate -yes`, run with
+  the service stopped, and the star migration applies itself at start.** Two
+  runs or two jobs that finish in the same second now get an instant of their
+  own inside it (below), and a store that holds runs and jobs at their second
+  receives the new instants only once it has been moved, through
+  `2.10.0/gh_workflow_run/instant` and `2.10.0/gh_workflow_job/instant`. No
+  start applies that move under any `migrate` setting, since the stores' rows
+  are the only copy of the runs GitHub no longer serves; every start says it
+  is pending until it is applied. Stop the service, run
+  `ghchronicle -config config.yaml -migrate` to read the plan and
+  `-migrate -yes` to apply it, and start the service again: `-migrate -yes`
+  holds the state file's lock, and InfluxDB 3's move sets the table aside
+  while it writes it back. Every instance that writes to a store, the Action
+  included, has to run 2.10.0 before the move, or the runs it writes at their
+  second show the move pending again. A SQL file and a store behind Telegraf
+  receive the new instants only once `-migrate -yes` has recorded the move
+  there, so a new install with either shows the two moves pending until then.
+  `-migrate -yes` records Telegraf's move as soon as it runs, taking that as
+  your word that the rows behind Telegraf were moved, so move them first, to
+  the instant the plan prints; where they cannot be moved, run it with a
+  configuration that leaves the `telegraf` sink out, and the move stays
+  pending there.
+  The star migration, `2.10.0/gh_star_given/language`, is applied on its own
+  at the first start under `migrate: auto`, the default, in InfluxDB 3,
+  PostgreSQL and Elasticsearch, and reads `outbound` again for the stars
+  alone. The [upgrading
+  page](https://jmrp.io/docs/ghchronicle/install/upgrading/#to-2100) says what
+  each store does.
+- **Two workflow runs that finish in the same second are two rows again, and
+  so are two jobs of one name in such runs.** GitHub dates runs and jobs to
+  the second, and a run's identity is its workflow, event, conclusion and
+  actor, so every store kept one of two runs that shared all of them and a
+  second: 106 of 1,000 runs of one busy repository's week, by estimate about
+  2% of the account's November. 2.10.0 writes each run and job at an instant
+  of its own inside its second, 1 ms plus its id modulo 999,000, in
+  microseconds, so the same run gets the same instant whatever GitHub listed
+  beside it and a re-read still converges. A store receives those instants
+  only once it holds no run or job on the second: a store new to this release,
+  one a start found holding none, or one `-migrate -yes` moved. A store that
+  does not answer at a start and has no record of either is handed no run or
+  job until it says, rather than either instant on a guess: they are refused,
+  so the family is read again, and the store is asked again before a later
+  write, at most every two minutes: either instant sent on a guess doubles
+  every run read again in a store that holds the other, which on the Action's
+  new state file is a month of runs. PostgreSQL is
+  moved in place in one transaction after a copy of the table. Elasticsearch
+  writes each document at its new instant before it deletes the one it came
+  from. InfluxDB 3 counts each day and reads it into a gzipped spool beside
+  the state file, synced, before the table is set aside, and a day that
+  answers short, or a table whose oldest row the server will not name, stops
+  the move before anything is deleted; a move cut short after the delete
+  resumes from the spool at the next `-migrate -yes`. In every store a run
+  2.10.0 already wrote at its own instant keeps its values. The SQL file gets
+  one `DO` block, InfluxDB 2 is a note, and Graphite, whose path holds one
+  value a second, has nothing to move. A start never moves them and never
+  resumes a move cut short: of production's 78,142 runs and 525,656 jobs on
+  2026-12-08, 29,322 and 181,949 were past GitHub's 90 days and exist nowhere
+  else. A job written before 2.10.0 has no `job_id`; the move reads it after
+  the last `/job/` of its `url`. A step stays one row of its job's name and
+  second, the newest job's within a pass, now with `run_id` and `job_id`;
+  Graphite gives the two new ids no path and keeps `run_id` and `suite_id`
+  where they were. `backfill.jobs: false` reads back the last 90 days of runs
+  after the move without listing their jobs, a page of a hundred runs a
+  request. Production's busiest day is 9,739 jobs, read in 0.08 s, and spooling
+  production's 78,195 runs and 526,058 jobs, read and not deleted, took 6.1 s
+  and 28.6 s into 5.0 MB and 21.0 MB. The containerised suite moves runs and
+  jobs in InfluxDB 3.12.3 Core, PostgreSQL 19.0 and Elasticsearch 9.5.7, and
+  its first run found a new InfluxDB 3 bucket answering the
+  move's question with "database not found", which is now read as a store
+  holding nothing. Not proven: no move has run against production, and the
+  write-back time on 600,000 rows was not measured.
+- **A workflow run GitHub touched months after it finished is written where it
+  finished, and a burst of runs longer than seven pages is read whole.** A
+  completed run's `updated_at` can move long after the run ended with nothing
+  else about it changed: on 2026-12-08 seven of the newest hundred runs of
+  forty repositories, all from June, had been moved to December 5 and 7, and
+  the service had stored two of them a second time with a `duration_seconds`
+  of 15,568,722 and 13,870,782 for runs of 58 s and 1 s. No run may last more
+  than the 35 days GitHub allows, waits and approvals included, so a run that
+  seems to is now asked `runs/{id}/timing`, whose `run_duration_ms` GitHub
+  fixed when the run ended. Its row is dated at its start plus that duration,
+  in the second it was first written at, with its real duration; on every run
+  asked that had not moved, that duration equalled `updated_at` less
+  `run_started_at`. GitHub has called that endpoint closing down since
+  February 2025, though it still answered. Where it refuses (any 4xx but a
+  401), the run keeps its `updated_at` and carries no duration rather than a
+  wrong one, the refusal is kept for the day, and the Loki line says so. Where
+  the request fails in any other way, the run gets no row in that pass and is
+  asked again in the next, so it is never stored at both instants. Graphite
+  now counts runs by their `attempt` rather than their duration, so a run
+  without a duration is counted there as in every other store. Separately, an
+  ordinary sweep stopped at seven pages of thirty runs wherever they ended. On
+  2026-11-14 the sweep after 235 runs of one repository finished in nine
+  minutes read the newest 210, and 26 of the 28 runs behind them that had
+  finished inside its window have no row in any store. The sweep's window now
+  ends the walk, which reads that burst in eight pages, with a ceiling of a
+  thousand runs outside a backfill and a warning when the ceiling cuts a walk
+  short. Left unproven: why GitHub moves `updated_at`, and what the timing
+  endpoint will answer once it closes; a refusal remembered for a day that
+  GitHub later answers still leaves the run at two instants.
+- **Inbox threads, code scanning analyses and artifacts that share a second
+  and every tag are one row that counts them.** Each was a row standing for
+  whichever of them was written last: the inbox had lost 100 of its last 1,000
+  threads that way on 2026-12-08. The row now counts them in `notifications`,
+  `analyses` and `artifacts`. Rule suites and their failures were already
+  counted in `suites` and `failures` when they were read, and their rows do not
+  change; that fold moves from the collector to the stores, so the exporter and
+  Loki now see each suite. A group
+  of threads is unread when any of them is, analyses add up their `results`
+  and keep the largest `rules`, and artifacts add up their sizes and are
+  `live` when any is. The reads of the inbox between the daily one list read
+  threads too, at the same page cost, so a read thread is counted beside an
+  unread one of its second, and a listing that stops with more to read leaves
+  its oldest second to a deeper read rather than overwrite a whole row with
+  part of it. Loki still writes a line per item. No migration is owed: the
+  next read of each window writes the counted row over the old one, a row
+  older than GitHub's window keeps what it held, and the registry notes the
+  four as `2.10.0/<measurement>/fold`.
+- **A starred repository's language is the field `repo_language`, and the
+  migration that brings a store along loses no star.** Until 2.9.0 the
+  language was the tag `language`, and GitHub detects a repository's language
+  again after the star, so a star read before and after was two rows at one
+  instant, counted twice by every panel over the measurement: in production on
+  2026-12-08, 101 rows for 98 starred repositories, 3 of them twice.
+  `repo_language` is the language as last read, like `repo_stars` beside it;
+  each pass reads the newest 500 stars again, so an older star keeps the
+  language it had then. The migration `2.10.0/gh_star_given/language` is
+  applied on its own under `migrate: auto` in InfluxDB 3, PostgreSQL and
+  Elasticsearch. Before `outbound` is read again, it writes back every row of
+  the copy it set aside, in the new shape, and records each copy in the state
+  file so a resumed refill does not carry it twice. That keeps what GitHub no
+  longer lists: a star taken back, and the earlier star of a repository
+  starred again. Where a copy holds one star in both shapes, because 2.10.0
+  swept the store before it was brought along, the row 2.10.0 wrote is kept,
+  and otherwise the one whose values sort last. A store whose carry fails is
+  not walked and keeps its copy, and the others go on. The refill walks every
+  outbound search to write the one measurement: 92 s and at most 56 GraphQL
+  points on the author's account, measured during design. InfluxDB 2,
+  Graphite, the SQL file and a store behind Telegraf keep no copy, and the
+  plan says in each, before anything is applied, which stars do not come back;
+  Telegraf's plan now says the same for the alerts of 2.9.0, which it did not.
+  Graphite's Languages starred becomes a text panel, the Prometheus label is
+  `repo_language` (the panel counts the old `language` series under their
+  language), and Loki's lines say `repo_language=`. Each store's star panels
+  say what that store does with a star still in 2.9.0's shape. The
+  containerised suite applies it in InfluxDB 3, PostgreSQL and Elasticsearch
+  and carries back the stars GitHub no longer lists; it has not run against production.
+- **A ruleset version is tagged with the name and target the ruleset had when
+  that version was saved,** read from `history/{version_id}`. Until 2.9.0 it
+  carried today's name, so a rename would have written the whole history again
+  under the new name; none happened in production, 67 rows for 67 versions on
+  2026-12-08. Each version costs one request, once: asked again it answers
+  304, which `X-Ratelimit-Used` showed is not charged. GitHub keeps about 180
+  days of a ruleset's history, somewhere between 142 and 190, and 15 of
+  production's 67 versions are older, so a store keeps what it collected. A
+  store that first read a ruleset after it was renamed gains one more row for
+  each earlier version GitHub still serves; the registry notes this as
+  `2.10.0/gh_ruleset_version/ruleset`, and the SQL panel reads one row per
+  version. Not checked: whether GitHub Enterprise Server serves a version's
+  own read.
+- **A day's shade is its calendar year's, whichever family wrote it.**
+  `gh_contribution_day`'s `level` is GraphQL's `contributionLevel`, a step of
+  the day's count whose thresholds GitHub sets over the range a query asks for
+  and does not publish. The account family asked for the trailing year and
+  `history` for the calendar year, so with both on, a day the two ranges
+  shaded differently changed `level` at every pass of either while its count
+  agreed: on 2026-12-08, 14 of the trailing year's 367 days, all in December
+  2025, with every count equal. Both families now ask for whole UTC calendar
+  years. The account asks, in a query of its own, for the shade of every year
+  its calendar spans, two years or three in the first week of January: one
+  more GraphQL point a pass, two in all, and 44 KB (63 KB for three years),
+  while the calendar query drops the shade and shrinks from 125 KB to 111 KB.
+  A day whose shade does not come back is still written with its count and no
+  level, and the family reports the failure. A past year's shade is final; a
+  day of the current year can still change shade until 31 December, because
+  GitHub's thresholds move as the year fills: 53 of 273 days moved between 1
+  October and 8 December 2026. A row older than the trailing year that an
+  earlier release wrote without `history` keeps its trailing-year shade until
+  one `history` pass rewrites it. No panel and not the card read `level`, and
+  no tag changed. Not verified: viewers west of UTC, and any time zone but
+  UTC+1, for the window's start.
+- **The year `history` asks is UTC's, as its bounds were.** It took the year
+  from the local clock and the bounds from UTC. East of UTC, in the first
+  hours of 1 January, it asked for the new year with its end before its start,
+  which GitHub answers with nothing, and wrote a year row of 0 that the next
+  pass superseded. West of UTC, on the evening of 31 December, it asked for
+  the old year ending in the new one, and wrote that total, 1 January
+  included, as a partial row dated 1 January, newer than the final one, so
+  every dashboard would have read it as the year's value for good. `history`
+  now asks for the year in progress whole, as the account does, and writes its
+  days up to today. On 2026-12-08 every total and every shade came out the
+  same as when asked to the minute. Not seen on a real 1 January.
+- **The panels renamed in 2.8.1 and 2.9.0 are named only beside what they
+  became, and each screenshot is held to the panels it shows.** In 2.9.0
+  "Minutes spent on failed runs" became "Time on unsuccessful runs"; the
+  Continuous integration screenshot's alt text still named the old title in
+  both languages, three Go comments named it without the new one, and a fourth
+  named "Workflows that never ran", renamed "Workflows idle in the range" in
+  2.8.1. The comments now name both, and the alt texts of Continuous
+  integration, Delivery and access, Security, Cost and The collector itself
+  are rewritten in both languages. Two tests hold this. One fails when a
+  retired title appears in the pages, the README, a dashboard's titles,
+  descriptions or text panels (Loki's included) or a Go comment without the
+  name that replaced it, or in an image's alt text at all, and it knows each
+  wording the pages shipped, Spanish ones included, found with `git log -S`.
+  The other fails when a section's panels differ from the titles its
+  screenshot is recorded as showing or as missing, with why, when an image
+  lacks its record or a page, or when a retired title is listed either way.
+  Neither sees a change inside a panel. The six images of Continuous
+  integration, Delivery and access, Security, Cost, Organizations, which had
+  none, and The collector itself are retaken from the demonstration account on
+  this release's dashboard, so every panel of those sections is in its image
+  and none is recorded as missing.
+- **The containerised suite dates every process it runs by one instant.** Its
+  stores are loaded by three processes started seconds to minutes apart, and a
+  value the collector computes from its clock, such as a secret's days since
+  rotation or an open pull request's seconds open, differed between them
+  whenever a fixture's time of day fell between two starts. The release of
+  2.9.0 stopped once on it, on Secret rotation at 15:07 UTC, where
+  TOKEN_GITHUB's age most likely turned from 353 to 354 days between the first
+  sweep and the second; the comparison then paired rows first come, first
+  served and reported 352 against 354, where no secret differed by more than
+  one. Each process is now started with the suite's instant, which only a
+  binary linked for the suites reads, every fake is frozen at it, a test holds
+  the three sweeps to the same rows and values, and the comparison pairs rows
+  by a maximum matching. The databases the suite's own tests make in InfluxDB
+  3 Core are dropped when each test ends, since Core takes five. Measured
+  without Docker on one linked binary, two sweeps at one instant a second
+  apart wrote the same 347 rows, and a second either side of the fixture's
+  15:07:14 the secret turned from 353 to 354 days and the comparison named it.
+  A UTC midnight crossed during a run now fails by name instead of drawing a
+  day apart. The suite's run on this release, 70 tests in 403 s, passed with
+  every store loaded at one instant. No release build links it: the release workflow asks every binary
+  and image whether it was, and a binary that was says so in `-version` and in
+  its first log line. Nothing changes in what a release collects.
+- **Known and not changed.** `gh_ruleset_version` still tags the ruleset by
+  name, so a repository ruleset and an organization ruleset of one name share
+  a series. Graphite holds one value a second on a path, so of two runs that
+  finish in one second it keeps one. The two runs production stored at the
+  instant GitHub moved them to, with durations of months, stay until removed
+  by hand; they are the rows of `gh_workflow_run` whose `duration_seconds` is
+  above 3,024,000, the seconds in 35 days.
+
 ## 2.9.0 - 2026-12-08
 
 - **The fix sent with a report is collected, and whether it was merged.** A

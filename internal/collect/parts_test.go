@@ -78,8 +78,8 @@ func measurementCounts(points []sink.Point) map[string]int {
 func partedAccount(t *testing.T, timeout bool) ([]sink.Point, *partsAsked) {
 	t.Helper()
 	f := newFixtureServer(t)
-	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
-		f.write(w, "graphql_account.json")
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		answerAccount(f, w, query)
 	})
 	f.file("/users/octocat", "user_profile.json")
 	f.handle("/user/packages", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("[]")) })
@@ -139,6 +139,12 @@ func TestAPartedQueryIsAskedInPartsWhenGitHubGivesUp(t *testing.T) {
 		"the account":             {partedAccount, len(accountQuery.parts)},
 		"a year of contributions": {partedHistory, len(historyQuery.parts)},
 		"the achievement counts":  {partedAchievements, len(achievementCountsQuery.parts)},
+		"the contribution shades of two years": {
+			partedShades(calendarClocks[0], []int{2025, 2026}), 2,
+		},
+		"the contribution shades of three years": {
+			partedShades(calendarClocks[1], []int{2025, 2026, 2027}), 3,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -1,0 +1,314 @@
+{
+  "sections": [
+    {
+      "section": "Overview",
+      "image": "overview.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "",
+        "Repositories",
+        "Traffic in range",
+        "Community",
+        "Account"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Lifetime",
+      "image": "lifetime.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Since the account began",
+        "Every repository, ever",
+        "Repositories created",
+        "Repositories archived",
+        "Workflow runs, ever"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Audience",
+      "image": "audience.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Views over time",
+        "Unique visitors over time",
+        "Clones over time",
+        "Top referrers",
+        "Top paths",
+        "Clone amplification"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Stars and forks",
+      "image": "stars-and-forks.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Stars gained over time",
+        "Stars over time",
+        "Stars by repository",
+        "Recent stars",
+        "Forks over time"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Contributions",
+      "image": "contributions.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Contributions over time",
+        "Contribution calendar",
+        "Contribution mix (last year)",
+        "Commits per week",
+        "Contribution totals",
+        "Commits by hour of day",
+        "Commits by weekday",
+        "Commits by repository",
+        "Contributions by year",
+        "Commits by repository, dated",
+        "Commits the profile hides"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Pull requests and issues",
+      "image": "pull-requests-and-issues.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Merged and closed in range",
+        "Pull requests over time",
+        "Time to merge over time",
+        "Issues over time",
+        "Pull request size",
+        "Largest merged pull requests",
+        "Pull requests by author",
+        "Pull requests by repository",
+        "Reviewers",
+        "Reviews over time",
+        "Open the longest",
+        "Open issues the longest",
+        "Review threads over time",
+        "The review debt"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Continuous integration",
+      "image": "continuous-integration.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Runs in range",
+        "Runs by outcome over time",
+        "Run duration over time",
+        "Queue wait over time",
+        "Artifact storage over time",
+        "Workflows",
+        "Slowest jobs",
+        "Slowest steps",
+        "Time on unsuccessful runs",
+        "Workflows that keep failing",
+        "Jobs that passed on a re-run",
+        "Steps that fail",
+        "Workflows idle in the range",
+        "Artifacts created over time",
+        "Artifact storage counted"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Code",
+      "image": "code.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Commits",
+        "Lines changed over time",
+        "Repository activity",
+        "Commits by author",
+        "Commits by signature",
+        "Force pushes",
+        "Commits by gate state",
+        "Checks that are not Actions",
+        "Commits behind a red branch"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Planning and community",
+      "image": "planning-and-community.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Labels",
+        "Milestones",
+        "Forks gained over time",
+        "Forks",
+        "Discussions",
+        "Latest discussions",
+        "Transitions over time",
+        "Comments left",
+        "Discussion answers",
+        "Answers elsewhere"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Delivery and access",
+      "image": "delivery-and-access.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Webhook failure rate",
+        "Deliveries by status code",
+        "Webhook endpoints",
+        "Rulesets",
+        "Deploy keys",
+        "Where failure output went",
+        "Webhooks configured",
+        "Environments",
+        "Stale branches",
+        "Branch protection rules",
+        "Ruleset rules and bypasses",
+        "Ruleset changes",
+        "Deployments over time",
+        "Deployments by environment"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Releases",
+      "image": "releases.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Downloads",
+        "Downloads by release",
+        "Release assets",
+        "Downloads gained"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Security",
+      "image": "security.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Open alerts",
+        "Alerts by severity",
+        "Alerts by ecosystem",
+        "Open alerts over time",
+        "Security features",
+        "Code scanning runs",
+        "Scanning alerts resolved",
+        "Time to resolve an alert",
+        "Scan results by tool",
+        "Oldest open alerts",
+        "Security settings",
+        "Default code scanning setup",
+        "Workflow token permissions",
+        "Secret rotation",
+        "Security advisories",
+        "Advisories reported",
+        "Fixes sent for advisories",
+        "Rules bypassed"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Cost",
+      "image": "cost.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Spend in range",
+        "Cost over time by product",
+        "Actions minutes over time",
+        "Usage by repository",
+        "AI credits by model",
+        "Cache entries by key",
+        "Cache against the ceiling"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Organizations",
+      "image": "organizations.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Organizations: people",
+        "Organizations: machinery",
+        "Organization spend in range",
+        "Organization cost over time",
+        "Organization Actions minutes",
+        "Organization usage by repo"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Activity",
+      "image": "activity.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Events over time",
+        "Events by type",
+        "Events by repository",
+        "Notifications",
+        "Notifications over time",
+        "Latest notifications",
+        "Work elsewhere",
+        "Languages starred",
+        "Recently starred"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Inventory",
+      "image": "inventory.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Code by language",
+        "Community profile",
+        "Repositories",
+        "Topics",
+        "Packages",
+        "Gists",
+        "Container tags published",
+        "Repository settings",
+        "Account keys",
+        "Dependencies by license",
+        "Social accounts",
+        "Configuration changes",
+        "Policy files",
+        "Dependabot ecosystems",
+        "Dependencies by ecosystem",
+        "Dependency changes"
+      ],
+      "missing": []
+    },
+    {
+      "section": "Profile and sponsorship",
+      "image": "profile-and-sponsorship.png",
+      "captured": "2026-09-15",
+      "shown": [
+        "Sponsorship",
+        "Sponsorships",
+        "Sponsorship tiers",
+        "Pinned items",
+        "Profile flags",
+        "Star lists",
+        "Achievements",
+        "Achievement progress"
+      ],
+      "missing": []
+    },
+    {
+      "section": "The collector itself",
+      "image": "the-collector-itself.png",
+      "captured": "2026-12-08",
+      "shown": [
+        "Rate budget used",
+        "Every bucket",
+        "Every family",
+        "What failed, and where"
+      ],
+      "missing": []
+    }
+  ]
+}

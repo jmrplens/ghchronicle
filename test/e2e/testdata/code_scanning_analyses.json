@@ -1,5 +1,17 @@
 [
   {
+    "id": 502,
+    "ref": "refs/heads/main",
+    "commit_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "analysis_key": ".github/workflows/codeql.yml:analyze",
+    "environment": "{\"language\":\"go\"}",
+    "category": ".github/workflows/codeql.yml:analyze/language:go",
+    "created_at": "@DAYS_AGO_4@T04:00:00Z",
+    "results_count": 1,
+    "rules_count": 140,
+    "tool": {"name": "CodeQL", "guid": null, "version": "2.19.0"}
+  },
+  {
     "id": 501,
     "ref": "refs/heads/main",
     "commit_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",

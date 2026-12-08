@@ -65,11 +65,11 @@ func TestNoCollectorReadsTheWallClock(t *testing.T) {
 	}
 }
 
-// checkNoWallClock fails for each time.Now or time.Since in path.
+// checkNoWallClock fails for each time.Now, time.Since or time.Until in path.
 //
-// Both, because time.Since is time.Now with a subtraction, and a duration
-// since something the collector read is exactly the shape that put an age on a
-// row dated when the thing happened.
+// All three, because time.Since and time.Until are time.Now with a
+// subtraction, and a duration since something the collector read is exactly
+// the shape that put an age on a row dated when the thing happened.
 func checkNoWallClock(t *testing.T, path string) {
 	t.Helper()
 	src, err := os.ReadFile(path)
@@ -83,7 +83,7 @@ func checkNoWallClock(t *testing.T, path string) {
 	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || (sel.Sel.Name != "Now" && sel.Sel.Name != "Since") {
+		if !ok || (sel.Sel.Name != "Now" && sel.Sel.Name != "Since" && sel.Sel.Name != "Until") {
 			return true
 		}
 		pkg, isIdent := sel.X.(*ast.Ident)

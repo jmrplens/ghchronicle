@@ -197,6 +197,9 @@ entradas](/ghchronicle/es/install/actions/#entradas).
 | Graphite                                                                          | Imprime las órdenes que quitan las rutas antiguas en la máquina de Graphite                                                              |
 | Telegraf                                                                          | Dice qué hacer en el almacén que tiene detrás                                                                                            |
 
+Un movimiento de la 2.10.0 no es un vaciado: ver [qué hace mover en cada
+almacén](#qué-hace-mover-en-cada-almacén).
+
 Cada almacén toca esa medida y nada más: la tabla, el índice o las rutas
 nombrados exactamente, en la base de datos, el bucket, el esquema o el prefijo
 en el que escribe el destino. Una medida que se le parece, las tablas de otro
@@ -239,7 +242,8 @@ Un almacén despejado no guarda nada del historial de la medida hasta que se
 vuelve a leer de GitHub. Justo después de aplicar, la misma ejecución lo lee
 de nuevo con un relleno histórico propio, la relectura: las familias que
 escriben la medida, `discussions` y `outbound` para los comentarios, `security`
-para los elementos de alerta, y ninguna otra; escribiendo solo esa medida; en
+para los elementos de alerta, `outbound` para las estrellas dadas, y ninguna
+otra; escribiendo solo esa medida; en
 los almacenes que se despejaron y en ningún otro.
 
 ```text
@@ -330,9 +334,22 @@ filas por sí mismo, como hacen las alertas de la 2.9.0: cada almacén vuelve a
 escribir desde su propia copia, con la forma nueva, las filas de los elementos
 que le faltan a su tabla, antes de dar la relectura por saldada, y uno cuyo
 traspaso falló sigue debiendo la relectura y conserva su copia hasta saldarla.
-Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser la
-fila cuyos valores ordenan los últimos, porque no consta cuál de las dos aceptó
-el almacén en último lugar. Para cualquier otro cambio, traspasarlas queda en
+Un elemento cuya forma antigua eran dos filas en un mismo instante pasa a ser
+una fila: la que ya tiene la forma nueva si la copia guarda una, porque la
+versión que la escribió llegó después de todas las filas de la antigua, y si
+no, la fila cuyos valores ordenan los últimos, porque no consta cuál de las dos
+aceptó el almacén en último lugar. Un cambio cuyos elementos GitHub deja de listar por
+el curso normal de las cosas, como las estrellas de la 2.10.0, traspasa en
+cambio la copia entera, y primero: antes de que la relectura lea nada, cada
+almacén vuelve a escribir todas las filas de su propia copia con la forma
+nueva, y el recorrido reescribe después lo que GitHub aún sirve. El fichero de
+estado anota cada copia traspasada antes de que empiece el recorrido, así que
+una relectura reanudada no la traspasa dos veces, y un almacén despejado otra
+vez traspasa también su segunda copia. Un almacén cuyo traspaso falló no se
+recorre, sigue debiendo la relectura y conserva su copia, mientras los demás
+siguen; uno cuya copia ya purgó InfluxDB 3 no traspasa nada, lo dice en `WARN`
+y se recorre, y uno que no guarda copia no tiene nada que traspasar y se
+recorre, lo que el plan dijo antes de aplicar nada. Para cualquier otro cambio, traspasarlas queda en
 manos del lector, desde la copia, mientras está: para un elemento cuya forma
 antigua eran dos filas en un mismo instante, cuál de las dos era la buena no es
 algo que un programa pueda saber sin conexión. Medido
@@ -604,6 +621,215 @@ InfluxDB 2, Graphite, el fichero SQL y un almacén detrás de Telegraf no guarda
 copia desde la que trasladar, y el plan dice que esas filas no vuelven. Desde
 entonces una alerta retirada se escribe como `withdrawn`: ver [los ítems de
 alerta](/ghchronicle/es/collectors/measurements/#seguridad).
+
+## A la 2.10.0
+
+### Las ejecuciones y los jobs de un mismo segundo son filas propias
+
+Dos ejecuciones de un mismo workflow, evento, conclusión y actor que terminan en
+el mismo segundo tenían una sola identidad, y todos los almacenes guardaban una
+de ellas. Medido en producción el 2026-12-08: 106 de 1.000 ejecuciones de una
+semana de un repositorio con mucha actividad, y por estimación cerca del 2 % del
+noviembre de la cuenta. Dos jobs de un mismo nombre en dos ejecuciones así eran
+una fila del mismo modo. La 2.10.0 escribe cada ejecución y cada job en un
+instante propio dentro de su segundo, el segundo más 1 ms y su id módulo 999.000
+en microsegundos, el mismo instante en cada lectura liste GitHub lo que liste a
+su lado, así que volver a recoger sigue convergiendo. Un paso sigue siendo una
+fila del nombre y el segundo de su job, la del job más reciente cuando dos jobs
+de una misma pasada coinciden ahí, ahora con `run_id` y `job_id`.
+
+Un almacén que guarda ejecuciones o jobs en su segundo recibiría cada uno dos
+veces, en el segundo y en su instante propio, así que un almacén recibe el
+instante nuevo solo cuando no guarda ninguno en el segundo: un almacén nuevo en
+la 2.10.0, o uno que `-migrate -yes` ha movido. El cambio son dos migraciones,
+`2.10.0/gh_workflow_run/instant` y `2.10.0/gh_workflow_job/instant`, de un tipo
+propio: ninguna etiqueta cambia, y nada se vuelve a leer de GitHub, porque GitHub
+guarda las ejecuciones 90 días por omisión y las filas del almacén son la única
+copia de las anteriores (29.322 de las 78.142 ejecuciones de producción y
+181.949 de sus 525.656 jobs el 2026-12-08). Así que **un arranque nunca las
+mueve**, diga lo que diga `migrate`. Dice en cada arranque que el movimiento
+está pendiente, y hasta que se aplica el almacén sigue recibiendo ejecuciones y
+jobs en su segundo, como en la 2.9.0. Una ejecución sin `run_id`, escrita antes
+de que existiera ese campo, y un job cuya `url` no nombra ningún job se quedan
+en su segundo. Un job escrito antes de la 2.10.0 no tiene `job_id`; el
+movimiento lo lee del final de su `url` y lo escribe.
+
+Un almacén en el que no se encontró ninguno sigue recibiendo cada ejecución en
+su instante propio en un arranque posterior en el que no responde. A un almacén
+que no responde en un arranque y del que no hay registro de ninguno de los dos,
+que con el fichero de estado nuevo de la Action es cualquiera cuya pregunta
+falla, no se le entrega ninguna ejecución ni ningún job hasta que lo dice: se
+rechazan, así que la familia se vuelve a leer, y se le vuelve a preguntar antes
+de una escritura posterior, como mucho cada dos minutos. Cualquiera de los dos
+instantes enviado a ciegas duplicaría cada ejecución leída de nuevo en un
+almacén que guarda el otro. A un fichero
+SQL y a Telegraf no se les puede preguntar, así que reciben el instante nuevo
+solo cuando `-migrate -yes` ha registrado allí el movimiento, aunque el fichero
+o el fichero de estado sean nuevos: un fichero nuevo puede cargarse en una base
+de datos que escribió la 2.9.0, Telegraf puede alimentar una, y la Action
+empieza cada ejecución con un fichero de estado nuevo. Hasta entonces el plan
+los muestra con el movimiento pendiente en cada arranque.
+
+Toda instancia que escribe en un almacén tiene que correr la 2.10.0 antes del
+movimiento. Una que siga en la 2.9.0 escribe las ejecuciones que vuelve a leer en
+su segundo, junto a las movidas, y el plan muestra entonces el movimiento
+pendiente otra vez; otro `-migrate -yes` lo arregla.
+
+### Qué hace mover en cada almacén
+
+| Almacén                                                                          | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)        | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
+| InfluxDB 2                                                                       | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                             |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)        | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                       |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                  |
+| Fichero SQL                                                                      | Escribe en el fichero un bloque `DO` que mueve la tabla donde se reproduzca, y que no hace nada donde la tabla no existe                                                                                                                                                                                          |
+| Graphite                                                                         | Nada que hacer: una ruta guarda un valor por segundo, y ningún panel lee de ella una ejecución suelta                                                                                                                                                                                                             |
+| Telegraf                                                                         | Dice qué hacer en el almacén que hay detrás, y registra el movimiento como aplicado en cuanto corre: mueve antes allí las filas                                                                                                                                                                                   |
+
+Para el servicio antes de aplicarlo: `-migrate -yes` toma el cerrojo del fichero
+de estado, y un movimiento de InfluxDB 3 aparta la tabla mientras la reescribe.
+Un movimiento cortado después del borrado conserva el fichero, y el siguiente
+`-migrate -yes` sigue desde él, así que el historial solo se pierde si se pierden
+a la vez el fichero y la copia de la tabla que guarda el servidor. Un arranque
+no lo reanuda, y avisa hasta entonces. Un segundo movimiento no encuentra nada
+en el segundo y no mueve nada.
+
+Lo que cuesta el movimiento de InfluxDB 3 se midió contra el InfluxDB 3
+Enterprise 3.12.3 de producción el 2026-12-08, leyendo las tablas a un fichero
+sin borrar nada: 78.195 ejecuciones tardaron 6,1 segundos en 5,0 MB de line
+protocol comprimido, 50 MB sin comprimir, y 526.058 jobs 28,6 segundos en
+21,0 MB, 294 MB sin comprimir. El fichero se escribe junto al fichero de
+estado, que es `ghchronicle-state.json` en el directorio de trabajo cuando
+`state_file` no está puesto, así que ese disco necesita sitio para él mientras
+dura el movimiento, y lo conserva tras un movimiento cortado. Cuánto tarda
+reescribir las filas no se midió, y durante ese tiempo los paneles de
+ejecuciones y jobs muestran solo lo ya reescrito.
+
+El almacén de Telegraf lo mueve quien lo lleva. `-migrate -yes` imprime el
+instante al que va cada fila, y registra allí el movimiento como aplicado en
+cuanto corre, tomándolo como tu palabra de que las filas se movieron: desde
+entonces Telegraf recibe cada ejecución y cada job en su instante propio, y una
+fila que siga en su segundo se queda junto a él. Así que muévelas antes, con el
+servicio parado. Donde no se puedan mover, corre `-migrate -yes` con una
+configuración que deje fuera el sink `telegraf`: el movimiento sigue pendiente
+allí, y Telegraf sigue recibiendo cada ejecución y cada job en su segundo.
+
+### Volver a leer las ejecuciones
+
+Las ejecuciones que un almacén nunca guardó solo vuelven de GitHub, y solo
+mientras GitHub las guarda, 90 días por omisión. Después del movimiento, un
+backfill de `actions` con `backfill.jobs: false` lee solo las ejecuciones, una
+página de cien por petición, sin volver a listar los jobs de cada ejecución:
+
+```yaml
+backfill:
+  since: 90d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+Antes del movimiento las ejecuciones que lee se escriben en su segundo, y se
+vuelven a juntar. Los jobs de las ejecuciones que recupera solo vuelven con
+`jobs: true`, una petición por ejecución.
+
+### Los hilos, análisis, artefactos y suites de reglas de un mismo segundo se cuentan
+
+Los hilos de la bandeja de un mismo motivo, repositorio y tipo de asunto que se
+movieron en un segundo eran una fila que valía por uno de ellos: 100 de los
+últimos 1.000 hilos de la bandeja de la cuenta el 2026-12-08. La 2.10.0 escribe
+una fila que los cuenta, `notifications`, no leída cuando lo es alguno, y hace lo
+mismo con los análisis de code scanning (`analyses`, `results` sumados, el mayor
+`rules`) y los artefactos (`artifacts`, `size_bytes` sumado, `live` cuando lo es
+alguno). Las suites de reglas y sus fallos ya se contaban en `suites` y
+`failures` al leerlos, así que sus filas no cambian; el pliegue pasa del
+colector a los almacenes, y el exportador y Loki ven ahora cada suite. No se
+debe ninguna migración: la siguiente lectura de cada ventana escribe la fila contada
+sobre la anterior, y una fila más antigua que la ventana de GitHub conserva la
+cuenta que tenía. Las lecturas de la bandeja entre una diaria y la siguiente
+listan también los hilos leídos, por las mismas páginas, así que un hilo leído
+se cuenta junto a uno no leído de su segundo. Un listado que se para con más por
+leer deja su segundo más antiguo a una lectura más profunda, porque una parte de
+un segundo sobrescribiría una fila entera con una cuenta menor. Loki recibe cada
+elemento como antes, una línea cada uno.
+
+### El lenguaje de un repositorio marcado con estrella es un campo
+
+`gh_star_given` llevaba el lenguaje del repositorio marcado como la etiqueta
+`language`, y GitHub vuelve a detectar el lenguaje de un repositorio después
+de la estrella, así que una estrella leída antes y después eran dos filas en un
+mismo instante, contadas dos veces por cada panel sobre la medida. Medido en
+producción el 2026-12-08: 101 filas para 98 repositorios marcados, 3 de ellos
+dos veces. La 2.10.0 lo escribe como el campo `repo_language`, el lenguaje
+según la última lectura, como `repo_stars` a su lado: cada pasada vuelve a leer
+las 500 estrellas más recientes, así que una estrella más antigua conserva el
+lenguaje que tenía entonces. El cambio es la migración
+`2.10.0/gh_star_given/language`: ver [Migraciones](#migraciones).
+
+GitHub lista solo las estrellas que la cuenta aún da, y un repositorio marcado,
+desmarcado y vuelto a marcar solo con su estrella más reciente, así que una
+estrella retirada y la estrella anterior de un repositorio vuelto a marcar no
+están en ninguna lista. Por eso, antes de volver a leer las estrellas, cada
+almacén que apartó las filas antiguas vuelve a escribir todas las filas de su
+copia con la forma nueva, y el recorrido reescribe después lo que GitHub aún
+sirve; una estrella que eran dos filas pasa a ser la que ya escribió la 2.10.0
+si recorrió el almacén antes de que se pusiera al día, y si no la cuyos valores
+ordenan los últimos, y el recorrido pone encima el lenguaje de GitHub mientras
+la estrella siga dada. Con `migrate: auto` un arranque pone al día InfluxDB 3, PostgreSQL y
+Elasticsearch por su cuenta y vuelve a leer `outbound` solo para las
+estrellas. Ese recorrido hace todas las búsquedas de `outbound` para escribir
+una medida: en la cuenta del autor tardó 92 segundos y como mucho 56 puntos de
+GraphQL. InfluxDB 2, Graphite, el fichero SQL y un almacén detrás de Telegraf
+no guardan copia, así que allí esas dos clases de estrella no vuelven, y el plan
+lo dice antes de aplicar nada.
+
+Los ficheros antiguos de Graphite están un nodo más abajo que los nuevos, y el
+plan imprime el comando que los borra en el host de Graphite:
+
+```sh
+find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete
+```
+
+Su Languages starred es desde ahora un panel de texto, porque el lenguaje ya no
+es un nodo de la ruta y Graphite no guarda ningún campo como texto. A través de
+Prometheus la etiqueta es `repo_language`, donde era `language`, y el panel lee
+las dos; las líneas de Loki dicen `repo_language=`.
+
+### Una versión de un ruleset conserva el nombre con el que se guardó
+
+`gh_ruleset_version` etiquetaba cada versión guardada de un ruleset con el
+nombre y el destino que el ruleset tiene hoy, así que un cambio de nombre habría
+vuelto a escribir todo su historial con el nombre nuevo. La 2.10.0 lee cada
+versión y la etiqueta con el nombre y el destino que tenía el ruleset cuando se
+guardó esa versión. En producción no se renombró nada, 67 filas para 67
+versiones el 2026-12-08, así que allí nada se mueve. Cada versión que GitHub
+aún sirve cuesta una petición, una vez: preguntada de nuevo responde 304.
+Ninguna fila cambia de identidad, y la entrada
+`2.10.0/gh_ruleset_version/ruleset` es una nota que no aplica nada: un almacén
+que leyó un ruleset por primera vez después de renombrarse guarda sus versiones
+anteriores con el nombre de hoy, y gana una fila más por cada una que GitHub
+aún sirva. Los dashboards SQL leen una fila por versión; Elasticsearch,
+Graphite y Prometheus listan un ruleset renombrado bajo cada nombre. GitHub
+guarda unos 180 días del historial de un ruleset, y 15 de las 67 versiones de
+producción son más antiguas, así que una versión más antigua queda solo donde
+se recogió.
+
+### Una ejecución que GitHub movió meses después se fecha donde terminó
+
+GitHub puede mover el `updated_at` de una ejecución terminada meses después de
+que terminara, y hasta la 2.9.0 esa ejecución se escribía una segunda vez en el
+instante al que se movió, con un `duration_seconds` de meses: dos ejecuciones
+en producción el 2026-12-08. La 2.10.0 le pregunta su duración y la escribe
+donde terminó, así que desde ahora se guarda una vez mientras GitHub responda a
+esa petición. Donde GitHub la rechaza, una ejecución que movió se escribe en su
+`updated_at` sin `duration_seconds`, y la consulta de abajo no la encuentra.
+Las filas ya escritas en
+el instante movido se quedan hasta que se borren a mano: son las filas de
+`gh_workflow_run` cuyo `duration_seconds` pasa de 3.024.000, los segundos de
+los 35 días que puede durar una ejecución.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

@@ -129,11 +129,12 @@ func TestRedBranchListsOnlyCommitsWithAFailedRun(t *testing.T) {
 	}
 }
 
-// TestTheWorkflowsWithNoRunSayTheyFollowTheRange: the table was called
-// "Workflows that never ran" and said each was dead or waiting on a trigger
-// that no longer fires, over a query that reads the range alone. On 2026-12-02
-// 43 of the 79 files it listed had runs in the same store. Every store says
-// the range, the two that draw it and the three that only describe it.
+// TestTheWorkflowsWithNoRunSayTheyFollowTheRange: the table, idleInRange
+// since 2.8.1, was called "Workflows that never ran" and said each was dead
+// or waiting on a trigger that no longer fires, over a query that reads the
+// range alone. On 2026-12-02 43 of the 79 files it listed had runs in the
+// same store. Every store says the range, the two that draw it and the three
+// that only describe it.
 func TestTheWorkflowsWithNoRunSayTheyFollowTheRange(t *testing.T) {
 	t.Parallel()
 	for _, store := range Names() {

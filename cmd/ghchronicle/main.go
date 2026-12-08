@@ -135,7 +135,7 @@ func (b buildFacts) line() string {
 
 // buildLine is the line for the running binary.
 func buildLine() string {
-	return self.line()
+	return self.line() + clockLine()
 }
 
 // options is what the command line asked for, once parseFlags has read it.
@@ -366,6 +366,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 	if logCloser != nil {
 		defer func() { _ = logCloser.Close() }()
 	}
+	warnFrozen(logger)
 	for _, w := range append(envWarnings, cfg.Warnings()...) {
 		logger.Warn(w)
 	}
@@ -412,10 +413,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 
 	publishOnStart(ctx, cfg, o, logger)
 
-	runner := newRunner(cfg, api, sinks, logger, &o)
-	runner.State = state
-	runner.OnSweep = ledger.BeginSweep
-	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
 	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
 	switch {
 	case o.backfill:
@@ -459,6 +457,9 @@ func execute(args []string, stdout, stderr io.Writer) {
 // card-only run writes to no store and saves no state, so it records nothing
 // and has nothing to bring along. m carries the run's API client, sinks,
 // ledger and logger; the rest is filled in here.
+//
+// Then each store is told whether it receives each run and job at its own
+// instant, which the plan the start made decides, before anything is written.
 func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) {
 	if o.cardOnly {
 		return
@@ -470,7 +471,84 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	// Before anything is written: a migration applied by an earlier run has
 	// to be forgotten by this run's ledger too.
 	saltLedger(m.ledger, runner.State)
-	migrateOnStart(ctx, m, !o.oneShot())
+	plan := migrateOnStart(ctx, m, !o.oneShot())
+	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
+	holdStores(m.sinks, migrate.Undecided(plan, runner.State), askAgain(m.cfg),
+		migrate.Unanswered(plan, runner.State), m.log)
+}
+
+// moveStores tells each store behind sink.Settle which measurements it now
+// receives at each item's own instant. A store the plan does not name keeps
+// what it was built with: the dumps and Graphite are moved from the start,
+// and every store that keeps rows waits for the plan to say it holds none on
+// the second.
+func moveStores(sinks []sink.Sink, moved map[string]map[string]bool, log *slog.Logger) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		of, named := moved[s.Name()]
+		if !named {
+			continue
+		}
+		settled.Move(func(measurement string) bool { return of[measurement] })
+		for measurement, at := range of {
+			log.Debug("where the store receives each item", "sink", s.Name(), "measurement", measurement,
+				"own_instant", at)
+		}
+	}
+}
+
+// holdAgain is how long a store held back (see holdStores) is left before it
+// is asked again: long enough that a store that does not answer costs a sweep
+// one question, not one a repository, and short enough that the service's
+// next tick finds it asked.
+const holdAgain = 2 * time.Minute
+
+// holdStores keeps runs and jobs back from each store that neither said at
+// this start whether it holds them on the second nor has a record that says,
+// until it answers. Sent the second or the instant on a guess, such a store
+// doubles every one read again, which on the Action's new state file is a
+// month of runs: held back, they are refused, the family stays unmarked, and
+// they are read again once the store has said.
+func holdStores(sinks []sink.Sink, undecided map[string][]string,
+	ask func(store string) func(context.Context) (func(string) bool, error), why map[string]error, log *slog.Logger,
+) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		held := undecided[s.Name()]
+		if len(held) == 0 {
+			continue
+		}
+		settled.Hold(held, ask(s.Name()), holdAgain, why[s.Name()])
+		log.Warn("this store did not say whether it holds runs and jobs on the second, and nothing on record "+
+			"does: they are held back from it until it answers, and read again then",
+			"sink", s.Name(), "measurements", strings.Join(held, ","), "err", why[s.Name()])
+	}
+}
+
+// askAgain asks one store what the start asked it about each move, within
+// the time the start gave it.
+func askAgain(cfg *config.Config) func(store string) func(context.Context) (func(string) bool, error) {
+	return func(store string) func(context.Context) (func(string) bool, error) {
+		return func(ctx context.Context) (func(string) bool, error) {
+			ctx, cancel := context.WithTimeout(ctx, storeQuestionTimeout)
+			defer cancel()
+			// The store is held only when no record settles its moves,
+			// which an empty record answers the same, and the runner's own
+			// is not read from a writer's goroutine.
+			in := migrate.Input{Config: cfg, State: &run.State{}, Release: version, Now: time.Now()}
+			moved, err := in.AskInstants(ctx, store)
+			if err != nil {
+				return nil, err
+			}
+			return func(measurement string) bool { return moved[measurement] }, nil
+		}
+	}
 }
 
 // openState is the state file this run reads, once the command line is held
@@ -531,6 +609,13 @@ func loadEnvFile(path string) ([]string, error) {
 // reports whether the run goes on; when it does not, any exit it needed has
 // been taken.
 func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
+	// Before every command, -version included: a frozen build that fell back
+	// to the wall clock would pass its suite on three clocks again.
+	if frozen.err != nil {
+		fmt.Fprintln(stderr, "ghchronicle:", frozen.err)
+		exitProcess(2)
+		return options{}, false
+	}
 	o, err := parseFlags(args, stderr)
 	if err != nil {
 		// What flag.ExitOnError does: help asked for is a success, anything
@@ -545,13 +630,26 @@ func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
 	return o, !printOnly(&o, stdout)
 }
 
+// sweepRunner is the runner execute sweeps with: newRunner's, holding the
+// state openState read and telling the ledger each sweep's instant, which is
+// the runner's own clock and so a frozen build's instant.
+func sweepRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink, ledger *sink.Ledger,
+	state *run.State, logger *slog.Logger, o *options,
+) *run.Runner {
+	runner := newRunner(cfg, api, sinks, logger, o)
+	runner.State = state
+	runner.OnSweep = ledger.BeginSweep
+	runner.Refill, runner.RefillEveryStart = ledgerForgot(cfg, ledger)
+	return runner
+}
+
 // newRunner is the sweep scheduler for the run the command line asked for,
 // with no state: execute hands it the one openState read.
 func newRunner(cfg *config.Config, api *ghapi.Client, sinks []sink.Sink,
 	logger *slog.Logger, o *options,
 ) *run.Runner {
 	return &run.Runner{
-		Cfg: cfg, API: api, Sinks: sinks, Log: logger,
+		Cfg: cfg, API: api, Sinks: sinks, Log: logger, Now: sweepClock(),
 		// Every kind of run reads it, and every kind but a card-only one and
 		// a backfill writes it back: see run.Runner's CacheFile.
 		CacheFile: cfg.CacheFile(),
@@ -723,7 +821,7 @@ func reported(ctx context.Context, o options, cfg *config.Config,
 	case o.backfillStatus:
 		// This run asks GitHub nothing: it reads the file a backfill leaves
 		// behind and prints it.
-		err = reportBackfill(cfg, o.path, stdout, time.Now())
+		err = reportBackfill(cfg, o.path, stdout, now())
 	case o.publishDashboard:
 		// This one asks GitHub nothing either. It talks to Grafana instead.
 		err = publishDashboards(ctx, cfg, stdout)
@@ -985,7 +1083,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	if o.since != "" {
 		bound = o.since
 	}
-	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(time.Now())
+	runner.BackfillSince, err = config.Backfill{Since: bound}.SinceTime(now())
 	if err != nil {
 		return err
 	}
@@ -1000,7 +1098,7 @@ func runBackfill(ctx context.Context, runner *run.Runner, cfg *config.Config,
 	// that this walk must not be resumed, and a refusal is only worth
 	// something before the quota is spent. The bound goes in as it was
 	// spelled, not as it just resolved: see run.Scope.
-	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, time.Now()); err != nil {
+	if runner.Progress, err = run.OpenProgress(cfg.BackfillProgressFile(), version, scope, now()); err != nil {
 		return err
 	}
 	if runner.BackfillSince.IsZero() {
@@ -1279,7 +1377,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		influx.OnReject = func(line string) {
 			log.Error("influxdb rejected a line as unparseable", "line", line)
 		}
-		out = append(out, sink.OnlyChanged(influx, dedupe(i.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(influx, dedupe(i.Dedupe)), nil))
 	}
 	if o := cfg.Sinks.OTLP; o != nil {
 		otlp := sink.NewOTLP(o.Endpoint, o.Service, o.Headers, o.Raw, o.Batch, cfg.GitHub.HTTPTimeout())
@@ -1293,7 +1391,10 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, loki)
 	}
 	if f := cfg.Sinks.File; f != nil {
-		out = append(out, sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep))
+		// A dump keeps nothing an instant could double: it is what the
+		// collector found, each item at its own instant. Replayed into a store
+		// an earlier release wrote, it waits for that store's -migrate -yes.
+		out = append(out, sink.Settle(sink.NewFile(f.Path, f.Format, f.MaxBytes, f.Keep), sink.Moved))
 	}
 	if p := cfg.Sinks.Prometheus; p != nil && !oneShot {
 		exporter := sink.NewProm(p.Listen, p.Path)
@@ -1305,35 +1406,35 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink
 		out = append(out, exporter)
 	}
 	if t := cfg.Sinks.Telegraf; t != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewTelegraf(t.URL, t.Username, t.Password, t.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(t.Dedupe),
-		))
+		), nil))
 	}
 	if g := cfg.Sinks.Graphite; g != nil {
-		out = append(out, sink.OnlyChanged(
+		out = append(out, sink.Settle(sink.OnlyChanged(
 			sink.NewGraphite(g.Addr, g.Prefix, g.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(g.Dedupe),
-		))
+		), sink.Moved)) // a path holds one value a second, so an item's own instant lands where it was
 	}
 	if s := cfg.Sinks.SQL; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep), dedupe(s.Dedupe)), nil))
 	}
 	if s := cfg.Sinks.Postgres; s != nil {
-		out = append(out, sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)), nil))
 	}
 	if e := cfg.Sinks.Elasticsearch; e != nil {
 		es := sink.NewElasticsearch(e.URL, e.Prefix, e.Username, e.Password, e.APIKey, e.Batch, cfg.GitHub.HTTPTimeout())
 		es.OnReject = func(reason string) {
 			log.Error("elasticsearch rejected a document", "reason", reason)
 		}
-		out = append(out, sink.OnlyChanged(es, dedupe(e.Dedupe)))
+		out = append(out, sink.Settle(sink.OnlyChanged(es, dedupe(e.Dedupe)), nil))
 	}
 	if cfg.Sinks.Stdout {
 		if cfg.Sinks.StdoutFormat == "json" {
-			out = append(out, sink.NewStdoutJSON())
+			out = append(out, sink.Settle(sink.NewStdoutJSON(), sink.Moved))
 		} else {
-			out = append(out, sink.NewStdout())
+			out = append(out, sink.Settle(sink.NewStdout(), sink.Moved))
 		}
 	}
 	return out, ledger, nil

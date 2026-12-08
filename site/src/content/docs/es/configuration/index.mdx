@@ -384,10 +384,18 @@ guardado lo sobrescribe. Quiere la misma ruta persistente que los otros dos.
 ```yaml
 backfill:
   since: 2y
+  jobs: true
 ```
 
-Solo se aplica a una ejecución lanzada con `-backfill`, y `-backfill-since` lo
-sobrescribe. Ver [relleno histórico](/ghchronicle/es/how/backfill/).
+Solo se aplica a una ejecución lanzada con `-backfill`, y `-backfill-since`
+sobrescribe `since`. Ver [relleno histórico](/ghchronicle/es/how/backfill/).
+
+`jobs`, activo salvo que valga `false`, dice si un relleno de `actions` lista
+los jobs de cada ejecución además de las ejecuciones, una petición por ejecución.
+Desactivado, lee solo las ejecuciones, una página de cien por petición: así se
+vuelven a leer las ejecuciones de un mismo segundo de las que una versión
+anterior a la 2.10.0 guardó una fila, sin volver a listar cada job (ver [volver a
+leer las ejecuciones](/ghchronicle/es/install/upgrading/#volver-a-leer-las-ejecuciones)).
 
 Un relleno lleva un fichero más junto a `state_file`,
 `<nombre>-progress.json`, donde anota lo que ya ha escrito para que una parada

@@ -41,11 +41,11 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Security | 18 | 18 | 18 | 14 | 14 | 18 |
 | Cost | 7 | 7 | 7 | 7 | 7 | 7 |
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
-| Activity | 9 | 9 | 9 | 8 | 7 | 9 |
+| Activity | 9 | 9 | 9 | 7 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **164** | **164** | **158** | **152** | **136** | **164** |
+| **Total** | **164** | **164** | **158** | **151** | **136** | **164** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -740,7 +740,7 @@ the steps that fail rather than the jobs, the workflows declared with no run in
 the range, the artifacts created over time, and how much of the artifact
 storage was actually counted.
 
-![The Continuous integration section: a tile group reading 1.51 thousand runs, a 90.2 percent success rate, 84 undecided runs, 15.2 minutes per run, 34 seconds of queue wait, 141 mebibytes of artifacts and 3.08 gibibytes of cache, runs per day by outcome, run duration and queue wait over time, artifact storage over time with a line per repository, and the workflows, slowest jobs, slowest steps, minutes spent on failed runs, repeatedly failing workflows, failing steps and artifact tables](../site/src/assets/dashboards/continuous-integration.png)
+![The Continuous integration section: a tile group reading 1.45 thousand runs, an 89.2 percent success rate, 77 undecided runs, 15.5 minutes per run, 35 seconds of queue wait, 141 mebibytes of artifacts walked and 3.08 gibibytes of cache, runs per day by outcome, run duration and queue wait over time, artifact storage over time with a line per repository, the workflows, slowest jobs and slowest steps tables, the time on unsuccessful runs per repository beside the workflows that keep failing, the jobs that passed on a re-run led by Publish container in cli with 5, the failing steps beside the two workflows idle in the range, one of them disabled, artifacts created per day and the artifact counts](../site/src/assets/dashboards/continuous-integration.png)
 
 Queue wait is a job-level number. The run-level figure folds the wait into the
 duration, so a run that took twenty minutes because one job waited eighteen for
@@ -889,7 +889,7 @@ Under those, the configured webhooks, the environments, the stale branches, the
 branch protection rules, each ruleset's rules with who may bypass them, when
 each ruleset was changed, and the deployments over time and by environment.
 
-![The Delivery and access section: a 20.1 percent webhook failure rate gauge, deliveries per hour by status code, the endpoint table showing legacy.example.net failing most of its deliveries, the rulesets table, the deploy keys table, the text panel about failed job output, the configured webhooks, the environments and stale branches tables, branch protection rules per repository, ruleset rules with their bypasses, ruleset changes, deployments per day by environment, and the deployments by environment table](../site/src/assets/dashboards/delivery-and-access.png)
+![The Delivery and access section: a 21.8 percent webhook failure rate gauge, deliveries per hour by status code, the endpoint table showing legacy.example.net failing most of its deliveries, the rulesets table, the deploy keys table, the text panel about failed job output and where to switch it on, the configured webhooks, the environments and stale branches tables, branch protection rules per repository, ruleset rules with their bypasses, ruleset changes, deployments per day by environment, and the deployments by environment table](../site/src/assets/dashboards/delivery-and-access.png)
 
 Webhooks fail silently. Measured, one hook had been answering 403 for
 seventy-eight of its last hundred deliveries and nothing anywhere said so. Only
@@ -956,7 +956,7 @@ the secrets with when each was last rotated. At the foot, the security
 advisories in both directions: the ones of these repositories, reports received
 and the maintainers' own, and the ones this account reported in other people's.
 
-![The Security section: the open alerts tile reading 25 from Dependabot and 29 from code scanning, alerts by severity and by ecosystem, open alerts per severity over time, the security feature table with on and off per repository, code scanning runs per day by tool, the time to resolve table with each advisory and its CVSS, the resolved scanning alerts, scan results by tool, the oldest open alerts, the security settings and default code scanning setup tables, workflow token permissions, the secret rotation table, and the two advisory tables, five received in states from draft to published and four reported in other repositories, the unpublished ones reading (not published)](../site/src/assets/dashboards/security.png)
+![The Security section: the open alerts tile reading 25 from Dependabot and 29 from code scanning, alerts by severity and by ecosystem, open alerts per severity over time, the security feature table with on and off per repository, code scanning runs per day by tool, the time to resolve table with each advisory and its CVSS, the resolved scanning alerts, scan results by tool, the oldest open alerts, the security settings and default code scanning setup tables, workflow token permissions, the secret rotation table, the two advisory tables, five received in states from draft to published and four reported in other repositories, the unpublished ones reading (not published), the fixes sent for four of the reported advisories, two merged, one closed and one still open, the closed one and the open one reading (not published), and the rules bypassed or failed on push, each with its rule, ruleset and ref](../site/src/assets/dashboards/security.png)
 
 The feature table is what tells "no alerts" apart from "the feature is switched
 off". Without `gh_security_feature`, a repository with Dependabot disabled
@@ -1047,7 +1047,7 @@ Gross, the part covered by the plan, what was actually billed, Actions minutes,
 cost over time by product, minutes over time by SKU, usage by repository, and
 AI credits by model.
 
-![The Cost section: a tile group reading 360 dollars gross, 249 covered by the plan, 111 actually billed and 21.9 thousand Actions minutes, cost per day by product, minutes per day by SKU, the usage by repository table with SKU, quantity, unit and price, the cache entries by key, and the cache against the ceiling](../site/src/assets/dashboards/cost.png)
+![The Cost section: a tile group reading 386 dollars gross, 312 covered by the plan, 74.0 actually billed and 22.1 thousand Actions minutes, cost per day by product, minutes per day by SKU, the usage by repository table with SKU, quantity, unit and price, AI credits per day stacked by model, the cache entries by key, and the cache against the ceiling](../site/src/assets/dashboards/cost.png)
 
 Gross, discount and net are all stored rather than one being derived from the
 others, because net is not always zero and the discount is where a monthly
@@ -1094,6 +1094,8 @@ Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` and
 Two tables of each organisation in `targets.orgs`, its people and its
 machinery, then its own bill: what it came to, cost and Actions minutes over
 time by organisation, and usage by repository.
+
+![The Organizations section for two organisations: the people table, acme-oss at 23 members with 4 owners and 18 Copilot seats of which 12 were used, acme-labs at 6 members, the machinery table with repositories, runners, secrets, variables, webhooks, apps, projects and Actions cache, a tile group reading 1.21 thousand dollars gross, 140 covered by the plan, 1.07 thousand billed and 23.2 thousand Actions minutes, cost and Actions minutes per day by organisation, and usage by repository led by acme-oss/website](../site/src/assets/dashboards/organizations.png)
 
 The people are the members and how many of them own the organisation, its
 teams, the outside collaborators given a repository, the invitations nobody has
@@ -1275,7 +1277,7 @@ each of GitHub's fifteen independent rate limits over time, a table of all of
 them ordered by how much of each has been used, and under those two the row's
 own report on the sweep.
 
-![The collector itself section: the rate budget used per bucket over the range, and the table of every bucket with its limit, most used and lowest remaining, led by core at 3134 used of 5000 and 1866 left](../site/src/assets/dashboards/the-collector-itself.png)
+![The collector itself section: the rate budget used per bucket over the range, the table of every bucket with its limit, most used and lowest remaining, led by core at 2801 used of 5000 and 2199 left, the table of every family with its failures and why, led by deps with 6 not ready, and what failed and where, each row with its family, repository, reason and what GitHub said](../site/src/assets/dashboards/the-collector-itself.png)
 
 The chart shows only the buckets with more than thirty requests in them,
 because search has thirty a minute and would flatten the axis. Reading all of

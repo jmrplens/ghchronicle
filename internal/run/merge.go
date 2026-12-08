@@ -197,6 +197,9 @@ func unionRefill(a, b *Refill) *Refill {
 	out.Migrations = sortedUnion(out.Migrations, b.Migrations...)
 	out.Families = sortedUnion(out.Families, b.Families...)
 	out.Measurements = sortedUnion(out.Measurements, b.Measurements...)
+	// A copy either process carried was written back whole, whichever
+	// recorded it.
+	out.Carried = sortedUnion(out.Carried, b.Carried...)
 	if b.Since.IsZero() || b.Since.Before(out.Since) {
 		out.Since = b.Since
 	}

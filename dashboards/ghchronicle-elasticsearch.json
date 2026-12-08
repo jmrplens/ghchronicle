@@ -16966,7 +16966,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Elasticsearch lists the documents themselves, newest first.",
+          "description": "Every saved version of every ruleset, dated the moment GitHub saved it. The Rulesets panel says a protection exists and how many days ago it last changed; this is the changelog that number summarizes, and it is the only record GitHub keeps of the moment a protection was switched off and back on. GitHub names the actor by type and id and not by login, so the row does too. The name and target are the ones the ruleset had when that version was saved. GitHub keeps about 180 days of a ruleset's history, so an older version is here only because it was collected while GitHub still kept it. Every store answers inside the dashboard range: a ruleset nobody has touched in the range is absent here, not unprotected. Elasticsearch lists the documents themselves, newest first. After a rename a ruleset appears under each name it had.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19702,8 +19702,9 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "analyses",
                   "id": "457",
-                  "type": "count"
+                  "type": "sum"
                 }
               ],
               "query": "_index:ghchronicle-gh_code_scanning_analysis AND repo.keyword:${repo:lucene}",
@@ -20272,8 +20273,9 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "analyses",
                   "id": "467",
-                  "type": "count"
+                  "type": "sum"
                 },
                 {
                   "field": "results",
@@ -20299,9 +20301,9 @@
                 "excludeByName": {},
                 "indexByName": {},
                 "renameByName": {
-                  "Count": "Runs",
                   "Max": "Rules",
-                  "Sum": "Results",
+                  "Sum analyses": "Runs",
+                  "Sum results": "Results",
                   "repo.keyword": "Repository",
                   "tool.keyword": "Tool"
                 }
@@ -26189,7 +26191,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The threads behind the counts above, newest first. Updates is how many times the thread moved in one sweep; the link opens the comment or review that caused the newest one. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
+          "description": "The threads behind the counts above, newest first, each at its last update. Threads is how many moved in that same second, almost always one; the title and the link are then the newest one's, and the link opens the comment or review that moved it. In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -26258,7 +26260,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Updates"
+                  "options": "Threads"
                 },
                 "properties": [
                   {
@@ -26377,7 +26379,7 @@
                 "renameByName": {
                   "@timestamp": "Updated",
                   "full_name": "Repository",
-                  "notifications": "Updates",
+                  "notifications": "Threads",
                   "reason": "Reason",
                   "subject_type": "Kind",
                   "title": "Title",
@@ -26394,9 +26396,9 @@
                   "Link": 6,
                   "Reason": 4,
                   "Repository": 2,
+                  "Threads": 5,
                   "Title": 0,
-                  "Updated": 1,
-                  "Updates": 5
+                  "Updated": 1
                 },
                 "renameByName": {}
               }
@@ -26723,7 +26725,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch counts the documents that carry the language as a field, the stars read since 2.10.0: a star a store holds only in 2.9.0's shape is left out.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -26768,7 +26770,7 @@
             {
               "bucketAggs": [
                 {
-                  "field": "language.keyword",
+                  "field": "repo_language.keyword",
                   "id": "645",
                   "settings": {
                     "min_doc_count": "1",
@@ -26800,7 +26802,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Count": "Stars given",
-                  "language.keyword": "Language"
+                  "repo_language.keyword": "Language"
                 }
               }
             }
@@ -26809,7 +26811,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say.",
+          "description": "Whether the account stars small projects or famous ones, which the language breakdown cannot say. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. Elasticsearch lists the stars read since 2.10.0, the ones that carry the language as a field: in a store not brought along a star is also a document in 2.9.0's shape, and without the filter it would be listed twice.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -26968,7 +26970,7 @@
                   "type": "raw_data"
                 }
               ],
-              "query": "_index:ghchronicle-gh_star_given",
+              "query": "_index:ghchronicle-gh_star_given AND _exists_:repo_language",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -26982,21 +26984,21 @@
                 "includeByName": {
                   "@timestamp": true,
                   "full_name": true,
-                  "language": true,
+                  "repo_language": true,
                   "repo_stars": true,
                   "url": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
                   "full_name": 1,
-                  "language": 2,
+                  "repo_language": 2,
                   "repo_stars": 3,
                   "url": 4
                 },
                 "renameByName": {
                   "@timestamp": "When",
                   "full_name": "Repository",
-                  "language": "Language",
+                  "repo_language": "Language",
                   "repo_stars": "Its stars",
                   "url": "Link"
                 }

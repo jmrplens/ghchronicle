@@ -323,7 +323,7 @@ por eso son una instantánea y no una serie.
 | --------------- | --------------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
 | `gh_star`       | fechado, cuando se dio la estrella                              | `user`             | `starred`, `url`, `user_url`                           |
 | `gh_star_day`   | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC |                    | `stars`                                                |
-| `gh_star_given` | fechado                                                         | `user`, `language` | `stars`, `repo_stars`, `url`                           |
+| `gh_star_given` | fechado                                                         | `user`             | `stars`, `repo_stars`, `repo_language`, `url`          |
 | `gh_fork`       | fechado, cuando se creó el fork                                 | `by`               | `forks`, `stars`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` son las estrellas que ganó un repositorio cada día, leídas del
@@ -385,7 +385,12 @@ leído, así que un servidor que empiece a servirlo tiene el historial de cada
 repositorio leído entero en la pasada siguiente.
 
 `gh_star_given` es la dirección saliente: lo que esta cuenta marcó en
-repositorios ajenos. `advanced` en un fork separa un derivado real de un
+repositorios ajenos. `repo_language` y `repo_stars` son el lenguaje y las
+estrellas del repositorio según la última lectura, que cada pasada hace de las
+500 estrellas más recientes, así que una estrella más antigua conserva lo que
+tenía entonces; el lenguaje era la etiqueta `language` hasta la 2.10.0, y como
+etiqueta un repositorio cuyo lenguaje GitHub volvió a detectar eran dos filas
+en el instante de la estrella. `advanced` en un fork separa un derivado real de un
 marcador, que es lo que son la mayoría de los forks, y `seconds_to_push` dice
 cuánto después del fork llegó su último empujón. Es negativo cuando GitHub
 informa de un empujón anterior al propio fork.
@@ -598,10 +603,10 @@ leyó uno de ellos, o del último relleno.
 | ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
-| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                  |
-| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`                                                                                                                                                                                               |
+| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
+| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
 | `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
-| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                    |
+| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                       |
 | `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
 | `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
 | `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
@@ -644,6 +649,23 @@ solo sus jobs, que el barrido siguiente vuelve a pedir. Una respondió `502` a e
 listado durante 41 horas, y hasta 2.8.1 impedía escribir las que iban detrás, y
 el total y la caché del repositorio.
 
+Una ejecución se fecha en su `updated_at`, que es cuándo terminó hasta que
+GitHub lo mueve: una ejecución terminada puede tocarse meses después sin que
+nada de ella cambie. El 2026-12-08 las cien ejecuciones más nuevas de cuarenta
+repositorios tenían siete con el `updated_at` en diciembre y el inicio en
+junio, y hasta 2.9.0 una ejecución así se escribía una segunda vez en el
+instante nuevo con un `duration_seconds` de los meses que había en medio,
+15.568.722 para una ejecución de 58 segundos. Ninguna ejecución dura más de
+los 35 días que GitHub le permite, esperas y aprobaciones incluidas, así que
+desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
+`run_duration_ms` GitHub fijó al terminar la ejecución, y se escribe donde
+terminó, en la fila que ya tenía. GitHub anunció en febrero de 2025 que el
+endpoint de timing se va a retirar; donde lo rechace, la ejecución se escribe
+en su `updated_at` sin `duration_seconds`. Donde la petición falle de otro modo,
+la ejecución no recibe fila en esa pasada y se pregunta de nuevo en la
+siguiente, porque una fila en su `updated_at` quedaría junto a la escrita donde
+terminó.
+
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un
 segundo intento la distancia hasta `run_started_at` es el tiempo que tardó una
@@ -670,10 +692,17 @@ conserva seiscientos bytes, y a cien ejecuciones era un mega y medio por
 repositorio activo cada cuarto de hora, el cuarenta y seis por ciento de todo
 lo que se descarga en un día. Los almacenes no pierden nada: el recorrido sigue
 pasando de página mientras una página venga llena de ejecuciones más nuevas que
-la ventana, hasta siete páginas, que son las doscientas diez ejecuciones a las
-que llegaban dos páginas de cien, y la primera pasada de un fichero de estado
-nuevo, un backfill y la pasada tras una parada más larga que la ventana piden
-cien. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
+la ventana, y la primera pasada de un fichero de estado nuevo, un backfill y la
+pasada tras una parada más larga que la ventana piden cien. Hasta 2.9.0 el
+recorrido además se detenía en siete páginas, y una ráfaga más larga perdía
+para siempre sus ejecuciones más antiguas, porque la pasada siguiente vuelve a
+empezar por las más nuevas: el 2026-11-14 la pasada que siguió a 235
+ejecuciones de un repositorio terminadas en nueve minutos leyó las 210 más
+nuevas, y 26 de las 28 de detrás que habían terminado dentro de su ventana no
+tienen fila en ningún almacén. Desde 2.10.0 lo que termina el recorrido es la
+ventana, que leyó esa ráfaga en ocho páginas, y mil ejecuciones son solo su
+techo fuera de un backfill: un recorrido que el techo corta dentro de la
+ventana lo dice en un aviso, y un backfill lee lo que dejó. Lo que cambia es el exportador de Prometheus, que solo tiene lo que
 recogió la última pasada y muestra las treinta ejecuciones más nuevas entre
 builds en vez de las cien.
 
@@ -711,6 +740,23 @@ arrastraría hacia nada toda media de `steps` hasta donde llegó un relleno. Tod
 otro job conserva `steps` como la longitud de su lista, porque su cero puede ser
 cierto: un job omitido no ejecuta ningún paso (medido), y uno cancelado puede
 pararse antes del primero.
+
+Dos ejecuciones de un mismo workflow, evento, conclusión y actor que terminan en
+el mismo segundo tienen una sola identidad, y hasta la 2.9.0 todos los almacenes
+guardaban una de ellas: 106 de 1.000 ejecuciones de una semana de un repositorio
+con mucha actividad. Dos jobs de un mismo nombre en dos ejecuciones así eran una
+fila del mismo modo. Desde la 2.10.0 cada ejecución y cada job se escribe en un
+instante propio dentro de su segundo, el segundo más 1 ms y su id módulo 999.000
+en microsegundos, que es el mismo instante en cada lectura, liste GitHub lo que
+liste a su lado. Un almacén recibe ese instante cuando no guarda ninguna
+ejecución ni job en el segundo, lo que para un almacén escrito antes de la
+2.10.0 es cuando `-migrate -yes` los ha movido: ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100). Un paso sigue siendo una
+fila del nombre y el segundo de su job, la del job más reciente cuando dos jobs
+de una misma pasada coinciden ahí, con `run_id` y `job_id` diciendo cuál. Los
+artefactos de un mismo nombre creados en el mismo segundo son una fila,
+`artifacts` contándolos, `size_bytes` su suma y `live` verdadero cuando lo es
+alguno.
 
 `retention_days` es la retención que un artefacto tuvo de verdad, que casi
 nunca es la configurada por omisión: ochenta y ocho de cada cien artefactos
@@ -794,6 +840,10 @@ los dos casos.
 | `gh_repo_advisory`            | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`                                                                                    | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                           |
 | `gh_advisory_reported`        | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user`                                                                            | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`              |
 | `gh_advisory_fix` | fechado, al mergearse o cerrarse; diario mientras está abierto | `ghsa`, `number`, `user` | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url` |
+
+Dos análisis de una misma herramienta, versión, ref y categoría en el mismo
+segundo son una fila de `gh_code_scanning_analysis`, `analyses` contándolos,
+`results` su suma y `rules` el mayor.
 
 `gh_repo_advisory` es cada advisory de seguridad de un repositorio recogido:
 los reportes que otros le enviaron por el reporte privado de vulnerabilidades,
@@ -1084,17 +1134,29 @@ renombrar una lista. Viaja en la consulta de cuenta que ya se pagaba: medido el
 
 `gh_contribution_day` es el único sitio donde los cuadrados verdes existen como
 datos. Con `every.families.history` puesto, llega hasta el año en que se creó
-la cuenta, a un punto de GraphQL por año. Su `level` es el tono del cuadrado, el cuartil
-del año que calcula el propio GitHub como el 0 a 4 que dibuja el perfil, y no
-es función del recuento: en una cuenta, 83 contribuciones un día y 52 otro
-fueron ambas el segundo cuartil. El cuartil es el de la ventana que se pidió,
-los últimos doce meses en la pasada y el año natural en `history`, así que un
-día que escriben ambas puede cambiar de tono entre una y otra, como en el
-perfil al elegir un año. Por eso la rejilla del dashboard tiñe cada día por su
-propio recuento: medido el 2026-09-14, la página del perfil usa los quintos del
-día más activo de la ventana, una regla que reprodujo los 366 cuadrados a
-partir de los recuentos del propio GitHub, mientras que `level` discrepaba de
-la página en 33 de esos días.
+la cuenta, a un punto de GraphQL por año. Su `level` es el `contributionLevel`
+de GraphQL del día dentro de su año natural, 0 para un cuadrado vacío y de 1 a
+4 para las cuatro franjas: un escalón del recuento del día cuyos umbrales fija
+GitHub sobre el rango que pide la consulta y no publica. La pasada y `history`
+piden años naturales completos en UTC, así que escriben el mismo tono para un
+día que escriben ambas. El tono de un año pasado es definitivo. Un día del año
+en curso puede cambiar de tono hasta el 31 de diciembre, porque los umbrales se
+mueven según se llena el año: 53 de 273 días cambiaron entre el 1 de octubre y
+el 8 de diciembre de 2026. Antes de 2.10.0 la pasada escribía el tono de los
+últimos doce meses y `history` el del año natural, y un día que escribían ambas
+cambiaba de tono en cada pasada de cualquiera de las dos: 14 días el
+2026-12-08, 161 el 2026-02-01. Una fila anterior a los últimos doce meses que
+una versión anterior escribió sin `history` conserva el tono de los doce meses
+que tuvo por última vez, hasta que una pasada de `history` la reescribe. Desde
+2.10.0, un día sale de los doce meses de la pasada con el tono definitivo de su
+año, porque la pasada pide entonces ese año completo. Tampoco es `level` el
+tono de la página del perfil: el 2026-12-08 difería de la página en 6 de los
+367 días de los últimos doce meses, y en 45 de los 365 de la vista de 2025. Por
+eso la rejilla del dashboard tiñe cada día por su propio recuento, con los
+quintos del día más activo de la ventana: medida el 2026-09-14, esa regla
+reprodujo los 366 cuadrados de la página a partir de los recuentos del propio
+GitHub. El 2026-12-08 fallaba en 8 de 367, y en 124 de los 365 de la vista de
+2025.
 
 `gh_achievement` es la única medida que no sale de la API. GitHub no lista los
 logros en REST ni en GraphQL, así que la familia lee la página pública del
@@ -1321,7 +1383,14 @@ porque el feed es el de la propia cuenta y el actor era el login en todas las
 filas; `action` y `ref_type` se escriben en todas las filas, `(none)` en un
 push. `is_unread` es un campo: leer un hilo no mueve su `updated_at`, así que la
 lectura diaria con `all=true`, la que lista un hilo leído sin respuesta,
-reescribe la misma fila en vez de abrir una segunda al lado.
+reescribe la misma fila en vez de abrir una segunda al lado. Los hilos de un
+mismo motivo, repositorio y tipo de asunto que se movieron en el mismo segundo
+son una fila: `notifications` los cuenta, e `is_unread` es verdadero cuando lo
+es alguno. 100 de los últimos 1.000 hilos de la bandeja de la cuenta
+compartían segundo así el 2026-12-08, y hasta la 2.9.0 cada una de esas filas
+valía por uno de ellos. Desde la 2.10.0 las lecturas entre una diaria y la
+siguiente piden `all=true` también, así que un hilo leído se cuenta junto a uno
+no leído de su segundo.
 
 La `url` de una notificación se deriva de la dirección de API de su asunto, y un
 asunto con una forma que el mapeo no reconoce se queda sin ella en vez de
@@ -1366,12 +1435,20 @@ con el actor que la guardó. `days_since_change` solo resume esa historia: un
 ruleset apagado un martes y encendido el viernes siguiente se lee como
 "cambiado hace tres días", y nada más de lo recogido dice que una protección
 faltó alguna vez. GitHub nombra al actor por id y tipo y no por login, así que
-la fila lleva `actor_type` como etiqueta y `actor_id` como campo. La familia es
-`rulesets`, diaria: una petición de listado por repositorio y una de historial
-por ruleset, las dos con ETag, así que un día en que nadie editó una protección
-no cuesta nada del presupuesto. Medido el 2026-09-11 contra el ruleset que
-protege el repositorio más activo medido: veinte versiones a lo largo de cinco
-meses, 3 KB, una petición core.
+la fila lleva `actor_type` como etiqueta y `actor_id` como campo. Desde la
+2.10.0 `ruleset` y `target` son el nombre y el destino que tenía el ruleset
+cuando se guardó esa versión, leídos de la propia versión; hasta entonces eran
+los de hoy, así que un cambio de nombre habría vuelto a escribir todo el
+historial con el nombre nuevo. La familia es `rulesets`, diaria: una petición
+de listado por repositorio, una de historial por ruleset y una lectura de cada
+versión, todas con ETag, así que un día en que nadie editó una protección no
+cuesta nada del presupuesto, y una versión se cobra una vez. Medido el
+2026-09-11 contra el ruleset que protege el repositorio más activo medido:
+veinte versiones a lo largo de cinco meses, 3 KB, una petición core. GitHub
+guarda unos 180 días del historial de un ruleset (el 2026-12-08 servía una
+versión de hace 142 días y ya no una de hace 190), así que una versión más
+antigua está en un almacén solo porque se recogió mientras GitHub aún la
+guardaba.
 
 `gh_rule_suite` es quién se saltó esas reglas, donde `gh_ruleset_rule` dice solo
 quién puede: una fila por push que se saltó una regla o fue bloqueado por ella,
@@ -1390,7 +1467,8 @@ no se recogen: GitHub suele escribir una suite por commit, hasta seis en una ram
 en un mismo segundo, y los 242 pases del mes del repositorio más activo eran
 tres páginas que cambian con cada push. Dos suites de un mismo repositorio,
 resultado, tipo de ref y actor en el mismo segundo son una fila cuyo `suites`
-cuenta las dos.
+cuenta las dos, y dos fallos de una misma regla en ese segundo son una fila cuyo
+`failures` cuenta los dos.
 
 GitHub guarda un mes de suites, así que un backfill llega un mes atrás y no más,
 y solo un token con admin en el repositorio puede leerlas: cualquier otro, con

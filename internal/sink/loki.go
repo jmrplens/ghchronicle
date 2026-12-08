@@ -236,8 +236,12 @@ var lokiEvents = map[string]lokiEvent{
 	// the path is what makes both work. Nothing is lost either way: logLine
 	// appends every tag and field, so name="CI" is already on the same line.
 	"gh_workflow_run": {kind: "workflow_run", family: "actions", message: func(p Point) string {
-		return fmt.Sprintf("%s on %s: %s after %ss", tagOf(p, "workflow"),
-			tagOf(p, "full_name"), tagOf(p, "conclusion"), fieldOf(p, "duration_seconds"))
+		msg := fmt.Sprintf("%s on %s: %s", tagOf(p, "workflow"), tagOf(p, "full_name"), tagOf(p, "conclusion"))
+		// Absent from a run GitHub moved whose timing it no longer serves.
+		if d := fieldOf(p, "duration_seconds"); d != "" {
+			msg += " after " + d + "s"
+		}
+		return msg
 	}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),

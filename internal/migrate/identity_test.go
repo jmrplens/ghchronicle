@@ -74,10 +74,18 @@ type pin struct {
 	Measurement string   `json:"measurement"`
 	Kind        Kind     `json:"kind"`
 	OldTags     []string `json:"old_tags"`
+	// What a move reads each row's id from, which a state file that recorded
+	// the move settled for good as much as an old tag. Left out when empty,
+	// so the pins of every other kind read as they always did.
+	Moved     string `json:"moved,omitempty"`
+	MovedFrom string `json:"moved_from,omitempty"`
 }
 
 func pinOf(m Migration) pin {
-	return pin{ID: m.ID, Release: m.Release, Measurement: m.Measurement, Kind: m.Kind, OldTags: m.OldTags}
+	return pin{
+		ID: m.ID, Release: m.Release, Measurement: m.Measurement, Kind: m.Kind, OldTags: m.OldTags,
+		Moved: m.Moved, MovedFrom: m.MovedFrom,
+	}
 }
 
 // readPins is the pinned entries, by ID.

@@ -866,13 +866,30 @@ func TestRulesetHistoryReportsWhatBroke(t *testing.T) {
 	f := newFixtureServer(t)
 	f.file("/repos/octocat/hello-world/rulesets", "rulesets.json")
 	f.file("/repos/octocat/hello-world/rulesets/21/history", "ruleset_history.json")
+	for _, v := range rulesetVersions[rulesetHistoryPath] {
+		f.file(rulesetHistoryPath+"/"+v, "ruleset_version_"+v+".json")
+	}
 	reposFail(f, "/repos/octocat/hello-world/rulesets/22/history")
 	points, err := RulesetHistory{}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err == nil {
 		t.Fatal("a 500 on one ruleset's history was not reported")
 	}
 	if got := len(byMeasurement(points)["gh_ruleset_version"]); got != 3 {
-		t.Errorf("kept %d versions, want the 3 of the history read before the failure", got)
+		t.Errorf("kept %d versions, want the 3 of the history that answered", got)
+	}
+
+	// The first ruleset's history failing leaves the second's still read.
+	g := newFixtureServer(t)
+	g.file("/repos/octocat/hello-world/rulesets", "rulesets.json")
+	reposFail(g, "/repos/octocat/hello-world/rulesets/21/history")
+	g.file(tagHistoryPath, "ruleset_history_single.json")
+	g.file(tagHistoryPath+"/49010001", "ruleset_version_49010001.json")
+	points, err = RulesetHistory{}.Collect(ctx(t), g.Client, testRepo, testNow)
+	if err == nil {
+		t.Fatal("a 500 on the first ruleset's history was not reported")
+	}
+	if got := len(byMeasurement(points)["gh_ruleset_version"]); got != 1 {
+		t.Errorf("kept %d versions, want the one of the ruleset after the failure", got)
 	}
 }
 
@@ -1139,8 +1156,10 @@ func TestTheAnalysesWalkEndsAtItsCapAnEmptyPageOrTheBound(t *testing.T) {
 	if got := reposPagesAsked(capped, path); !slices.Equal(got, []string{"1", "2", "3"}) {
 		t.Errorf("asked for pages %v, want 1, 2 and 3", got)
 	}
-	if len(points) != 300 {
-		t.Errorf("got %d analyses, want the 300 of three full pages", len(points))
+	// The cap ended the walk on a full page, so the oldest second, which
+	// the fourth page may go on, is left to a deeper read (withoutEdge).
+	if len(points) != 299 {
+		t.Errorf("got %d analyses, want the 300 of three full pages less the oldest second", len(points))
 	}
 
 	ended := newFixtureServer(t)
@@ -1173,8 +1192,9 @@ func TestTheAnalysesWalkEndsAtItsCapAnEmptyPageOrTheBound(t *testing.T) {
 	broken := newFixtureServer(t)
 	reposAnalysisPages(t, broken, 1, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
 	points, err = Analyses{Walk: Walk{Pages: 3}}.Collect(ctx(t), broken.Client, testRepo, testNow)
-	if err == nil || len(points) != 100 {
-		t.Errorf("after a 500: %d analyses, err %v; want the 100 read and the error", len(points), err)
+	if err == nil || len(points) != 99 {
+		t.Errorf("after a 500: %d analyses, err %v; want the 100 read less the oldest second, and the error",
+			len(points), err)
 	}
 }
 

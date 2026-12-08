@@ -243,6 +243,20 @@ func TestLokiNamesTheWorkflowByItsPath(t *testing.T) {
 	}
 }
 
+// TestLokiSaysNoDurationOfARunWithoutOne: a run GitHub moved whose timing it no
+// longer serves is written without duration_seconds, and its sentence ends at
+// the conclusion rather than at "after s".
+func TestLokiSaysNoDurationOfARunWithoutOne(t *testing.T) {
+	msg := lokiEvents["gh_workflow_run"].message(Point{
+		Measurement: "gh_workflow_run",
+		Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": "success"},
+		Fields:      map[string]any{"run_id": 1},
+	})
+	if msg != "ci.yml on o/r: success" {
+		t.Errorf("message = %q, want it to end at the conclusion", msg)
+	}
+}
+
 // TestEveryDatedItemIsRenderedOrRefused is the forcing function for the event
 // table.
 //
@@ -589,6 +603,36 @@ func TestLokiReadsTheDemotedStatesFromFields(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no line reads %q in:\n%s", want, joined)
 		}
+	}
+}
+
+// TestLokiNamesAStarredRepositorysLanguageByItsField: the language moved from
+// a tag to the field repo_language in 2.10.0, so the line's tail says it under
+// that name, and the sentence, which never named it, is unchanged.
+func TestLokiNamesAStarredRepositorysLanguageByItsField(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{{
+		Measurement: "gh_star_given",
+		Tags:        map[string]string{"user": "octocat", "full_name": "golang/go", "owner": "golang", "repo": "go"},
+		Fields:      map[string]any{"stars": 1, "repo_stars": 125000, "repo_language": "Go"},
+		Time:        time.Now(),
+	}})
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(got.Streams) != 1 || len(got.Streams[0].Values) != 1 {
+		t.Fatalf("pushed %+v, want one line", got.Streams)
+	}
+	line := got.Streams[0].Values[0][1]
+	if !strings.HasPrefix(line, "octocat starred golang/go") || !strings.Contains(line, `repo_language="Go"`) ||
+		strings.Contains(line, " language=") {
+		t.Errorf("the line reads %q", line)
 	}
 }
 
@@ -1135,5 +1179,47 @@ func TestAPushLokiTookButForEntriesBehindIsWritten(t *testing.T) {
 				t.Errorf("Write = %d, %v, want %d written and %d dropped", written, err, tc.written, tc.dropped)
 			}
 		})
+	}
+}
+
+// TestLokiWritesEveryThreadOfOneSecond: two inbox threads of one reason,
+// repository and subject type that moved in one second are one row in a
+// store, which counts them, and two lines in Loki, each with its own title,
+// as up to 2.9.0: Loki is handed the items as the collector wrote them, never
+// folded.
+func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	at := time.Now().Truncate(time.Second)
+	thread := func(id, title string, unread bool) Point {
+		return Point{
+			Measurement: "gh_notification", Member: id, Time: at,
+			Tags:   map[string]string{"full_name": "o/r", "reason": "ci_activity", "subject_type": "CheckSuite"},
+			Fields: map[string]any{"notifications": 1, "is_unread": unread, "title": title},
+		}
+	}
+	n, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(t.Context(), []Point{
+		thread("101", "CI failed on main", true), thread("102", "CI passed on dev", false),
+	})
+	if err != nil || n != 2 {
+		t.Fatalf("write = %d, %v", n, err)
+	}
+	var lines []string
+	for _, s := range got.Streams {
+		for _, v := range s.Values {
+			// The sentence, before the fields that follow it.
+			sentence, _, _ := strings.Cut(v[1], " full_name=")
+			lines = append(lines, sentence)
+		}
+	}
+	slices.Sort(lines)
+	want := []string{"o/r: CI failed on main (ci_activity)", "o/r: CI passed on dev (ci_activity)"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
 	}
 }

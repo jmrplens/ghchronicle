@@ -876,7 +876,7 @@ func everySinkConfig(t *testing.T, dir, dump string) *config.Config {
 // so a list of names exempted four contracts where two were meant, and the two
 // that filter were never held to anything.
 func isVerbatimDump(s sink.Sink) bool {
-	switch dump := s.(type) {
+	switch dump := sink.Inner(s).(type) {
 	case *sink.StdoutJSON:
 		return true
 	case *sink.File:
@@ -1246,10 +1246,10 @@ func TestBuildSinksWritesJSONToStdoutOnlyWhenAskedFor(t *testing.T) {
 			if len(built) != 1 {
 				t.Fatalf("built %s, want stdout alone", sinkNames(built))
 			}
-			_, isJSON := built[0].(*sink.StdoutJSON)
-			_, isLines := built[0].(*sink.Stdout)
+			_, isJSON := sink.Inner(built[0]).(*sink.StdoutJSON)
+			_, isLines := sink.Inner(built[0]).(*sink.Stdout)
 			if isJSON != tc.json || isLines == tc.json {
-				t.Errorf("stdout_format %q built %T, want JSON %v", tc.format, built[0], tc.json)
+				t.Errorf("stdout_format %q built %T, want JSON %v", tc.format, sink.Inner(built[0]), tc.json)
 			}
 		})
 	}
@@ -1285,7 +1285,7 @@ func TestBuildSinksSkipsTheLedgerOnlyForASinkThatRefusesIt(t *testing.T) {
 			if len(built) != 1 {
 				t.Fatalf("built %s, want telegraf alone", sinkNames(built))
 			}
-			if _, wrapped := built[0].(*sink.Unchanged); wrapped != tc.ledger {
+			if (sink.Filtered(built[0]) != nil) != tc.ledger {
 				t.Errorf("%s built %T, want it behind the ledger: %v", tc.name, built[0], tc.ledger)
 			}
 		})

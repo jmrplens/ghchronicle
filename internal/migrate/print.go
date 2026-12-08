@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// notComingBack labels what a migration loses in a store.
+const notComingBack = "not coming back: "
+
 // statusWidth is the status column: the longest word, "unreachable", and a
 // space.
 const statusWidth = 12
@@ -134,6 +137,11 @@ func (r Report) Print(w io.Writer) {
 func (r *Refilled) print(w io.Writer) {
 	if r == nil {
 		return
+	}
+	for _, c := range r.NotCarried {
+		fmt.Fprintf(w, "  %-*s%s in %s: %s was not carried over before the walk, so this store's refill is still "+
+			"owed and the copy is kept: %s\n", statusWidth, "refill", c.Measurement, c.Store, c.Aside,
+			oneLine(c.Err.Error()))
 	}
 	if r.Err != nil {
 		fmt.Fprintf(w, "  %-*sreading the history again did not finish, and is still owed: %s\n", statusWidth, "refill",
@@ -270,28 +278,43 @@ func printItem(w io.Writer, it Item) {
 		detail("read again: ", fmt.Sprintf("%s, %s, writing %s only", quoted(it.Refill), bound(it.Since),
 			it.Migration.Measurement))
 	}
-	if carry := it.Migration.Carry; len(carry) > 0 && len(it.Refill) > 0 {
+	if carry := it.Migration.Carry; len(carry) > 0 && (len(it.Refill) > 0 || it.Status == Pending) {
 		// Only from a copy, which only a store that sets the rows aside
-		// keeps.
-		if strings.HasPrefix(it.Action, "set aside") {
-			moved := make([]string, 0, len(carry))
-			for _, old := range slices.Sorted(maps.Keys(carry)) {
-				moved = append(moved, old+" as "+carry[old])
-			}
+		// keeps. A store behind Telegraf is read again by its operator,
+		// not by a refill, and loses the same rows.
+		moved := make([]string, 0, len(carry))
+		for _, old := range slices.Sorted(maps.Keys(carry)) {
+			moved = append(moved, old+" as "+carry[old])
+		}
+		switch {
+		case !strings.HasPrefix(it.Action, "set aside") && it.Migration.Unserved != "":
+			detail(notComingBack, it.Migration.Unserved+", which only a store that keeps a copy carries over")
+		case !strings.HasPrefix(it.Action, "set aside"):
+			detail(notComingBack, "the rows of what GitHub no longer serves, which only a store "+
+				"that keeps a copy carries over")
+		case it.Migration.CarryAll:
+			detail("carried over: ", "every row of the copy, before the history is read again, with "+
+				strings.Join(moved, ", ")+"; the walk then rewrites what GitHub still serves")
+		default:
 			detail("carried over: ", "the rows of what GitHub no longer serves, from the copy, with "+
 				strings.Join(moved, ", "))
-		} else {
-			detail("not coming back: ", "the rows of what GitHub no longer serves, which only a store "+
-				"that keeps a copy carries over")
 		}
 	}
 	for _, lost := range it.Lost {
-		detail("not coming back: ", lost)
+		detail(notComingBack, lost)
 	}
 	if it.Status != Pending {
 		return
 	}
-	if it.Safe {
+	switch {
+	case it.Safe && it.Migration.CarryAll:
+		// GitHub does not serve the whole history here (a star taken back
+		// is in no list); the carry is what loses nothing.
+		detail("", "safe to apply unattended: every row is written back from the copy before GitHub's "+
+			"history is read again, the old rows are set aside for at least 24 hours, and every row is "+
+			"this configuration's")
+		return
+	case it.Safe:
 		detail("", "safe to apply unattended: GitHub serves the whole history, the old rows are set aside "+
 			"for at least 24 hours, and every row is this configuration's")
 		return

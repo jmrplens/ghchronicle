@@ -52,11 +52,17 @@ type pushSweep struct {
 	Points string
 	// Log is everything the binary printed.
 	Log string
-	// Started and Finished bracket the run. A point carrying the date of the
-	// thing that happened falls outside that window; one stamped when the
-	// sweep looked falls inside it.
+	// Now is the instant the sweep dated itself by, the suite's: a point
+	// stamped when the sweep looked carries it exactly, and one carrying the
+	// date of the thing that happened does not.
+	Now time.Time
+	// Started and Finished bracket the run on the wall clock, for its timing.
 	Started  time.Time
 	Finished time.Time
+	// GitHub is the address of the fake the sweep read, which some urls it
+	// wrote carry: every process starts a fake of its own, so a comparison
+	// of two sweeps replaces it first.
+	GitHub string
 }
 
 var (
@@ -90,13 +96,15 @@ func pushSweepInto(ctx context.Context, tb testing.TB, s *Stack, name string) (*
 	if err != nil {
 		return nil, err
 	}
-	sweep := &pushSweep{Dir: dir, Points: filepath.Join(dir, "points.jsonl")}
+	sweep := &pushSweep{Dir: dir, Points: filepath.Join(dir, "points.jsonl"), Now: suiteNow()}
 	gh := newSQLStoresGitHub(tb)
+	sweep.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := pushSweepConfig(sweep, s, gh.URL())
 	if err != nil {
 		return nil, err
 	}
 	sweep.Started = time.Now().UTC()
+	tb.Logf("sweep %s started %s dated %s", name, sweep.Started.Format(time.RFC3339), sweep.Now.Format(time.RFC3339))
 	sweep.Log, err = sqlStoresExec(ctx, tb, binary, cfg)
 	sweep.Finished = time.Now().UTC()
 	if writeErr := os.WriteFile(filepath.Join(dir, "sweep.log"), []byte(sweep.Log), 0o600); writeErr != nil {
@@ -260,6 +268,10 @@ type exporterSweep struct {
 	// Log is everything the process printed up to the moment the first sweep
 	// finished.
 	Log string
+	// GitHub is the address of the fake the sweep read, which some urls it
+	// wrote carry: every process starts a fake of its own, so a comparison
+	// of two sweeps replaces it first.
+	GitHub string
 }
 
 // startExporterSweep runs the collector as it runs in production, waits for
@@ -269,7 +281,9 @@ type exporterSweep struct {
 // build the exporter when -once is given, because a page that stops being
 // served the moment the sweep ends serves nobody. So this is the long-running
 // mode, with every family on a long cadence and Prime doing the first sweep,
-// which is exactly the shape the exporter is meant for.
+// which is exactly the shape the exporter is meant for. Dated at the suite's
+// instant like every other process here, it never sweeps a second time while
+// a test reads it: nothing comes due under a clock that does not move.
 func startExporterSweep(t *testing.T) *exporterSweep {
 	t.Helper()
 	ctx := t.Context()
@@ -291,6 +305,7 @@ func startExporterSweep(t *testing.T) *exporterSweep {
 		Dir:  dir,
 	}
 	gh := newSQLStoresGitHub(t)
+	run.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := exporterConfig(dir, gh.URL(), port)
 	if err != nil {
 		t.Fatalf("writing the exporter config: %v", err)
@@ -302,6 +317,7 @@ func startExporterSweep(t *testing.T) *exporterSweep {
 	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	cmd := exec.CommandContext(runCtx, binary, "-config", cfg)
 	cmd.Env = collectorEnviron()
+	t.Logf("sweep exporter started %s dated %s", time.Now().UTC().Format(time.RFC3339), suiteNow().Format(time.RFC3339))
 	out := &syncBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if startErr := cmd.Start(); startErr != nil {

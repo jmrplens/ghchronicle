@@ -80,6 +80,18 @@ it has already written.
   slot the timestamp names. All four converge for the same reason.
 </Aside>
 
+The same identity has a second side: two items with every tag alike, dated in
+the same second, are one row, because GitHub dates to the second. Up to 2.9.0
+that kept one of two workflow runs that finished in the same second, 106 of
+1,000 runs of one busy repository's week. Since 2.10.0 a run and a job carry
+their own id into the time: each is written at its second plus 1 ms and its id
+modulo 999,000 in microseconds, the same instant on every read, so re-collection
+still converges. A store receives that instant once it holds no run or job on
+the second, which for a store written before is once `-migrate -yes` has moved
+them (see [To 2.10.0](/ghchronicle/install/upgrading/#to-2100)). Inbox threads,
+code scanning analyses, artifacts and rule suites that share a second are one
+row that counts them instead, which is what their panels sum.
+
 ## What Prometheus structurally cannot hold
 
 Prometheus stamps a sample at scrape time. It does not take a timestamp from

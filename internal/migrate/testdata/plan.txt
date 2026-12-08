@@ -20,6 +20,18 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               read again: discussions and outbound, since 2023-11-14, writing gh_discussion_comment only
               safe to apply unattended: GitHub serves the whole history, the old rows are set aside for at least 24 hours, and every row is this configuration's
   not needed  2.9.0/gh_dependabot_alert_item/severity_relationship_scope: no row of gh_dependabot_alert_item carries relationship, scope or severity
+  not needed  2.10.0/gh_artifact/fold: the store holds no gh_artifact
+  not needed  2.10.0/gh_code_scanning_analysis/fold: the store holds no gh_code_scanning_analysis
+  not needed  2.10.0/gh_notification/fold: the store holds no gh_notification
+  not needed  2.10.0/gh_rule_suite/fold: the store holds no gh_rule_suite
+  not needed  2.10.0/gh_ruleset_version/ruleset: the store holds no gh_ruleset_version
+  not needed  2.10.0/gh_star_given/language: the store holds no gh_star_given
+  not needed  2.10.0/gh_workflow_job/instant: no row of gh_workflow_job dated on a whole second carries job_id or an id at the end of url; 3 rows on a whole second carry none and stay where they are
+  pending     2.10.0/gh_workflow_run/instant
+              rows of gh_workflow_run dated on a whole second carry run_id
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              move: every row of gh_workflow_run is first written, at its own instant, to a file beside the state file, a day at a time, newest first, each day held to the rows the server counts in it; then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back and each day's rows counted again before it is removed. A stop after the file is written resumes from it at the next -migrate -yes
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 loki
   nothing to migrate: a stream is its job, kind and configured labels, and a tag change moves none of them
@@ -40,7 +52,44 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.9.0; this store cannot be asked
               why: severity, relationship and scope were tags, so an alert GitHub re-rated, or whose relationship it resolved after raising it, is two rows at one instant
               drop gh_dependabot_alert_item in the store behind Telegraf, then read security again through it with -backfill -families security
+              not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: ghchronicle cannot reach the store behind Telegraf
+  note        2.10.0/gh_artifact/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the artifacts of one name created in one second; a row since counts them in the new field artifacts and adds up their sizes, and GitHub deletes artifacts at their retention, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_code_scanning_analysis/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one second; a row since counts them in analyses, and GitHub prunes analyses, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_notification/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that moved in one second (100 of the last 1,000 of the inbox were left out so); a row since counts them in notifications, and the inbox forgets after three months
+              nothing is changed
+  note        2.10.0/gh_rule_suite/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
+              nothing is changed
+  note        2.10.0/gh_ruleset_version/ruleset
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: ruleset and target hold what the ruleset was called and aimed at when each version was saved; before 2.10.0 they held what it was called when the version was read, so a store that first read a ruleset after a rename keeps one more row for each earlier version GitHub still serves
+              nothing is changed
+  pending     2.10.0/gh_star_given/language
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: language was a tag holding the starred repository's language as last read, so a star given to a repository whose language GitHub detected again is two rows at one instant
+              drop gh_star_given in the store behind Telegraf, then read outbound again through it with -backfill -families outbound
+              not coming back: stars taken back, and the earlier star of a repository starred again, which only a store that keeps a copy carries over
+              needs your word: ghchronicle cannot reach the store behind Telegraf
+  pending     2.10.0/gh_workflow_job/instant
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_job on the second whoever first wrote it: only the move recorded as applied says otherwise
+              why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
+              nothing is sent: move every row of gh_workflow_job dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and job_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
+  pending     2.10.0/gh_workflow_run/instant
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_run on the second whoever first wrote it: only the move recorded as applied says otherwise
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              nothing is sent: move every row of gh_workflow_run dated on a whole second in the store behind Telegraf to the instant ghchronicle gives it (its second plus 1 ms and run_id modulo 999,000 microseconds), then apply this to record it; from then on Telegraf is sent each item at its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 graphite  addr=graphite:2003 prefix=github
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -66,6 +115,37 @@ graphite  addr=graphite:2003 prefix=github
               read again: security, with no bound, writing gh_dependabot_alert_item only
               not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: only whoever runs the Graphite host can remove its files
+  note        2.10.0/gh_artifact/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the artifacts of one name created in one second; a row since counts them in the new field artifacts and adds up their sizes, and GitHub deletes artifacts at their retention, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_code_scanning_analysis/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one second; a row since counts them in analyses, and GitHub prunes analyses, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_notification/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that moved in one second (100 of the last 1,000 of the inbox were left out so); a row since counts them in notifications, and the inbox forgets after three months
+              nothing is changed
+  note        2.10.0/gh_rule_suite/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
+              nothing is changed
+  note        2.10.0/gh_ruleset_version/ruleset
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: ruleset and target hold what the ruleset was called and aimed at when each version was saved; before 2.10.0 they held what it was called when the version was read, so a store that first read a ruleset after a rename keeps one more row for each earlier version GitHub still serves
+              nothing is changed
+  pending     2.10.0/gh_star_given/language
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: language was a tag holding the starred repository's language as last read, so a star given to a repository whose language GitHub detected again is two rows at one instant
+              on the Graphite host, remove the old paths, one node deeper than the new ones:
+                find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete
+                find <storage>/whisper/github/star_given -type d -empty -delete
+              read again: outbound, with no bound, writing gh_star_given only
+              not coming back: stars taken back, and the earlier star of a repository starred again, which only a store that keeps a copy carries over
+              needs your word: only whoever runs the Graphite host can remove its files
+  not needed  2.10.0/gh_workflow_job/instant: a path holds one value a second, so a row moved inside its second lands where it was
+  not needed  2.10.0/gh_workflow_run/instant: a path holds one value a second, so a row moved inside its second lands where it was
 
 sql  path=<dir>/points.sql
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -87,6 +167,43 @@ sql  path=<dir>/points.sql
               read again: security, with no bound, writing gh_dependabot_alert_item only
               not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: the DROP reaches whatever the file is replayed into, where nothing is kept aside
+  note        2.10.0/gh_artifact/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the artifacts of one name created in one second; a row since counts them in the new field artifacts and adds up their sizes, and GitHub deletes artifacts at their retention, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_code_scanning_analysis/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the analyses of one tool, ref and category made in one second; a row since counts them in analyses, and GitHub prunes analyses, so the older rows are kept as they are
+              nothing is changed
+  note        2.10.0/gh_notification/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: rows dated before 2.10.0 hold one of the threads of one reason, repository and kind that moved in one second (100 of the last 1,000 of the inbox were left out so); a row since counts them in notifications, and the inbox forgets after three months
+              nothing is changed
+  note        2.10.0/gh_rule_suite/fold
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: the suites of one push past a rule were already one row that counts them; since 2.10.0 the stores fold them, so the exporter counts each suite and Loki writes a line of each, and no stored value changes
+              nothing is changed
+  note        2.10.0/gh_ruleset_version/ruleset
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: ruleset and target hold what the ruleset was called and aimed at when each version was saved; before 2.10.0 they held what it was called when the version was read, so a store that first read a ruleset after a rename keeps one more row for each earlier version GitHub still serves
+              nothing is changed
+  pending     2.10.0/gh_star_given/language
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.10.0; this store cannot be asked
+              why: language was a tag holding the starred repository's language as last read, so a star given to a repository whose language GitHub detected again is two rows at one instant
+              write DROP TABLE IF EXISTS "gh_star_given"; into the file, ahead of the rows read again
+              read again: outbound, with no bound, writing gh_star_given only
+              not coming back: stars taken back, and the earlier star of a repository starred again, which only a store that keeps a copy carries over
+              needs your word: the DROP reaches whatever the file is replayed into, where nothing is kept aside
+  pending     2.10.0/gh_workflow_job/instant
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_job on the second whoever first wrote it: only the move recorded as applied says otherwise
+              why: two jobs of one name, workflow and attempt that finished in the same second in two runs were one row; each job now has an instant of its own inside that second, taken from its id
+              write into the file, in one transaction, the statements that move every row of gh_workflow_job dated on a whole second to its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
+  pending     2.10.0/gh_workflow_run/instant
+              this store cannot be asked, and what it is replayed into or feeds may hold gh_workflow_run on the second whoever first wrote it: only the move recorded as applied says otherwise
+              why: two runs of one workflow, event, conclusion and actor that finished in the same second were one row (106 of 1,000 runs of one busy repository's week, about 2% of the account's November); each run now has an instant of its own inside that second, taken from its id
+              write into the file, in one transaction, the statements that move every row of gh_workflow_run dated on a whole second to its own instant
+              needs your word: a move is applied only by -migrate -yes: the store's own rows are the only source of the runs and jobs GitHub no longer serves, so nothing moves them unasked
 
 postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   pending     1.0.0/gh_code_scanning_alert_item/state
@@ -108,8 +225,16 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
               read again: discussions and outbound, since 2023-11-14, writing gh_discussion_comment only
               needs your word: it holds rows of hubot, which this configuration does not collect; set aside, they come back only when the configuration that collects them reads them again
   not needed  2.9.0/gh_dependabot_alert_item/severity_relationship_scope: no row of gh_dependabot_alert_item carries relationship, scope or severity
+  not needed  2.10.0/gh_artifact/fold: the store holds no gh_artifact
+  not needed  2.10.0/gh_code_scanning_analysis/fold: the store holds no gh_code_scanning_analysis
+  not needed  2.10.0/gh_notification/fold: the store holds no gh_notification
+  not needed  2.10.0/gh_rule_suite/fold: the store holds no gh_rule_suite
+  not needed  2.10.0/gh_ruleset_version/ruleset: the store holds no gh_ruleset_version
+  not needed  2.10.0/gh_star_given/language: the store holds no gh_star_given
+  not needed  2.10.0/gh_workflow_job/instant: the store holds no gh_workflow_job
+  not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-10 pending, 5 noted, elasticsearch did not answer. Nothing was changed.
+18 pending, 20 noted, elasticsearch did not answer. Nothing was changed.

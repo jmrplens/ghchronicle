@@ -206,6 +206,46 @@ arranque lo vuelve a intentar; InfluxDB purga la copia según su propio
 calendario, debiera lo que debiera, 72 horas después por defecto, así que un
 traslado que siga fallando entonces pierde esas filas.
 
+**El movimiento de la 2.10.0 pasa por un fichero.** Una ejecución o un job
+guardado en su segundo se mueve a un instante propio (ver [A la
+2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100)) solo con `-migrate -yes`,
+nunca en un arranque. InfluxDB 3 no puede cambiar el tiempo de una fila en el
+sitio, así que el movimiento cuenta las filas de la tabla por día un mes cada
+vez, empezando por el más reciente, desde la fila más antigua que el servidor
+nombra hasta la más reciente sea cual sea su fecha, y lee cada día por
+separado, cada valor con el tipo de su catálogo, a un fichero de line protocol
+comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, escrito y
+sincronizado antes de borrar nada. Un día de los jobs de producción son como
+mucho 9.739 filas, 5,5 MB de JSON respondidos en 0,08 s. Medido contra el
+InfluxDB 3 Enterprise 3.12.3 de producción el 2026-12-08, volcando sin borrar,
+las 78.195 ejecuciones tardaron 6,1 s y ocuparon 5,0 MB, y los 526.058 jobs
+28,6 s y 21,0 MB, así que el disco en el que está el fichero de estado,
+`ghchronicle-state.json` en el directorio de trabajo cuando `state_file` no
+está puesto, necesita sitio para los dos. Cuánto tarda la reescritura no se
+midió. Un día que responde
+menos filas de las que el servidor contó en él, o una tabla cuya fila más
+antigua el servidor no nombra, lo que Core rechaza pasado su límite de ficheros
+por consulta, detiene el movimiento antes de borrar nada, así que ese almacén
+sigue recibiendo ejecuciones y jobs en su segundo. Una ejecución que la 2.10.0
+ya escribió en su instante propio conserva sus valores frente a la fila movida
+sobre ella, como en los demás almacenes. Después el movimiento borra la tabla,
+que InfluxDB aparta como cualquier otra, 72 horas por defecto; reescribe el
+fichero por la API de escritura; y vuelve a contar las filas de cada día, y
+quita el fichero cuando cada día guarda al menos tantas como volcó: lo que
+guardaba el fichero está entonces en la tabla, y la copia que el servidor
+guarda es la de la tabla tal como estaba. Un registro junto al fichero,
+`.json`, dice hasta dónde llegó, así que un movimiento cortado después de
+enviar el borrado reescribe primero el fichero en el siguiente `-migrate -yes`,
+guarde la tabla lo que guarde para entonces, y nunca lo sobrescribe. Un
+arranque no lo reanuda: hasta ese `-migrate -yes`, la tabla guarda lo que se
+reescribió y lo que el servicio escribió desde entonces, cada elemento en su
+instante propio, y el arranque avisa de que el movimiento está pendiente y
+nombra el fichero. Antes de leer nada, el movimiento pregunta un mes cada vez
+si alguna fila está en el segundo, una consulta `LIMIT 1` cada vez, que
+respondieron en 15 a 50 ms en producción. A InfluxDB 2 no se le pregunta ni se
+le mueve: un borrado ahí es definitivo, así que el plan lo lleva como nota y el
+bucket sigue recibiendo ejecuciones y jobs en su segundo.
+
 ### Antes de la 3.2 la copia se queda
 
 **Medido contra InfluxDB 3 Core 3.0.0, 3.0.3 y 3.1.0**, ninguna de las cuales

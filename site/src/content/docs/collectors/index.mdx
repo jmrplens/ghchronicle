@@ -257,11 +257,13 @@ written only when `advisories.unpublished_details` is on.
 
 ## Account
 
-**`account`** is one GraphQL query and the cheapest thing in the project. It
-returns the full 366-day contribution calendar, every contribution total, the
-per-repository commit breakdown and the sponsors block for **one point of a
-five thousand point budget**. The same data over REST would be dozens of calls
-and would not include the calendar at all.
+**`account`** is two GraphQL queries, a point each, and the cheapest thing in
+the project. The first returns the full 366-day contribution calendar, every
+contribution total, the per-repository commit breakdown and the sponsors block;
+the second, the shade of each of those days, asked of every calendar year they
+span. Together they cost **two points of a five thousand point budget**. The
+same data over REST would be dozens of calls and would not include the calendar
+at all.
 
 **`profile`** collects packages, gists, social accounts and the follower graph.
 Packages come from REST deliberately: GraphQL reports zero packages for an

@@ -432,7 +432,7 @@ que pasaron al relanzarlos, el paso que falla en vez del job, los workflows
 declarados sin ejecuciones en el rango, los artefactos creados en el tiempo y
 cuánto del almacenamiento de artefactos se llegó a contar.
 
-![La sección Continuous integration: un grupo de tarjetas con 1,51 mil ejecuciones, un 90,2 por ciento de éxito, 84 ejecuciones sin resolver, 15,2 minutos por ejecución, 34 segundos de espera en cola, 141 mebibytes de artefactos y 3,08 gibibytes de caché; ejecuciones por día según su resultado; duración y espera en cola en el tiempo; almacenamiento de artefactos en el tiempo con una línea por repositorio; y las tablas de workflows, jobs más lentos, pasos más lentos, minutos gastados en ejecuciones fallidas, workflows que fallan una y otra vez, pasos que fallan y artefactos](../../../../assets/dashboards/continuous-integration.png)
+![La sección Continuous integration: un grupo de tarjetas con 1,45 mil ejecuciones, un 89,2 por ciento de éxito, 77 ejecuciones sin resolver, 15,5 minutos por ejecución, 35 segundos de espera en cola, 141 mebibytes de artefactos recorridos y 3,08 gibibytes de caché; ejecuciones por día según su resultado; duración y espera en cola en el tiempo; almacenamiento de artefactos en el tiempo con una línea por repositorio; las tablas de workflows, jobs más lentos y pasos más lentos; el tiempo en ejecuciones sin éxito por repositorio junto a los workflows que fallan una y otra vez; los jobs que pasaron al reintentarse, encabezados por Publish container en cli con 5; los pasos que fallan junto a los dos workflows inactivos en el rango, uno de ellos desactivado; artefactos creados por día y el recuento de artefactos](../../../../assets/dashboards/continuous-integration.png)
 
 La espera en cola es una cifra de job. La de la ejecución mete la espera dentro
 de la duración, así que una ejecución que tardó veinte minutos porque un job
@@ -588,7 +588,7 @@ entornos, las ramas estancadas, las reglas de protección de rama, las reglas de
 cada ruleset con quién puede saltárselas, cuándo cambió cada ruleset, y los
 despliegues en el tiempo y por entorno.
 
-![La sección Delivery and access: un medidor con 20,1 por ciento de fallo de webhooks, entregas por hora según el código de estado, la tabla de endpoints con legacy.example.net fallando la mayoría de sus entregas, la tabla de rulesets, la de claves de despliegue, el panel de texto sobre la salida de los jobs fallidos, los webhooks configurados, las tablas de entornos y de ramas estancadas, las reglas de protección de rama por repositorio, las reglas de ruleset con sus excepciones, los cambios de ruleset, los despliegues por día y entorno, y la tabla de despliegues por entorno](../../../../assets/dashboards/delivery-and-access.png)
+![La sección Delivery and access: un medidor con 21,8 por ciento de fallo de webhooks, entregas por hora según el código de estado, la tabla de endpoints con legacy.example.net fallando la mayoría de sus entregas, la tabla de rulesets, la de claves de despliegue, el panel de texto sobre la salida de los jobs fallidos y dónde activarla, los webhooks configurados, las tablas de entornos y de ramas estancadas, las reglas de protección de rama por repositorio, las reglas de ruleset con sus excepciones, los cambios de ruleset, los despliegues por día y entorno, y la tabla de despliegues por entorno](../../../../assets/dashboards/delivery-and-access.png)
 
 Los webhooks fallan en silencio. Medido, un hook llevaba respondiendo 403 en
 setenta y ocho de sus últimas cien entregas y no había nada en ninguna parte
@@ -660,7 +660,7 @@ seguridad en las dos direcciones: los de estos repositorios, reportes recibidos
 y los de los propios mantenedores, y los que esta cuenta reportó en repositorios
 ajenos.
 
-![La sección Security: la tarjeta de alertas abiertas con 25 de Dependabot y 29 de code scanning, alertas por severidad y por ecosistema, alertas abiertas por severidad en el tiempo, la tabla de funciones de seguridad con on y off por repositorio, ejecuciones de code scanning por día y herramienta, la tabla de tiempo hasta resolver con cada aviso y su CVSS, las alertas de escaneo resueltas, los resultados por herramienta, las alertas abiertas más antiguas, las tablas de ajustes de seguridad y de configuración por defecto de code scanning, los permisos del token de los workflows, la tabla de rotación de secretos y las dos tablas de advisories, cinco recibidos en estados desde borrador hasta publicado y cuatro reportados en otros repositorios, con los no publicados diciendo (not published)](../../../../assets/dashboards/security.png)
+![La sección Security: la tarjeta de alertas abiertas con 25 de Dependabot y 29 de code scanning, alertas por severidad y por ecosistema, alertas abiertas por severidad en el tiempo, la tabla de funciones de seguridad con on y off por repositorio, ejecuciones de code scanning por día y herramienta, la tabla de tiempo hasta resolver con cada aviso y su CVSS, las alertas de escaneo resueltas, los resultados por herramienta, las alertas abiertas más antiguas, las tablas de ajustes de seguridad y de configuración por defecto de code scanning, los permisos del token de los workflows, la tabla de rotación de secretos, las dos tablas de advisories, cinco recibidos en estados desde borrador hasta publicado y cuatro reportados en otros repositorios, con los no publicados diciendo (not published), las correcciones enviadas para cuatro de los avisos reportados, dos fusionadas, una cerrada y una abierta, la cerrada y la abierta con (not published), y las reglas sorteadas o incumplidas al hacer push, cada una con su regla, su ruleset y su ref](../../../../assets/dashboards/security.png)
 
 La tabla de funciones es lo que distingue "no hay alertas" de "la función está
 apagada". Sin `gh_security_feature`, un repositorio con Dependabot desactivado
@@ -757,7 +757,7 @@ Bruto, la parte cubierta por el plan, lo que de verdad se facturó, los minutos
 de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU,
 el uso por repositorio y los créditos de IA por modelo.
 
-![La sección Cost: un grupo de tarjetas con 360 dólares brutos, 249 cubiertos por el plan, 111 facturados de verdad y 21,9 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
+![La sección Cost: un grupo de tarjetas con 386 dólares brutos, 312 cubiertos por el plan, 74,0 facturados de verdad y 22,1 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; los créditos de IA por día apilados por modelo; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
 
 Bruto, descuento y neto se guardan los tres en vez de derivar uno de los otros,
 porque el neto no siempre es cero y el descuento es donde aparece el crédito
@@ -806,6 +806,8 @@ Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
 Dos tablas de cada organización de `targets.orgs`, su gente y su maquinaria, y
 después su propia factura: a cuánto ascendió, el coste y los minutos de Actions
 a lo largo del tiempo por organización, y el uso por repositorio.
+
+![La sección Organizations de dos organizaciones: la tabla de gente, acme-oss con 23 miembros, 4 propietarios y 18 asientos de Copilot de los que se usaron 12, y acme-labs con 6 miembros; la tabla de maquinaria con repositorios, runners, secretos, variables, webhooks, apps, proyectos y caché de Actions; un grupo de tarjetas con 1,21 mil dólares brutos, 140 cubiertos por el plan, 1,07 mil facturados y 23,2 mil minutos de Actions; el coste y los minutos de Actions por día y organización; y el uso por repositorio encabezado por acme-oss/website](../../../../assets/dashboards/organizations.png)
 
 La gente son los miembros y cuántos de ellos son propietarios de la
 organización, sus equipos, los colaboradores externos con acceso a algún
@@ -994,7 +996,7 @@ de cada uno de los quince límites de GitHub en el tiempo, una tabla con todos
 ellos ordenada por cuánto se ha gastado de cada uno, y debajo de esas dos el
 informe de la fila sobre el propio barrido.
 
-![La sección The collector itself: el presupuesto de peticiones usado por cubo en el rango, y la tabla de todos los cubos con su límite, el máximo usado y el mínimo restante, encabezada por core con 3134 usados de 5000 y 1866 restantes](../../../../assets/dashboards/the-collector-itself.png)
+![La sección The collector itself: el presupuesto de peticiones usado por cubo en el rango, la tabla de todos los cubos con su límite, el máximo usado y el mínimo restante, encabezada por core con 2801 usados de 5000 y 2199 restantes, la tabla de cada familia con sus fallos y el motivo, encabezada por deps con 6 not ready, y qué falló y dónde, cada fila con su familia, su repositorio, el motivo y lo que dijo GitHub](../../../../assets/dashboards/the-collector-itself.png)
 
 El gráfico muestra solo los cubos con más de treinta peticiones, porque el de
 búsqueda tiene treinta por minuto y aplastaría el eje. Leer todo esto no cuesta

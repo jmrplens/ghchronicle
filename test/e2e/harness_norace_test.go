@@ -8,9 +8,9 @@ package e2e
 import "time"
 
 // collectorBuildArgs returns the `go build` arguments for the collector under
-// test.
-func collectorBuildArgs(out string) []string {
-	return []string{"build", "-o", out, "github.com/jmrplens/ghchronicle/v2/cmd/ghchronicle"}
+// test, linked with ldflags (see buildArgs).
+func collectorBuildArgs(out string, ldflags ...string) []string {
+	return buildArgs([]string{"build", "-o", out}, ldflags)
 }
 
 // collectorBuildTimeout bounds that build.
