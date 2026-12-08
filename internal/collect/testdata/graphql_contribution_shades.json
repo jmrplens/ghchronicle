@@ -1,0 +1,26 @@
+{
+  "data": {
+    "user": {
+      "y0": {
+        "contributionCalendar": {
+          "weeks": [
+            {"contributionDays": [
+              {"date": "2026-08-30", "contributionLevel": "NONE"},
+              {"date": "2026-08-31", "contributionLevel": "SECOND_QUARTILE"},
+              {"date": "2026-09-01", "contributionLevel": "THIRD_QUARTILE"}
+            ]},
+            {"contributionDays": [
+              {"date": "2026-09-06", "contributionLevel": "FIRST_QUARTILE"},
+              {"date": "2026-09-07", "contributionLevel": "FOURTH_QUARTILE"}
+            ]}
+          ]
+        }
+      },
+      "y1": {
+        "contributionCalendar": {
+          "weeks": []
+        }
+      }
+    }
+  }
+}

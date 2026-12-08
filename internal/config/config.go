@@ -664,7 +664,7 @@ var defaultEvery = map[string]family{
 	},
 	"account": {
 		every: 1 * time.Hour, group: "account",
-		why: "the contribution calendar moves with every contribution and the profile's counts with every follow and star, and a pass is one GraphQL point and seven REST requests, of which only the profile is charged: GitHub all but never answered it with a 304, once in 48 conditional reads, and the six package listings answer one until a package changes",
+		why: "the contribution calendar moves with every contribution and the profile's counts with every follow and star, and a pass is two GraphQL points and seven REST requests, of which only the profile is charged: GitHub all but never answered it with a 304, once in 48 conditional reads, and the six package listings answer one until a package changes",
 	},
 	"billing": {
 		every: 1 * time.Hour, group: "account",

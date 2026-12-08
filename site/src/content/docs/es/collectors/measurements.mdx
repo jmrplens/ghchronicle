@@ -1084,17 +1084,29 @@ renombrar una lista. Viaja en la consulta de cuenta que ya se pagaba: medido el
 
 `gh_contribution_day` es el único sitio donde los cuadrados verdes existen como
 datos. Con `every.families.history` puesto, llega hasta el año en que se creó
-la cuenta, a un punto de GraphQL por año. Su `level` es el tono del cuadrado, el cuartil
-del año que calcula el propio GitHub como el 0 a 4 que dibuja el perfil, y no
-es función del recuento: en una cuenta, 83 contribuciones un día y 52 otro
-fueron ambas el segundo cuartil. El cuartil es el de la ventana que se pidió,
-los últimos doce meses en la pasada y el año natural en `history`, así que un
-día que escriben ambas puede cambiar de tono entre una y otra, como en el
-perfil al elegir un año. Por eso la rejilla del dashboard tiñe cada día por su
-propio recuento: medido el 2026-09-14, la página del perfil usa los quintos del
-día más activo de la ventana, una regla que reprodujo los 366 cuadrados a
-partir de los recuentos del propio GitHub, mientras que `level` discrepaba de
-la página en 33 de esos días.
+la cuenta, a un punto de GraphQL por año. Su `level` es el `contributionLevel`
+de GraphQL del día dentro de su año natural, 0 para un cuadrado vacío y de 1 a
+4 para las cuatro franjas: un escalón del recuento del día cuyos umbrales fija
+GitHub sobre el rango que pide la consulta y no publica. La pasada y `history`
+piden años naturales completos en UTC, así que escriben el mismo tono para un
+día que escriben ambas. El tono de un año pasado es definitivo. Un día del año
+en curso puede cambiar de tono hasta el 31 de diciembre, porque los umbrales se
+mueven según se llena el año: 53 de 273 días cambiaron entre el 1 de octubre y
+el 8 de diciembre de 2026. Antes de 2.10.0 la pasada escribía el tono de los
+últimos doce meses y `history` el del año natural, y un día que escribían ambas
+cambiaba de tono en cada pasada de cualquiera de las dos: 14 días el
+2026-12-08, 161 el 2026-02-01. Una fila anterior a los últimos doce meses que
+una versión anterior escribió sin `history` conserva el tono de los doce meses
+que tuvo por última vez, hasta que una pasada de `history` la reescribe. Desde
+2.10.0, un día sale de los doce meses de la pasada con el tono definitivo de su
+año, porque la pasada pide entonces ese año completo. Tampoco es `level` el
+tono de la página del perfil: el 2026-12-08 difería de la página en 6 de los
+367 días de los últimos doce meses, y en 45 de los 365 de la vista de 2025. Por
+eso la rejilla del dashboard tiñe cada día por su propio recuento, con los
+quintos del día más activo de la ventana: medida el 2026-09-14, esa regla
+reprodujo los 366 cuadrados de la página a partir de los recuentos del propio
+GitHub. El 2026-12-08 fallaba en 8 de 367, y en 124 de los 365 de la vista de
+2025.
 
 `gh_achievement` es la única medida que no sale de la API. GitHub no lista los
 logros en REST ni en GraphQL, así que la familia lee la página pública del

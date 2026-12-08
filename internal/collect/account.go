@@ -2,7 +2,10 @@ package collect
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,13 +16,15 @@ import (
 
 // Account collects everything about the person rather than a repository.
 //
-// It is one GraphQL query plus one REST request. Measured against the live
-// API, asking for the full 366-day contribution calendar, every contribution
-// total, the per-repository breakdown, the pinned items, the profile flags and
-// the whole sponsors block cost exactly one point out of 5000. The same data
+// It is two GraphQL queries, a point each, beside the REST requests for the
+// follow count, which GraphQL gets wrong (see followingCount), and for the
+// packages, which GraphQL does not see (see packageCount). The first is the
+// contribution calendar, every contribution total, the per-repository
+// breakdown, the pinned items, the profile flags and the whole sponsors block:
+// measured against the live API, one point out of 5000, where the same data
 // over REST would be dozens of calls and would not include the calendar at
-// all, which exists nowhere else. The one REST request is for the follow
-// count, which GraphQL gets wrong; see Collect.
+// all, which exists nowhere else. The second is the shade of every calendar
+// year the calendar spans (see shadesQuery).
 type Account struct {
 	Login string
 }
@@ -98,7 +103,7 @@ var accountQuery = partedQuery{
       restrictedContributionsCount
       contributionCalendar {
         totalContributions
-        weeks { contributionDays { date contributionCount contributionLevel } }
+        weeks { contributionDays { date contributionCount } }
       }
       totalRepositoriesWithContributedCommits
       totalRepositoriesWithContributedIssues
@@ -137,17 +142,119 @@ var accountQuery = partedQuery{
 	},
 }
 
-// calendarSquare is one square of the contribution calendar, as both the
-// account query and the history query read it.
+// calendarSquare is one square of the contribution calendar, as the account
+// query, the shades query and the history query read it.
 type calendarSquare struct {
 	Date  string `json:"date"`
 	Count int    `json:"contributionCount"`
-	// Level is the square's shade, which is GitHub's own quartile of the
-	// year and not a function of the count alone: on 2026-09-12 this
-	// account's 83 contributions of the 10th were SECOND_QUARTILE and 52
-	// were the same. It is the one number a grid drawn from these rows
-	// cannot compute for itself.
+	// Level is GraphQL's contributionLevel: a step of the day's count whose
+	// thresholds GitHub sets over the range the query asked for and does not
+	// publish, so one day asked in two ranges can come back in two shades
+	// with one count. That is why every family that writes it asks whole UTC
+	// calendar years for it (calendarYear). Nor is it the profile page's
+	// shade: on 2026-12-08 it differed from the page on 6 of the trailing
+	// year's 367 days.
 	Level string `json:"contributionLevel"`
+}
+
+// calendarYear is the range a year's calendar is asked for, by History and by
+// the account's shades alike, the year in progress included. GitHub sets the
+// thresholds of contributionLevel over the range asked, so two families that
+// asked two ranges wrote two shades of one day and the last to run won (14 of
+// 367 days on 2026-12-08, 161 on 2026-02-01). Whole days at both ends, since
+// bounds at other times answered inconsistently; a future day comes back as 0
+// and NONE, and the year asked whole answered the same totals and the same
+// shades as the year to now (2026-12-08, 342 days).
+func calendarYear(year int) (from, to time.Time) {
+	return time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(year, 12, 31, 23, 59, 59, 0, time.UTC)
+}
+
+// shadesQuery is the shade of every day of each of years, one whole UTC
+// calendar year a part, asked beside the account query rather than inside it:
+// that query already met the gateway's ten seconds 5 to 6 times in 516 asks
+// (2026-11-17 to 2026-12-08), and this one answered two years in 0.75 to 2.74
+// s and three for one point in 63 KB (2026-12-08). It is named so a fake can
+// tell it from the history query, which asks the same field with the same
+// argument names. The aliases are by position, y0 the oldest year asked.
+func shadesQuery(years []int) (partedQuery, map[string]any) {
+	q := partedQuery{
+		name:  "contributionShades",
+		decls: map[string]string{"login": gqlString},
+		open:  "  user(login: $login) {", close: "  }", shared: []string{"login"},
+	}
+	vars := map[string]any{}
+	for i, year := range years {
+		from, to := "from"+strconv.Itoa(i), "to"+strconv.Itoa(i)
+		q.decls[from], q.decls[to] = "DateTime!", "DateTime!"
+		start, end := calendarYear(year)
+		vars[from], vars[to] = start.Format(time.RFC3339), end.Format(time.RFC3339)
+		q.parts = append(q.parts, queryPart{
+			selection: fmt.Sprintf(`    y%d: contributionsCollection(from: $%s, to: $%s) {
+      contributionCalendar { weeks { contributionDays { date contributionLevel } } }
+    }`, i, from, to),
+			vars: []string{from, to},
+		})
+	}
+	return q, vars
+}
+
+// calendarYears is every year the calendar's days fall in, oldest first: two
+// on most days, and three in the first week of January, when the trailing
+// window starts on a Sunday two years back, or on the 31st of December east of
+// UTC, when it already ends on the next year's first day. Read from the dates
+// and not from a clock, so the years asked are the years written.
+func calendarYears(u *accountUser) []int {
+	var years []int
+	for _, w := range u.Contributions.Calendar.Weeks {
+		for _, d := range w.Days {
+			if _, err := time.Parse(dayLayout, d.Date); err != nil {
+				continue
+			}
+			year, _ := strconv.Atoi(d.Date[:4])
+			years = append(years, year)
+		}
+	}
+	slices.Sort(years)
+	return slices.Compact(years)
+}
+
+// shadesOf asks the shade of every year the account's calendar spans, by date.
+// A date is taken from the answer of its own year; one that only another
+// year's answer lists, which GitHub has not been seen to do, is taken from
+// that one rather than left unshaded. A failure returns what did answer: the
+// parts are asked on their own when GitHub gives up on the whole, and every
+// answer decodes into the one map.
+func shadesOf(ctx context.Context, c *ghapi.Client, login string, years []int) (map[string]string, error) {
+	if len(years) == 0 {
+		return nil, nil
+	}
+	q, vars := shadesQuery(years)
+	vars["login"] = login
+	var res struct {
+		User map[string]struct {
+			Calendar struct {
+				Weeks []struct {
+					Days []calendarSquare `json:"contributionDays"`
+				} `json:"weeks"`
+			} `json:"contributionCalendar"`
+		} `json:"user"`
+	}
+	err := q.ask(ctx, c, vars, &res)
+	shade, own := map[string]string{}, map[string]bool{}
+	for i, year := range years {
+		prefix := strconv.Itoa(year) + "-"
+		for _, w := range res.User["y"+strconv.Itoa(i)].Calendar.Weeks {
+			for _, d := range w.Days {
+				mine := strings.HasPrefix(d.Date, prefix)
+				if d.Level == "" || own[d.Date] || (!mine && shade[d.Date] != "") {
+					continue
+				}
+				shade[d.Date], own[d.Date] = d.Level, mine
+			}
+		}
+	}
+	return shade, err
 }
 
 // fields is the row: the count, and the shade as GitHub's 0 to 4.
@@ -448,12 +555,14 @@ func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	}
 	u := &res.User
 	base := map[string]string{"user": u.Login}
+	shade, shadeErr := shadesOf(ctx, c, a.Login, calendarYears(u))
+	days, unshaded := contributionDayPoints(u, shade, base)
 
 	points := []sink.Point{
 		accountPoint(u, a.followingCount(ctx, c, u), packageCount(ctx, c, u), base, now),
 		contributionsTotalPoint(u, base, now),
 	}
-	points = append(points, contributionDayPoints(u, base)...)
+	points = append(points, days...)
 	points = append(points, contributionRepoPoints(u, base, now)...)
 	points = append(points, commitDayPoints(u.Contributions.ByRepository, u.Login)...)
 	points = append(points, repoCreatedPoints(u, base)...)
@@ -462,7 +571,17 @@ func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	points = append(points, sponsorshipPoints(u, base)...)
 	points = append(points, sponsorsListingPoints(u, base, now)...)
 	points = append(points, starListPoints(u, base, now)...)
-	return points, nil
+	// Every point goes out with the failure, the days without a shade with
+	// their count: the runner writes what a failed family returned and the
+	// next pass, an hour later, asks again. Until then InfluxDB and the SQL
+	// stores keep the level they had, and Elasticsearch, which replaces the
+	// whole document, has none.
+	var unshadedErr error
+	if len(unshaded) > 0 {
+		unshadedErr = fmt.Errorf("contribution calendar: no shade answered for %d days, %s to %s",
+			len(unshaded), unshaded[0], unshaded[len(unshaded)-1])
+	}
+	return points, errors.Join(shadeErr, unshadedErr)
 }
 
 // starListPoints is the lists the account files its stars into, one row per
@@ -621,23 +740,35 @@ const dayLayout = "2006-01-02"
 // This is the only place the green-squares history exists, and it is why the
 // collector is worth running: rewriting the last year on every sweep is
 // idempotent and repairs any gap.
-func contributionDayPoints(u *accountUser, base map[string]string) []sink.Point {
-	var points []sink.Point
+//
+// The count is the trailing year's and the level is shade's, the day's own
+// calendar year's, which is what History writes for the same day: with the
+// trailing year's level beside it, a day the two ranges shaded differently
+// changed level at every pass of either. A day shade does not hold is written
+// with its count alone and its date returned in unshaded, since a count is
+// never worth withholding for want of a shade.
+func contributionDayPoints(u *accountUser, shade map[string]string, base map[string]string) (points []sink.Point, unshaded []string) {
 	for _, w := range u.Contributions.Calendar.Weeks {
 		for _, d := range w.Days {
 			day, err := time.Parse(dayLayout, d.Date)
 			if err != nil {
 				continue
 			}
+			fields := map[string]any{"contributions": d.Count}
+			if level, ok := shade[d.Date]; ok {
+				fields = calendarSquare{Date: d.Date, Count: d.Count, Level: level}.fields()
+			} else {
+				unshaded = append(unshaded, d.Date)
+			}
 			points = append(points, sink.Point{
 				Measurement: "gh_contribution_day",
 				Tags:        base,
-				Fields:      withURL(d.fields(), githubPage(u.Login)),
+				Fields:      withURL(fields, githubPage(u.Login)),
 				Time:        day,
 			})
 		}
 	}
-	return points
+	return points, unshaded
 }
 
 // contributionRepoPoints is work in other people's repositories: the part a
@@ -982,12 +1113,12 @@ type count struct {
 // It is meant to run once for the past years. Each day is stamped at its own
 // date, so a repeat rewrites the same rows rather than adding to them, but
 // there is no reason to pay for those twice. The current year is different:
-// it is asked for on every run, from the first of January to now, so a "by
-// year" panel has a bar for this year rather than ending at last December.
-// Its row is a snapshot of a year in progress, stamped at the start of the
-// UTC day and marked partial; the newest row of the series is the value, and
-// the first run of the next year replaces it with the final one dated the
-// thirty-first of December.
+// it is asked for on every run, whole, and its days are written up to today,
+// so a "by year" panel has a bar for this year rather than ending at last
+// December. Its row is a snapshot of a year in progress, stamped at the start
+// of the UTC day and marked partial; the newest row of the series is the
+// value, and the first run of the next UTC year replaces it with the final one
+// dated the thirty-first of December.
 type History struct {
 	Login string
 	// From is the first year to fetch. Zero means the account's creation year.
@@ -1071,17 +1202,25 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		first = who.User.CreatedAt.Year()
 	}
 
+	// The year is UTC's, as the bounds are. Taken from the local clock, it was
+	// the new year east of UTC in the first hours of the 1st of January, asked
+	// with its end before its start and written as a year of 0; and west of
+	// UTC on the evening of the 31st it was the old year ending in the new
+	// one, whose total, the 1st of January included, was dated after the
+	// final row and read as the year's value for good.
+	today := now.UTC().Format(dayLayout)
+	thisYear := now.UTC().Year()
 	var points []sink.Point
-	for year := first; year <= now.Year(); year++ {
-		from := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
-		to := time.Date(year, 12, 31, 23, 59, 59, 0, time.UTC)
-		// The year in progress ends now, not in December: GitHub answers a
-		// range that runs into the future, but the row would then claim a
-		// window nobody has lived yet.
-		partial := year == now.Year()
+	for year := first; year <= thisYear; year++ {
+		// Every year is asked whole, the one in progress too, because the
+		// level of a day is a step whose thresholds GitHub sets over the range
+		// asked, and the account asks whole years for it (see calendarYear).
+		// The days after today come back as 0 and are not written; the
+		// totals were the same as asked to the minute (2026-12-08).
+		from, to := calendarYear(year)
+		partial := year == thisYear
 		stamp := to
 		if partial {
-			to = now.UTC()
 			stamp = now.UTC().Truncate(24 * time.Hour)
 		}
 		var res struct {
@@ -1098,8 +1237,15 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		}
 		cc := res.User.ContributionsCollection
 		points = append(points, commitDayPoints(cc.ByRepository, h.Login)...)
+		// GitHub lists only the year's own dates; the prefix holds that
+		// rather than trusting it, so no day is written from another year's
+		// range.
+		prefix := strconv.Itoa(year) + "-"
 		for _, w := range cc.Calendar.Weeks {
 			for _, d := range w.Days {
+				if !strings.HasPrefix(d.Date, prefix) || d.Date > today {
+					continue
+				}
 				day, err := time.Parse(dayLayout, d.Date)
 				if err != nil {
 					continue

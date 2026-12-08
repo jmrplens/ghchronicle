@@ -238,6 +238,10 @@ var graphQL = []struct{ marker, fixture string }{
 	{"search(type: REPOSITORY", "graphql_search_counts.json"},
 	{"fragment totals on Repository", "graphql_repo_totals.json"},
 	{"fragment detail on Repository", "graphql_repo_detail.json"},
+	// The account's shades ask each calendar year by its range, as the
+	// history query does, so the operation's name is the marker and has to
+	// come before the history's.
+	{"query contributionShades(", "graphql_contribution_shades.json"},
 	{"contributionsCollection(from:", "graphql_history.json"},
 	{"user(login: $login) { createdAt } }", "graphql_created_at.json"},
 	{"contributionCalendar", "graphql_account.json"},

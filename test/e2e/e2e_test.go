@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -238,6 +239,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertTheForkWasFiltered(t, points)
 	assertDatingRulesSurvived(t, points)
 	assertStarDaysWereWritten(t, points, time.Now())
+	assertOneValuePerIdentity(t, points, "gh_contribution_day")
 	assertAcceptedAnswersWereRead(t, points)
 	assertAICreditsWereReadByModel(t, points)
 	assertCacheRowsAddUpToTheTotals(t, points)
@@ -597,6 +599,41 @@ func assertDatingRulesSurvived(t *testing.T, points []point) {
 // (testdata/stargazers_history.json): one on this week's Sunday and three on
 // last week's Monday and Wednesday.
 const historyStars = 4
+
+// assertOneValuePerIdentity: every row of measurement that shares its
+// identity with another, its tags and its time, carries the same fields. Two
+// families that write one row reach the file sink both, since it keeps no
+// ledger; a store keeps whichever came last, so two values would make the
+// row change at every pass of either. The account and history both write
+// 2025-12-31 of the calendar, from fixtures that give it one count, and up to
+// 2.9.0 two levels: the trailing year's from the account and the calendar
+// year's from history.
+func assertOneValuePerIdentity(t *testing.T, points []point, measurement string) {
+	t.Helper()
+	seen := map[string]point{}
+	shared := 0
+	for _, p := range points {
+		if p.Measurement != measurement {
+			continue
+		}
+		key := p.Time
+		for _, k := range slices.Sorted(maps.Keys(p.Tags)) {
+			key += "," + k + "=" + p.Tags[k]
+		}
+		first, again := seen[key]
+		if !again {
+			seen[key] = p
+			continue
+		}
+		shared++
+		if !reflect.DeepEqual(first.Fields, p.Fields) {
+			t.Errorf("%s at %s was written as %v and as %v", measurement, key, first.Fields, p.Fields)
+		}
+	}
+	if shared == 0 {
+		t.Errorf("no row of %s was written twice, so nothing held two families to one value", measurement)
+	}
+}
 
 // assertStarDaysWereWritten: the daily star history reached the sink, which
 // the family coverage above cannot say, because it names one measurement per

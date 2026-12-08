@@ -1,0 +1,24 @@
+{
+  "data": {
+    "user": {
+      "y0": {
+        "contributionCalendar": {
+          "weeks": [
+            {"contributionDays": [
+              {"date": "2025-12-31", "contributionLevel": "THIRD_QUARTILE"}
+            ]},
+            {"contributionDays": [
+              {"date": "@DAYS_AGO_12@", "contributionLevel": "NONE"},
+              {"date": "@DAYS_AGO_11@", "contributionLevel": "FOURTH_QUARTILE"},
+              {"date": "@DAYS_AGO_10@", "contributionLevel": "FOURTH_QUARTILE"}
+            ]},
+            {"contributionDays": [
+              {"date": "@DAYS_AGO_5@", "contributionLevel": "SECOND_QUARTILE"},
+              {"date": "@DAYS_AGO_4@", "contributionLevel": "FOURTH_QUARTILE"}
+            ]}
+          ]
+        }
+      }
+    }
+  }
+}
