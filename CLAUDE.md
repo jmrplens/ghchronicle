@@ -162,7 +162,14 @@ whenever a family reads per repository. A one-shot run on a new state file
 applies nothing on its own: the Action's state file goes with its runner, and
 only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
-left it as it was. A store that
+left it as it was. Whole is about what GitHub lists, and GitHub lists no
+item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
+in any state. So an entry whose items GitHub can withdraw names in `Carry` the
+field each old tag became, and after the refill every row of an item it did not
+write again is read from the copy the clear set aside (`teardown.RowReader`,
+which reads only a copy named the way the clear names one) and written in the
+new shape through that store's sink alone. A carry that fails leaves the refill
+owed, and no copy is purged while its store owes the refill it backs. A store that
 can be asked decides whether it holds the old shape, and the state file's
 `stores` record decides for the SQL file, Graphite and Telegraf. Every
 destructive step names exactly one measurement, or the copy it made, in the
@@ -343,6 +350,26 @@ time; after one whose rows a sink refused, the next ones in the same process
 list twenty a repository until the sinks take their rows. What a head's
 `ReadHead.Commits` holds is added to and never replaced: a commit the default
 branch lost is still stored.
+
+**A family is marked, and its marks move, only once every sink took its rows.**
+A mark that narrows the next read (`last_run`, a stargazer list or star history
+read whole, the dependency head, the day's read of the open items, the newest
+event and inbox thread, the advisory read marks, a settled fix forgotten) is a
+claim that a store holds what the wider read would have found. Kept before the
+rows were written, a sink that refused them left the next pass reading the
+narrow window past rows no store held: two `-once` sweeps against a store that
+answered 503 to the first stored no `gh_commit` and no `gh_pull_request`. So
+each is learned as before and applied through `Runner.later`, which
+`settleMarks` and, a repository at a time, `settleRepoMarks` run only when
+`emit` says every sink took the rows. Every sink and not any: Loki takes every
+point and writes only events. A refused family runs again at the next tick and
+then backs off, doubling up to its cadence (`backingOff`), and after a day it is
+marked whatever that sink says, so one store gone for good does not hold the
+others back. commit_head, the runs whose jobs were listed and the open
+Dependabot alerts keep their own stricter rules (`settleHeads`,
+`settleExpanded`, `settleAlerts`). A family that reads only the newest page of
+a list, or a current state, does not get back what fell off it while a store
+refused; the How it works page lists which families do.
 
 **The ledger keeps a sweep's own instant for that sweep only.** A row stamped
 now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
