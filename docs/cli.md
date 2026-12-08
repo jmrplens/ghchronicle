@@ -87,7 +87,9 @@ way systemd reads one, so the file `-setup` writes means the same to both:
 
 A variable the environment already holds a value for is left as it is: what
 the shell, the service manager or the Action gave the process wins over the
-file. One set to nothing is filled from it. The file has to be UTF-8; a file
+file. One set to nothing is filled from it. A name the file assigns twice
+takes the last, as systemd and a shell take it, so a token replaced by adding
+a line is the new one everywhere. The file has to be UTF-8; a file
 saved as UTF-16, which is what `>` writes in Windows PowerShell 5.1, is
 refused and says so. An error names the line it could not read and never what
 is on it, and nothing in the file is ever logged. On Linux and macOS a file

@@ -110,9 +110,10 @@ func TestAConfigurationWrittenOverKeepsItsMode(t *testing.T) {
 	}
 }
 
-// TestAnElasticsearchPrefixIsNotChangedWithoutAWord. -setup in 2.8.0 wrote
-// `ghchronicle-`, and running it again moved the writes to new indices while
-// the history stayed in the old ones, which the write ledger never sends again.
+// TestAnElasticsearchPrefixIsNotChangedWithoutAWord. -setup from 2.4.0 to
+// 2.8.0 wrote `ghchronicle-`, and running it again moved the writes to new
+// indices while the history stayed in the old ones, which the write ledger
+// never sends again.
 func TestAnElasticsearchPrefixIsNotChangedWithoutAWord(t *testing.T) {
 	for _, tc := range []struct {
 		name, answer, want string

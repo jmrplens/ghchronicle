@@ -171,8 +171,19 @@ func LoadEnvFile(path string, lookup func(string) (string, bool), set func(strin
 	if err != nil {
 		return warnings, fmt.Errorf("%s: %w", path, err)
 	}
+	// Whether a name was already set is asked of the environment as it was
+	// before the file, and not again after each line: a name the file assigns
+	// twice takes the last, as systemd and a shell take it, so a token rotated
+	// by adding a line is the new one here too, and not the revoked one the
+	// first line had just set.
+	given := map[string]bool{}
 	for _, a := range assignments {
 		if current, ok := lookup(a.Name); ok && current != "" {
+			given[a.Name] = true
+		}
+	}
+	for _, a := range assignments {
+		if given[a.Name] {
 			continue
 		}
 		if setErr := set(a.Name, a.Value); setErr != nil {

@@ -276,12 +276,12 @@ func writeSetup(ask *asker, answers setupAnswers, path string, now time.Time) er
 
 // keepPrefix asks, before a configuration that writes to Elasticsearch is
 // replaced, whether to keep the index prefix it names when that is not the one
-// the dashboard reads. -setup in 2.8.0 wrote `ghchronicle-`, which with the
-// sink's own hyphen is `ghchronicle--gh_repo`, and a setup run again over it
-// changed the prefix without a word: the rows already stored stayed in the old
-// indices, and the write ledger, which keys on the sink and not on the index,
-// never sent them to the new ones. Keeping it is the default, because moving
-// takes a reindex this cannot do.
+// the dashboard reads. -setup from 2.4.0 to 2.8.0 wrote `ghchronicle-`, which
+// with the sink's own hyphen is `ghchronicle--gh_repo`, and a setup run again
+// over it changed the prefix without a word: the rows already stored stayed in
+// the old indices, and the write ledger, which keys on the sink and not on the
+// index, never sent them to the new ones. Keeping it is the default, because
+// moving takes a reindex this cannot do.
 func keepPrefix(ask *asker, answers *setupAnswers, path string) error {
 	if answers.Sink != "elasticsearch" {
 		return nil

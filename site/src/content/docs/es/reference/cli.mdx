@@ -93,7 +93,10 @@ escribe `-setup` significa lo mismo para los dos:
 
 Una variable a la que el entorno ya da valor se deja como está: lo que dieron
 al proceso el shell, el gestor de servicios o la Action gana al fichero. Una
-definida como vacía se rellena desde él. El fichero tiene que ser UTF-8; uno
+definida como vacía se rellena desde él. Un nombre que el fichero asigna dos
+veces toma el último valor, como lo toman systemd y un shell, así que un token
+cambiado añadiendo una línea es el nuevo en todas partes. El fichero tiene que
+ser UTF-8; uno
 guardado como UTF-16, que es lo que escribe `>` en Windows PowerShell 5.1, se
 rechaza y lo dice. Un error nombra la línea que no pudo leer y nunca lo que
 hay en ella, y nada del fichero llega nunca al registro. En Linux y macOS un

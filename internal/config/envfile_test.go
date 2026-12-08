@@ -109,6 +109,42 @@ func TestWhatIsAlreadySetIsKept(t *testing.T) {
 	}
 }
 
+// TestANameAssignedTwiceTakesTheLast, as systemd and a shell take it: a token
+// rotated by adding a line has to be the new one on every system, and the
+// first line setting it must not make the second look like something already
+// given. What the environment held before the file still wins over both.
+func TestANameAssignedTwiceTakesTheLast(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, file string
+		before     map[string]string
+		want       string
+	}{
+		{"value then value", "GITHUB_TOKEN=ghp_old\nGITHUB_TOKEN=ghp_new\n", map[string]string{}, "ghp_new"},
+		{"empty then value", "GITHUB_TOKEN=\nGITHUB_TOKEN=ghp_new\n", map[string]string{}, "ghp_new"},
+		{"value then empty", "GITHUB_TOKEN=ghp_old\nGITHUB_TOKEN=\n", map[string]string{}, ""},
+		{"empty beforehand", "GITHUB_TOKEN=ghp_old\nGITHUB_TOKEN=ghp_new\n", map[string]string{"GITHUB_TOKEN": ""}, "ghp_new"},
+		{"set beforehand", "GITHUB_TOKEN=ghp_old\nGITHUB_TOKEN=ghp_new\n", map[string]string{"GITHUB_TOKEN": "ghp_shell"}, "ghp_shell"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "ghchronicle.env")
+			if err := os.WriteFile(path, []byte(tc.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env := tc.before
+			lookup := func(name string) (string, bool) { v, ok := env[name]; return v, ok }
+			set := func(name, value string) error { env[name] = value; return nil }
+			if _, err := LoadEnvFile(path, lookup, set); err != nil {
+				t.Fatal(err)
+			}
+			if env["GITHUB_TOKEN"] != tc.want {
+				t.Errorf("GITHUB_TOKEN is %q, want %q", env["GITHUB_TOKEN"], tc.want)
+			}
+		})
+	}
+}
+
 // TestAFileOthersCanReadIsWarnedAbout, where a mode means something.
 func TestAFileOthersCanReadIsWarnedAbout(t *testing.T) {
 	t.Parallel()
