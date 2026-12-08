@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,18 +45,7 @@ const (
 // environment says.
 func TestABinaryDatesEverythingByTheInstantItIsGiven(t *testing.T) {
 	t.Parallel()
-	goTool, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("go not on PATH")
-	}
-	linked := filepath.Join(t.TempDir(), "ghchronicle"+exeSuffix)
-	ctx, cancel := context.WithTimeout(t.Context(), collectorBuildTimeout)
-	defer cancel()
-	build := exec.CommandContext(ctx, goTool, collectorBuildArgs(linked, clockLink)...)
-	build.Dir = moduleRoot()
-	if out, buildErr := build.CombinedOutput(); buildErr != nil {
-		t.Fatalf("go build: %v\n%s", buildErr, out)
-	}
+	linked := buildLinked(t)
 
 	rotated := fixtureSecret(t, "TOKEN_GITHUB")
 	// The most recent past day on which the fixture's time of day has gone
@@ -70,26 +60,7 @@ func TestABinaryDatesEverythingByTheInstantItIsGiven(t *testing.T) {
 	before, after := flip.Add(-time.Second), flip.Add(time.Second)
 	days := int(before.Sub(rotated).Hours() / 24)
 
-	first := frozenSweep(t, linked, before, clockVariable+"="+before.Format(time.RFC3339))
-	// Over a second of wall clock between the two, so that a row stamped by
-	// it rather than by the instant is a different row.
-	time.Sleep(1100 * time.Millisecond)
-	again := frozenSweep(t, linked, before, clockVariable+"="+before.Format(time.RFC3339))
-	if d := pointset.Diff(first, again); !d.Empty() {
-		t.Errorf("two sweeps at one instant, a second apart, wrote different rows:\n%s", d)
-	}
-	stamped := 0
-	for id := range first {
-		if id.Measurement == "gh_collector_family" {
-			stamped++
-			if id.Time != before.Format(time.RFC3339Nano) {
-				t.Errorf("%s is not stamped at the instant %s", id, before.Format(time.RFC3339))
-			}
-		}
-	}
-	if stamped == 0 {
-		t.Fatal("the sweep wrote no gh_collector_family row, so nothing here was stamped now")
-	}
+	first, stamped := twiceAtOneInstant(t, linked, before)
 
 	later := frozenSweep(t, linked, after, clockVariable+"="+after.Format(time.RFC3339))
 	d := pointset.Diff(first, later)
@@ -103,21 +74,8 @@ func TestABinaryDatesEverythingByTheInstantItIsGiven(t *testing.T) {
 	if d.OnlyFirst["gh_collector_family"] != stamped || d.OnlySecond["gh_collector_family"] != stamped {
 		t.Errorf("a second apart, the comparison does not name every row stamped now as another row:\n%s", d)
 	}
-	for name, set := range map[string]pointset.Set{"before": first, "after": later} {
-		want := days
-		if name == "after" {
-			want++
-		}
-		got := secretDays(set, "TOKEN_GITHUB")
-		if len(got) == 0 {
-			t.Fatalf("%s: no actions secret TOKEN_GITHUB was written", name)
-		}
-		for _, n := range got {
-			if n != want {
-				t.Errorf("%s %s: TOKEN_GITHUB's days since rotation is %d, want %d", name, flip.Format(time.TimeOnly), n, want)
-			}
-		}
-	}
+	wantSecretDays(t, first, "before "+flip.Format(time.TimeOnly), days)
+	wantSecretDays(t, later, "after "+flip.Format(time.TimeOnly), days+1)
 
 	if out, code := runWith(t, linked, clockVariable+"=", "-version"); code != 2 || !strings.Contains(out, "main.clockFrom="+clockVariable) {
 		t.Errorf("the linked binary with %s empty = %d, %q, want 2 and the link named", clockVariable, code, out)
@@ -127,8 +85,77 @@ func TestABinaryDatesEverythingByTheInstantItIsGiven(t *testing.T) {
 		t.Errorf("the linked binary's -version = %d, %q, want it to say its clock is frozen", code, out)
 	}
 
+	unlinkedReadsTheWallClock(t, before)
+}
+
+// buildLinked builds the collector linked as the containerised suite links
+// it.
+func buildLinked(t *testing.T) string {
+	t.Helper()
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go not on PATH")
+	}
+	linked := filepath.Join(t.TempDir(), "ghchronicle"+exeSuffix)
+	ctx, cancel := context.WithTimeout(t.Context(), collectorBuildTimeout)
+	defer cancel()
+	build := exec.CommandContext(ctx, goTool, collectorBuildArgs(linked, clockLink)...)
+	build.Dir = moduleRoot()
+	if out, buildErr := build.CombinedOutput(); buildErr != nil {
+		t.Fatalf("go build: %v\n%s", buildErr, out)
+	}
+	return linked
+}
+
+// twiceAtOneInstant runs two sweeps of linked at, more than a second of wall
+// clock apart, so that a row stamped by the wall clock rather than by the
+// instant is a different row, and fails unless they wrote the same rows. It
+// returns the first sweep's rows and how many of them are stamped now.
+func twiceAtOneInstant(t *testing.T, linked string, at time.Time) (pointset.Set, int) {
+	t.Helper()
+	first := frozenSweep(t, linked, at, clockVariable+"="+at.Format(time.RFC3339))
+	time.Sleep(1100 * time.Millisecond)
+	again := frozenSweep(t, linked, at, clockVariable+"="+at.Format(time.RFC3339))
+	if d := pointset.Diff(first, again); !d.Empty() {
+		t.Errorf("two sweeps at one instant, a second apart, wrote different rows:\n%s", d)
+	}
+	stamped := 0
+	for id := range first {
+		if id.Measurement == "gh_collector_family" {
+			stamped++
+			if id.Time != at.Format(time.RFC3339Nano) {
+				t.Errorf("%s is not stamped at the instant %s", id, at.Format(time.RFC3339))
+			}
+		}
+	}
+	if stamped == 0 {
+		t.Fatal("the sweep wrote no gh_collector_family row, so nothing here was stamped now")
+	}
+	return first, stamped
+}
+
+// wantSecretDays fails unless every TOKEN_GITHUB row of set says want days
+// since rotation.
+func wantSecretDays(t *testing.T, set pointset.Set, when string, want int) {
+	t.Helper()
+	got := secretDays(set, "TOKEN_GITHUB")
+	if len(got) == 0 {
+		t.Fatalf("%s: no actions secret TOKEN_GITHUB was written", when)
+	}
+	for _, n := range got {
+		if n != want {
+			t.Errorf("%s: TOKEN_GITHUB's days since rotation is %d, want %d", when, n, want)
+		}
+	}
+}
+
+// unlinkedReadsTheWallClock runs the binary every other test here runs, which
+// is linked as a release is, with the variable set to at, and fails if it
+// stamps a row now anywhere but inside its own run.
+func unlinkedReadsTheWallClock(t *testing.T, at time.Time) {
+	t.Helper()
 	start := time.Now().UTC().Truncate(time.Second)
-	plain := frozenSweep(t, binary, before, clockVariable+"="+before.Format(time.RFC3339))
+	plain := frozenSweep(t, binary, at, clockVariable+"="+at.Format(time.RFC3339))
 	end := time.Now().UTC()
 	plainStamped := 0
 	for id := range plain {
@@ -136,8 +163,8 @@ func TestABinaryDatesEverythingByTheInstantItIsGiven(t *testing.T) {
 			continue
 		}
 		plainStamped++
-		at, parseErr := time.Parse(time.RFC3339Nano, id.Time)
-		if parseErr != nil || at.Before(start) || at.After(end) {
+		when, parseErr := time.Parse(time.RFC3339Nano, id.Time)
+		if parseErr != nil || when.Before(start) || when.After(end) {
 			t.Errorf("the unlinked binary stamped %s outside its own run, [%s, %s]: it read %s",
 				id, start.Format(time.RFC3339), end.Format(time.RFC3339), clockVariable)
 		}
@@ -186,7 +213,7 @@ func runWith(t *testing.T, bin, env string, args ...string) (string, int) {
 	out, err := cmd.CombinedOutput()
 	racereport.Check(t, string(out))
 	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return string(out), exit.ExitCode()
 		}
 		t.Fatal(err)

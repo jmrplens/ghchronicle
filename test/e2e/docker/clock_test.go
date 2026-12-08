@@ -128,8 +128,10 @@ func collectorEnviron() []string {
 // sweep that has to be dated after the others.
 func collectorEnvironAt(at time.Time) []string {
 	return slices.Concat(os.Environ(),
-		[]string{"HTTPS_PROXY=", "HTTP_PROXY=", "NO_PROXY=*", "GITHUB_TOKEN=",
-			clockVariable + "=" + at.UTC().Format(time.RFC3339)},
+		[]string{
+			"HTTPS_PROXY=", "HTTP_PROXY=", "NO_PROXY=*", "GITHUB_TOKEN=",
+			clockVariable + "=" + at.UTC().Format(time.RFC3339),
+		},
 		raceEnviron())
 }
 

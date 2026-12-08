@@ -627,54 +627,73 @@ func OwnWords(desc, shared string) string {
 // pair fixed for good before matching is the same mistake one level down
 // ([1 2] against [1 0] at a slack of 1 pairs only when 1 gives up its 1).
 func pairRows(a, b [][]cell, alike func(i, j int) bool) []int {
-	owner := make([]int, len(b))
-	for j := range owner {
-		owner[j] = -1
+	m := &matching{
+		alike: alike, b: len(b), adj: make([][]int, len(a)),
+		partner: make([]int, len(a)), owner: make([]int, len(b)),
 	}
+	for j := range m.owner {
+		m.owner[j] = -1
+	}
+	m.seed(a, b)
+	for i := range a {
+		if m.partner[i] < 0 {
+			m.augment(i, make([]bool, len(b)))
+		}
+	}
+	return m.partner
+}
+
+// matching is pairRows' state: each row of a's partner in b, each row of b's
+// owner in a, and the rows of b each row of a is alike to, asked once.
+type matching struct {
+	alike          func(i, j int) bool
+	b              int
+	adj            [][]int
+	partner, owner []int
+}
+
+// seed pairs the rows that read the same, each with the first of b's left.
+func (m *matching) seed(a, b [][]cell) {
 	free := map[string][]int{}
 	for j, r := range b {
 		k := rowString(r)
 		free[k] = append(free[k], j)
 	}
-	partner := make([]int, len(a))
 	for i, r := range a {
-		partner[i] = -1
+		m.partner[i] = -1
 		k := rowString(r)
-		if js := free[k]; len(js) > 0 && alike(i, js[0]) {
-			owner[js[0]], partner[i] = i, js[0]
+		if js := free[k]; len(js) > 0 && m.alike(i, js[0]) {
+			m.owner[js[0]], m.partner[i] = i, js[0]
 			free[k] = js[1:]
 		}
 	}
-	adj := make([][]int, len(a))
-	adjOf := func(i int) []int {
-		if adj[i] == nil {
-			adj[i] = []int{}
-			for j := range b {
-				if alike(i, j) {
-					adj[i] = append(adj[i], j)
-				}
+}
+
+// adjacent is every row of b alike to row i of a.
+func (m *matching) adjacent(i int) []int {
+	if m.adj[i] == nil {
+		m.adj[i] = []int{}
+		for j := range m.b {
+			if m.alike(i, j) {
+				m.adj[i] = append(m.adj[i], j)
 			}
 		}
-		return adj[i]
 	}
-	var augment func(i int, seen []bool) bool
-	augment = func(i int, seen []bool) bool {
-		for _, j := range adjOf(i) {
-			if seen[j] {
-				continue
-			}
-			seen[j] = true
-			if owner[j] < 0 || augment(owner[j], seen) {
-				owner[j], partner[i] = i, j
-				return true
-			}
+	return m.adj[i]
+}
+
+// augment looks for a path from row i of a to a row of b nobody owns,
+// moving each owner along it, and reports whether it found one.
+func (m *matching) augment(i int, seen []bool) bool {
+	for _, j := range m.adjacent(i) {
+		if seen[j] {
+			continue
 		}
-		return false
-	}
-	for i := range a {
-		if partner[i] < 0 {
-			augment(i, make([]bool, len(b)))
+		seen[j] = true
+		if m.owner[j] < 0 || m.augment(m.owner[j], seen) {
+			m.owner[j], m.partner[i] = i, j
+			return true
 		}
 	}
-	return partner
+	return false
 }

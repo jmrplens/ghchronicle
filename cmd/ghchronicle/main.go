@@ -343,13 +343,6 @@ func main() {
 // in rather than taken from the process, so a test can drive every path
 // through it; every exit goes through exitProcess.
 func execute(args []string, stdout, stderr io.Writer) {
-	// Before every command, -version included: a frozen build that fell back
-	// to the wall clock would pass its suite on three clocks again.
-	if frozen.err != nil {
-		fmt.Fprintln(stderr, "ghchronicle:", frozen.err)
-		exitProcess(2)
-		return
-	}
 	o, goOn := readCommandLine(args, stdout, stderr)
 	if !goOn {
 		return
@@ -373,10 +366,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 	if logCloser != nil {
 		defer func() { _ = logCloser.Close() }()
 	}
-	if !frozen.at.IsZero() {
-		logger.Warn("this build dates every sweep at one instant, which only the test suites link",
-			"variable", clockFrom, "at", frozen.at.Format(time.RFC3339))
-	}
+	warnFrozen(logger)
 	for _, w := range append(envWarnings, cfg.Warnings()...) {
 		logger.Warn(w)
 	}
@@ -542,6 +532,13 @@ func loadEnvFile(path string) ([]string, error) {
 // reports whether the run goes on; when it does not, any exit it needed has
 // been taken.
 func readCommandLine(args []string, stdout, stderr io.Writer) (options, bool) {
+	// Before every command, -version included: a frozen build that fell back
+	// to the wall clock would pass its suite on three clocks again.
+	if frozen.err != nil {
+		fmt.Fprintln(stderr, "ghchronicle:", frozen.err)
+		exitProcess(2)
+		return options{}, false
+	}
 	o, err := parseFlags(args, stderr)
 	if err != nil {
 		// What flag.ExitOnError does: help asked for is a success, anything

@@ -136,7 +136,14 @@ func TestAFrozenBuildHandsEveryRunnerItsInstant(t *testing.T) {
 	if stamped["gh_collector_family"] == 0 || stamped["gh_rate_limit"] == 0 {
 		t.Errorf("the sweep stamped %v, which asks nothing of the rows stamped now", stamped)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "state.json"))
+	wantLastRunAt(t, filepath.Join(dir, "state.json"), at)
+}
+
+// wantLastRunAt fails unless every family the state file at path marks was
+// marked at at.
+func wantLastRunAt(t *testing.T, path string, at time.Time) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,12 +177,12 @@ func readPoints(t *testing.T, path string) []filePoint {
 	scan.Buffer(make([]byte, 0, 1<<16), 1<<24)
 	for scan.Scan() {
 		var p filePoint
-		if err := json.Unmarshal(scan.Bytes(), &p); err != nil {
-			t.Fatalf("a line of %s is not a point: %v", path, err)
+		if decodeErr := json.Unmarshal(scan.Bytes(), &p); decodeErr != nil {
+			t.Fatalf("a line of %s is not a point: %v", path, decodeErr)
 		}
 		out = append(out, p)
 	}
-	if err := scan.Err(); err != nil {
+	if err = scan.Err(); err != nil {
 		t.Fatal(err)
 	}
 	return out
@@ -200,12 +207,12 @@ func TestNoReleaseBuildFreezesTheClock(t *testing.T) {
 	// link or an environment.
 	refusal := regexp.MustCompile(`clock from|clockFrom|GHC_E2E_NOW`)
 	for _, p := range paths {
-		raw, err := os.ReadFile(filepath.Join(root, p))
-		if errors.Is(err, os.ErrNotExist) {
+		raw, readErr := os.ReadFile(filepath.Join(root, p))
+		if errors.Is(readErr, os.ErrNotExist) {
 			continue
 		}
-		if err != nil {
-			t.Fatal(err)
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
 			// A comment links nothing, in any of these files.

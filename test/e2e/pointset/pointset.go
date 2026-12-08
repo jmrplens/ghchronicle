@@ -67,9 +67,9 @@ func Read(path string, replace map[string]string) (Set, error) {
 		for _, k := range keys {
 			line = strings.ReplaceAll(line, k, replace[k])
 		}
-		id, fields, err := parse(line)
-		if err != nil {
-			return nil, fmt.Errorf("%s:%d: %w", path, n, err)
+		id, fields, parseErr := parse(line)
+		if parseErr != nil {
+			return nil, fmt.Errorf("%s:%d: %w", path, n, parseErr)
 		}
 		if seen, twice := set[id]; twice && !maps.Equal(seen, fields) {
 			return nil, fmt.Errorf("%s:%d: %s is written twice with different fields, %v and %v",
@@ -77,7 +77,7 @@ func Read(path string, replace map[string]string) (Set, error) {
 		}
 		set[id] = fields
 	}
-	if err := scan.Err(); err != nil {
+	if err = scan.Err(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return set, nil
@@ -108,8 +108,8 @@ func parse(line string) (Identity, map[string]string, error) {
 	fields := make(map[string]string, len(p.Fields))
 	for k, v := range p.Fields {
 		var compact bytes.Buffer
-		if err := json.Compact(&compact, v); err != nil {
-			return Identity{}, nil, err
+		if compactErr := json.Compact(&compact, v); compactErr != nil {
+			return Identity{}, nil, compactErr
 		}
 		fields[k] = compact.String()
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 )
@@ -74,6 +75,16 @@ func now() time.Time {
 		return frozen.at
 	}
 	return time.Now()
+}
+
+// warnFrozen says so first thing in the log of a frozen build, for whoever
+// finds one running where it should not be.
+func warnFrozen(logger *slog.Logger) {
+	if frozen.at.IsZero() {
+		return
+	}
+	logger.Warn("this build dates every sweep at one instant, which only the test suites link",
+		"variable", clockFrom, "at", frozen.at.Format(time.RFC3339))
 }
 
 // clockLine is what -version adds for a frozen build, so that the suite can

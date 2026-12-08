@@ -28,9 +28,9 @@ func TestEveryFakeOfTheSuiteIsFrozenAtItsInstant(t *testing.T) {
 	fset := token.NewFileSet()
 	commands := 0
 	for _, name := range files {
-		file, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
+		file, parseErr := parser.ParseFile(fset, name, nil, 0)
+		if parseErr != nil {
+			t.Fatal(parseErr)
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -61,35 +61,9 @@ func checkFrozen(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) int {
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.CallExpr:
-			sel, ok := node.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			pkg, _ := sel.X.(*ast.Ident)
-			switch {
-			case pkg != nil && pkg.Name == "fakegh" && sel.Sel.Name == "New" && fn.Name.Name != "newSuiteGitHub":
-				t.Errorf("%s: %s starts a fake with fakegh.New; start it with newSuiteGitHub, which freezes it "+
-					"at the suite's instant", fset.Position(node.Pos()), fn.Name.Name)
-			case sel.Sel.Name == "FreezeAt" && fn.Name.Name != "newSuiteGitHub":
-				t.Errorf("%s: %s freezes a fake at an instant of its own; every fake of the suite is frozen at "+
-					"suiteNow, by newSuiteGitHub", fset.Position(node.Pos()), fn.Name.Name)
-			}
+			checkFake(t, fset, fn.Name.Name, node)
 		case *ast.AssignStmt:
-			for i, rhs := range node.Rhs {
-				if i >= len(node.Lhs) {
-					break
-				}
-				if program, isExec := execProgram(rhs); isExec && !notTheCollector[program] {
-					if v, isIdent := node.Lhs[i].(*ast.Ident); isIdent {
-						started[v.Name] = rhs.Pos()
-					}
-				}
-				if sel, isSel := node.Lhs[i].(*ast.SelectorExpr); isSel && sel.Sel.Name == "Env" {
-					if v, isIdent := sel.X.(*ast.Ident); isIdent && suiteEnviron(rhs) {
-						environ[v.Name] = true
-					}
-				}
-			}
+			noteRun(node, started, environ)
 		}
 		return true
 	})
@@ -101,6 +75,45 @@ func checkFrozen(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) int {
 		}
 	}
 	return len(started)
+}
+
+// checkFake fails when call, in the function named fn, starts or freezes a
+// fake anywhere but in newSuiteGitHub.
+func checkFake(t *testing.T, fset *token.FileSet, fn string, call *ast.CallExpr) {
+	t.Helper()
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || fn == "newSuiteGitHub" {
+		return
+	}
+	pkg, _ := sel.X.(*ast.Ident)
+	switch {
+	case pkg != nil && pkg.Name == "fakegh" && sel.Sel.Name == "New":
+		t.Errorf("%s: %s starts a fake with fakegh.New; start it with newSuiteGitHub, which freezes it "+
+			"at the suite's instant", fset.Position(call.Pos()), fn)
+	case sel.Sel.Name == "FreezeAt":
+		t.Errorf("%s: %s freezes a fake at an instant of its own; every fake of the suite is frozen at "+
+			"suiteNow, by newSuiteGitHub", fset.Position(call.Pos()), fn)
+	}
+}
+
+// noteRun records in started each variable assign makes a run of the
+// collector, and in environ each whose Env it sets to the suite's.
+func noteRun(assign *ast.AssignStmt, started map[string]token.Pos, environ map[string]bool) {
+	for i, rhs := range assign.Rhs {
+		if i >= len(assign.Lhs) {
+			break
+		}
+		if program, isExec := execProgram(rhs); isExec && !notTheCollector[program] {
+			if v, isIdent := assign.Lhs[i].(*ast.Ident); isIdent {
+				started[v.Name] = rhs.Pos()
+			}
+		}
+		if sel, isSel := assign.Lhs[i].(*ast.SelectorExpr); isSel && sel.Sel.Name == "Env" {
+			if v, isIdent := sel.X.(*ast.Ident); isIdent && suiteEnviron(rhs) {
+				environ[v.Name] = true
+			}
+		}
+	}
 }
 
 // execProgram is the program an exec.Command or exec.CommandContext call
