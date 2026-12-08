@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/migrate"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
@@ -141,6 +142,39 @@ func itemReaders(m migration) map[string]teardown.ItemReader {
 		out[r.Name()] = r
 	}
 	return out
+}
+
+// rowReaders is the stores that can read the rows of an item back from a
+// copy, by the sink's name.
+func rowReaders(m migration) map[string]teardown.RowReader {
+	out := map[string]teardown.RowReader{}
+	for _, r := range teardown.RowReaders(m.cfg) {
+		out[r.Name()] = r
+	}
+	return out
+}
+
+// carrier writes what a migration carries over from a copy through the run's
+// own sink for that store, behind the write ledger, and no other: the copy is
+// of that store's rows alone. An alert row the copy says is open is asked of
+// GitHub first, which answers 410 for one whose advisory was withdrawn.
+func carrier(m migration) migrate.Carrier {
+	return func(ctx context.Context, store string, points []sink.Point) error {
+		i := slices.IndexFunc(m.sinks, func(s sink.Sink) bool { return s.Name() == store })
+		if i < 0 {
+			return fmt.Errorf("no sink of this run writes to %s", store)
+		}
+		api := m.api
+		if api == nil {
+			api = newAPI(m.cfg, true, m.log)
+		}
+		settled, err := collect.SettleCarriedAlerts(ctx, api, points)
+		if err != nil {
+			return fmt.Errorf("asking GitHub about the alerts the copy says are open: %w", err)
+		}
+		_, err = m.sinks[i].Write(ctx, settled)
+		return err
+	}
 }
 
 // sayOwed warns about every refill owed that this run does not pay, with why

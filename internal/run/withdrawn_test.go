@@ -135,6 +135,21 @@ func TestAWithdrawnAlertIsForgottenOnceItsRowArrived(t *testing.T) {
 	}
 }
 
+// alertsPass is one pass of the security family, as a sweep or as a backfill
+// that delivers a repository at a time.
+func alertsPass(t *testing.T, r *Runner, checkpoint bool, at time.Time) {
+	t.Helper()
+	if checkpoint {
+		r.Backfill = true
+		progress, err := OpenProgress(filepath.Join(t.TempDir(), "progress.json"), "test-build", ScopeOf(r.Cfg, ""), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Progress = progress
+	}
+	sweepAt(t, r, at)
+}
+
 // TestAPassThatDidNotDeliverStillKeepsWhatItFoundOpen: a sink that refused
 // the rows stops the pass from forgetting anything, 5 withdrawn in it
 // included, but the alerts it found open are kept all the same. The sink that
@@ -151,19 +166,7 @@ func TestAPassThatDidNotDeliverStillKeepsWhatItFoundOpen(t *testing.T) {
 			now := time.Now().UTC().Truncate(time.Second)
 			fake := &alertsFake{open: []int{5}}
 			r, got := alertsRunner(t, fake)
-			pass := func(at time.Time) {
-				t.Helper()
-				if checkpoint {
-					r.Backfill = true
-					progress, err := OpenProgress(filepath.Join(t.TempDir(), "progress.json"), "test-build",
-						ScopeOf(r.Cfg, ""), at)
-					if err != nil {
-						t.Fatal(err)
-					}
-					r.Progress = progress
-				}
-				sweepAt(t, r, at)
-			}
+			pass := func(at time.Time) { alertsPass(t, r, checkpoint, at) }
 			pass(now)
 			if k := keptNumbers(r.State); k != "5" {
 				t.Fatalf("the first pass keeps %q, want 5", k)

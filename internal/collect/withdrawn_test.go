@@ -2,6 +2,7 @@ package collect
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -335,5 +336,52 @@ func TestTheKeptAlertSurvivesTheStateFile(t *testing.T) {
 	if a, z := sink.LineProtocol(dependabotItems([]DependabotAlert{kept}, base)[0]),
 		sink.LineProtocol(dependabotItems(back, base)[0]); a != z {
 		t.Errorf("the row after the state file:\n%s\nbefore:\n%s", z, a)
+	}
+}
+
+// TestACarriedAlertIsWithdrawnOnGitHubsWord: a migration carries over the
+// rows of alerts no list returned. One the copy says is open is asked by
+// number and written withdrawn on a 410; a 404 leaves it as it was; one that
+// is closed, and any other measurement, is not asked about at all; and a
+// failure is handed up for the carry to be tried again.
+func TestACarriedAlertIsWithdrawnOnGitHubsWord(t *testing.T) {
+	t.Parallel()
+	row := func(measurement string, number int, state string) sink.Point {
+		return sink.Point{
+			Measurement: measurement,
+			Tags:        map[string]string{"full_name": testRepo.FullName, "number": strconv.Itoa(number)},
+			Fields:      map[string]any{"alert_state": state, "alerts": 1},
+		}
+	}
+	f := newFixtureServer(t)
+	f.status(byNumberPath(5), http.StatusGone, "Alert number 5 has been withdrawn")
+	f.status(byNumberPath(6), http.StatusNotFound, "Not Found")
+	carried := []sink.Point{
+		row("gh_dependabot_alert_item", 5, "open"),
+		row("gh_dependabot_alert_item", 6, "open"),
+		row("gh_dependabot_alert_item", 8, "fixed"),
+		row("gh_code_scanning_alert_item", 9, "open"),
+	}
+	got, err := SettleCarriedAlerts(ctx(t), f.Client, carried)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states []string
+	for _, p := range got {
+		states = append(states, fmt.Sprint(p.Tags["number"], "=", p.Fields["alert_state"]))
+	}
+	if want := []string{"5=withdrawn", "6=open", "8=fixed", "9=open"}; !slices.Equal(states, want) {
+		t.Errorf("states %v, want %v", states, want)
+	}
+	if carried[0].Fields["alert_state"] != "open" {
+		t.Error("the rows handed in were changed in place")
+	}
+	if n := len(f.calls(byNumberPath(8))) + len(f.calls(scanningPath+"/9")); n != 0 {
+		t.Errorf("%d rows that are not open alerts were asked about", n)
+	}
+
+	f.status(byNumberPath(5), http.StatusBadRequest, "no")
+	if _, err = SettleCarriedAlerts(ctx(t), f.Client, carried); err == nil {
+		t.Error("a failure was not handed up")
 	}
 }

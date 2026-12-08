@@ -241,6 +241,14 @@ func TestTheAlertsOfTwoEightAreBroughtAlong(t *testing.T) {
 			t.Errorf("the pre-1.0 state tag in %s is %s beside them", store, got.Status)
 		}
 	}
+	// Only a store that keeps a copy can carry over what GitHub no longer
+	// serves; the others say it does not come back.
+	var out bytes.Buffer
+	p.Print(&out)
+	if n := strings.Count(out.String(), "carried over: the rows of what GitHub no longer serves, from the copy, with "+
+		"relationship as alert_relationship, scope as alert_scope, severity as alert_severity"); n != 2 {
+		t.Errorf("the plan says the carry %d times, want for influxdb and postgres:\n%s", n, out.String())
+	}
 	graphite := itemOf(t, p, "graphite", alerts)
 	want := []string{
 		"find <storage>/whisper/github/dependabot_alert_item -mindepth 12 -name '*.wsp' -delete",

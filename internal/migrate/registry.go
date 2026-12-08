@@ -79,6 +79,13 @@ type Migration struct {
 	// for a change nothing reads back.
 	Item  []string
 	Reach Reach
+	// Carry, for a change whose old tags are said as fields in the new
+	// shape, names the field each old tag became. After the refill, every
+	// row of an item the copy holds and the table read back does not, which
+	// is an item GitHub no longer serves, is written back from the copy in
+	// the new shape, so the store loses none of it when the copy is purged.
+	// Empty for a change that carries nothing over.
+	Carry map[string]string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string
@@ -146,6 +153,12 @@ var Registry = []Migration{
 		// dependency graph that resolves the relationship late.
 		OldTags: []string{"relationship", "scope", "severity"}, Families: []string{"security"},
 		Account: "owner", Item: []string{"full_name", "number"}, Reach: Whole,
+		// Whole holds because of the carry: an alert whose advisory was
+		// withdrawn is in no list in any state and answers 410 by number,
+		// so the refill cannot read it back, and only the copy has it.
+		Carry: map[string]string{
+			"relationship": "alert_relationship", "scope": "alert_scope", "severity": "alert_severity",
+		},
 		Why: "severity, relationship and scope were tags, so an alert GitHub re-rated, or whose " +
 			"relationship it resolved after raising it, is two rows at one instant",
 	},

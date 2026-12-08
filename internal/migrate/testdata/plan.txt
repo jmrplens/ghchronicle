@@ -64,6 +64,7 @@ graphite  addr=graphite:2003 prefix=github
                 find <storage>/whisper/github/dependabot_alert_item -mindepth 12 -name '*.wsp' -delete
                 find <storage>/whisper/github/dependabot_alert_item -type d -empty -delete
               read again: security, with no bound, writing gh_dependabot_alert_item only
+              not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: only whoever runs the Graphite host can remove its files
 
 sql  path=<dir>/points.sql
@@ -84,6 +85,7 @@ sql  path=<dir>/points.sql
               why: severity, relationship and scope were tags, so an alert GitHub re-rated, or whose relationship it resolved after raising it, is two rows at one instant
               write DROP TABLE IF EXISTS "gh_dependabot_alert_item"; into the file, ahead of the rows read again
               read again: security, with no bound, writing gh_dependabot_alert_item only
+              not coming back: the rows of what GitHub no longer serves, which only a store that keeps a copy carries over
               needs your word: the DROP reaches whatever the file is replayed into, where nothing is kept aside
 
 postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)

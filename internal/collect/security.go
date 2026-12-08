@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -374,6 +375,37 @@ func UnionOfAlerts(fresh, kept []DependabotAlert) []DependabotAlert {
 	out := slices.Concat(fresh, kept)
 	slices.SortStableFunc(out, func(a, b DependabotAlert) int { return a.Number - b.Number })
 	return slices.CompactFunc(out, func(a, b DependabotAlert) bool { return a.Number == b.Number })
+}
+
+// SettleCarriedAlerts asks GitHub about every Dependabot alert row a
+// migration carries over from its copy that still says open, and writes it
+// as withdrawn where GitHub answers 410. A row is carried over because no list
+// returned its alert in any state, which is what a withdrawn advisory does,
+// but a repository no longer covered looks the same from the copy, so only
+// GitHub's own answer says which. A 403 or 404 leaves the row as it was; any
+// other failure is handed up, for the carry to be tried again.
+func SettleCarriedAlerts(ctx context.Context, c *ghapi.Client, points []sink.Point) ([]sink.Point, error) {
+	out := slices.Clone(points)
+	for i, p := range out {
+		if p.Measurement != "gh_dependabot_alert_item" || p.Fields["alert_state"] != "open" {
+			continue
+		}
+		number, err := strconv.Atoi(p.Tags["number"])
+		if err != nil || p.Tags["full_name"] == "" {
+			continue
+		}
+		var now DependabotAlert
+		_, _, err = c.GetJSON(ctx, fmt.Sprintf("/repos/%s/dependabot/alerts/%d", p.Tags["full_name"], number), &now, "")
+		switch {
+		case isWithdrawn(err):
+			p.Fields = maps.Clone(p.Fields)
+			p.Fields["alert_state"] = "withdrawn"
+			out[i] = p
+		case err != nil && !isSkippable(err):
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // isWithdrawn says the by-number read answered 410, GitHub's word for an

@@ -246,25 +246,26 @@ func TestTheAlertMigrationTakesTheAlertsAloneInEveryStore(t *testing.T) {
 		t.Errorf("the other namespace changed:\nbefore %s\nafter  %s", other, got)
 	}
 
-	t.Run("written in the new shape", func(t *testing.T) { alertsWrittenAgain(ctx, t, s, pg) })
+	t.Run("written in the new shape", func(t *testing.T) { alertsWrittenAgain(ctx, t, s, cfg, pg, at, asides) })
 	t.Run("purged after a day", func(t *testing.T) { alertsPurged(ctx, t, s, cfg, at, asides, other) })
 }
 
-// alertsWrittenAgain: the sink that had declared the old table writes on
-// after it was set aside, into a table keyed without the three; every store
-// holds one row an alert; and InfluxDB's table carries none of them as a tag.
-func alertsWrittenAgain(ctx context.Context, t *testing.T, s *Stack, pg *sink.Postgres) {
+// alertsWrittenAgain: the refill writes back alerts 65 and 115, a stand-in
+// for the security walk through the sink that had declared the old table,
+// which writes on after it was set aside into a table keyed without the
+// three; alert 7 is the one GitHub no longer lists, and is carried over from
+// each store's own copy in the new shape. Every store then holds one row an
+// alert, the refill is paid, and InfluxDB's table carries none of the three
+// as a tag.
+func alertsWrittenAgain(ctx context.Context, t *testing.T, s *Stack, cfg *config.Config, pg *sink.Postgres,
+	at time.Time, asides map[string]teardown.Aside,
+) {
 	t.Helper()
-	points := newAlerts(t)
 	influx := sink.NewInflux(s.InfluxURL, s.InfluxToken, "", alertsNamespace, 10, 10*time.Second)
 	es := sink.NewElasticsearch(s.ElasticsearchURL, alertsNamespace, "", "", "", 10, 10*time.Second)
 	defer influx.Close()
 	defer es.Close()
-	for _, w := range []sink.Sink{pg, influx, es} {
-		if _, err := w.Write(ctx, points); err != nil {
-			t.Fatalf("%s, writing the new shape: %v", w.Name(), err)
-		}
-	}
+	alertsRefilled(ctx, t, cfg, map[string]sink.Sink{"influxdb": influx, "postgres": pg, "elasticsearch": es}, at, asides)
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+alertsNamespace+"-"+alertItems+"/_refresh", "", "")
 	if n := asideInfluxCount(ctx, t, s, alertsNamespace, alertItems); n != 3 {
 		t.Errorf("InfluxDB holds %d rows for three alerts", n)
@@ -275,6 +276,7 @@ func alertsWrittenAgain(ctx context.Context, t *testing.T, s *Stack, pg *sink.Po
 	if n := asideESCount(ctx, t, s, alertsNamespace+"-"+alertItems, ""); n != 3 {
 		t.Errorf("Elasticsearch holds %d documents for three alerts", n)
 	}
+	alertSevenCarried(ctx, t, s)
 	key := asidePsql(ctx, t, s, `SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid `+
 		`AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = '`+alertsNamespace+`.`+alertItems+`'::regclass`)
 	for _, moved := range []string{"severity", "relationship", "scope"} {
@@ -292,6 +294,90 @@ func alertsWrittenAgain(ctx context.Context, t *testing.T, s *Stack, pg *sink.Po
 		if c.Name == "severity" || c.Name == "relationship" || c.Name == "scope" {
 			t.Errorf("InfluxDB's table written again has %s as %s", c.Name, c.Type)
 		}
+	}
+}
+
+// alertsRefilled applies what a start owes once the three stores were cleared:
+// the refill, which writes 65 and 115 through each store's sink, and the carry
+// of 7 from each store's copy, which the reconciliation finds gone.
+func alertsRefilled(ctx context.Context, t *testing.T, cfg *config.Config, sinks map[string]sink.Sink, at time.Time,
+	asides map[string]teardown.Aside,
+) {
+	t.Helper()
+	const id = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	state := run.LoadState("")
+	migrate.Stamp(state, cfg, "2.9.0")
+	for store, aside := range asides {
+		rec := state.Stores[store]
+		rec.MarkApplied(id, at)
+		rec.OweRefill(id, alertItems, []string{"security"}, time.Time{})
+		rec.KeepAside(run.Aside{
+			Name: aside.Name, Measurement: alertItems, Migration: id, At: aside.At, ByServer: store == "influxdb",
+		})
+	}
+	served := slices.DeleteFunc(newAlerts(t), func(p sink.Point) bool { return p.Tags["number"] == "7" })
+	readers, rows := map[string]teardown.ItemReader{}, map[string]teardown.RowReader{}
+	for _, r := range teardown.ItemReaders(cfg) {
+		readers[r.Name()] = r
+	}
+	for _, r := range teardown.RowReaders(cfg) {
+		rows[r.Name()] = r
+	}
+	done, err := migrate.Applying{
+		Config: cfg, State: state, Save: func() error { return nil },
+		Refill: func(ctx context.Context, w migrate.RefillWalk) error {
+			for store := range w.Keep {
+				if _, err := sinks[store].Write(ctx, served); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Readers: readers, Rows: rows,
+		Carry: func(ctx context.Context, store string, points []sink.Point) error {
+			_, err := sinks[store].Write(ctx, points)
+			return err
+		},
+		Now: func() time.Time { return at.Add(time.Hour) }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}.Apply(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range done.Refill.Reconciled {
+		if r.Err != nil || r.Carried != 1 || !slices.Equal(r.Gone, []string{"o/r 7"}) || r.Before != 3 || r.After != 2 {
+			t.Errorf("%s reconciled as %+v, want alert 7 carried over", r.Store, r)
+		}
+	}
+	if len(done.Refill.Reconciled) != 3 {
+		t.Errorf("reconciled %+v, want the three stores", done.Refill.Reconciled)
+	}
+	for store, rec := range state.Stores {
+		if rec.Refill != nil {
+			t.Errorf("%s still owes the refill", store)
+		}
+	}
+}
+
+// alertSevenCarried: the alert carried over holds what the copy held, its
+// severity, relationship and scope as fields, its count still an integer.
+func alertSevenCarried(ctx context.Context, t *testing.T, s *Stack) {
+	t.Helper()
+	var influxRows []map[string]any
+	asideInfluxSQL(ctx, t, s, alertsNamespace, `SELECT alert_severity, alert_relationship, alert_scope, alert_state, alerts `+
+		`FROM "`+alertItems+`" WHERE number = '7'`, &influxRows)
+	if len(influxRows) != 1 || influxRows[0]["alert_severity"] != "low" || influxRows[0]["alert_relationship"] != "transitive" ||
+		influxRows[0]["alert_scope"] != "runtime" || influxRows[0]["alert_state"] != "open" {
+		t.Errorf("InfluxDB holds alert 7 as %v", influxRows)
+	}
+	pgRow := asidePsql(ctx, t, s, `SELECT alert_severity, alert_relationship, alert_scope, alert_state, alerts FROM `+
+		alertsNamespace+`.`+alertItems+` WHERE number = '7'`)
+	// psql's unaligned output: one line, its columns between bars.
+	if !slices.Equal(pgRow, []string{"low|transitive|runtime|open|1"}) {
+		t.Errorf("PostgreSQL holds alert 7 as %v", pgRow)
+	}
+	if n := asideESCount(ctx, t, s, alertsNamespace+"-"+alertItems,
+		`number:7 AND alert_severity:low AND alert_relationship:transitive AND alert_scope:runtime AND alerts:1`); n != 1 {
+		t.Errorf("Elasticsearch holds %d documents of alert 7 in the new shape", n)
 	}
 }
 
