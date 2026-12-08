@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,13 +18,15 @@ const alertsCopy = "gh_dependabot_alert_item-20261208T091004"
 
 // TestInfluxDBRowsReadsTheItemsFromTheCopyTypedByItsCatalog: the copy is asked
 // for its columns and their types, then for the rows of the items named and
-// no others, which is all it is ever sent; a number is an integer where the
-// catalog says so, and the time is the zoneless UTC the JSON format writes.
+// no others, which is all it is ever sent, a query per repository with its
+// numbers in IN and never an OR of ANDs, which InfluxDB 3 Enterprise answered
+// short; a number is an integer where the catalog says so, and the time is
+// the zoneless UTC the JSON format writes.
 func TestInfluxDBRowsReadsTheItemsFromTheCopyTypedByItsCatalog(t *testing.T) {
 	t.Parallel()
 	a := &asked{}
-	const where = `SELECT * FROM "` + alertsCopy + `" WHERE ("full_name" = 'o/r' AND "number" = '7') OR ` +
-		`("full_name" = 'o/s' AND "number" = '1')`
+	const where = `SELECT * FROM "` + alertsCopy + `" WHERE "full_name" = 'o/r' AND "number" IN ('7', '9')`
+	const other = `SELECT * FROM "` + alertsCopy + `" WHERE "full_name" = 'o/s' AND "number" IN ('1')`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.note(r, "")
 		q := r.URL.Query().Get("q")
@@ -40,6 +43,8 @@ func TestInfluxDBRowsReadsTheItemsFromTheCopyTypedByItsCatalog(t *testing.T) {
 		case q == where:
 			_, _ = io.WriteString(w, `[{"full_name":"o/r","number":"7","severity":"high","alerts":1,"cvss":7,`+
 				`"alert_state":"open","time":"2025-02-19T21:20:00.5"}]`)
+		case q == other:
+			_, _ = io.WriteString(w, `[]`)
 		default:
 			t.Errorf("an unexpected question: %s", q)
 			w.WriteHeader(http.StatusBadRequest)
@@ -48,7 +53,7 @@ func TestInfluxDBRowsReadsTheItemsFromTheCopyTypedByItsCatalog(t *testing.T) {
 	t.Cleanup(srv.Close)
 	store := &influx{sink: &config.InfluxSink{URL: srv.URL, Token: "t", Bucket: "github"}}
 
-	rows, err := store.Rows(t.Context(), alertsCopy, []string{"full_name", "number"}, []string{"o/r 7", "o/s 1"})
+	rows, err := store.Rows(t.Context(), alertsCopy, []string{"full_name", "number"}, []string{"o/r 7", "o/s 1", "o/r 9"})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows %v, %v", rows, err)
 	}
@@ -142,5 +147,34 @@ func TestElasticsearchRowsSearchesTheCloneForTheItems(t *testing.T) {
 			[]string{"o/r 7"}); err == nil {
 			t.Error("the live index was read as a copy")
 		}
+	}
+}
+
+// TestInfluxDBItemsAreAskedPerGroupWithNoOr: every item is in exactly one
+// query, an empty value is IS NULL rather than a match on the empty string,
+// and a group longer than one query takes is cut.
+func TestInfluxDBItemsAreAskedPerGroupWithNoOr(t *testing.T) {
+	t.Parallel()
+	items := [][]string{{"o/r", "1"}, {"o/s", "2"}, {"o/r", ""}, {"", "4"}}
+	for n := range rowsAsked + 1 {
+		items = append(items, []string{"o/big", strconv.Itoa(n)})
+	}
+	got := influxItemsWhere([]string{"full_name", "number"}, items)
+	want := []string{
+		`"full_name" = 'o/r' AND "number" IN ('1')`,
+		`"full_name" = 'o/s' AND "number" IN ('2')`,
+		`"full_name" = 'o/r' AND "number" IS NULL`,
+		`"full_name" IS NULL AND "number" IN ('4')`,
+	}
+	if len(got) != len(want)+2 || !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("queries %q", got)
+	}
+	for _, q := range got {
+		if strings.Contains(q, " OR ") {
+			t.Errorf("%s asks with OR", q)
+		}
+	}
+	if strings.Count(got[len(want)], "', '")+1 != rowsAsked || strings.Count(got[len(want)+1], "'") != 4 {
+		t.Errorf("the large group was cut as %q and %q", got[len(want)], got[len(want)+1])
 	}
 }

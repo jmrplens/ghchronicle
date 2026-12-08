@@ -113,7 +113,12 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   is purged while its store owes the refill it backs, the 2.6.1 comments'
   included, and such a copy is read past its day; InfluxDB 3 still deletes its
   copy on its own schedule, and only a copy it already deleted is refused for
-  its age. `-migrate -yes` exits 1 while a failed carry leaves the refill owed. InfluxDB 2,
+  its age. `-migrate -yes` exits 1 while a failed carry leaves the refill owed.
+  InfluxDB 3 is asked for the copy's rows one repository at a time, its numbers
+  in `IN`: in production on 2026-12-08, InfluxDB 3 Enterprise 3.12.3 answered an
+  OR of one condition per alert with the rows of 12 of the 15 alerts asked for,
+  and the same alerts asked per repository came back whole. The three left out
+  of that first carry were written back by hand from the copy. InfluxDB 2,
   Graphite, the SQL file and a store behind Telegraf keep no copy, and the plan
   says those rows do not come back. Of two old rows at one instant the one
   carried is the one whose values sort last, since which the store took last is
@@ -261,6 +266,17 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   out at that call, so the next pass diffed from the new head and the changes
   of the range reached no store. It was so in 2.8.1 too. The head now moves
   only when the compare answered, and once every sink took the rows.
+- **A push Loki took all of but the entries behind their stream is written.**
+  Loki keeps every entry of a push but those behind the newest entry of their
+  stream, and answers the whole push with a 400. Read as a failure, it held the
+  family unmarked and sent the pass again. A process that starts knows no
+  stream's newest entry, so a stream that looks back further than `max_age`
+  meets it on its first pass after a restart: in production, 1 of 26
+  `workflow_run` entries. A 400 whose every reason is an entry too far behind
+  or out of order is now a drop of those entries, counted as such, and the
+  rest is written; any other 400 is still a failure. Measured against Loki
+  3.7.11: the other entries of that stream and of another stream in the same
+  push were stored.
 - **Every Loki stream looks back the cadence of the family that writes it.**
   Every line is dated when the thing happened and first seen by its family's
   next pass: a fork at its creation by the twelve-hourly `forks` pass, a package
