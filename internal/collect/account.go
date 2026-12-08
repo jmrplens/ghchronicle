@@ -173,10 +173,11 @@ func calendarYear(year int) (from, to time.Time) {
 // shadesQuery is the shade of every day of each of years, one whole UTC
 // calendar year a part, asked beside the account query rather than inside it:
 // that query already met the gateway's ten seconds 5 to 6 times in 516 asks
-// (2026-11-17 to 2026-12-08), and this one answered two years in 0.75 to 2.74
-// s and three for one point in 63 KB (2026-12-08). It is named so a fake can
-// tell it from the history query, which asks the same field with the same
-// argument names. The aliases are by position, y0 the oldest year asked.
+// (2026-11-17 to 2026-12-08), and this one answered in 0.63 to 3.17 s in ten
+// asks on 2026-12-08, for one point, 44 KB for two years and 63 KB for
+// three. It is named so a fake can tell it from the history query, which asks
+// the same field with the same argument names. The aliases are by position,
+// y0 the oldest year asked.
 func shadesQuery(years []int) (q partedQuery, vars map[string]any) {
 	q = partedQuery{
 		name:  "contributionShades",
