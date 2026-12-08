@@ -616,10 +616,12 @@ func assertOneValuePerIdentity(t *testing.T, points []point, measurement string)
 		if p.Measurement != measurement {
 			continue
 		}
-		key := p.Time
+		var b strings.Builder
+		b.WriteString(p.Time)
 		for _, k := range slices.Sorted(maps.Keys(p.Tags)) {
-			key += "," + k + "=" + p.Tags[k]
+			b.WriteString("," + k + "=" + p.Tags[k])
 		}
+		key := b.String()
 		first, again := seen[key]
 		if !again {
 			seen[key] = p

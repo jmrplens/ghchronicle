@@ -184,7 +184,9 @@ func (c *calendarFake) answer(w http.ResponseWriter, _ *http.Request, query stri
 			strings.Contains(query, "contributionCount contributionLevel")))
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"user": user}})
+	if err := json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"user": user}}); err != nil {
+		t.Error(err)
+	}
 }
 
 // dayRows is the gh_contribution_day rows of points by date, failing on a
@@ -239,32 +241,38 @@ func TestAccountAndHistoryWriteOneRow(t *testing.T) {
 			if err != nil {
 				t.Fatalf("history: %v", err)
 			}
-			byAccount, byHistory := dayRows(t, "the account", account), dayRows(t, "history", history)
-			for date, p := range byAccount {
-				if !hasField(p, "level") {
-					t.Errorf("the account wrote %s with no level: %v", date, p.Fields)
-				}
-			}
-			today := clock.UTC().Format(dayLayout)
-			shared := 0
-			for _, date := range slices.Sorted(maps.Keys(byHistory)) {
-				h := byHistory[date]
-				if date > today {
-					t.Errorf("history wrote %s, after the UTC date %s", date, today)
-				}
-				a, both := byAccount[date]
-				if !both {
-					continue
-				}
-				shared++
-				if !reflect.DeepEqual(a.Tags, h.Tags) || !reflect.DeepEqual(a.Fields, h.Fields) {
-					t.Errorf("%s: the account wrote %v %v, history %v %v", date, a.Tags, a.Fields, h.Tags, h.Fields)
-				}
-			}
-			if shared < 300 {
-				t.Errorf("the two families shared %d days, want most of a year", shared)
-			}
+			wantOneRowADay(t, clock, dayRows(t, "the account", account), dayRows(t, "history", history))
 		})
+	}
+}
+
+// wantOneRowADay fails unless every day of the account has a level, history
+// wrote no day after the UTC date of clock, and a day both wrote is one row.
+func wantOneRowADay(t *testing.T, clock time.Time, byAccount, byHistory map[string]sink.Point) {
+	t.Helper()
+	for date, p := range byAccount {
+		if !hasField(p, "level") {
+			t.Errorf("the account wrote %s with no level: %v", date, p.Fields)
+		}
+	}
+	today := clock.UTC().Format(dayLayout)
+	shared := 0
+	for _, date := range slices.Sorted(maps.Keys(byHistory)) {
+		h := byHistory[date]
+		if date > today {
+			t.Errorf("history wrote %s, after the UTC date %s", date, today)
+		}
+		a, both := byAccount[date]
+		if !both {
+			continue
+		}
+		shared++
+		if !reflect.DeepEqual(a.Tags, h.Tags) || !reflect.DeepEqual(a.Fields, h.Fields) {
+			t.Errorf("%s: the account wrote %v %v, history %v %v", date, a.Tags, a.Fields, h.Tags, h.Fields)
+		}
+	}
+	if shared < 300 {
+		t.Errorf("the two families shared %d days, want most of a year", shared)
 	}
 }
 
@@ -281,16 +289,19 @@ func TestHistoryYearIsUTC(t *testing.T) {
 	}{
 		// Already 2027 on the runner's clock, still 2026 in UTC: 2026 is the
 		// year in progress, and nothing of 2027 is asked or written.
-		{"east of UTC on the 1st", calendarClocks[3],
-			[]string{"2026"},
-			map[string]time.Time{"2026": time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)},
-			nil},
+		{
+			name: "east of UTC on the 1st", clock: calendarClocks[3],
+			years:   []string{"2026"},
+			partial: map[string]time.Time{"2026": time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)},
+		},
 		// Still 2026 on the runner's clock, already 2027 in UTC: 2026 is
 		// final, dated at its own end, and 2027 is the year in progress.
-		{"west of UTC on the 31st", calendarClocks[4],
-			[]string{"2026", "2027"},
-			map[string]time.Time{"2027": time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
-			map[string]time.Time{"2026": time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)}},
+		{
+			name: "west of UTC on the 31st", clock: calendarClocks[4],
+			years:   []string{"2026", "2027"},
+			partial: map[string]time.Time{"2027": time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+			final:   map[string]time.Time{"2026": time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -348,60 +359,61 @@ func TestAccountAsksTheYearsItsCalendarSpans(t *testing.T) {
 	}
 }
 
-// TestAccountWritesTheCountWhenNoShadeCame: a day whose shade did not come
-// back is still written with its count, without a level, and the family
-// says which days those were.
+// TestAccountWritesTheCountWhenNoShadeCame: when the shades query fails, a
+// day is still written with its count, without a level, and the family says
+// which days those were.
 func TestAccountWritesTheCountWhenNoShadeCame(t *testing.T) {
 	t.Parallel()
-	t.Run("the shades query failed", func(t *testing.T) {
-		t.Parallel()
-		f := accountServer(t)
-		f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
-			if isShadesQuery(query) {
-				w.WriteHeader(http.StatusInternalServerError)
-				_, _ = w.Write([]byte(`{"message":"Server Error"}`))
-				return
-			}
-			answerAccount(f, w, query)
-		})
-		points, err := Account{Login: "octocat"}.Collect(ctx(t), f.Client, testNow)
-		if err == nil || !strings.Contains(err.Error(), "no shade answered for 5 days, 2026-08-30 to 2026-09-07") {
-			t.Errorf("err = %v, want the five days named", err)
+	f := accountServer(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		if isShadesQuery(query) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+			return
 		}
-		days := only(t, points, "gh_contribution_day")
-		if len(days) != 5 {
-			t.Fatalf("got %d days, want every one", len(days))
-		}
-		for _, d := range days {
-			if hasField(d, "level") || !hasField(d, "contributions") || !hasField(d, "url") {
-				t.Errorf("%s = %v, want the count and the url without a level", d.Time, d.Fields)
-			}
-		}
-		if len(only(t, points, "gh_account")) != 1 {
-			t.Error("the rest of the account is written too")
-		}
+		answerAccount(f, w, query)
 	})
-	t.Run("an answer lacked a year", func(t *testing.T) {
-		t.Parallel()
-		fake := newCalendarFake(t, calendarClocks[0])
-		inner := fake.f.graphql
-		fake.f.graphQL(func(w http.ResponseWriter, r *http.Request, query string, vars map[string]any) {
-			if isShadesQuery(query) {
-				// 2026 asked as the second part, and the answer has only 2025.
-				query = strings.ReplaceAll(query, "y1: contributionsCollection", "")
-			}
-			inner(w, r, query, vars)
-		})
-		points, err := Account{Login: "octocat"}.Collect(ctx(t), fake.f.Client, calendarClocks[0])
-		if err == nil || !strings.Contains(err.Error(), "no shade answered for 342 days, 2026-01-01 to 2026-12-08") {
-			t.Errorf("err = %v, want 2026's days to today named", err)
+	points, err := Account{Login: "octocat"}.Collect(ctx(t), f.Client, testNow)
+	if err == nil || !strings.Contains(err.Error(), "no shade answered for 5 days, 2026-08-30 to 2026-09-07") {
+		t.Errorf("err = %v, want the five days named", err)
+	}
+	days := only(t, points, "gh_contribution_day")
+	if len(days) != 5 {
+		t.Fatalf("got %d days, want every one", len(days))
+	}
+	for _, d := range days {
+		if hasField(d, "level") || !hasField(d, "contributions") || !hasField(d, "url") {
+			t.Errorf("%s = %v, want the count and the url without a level", d.Time, d.Fields)
 		}
-		for _, d := range only(t, points, "gh_contribution_day") {
-			if got, want := hasField(d, "level"), d.Time.Year() == 2025; got != want {
-				t.Errorf("%s has a level %v, want %v", d.Time.Format(dayLayout), got, want)
-			}
+	}
+	if len(only(t, points, "gh_account")) != 1 {
+		t.Error("the rest of the account is written too")
+	}
+}
+
+// TestAccountWritesTheCountWhenAYearsShadeIsMissing: an answer that lacks
+// one of the years asked leaves that year's days without a level and the
+// other's with theirs.
+func TestAccountWritesTheCountWhenAYearsShadeIsMissing(t *testing.T) {
+	t.Parallel()
+	fake := newCalendarFake(t, calendarClocks[0])
+	inner := fake.f.graphql
+	fake.f.graphQL(func(w http.ResponseWriter, r *http.Request, query string, vars map[string]any) {
+		if isShadesQuery(query) {
+			// 2026 asked as the second part, and the answer has only 2025.
+			query = strings.ReplaceAll(query, "y1: contributionsCollection", "")
 		}
+		inner(w, r, query, vars)
 	})
+	points, err := Account{Login: "octocat"}.Collect(ctx(t), fake.f.Client, calendarClocks[0])
+	if err == nil || !strings.Contains(err.Error(), "no shade answered for 342 days, 2026-01-01 to 2026-12-08") {
+		t.Errorf("err = %v, want 2026's days to today named", err)
+	}
+	for _, d := range only(t, points, "gh_contribution_day") {
+		if got, want := hasField(d, "level"), d.Time.Year() == 2025; got != want {
+			t.Errorf("%s has a level %v, want %v", d.Time.Format(dayLayout), got, want)
+		}
+	}
 }
 
 // partedShades runs the account family against the calendar fake at clock,

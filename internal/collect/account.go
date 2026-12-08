@@ -177,13 +177,13 @@ func calendarYear(year int) (from, to time.Time) {
 // s and three for one point in 63 KB (2026-12-08). It is named so a fake can
 // tell it from the history query, which asks the same field with the same
 // argument names. The aliases are by position, y0 the oldest year asked.
-func shadesQuery(years []int) (partedQuery, map[string]any) {
-	q := partedQuery{
+func shadesQuery(years []int) (q partedQuery, vars map[string]any) {
+	q = partedQuery{
 		name:  "contributionShades",
 		decls: map[string]string{"login": gqlString},
 		open:  "  user(login: $login) {", close: "  }", shared: []string{"login"},
 	}
-	vars := map[string]any{}
+	vars = map[string]any{}
 	for i, year := range years {
 		from, to := "from"+strconv.Itoa(i), "to"+strconv.Itoa(i)
 		q.decls[from], q.decls[to] = "DateTime!", "DateTime!"
@@ -227,7 +227,9 @@ func calendarYears(u *accountUser) []int {
 // answer decodes into the one map.
 func shadesOf(ctx context.Context, c *ghapi.Client, login string, years []int) (map[string]string, error) {
 	if len(years) == 0 {
-		return nil, nil
+		// A calendar with no day has nothing to shade, and a query of no
+		// part is not one GraphQL accepts.
+		return map[string]string{}, nil
 	}
 	q, vars := shadesQuery(years)
 	vars["login"] = login
@@ -747,7 +749,7 @@ const dayLayout = "2006-01-02"
 // changed level at every pass of either. A day shade does not hold is written
 // with its count alone and its date returned in unshaded, since a count is
 // never worth withholding for want of a shade.
-func contributionDayPoints(u *accountUser, shade map[string]string, base map[string]string) (points []sink.Point, unshaded []string) {
+func contributionDayPoints(u *accountUser, shade, base map[string]string) (points []sink.Point, unshaded []string) {
 	for _, w := range u.Contributions.Calendar.Weeks {
 		for _, d := range w.Days {
 			day, err := time.Parse(dayLayout, d.Date)
