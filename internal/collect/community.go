@@ -969,16 +969,20 @@ func (o Outbound) starred(ctx context.Context, c *ghapi.Client) ([]sink.Point, e
 			}
 			points = append(points, sink.Point{
 				Measurement: "gh_star_given",
-				Tags: merge(fullNameTags(s.Node.NameWithOwner), map[string]string{
-					// A repository GitHub has detected no language in answers
-					// null here, and an empty tag value is dropped: measured
-					// on 2026-09-10, 9 of the 93 repositories this account has
-					// starred. Those rows would sit in an InfluxDB series of
-					// their own, carrying no language tag at all.
-					"user": o.Login, "language": orNone(language),
-				}),
+				Tags: merge(fullNameTags(s.Node.NameWithOwner), map[string]string{"user": o.Login}),
+				// The starred repository's language and stars are as last
+				// read, not as they were at the star: GitHub keeps no history
+				// of either, and no store but SQL could join a row stamped
+				// now onto a star dated in the past. So both are fields,
+				// rewritten in place for the newest stars each pass. Until
+				// 2.10.0 the language was a tag, and a language GitHub
+				// detected again made the star two rows at one instant
+				// (measured 2026-12-08: 3 of 98 starred repositories).
+				// A repository GitHub detects no language in answers null,
+				// 9 of 93 on 2026-09-10, written as (none) so that a panel
+				// grouping by it names the group.
 				Fields: withURL(map[string]any{
-					"stars": 1, "repo_stars": s.Node.Stars,
+					"stars": 1, "repo_stars": s.Node.Stars, "repo_language": orNone(language),
 				}, githubPage(s.Node.NameWithOwner)),
 				Time: s.StarredAt,
 			})

@@ -76,6 +76,13 @@ type Refill struct {
 	// Since is how far back the reading goes: the day of the oldest row the
 	// store held. Zero is no bound.
 	Since time.Time `json:"since,omitzero"`
+	// Carried is the names of the copies already written back whole, for a
+	// migration that carries its whole copy before the refill reads. Kept by
+	// the copy rather than by the migration: a store cleared again while
+	// its refill is owed holds a second copy under a new name, which is
+	// carried too. A copy named here is not carried again when a refill cut
+	// short resumes, since its walk may have rewritten those rows since.
+	Carried []string `json:"carried,omitempty"`
 }
 
 // OweRefill records that a migration cleared a measurement here and that the
@@ -101,7 +108,7 @@ func (r *Refill) Clone() *Refill {
 	}
 	return &Refill{
 		Migrations: slices.Clone(r.Migrations), Families: slices.Clone(r.Families),
-		Measurements: slices.Clone(r.Measurements), Since: r.Since,
+		Measurements: slices.Clone(r.Measurements), Since: r.Since, Carried: slices.Clone(r.Carried),
 	}
 }
 

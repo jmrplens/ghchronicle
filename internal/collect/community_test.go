@@ -337,14 +337,19 @@ func checkStarsGiven(t *testing.T, points []sink.Point, starred []map[string]any
 	}
 	// GitHub detects no language in a repository that is only prose, and
 	// answers null: measured on 2026-09-10, 9 of the 93 repositories this
-	// account has starred. Written raw that is an empty tag value, which
-	// InfluxDB drops, leaving those rows in a series with no language tag.
+	// account has starred. It is written as (none), so the panel that groups
+	// by language names the group.
 	prose := find(t, points, "gh_star_given", map[string]string{"full_name": "sindresorhus/awesome"})
-	if prose.Tags["language"] != noneTag {
-		t.Errorf("a repository with no language must still carry the tag, got %q", prose.Tags["language"])
+	if prose.Fields["repo_language"] != noneTag {
+		t.Errorf("a repository with no language must still carry the field, got %v", prose.Fields["repo_language"])
 	}
+	// The language is a field: GitHub detects it again as the code changes,
+	// after the star's own date, and as a tag that was a second row.
 	goStar := find(t, points, "gh_star_given", map[string]string{"full_name": "golang/go"})
-	if goStar.Tags["language"] != "Go" || goStar.Tags["user"] != "octocat" || fieldInt(t, goStar, "repo_stars") != 125000 {
+	if _, tagged := goStar.Tags["language"]; tagged {
+		t.Errorf("the language is a tag again: %v", goStar.Tags)
+	}
+	if goStar.Fields["repo_language"] != "Go" || goStar.Tags["user"] != "octocat" || fieldInt(t, goStar, "repo_stars") != 125000 {
 		t.Errorf("star given = %v %v", goStar.Tags, goStar.Fields)
 	}
 	if want := time.Date(2026, 8, 12, 20, 0, 0, 0, time.UTC); !goStar.Time.Equal(want) {

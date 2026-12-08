@@ -68,3 +68,43 @@ func TestADetachedStateIsNeverSaved(t *testing.T) {
 		t.Errorf("a detached state wrote the file:\nbefore %s\nafter  %s", before, after)
 	}
 }
+
+// TestTheCopiesCarriedAreKeptWithTheRefill: the copies a refill already
+// wrote back whole go through the file, a clone and a save another process
+// raced, so a resumed refill never carries one of them again over rows its
+// walk has since rewritten.
+func TestTheCopiesCarriedAreKeptWithTheRefill(t *testing.T) {
+	t.Parallel()
+	const star = "2.10.0/gh_star_given/language"
+	path := filepath.Join(t.TempDir(), "state.json")
+	s := LoadState(path)
+	rec := &StoreRecord{Destination: "url=http://i bucket=g"}
+	s.Stores["influxdb"] = rec
+	rec.OweRefill(star, "gh_star_given", []string{"outbound"}, walkClock)
+	rec.Refill.Carried = []string{"gh_star_given-20261208T091004"}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	clone := rec.Refill.Clone()
+	rec.Refill.Carried[0] = "changed"
+	if !slices.Equal(clone.Carried, []string{"gh_star_given-20261208T091004"}) {
+		t.Errorf("the clone shares or lost the copies carried: %v", clone.Carried)
+	}
+	a, b := LoadState(path), LoadState(path)
+	if got := a.Stores["influxdb"].Refill.Carried; !slices.Equal(got, []string{"gh_star_given-20261208T091004"}) {
+		t.Fatalf("read back as %v", got)
+	}
+	b.Stores["influxdb"].Refill.Carried = append(b.Stores["influxdb"].Refill.Carried, "gh_star_given-20261209T091004")
+	a.Stores["influxdb"].OweRefill("1.0.0/gh_code_scanning_alert_item/state", "gh_code_scanning_alert_item",
+		[]string{"security"}, time.Time{})
+	if err := b.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadState(path).Stores["influxdb"].Refill
+	if want := []string{"gh_star_given-20261208T091004", "gh_star_given-20261209T091004"}; !slices.Equal(got.Carried, want) {
+		t.Errorf("two saves at once kept the copies carried as %v, want %v", got.Carried, want)
+	}
+}

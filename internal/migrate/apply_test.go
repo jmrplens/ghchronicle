@@ -93,23 +93,24 @@ func TestApplyingRecordsEachItemAndRefillsOnlyWhatItCleared(t *testing.T) {
 		}
 		ok = append(ok, id)
 	}
-	// The alerts of 2.9.0 are pending in every store that follows the record,
-	// first written by a release before it, and in neither store asked: the
-	// fixture's alert tables carry no old tag.
+	// The alerts of 2.9.0 and the stars of 2.10.0 are pending in every store
+	// that follows the record, first written by a release before them, and
+	// in neither store asked: the fixture's alert and star tables carry no
+	// old tag.
 	wantOK := []string{
 		"influxdb:" + scanning, "influxdb:" + comments, "telegraf:" + comments, "telegraf:" + alerts,
-		"graphite:" + comments, "graphite:" + alerts,
+		"telegraf:" + stars, "graphite:" + comments, "graphite:" + alerts, "graphite:" + stars,
 	}
-	wantFailed := []string{"sql:" + comments, "sql:" + alerts, "postgres:" + scanning}
+	wantFailed := []string{"sql:" + comments, "sql:" + alerts, "sql:" + stars, "postgres:" + scanning}
 	if !slices.Equal(ok, wantOK) || !slices.Equal(failed, wantFailed) {
 		t.Errorf("applied %v and failed %v, want %v and %v", ok, failed, wantOK, wantFailed)
 	}
 	// Once after each item a store was handed, once more before each of
-	// those that owes a refill, which is every one but Telegraf's two, and
+	// those that owes a refill, which is every one but Telegraf's three, and
 	// once when the refill ended and was no longer owed. The SQL file's are
 	// handed to no store: this build has no way to bring it along.
 	handed := len(wantOK) + 1
-	if want := handed + (handed - 2) + 1; saves != want {
+	if want := handed + (handed - 3) + 1; saves != want {
 		t.Errorf("the state file was saved %d times, want %d", saves, want)
 	}
 	for _, id := range wantOK {
@@ -231,7 +232,7 @@ func checkOneRefill(t *testing.T, refilled []RefillWalk, owedAtRefill map[string
 	w := refilled[0]
 	wantKeep := map[string][]string{
 		"influxdb": {"gh_code_scanning_alert_item", "gh_discussion_comment"},
-		"graphite": {"gh_dependabot_alert_item", "gh_discussion_comment"},
+		"graphite": {"gh_dependabot_alert_item", "gh_discussion_comment", "gh_star_given"},
 	}
 	if !maps.EqualFunc(w.Keep, wantKeep, slices.Equal) ||
 		!slices.Equal(w.Families, []string{"discussions", "outbound", "security"}) || !w.Since.IsZero() {

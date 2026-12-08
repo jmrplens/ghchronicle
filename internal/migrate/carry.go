@@ -103,7 +103,13 @@ func carriedPoint(m Migration, tags []string, older map[string]bool, r teardown.
 				return sink.Point{}, fmt.Errorf("the tag %s holds a %T", name, v)
 			case s == "":
 			case moved:
-				p.Fields[field] = s
+				// A table a later release also wrote holds the field as
+				// a column of its own, which is what that release read,
+				// and it wins over the old tag whatever order the
+				// columns come in.
+				if _, written := r.Columns[field]; !written {
+					p.Fields[field] = s
+				}
 			default:
 				p.Tags[name] = s
 			}

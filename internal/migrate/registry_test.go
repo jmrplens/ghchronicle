@@ -97,6 +97,9 @@ func checkEntry(t *testing.T, m Migration) {
 func checkCarry(t *testing.T, m Migration, tags []string) {
 	t.Helper()
 	if len(m.Carry) == 0 {
+		if m.CarryAll || m.Unserved != "" {
+			t.Errorf("%s carries the whole copy or names what is not served, and carries no tag over", m.ID)
+		}
 		return
 	}
 	if m.Kind != Identity || m.Reach != Whole || len(m.Item) == 0 {
