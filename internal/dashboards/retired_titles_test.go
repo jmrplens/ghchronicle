@@ -18,6 +18,7 @@ type retiredTitle struct {
 	now      string   // the title the panel has today
 	constant string   // the Go constant that holds now, which a comment may name instead
 	since    string   // the release that retired the old title
+	en       []string // how the English prose worded the old title otherwise
 	es       []string // how the Spanish pages translated the old title
 }
 
@@ -29,19 +30,43 @@ type retiredTitle struct {
 // that 2.8.1's rename had left the same way. The captures test sends a
 // rename here: a title its record lists that is no panel of the section any
 // more is either retired or a mistake.
+//
+// en and es are every other wording the pages shipped for the old title, each
+// found with git log -S in the release that retired it, lower case.
 var retiredTitles = map[string]retiredTitle{
 	"Minutes spent on failed runs": {
 		now: ciWastedTitle, constant: "ciWastedTitle", since: "2.9.0",
-		es: []string{"minutos gastados en ejecuciones fallidas"},
+		en: []string{"minutes spent on runs that failed"},
+		es: []string{
+			"minutos gastados en ejecuciones fallidas",
+			"minutos gastados en ejecuciones que fallaron",
+		},
 	},
 	"Workflows that never ran": {
 		now: idleInRange, constant: "idleInRange", since: "2.8.1",
-		es: []string{"workflows que nunca se ejecutaron"},
+		es: []string{
+			"workflows que nunca se ejecutaron",
+			"workflows que nunca se habían ejecutado",
+			"workflows declarados que nunca se han ejecutado",
+		},
 	},
 }
 
-// imageAlt is a Markdown image's alt text.
-var imageAlt = regexp.MustCompile(`!\[([^\]]*)\]\(`)
+// names is every wording of old a page in that language may use, lower case.
+func (r retiredTitle) names(old string, spanish bool) []string {
+	out := append([]string{strings.ToLower(old)}, r.en...)
+	if spanish {
+		out = append(out, r.es...)
+	}
+	return out
+}
+
+// imageAlt is a Markdown image's alt text, which may hold brackets one deep.
+var imageAlt = regexp.MustCompile(`!\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(`)
+
+// imageStart is where a Markdown image begins, whether or not imageAlt can
+// read its alt.
+var imageStart = regexp.MustCompile(`!\[`)
 
 // spaces is any run of white space, which a paragraph's line breaks become.
 var spaces = regexp.MustCompile(`\s+`)
@@ -59,15 +84,9 @@ func paragraphIssues(text string, spanish bool) []string {
 		if strings.Contains(flat, strings.ToLower(r.now)) || strings.Contains(text, r.constant) {
 			continue
 		}
-		if strings.Contains(flat, strings.ToLower(old)) {
-			out = append(out, "names "+quote(old)+", retired in "+r.since+", without "+quote(r.now))
-		}
-		if !spanish {
-			continue
-		}
-		for _, phrase := range r.es {
-			if strings.Contains(flat, phrase) {
-				out = append(out, "names "+quote(phrase)+", "+quote(old)+" retired in "+r.since+", without "+quote(r.now))
+		for _, name := range r.names(old, spanish) {
+			if strings.Contains(flat, name) {
+				out = append(out, "names "+quote(name)+", "+quote(old)+" retired in "+r.since+", without "+quote(r.now))
 			}
 		}
 	}
@@ -82,11 +101,7 @@ func altIssues(alt string, spanish bool) []string {
 	var out []string
 	for _, old := range sortedRetired() {
 		r := retiredTitles[old]
-		names := []string{strings.ToLower(old)}
-		if spanish {
-			names = append(names, r.es...)
-		}
-		for _, name := range names {
+		for _, name := range r.names(old, spanish) {
 			if strings.Contains(flat, name) {
 				out = append(out, "an image's alt names "+quote(name)+", retired in "+r.since+": the image shows a panel the dashboard no longer has")
 			}
@@ -107,15 +122,21 @@ func sortedRetired() []string {
 func quote(s string) string { return `"` + s + `"` }
 
 // markdownParagraphs splits a page into its paragraphs, the lines up to a
-// blank line, and takes every image's alt out into a list of its own.
-func markdownParagraphs(body string) (paragraphs, alts []string) {
+// blank line, and takes every image's alt out into a list of its own. An
+// image whose alt it cannot read is returned in unread, since left in its
+// paragraph that alt would be held only to the paragraph's looser rule.
+func markdownParagraphs(body string) (paragraphs, alts, unread []string) {
 	for _, block := range regexp.MustCompile(`\n[ \t]*\n`).Split(body, -1) {
 		for _, m := range imageAlt.FindAllStringSubmatch(block, -1) {
 			alts = append(alts, m[1])
 		}
-		paragraphs = append(paragraphs, imageAlt.ReplaceAllString(block, "]("))
+		rest := imageAlt.ReplaceAllString(block, "](")
+		if imageStart.MatchString(rest) {
+			unread = append(unread, block)
+		}
+		paragraphs = append(paragraphs, rest)
 	}
-	return paragraphs, alts
+	return paragraphs, alts, unread
 }
 
 // goCommentParagraphs is every comment of a Go file, split into paragraphs:
@@ -200,38 +221,70 @@ func panelText(t *testing.T, p map[string]any) []string {
 	return []string{generic.Description, generic.Options.Content}
 }
 
-// retiredInDashboards holds every store's dashboard: no panel keeps a
-// retired title, every successor is a panel, and no panel's own text names a
-// retired title alone. It returns the paragraphs it read.
+// retiredInDashboards holds every store's dashboard, rendered both ways the
+// binary renders it: bound to its metrics store alone, as the exported files
+// are, and beside a log store, where a text panel gives way to a Loki panel
+// with a description of its own. No panel keeps a retired title, every
+// successor is a panel, and no panel's own text names a retired title alone.
+// It returns the paragraphs it read.
 func retiredInDashboards(t *testing.T) int {
 	t.Helper()
-	read := 0
+	read, logPanels := 0, 0
 	for _, store := range Names() {
-		titles := map[string]bool{}
-		for _, p := range renderedPanels(t, store) {
-			title, _ := p["title"].(string)
-			titles[title] = true
-			for _, text := range panelText(t, p) {
-				paragraphs, alts := markdownParagraphs(text)
-				for _, para := range paragraphs {
-					read++
-					reportRetired(t, store+": the panel "+quote(title), paragraphIssues(para, false))
-				}
-				for _, alt := range alts {
-					reportRetired(t, store+": the panel "+quote(title), altIssues(alt, false))
-				}
-			}
-		}
-		for old, r := range retiredTitles {
-			if titles[old] {
-				t.Errorf("%s: a panel is still titled %q, retired in %s", store, old, r.since)
-			}
-			if !titles[r.now] {
-				t.Errorf("%s: no panel is titled %q, which %q became; if it was renamed again, retire that title too", store, r.now, old)
-			}
+		for _, logs := range []any{nil, "logs"} {
+			r, l := retiredInDashboard(t, store, Render(store, "ds", logs))
+			read += r
+			logPanels += l
 		}
 	}
+	if logPanels == 0 {
+		t.Error("no dashboard rendered beside a log store drew a logs panel, so their descriptions went unread")
+	}
 	return read
+}
+
+// retiredInDashboard holds one rendered dashboard of one store. It returns
+// the paragraphs it read and the logs panels it drew.
+func retiredInDashboard(t *testing.T, store string, rendered []map[string]any) (read, logPanels int) {
+	t.Helper()
+	titles := map[string]bool{}
+	for _, p := range renderedPanelsOf(t, rendered) {
+		title, _ := p["title"].(string)
+		titles[title] = true
+		if p["type"] == "logs" {
+			logPanels++
+		}
+		for _, text := range panelText(t, p) {
+			read += reportRetiredMarkdown(t, store+": the panel "+quote(title), text, false)
+		}
+	}
+	for old, r := range retiredTitles {
+		if titles[old] {
+			t.Errorf("%s: a panel is still titled %q, retired in %s", store, old, r.since)
+		}
+		if !titles[r.now] {
+			t.Errorf("%s: no panel is titled %q, which %q became; if it was renamed again, retire that title too", store, r.now, old)
+		}
+	}
+	return read, logPanels
+}
+
+// reportRetiredMarkdown holds one text, a page or a panel's, to the rules
+// above, paragraph by paragraph and alt by alt, and fails on an image whose
+// alt it could not read. It returns the paragraphs and alts it read.
+func reportRetiredMarkdown(t *testing.T, where, text string, spanish bool) int {
+	t.Helper()
+	paragraphs, alts, unread := markdownParagraphs(text)
+	for _, para := range paragraphs {
+		reportRetired(t, where, paragraphIssues(para, spanish))
+	}
+	for _, alt := range alts {
+		reportRetired(t, where, altIssues(alt, spanish))
+	}
+	for _, block := range unread {
+		t.Errorf("%s has an image whose alt this check cannot read, so a retired title in it would pass: %.120q", where, block)
+	}
+	return len(paragraphs) + len(alts)
 }
 
 // retiredInGoComments holds every comment under internal/, cmd/ and test/.
@@ -281,15 +334,7 @@ func retiredInPages(t *testing.T) int {
 			t.Fatal(err)
 		}
 		spanish := strings.Contains(filepath.ToSlash(path), "/docs/es/")
-		paragraphs, alts := markdownParagraphs(string(body))
-		for _, para := range paragraphs {
-			read++
-			reportRetired(t, path+":", paragraphIssues(para, spanish))
-		}
-		for _, alt := range alts {
-			read++
-			reportRetired(t, path+":", altIssues(alt, spanish))
-		}
+		read += reportRetiredMarkdown(t, path+":", string(body), spanish)
 	}
 	return read
 }
@@ -317,8 +362,33 @@ func TestTheRetiredTitleCheckReadsWhatItMeans(t *testing.T) {
 		t.Errorf("a comment naming the constant fails: %v", issues)
 	}
 
+	// Spanish and English wordings the pages shipped before each rename,
+	// none of which is the old title word for word.
+	for _, shipped := range []struct {
+		text    string
+		spanish bool
+	}{
+		{"  repositorios archivados, todos los workflows que nunca se habían ejecutado\n  estaban en uno archivado", true},
+		{"en vez del job, los workflows declarados que nunca se han ejecutado, los", true},
+		{"pasos más lentos, los pasos que fallan, los workflows que nunca se ejecutaron,", true},
+		{"más lentos, y luego los seis que dicen qué hacer al respecto: minutos gastados\nen ejecuciones que fallaron, los workflows que fallan siempre", true},
+		{"six that say what to do about it: minutes spent on runs that failed, the", false},
+	} {
+		if len(paragraphIssues(shipped.text, shipped.spanish)) == 0 {
+			t.Errorf("a sentence a page shipped before the rename passes: %q", shipped.text)
+		}
+	}
+
+	bracketed := "![The [CI] section with minutes spent on failed runs](x.png)"
+	if _, alts, _ := markdownParagraphs(bracketed); len(alts) != 1 || len(altIssues(alts[0], false)) == 0 {
+		t.Errorf("an alt holding brackets is not read as an alt: %q", alts)
+	}
+	if _, _, unread := markdownParagraphs("![an alt [with [nested] brackets] and the new Time on unsuccessful runs](x.png)"); len(unread) != 1 {
+		t.Errorf("an image whose alt cannot be read is not reported: %q", unread)
+	}
+
 	page := "The panel was \"Minutes spent on failed runs\".\n\nIt is \"Time on unsuccessful runs\" now.\n"
-	paragraphs, _ := markdownParagraphs(page)
+	paragraphs, _, _ := markdownParagraphs(page)
 	if len(paragraphs) != 2 || len(paragraphIssues(paragraphs[0], false)) == 0 {
 		t.Errorf("a blank line does not end a page's paragraph: %q", paragraphs)
 	}

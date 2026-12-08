@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,7 +104,9 @@ func TestEverySectionCaptureShowsItsPanels(t *testing.T) {
 			t.Errorf("%s names %q, which is no section of the dashboard", capturesFile, e.Section)
 			continue
 		}
-		checkCaptureEntry(t, e, have)
+		for _, issue := range captureEntryIssues(e, have) {
+			t.Error(issue)
+		}
 		if e.Stale != "" {
 			t.Logf("%s: the image is recorded as stale: %s", e.Section, e.Stale)
 		}
@@ -189,46 +192,81 @@ func checkEveryImageNamed(t *testing.T, named map[string]string) {
 	}
 }
 
-// checkCaptureEntry holds one entry to the titles of its section.
-func checkCaptureEntry(t *testing.T, e sectionCapture, have []string) {
-	t.Helper()
+// captureEntryIssues holds one entry to the titles of its section, and says
+// what is wrong with it.
+func captureEntryIssues(e sectionCapture, have []string) []string {
+	var out []string
+	bad := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	if e.Image == nil {
 		if strings.TrimSpace(e.Why) == "" {
-			t.Errorf("%s has no image and no why", e.Section)
+			bad("%s has no image and no why", e.Section)
 		}
 		if len(e.Shown) != 0 {
-			t.Errorf("%s has no image and still lists titles as shown", e.Section)
+			bad("%s has no image and still lists titles as shown", e.Section)
 		}
 	} else if _, err := time.Parse(time.DateOnly, e.Captured); err != nil {
-		t.Errorf("%s: captured %q is not a date: %v", e.Section, e.Captured, err)
+		bad("%s: captured %q is not a date: %v", e.Section, e.Captured, err)
 	}
 	listed := map[string]int{}
 	for _, title := range e.Shown {
 		listed[title]++
 		if old, gone := retiredTitles[title]; gone {
-			t.Errorf("%s: the image shows %q, retired in %s for %q: retake it", e.Section, title, old.since, old.now)
+			bad("%s: the image shows %q, retired in %s for %q: retake it", e.Section, title, old.since, old.now)
 		}
 	}
 	for _, gap := range e.Missing {
 		listed[gap.Title]++
 		if strings.TrimSpace(gap.Why) == "" {
-			t.Errorf("%s: %q is missing from the image with no why", e.Section, gap.Title)
+			bad("%s: %q is missing from the image with no why", e.Section, gap.Title)
+		}
+		if old, gone := retiredTitles[gap.Title]; gone {
+			bad("%s: %q, retired in %s, is listed as missing: list %q instead", e.Section, gap.Title, old.since, old.now)
 		}
 	}
 	for title, n := range listed {
 		if n > 1 {
-			t.Errorf("%s: %q is listed %d times across shown and missing", e.Section, title, n)
+			bad("%s: %q is listed %d times across shown and missing", e.Section, title, n)
 		}
+		// A retired title was reported above, in shown or in missing.
 		if _, gone := retiredTitles[title]; gone {
 			continue
 		}
 		if !slices.Contains(have, title) {
-			t.Errorf("%s: %q is no panel of the section; if it was renamed, add it to retiredTitles and retake the image, or list its successor in missing", e.Section, title)
+			bad("%s: %q is no panel of the section; if it was renamed, add it to retiredTitles and retake the image, or list its successor in missing", e.Section, title)
 		}
 	}
 	for _, title := range have {
 		if listed[title] == 0 {
-			t.Errorf("%s: the panel %q is neither shown by the image nor recorded as missing from it", e.Section, title)
+			bad("%s: the panel %q is neither shown by the image nor recorded as missing from it", e.Section, title)
 		}
+	}
+	return out
+}
+
+// TestTheCaptureRecordRefusesARetiredTitle holds a retired title out of both
+// lists of an entry: in shown it means the image needs retaking, and in
+// missing it names a panel the section no longer has, where its successor
+// belongs.
+func TestTheCaptureRecordRefusesARetiredTitle(t *testing.T) {
+	t.Parallel()
+	image := "continuous-integration.png"
+	have := []string{ciWastedTitle}
+	for _, e := range []sectionCapture{
+		{
+			Section: "CI", Image: &image, Captured: "2026-12-08", Shown: []string{"Minutes spent on failed runs"},
+			Missing: []captureGap{{Title: ciWastedTitle, Why: "renamed"}},
+		},
+		{
+			Section: "CI", Image: &image, Captured: "2026-12-08", Shown: []string{ciWastedTitle},
+			Missing: []captureGap{{Title: "Minutes spent on failed runs", Why: "renamed"}},
+		},
+	} {
+		if len(captureEntryIssues(e, have)) == 0 {
+			t.Errorf("an entry listing a retired title passes: %+v", e)
+		}
+	}
+	good := sectionCapture{Section: "CI", Image: &image, Captured: "2026-12-08", Shown: []string{ciWastedTitle}}
+	if issues := captureEntryIssues(good, have); len(issues) != 0 {
+		t.Errorf("an entry that lists the section as it is fails: %v", issues)
 	}
 }
