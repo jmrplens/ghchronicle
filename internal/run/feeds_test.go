@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // feedServer answers the two account feeds: an inbox of five threads whose
@@ -291,5 +293,64 @@ func TestAFailedInboxReadKeepsItsWindowAndItsDailyPassDue(t *testing.T) {
 	}
 	if when, full := r.State.LastFull["notifs"]; full {
 		t.Errorf("a failed whole read was put on record at %s", when)
+	}
+}
+
+// TestAWindowedInboxReadCountsEveryThreadOfItsSecond: two threads of one
+// reason, repository and subject type that moved in one second, one read and
+// one unread, are one row in a store that counts both, on the windowed read
+// as on the whole one. Listed without the read thread, the windowed read wrote
+// a count of 1 over the 2 the whole read wrote, every quarter of an hour.
+func TestAWindowedInboxReadCountsEveryThreadOfItsSecond(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var queries []string
+	srv := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		queries = append(queries, r.URL.RawQuery)
+		mu.Unlock()
+		if r.URL.Path != "/notifications" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+			return
+		}
+		thread := func(id string, unread bool) string {
+			return `{"id":"` + id + `","reason":"ci_activity","unread":` + strconv.FormatBool(unread) +
+				`,"updated_at":"2026-09-07T12:00:00Z","repository":{"full_name":"o/n","private":false},` +
+				`"subject":{"title":"run ` + id + `","type":"CheckSuite","url":null}}`
+		}
+		threads := []string{thread("102", true)}
+		if r.URL.Query().Get("all") == "true" {
+			threads = append(threads, thread("101", false))
+		}
+		_, _ = w.Write([]byte("[" + strings.Join(threads, ",") + "]"))
+	})
+	r := sweepRunner(t, srv)
+	r.Cfg.Every = everyOnly("notifs")
+	r.Cfg.Every.Families["notifs"] = "30m"
+	if err := r.Cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	got := &kept{}
+	r.Sinks = []sink.Sink{sink.Settle(got, func(string) bool { return false })}
+	start := time.Date(2026, 9, 8, 15, 0, 0, 0, time.UTC)
+	for i, read := range []string{"whole", "windowed"} {
+		got.mu.Lock()
+		got.points = nil
+		got.mu.Unlock()
+		r.accountFamilies(t.Context(), start.Add(time.Duration(i)*30*time.Minute))
+		rows := got.rows("gh_notification")
+		if len(rows) != 1 {
+			t.Fatalf("the %s read wrote %d rows of the second, want 1: %+v", read, len(rows), rows)
+		}
+		if n, unread := rows[0].Fields["notifications"], rows[0].Fields["is_unread"]; n != 2 || unread != true {
+			t.Errorf("the %s read wrote notifications=%v is_unread=%v, want 2 and true", read, n, unread)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(queries) != 2 || strings.Contains(queries[0], "since=") || !strings.Contains(queries[1], "since=") {
+		t.Errorf("the reads asked %v, want the whole inbox and then a window", queries)
 	}
 }
