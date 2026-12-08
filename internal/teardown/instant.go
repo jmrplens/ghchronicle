@@ -161,27 +161,8 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 	if err != nil || !found {
 		return out, err
 	}
-	windows := influxWindows(oldest, time.Now())
-	for _, alt := range movableSQL(spec, cols) {
-		for _, win := range windows {
-			var rows []struct {
-				Time string `json:"time"`
-			}
-			q := fmt.Sprintf(`SELECT "time" FROM %s WHERE %s AND %s AND %s LIMIT 1`, table, onTheSecond, alt,
-				win.where())
-			if sqlErr := i.sql(ctx, q, &rows); sqlErr != nil {
-				// Unanswered, never none: a window the server refused may
-				// be the one that holds them.
-				return Whole{}, sqlErr
-			}
-			if len(rows) > 0 {
-				out.Movable = true
-				break
-			}
-		}
-		if out.Movable {
-			break
-		}
+	if out.Movable, err = i.anyMovable(ctx, table, movableSQL(spec, cols), influxWindows(oldest, time.Now())); err != nil {
+		return Whole{}, err
 	}
 	var n []struct {
 		N int64 `json:"n"`
@@ -191,6 +172,29 @@ func (i *influx) Whole(ctx context.Context, spec MoveSpec) (Whole, error) {
 		out.Unmovable = n[0].N
 	}
 	return out, nil
+}
+
+// anyMovable asks each window, newest first, about each alternative of the
+// movable predicate until one answers a row.
+func (i *influx) anyMovable(ctx context.Context, table string, alts []string, windows []timeWindow) (bool, error) {
+	for _, alt := range alts {
+		for _, win := range windows {
+			var rows []struct {
+				Time string `json:"time"`
+			}
+			q := fmt.Sprintf(`SELECT "time" FROM %s WHERE %s AND %s AND %s LIMIT 1`, table, onTheSecond, alt,
+				win.where())
+			if err := i.sql(ctx, q, &rows); err != nil {
+				// Unanswered, never none: a window the server refused may
+				// be the one that holds them.
+				return false, err
+			}
+			if len(rows) > 0 {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // oldest is the oldest row of a table, and whether it holds one. A server

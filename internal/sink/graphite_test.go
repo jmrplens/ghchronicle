@@ -308,18 +308,28 @@ func TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld(t *testing.T) {
 	at := time.Unix(1700000000, 0)
 	g := NewGraphite("127.0.0.1:1", "github", 1000, time.Second)
 	lines, _ := g.render([]Point{
-		{Measurement: "gh_workflow_run", Tags: map[string]string{"workflow": "ci"},
-			Fields: map[string]any{"run_id": int64(7), "duration_s": 3}, Time: at},
-		{Measurement: "gh_workflow_job", Tags: map[string]string{"job_name": "test"},
-			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 2}, Time: at},
-		{Measurement: "gh_workflow_step", Tags: map[string]string{"step": "build"},
-			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 1}, Time: at},
-		{Measurement: "gh_rule_suite", Tags: map[string]string{"result": "fail"},
-			Fields: map[string]any{"suite_id": int64(9), "suites": 1}, Time: at},
+		{
+			Measurement: "gh_workflow_run", Tags: map[string]string{"workflow": "ci"},
+			Fields: map[string]any{"run_id": int64(7), "duration_s": 3}, Time: at,
+		},
+		{
+			Measurement: "gh_workflow_job", Tags: map[string]string{"job_name": "test"},
+			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 2}, Time: at,
+		},
+		{
+			Measurement: "gh_workflow_step", Tags: map[string]string{"step": "build"},
+			Fields: map[string]any{"run_id": int64(7), "job_id": int64(8), "duration_s": 1}, Time: at,
+		},
+		{
+			Measurement: "gh_rule_suite", Tags: map[string]string{"result": "fail"},
+			Fields: map[string]any{"suite_id": int64(9), "suites": 1}, Time: at,
+		},
 	})
 	joined := strings.Join(lines, "")
-	for _, want := range []string{"workflow_run.ci.run_id ", "workflow_job.test.run_id ", "rule_suite.fail.suite_id ",
-		"workflow_step.build.duration_s "} {
+	for _, want := range []string{
+		"workflow_run.ci.run_id ", "workflow_job.test.run_id ", "rule_suite.fail.suite_id ",
+		"workflow_step.build.duration_s ",
+	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("Graphite no longer writes %q:\n%s", want, joined)
 		}

@@ -67,12 +67,8 @@ func idOf(spec MoveSpec, columns map[string]any) (int64, bool) {
 // pending for good.
 func jobOfURL(v any) (int64, bool) {
 	u, _ := v.(string)
-	at := strings.LastIndex(u, "/job/")
-	if at < 0 {
-		return 0, false
-	}
-	tail := u[at+len("/job/"):]
-	if tail == "" || strings.Trim(tail, "0123456789") != "" {
+	_, tail, found := strings.CutLast(u, "/job/")
+	if !found || tail == "" || strings.Trim(tail, "0123456789") != "" {
 		return 0, false
 	}
 	n, err := strconv.ParseInt(tail, 10, 64)

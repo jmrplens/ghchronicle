@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -213,7 +214,7 @@ func jobsAtTheirInstants(ctx context.Context, t *testing.T, s *Stack, at time.Ti
 	}
 	if got := asidePsql(ctx, t, s, "SELECT job_id FROM "+instantsJobsNamespace+
 		".gh_workflow_job WHERE job_id IS NOT NULL ORDER BY 1"); !slices.Equal(got,
-		[]string{fmt.Sprint(movedJob), fmt.Sprint(jobRepoJob)}) {
+		[]string{strconv.FormatInt(movedJob, 10), strconv.FormatInt(jobRepoJob, 10)}) {
 		t.Errorf("PostgreSQL's moved jobs carry job_id %v", got)
 	}
 	var withID []struct {
@@ -246,12 +247,13 @@ func theTwinKeepsItsValues(ctx context.Context, t *testing.T, s *Stack, at time.
 		D int64 `json:"duration_seconds"`
 	}
 	asideInfluxSQL(ctx, t, s, instantsJobsNamespace, fmt.Sprintf(
-		`SELECT duration_seconds FROM "gh_workflow_run" WHERE run_id = %d`, movedRun), &durations)
+		`SELECT duration_seconds FROM "gh_workflow_run" WHERE run_id = %d`, movedRun,
+	), &durations)
 	if len(durations) != 1 || durations[0].D != twinDuration {
 		t.Errorf("InfluxDB holds run %d as %+v, want the one row 2.10.0 wrote", movedRun, durations)
 	}
 	if got := asidePsql(ctx, t, s, fmt.Sprintf("SELECT duration_seconds FROM %s.gh_workflow_run WHERE run_id = %d",
-		instantsJobsNamespace, movedRun)); !slices.Equal(got, []string{fmt.Sprint(twinDuration)}) {
+		instantsJobsNamespace, movedRun)); !slices.Equal(got, []string{strconv.FormatInt(twinDuration, 10)}) {
 		t.Errorf("PostgreSQL holds run %d as %v, want the one row 2.10.0 wrote", movedRun, got)
 	}
 	index := instantsJobsNamespace + "-gh_workflow_run"

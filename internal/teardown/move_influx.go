@@ -266,25 +266,12 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 				return countErr
 			}
 			for _, day := range days {
-				rows, readErr := i.window(ctx, table, types, timeWindow{from: day.at, to: day.at.Add(24 * time.Hour)})
-				if readErr != nil {
-					return readErr
+				n, dayErr := i.spoolDay(ctx, buf, spec, table, types, day)
+				if dayErr != nil {
+					return dayErr
 				}
-				if int64(len(rows)) < day.n {
-					return fmt.Errorf("%s counted %d rows on %s and answered %d", spec.Measurement, day.n,
-						day.at.Format(time.DateOnly), len(rows))
-				}
-				lines, lineErr := spoolLines(spec, types, rows)
-				if lineErr != nil {
-					return lineErr
-				}
-				for _, line := range lines {
-					if _, writeErr := buf.WriteString(line + "\n"); writeErr != nil {
-						return writeErr
-					}
-				}
-				st.Rows += int64(len(lines))
-				st.Days[day.at.Format(time.DateOnly)] += int64(len(lines))
+				st.Rows += n
+				st.Days[day.at.Format(time.DateOnly)] += n
 			}
 		}
 		if flushErr := buf.Flush(); flushErr != nil {
@@ -296,6 +283,31 @@ func (i *influx) spool(ctx context.Context, spec MoveSpec) (*spoolState, error) 
 		return nil, err
 	}
 	return st, nil
+}
+
+// spoolDay reads one day of a table, holds it to the rows the server counted
+// in it, and writes its lines to the spool, saying how many.
+func (i *influx) spoolDay(ctx context.Context, buf *bufio.Writer, spec MoveSpec, table string,
+	types map[string]string, day spooledDay,
+) (int64, error) {
+	rows, err := i.window(ctx, table, types, timeWindow{from: day.at, to: day.at.Add(24 * time.Hour)})
+	if err != nil {
+		return 0, err
+	}
+	if int64(len(rows)) < day.n {
+		return 0, fmt.Errorf("%s counted %d rows on %s and answered %d", spec.Measurement, day.n,
+			day.at.Format(time.DateOnly), len(rows))
+	}
+	lines, err := spoolLines(spec, types, rows)
+	if err != nil {
+		return 0, err
+	}
+	for _, line := range lines {
+		if _, err = buf.WriteString(line + "\n"); err != nil {
+			return 0, err
+		}
+	}
+	return int64(len(lines)), nil
 }
 
 // spooledDay is a day of a table and how many rows the server counted in it.

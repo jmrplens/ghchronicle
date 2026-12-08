@@ -440,8 +440,10 @@ func TestAnInfluxDB3MoveSpoolsEveryRowWhateverItsDate(t *testing.T) {
 	s.tables["gh_workflow_run"] = append(s.tables["gh_workflow_run"],
 		fakeRow{beta, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("1234567")}},
 		fakeRow{ahead, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400000900")}},
-		fakeRow{twin, map[string]any{"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400000001"),
-			"url": "NEW"}},
+		fakeRow{twin, map[string]any{
+			"workflow": "ci", "full_name": "o/r", "run_id": json.Number("19400000001"),
+			"url": "NEW",
+		}},
 	)
 	spec := runsSpec
 	spec.Spool = filepath.Join(t.TempDir(), "state-move-gh_workflow_run.lp.gz")
