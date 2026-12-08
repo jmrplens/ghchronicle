@@ -871,12 +871,12 @@ const (
 // lets it be marked as run and its marks move (see later), and keeps the
 // record backingOff reads.
 //
-// Delivered is every sink that was offered rows taking them. That is stricter
-// than the Correction of item 15 asked for, which was "not every sink that was
-// offered rows failed", and on purpose: with InfluxDB and Loki configured, as
-// production is, Loki takes every point it is offered and writes only the
-// events, so a commit refused by InfluxDB would count as delivered to Loki and
-// the family would be marked exactly as before. Any sink that took the rows
+// Delivered is every sink that was offered rows taking them, and not merely
+// some sink taking them, which would let a healthy sink stand for a broken
+// one. With InfluxDB and Loki configured, as production is, Loki takes every
+// point it is offered and writes only the events, so a commit refused by
+// InfluxDB would count as delivered to Loki and the family would be marked
+// exactly as before. Any sink that took the rows
 // would have made the rule a no-op for every configuration of two sinks. The
 // price of the strict rule is what the retries cost the sinks that took the
 // rows: one behind the write ledger is not sent them again, since the ledger
@@ -2162,11 +2162,16 @@ func (r *Runner) settings() collect.Settings {
 }
 
 // jobLogs is the job log collector for this run.
+//
+// A sweep reads the failures of two cadences, and further back when the
+// family last ran earlier than that, to a cadence before its last run, as
+// issueevents and pulls do: after a stop, and after passes a sink refused,
+// which are left unmarked so that the next one reads them again. With the
+// window fixed at two cadences a store down for longer got none of the logs
+// of the refusal back, nor a process stopped for longer any of the gap. Such
+// a pass walks every page of failures back to there rather than the newest
+// hundred, and never past the ninety days GitHub keeps a log for.
 func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
-	if !r.Backfill {
-		every, _ := r.Cfg.Interval("joblogs")
-		return collect.JobLogs{Since: now.Add(-2 * every), Warn: r.Log.Warn}
-	}
 	// GitHub keeps logs for the repository's retention period, ninety days
 	// by default, at most ninety on a public repository and up to four
 	// hundred on a private one, and answers 410 after it: measured on
@@ -2174,7 +2179,21 @@ func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
 	// was a 410 at ninety two. The walk stops at ninety whatever the
 	// setting, which is every log a public repository still has; a private
 	// repository kept longer loses the rest, since the setting is not read.
-	since := now.AddDate(0, 0, -90)
+	kept := now.AddDate(0, 0, -90)
+	if !r.Backfill {
+		every, _ := r.Cfg.Interval("joblogs")
+		since := now.Add(-2 * every)
+		last, ran := r.State.LastRun["joblogs"]
+		if !ran || !last.Before(since) {
+			return collect.JobLogs{Since: since, Warn: r.Log.Warn}
+		}
+		since = last.Add(-every)
+		if since.Before(kept) {
+			since = kept
+		}
+		return collect.JobLogs{Since: since, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn}
+	}
+	since := kept
 	if r.BackfillSince.After(since) {
 		since = r.BackfillSince
 	}
