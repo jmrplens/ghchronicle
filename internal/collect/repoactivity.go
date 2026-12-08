@@ -196,6 +196,7 @@ type Discussions struct {
 const discussionsQuery = `
 query($owner: String!, $name: String!, $first: Int!, $comments: Int!, $replies: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
+    databaseId
     discussions(first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -325,6 +326,12 @@ func (d Discussions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 	}
 	var res struct {
 		Repository struct {
+			// Asked here rather than taken from the listing, so that a
+			// comment this walk reads carries the repo_id the account-wide
+			// walk writes for the same comment: one row written by two
+			// families, and a field only one of them set would come and go
+			// with whichever wrote it last.
+			DatabaseID  int64                `json:"databaseId"`
 			Discussions discussionConnection `json:"discussions"`
 		} `json:"repository"`
 	}
@@ -355,6 +362,9 @@ func (d Discussions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 			return points, err
 		}
 		nodes := res.Repository.Discussions.Nodes
+		if id := res.Repository.DatabaseID; id != 0 {
+			repo.ID = id
+		}
 		points = append(points, discussionPoints(nodes, base, repo, d.Login)...)
 		pi := res.Repository.Discussions.PageInfo
 		if !pi.HasNextPage || len(nodes) == 0 || d.Walk.past(nodes[len(nodes)-1].UpdatedAt) {
@@ -476,6 +486,7 @@ func discussionComment(user string, repo Repo, d *discussionNode, c threadCommen
 	// would give gh_discussion_comment two shapes, and half its rows would
 	// answer "was this thread ever answered" with nothing at all.
 	d.context().addTo(fields)
+	withRepoID(fields, repo.ID)
 	return sink.Point{
 		Measurement: "gh_discussion_comment",
 		Tags: merge(fullNameTags(full), map[string]string{

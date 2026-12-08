@@ -191,10 +191,17 @@ func graphiteNode(s string) string {
 // added are here, job_id and a step's run_id, which no path ever held: run_id
 // on a run, a job or an artifact has been a path since the first release, and
 // suite_id on a rule suite or failure since 2.9.0, and leaving either out now
-// would end a series somebody may chart.
+// would end a series somebody may chart. Nor is repo_id under "": gh_repo and
+// gh_repo_total have written it as a path since the first release, and only
+// the five account-wide measurements 2.11.0 gave it leave it out.
 var identifiers = map[string][]string{
-	"":                 {"job_id"},
-	"gh_workflow_step": {"run_id"},
+	"":                         {"job_id"},
+	"gh_workflow_step":         {"run_id"},
+	"gh_star_given":            {"repo_id"},
+	"gh_external_contribution": {"repo_id"},
+	"gh_upstream_repo":         {"repo_id"},
+	"gh_discussion_comment":    {"repo_id"},
+	"gh_notification":          {"repo_id"},
 }
 
 // Identifier says whether a field of a measurement is an id Graphite leaves

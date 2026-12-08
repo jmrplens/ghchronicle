@@ -35,6 +35,19 @@ type Repo struct {
 	CreatedAt time.Time
 }
 
+// withRepoID sets repo_id on a row that names somebody else's repository, so
+// a store can tell one repository from another across a rename or a transfer:
+// the full name on the row is the one it had when the row was read, and a
+// repository renamed since writes its later rows under another one. A field,
+// never a tag: a tag added to an existing measurement changes every row's
+// identity. An id GitHub did not answer, zero, writes nothing.
+func withRepoID(fields map[string]any, id int64) map[string]any {
+	if id != 0 {
+		fields["repo_id"] = id
+	}
+	return fields
+}
+
 // isSkippable reports whether an error means "there is nothing here", as
 // opposed to something being broken.
 //

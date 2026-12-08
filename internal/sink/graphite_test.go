@@ -300,14 +300,15 @@ func TestGraphiteCountsAPartialFailureInPointsAndNotInLines(t *testing.T) {
 }
 
 // TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld: job_id, and a step's run_id,
-// first written by 2.10.0, are no quantity and get no path; run_id on a run
-// and suite_id on a rule suite, paths since the first release and 2.9.0, keep
-// theirs, or a series somebody charts would end.
+// first written by 2.10.0, and repo_id on the five account-wide measurements
+// 2.11.0 gave it, are no quantity and get no path; run_id on a run, suite_id
+// on a rule suite and repo_id on gh_repo, paths since the first release and
+// 2.9.0, keep theirs, or a series somebody charts would end.
 func TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld(t *testing.T) {
 	t.Parallel()
 	at := time.Unix(1700000000, 0)
 	g := NewGraphite("127.0.0.1:1", "github", 1000, time.Second)
-	lines, _ := g.render([]Point{
+	points := []Point{
 		{
 			Measurement: "gh_workflow_run", Tags: map[string]string{"workflow": "ci"},
 			Fields: map[string]any{"run_id": int64(7), "duration_s": 3}, Time: at,
@@ -324,17 +325,32 @@ func TestGraphiteLeavesOutOnlyTheIdsNoPathEverHeld(t *testing.T) {
 			Measurement: "gh_rule_suite", Tags: map[string]string{"result": "fail"},
 			Fields: map[string]any{"suite_id": int64(9), "suites": 1}, Time: at,
 		},
-	})
+		{
+			Measurement: "gh_repo", Tags: map[string]string{"full_name": "a/b"},
+			Fields: map[string]any{"repo_id": int64(10), "stars": 1}, Time: at,
+		},
+	}
+	for _, m := range []string{
+		"gh_star_given", "gh_external_contribution", "gh_upstream_repo",
+		"gh_discussion_comment", "gh_notification",
+	} {
+		points = append(points, Point{
+			Measurement: m, Tags: map[string]string{"full_name": "c/d"},
+			Fields: map[string]any{"repo_id": int64(11), "stars": 1}, Time: at,
+		})
+	}
+	lines, _ := g.render(points)
 	joined := strings.Join(lines, "")
 	for _, want := range []string{
 		"workflow_run.ci.run_id ", "workflow_job.test.run_id ", "rule_suite.fail.suite_id ",
-		"workflow_step.build.duration_s ",
+		"workflow_step.build.duration_s ", "repo.a_b.repo_id ",
+		"star_given.c_d.stars ", "notification.c_d.stars ",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("Graphite no longer writes %q:\n%s", want, joined)
 		}
 	}
-	for _, unwanted := range []string{".job_id ", "workflow_step.build.run_id "} {
+	for _, unwanted := range []string{".job_id ", "workflow_step.build.run_id ", ".c_d.repo_id "} {
 		if strings.Contains(joined, unwanted) {
 			t.Errorf("Graphite writes the id %q as a series:\n%s", unwanted, joined)
 		}
