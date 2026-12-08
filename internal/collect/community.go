@@ -969,7 +969,7 @@ func (o Outbound) starred(ctx context.Context, c *ghapi.Client) ([]sink.Point, e
 			}
 			points = append(points, sink.Point{
 				Measurement: "gh_star_given",
-				Tags: merge(fullNameTags(s.Node.NameWithOwner), map[string]string{"user": o.Login}),
+				Tags:        merge(fullNameTags(s.Node.NameWithOwner), map[string]string{"user": o.Login}),
 				// The starred repository's language and stars are as last
 				// read, not as they were at the star: GitHub keeps no history
 				// of either, and no store but SQL could join a row stamped
