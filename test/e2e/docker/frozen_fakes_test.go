@@ -1,8 +1,8 @@
 package docker
 
-// Untagged, unlike every other file of this package but doc.go, so that
-// `make test-race` runs it without Docker: it reads the package's source and
-// starts nothing.
+// Untagged, unlike every other file of this package but doc.go and
+// influx_databases_test.go, so that `make test-race` runs it without Docker:
+// it reads the package's source and starts nothing.
 
 import (
 	"go/ast"
@@ -58,12 +58,16 @@ func checkFrozen(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) int {
 	t.Helper()
 	started := map[string]token.Pos{}
 	environ := map[string]bool{}
+	followed := map[*ast.CallExpr]bool{}
+	// Inspect visits an assignment before the call on its right, so a run
+	// noteRun can follow is known by the time the call itself is reached.
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.CallExpr:
 			checkFake(t, fset, fn.Name.Name, node)
+			checkFollowed(t, fset, fn.Name.Name, node, followed)
 		case *ast.AssignStmt:
-			noteRun(node, started, environ)
+			noteRun(node, started, environ, followed)
 		}
 		return true
 	})
@@ -96,9 +100,28 @@ func checkFake(t *testing.T, fset *token.FileSet, fn string, call *ast.CallExpr)
 	}
 }
 
+// checkFollowed fails for a run of the collector that is not a variable
+// noteRun recorded: one whose command is used where it is made, as in
+// exec.Command(binary).CombinedOutput(), or handed to a function, has an Env
+// this test cannot see, so a shape it cannot follow is refused rather than
+// taken as set.
+func checkFollowed(t *testing.T, fset *token.FileSet, fn string, call *ast.CallExpr,
+	followed map[*ast.CallExpr]bool,
+) {
+	t.Helper()
+	if program, isExec := execProgram(call); isExec && !notTheCollector[program] && !followed[call] {
+		t.Errorf("%s: %s starts the collector without assigning the command to a variable, so whether "+
+			"its Env is collectorEnviron() or collectorEnvironAt(...) cannot be checked; assign it and "+
+			"set Env before running it", fset.Position(call.Pos()), fn)
+	}
+}
+
 // noteRun records in started each variable assign makes a run of the
-// collector, and in environ each whose Env it sets to the suite's.
-func noteRun(assign *ast.AssignStmt, started map[string]token.Pos, environ map[string]bool) {
+// collector, in followed the call that makes it, and in environ each whose
+// Env it sets to the suite's.
+func noteRun(assign *ast.AssignStmt, started map[string]token.Pos, environ map[string]bool,
+	followed map[*ast.CallExpr]bool,
+) {
 	for i, rhs := range assign.Rhs {
 		if i >= len(assign.Lhs) {
 			break
@@ -106,6 +129,7 @@ func noteRun(assign *ast.AssignStmt, started map[string]token.Pos, environ map[s
 		if program, isExec := execProgram(rhs); isExec && !notTheCollector[program] {
 			if v, isIdent := assign.Lhs[i].(*ast.Ident); isIdent {
 				started[v.Name] = rhs.Pos()
+				followed[rhs.(*ast.CallExpr)] = true
 			}
 		}
 		if sel, isSel := assign.Lhs[i].(*ast.SelectorExpr); isSel && sel.Sel.Name == "Env" {
