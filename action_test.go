@@ -858,6 +858,25 @@ func (r installRun) listingAsks() []string {
 	return asks
 }
 
+// checkListingAsks holds the requests for the release listing to one per
+// entry of want, each carrying the bearer header exactly when want says, and
+// each asking for ten releases.
+func (r installRun) checkListingAsks(t *testing.T, bearer string, want []bool) {
+	t.Helper()
+	asks := r.listingAsks()
+	if len(asks) != len(want) {
+		t.Fatalf("asked for the listing %d times, want %d: %q", len(asks), len(want), asks)
+	}
+	for i, ask := range asks {
+		if got := strings.HasSuffix(ask, bearer); got != want[i] {
+			t.Errorf("request %d for the listing carried the token: %v, want %v (%q)", i+1, got, want[i], ask)
+		}
+		if !strings.Contains(ask, "per_page=10") {
+			t.Errorf("the listing was asked as %q, want ten releases", ask)
+		}
+	}
+}
+
 // TestTheActionChecksTheArchiveAgainstTheReleasesChecksums: the step hands
 // the binary the user's token and store secrets, so it installs only what
 // matches the line checksums.txt has for that archive, as install.sh does.
@@ -956,18 +975,7 @@ func TestTheActionLooksUpTheLatestReleaseWithTheWorkflowsToken(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			run := step.run(t, "latest", tc.env...)
-			asks := run.listingAsks()
-			if len(asks) != len(tc.asks) {
-				t.Fatalf("asked for the listing %d times, want %d: %q", len(asks), len(tc.asks), asks)
-			}
-			for i, ask := range asks {
-				if got := strings.HasSuffix(ask, bearer); got != tc.asks[i] {
-					t.Errorf("request %d for the listing carried the token: %v, want %v (%q)", i+1, got, tc.asks[i], ask)
-				}
-				if !strings.Contains(ask, "per_page=10") {
-					t.Errorf("the listing was asked as %q, want ten releases", ask)
-				}
-			}
+			run.checkListingAsks(t, bearer, tc.asks)
 			if strings.Contains(run.out, token) {
 				t.Errorf("the token is in the step's output:\n%s", run.out)
 			}

@@ -334,8 +334,8 @@ func TestALateReportOfAHeadThatMovedIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if npm := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"}); !npm.Time.Equal(testNow.Truncate(24 * time.Hour)) {
-		t.Errorf("second photograph dated %s, want the day of the pass that asked for it", npm.Time)
+	if again := find(t, points, "gh_dependency", map[string]string{"ecosystem": "npm"}); !again.Time.Equal(testNow.Truncate(24 * time.Hour)) {
+		t.Errorf("second photograph dated %s, want the day of the pass that asked for it", again.Time)
 	}
 	if next.ResolvedHead != "head1234" || next.Pending.Head != "head5678" {
 		t.Errorf("ResolvedHead %q and a report pending for %q, want head1234 and head5678", next.ResolvedHead, next.Pending.Head)
