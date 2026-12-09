@@ -2858,15 +2858,25 @@ the one renamed to, and GitHub saying which when the newest rows of both are at
 one instant, as a star read again under the new name is; and GitHub, which it
 asks with `followRenames` about every
 name the account-wide measurements hold of a repository the configuration does
-not collect (a star given, an outbound contribution), about 25 names to a
-point. A chain of renames is one rename from each older name to the newest.
+not collect (a star given, an outbound contribution, a contribution day, an
+event of the feed, a line of the billing report: each of the 20 measurements
+an account-wide family names a repository in), about 25 names to a point. A
+chain of renames is one rename from each older name to the newest.
 Before anything is removed it asks GitHub again whether the old name still
 leads to the same id: a name another repository holds since is refused, and
 one GitHub knows nothing at is left alone. In production on 2026-12-09 it found
 three, `jmrplens/cxxward` renamed `jmrplens/safekeel` with 1,262 rows under
 both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
 repositories somebody else transferred, a star given and a discussion comment
-each, for 30 points in 16.7 seconds.
+each, for 30 points in 16.7 seconds. Builds of 2.11.0 before its release
+asked about the names of 5 of the 20 measurements alone, and a rename of a
+repository only the others name was never found; asked about all 20 on the
+same day, production named no
+rename but `jmrplens/cxxward` again, and 21 repositories that lead nowhere
+where there had been 4: the 17 more are 10 deleted repositories the billing
+report still names, 2 temporary private forks of security advisories and 5
+other repositories deleted since. The whole plan took 59 seconds where it had
+taken 36.
 
 A rename is looked for in every measurement a collector writes with a
 `full_name` tag, 85, and each store's record in the state file names the ones it

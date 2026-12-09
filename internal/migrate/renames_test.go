@@ -221,6 +221,45 @@ func TestARenameIsFoundOnGitHub(t *testing.T) {
 	}
 }
 
+// TestARenameIsFoundInEveryAccountWideMeasurement: a repository only a
+// contribution day names, which the list of 2.11.0's builds left out, is
+// asked about like a star's; a row about no repository, a billing line of the
+// account's own, holds the sentinel of an empty tag in full_name, which is no
+// name to ask about and leads nowhere only because it is not one (measured in
+// production on 2026-12-09: gh_billing_usage holds it); and a pinned gist is
+// the login and the gist's hash, which no repository answers to.
+func TestARenameIsFoundInEveryAccountWideMeasurement(t *testing.T) {
+	t.Parallel()
+	in, stores, asked := renameInput(t, map[string]collect.Followed{
+		oldName:            {Name: newName, ID: renameID},
+		"octocat/old-name": {Name: "octocat/new-name", ID: 7},
+		"octocat/pinned":   {Name: "octocat/pinned", ID: 8},
+	})
+	const gist = "octocat/aa5a315d61ae9438b18d"
+	stores["postgres"].rows = map[string][]map[string]string{
+		"gh_contribution_day_repo": {{"full_name": "octocat/old-name"}},
+		"gh_billing_usage":         {{"full_name": "(none)"}, {"full_name": newName}},
+		"gh_pinned_item": {
+			{"full_name": "octocat/pinned", "kind": "repository"}, {"full_name": gist, "kind": "gist"},
+		},
+	}
+	p := Make(t.Context(), in)
+	if !slices.ContainsFunc(p.Stores[0].Renames, func(ri RenameItem) bool {
+		return ri.Rename.From == "octocat/old-name" && ri.Rename.To == "octocat/new-name" && ri.Rename.RepoID == 7
+	}) {
+		t.Errorf("a rename only a contribution day names was not found: %+v", p.Stores[0].Renames)
+	}
+	if slices.Contains((*asked)[0], "(none)") {
+		t.Errorf("the resolver was handed the empty tag's sentinel: %v", (*asked)[0])
+	}
+	if slices.Contains((*asked)[0], gist) || !slices.Contains((*asked)[0], "octocat/pinned") {
+		t.Errorf("the resolver was handed %v, want the pinned repository and not the pinned gist", (*asked)[0])
+	}
+	if len(p.Notes) != 0 {
+		t.Errorf("a row about no repository, or a pinned gist, is said to lead nowhere: %v", p.Notes)
+	}
+}
+
 // TestARenameIsRefusedOnceTheOldNameIsAnotherRepository: an old name GitHub
 // now answers with another id is another repository's, and nothing is
 // removed under it in any store; one GitHub knows nothing at, or still serves

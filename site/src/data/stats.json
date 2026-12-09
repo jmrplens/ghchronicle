@@ -4,5 +4,7 @@
   "groups": 8,
   "sinks": 11,
   "dashboards": 5,
-  "panels": 166
+  "panels": 166,
+  "renamedIn": 85,
+  "accountWide": 20
 }
