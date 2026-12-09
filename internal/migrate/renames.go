@@ -638,15 +638,13 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int)
 	case "influxdb":
 		return fmt.Sprintf("remove %s: for %s, every other row is first written to a file beside the state "+
 			"file, then the table is set aside, which InfluxDB keeps %s, and the file is written back, with any "+
-			"prune of the same table in the same pass", what, plural(n, "the table", "each of the "+
-			strconv.Itoa(n)+" tables"), influxKeeps(server))
+			"prune of the same table in the same pass", what, theOrEach(n, "the table", "tables"), influxKeeps(server))
 	case "postgres":
 		return fmt.Sprintf("remove %s: for %s, one transaction copies it, kept for 24 hours, and deletes each "+
-			"row by its time and every column of its key", what, plural(n, "the table", "each of the "+
-			strconv.Itoa(n)+" tables"))
+			"row by its time and every column of its key", what, theOrEach(n, "the table", "tables"))
 	case "elasticsearch":
 		return fmt.Sprintf("remove %s: %s cloned, kept for 24 hours, and each document is deleted by the _id it "+
-			"was read with", what, plural(n, "the index is", "each of the "+strconv.Itoa(n)+" indices is"))
+			"was read with", what, theOrEach(n, "the index is", "indices is"))
 	case "sql":
 		return fmt.Sprintf("write into the file, for each of the %d measurements with a full_name tag, a DO block "+
 			"that deletes %s wherever the file is replayed", len(Named()), what)
@@ -656,6 +654,12 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int)
 			"where the table is not there, and records your word that they were run", what, len(Named()))
 	}
 	return ""
+}
+
+// theOrEach is what a rename's removal goes through as renameAction says it:
+// the one table or index, or each of the n.
+func theOrEach(n int, one, many string) string {
+	return plural(n, one, "each of the "+strconv.Itoa(n)+" "+many)
 }
 
 // doubles is what a store holds of one rename: by measurement, the old
@@ -793,21 +797,26 @@ func renameSQL(measurement string, rn run.Rename) string {
 	id := strconv.FormatInt(rn.RepoID, 10)
 	jsonOf := func(alias, column string) string { return "(to_jsonb(" + alias + ") ->> " + sqlLiteral(column) + ")" }
 	sameID := func(alias string) string {
-		return "coalesce(" + jsonOf(alias, "repo_id") + "::numeric, " + id + ") = " + id
+		return coalesce(jsonOf(alias, "repo_id")+"::numeric", id) + " = " + id
 	}
 	same := []string{"n.full_name = " + sqlLiteral(rn.To), `n."time" = o."time"`, sameID("n")}
 	for _, t := range tags {
 		if slices.Contains(followTheName, t) {
 			continue
 		}
-		same = append(same, "coalesce("+jsonOf("n", t)+", '') = coalesce("+jsonOf("o", t)+", '')")
+		same = append(same, coalesce(jsonOf("n", t), "''")+" = "+coalesce(jsonOf("o", t), "''"))
 	}
 	if fold := sink.FoldCount(measurement); fold != "" {
-		same = append(same, "coalesce("+jsonOf("o", fold)+"::numeric, 1) <= coalesce("+jsonOf("n", fold)+"::numeric, 1)")
+		same = append(same, coalesce(jsonOf("o", fold)+"::numeric", "1")+" <= "+
+			coalesce(jsonOf("n", fold)+"::numeric", "1"))
 	}
 	return "DELETE FROM " + table + " o WHERE o.full_name = " + sqlLiteral(rn.From) + " AND " + sameID("o") +
 		" AND EXISTS (SELECT 1 FROM " + table + " n WHERE " + strings.Join(same, " AND ") + ")"
 }
+
+// coalesce is SQL's coalesce of an expression with what stands for it when
+// it is NULL, which is how to_jsonb reads a column the table lacks.
+func coalesce(expr, otherwise string) string { return "coalesce(" + expr + ", " + otherwise + ")" }
 
 // sqlLiteral is a SQL string literal.
 func sqlLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

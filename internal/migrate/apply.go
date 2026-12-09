@@ -16,6 +16,15 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
+// The messages of the log lines applying writes for each item, one text
+// wherever an item ends that way, so that a person who searches the log for
+// one finds every line of it.
+const (
+	renameFailed     = "rename failed"
+	migrationFailed  = "migration failed"
+	migrationApplied = "migration applied"
+)
+
 // Applier brings one store along for one migration: whatever that store's
 // way of putting the old rows out of the new ones' way is, from a set-aside
 // the store keeps for a day to a command printed for whoever runs it.
@@ -253,7 +262,7 @@ func (a Applying) afterCarry(later []Chosen, carried map[string][]string) (keep 
 			err := fmt.Errorf("%w: held back while the refill of %s is owed in %s, since what pays it writes "+
 				"the old name's rows of the copy back; run -migrate -yes again once it is paid",
 				teardown.ErrUntouched, quoted(owed), c.Store)
-			a.Log.Error("rename failed", "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+			a.Log.Error(renameFailed, "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
 				"to", c.Rename.Rename.To, "err", err, "resume", a.Resume)
 			held = append(held, Result{Chosen: c, Err: err})
 			continue
@@ -298,7 +307,7 @@ func (a Applying) rewriteWaits(c Chosen) bool {
 func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	m := c.Item.Migration
 	failed := func(err error) (Outcome, error) {
-		a.Log.Error("migration failed", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+		a.Log.Error(migrationFailed, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 			"err", err, "resume", a.Resume)
 		return Outcome{}, err
 	}
@@ -344,7 +353,7 @@ func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	if a.Cleared != nil {
 		a.Cleared(c)
 	}
-	a.Log.Info("migration applied", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+	a.Log.Info(migrationApplied, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 		"did", out.Did, "aside", out.Aside)
 	return out, nil
 }
@@ -377,7 +386,7 @@ func (a Applying) move(ctx context.Context, c Chosen, applier Applier, failed fu
 	if a.Cleared != nil {
 		a.Cleared(c)
 	}
-	a.Log.Info("migration applied", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+	a.Log.Info(migrationApplied, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 		"did", out.Did, "aside", out.Aside)
 	return out, nil
 }
@@ -610,12 +619,12 @@ func (a Applying) prune(ctx context.Context, chosen []Chosen) []Result {
 				continue
 			}
 			if r.Rename != nil {
-				a.Log.Error("rename failed", "sink", r.Store, "id", r.Rename.Rename.RepoID, "from", r.Rename.Rename.From,
+				a.Log.Error(renameFailed, "sink", r.Store, "id", r.Rename.Rename.RepoID, "from", r.Rename.Rename.From,
 					"to", r.Rename.Rename.To, "err", r.Err, "resume", a.Resume)
 				continue
 			}
 			m := r.Item.Migration
-			a.Log.Error("migration failed", "sink", r.Store, "measurement", m.Measurement, "migration", m.ID,
+			a.Log.Error(migrationFailed, "sink", r.Store, "measurement", m.Measurement, "migration", m.ID,
 				"err", r.Err, "resume", a.Resume)
 		}
 		out = append(out, failed...)
@@ -646,7 +655,7 @@ func (a Applying) renamed(store string, items []Chosen, sets map[string]*dropSet
 		removed, asides, err := renameSets(key, sets, done)
 		r := Result{Chosen: c, Err: err}
 		if r.Err != nil {
-			a.Log.Error("rename failed", "sink", store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+			a.Log.Error(renameFailed, "sink", store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
 				"to", c.Rename.Rename.To, "err", r.Err, "resume", a.Resume)
 			out = append(out, r)
 			continue
@@ -730,7 +739,7 @@ func (a Applying) carryToCome(c Chosen) *Result {
 	err := fmt.Errorf("%w: held back while the change of %s is pending in %s, since applying it writes the old "+
 		"name's rows of its copy back; run -migrate -yes again once it is applied", teardown.ErrUntouched,
 		quoted(toCome), c.Store)
-	a.Log.Error("rename failed", "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+	a.Log.Error(renameFailed, "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
 		"to", c.Rename.Rename.To, "err", err, "resume", a.Resume)
 	return &Result{Chosen: c, Err: err}
 }
@@ -843,14 +852,14 @@ func (a Applying) drop(ctx context.Context, store, destination string, p pruning
 		m := c.Item.Migration
 		results = append(results, Result{Chosen: c, Outcome: out, Err: err})
 		if err != nil {
-			a.Log.Error("migration failed", "sink", store, "measurement", m.Measurement, "migration", m.ID,
+			a.Log.Error(migrationFailed, "sink", store, "measurement", m.Measurement, "migration", m.ID,
 				"err", err, "resume", a.Resume)
 			continue
 		}
 		if a.Cleared != nil {
 			a.Cleared(c)
 		}
-		a.Log.Info("migration applied", "sink", store, "measurement", m.Measurement, "migration", m.ID,
+		a.Log.Info(migrationApplied, "sink", store, "measurement", m.Measurement, "migration", m.ID,
 			"rows", set.named[m.ID], "did", out.Did, "aside", out.Aside)
 	}
 	return results, dropped{out: out, err: err}

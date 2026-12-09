@@ -10,6 +10,14 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 )
 
+// stopTheService and askedAgain are what every warning of a start says next,
+// one text wherever it is said, so that a person who searches the log for one
+// finds every line that asks it.
+const (
+	stopTheService = "stop this service: -migrate -yes refuses to run beside it"
+	askedAgain     = "asked again at the next start"
+)
+
 // Start is what a run that writes to the stores does about the registry
 // before its first sweep: every item is said at the level it deserves, what
 // a later start need not ask again is recorded, and what this start may
@@ -48,7 +56,7 @@ func (s Start) Decide(ctx context.Context) []Chosen {
 	for _, st := range s.Plan.Stores {
 		if st.Err != nil {
 			s.Log.Warn("migration check failed: the store did not answer", "sink", st.Name,
-				"err", oneLine(st.Err.Error()), "next", "asked again at the next start")
+				"err", oneLine(st.Err.Error()), "next", askedAgain)
 			continue
 		}
 		for _, it := range st.Items {
@@ -77,7 +85,7 @@ func (s Start) unwritten(store string, u Unwritten) {
 		"apply", s.Apply,
 	}
 	if s.Service {
-		args = append(args, "first", "stop this service: -migrate -yes refuses to run beside it")
+		args = append(args, "first", stopTheService)
 	}
 	s.Log.Warn("a table is set aside: a rewrite did not write it back", args...)
 }
@@ -103,12 +111,12 @@ func (s Start) rename(ctx context.Context, c Chosen) {
 	case Pending:
 		args = append(args, "found", strings.Join(ri.Found, "; "), "plan", s.DryRun, "apply", s.Apply)
 		if s.Service {
-			args = append(args, "first", "stop this service: -migrate -yes refuses to run beside it")
+			args = append(args, "first", stopTheService)
 		}
 		s.Log.Warn("repository renamed: rows of the old name are doubled", args...)
 	case Unreachable:
 		s.Log.Warn("rename check failed: the store did not answer", append(args, "err", oneLine(ri.Evidence),
-			"next", "asked again at the next start")...)
+			"next", askedAgain)...)
 	case Noted:
 		rec := s.record(c)
 		level := slog.LevelDebug
@@ -138,7 +146,7 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 		s.note(ctx, c)
 	case Unreachable:
 		s.Log.Warn("migration check failed: the store did not answer", "sink", c.Store, "migration", m.ID,
-			"err", oneLine(it.Evidence), "next", "asked again at the next start")
+			"err", oneLine(it.Evidence), "next", askedAgain)
 	case Pending:
 		// Whatever migrate says and whatever the store: a move and a prune
 		// change the only copy of history GitHub no longer serves.
@@ -211,7 +219,7 @@ func (s Start) Pending(c Chosen, why []string) {
 		"found", it.Evidence, "not_applied", joinReasons(why), "plan", s.DryRun, "apply", apply,
 	}
 	if s.Service {
-		args = append(args, "first", "stop this service: -migrate -yes refuses to run beside it")
+		args = append(args, "first", stopTheService)
 	}
 	s.Log.Warn("migration pending", args...)
 }
