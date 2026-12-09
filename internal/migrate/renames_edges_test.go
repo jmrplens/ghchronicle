@@ -368,7 +368,7 @@ func TestARenameRecordOfAnotherDestinationSaysNothingHere(t *testing.T) {
 	in, _, _ := renameInput(t, nil)
 	in.TrustRecord, in.Resolve = true, nil
 	rec := in.State.Stores["influxdb"]
-	rec.Renames = map[string]time.Time{renameKeyOf(): renamedAt}
+	rec.MarkRenamed(renameKeyOf(), Named(), renamedAt)
 	if ri := renameOf(t, Make(t.Context(), in), "influxdb"); ri.Status != Applied || !ri.Recorded {
 		t.Fatalf("the record of this store is not trusted: %s %s", ri.Status, ri.Evidence)
 	}
@@ -384,7 +384,7 @@ func TestARenameRecordOfAnotherDestinationSaysNothingHere(t *testing.T) {
 func TestAStoreThatCannotBeAskedFollowsItsRenameRecord(t *testing.T) {
 	t.Parallel()
 	in, _, _ := renameInput(t, nil)
-	in.State.Stores["sql"].Renames = map[string]time.Time{renameKeyOf(): renamedAt}
+	in.State.Stores["sql"].MarkRenamed(renameKeyOf(), Named(), renamedAt)
 	p := Make(t.Context(), in)
 	if ri := renameOf(t, p, "sql"); ri.Status != Applied || ri.Evidence != "applied on 2026-12-06" || ri.Recorded {
 		t.Errorf("the SQL file, recorded, is %s: %s (recorded %v)", ri.Status, ri.Evidence, ri.Recorded)
@@ -531,7 +531,7 @@ func TestARenameBesideACarryCountsBoth(t *testing.T) {
 func TestDoublesBackAfterTheRemovalArePendingAgain(t *testing.T) {
 	t.Parallel()
 	in, _, _ := renameInput(t, nil)
-	in.State.Stores["influxdb"].Renames = map[string]time.Time{renameKeyOf(): renamedAt}
+	in.State.Stores["influxdb"].MarkRenamed(renameKeyOf(), Named(), renamedAt)
 	ri := renameOf(t, Make(t.Context(), in), "influxdb")
 	if ri.Status != Pending || !strings.HasSuffix(ri.Evidence, "; the state file records them removed on 2026-12-06, "+
 		"and rows both names hold are there again") {
@@ -552,11 +552,11 @@ func TestPostgreSQLIsToldItsRenameInOneTransactionATable(t *testing.T) {
 		t.Errorf("the action reads\n%q\nwant\n%q", ri.Action, want)
 	}
 	pg := store{name: "postgres"}
-	if got := renameAction(pg, "PostgreSQL 18.6", ri.Rename, map[string]int{"gh_commit": 2}); !strings.Contains(got,
+	if got := renameAction(pg, "PostgreSQL 18.6", ri.Rename, map[string]int{"gh_commit": 2}, len(Named())); !strings.Contains(got,
 		": for the table, one transaction") {
 		t.Errorf("one table reads %q", got)
 	}
-	if got := renameAction(store{name: "graphite"}, "", ri.Rename, nil); got != "" {
+	if got := renameAction(store{name: "graphite"}, "", ri.Rename, nil, len(Named())); got != "" {
 		t.Errorf("a store no rename is removed from is told %q", got)
 	}
 }

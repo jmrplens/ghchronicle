@@ -35,6 +35,13 @@ type StoreRecord struct {
 	// from this store, by Rename.Key. Apart from Applied because a rename is
 	// not a registry entry: it happens at run time, to any repository.
 	Renames map[string]time.Time `json:"renames,omitempty"`
+	// RenamedIn is, by Rename.Key, every measurement the rename's doubles
+	// were looked for and removed in. A rename in Renames is settled only in
+	// these: up to 2.11.0's first build the list it was looked for in lacked
+	// four measurements with a full_name tag, and a record without this
+	// field, or one a later release's new measurement is missing from, is
+	// looked at again there.
+	RenamedIn map[string][]string `json:"renamed_in,omitempty"`
 	// NotNeeded is when a start found the store holding nothing of a
 	// migration's old shape. A later start takes the record's word for it
 	// and does not ask the store again, which is what makes a start cost the
@@ -187,3 +194,30 @@ func marked(m map[string]time.Time, id string, when time.Time) map[string]time.T
 // Fresh says whether this file has never recorded anything, which is what a
 // first start looks like and what every run of the Action looks like.
 func (s *State) Fresh() bool { return len(s.LastRun) == 0 && len(s.Stores) == 0 }
+
+// MarkRenamed records that a rename's doubles are gone from this store in
+// the measurements named, besides any it was settled in before.
+func (r *StoreRecord) MarkRenamed(key string, in []string, when time.Time) {
+	r.Renames = marked(r.Renames, key, when)
+	if r.RenamedIn == nil {
+		r.RenamedIn = map[string][]string{}
+	}
+	r.RenamedIn[key] = sortedUnion(r.RenamedIn[key], in...)
+}
+
+// RenameUnsettled is the measurements of those named that a rename recorded
+// here was not looked for in, and whether it is recorded at all.
+func (r *StoreRecord) RenameUnsettled(key string, measurements []string) (left []string, recorded bool) {
+	if r == nil {
+		return slices.Clone(measurements), false
+	}
+	if _, recorded = r.Renames[key]; !recorded {
+		return slices.Clone(measurements), false
+	}
+	for _, m := range measurements {
+		if !slices.Contains(r.RenamedIn[key], m) {
+			left = append(left, m)
+		}
+	}
+	return left, true
+}
