@@ -203,7 +203,17 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `IS NOT DISTINCT FROM`, so a tag column holding NULL is matched; Elasticsearch
   clones the index and deletes by the `_id` each document was read with, never
   one computed again. Every store refuses an identity that names two rows
-  before it changes anything. The SQL file's block is held by a tokenizer that
+  before it changes anything. The rewrite keeps one line per identity, taken
+  from each row's measurement, tags and time and never cut out of its line:
+  the first production run of this release cut the line at its first space,
+  which a tag value holds escaped, so every billing row of one repository and
+  day whose SKU began "Actions" read as one, and 2,430 rows of
+  `gh_billing_usage` and 19 of `gh_commit` whose author's name has a space
+  were not written back. They were written back from the copy InfluxDB had set
+  aside, and every table then held its copy less exactly the rows named. The
+  day-by-day check compared the table with the spool, which had already lost
+  them, so it is now held by a test of rows that differ after a space. The
+  SQL file's block is held by a tokenizer that
   refuses any statement naming a table but the one measurement. InfluxDB 3
   Enterprise's own row deletes are not used: they are asynchronous, keep no
   copy, and Core lacks them. The containerised suite applies the prune and a
