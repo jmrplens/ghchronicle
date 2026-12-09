@@ -193,6 +193,11 @@ type Runner struct {
 	// CacheFile: see settleExpanded.
 	expanded     map[collect.RunKey]time.Time
 	expandedKept map[collect.RunKey]time.Time
+	// jobless is what the job listing of each run of expanded answered (see
+	// collect.Actions.Jobless). It has no kept twin: an entry only says what
+	// GitHub answered, which a sink that refused the rows does not change,
+	// and the file keeps it for the runs of expandedKept alone.
+	jobless map[collect.RunKey]bool
 
 	// logged is every failed job whose log a joblogs pass already read, and
 	// when a pass last saw it, so the next pass, whose window overlaps this
@@ -1835,8 +1840,15 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// its times and runner, and every run created before 12 April,
 		// about five and a half months back, listed them with no steps.
 		//
-		// backfill.jobs: false reads the runs alone, a hundred a request.
-		return collect.Actions{Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk()}
+		// backfill.jobs: false reads the runs alone, a hundred a request,
+		// and then what the cache file remembers of the listings is all that
+		// says which failed runs ran nothing: without it each would be
+		// written back as a failure, which Elasticsearch, replacing the
+		// document whole, would keep.
+		return collect.Actions{
+			Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk(),
+			Jobless: r.joblessMemory(),
+		}
 	}
 	every, since := r.actionsWindow(now)
 	perPage, jobRuns, older := 30, 20, 0
@@ -1855,10 +1867,19 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		r.expanded = map[collect.RunKey]time.Time{}
 	}
 	return collect.Actions{
-		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded,
+		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded, Jobless: r.joblessMemory(),
 		PerPage: perPage, Older: older, Walk: collect.Walk{Pages: (passRuns + perPage - 1) / perPage},
 		Refusals: r.refusalsFor("actions"),
 	}
+}
+
+// joblessMemory is jobless, made on first use, for a collector to read and
+// add to.
+func (r *Runner) joblessMemory() map[collect.RunKey]bool {
+	if r.jobless == nil {
+		r.jobless = map[collect.RunKey]bool{}
+	}
+	return r.jobless
 }
 
 // passRuns is the most runs of one repository a pass other than a backfill

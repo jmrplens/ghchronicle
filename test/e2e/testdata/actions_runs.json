@@ -1,5 +1,5 @@
 {
-  "total_count": 4,
+  "total_count": 5,
   "workflow_runs": [
     {
       "id": 1000163136,
@@ -56,6 +56,21 @@
       "created_at": "@DAYS_AGO_4@T11:00:00Z",
       "run_started_at": "@DAYS_AGO_4@T11:00:20Z",
       "updated_at": "@DAYS_AGO_4@T11:00:20Z"
+    },
+    {
+      "id": 1000163137,
+      "run_number": 137,
+      "name": "CI",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_branch": "patch-2",
+      "head_sha": "e5f60718293a4b5c6d7e8f9012345678901a2b3c",
+      "head_repository": {"full_name": "someone/hello-world"},
+      "run_attempt": 1,
+      "created_at": "@DAYS_AGO_33@T08:00:00Z",
+      "run_started_at": "@DAYS_AGO_33@T08:00:00Z",
+      "updated_at": "@DAYS_AGO_3@T08:00:08Z"
     }
   ]
 }

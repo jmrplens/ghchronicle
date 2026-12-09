@@ -1,0 +1,142 @@
+package dashboards
+
+import (
+	"os/exec"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// A run nobody approved is item 15 of 2.11.0's pending list: GitHub expires it
+// after 30 days of waiting and concludes it failure, having run nothing, and
+// the dashboards counted it a failure lasting 30 days. These tests hold every
+// store to counting a failure that ran no job as undecided, beside the runs
+// of decidedNothing, and to counting a failure that ran a job, or whose jobs
+// were never listed, as the failure it is.
+
+// ranNothingRows is a store of four runs in the columns the SQL tiles read:
+// a success, a failure that ran a job, a failure GitHub concluded without one,
+// and a failure an earlier release wrote with no jobless column value.
+const ranNothingRows = `
+CREATE TABLE gh_workflow_run (repo, time, conclusion, jobless, duration_seconds);
+INSERT INTO gh_workflow_run VALUES
+ ('site', 1, 'success', 0, 60),
+ ('site', 2, 'failure', 0, 60),
+ ('site', 3, 'failure', 1, NULL),
+ ('site', 4, 'failure', NULL, 60),
+ ('site', 5, 'startup_failure', 1, 1);
+`
+
+// TestTheSQLTilesCountAFailureThatRanNothingAsUndecided runs the success rate
+// and the undecided count of the InfluxDB dashboard over those rows in
+// SQLite: two failures decided against one success, and the failure that ran
+// nothing undecided, the startup_failure being its workflow file's failure
+// whatever it listed.
+func TestTheSQLTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("sqlite3 is not on PATH")
+	}
+	p := mustPanel(t, rendered(t, "influxdb"), ciStats)
+	targets, _ := p["targets"].([]any)
+	byName := map[string]string{}
+	for _, raw := range targets {
+		target, _ := raw.(map[string]any)
+		sql, _ := target["rawSql"].(string)
+		for _, name := range []string{ciSuccessRate, ciUndecidedRuns} {
+			if strings.Contains(sql, `"`+name+`"`) || strings.Contains(sql, "'"+name+"'") {
+				byName[name] = sql
+			}
+		}
+	}
+	for name, want := range map[string]string{ciSuccessRate: "33.3333333333333", ciUndecidedRuns: "1"} {
+		sql, found := byName[name]
+		if !found {
+			t.Fatalf("no query of %s among %v", name, byName)
+		}
+		sql = strings.NewReplacer("$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'").Replace(withoutCollation(sql))
+		cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
+		cmd.Stdin = strings.NewReader(ranNothingRows + `SELECT "` + name + `" FROM (` + sql + ");\n")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: sqlite3: %v\n%s\n%s", name, err, out, sql)
+		}
+		if got := strings.TrimSpace(string(out)); !strings.HasPrefix(got, want) {
+			t.Errorf("%s reads %s, want %s", name, got, want)
+		}
+	}
+}
+
+// increaseOver is an increase over the range, which the evaluator reads as
+// the counter's value.
+var increaseOver = regexp.MustCompile(`increase\(([a-z_]+\{[^}]*\})\[\$__range\]\)`)
+
+// TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided evaluates the
+// undecided count and the success rate's denominator over the series the
+// exporter serves for the same runs: the jobless label only where it is true.
+func TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
+	t.Parallel()
+	run := func(conclusion string, jobless bool, n float64) promSample {
+		labels := map[string]string{"__name__": "github_workflow_runs_total", "conclusion": conclusion, "repo": "site"}
+		if jobless {
+			labels["jobless"] = "true"
+		}
+		return promSample{labels: labels, value: n}
+	}
+	series := []promSample{
+		run("success", false, 5), run("failure", false, 3), run("failure", true, 7),
+		run(cancelledRun, false, 2), run(cancelledRun, true, 1), run("startup_failure", true, 4),
+	}
+	raw := asJSON(t, mustPanel(t, rendered(t, "prometheus"), ciStats)["targets"])
+	exprs := map[string]string{}
+	for _, m := range regexp.MustCompile(`"expr":"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(raw, -1) {
+		expr := strings.NewReplacer(`\"`, `"`, `\u003e`, ">").Replace(m[1])
+		expr = increaseOver.ReplaceAllString(strings.ReplaceAll(expr, `=~"$repo"`, `=~".*"`), "$1")
+		switch {
+		case strings.Contains(expr, "skipped"):
+			exprs[ciUndecidedRuns] = expr
+		case strings.Contains(expr, `conclusion="success"`):
+			// The denominator, between the division and its guard.
+			_, after, _ := strings.Cut(expr, " / (")
+			denominator, _, _ := strings.Cut(after, " > 0)")
+			exprs[ciSuccessRate] = denominator
+		}
+	}
+	for name, want := range map[string]float64{ciUndecidedRuns: 2 + 1 + 7, ciSuccessRate: 5 + 3} {
+		expr, found := exprs[name]
+		if !found {
+			t.Fatalf("no query of %s in %s", name, raw)
+		}
+		if got := evalProm(t, expr, series); got != want {
+			t.Errorf("%s: %s = %v, want %v", name, expr, got, want)
+		}
+	}
+}
+
+// TestEveryStoreDrawsTheRunsThatRanNothingApart: "Runs by outcome over time"
+// draws a failure that ran no job as a series of its own, colored as one, and
+// takes it out of failure, in each store's own words.
+func TestEveryStoreDrawsTheRunsThatRanNothingApart(t *testing.T) {
+	t.Parallel()
+	for store, want := range map[string][]string{
+		"influxdb": {"CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries + "' ELSE conclusion END AS "},
+		"postgres": {"CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries + "' ELSE conclusion END AS "},
+		"prometheus": {
+			`conclusion!="failure"`, promRanSome,
+			`label_replace(sum(increase(github_workflow_runs_total{` + promRanNothing,
+		},
+		"graphite":      {"scale(isNonNull(" + grRanNothing + "), -1)", `"` + ranNothingSeries + `")`},
+		"elasticsearch": {"NOT " + esRanNothing, esRanNothing},
+	} {
+		p := mustPanel(t, rendered(t, store), "Runs by outcome over time")
+		text := withoutCollation(strings.NewReplacer(`\"`, `"`).Replace(asJSON(t, p["targets"])))
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: the chart lacks %s:\n%s", store, w, text)
+			}
+		}
+		if overrides := asJSON(t, p["fieldConfig"]); !strings.Contains(overrides, ranNothingSeries) {
+			t.Errorf("%s: %q has no color of its own", store, ranNothingSeries)
+		}
+	}
+}

@@ -15,7 +15,10 @@ import (
 // and a third of the minutes. The table has to draw the SQL stores' columns
 // with their values: a canceled run is time wasted as a failed one is, and a
 // repository whose runs all succeeded wasted none, which it read as NaN once
-// the merge had left its failed runs undefined.
+// the merge had left its failed runs undefined. A failure that ran no job,
+// which is what GitHub makes of a run nobody approved, has no duration and
+// spent nothing: counted, it was a third failed run at the mean of the other
+// two, 40 seconds that never ran.
 func TestElasticsearchWeighsTheWastedShareByMinutes(t *testing.T) {
 	t.Parallel()
 	var docs []esDoc
@@ -28,6 +31,9 @@ func TestElasticsearchWeighsTheWastedShareByMinutes(t *testing.T) {
 	run("site", "success", 100)
 	run("site", "failure", 50)
 	run("site", cancelledRun, 30)
+	docs = append(docs, esDoc{
+		"full_name": "alice/site", "repo": "site", "conclusion": "failure", "success": false, "jobless": true,
+	})
 	run("docs", "success", 20)
 	rows := evalESPanel(t, mustPanel(t, rendered(t, "elasticsearch"), ciWastedTitle), docs)
 	want := map[string]map[string]float64{

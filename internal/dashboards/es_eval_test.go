@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -54,6 +55,10 @@ func TestDeploymentsByEnvironmentCountsEveryDeploymentInElasticsearch(t *testing
 }
 
 // ── An Elasticsearch table evaluator for the aggregations the panels use ────
+
+// notAllOf is a NOT over a parenthesized group of field:value clauses joined
+// by AND, and the clauses.
+var notAllOf = regexp.MustCompile(`NOT \(([^()]+)\)`)
 
 // esDoc is one document of an index, its tags and fields by their own names.
 type esDoc map[string]any
@@ -106,6 +111,19 @@ func matching(t *testing.T, target map[string]any, docs []esDoc) []esDoc {
 	t.Helper()
 	query, _ := target["query"].(string)
 	var keep []func(esDoc) bool
+	// A group of equalities that must not all hold, which is how a failed run
+	// that ran no job (esRanNothing) is left out.
+	for _, group := range notAllOf.FindAllStringSubmatch(query, -1) {
+		query = strings.Replace(query, " AND "+group[0], "", 1)
+		var holds []func(esDoc) bool
+		for clause := range strings.SplitSeq(group[1], " AND ") {
+			field, value, _ := strings.Cut(clause, ":")
+			holds = append(holds, func(d esDoc) bool { v, has := d[field]; return has && fmt.Sprint(v) == value })
+		}
+		keep = append(keep, func(d esDoc) bool {
+			return slices.ContainsFunc(holds, func(h func(esDoc) bool) bool { return !h(d) })
+		})
+	}
 	for clause := range strings.SplitSeq(query, " AND ") {
 		rest, not := strings.CutPrefix(clause, "NOT ")
 		field, value, ok := strings.Cut(rest, ":")

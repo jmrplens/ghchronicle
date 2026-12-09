@@ -257,6 +257,26 @@ func TestLokiSaysNoDurationOfARunWithoutOne(t *testing.T) {
 	}
 }
 
+// TestLokiSaysARunNobodyApprovedRanNothing: GitHub concludes failure a run
+// that waited 30 days for approval, and it ran nothing. The sentence says so
+// in place of a duration, and a skipped run that listed no job says only
+// what it always said.
+func TestLokiSaysARunNobodyApprovedRanNothing(t *testing.T) {
+	say := func(conclusion string) string {
+		return lokiEvents["gh_workflow_run"].message(Point{
+			Measurement: "gh_workflow_run",
+			Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": conclusion},
+			Fields:      map[string]any{"run_id": 1, "jobless": true},
+		})
+	}
+	if msg := say("failure"); msg != "ci.yml on o/r: failure without running a job" {
+		t.Errorf("message = %q", msg)
+	}
+	if msg := say("skipped"); msg != "ci.yml on o/r: skipped" {
+		t.Errorf("message = %q", msg)
+	}
+}
+
 // TestEveryDatedItemIsRenderedOrRefused is the forcing function for the event
 // table.
 //

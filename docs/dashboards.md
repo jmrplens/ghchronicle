@@ -736,7 +736,8 @@ Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 
 Fifteen panels: run count, success rate over the runs that succeeded or
 failed, the canceled and skipped runs beside it with any an earlier release
-stored while it waited for approval, run duration, queue wait,
+stored while it waited for approval and every failure that ran no job, run
+duration, queue wait,
 artifact storage and cache size, all seven as one group; then the same figures
 over time, the workflows, the slowest jobs and the slowest steps, and then the
 seven that say what to do about it: the time spent on runs that did not
@@ -766,7 +767,14 @@ question. A run canceled by concurrency or skipped by its own condition decided
 nothing and is left out of both counts: until 2.8.1 it was a failure, and a
 workflow skipped 349 times in 350 and never failed read 99.7 %. So is a run an
 earlier release stored while it waited for approval, which ran nothing, and was
-a failure until 2.11.0. The Workflow column is the file's name, without the
+a failure until 2.11.0, and so is a failure that ran no job. That is what GitHub
+makes of a fork's pull request run nobody approved: it expires the run after 30
+days of waiting, or concludes it when the pull request is closed, as a failure
+that ran nothing, which 2.11.0 wrote as a failure lasting 30 days. Each store
+tells it by the run's `jobless` field, which says its job listing named no job,
+and "Runs by outcome over time" draws it as its own series, "ran no job". A
+failure written before 2.11.0, or whose jobs were never listed, has no
+`jobless` and counts as the failure GitHub reports. The Workflow column is the file's name, without the
 `.github/workflows/` every one of them shares, in the two SQL stores.
 "Workflows idle in the range" is the other side of the same question. It follows
 the dashboard's range, so a workflow that runs on a release or once a month is
@@ -839,8 +847,8 @@ service and the dependency bot. And "Commits behind a red branch" joins the
 commits and the runs by commit hash, which is the one panel that justifies
 storing `oid` and `head_sha` at all. GitHub marks a commit red when a check was
 only canceled, so that table lists a commit only where a run failed: it ended in
-any conclusion but success, canceled, skipped or waiting for approval, or it was
-canceled with a failed job in it. A run counts once however often it was re-run. Each row opens
+any conclusion but success, canceled, skipped or waiting for approval, and not
+as a failure that ran no job, or it was canceled with a failed job in it. A run counts once however often it was re-run. Each row opens
 the commit, and its Run link and run number are the newest failed run's.
 
 > **This section keeps its own range**

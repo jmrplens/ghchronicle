@@ -106,6 +106,10 @@ var rest = map[string]string{
 	repoPath + "/actions/runs/1000163135/jobs": "actions_jobs.json",
 	repoPath + "/actions/runs/1000163134/jobs": "actions_jobs_failed.json",
 	repoPath + "/actions/runs/1000163136/jobs": "actions_jobs_twin.json",
+	// A fork's pull request nobody approved, which GitHub expired after 30
+	// days of waiting as a failure that ran no job: microsoft/vscode run
+	// 42569215048 answered this listing with total_count 0 (2026-12-09).
+	repoPath + "/actions/runs/1000163137/jobs": "actions_jobs_none.json",
 	// The jobs of WaitingRun once approved: GitHub lists only the attempt
 	// that ran, the second.
 	repoPath + "/actions/runs/1000163140/jobs": "actions_jobs_approved.json",

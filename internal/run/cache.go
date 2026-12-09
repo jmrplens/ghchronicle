@@ -115,13 +115,27 @@ type cacheHeader struct {
 	Answers int
 }
 
-// expandedRun is one workflow run attempt whose jobs were written, and when
-// a sweep last listed it, in Unix seconds.
+// expandedRun is one workflow run attempt whose jobs were written, when a
+// sweep last listed it, in Unix seconds, and what its job listing answered.
 type expandedRun struct {
 	ID      int64
 	Attempt int
 	Listed  int64
+	// Jobs is what the listing named of the attempt: jobsNamed or
+	// jobsNone. A file an earlier release wrote has neither, which is
+	// unknownJobs, and a failed run of it is listed again once (see
+	// collect.Actions.Jobless). Three values rather than a boolean because gob
+	// does not send a false, so a file could not otherwise tell one from a
+	// field it never had.
+	Jobs uint8
 }
+
+// What expandedRun.Jobs holds.
+const (
+	unknownJobs uint8 = iota
+	jobsNamed
+	jobsNone
+)
 
 // loggedJob is one failed job whose log was written, and when a joblogs pass
 // last saw it, in Unix seconds.
@@ -194,6 +208,14 @@ func (r *Runner) loadCache(now time.Time) {
 	// configuration has never been given the logs of the window.
 	r.expanded = make(map[collect.RunKey]time.Time, len(head.Expanded))
 	r.logged = make(map[int64]time.Time, len(head.Logged))
+	// What GitHub answered is read whatever the stores hold: it says nothing
+	// about them, and a run listed again finds the same answer.
+	r.jobless = make(map[collect.RunKey]bool, len(head.Expanded))
+	for _, run := range head.Expanded {
+		if run.Jobs != unknownJobs {
+			r.jobless[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = run.Jobs == jobsNone
+		}
+	}
 	stores := r.storeNames()
 	added := !subset(stores, head.Stores)
 	switch {
@@ -316,7 +338,7 @@ func (r *Runner) saveCache() error {
 		Written:  now,
 		Counts:   r.counts,
 		Refusals: r.standingRefusals(),
-		Expanded: listedSince(r.expandedKept, now.Add(-horizon)),
+		Expanded: listedSince(r.expandedKept, r.jobless, now.Add(-horizon)),
 		Logged:   loggedSince(r.loggedKept, now.Add(-horizon)),
 		Stores:   r.storeNames(),
 	}
@@ -441,13 +463,20 @@ func keptAnswers(all []ghapi.Answer, since int64, one, total int) []ghapi.Answer
 
 // listedSince is the expanded runs a sweep listed at or after since, sorted
 // so that two saves of the same memory write the same bytes.
-func listedSince(expanded map[collect.RunKey]time.Time, since time.Time) []expandedRun {
+func listedSince(expanded map[collect.RunKey]time.Time, jobless map[collect.RunKey]bool, since time.Time) []expandedRun {
 	out := make([]expandedRun, 0, len(expanded))
 	for key, listed := range expanded {
 		if listed.Before(since) {
 			continue
 		}
-		out = append(out, expandedRun{ID: key.ID, Attempt: key.Attempt, Listed: listed.Unix()})
+		run := expandedRun{ID: key.ID, Attempt: key.Attempt, Listed: listed.Unix()}
+		if none, told := jobless[key]; told {
+			run.Jobs = jobsNamed
+			if none {
+				run.Jobs = jobsNone
+			}
+		}
+		out = append(out, run)
 	}
 	slices.SortFunc(out, func(a, b expandedRun) int {
 		if a.ID != b.ID {

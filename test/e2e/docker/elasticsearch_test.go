@@ -108,6 +108,17 @@ func TestElasticsearchKeepsTheDateOfTheEvent(t *testing.T) {
 		}
 	})
 
+	// The fixture's fork pull request nobody approved, which GitHub expired
+	// after 30 days as a failure that ran no job. The panels ask
+	// jobless:true, which has to be a boolean the query string matches.
+	t.Run("a run nobody approved says it ran no job", func(t *testing.T) {
+		doc := esOne(ctx, t, s, "gh_workflow_run", esTerm("conclusion.keyword", "failure"), esTerm("jobless", "true"))
+		esWantNumber(t, doc, "run_id", 1000163137)
+		if _, lasted := doc["duration_seconds"]; lasted {
+			t.Errorf("the run that ran nothing lasted %v s", doc["duration_seconds"])
+		}
+	})
+
 	t.Run("a day of the star history keeps its own day", func(t *testing.T) {
 		// One document per repository and day, and exactly one: the id is
 		// the tags and the time, so the thirty weeks every sweep rewrites

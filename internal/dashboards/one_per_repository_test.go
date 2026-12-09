@@ -466,6 +466,9 @@ func (p *exprParser) promTerm(series []promSample) []promSample {
 			case p.eat("=~"):
 				re := regexp.MustCompile("^(?:" + p.quoted() + ")$")
 				match = re.MatchString
+			case p.eat("!~"):
+				re := regexp.MustCompile("^(?:" + p.quoted() + ")$")
+				match = func(s string) bool { return !re.MatchString(s) }
 			case p.eat("!="):
 				v := p.quoted()
 				match = func(s string) bool { return s != v }

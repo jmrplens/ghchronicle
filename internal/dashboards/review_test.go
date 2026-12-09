@@ -413,8 +413,8 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 	panels := rendered(t, "influxdb")
 	p := mustPanel(t, panels, ciStats)
 	sql := everySQL(t, p)
-	if !strings.Contains(sql, "conclusion IN ('success', 'failure')") {
-		t.Errorf("the denominator is every run: %s", sql)
+	if !strings.Contains(sql, "conclusion IN ('success', 'failure') AND NOT (conclusion = 'failure' AND jobless IS TRUE)") {
+		t.Errorf("the denominator is every run, or counts a failure that ran no job: %s", sql)
 	}
 	if p["type"] != "stat" {
 		t.Errorf("the success rate is a %v, and a gauge four units tall loses its arc on a phone", p["type"])
@@ -423,27 +423,32 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 	// written out here rather than built from decidedNothing, so that a
 	// conclusion added to that list and not to this tile fails. Until 2.11.0
 	// the tile read canceled and skipped alone, and a run stored while it
-	// waited for approval was in no count but Runs.
-	if !strings.Contains(sql, "conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required')") {
+	// waited for approval was in no count but Runs, and a failure that ran no
+	// job, a run nobody approved, was a failure.
+	if !strings.Contains(sql, "(conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required')"+
+		" OR (conclusion = 'failure' AND jobless IS TRUE))") {
 		t.Errorf("the undecided runs are not the ones that decided nothing: %s", sql)
 	}
 	prom := mustPanel(t, rendered(t, "prometheus"), ciStats)
 	raw := asJSON(t, prom["targets"])
-	if !strings.Contains(raw, `conclusion=~\"success|failure\"`) {
-		t.Errorf("the Prometheus denominator is every run: %s", raw)
+	if !strings.Contains(raw, `conclusion=\"success\",repo=~\"$repo\"}[$__range]) or increase(github_workflow_runs_total{conclusion=\"failure\",jobless!=\"true\"`) {
+		t.Errorf("the Prometheus denominator is every run, or counts a failure that ran no job: %s", raw)
 	}
 	for store, want := range map[string]string{
-		"prometheus":    `conclusion=~\"` + cancelledRun + `|skipped|action_required\"`,
-		"graphite":      `.{` + cancelledRun + `,skipped,action_required}.`,
-		"elasticsearch": `conclusion:(` + cancelledRun + ` OR skipped OR action_required)`,
+		"prometheus": `conclusion=~\"` + cancelledRun + `|skipped|action_required\",repo=~\"$repo\"}[$__range])` +
+			` or increase(github_workflow_runs_total{conclusion=\"failure\",jobless=\"true\"`,
+		"graphite": `.{` + cancelledRun + `,skipped,action_required}.*.*.*.$repo.*.attempt, ` +
+			`removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1))`,
+		"elasticsearch": `(conclusion:(` + cancelledRun + ` OR skipped OR action_required) OR (conclusion:failure AND jobless:true))`,
 	} {
 		if got := asJSON(t, mustPanel(t, rendered(t, store), ciStats)["targets"]); !strings.Contains(got, want) {
 			t.Errorf("%s does not count the runs that decided nothing as undecided, want %s in %s", store, want, got)
 		}
 	}
 	for _, store := range Names() {
-		if d := descriptionOf(mustPanel(t, rendered(t, store), ciStats)); !strings.Contains(d, "waited for approval") {
-			t.Errorf("%s does not say a run that waited for approval is undecided: %s", store, d)
+		d := descriptionOf(mustPanel(t, rendered(t, store), ciStats))
+		if !strings.Contains(d, "waited for approval") || !strings.Contains(d, "a run nobody approved") {
+			t.Errorf("%s does not say a run that waited for approval, or one nobody approved, is undecided: %s", store, d)
 		}
 	}
 }

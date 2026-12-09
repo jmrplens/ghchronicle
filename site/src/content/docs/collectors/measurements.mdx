@@ -587,7 +587,7 @@ absent when GitHub answers none. Graphite writes no path for it on these five.
 
 | Measurement              | Dated                   | Tags                                                                      | Fields                                                                                                                                                                                                                          |
 | ------------------------ | ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
+| `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | now                     |                                                                           | `runs`                                                                                                                                                                                                                          |
 | `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
 | `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
@@ -666,7 +666,9 @@ file](/ghchronicle/configuration/#state_file) and asked about by id every
 pass until it concludes. Approved, it is written at its new attempt, where that
 attempt finished, with that attempt's jobs, which are the only ones it has.
 Closed without an approval, or expired, it is written `failure` at the close
-or the expiry, lasting the whole wait. Deleted while it waited, it ran nothing
+or the expiry, with `jobless` true and no `duration_seconds`, since it ran
+nothing, where the wait would read as the time its jobs took.
+Deleted while it waited, it ran nothing
 and gets no row. One that reaches the 35 days a run can last without concluding
 is let go with no row: GitHub does not expire every waiting run, nor cancel
 one at 35 days. A run of a head that a later push to its pull request replaced stays
@@ -676,6 +678,21 @@ microsoft/vscode had runs waiting 93 and 99 days, and pytorch/pytorch had runs
 waiting since 2026-03-08. Such a run ran nothing. An
 earlier attempt is stored only when a sweep saw it finish: the listing and the
 run answer only the newest.
+
+`jobless` says what the run's job listing answered for its attempt: true when
+it named no job, false when it named one or GitHub refused it. It is written
+whenever the jobs were listed, by the pass that writes the row or one the
+[cache file](/ghchronicle/configuration/#the-cache-beside-it) remembers, and is absent
+from a run whose jobs were never listed, a backfill told not to read them
+among them, and from every row written before 2.11.0. A run that concluded
+`failure` with `jobless` true carries no `duration_seconds`, since no job ran,
+and the dashboards count it as neither a success nor a failure. GitHub's API
+says nothing else about such a run: on 2026-12-09 the expired run 42569215048
+of microsoft/vscode answered completed, `failure`, attempt 1, a job listing of
+`total_count` 0, a check suite of no check run and a timing of 2,592,008,000
+ms, and 31 runs GitHub failed in about 50 seconds on 2026-11-09, on push,
+schedule, workflow_dispatch and Dependabot, answered all of that the same way. Those ran nothing
+either, and count the same.
 
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to

@@ -297,8 +297,12 @@ state file's. It holds five things:
   answer asked for within twice the longest cadence the configuration runs, and
   never less than a day, 48 hours at the default cadences, with the ETag it came
   with, so a restart asks with `If-None-Match` and is answered a free 304;
-- the workflow runs whose jobs were written, so a restart does not list them
-  again;
+- the workflow runs whose jobs were written, and whether each listing named any
+  job, so a restart does not list them again and still writes a run nobody
+  approved as one that
+  [ran no job](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration); a
+  failed run an earlier release remembered is listed once more, since only its
+  listing says whether it ran nothing;
 - the failed jobs whose log was written, so neither a restart nor the next
   pass, whose window overlaps this one's, fetches it again;
 - the [refusals](https://docs.jmrp.io/ghchronicle/api/#a-refusal-is-remembered-too), each until the

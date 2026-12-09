@@ -66,6 +66,12 @@ type rule struct {
 	// by the past, so the same value can be a label without a row ever
 	// doubling, and it has to be one for "alerts by state" to exist at all.
 	labels []string
+	// flags lists boolean fields read as a label only when true, a marker on
+	// the few rows it sets apart: false and absent are one series. As a
+	// label of each value, a run whose jobs a pass left unlisted, which
+	// writes no jobless, and the same run listed by the next, which writes
+	// false, were two series, and the run was counted in both.
+	flags []string
 	// absentIsZero lists the fields whose absence is itself an answer, no or
 	// none, rather than a value nobody knows. Every other field is averaged
 	// over the points that carried it, which would make the mean of a marker
@@ -189,6 +195,10 @@ var promRules = map[string]rule{
 	"gh_workflow_run": {
 		mode: count, as: "gh_workflow_runs",
 		keep: []string{"owner", "repo", "full_name", "workflow", "conclusion"},
+		// A run that ran no job, which a failure nobody approved is, counts
+		// as neither a success nor a failure, and the dashboards need it
+		// apart to say so.
+		flags: []string{"jobless"},
 		// A run lists the pull requests it ran for only when there are
 		// any, so a run without the field ran for none.
 		absentIsZero: []string{"pull_requests"},
@@ -613,6 +623,11 @@ func (rd *Reducer) fold(s *series, p Point) {
 	}
 	tags := keptTags(p.Tags, r.keep)
 	promote(tags, p.Fields, r.labels)
+	for _, k := range r.flags {
+		if p.Fields[k] == true {
+			tags[k] = "true"
+		}
+	}
 	key := name + "|" + tagKey(tags)
 
 	a := s.at(key, name, r, tags)

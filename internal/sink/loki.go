@@ -241,6 +241,11 @@ var lokiEvents = map[string]lokiEvent{
 		if d := fieldOf(p, "duration_seconds"); d != "" {
 			msg += " after " + d + "s"
 		}
+		// A failure that ran no job is what a run nobody approved becomes,
+		// and it has no duration to say instead.
+		if tagOf(p, "conclusion") == "failure" && fieldOf(p, "jobless") == "true" {
+			msg += " without running a job"
+		}
 		return msg
 	}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {

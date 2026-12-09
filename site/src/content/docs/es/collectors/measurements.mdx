@@ -613,7 +613,7 @@ ninguno. Graphite no escribe ninguna ruta para él en estas cinco.
 
 | Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                                                                                          |
 | ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
+| `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
 | `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
 | `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
@@ -696,7 +696,9 @@ tenían las dos el 2026-12-08. Desde 2.11.0 una ejecución así se retiene en el
 su id en cada pasada hasta que concluye. Aprobada, se escribe en su intento
 nuevo, donde terminó ese intento, con los jobs de ese intento, que son los
 únicos que tiene. Cerrada sin aprobación, o caducada, se escribe `failure` al
-cerrarse o al caducar, con la espera entera como duración. Borrada mientras
+cerrarse o al caducar, con `jobless` a true y sin `duration_seconds`, porque no
+corrió nada, donde la espera se leería como el tiempo que tardaron sus jobs.
+Borrada mientras
 esperaba, no corrió nada y no recibe fila. Una que llega a los 35 días que
 puede durar una ejecución sin concluir se suelta sin fila: GitHub no caduca
 toda ejecución que espera, ni cancela una a los 35 días. Una ejecución de un
@@ -707,6 +709,23 @@ microsoft/vscode tenían ejecuciones esperando 93 y 99 días, y pytorch/pytorch
 las tenía esperando desde el 2026-03-08. Una ejecución así no corrió nada. Un
 intento anterior solo se guarda si un barrido
 lo vio terminar: el listado y la ejecución responden solo el más nuevo.
+
+`jobless` dice lo que respondió el listado de jobs de la ejecución para su
+intento: true cuando no nombró ningún job, false cuando nombró alguno o GitHub
+lo rechazó. Se escribe siempre que se listaron los jobs, en la pasada que
+escribe la fila o en una que recuerda el [fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado), y falta en una
+ejecución cuyos jobs nunca se listaron, entre ellas las de un backfill al que
+se le dijo que no los leyera, y en toda fila escrita antes de 2.11.0. Una
+ejecución que concluyó `failure` con `jobless` a true no lleva
+`duration_seconds`, porque no corrió ningún job, y los dashboards no la cuentan
+ni como éxito ni como fallo. La API de GitHub no dice nada más de una ejecución
+así: el 2026-12-09 la ejecución caducada 42569215048 de microsoft/vscode
+respondió completed, `failure`, intento 1, un listado de jobs de `total_count`
+0, un check suite sin ningún check run y un timing de 2.592.008.000 ms, y 31
+ejecuciones que GitHub hizo fallar en unos 50 segundos el 2026-11-09, de push,
+schedule, workflow_dispatch y Dependabot, respondieron todo eso igual. Tampoco
+corrieron nada, y cuentan igual.
 
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un

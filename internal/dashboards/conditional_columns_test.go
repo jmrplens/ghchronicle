@@ -68,6 +68,7 @@ var conditionalColumns = []conditionalColumn{
 	{"duration_seconds", "gh_workflow_run", "actions.go", "the run lasted no longer than a run can, or GitHub answered the timing of one that seems to, which is every run but one GitHub moved whose timing it refused"},
 	{"environment_url", "gh_deployment", "deployments.go", "the deployment status carried one"},
 	{"headline", "gh_workflow_run", "actions.go", "the run carries its head commit's message"},
+	{"jobless", "gh_workflow_run", "actions.go", "the run's jobs were listed, by the pass that writes it or one the cache file remembers, which every sweep does for the runs it reads and a backfill told not to read jobs does not"},
 	{"image", "gh_achievement_progress", "achievement_progress.go", "the badge card has an image and its tiers agree with the count"},
 	{"label_names", "gh_issue", "pulls.go", "the issue carries at least one label"},
 	{"label_names", "gh_pull_request", "pulls.go", "the pull request carries at least one label"},

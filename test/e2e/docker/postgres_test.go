@@ -175,6 +175,15 @@ func TestPostgresKeepsTheDateOfTheEvent(t *testing.T) {
 		wantColumns(t, row, runFinishedAt(), "220", "t")
 	})
 
+	// The fixture's fork pull request nobody approved, which GitHub expired
+	// after 30 days as a failure that ran no job: a boolean the tiles read,
+	// and no duration, which no job ran for.
+	t.Run("a run nobody approved says it ran no job", func(t *testing.T) {
+		row := pgRow(ctx, t, s, `SELECT "conclusion", "jobless", "duration_seconds" IS NULL
+			FROM "gh_workflow_run" WHERE "run_id" = 1000163137`)
+		wantColumns(t, row, "failure", "t", "t")
+	})
+
 	t.Run("a day of the star history keeps its own day", func(t *testing.T) {
 		pgWantStarDays(ctx, t, s, sweep)
 	})
