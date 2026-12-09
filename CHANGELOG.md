@@ -174,18 +174,29 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   production, on 2026-12-09, looked in 81: it read the list from
   `identity.json`, made from a sweep of the suites' own account, which writes
   no `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` or
-  `gh_issue_event`. It removed the renames' 1,264 rows and recorded all three
+  `gh_issue_event`. It removed the renames' 1,264 rows, with the prune, in
+  the three minutes and twenty seconds from the service stopped at 11:16:45
+  UTC to the removal recorded at 11:20:05, the plan included and the twelve
+  tables set aside between 11:18:26 and 11:19:48, and recorded all three
   removed while 9 rows of jmrplens/cxxward stayed under both names, 8 commit
   days and the day it was created, and nothing would have looked again. The
   sweep now adds what that account lacks, a test fails when a collector writes
   a measurement the file does not hold, and another holds the dashboards' tag
-  table to it. A record that names fewer measurements than there are, or none,
-  as that build's do, is not settled: a start warns of it naming them,
+  table to it. A record that does not name those four, as none of that
+  build's do, is not settled in them: a start warns of it naming them,
   `-migrate` counts every measurement in a store it can ask whatever the
   record says, which in production finds those 9 rows and nothing else, and
-  the SQL file and Telegraf are handed a block for each measurement their
-  record does not name. Once `-migrate -yes` has removed what it found, or
-  found nothing, the record names all 85 and a start no longer asks.
+  the SQL file and Telegraf, whose earlier blocks replay with the file, are
+  handed a block for each of the four their record does not name. Once
+  `-migrate -yes` has removed what it found of a rename its plan lists, or
+  found nothing of it, the record names all 85 and a start no longer asks. A
+  measurement a later release adds reopens no rename already removed, since
+  its rows carry the name GitHub answers with when they are read. Production's
+  two other renames are not listed again, as no store holds a row under their
+  old names any more and the state file never recorded them, so their records
+  stay as that build left them, which nothing reads unless one is found again.
+  A copy a removal sets aside is found by asking the store, as a migration's
+  is, where the state file does not name it.
 - **Dashboards: every advisory whatever the range, alerts by when they were
   resolved, no "(none)" bar, and a run that waited for approval is no
   failure.** The three advisory tables read their whole history, as their
@@ -244,9 +255,7 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   table its fixture never made.
 - **Not measured.** GitHub's 30-day expiry of a run awaiting approval; how
   long GitHub keeps a rename's redirect when the name is not reused; the
-  rewrite of the twelve production tables a `-migrate -yes` would touch
-  (1,308 rows of 332,400, two to four minutes by estimate from 2.10.0's move);
-  the GraphQL cost of `gh_notification`'s distinct names; the file counts of
+  GraphQL cost of `gh_notification`'s distinct names; the file counts of
   the advisory and resolved-alert tables on an InfluxDB 3 Core store, which now
   read their whole history.
 

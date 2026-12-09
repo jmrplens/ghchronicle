@@ -2876,14 +2876,19 @@ lacked `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` and
 production that build recorded `jmrplens/cxxward` removed while 9 of its rows
 stayed under both names, 8 commit days in `gh_contribution_day_repo` and its
 creation in `gh_repo_created` (measured on 2026-12-09; the other two renames
-hold nothing there). A record that names fewer measurements than there are,
-or none, as every record those builds made, is not settled: a start warns of it
-with `repository renamed: the old name's rows were not looked for in every
+hold nothing there). A record that does not name those four, as no record
+those builds made does, is not settled in them: a start warns of it with
+`repository renamed: the old name's rows were not looked for in every
 measurement`, naming them; `-migrate` counts every measurement in a store it
 can ask, whatever the record says, and finds those 9 rows pending; and the SQL
-file and Telegraf are handed a block for each measurement their record does not
-name. Once `-migrate -yes` has removed what it found, or found nothing, the
-record names all 85 and a start is quiet about it.
+file and Telegraf, whose earlier blocks replay with the file, are handed a block
+for each of the four their record does not name. Once `-migrate -yes` has
+removed what it found of a rename its plan lists, or found nothing of it, the
+record names all 85 and a start is quiet about it. A rename the plan no longer
+lists, one whose old name no store holds a row under and the state file never
+recorded, keeps its record as it was, which nothing reads unless it is found
+again. A measurement a later release adds reopens no rename already removed:
+its rows carry the name GitHub answers with when they are read.
 
 Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
 every other tag the new name also holds, which are the same item read twice.
@@ -3537,8 +3542,9 @@ production, 30 GraphQL points in 16.7 seconds of them to find and check the
 renames. `-migrate -yes` makes the plan again, asks GitHub again before it
 removes a rename's rows, and rewrites each table once, whatever the number of
 reasons it has to remove rows from it. In production that is twelve tables of
-332,400 rows from which it removes 1,308, which by 2.10.0's move should take
-two to four minutes, not measured; InfluxDB 3 keeps each table it sets aside 72
+332,400 rows from which it removes 1,308, which took three minutes and twenty
+seconds on 2026-12-09 from the service stopped to the removal recorded, the plan
+included, the twelve tables set aside within 82 seconds of each other; InfluxDB 3 keeps each table it sets aside 72
 hours, and PostgreSQL's copies and Elasticsearch's clones are removed 24 hours
 later. The spool beside the state file holds every kept row of the table being
 written back, so that disk needs room for the largest of them while it runs.

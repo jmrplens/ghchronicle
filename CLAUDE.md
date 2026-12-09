@@ -169,14 +169,15 @@ archived, commit days by repository, an issue transition, keys), so the file
 holds every measurement a collector writes: `TestIdentityHoldsEveryMeasurementACollectorWrites`
 reads the collectors' source and fails on one the file lacks, and
 `TestTheTagTableIsWhatTheSweepWrites` holds the dashboards' tag table to the
-file. Up to 2.11.0's release the file lacked five, four with `full_name`. Nothing else is owed: `-migrate` plans every entry
-against every store and changes nothing, `-migrate -yes` applies it, and a
-start under `migrate: auto`, the default, applies on its own only what loses
-nothing, which is GitHub serving the whole history, the old rows set aside for
-at least 24 hours (InfluxDB 3's own soft delete, 72 hours by default, a rename
-in PostgreSQL, a clone in Elasticsearch) and every row in the store this
-configuration's, which the store is asked, repositories as well as accounts
-whenever a family reads per repository. A one-shot run on a new state file
+file. Up to 2.11.0's release the file lacked five, four with `full_name`.
+Nothing else is owed: `-migrate` plans every entry against every store and
+changes nothing, `-migrate -yes` applies it, and a start under `migrate: auto`,
+the default, applies on its own only what loses nothing, which is GitHub
+serving the whole history, the old rows set aside for at least 24 hours
+(InfluxDB 3's own soft delete, 72 hours by default, a rename in PostgreSQL, a
+clone in Elasticsearch) and every row in the store this configuration's, which
+the store is asked, repositories as well as accounts whenever a family reads
+per repository. A one-shot run on a new state file
 applies nothing on its own: the Action's state file goes with its runner, and
 only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
@@ -294,11 +295,16 @@ or on GitHub lives only in that plan. Each store's record keeps
 `Renames[key]` once it is applied there, or `-migrate` found nothing doubled
 there (`SettleRenames`), and `RenamedIn[key]`, the measurements it was settled
 in, which move with the sink's destination as every record does. A record
-naming fewer than `Named()`, or none as those builds' records do, is not
-settled (`RenameItem.Unsettled`): a start warns naming them, `-migrate` counts
-every measurement in a store it asks whatever the record says, the SQL file and
-Telegraf get blocks only for the unnamed ones (`RenameItem.In`), and a removal,
-or a count that finds nothing, names them all.
+that lacks any of the four those builds missed (`relisted`), as each of theirs
+does, is not settled in them (`RenameItem.Unsettled`): a start warns naming
+them, `-migrate` counts every measurement in a store it asks whatever the
+record says, the SQL file and Telegraf get blocks only for those (`RenameItem.In`),
+and a removal, or a count that finds nothing, names them all. A measurement a
+later release adds is not in `relisted` and reopens nothing, since its rows
+carry the name GitHub answers with when read; one found missing from the list
+after removals were recorded goes there. A store asked for its copies is asked
+about every measurement a rewrite sets aside (`copied`), not only the
+registry's, since a rename's removal sets aside tables of no migration.
 `-migrate` finds them in the state file, in each store that can be asked
 (`Finder.Renamed`: one id under two names in `gh_repo_total` or in the
 `repo_id` of the five account-wide measurements, the newest name the new one,
