@@ -31,7 +31,11 @@ const (
 	// commitWindow is the range every gh_commit panel is pinned to. Ninety
 	// days opens 14,485 files, a third of the limit, so the section still
 	// answers after another full backfill roughly doubles the count; a
-	// hundred and eighty days would be 28,627 and would not.
+	// hundred and eighty days would be 28,627 and would not. Loaded into
+	// 3.12.3 Core on 2026-12-09 in time order, production's ninety days were
+	// 4,258 files, 5,346 written a repository at a time as a checkpointed
+	// backfill writes them: past Core's default limit of 432, so the six
+	// gh_commit panels need it raised there.
 	commitWindow = "90d"
 )
 
@@ -51,16 +55,22 @@ const (
 // window would change its answer and the size of what it reads.
 //
 // Production has run InfluxDB 3 Enterprise since, whose storage keeps files
-// per day across tables and answers system.parquet_files with no row, so what
-// Core would open is counted from the rows: Core files a table by ten minute
-// partition and writes a file for each partition a write touches, and the
-// ledger sends a row again only when a field changed, so the partitions that
-// hold rows are the floor of its count, and those plus the rows its ceiling.
-// Measured on 2026-12-09, the thirteen tables behind the fourteen panels hold
-// 961 partitions, the most of them gh_policy_file's 249 and the two alert
-// tables' 183 and 87, which Oldest open alerts already read whole; the three
-// advisory tables 2.11.0 added hold 36 between them. On Enterprise each of
-// those panels answered in 0.40 to 0.57 s.
+// per day across tables and answers system.parquet_files with no row, so on
+// 2026-12-09 production's rows were loaded into an InfluxDB 3.12.3 Core and
+// its files counted there. Core files a table by ten minute partition and
+// leaves one file in a partition for each snapshot that rewrites it, whatever
+// the rows: three writes inside one snapshot left one file, and an identical
+// rewrite of every row added a file to every partition, as a changed one did.
+// So a table written in time order holds one file per partition with rows,
+// its floor, and grows by its rewrites and not by its rows, which is why the
+// ledger sends a row again only when a field changed. Each panel's own query
+// under EXPLAIN ANALYZE opened what its table holds: 961 files across the
+// thirteen tables behind the fourteen panels, 2 to 249 a table, the most
+// gh_policy_file's 249 and the two alert tables' 183 and 87, which Oldest open
+// alerts reads in two scans, and 36 between the three advisory tables 2.11.0
+// added; every one answered in under 0.3 s, and on Enterprise in 0.40 to
+// 0.57 s. Core counts its limit per table scan, not per query: Commits behind
+// a red branch read 4,258, 9,356 and 8,096 files under a limit of 10,000.
 //
 // repoFlagsJoin read gh_repo on this window too until 2.11.0, and it was the
 // largest reader, not a panel: gh_repo is stamped at every sweep, so it grows

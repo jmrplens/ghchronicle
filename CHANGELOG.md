@@ -534,15 +534,36 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   now restores and saves that directory in two steps, the save whatever the
   job came to, since a ledger older than the store's last write would hold
   back a row whose value moved and moved back in between.
+- **What InfluxDB 3 Core holds, measured.** On 2026-12-09 production's rows
+  were loaded into InfluxDB 3.12.3 Core. Each table held one Parquet file per
+  ten minute partition with rows when written in time order, which is the
+  floor: ninety days of jobs came to 10,007 to 10,036. Written a repository at
+  a time, as a checkpointed backfill writes, `gh_commit` came to 13,604 files
+  instead of 11,950 (5,346 instead of 4,259 at ninety days), and production's
+  pairs of partition and repository over ninety days bound that (jobs 21,222
+  against 9,444, runs 16,284 against 8,175, commits 5,446 against 4,283). Each
+  panel's own query under EXPLAIN ANALYZE opened what its table holds: 2 to
+  249 files for the whole-history tables (`gh_policy_file` 249, Oldest open
+  alerts 183 and 87 in two scans), answering in under 0.3 s, 365 for the
+  calendar and 169 for the repository picker. Core counts its limit per table
+  scan, not per query: Commits behind a red branch read 4,258, 9,356 and 8,096
+  files under a limit of 10,000. A table grows by its rewrites, not its rows:
+  three writes in one snapshot left one file, an identical rewrite of every
+  row added a file per partition as a changed one did, and a set-aside copy or
+  a refill resets the live table to its floor. The service, with its ledger,
+  rewrites `gh_contribution_year`'s row of the year in progress about 15 times
+  a day, so that table reaches 40,000 in more than 4.6 years and no other
+  sooner. Against Core's default `--query-file-limit` of 432 the six
+  `gh_commit` panels are refused at ninety days now (4,258 files), and the
+  calendar passes it about three days after a store starts: [the InfluxDB
+  page](https://jmrp.io/docs/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
+  says what to raise it to.
 - **Not measured.** Whether a run that a later push left waiting can still be
   approved once it is past 35 days, which only approving one would tell, and
-  production and GitHub are read and never written to measure; the exact file
-  counts of the whole-history tables on an InfluxDB 3 Core store, since
-  production runs Enterprise, which lists no file per table, and only the
-  floor, the ten minute partitions that hold rows, could be read from it;
-  and whether GitHub ends the stream of a query it gives up on or resets it,
-  since the recording proxy drops the error of its own read and the log keeps
-  no bodies.
+  production and GitHub are read and never written to measure; and whether
+  GitHub ends the stream of a query it gives up on or resets it, since the
+  recording proxy drops the error of its own read and the log keeps no
+  bodies.
 
 ## 2.10.0 - 2026-12-08
 
