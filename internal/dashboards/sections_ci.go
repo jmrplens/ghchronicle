@@ -141,8 +141,9 @@ func runOutcomes(b *builder) []Panel {
 	// Success over success plus failure. A run canceled by concurrency or
 	// skipped by its own condition did not fail, and on this account those
 	// were sixteen per cent of a week: counted as failures the rate read 76.7
-	// in red where the runs that ran passed 91 times in a hundred.
-	decided := "conclusion IN ('success', 'failure') AND NOT " + ranNothing("")
+	// in red where the runs that ran passed 91 times in a hundred. The
+	// failures are every conclusion of failedRun.
+	decided := "conclusion IN ('success', '" + strings.Join(failedRun, "', '") + "') AND NOT " + ranNothing("")
 	success := "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END)" +
 		" / NULLIF(SUM(CASE WHEN " + decided + " THEN 1 ELSE 0 END), 0) AS value" +
 		ciFromRunsRead + RF
@@ -207,8 +208,9 @@ func runOutcomes(b *builder) []Panel {
 				promCounted("A", ciRunCount, fmt.Sprintf("sum(increase(%s[$__range]))", promRuns)),
 				promAggregated("B", ciSuccessRate, promShare(
 					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion="success",%s}[$__range]))`, PF),
-					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion="success",%s}[$__range])`+
-						` or increase(github_workflow_runs_total{%s,%s}[$__range]))`, PF, promRanSome, PF),
+					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion=~"success|%s",%s}[$__range])`+
+						` or increase(github_workflow_runs_total{%s,%s}[$__range]))`,
+						strings.Join(failedRun[1:], "|"), PF, promRanSome, PF),
 				)),
 				promCounted("C", ciUndecidedRuns, fmt.Sprintf(
 					`sum(increase(github_workflow_runs_total{conclusion=~%q,%s}[$__range])`+
@@ -229,10 +231,13 @@ func runOutcomes(b *builder) []Panel {
 				)),
 			},
 			Desc: "How many runs the range holds and how they ended. The success rate is " +
-				"the runs that succeeded as a share of the runs that succeeded or failed: " +
+				"the runs that succeeded as a share of the runs that succeeded or failed, " +
+				"a run that timed out or that GitHub could not start, a startup_failure, " +
+				"being a failure as GitHub shows it: " +
 				"a run canceled by a newer push under a concurrency group, or skipped by " +
 				"its own condition, decided nothing and is counted beside it as undecided " +
-				"rather than as a failure, and so is a run stored while it waited for " +
+				"rather than as a failure, and so is a run GitHub concluded neutral or " +
+				"stale, which it does not fail either, a run stored while it waited for " +
 				"approval, which ran nothing, and a failure that ran no job, which is what " +
 				"GitHub makes of a run nobody approved, after 30 days or when its pull request " +
 				"is closed. The run duration is the median over the range " +
@@ -249,7 +254,7 @@ func runOutcomes(b *builder) []Panel {
 				grNamed("A", ciRunCount, countTotal(runCounted)),
 				grNamed("B", ciSuccessRate, fmt.Sprintf("asPercent(%s, %s)",
 					countTotal(rp(ciRun, "attempt", "conclusion", "success")),
-					grLess(rp(ciRun, "attempt", "conclusion", "{success,failure}"), grRanNothing))),
+					grLess(rp(ciRun, "attempt", "conclusion", "{success,"+strings.Join(failedRun, ",")+"}"), grRanNothing))),
 				grNamed("C", ciUndecidedRuns, countTotal(fmt.Sprintf("group(%s, %s)",
 					rp(ciRun, "attempt", "conclusion", "{"+strings.Join(decidedNothing, ",")+"}"), grRanNothing,
 				))),
@@ -268,7 +273,7 @@ func runOutcomes(b *builder) []Panel {
 			ES: func() []Target {
 				out := []Target{
 					b.esNamedTotal("A", ciRunCount, ciRun, b.mCount(), ESF),
-					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR failure)",
+					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR "+strings.Join(failedRun, " OR ")+")",
 						"NOT "+esRanNothing),
 					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF,
 						"(conclusion:("+strings.Join(decidedNothing, " OR ")+") OR "+esRanNothing+")"),
@@ -386,6 +391,7 @@ func runsByOutcome(b *builder) Panel {
 			colorOf("success", "green"), colorOf("failure", "red"),
 			colorOf(cancelledRun, "orange"), colorOf("skipped", "blue"),
 			colorOf("action_required", "purple"), colorOf("timed_out", "dark-red"),
+			colorOf("startup_failure", "semi-dark-red"),
 			colorOf(ranNothingSeries, "light-purple"),
 		},
 		GR: []Target{
@@ -397,7 +403,9 @@ func runsByOutcome(b *builder) Panel {
 			b.esDaily(ciRun, b.mCount(), "conclusion", "", []string{ESF, "NOT " + esRanNothing}, ""),
 			esq(ciRun, []any{b.mCount()}, []any{b.dh("1d")}, "B", []string{ESF, esRanNothing}, ranNothingSeries),
 		},
-		Desc: bucketFollowsRange + " A failure that ran no job, which is what GitHub makes of a " +
+		Desc: bucketFollowsRange + " Each conclusion is GitHub's own word, and the three that are " +
+			"failures, failure, timed_out and startup_failure, a workflow file GitHub could not " +
+			"start, are shades of red. A failure that ran no job, which is what GitHub makes of a " +
 			"run nobody approved, is drawn apart as " + ranNothingSeries + ".",
 	})
 }
@@ -496,8 +504,14 @@ func whereTheTimeGoes(b *builder) []Panel {
 				inventoryValueCol + "B": "Not successful", inventoryValueCol + "C": "Duration",
 			}, nil),
 
-			Opts:     Opts{"sort": "Runs"},
-			PromDesc: sinceStart + " " + lastSweep,
+			Opts: Opts{"sort": "Runs"},
+			// Each store says how it picks its rows and what its columns
+			// count: Elasticsearch ranks file names across repositories and
+			// Graphite counts only the runs that carry a duration, so a Desc
+			// all five share stated in those two what their tables do not do.
+			Desc:     "One row per workflow file of each repository.",
+			SQLDesc:  wfTop + " " + wfRuns + " " + wfNotSuccessful + " " + wfDuration,
+			PromDesc: wfTop + " " + wfRuns + " " + sinceStart + " " + wfNotSuccessful + " " + wfDurationMean + " " + lastSweep,
 			Overrides: []any{
 				repoColumn(),
 				barCell("Runs", "short", 110), width("Not successful", 130),
@@ -506,11 +520,16 @@ func whereTheTimeGoes(b *builder) []Panel {
 			GR: wfGR, GRTF: wfGRtf,
 			// One series a row cannot be counted by attempt and take its median
 			// by duration_seconds, so Runs counts the slots that hold a duration.
-			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " +
+			GRDesc: "It lists the thirty with the highest Runs in the range. Graphite names each row " +
+				"workflow and repository from the path; the failures are in the chart above. " +
 				grWorkflowRuns + " " + grRows,
 			ES: wfES, ESTF: wfEStf,
-			ESDesc: "In Elasticsearch the failures are a success rate in place of Not successful, " +
-				"the mean of the boolean `success` field.",
+			ESDesc: "In Elasticsearch the rows are the thirty workflow file names with the most runs " +
+				"in the range across every repository, each split by the repositories that have it, " +
+				"so a name many repositories share is as many rows. " + wfRuns + " A success rate " +
+				"takes the place of Not successful: the share of every run of the row that concluded " +
+				"success, the mean of the boolean `success` field, and not the rate of the tile above, " +
+				"which leaves out of both its halves the runs that decided nothing. " + wfDuration,
 			ESOver: []any{unitOf(ciSuccessRate, "percentunit", 110)},
 		}),
 		panel("table", "Slowest jobs", box{W: 12, H: 9, X: 12, Y: 21}, []Target{sqlT(jobs)}, &P{
@@ -570,6 +589,44 @@ func whereTheTimeGoes(b *builder) []Panel {
 // that ran in Elasticsearch.
 const keepsFailing = 3
 
+// The Workflows table's sentences, each said only by the stores whose query
+// does what it says.
+const (
+	wfTop  = "It lists the thirty with the most runs in the range."
+	wfRuns = "Runs is every run of it in the range, whatever its conclusion."
+	// wfNotSuccessful is the column the SQL stores and Prometheus count as
+	// conclusion <> 'success', which is not the failures of the success rate.
+	wfNotSuccessful = "Not successful is the runs among those that did not conclude success: " +
+		"the failures, the runs that timed out and those GitHub could not start, a " +
+		"startup_failure, and beside them the runs that decided nothing, canceled by a " +
+		"newer push, skipped by their own condition, concluded neutral or stale, stored " +
+		"while they waited for approval or failed without running a job, which the success " +
+		"rate above leaves out of both its halves. So Not successful over Runs is not what " +
+		"that rate leaves: it is every run that did not pass."
+	wfDuration = "Duration is the median time from a run's start to its end, without the " +
+		"failures that ran no job, whose time was a wait."
+	// wfDurationMean is Duration where the exporter keeps a mean per series
+	// and not the durations themselves: the panel averages the means of the
+	// row's conclusions, so it is no median and a conclusion of few runs
+	// weighs as much as one of many.
+	wfDurationMean = "Duration is the mean time from a run's start to its end, averaged over the " +
+		"row's conclusions, each weighing the same whatever its count, without the failures " +
+		"that ran no job, which carry no duration: a mean, not a median, since the exporter " +
+		"keeps no single run's time."
+)
+
+// failedRun is the conclusions the success rate counts as a failure, in every
+// store, as GitHub shows them: as failed runs. The other panels that tell the
+// failures apart take any conclusion but success and decidedNothing, these
+// three among them. The success rate took the first alone until 2.11.0,
+// so production's 350 startup_failure runs of the 30 days to 2026-12-09, each
+// a workflow file GitHub could not start, were in neither half of it, and it
+// read 94.3 % where with them it reads 92.1. A startup_failure lists no job
+// and is never jobless, which is a failure's alone (see ranNothing): none of
+// those 350 rows was. failure comes first, since the Prometheus denominator
+// matches it apart by its jobless label.
+var failedRun = []string{"failure", "timed_out", "startup_failure"}
+
 // decidedNothing is the conclusions of a run that neither passed nor failed,
 // which "Workflows that keep failing" reads in no store: canceled by
 // concurrency, skipped by its own condition, or waiting for approval. The
@@ -580,7 +637,17 @@ const keepsFailing = 3
 // 2.11.0 it was stored in that state: production held 88 such rows on
 // 2026-12-08, 46 of them the only row of their run, each counted as a failure
 // here and on its commit.
-var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
+//
+// neutral and stale are the two conclusions GitHub documents for a run that
+// are neither success nor failedRun, and GitHub fails neither: a neutral
+// check passes a required status check as a success does, and stale is what
+// GitHub concludes of a check left incomplete for 14 days. Until 2.11.0 they
+// were in neither half of the success rate and not undecided, while every
+// panel that tells the failures apart counted them as failures; production
+// held no run of either on 2026-12-09, so no number it draws moves. Every
+// conclusion GitHub documents is success, one of failedRun or one of these,
+// which TestEveryConclusionIsCountedOnce holds.
+var decidedNothing = []string{cancelledRun, "skipped", "action_required", "neutral", "stale"}
 
 // A run GitHub concluded failure without running a job decided nothing either,
 // and is counted beside decidedNothing in every panel that reads it. It is

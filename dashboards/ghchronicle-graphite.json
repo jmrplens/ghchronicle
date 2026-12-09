@@ -5473,7 +5473,7 @@
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. A run that ran no job written by a release before 2.11.0 keeps the wait it was written with as its duration here, a backfill notwithstanding, and is counted with it.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed, a run that timed out or that GitHub could not start, a startup_failure, being a failure as GitHub shows it: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run GitHub concluded neutral or stale, which it does not fail either, a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it. In Graphite two facts landing in the same storage slot of one series are reduced to one point, so the medians are over what the storage kept. A run that ran no job written by a release before 2.11.0 keeps the wait it was written with as its duration here, a backfill notwithstanding, and is counted with it.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5733,13 +5733,13 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "B",
-              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(group(isNonNull(github.workflow_run.*.{success,failure}.*.*.*.$repo.*.attempt), scale(isNonNull(removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1)), -1))), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
+              "target": "alias(fallbackSeries(asPercent(fallbackSeries(summarize(sumSeries(isNonNull(github.workflow_run.*.success.*.*.*.$repo.*.attempt)), \"100y\", \"sum\", true), constantLine(0)), fallbackSeries(summarize(sumSeries(group(isNonNull(github.workflow_run.*.{success,failure,timed_out,startup_failure}.*.*.*.$repo.*.attempt), scale(isNonNull(removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1)), -1))), \"100y\", \"sum\", true), constantLine(0))), removeBelowValue(constantLine(0), 1)), \"Success rate\")",
               "textEditor": true
             },
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "C",
-              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(group(github.workflow_run.*.{cancelled,skipped,action_required}.*.*.*.$repo.*.attempt, removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1)))), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
+              "target": "alias(fallbackSeries(summarize(sumSeries(isNonNull(group(github.workflow_run.*.{cancelled,skipped,action_required,neutral,stale}.*.*.*.$repo.*.attempt, removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1)))), \"100y\", \"sum\", true), constantLine(0)), \"Undecided runs\")",
               "textEditor": true
             },
             {
@@ -5772,7 +5772,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
+          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. Each conclusion is GitHub's own word, and the three that are failures, failure, timed_out and startup_failure, a workflow file GitHub could not start, are shades of red. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5880,6 +5880,21 @@
                     "id": "color",
                     "value": {
                       "fixedColor": "dark-red",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "startup_failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "semi-dark-red",
                       "mode": "fixed"
                     }
                   }
@@ -6137,7 +6152,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Graphite names each row workflow and repository from the path; the failures are in the chart above. Runs counts the runs that carry a duration: a run 2.11.0 wrote that ran no job, and one GitHub moved whose timing it no longer serves, carry none. A run that ran no job written by a release before 2.11.0 keeps the wait it was written with as its duration here, a backfill notwithstanding, and is counted with it. Graphite has no rows: each series is reduced over the range to two numbers, Runs and Duration, so Repository and Not successful are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "One row per workflow file of each repository. It lists the thirty with the highest Runs in the range. Graphite names each row workflow and repository from the path; the failures are in the chart above. Runs counts the runs that carry a duration: a run 2.11.0 wrote that ran no job, and one GitHub moved whose timing it no longer serves, carry none. A run that ran no job written by a release before 2.11.0 keeps the wait it was written with as its duration here, a backfill notwithstanding, and is counted with it. Graphite has no rows: each series is reduced over the range to two numbers, Runs and Duration, so Repository and Not successful are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6855,7 +6870,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(group(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.attempt, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped|action_required)\\.\"))), scale(isNonNull(removeEmptySeries(removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1))), -1)), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(limit(sortBy(filterSeries(aliasByNode(groupByNodes(group(isNonNull(removeEmptySeries(exclude(github.workflow_run.*.*.*.*.*.$repo.*.attempt, \"^github\\.workflow_run\\.[^.]+\\.(success|cancelled|skipped|action_required|neutral|stale)\\.\"))), scale(isNonNull(removeEmptySeries(removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1))), -1)), \"sum\", 5, 7, 8), 1, 2), \"sum\", \"\u003e\", 3), \"sum\", true), 20), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
               "textEditor": true
             }
           ],
@@ -15677,6 +15692,7 @@
                   "viz": false
                 }
               },
+              "decimals": 1,
               "unit": "short"
             },
             "overrides": []

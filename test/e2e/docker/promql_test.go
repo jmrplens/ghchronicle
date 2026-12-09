@@ -65,6 +65,36 @@ var promqlCases = map[string]promqlCase{
 		series: map[string]string{`github_workflow_runs_total{conclusion="cancel` + `led",repo="r"}`: "0+1x12"},
 		want:   map[string]float64{"{}": nan},
 	},
+	// A run that timed out and one GitHub could not start are failures as
+	// GitHub shows them, which until 2.11.0 the rate left out of both halves.
+	"a success rate over a startup failure and a success": {
+		title: "Runs in range", ref: "B",
+		series: map[string]string{
+			`github_workflow_runs_total{conclusion="success",repo="r"}`:         "0+1x12",
+			`github_workflow_runs_total{conclusion="startup_failure",repo="r"}`: "0+1x12",
+		},
+		want: map[string]float64{"{}": 50},
+	},
+	"a success rate over runs that timed out alone": {
+		title: "Runs in range", ref: "B",
+		series: map[string]string{`github_workflow_runs_total{conclusion="timed_out",repo="r"}`: "0+1x12"},
+		want:   map[string]float64{"{}": 0},
+	},
+	// neutral and stale fail nothing, and are undecided rather than counted
+	// nowhere.
+	"a success rate over neutral runs alone": {
+		title: "Runs in range", ref: "B",
+		series: map[string]string{`github_workflow_runs_total{conclusion="neutral",repo="r"}`: "0+1x12"},
+		want:   map[string]float64{"{}": nan},
+	},
+	"the undecided runs over neutral and stale ones": {
+		title: "Runs in range", ref: "C",
+		series: map[string]string{
+			`github_workflow_runs_total{conclusion="neutral",repo="r"}`: "0+1x12",
+			`github_workflow_runs_total{conclusion="stale",repo="r"}`:   "0+1x12",
+		},
+		want: map[string]float64{"{}": 24},
+	},
 	"a failure rate over deliveries that got through": {
 		title: "Webhook failure rate", ref: "A",
 		series: map[string]string{`github_webhook_deliveries_total{ok="true",repo="r"}`: "0+1x12"},

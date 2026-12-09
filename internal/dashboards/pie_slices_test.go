@@ -84,3 +84,18 @@ func TestEventsByTypeFoldsTheRestIntoOtherWhereAStoreCan(t *testing.T) {
 		}
 	}
 }
+
+// TestEventsByTypeWritesASmallShareAsOne: the legend writes each share with
+// the field's decimals, none unless set, and production's `other` of 22 events
+// in 7,329 over thirty days read "other 0%" on 2026-12-09, a slice that is
+// not empty. Every store's pie carries one decimal, so it reads 0.3%.
+func TestEventsByTypeWritesASmallShareAsOne(t *testing.T) {
+	t.Parallel()
+	for _, store := range AllStores() {
+		p := mustPanel(t, rendered(t, store.Name), "Events by type")
+		if got := defaultsOf(t, p)["decimals"]; got != 1 {
+			t.Errorf("%s: the pie's shares are written with %v decimals, so a share under half a "+
+				"per cent reads 0%%", store.Name, got)
+		}
+	}
+}
