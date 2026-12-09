@@ -430,9 +430,10 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   Elasticsearch 9.5.7 and in the SQL file replayed into PostgreSQL, holds every
   store to its seed less exactly the rows named, row by row and value by
   value, and draws "Runs in range" and "Usage by repository" alike in each of
-  them after it, Graphite unchanged; its run on this release, 77 tests in
-  457 s, passed after the first found that last test asking InfluxDB 3 for a
-  table its fixture never made.
+  them after it, Graphite unchanged; its last run on this release, 80 tests
+  in 545 s, passed. An earlier one found that last test asking InfluxDB 3 for
+  a table its fixture never made, and another "Runs in range" refused for a
+  `jobless` column the store did not hold yet (above).
 - **Each failed job's log is read once, and its lines keep their order.** The
   `joblogs` window is two cadences wide on purpose, so a failure of the last
   cadence is in the next pass too, and nothing recorded which logs a pass had
