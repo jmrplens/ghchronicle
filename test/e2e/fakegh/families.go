@@ -94,7 +94,9 @@ var Measurements = map[string]string{
 // among "families this account has nothing in, which is the ordinary case for
 // most accounts". Adding a fixture for either would create the table and make
 // those two entries describe nothing, which that test fails on, so the two
-// halves have to move together.
+// halves have to move together. EveryMeasurement answers both, for the one
+// reader that needs every measurement, internal/migrate's identity.json, and
+// for no suite that writes a store.
 var Unanswered = map[string]string{
 	"issueevents": "the timeline query is answered by the pull request fixture, which carries no " +
 		"typed timeline items, and no fixture answers /repos/{repo}/issues/{n}/events, so the family runs and " +

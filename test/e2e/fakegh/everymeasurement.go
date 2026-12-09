@@ -1,0 +1,111 @@
+package fakegh
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+// EveryMeasurement is the overlays under which one sweep of the fake writes
+// every measurement a collector writes, for the one reader that needs all of
+// them: internal/migrate's identity.json, which is what a renamed
+// repository's rows are looked for in and what the registry's gate compares
+// every tag set with.
+//
+// The base fixtures leave five of them unwritten on purpose. An account with
+// no repository created in the window, no commit dated by repository, no
+// archived repository, no issue transition and no key is the ordinary
+// account, and the suites that assert on the stores hold the dashboards to
+// it (Unanswered says why for the last two). Up to 2.11.0 identity.json was
+// made from that account alone, so it lacked gh_repo_created,
+// gh_contribution_day_repo, gh_repo_archived and gh_issue_event, and a rename
+// was never looked for in them: production kept nine rows of
+// jmrplens/cxxward under jmrplens/safekeel after -migrate -yes reported the
+// rename removed.
+//
+// Each part is the base fixture with what the account lacks added to it, so
+// it cannot fall out of step with the fixture the other suites read.
+func EveryMeasurement(tb testing.TB, fixtures string) []string {
+	tb.Helper()
+	dir := tb.TempDir()
+
+	var account map[string]any
+	readJSON(tb, filepath.Join(fixtures, "graphql_account.json"), &account)
+	cc := dig(tb, account, "data", "user", "contributionsCollection")
+	// A repository created in the window, which is gh_repo_created.
+	cc["repositoryContributions"] = map[string]any{
+		"totalCount": 1,
+		"nodes": []any{map[string]any{
+			"occurredAt": "@DAYS_AGO_40@T09:12:00Z",
+			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isFork": false, "isPrivate": false},
+		}},
+	}
+	// The days of the commits by repository, which is
+	// gh_contribution_day_repo: the base fixture carries the totals alone.
+	byRepo, _ := cc["commitContributionsByRepository"].([]any)
+	if len(byRepo) == 0 {
+		tb.Fatal("graphql_account.json carries no commitContributionsByRepository to give days to")
+	}
+	first, _ := byRepo[0].(map[string]any)
+	contributions, _ := first["contributions"].(map[string]any)
+	if contributions == nil {
+		tb.Fatal("graphql_account.json's first commitContributionsByRepository has no contributions")
+	}
+	contributions["nodes"] = []any{map[string]any{"occurredAt": "@DAYS_AGO_2@T07:00:00Z", "commitCount": 3}}
+	writeJSON(tb, filepath.Join(dir, "graphql_account.json"), account)
+
+	// A labeled issue, which is gh_issue_event: the timeline query is
+	// answered with the pulls fixture, whose issues carry no timeline.
+	var pulls map[string]any
+	readJSON(tb, filepath.Join(fixtures, pullsFixture), &pulls)
+	issues, _ := dig(tb, pulls, "data", "repository", "issues")["nodes"].([]any)
+	if len(issues) == 0 {
+		tb.Fatalf("%s carries no issue to give a timeline to", pullsFixture)
+	}
+	issue, _ := issues[0].(map[string]any)
+	issue["updatedAt"] = "@DAYS_AGO_1@T10:00:00Z"
+	issue["timelineItems"] = map[string]any{
+		"pageInfo": map[string]any{"hasNextPage": false},
+		"nodes": []any{map[string]any{
+			"__typename": "LabeledEvent", "createdAt": "@DAYS_AGO_1@T09:30:00Z",
+			"actor": map[string]any{"login": Login, "__typename": "User"},
+			"label": map[string]any{"name": "bug"},
+		}},
+	}
+	writeJSON(tb, filepath.Join(dir, pullsFixture), pulls)
+
+	// The account's keys, which is gh_key; see overlaid.
+	writeJSON(tb, filepath.Join(dir, overlaid["/user/keys"]), []any{map[string]any{
+		"id": 1, "title": "laptop", "created_at": "@DAYS_AGO_200@T10:00:00Z",
+		"last_used": "@DAYS_AGO_3@T08:00:00Z", "verified": true, "read_only": false,
+	}})
+	writeJSON(tb, filepath.Join(dir, overlaid["/user/gpg_keys"]), []any{map[string]any{
+		"key_id": "FCF653391E2C91FC", "created_at": "@DAYS_AGO_200@T16:02:14Z", "expires_at": nil,
+		"revoked": false, "can_sign": true, "emails": []any{map[string]any{"email": "octocat@example.com", "verified": true}},
+	}})
+
+	// An archived repository the filter sets aside, which is
+	// gh_repo_archived.
+	return []string{ArchivedOverlay(tb, fixtures, 3), dir}
+}
+
+// overlaid is the paths answered only when an overlay carries their fixture:
+// without one, a 404, as GitHub answers an account with nothing there, so no
+// base suite comes to depend on them.
+var overlaid = map[string]string{
+	"/user/keys":     "user_keys.json",
+	"/user/gpg_keys": "user_gpg_keys.json",
+}
+
+// dig is the object at a path of keys in a decoded fixture.
+func dig(tb testing.TB, doc map[string]any, keys ...string) map[string]any {
+	tb.Helper()
+	at := doc
+	for _, k := range keys {
+		next, ok := at[k].(map[string]any)
+		if !ok {
+			tb.Fatalf("the fixture has no object at %v", keys)
+		}
+		at = next
+	}
+	return at
+}

@@ -550,7 +550,11 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 	if s.perRepo {
 		routed, repo = asHelloWorld(r)
 	}
-	switch name := route(routed, body); name {
+	name := route(routed, body)
+	if name == "" {
+		name = s.overlaidRoute(routed)
+	}
+	switch name {
 	case "":
 		return answer{
 			status: http.StatusNotFound, contentType: jsonType, cost: 1,
@@ -589,6 +593,19 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		}
 		return a
 	}
+}
+
+// overlaidRoute is the fixture of a path answered only when an overlay
+// carries it (see overlaid), or empty, a 404.
+func (s *Server) overlaidRoute(r *http.Request) string {
+	fixture, ok := overlaid[r.URL.Path]
+	if !ok || s.bodies[fixture] == nil {
+		return ""
+	}
+	if p := r.URL.Query().Get("page"); p != "" && p != "1" {
+		return emptyPage
+	}
+	return fixture
 }
 
 // report answers the two calls behind the dependency photograph, as measured

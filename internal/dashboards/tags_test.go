@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/migrate"
 )
 
 // collectDir is the collectors' own source, which is the only authority on
@@ -160,5 +162,30 @@ func addMeasurement(t *testing.T, fset *token.FileSet, kv *ast.KeyValueExpr, fou
 	}
 	if value, err := strconv.Unquote(lit.Value); err == nil {
 		found[value] = true
+	}
+}
+
+// TestTheTagTableIsWhatTheSweepWrites holds the hand-written table to the tag
+// keys a sweep of the fake measured, internal/migrate's identity.json, which
+// holds every measurement a collector writes. Each was checked against the
+// source on its own, the table by name and the file by a sweep that up to
+// 2.11.0 never wrote five of the table's measurements, and nothing read the
+// two together: the table said gh_repo_created carries full_name while the
+// list a rename is looked for in did not hold it.
+func TestTheTagTableIsWhatTheSweepWrites(t *testing.T) {
+	t.Parallel()
+	names := make([]string, 0, len(tags))
+	for name := range tags {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		swept, ok := migrate.Tags(name)
+		switch {
+		case !ok:
+			t.Errorf("the tag table carries %s, which identity.json does not hold", name)
+		case strings.Join(swept, ",") != strings.Join(tags[name], ","):
+			t.Errorf("the tag table gives %s the tags %v, and a sweep writes %v", name, tags[name], swept)
+		}
 	}
 }
