@@ -255,6 +255,12 @@ over the 3, 7 and 8 days they are dated in. InfluxDB 3 Enterprise's own row
 deletes are not used: they are applied a day later, keep no copy, and Core has
 none. InfluxDB 2 is not pruned, and the plan says so.
 
+**A renamed repository's doubles go the same way.** The rows of an old name
+whose instant and every other tag the new name also holds are removed by
+`-migrate -yes` alone, after GitHub says the old name still leads to the same
+repository, through the same file and in the same pass as any prune of the
+table: [what a renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has

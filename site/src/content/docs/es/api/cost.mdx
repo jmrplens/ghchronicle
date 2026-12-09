@@ -188,6 +188,22 @@ una lista vacía; un repositorio cuyas issues y pull requests son todas
 anteriores a la ventana responde igualmente con una página de ellas, no se
 cuenta aquí, y se salta igual.
 
+## Lo que pregunta `-migrate`
+
+`-migrate`, con `-yes` o sin él, pide a GitHub la lista de repositorios y, para
+encontrar y comprobar un [repositorio
+renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado),
+adónde lleva hoy cada nombre: cada nombre antiguo con el que se encontró un
+cambio, y cada nombre que las medidas de toda la cuenta guardan de un
+repositorio que la configuración no recoge. Una consulta GraphQL pregunta por
+25 nombres con `followRenames`, a un punto; un lote con un nombre en el que
+GitHub no sirve nada se vuelve a preguntar por mitades hasta que ese nombre
+queda solo. Medido contra producción el 2026-12-09, los nombres que
+guardaban sus almacenes costaron 30 puntos en 16,7 segundos; preguntados de uno
+en uno tras el lote que falló, como pregunta una pasada por un repositorio que
+falta, costaron 60 puntos en 26,6 segundos. Un arranque no pregunta nada de
+esto.
+
 ## GraphQL es el barato, por mucho
 
 Una consulta devuelve el calendario de contribuciones completo de 366 días,

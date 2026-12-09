@@ -274,6 +274,13 @@ en que están fechadas. No se usan los borrados de filas propios de InfluxDB 3
 Enterprise: se aplican un día después, no guardan copia, y Core no los tiene. A
 InfluxDB 2 no se le poda, y el plan lo dice.
 
+**Los duplicados de un repositorio renombrado siguen el mismo camino.** Las
+filas de un nombre antiguo cuyo instante y cada una de cuyas otras etiquetas
+también tiene el nombre nuevo las quita solo `-migrate -yes`, después de que
+GitHub diga que el nombre antiguo sigue llevando al mismo repositorio, por el
+mismo fichero y en la misma pasada que cualquier poda de la tabla: [lo que deja
+un repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ### Antes de la 3.2 la copia se queda
 
 **Medido contra InfluxDB 3 Core 3.0.0, 3.0.3 y 3.1.0**, ninguna de las cuales

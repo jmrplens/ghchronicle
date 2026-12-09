@@ -189,6 +189,11 @@ A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, cannot be applied here: whisper deletes no point, so those
 values stay in their series, and the plan says so.
 
+Nor can a renamed repository's doubles be removed: the old name's points stay
+in its own series, and removing its directory by hand would also remove the
+history only that name holds: [what a renamed repository
+leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Graphite with the others,

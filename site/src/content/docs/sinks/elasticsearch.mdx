@@ -208,6 +208,13 @@ otherwise the index is blocked, cloned to `<index>-<instant>` and unblocked,
 the documents are deleted a thousand to a bulk request, and they are counted
 again: none may be there. ghchronicle deletes the clone 24 hours later.
 
+**A renamed repository's doubles are deleted the same way.** The documents of
+an old name whose instant and every other tag the new name also holds are
+deleted by `-migrate -yes` alone, after GitHub says the old name still leads to
+the same repository, from the same clone as any prune of the index. A start
+asks for the names of each id over the last thirty days by GET alone: [what a
+renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Elasticsearch with the others,

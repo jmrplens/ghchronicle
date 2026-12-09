@@ -110,9 +110,12 @@ ghchronicle -config config.yaml -migrate
 binary carries, each a measurement an earlier release wrote under a key this
 one no longer uses, and prints one block per store: what each change finds
 there, the evidence, what bringing the store along would take and what would
-be read again from GitHub. It changes nothing. The stores are asked questions,
-GitHub is asked for the repository list alone, and the state file is read and
-never written, so it exits 0 whatever it finds. Without a token it still runs
+be read again from GitHub, and then each renamed repository whose rows the store
+holds under both names. It changes nothing. The stores are asked questions,
+GitHub is asked for the repository list and, to find and check a rename, what
+each old name and each name of somebody else's repository the stores hold leads
+to now, about one point for 25 names; and the state file is read and never
+written, so it exits 0 whatever it finds. Without a token it still runs
 and says what it could not compare. [Migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations)
 says how each store is decided and what each line means. When something is
 pending, the plan ends with the command that applies it and with what a start
@@ -153,9 +156,12 @@ changes nothing, so stop the service first, and pause a cron job running
 `-once`. With the SQL sink on standard output, the plan and the report go to
 standard error, so standard output is the SQL alone.
 What it applies is recorded as it goes, so running it again after a failure
-carries on without doing anything twice. A move and a prune read nothing again,
-and only `-migrate -yes` applies either: a start never does, whatever
-[`migrate`](https://docs.jmrp.io/ghchronicle/configuration/#migrate) says. Under a prune the plan
+carries on without doing anything twice. A move, a prune and a rename read
+nothing again, and only `-migrate -yes` applies any of them: a start never does,
+whatever [`migrate`](https://docs.jmrp.io/ghchronicle/configuration/#migrate) says. Of a renamed
+repository it removes only the old name's rows the new name also holds, after
+asking GitHub once more that the old name still leads to it: [what a renamed
+repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves). Under a prune the plan
 shows up to five of the rows each part removes, each with the row that replaces
 it, and the rows it keeps.
 

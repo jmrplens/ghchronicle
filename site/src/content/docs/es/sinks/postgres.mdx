@@ -272,6 +272,14 @@ la única tabla, cada regla un `DELETE` en un bloque propio que una columna que
 falte en la tabla reproducida termina por sí solo, y nada en absoluto donde la
 tabla no existe.
 
+**Los duplicados de un repositorio renombrado se borran igual.** Las filas de
+un nombre antiguo cuyo instante y cada una de cuyas otras etiquetas también
+tiene el nombre nuevo las borra solo `-migrate -yes`, después de que GitHub diga
+que el nombre antiguo sigue llevando al mismo repositorio, en la misma
+transacción que cualquier poda de la tabla; en el fichero SQL cada medida con la
+etiqueta `full_name` recibe un `DELETE` que compara las mismas columnas: [lo que
+deja un repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ## TimescaleDB
 
 Convierte cada tabla en hypertable una vez exista. La clave primaria ya incluye

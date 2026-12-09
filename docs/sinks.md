@@ -448,6 +448,12 @@ over the 3, 7 and 8 days they are dated in. InfluxDB 3 Enterprise's own row
 deletes are not used: they are applied a day later, keep no copy, and Core has
 none. InfluxDB 2 is not pruned, and the plan says so.
 
+**A renamed repository's doubles go the same way.** The rows of an old name
+whose instant and every other tag the new name also holds are removed by
+`-migrate -yes` alone, after GitHub says the old name still leads to the same
+repository, through the same file and in the same pass as any prune of the
+table: [what a renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 #### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has
@@ -1051,6 +1057,13 @@ file a prune is one `DO` block per measurement naming the one table, each rule
 a `DELETE` in a block of its own that a column the replayed table lacks ends
 alone, and nothing at all where the table does not exist.
 
+**A renamed repository's doubles are deleted the same way.** The rows of an old
+name whose instant and every other tag the new name also holds are deleted by
+`-migrate -yes` alone, after GitHub says the old name still leads to the same
+repository, in the same transaction as any prune of the table; into the SQL
+file each measurement with a `full_name` tag gets one `DELETE` that compares
+the same columns: [what a renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -1300,6 +1313,11 @@ A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, cannot be applied here: whisper deletes no point, so those
 values stay in their series, and the plan says so.
 
+Nor can a renamed repository's doubles be removed: the old name's points stay
+in its own series, and removing its directory by hand would also remove the
+history only that name holds: [what a renamed repository
+leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Graphite with the others,
@@ -1510,6 +1528,13 @@ are counted first, and an index that holds none of them is not cloned;
 otherwise the index is blocked, cloned to `<index>-<instant>` and unblocked,
 the documents are deleted a thousand to a bulk request, and they are counted
 again: none may be there. ghchronicle deletes the clone 24 hours later.
+
+**A renamed repository's doubles are deleted the same way.** The documents of
+an old name whose instant and every other tag the new name also holds are
+deleted by `-migrate -yes` alone, after GitHub says the old name still leads to
+the same repository, from the same clone as any prune of the index. A start
+asks for the names of each id over the last thirty days by GET alone: [what a
+renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
 ### Where to go next
 
@@ -1854,6 +1879,12 @@ A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, is said the same way: `-migrate -yes` prints the SQL form of
 each rule for the store behind Telegraf, the same statements the SQL file is
 given, and records your word that they were run.
+
+A renamed repository's doubles, the rows of an old name whose instant and
+every other tag the new name also holds, are said the same way: one `DELETE` a
+measurement with a `full_name` tag, printed for the store behind Telegraf once
+GitHub says the old name still leads to the same repository: [what a renamed
+repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
 ### Where to go next
 

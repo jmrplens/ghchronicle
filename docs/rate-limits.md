@@ -419,6 +419,20 @@ empty list; a repository whose issues and pull requests all predate the window
 answers with a page of them anyway, is not counted here, and is skipped all the
 same.
 
+### What `-migrate` asks
+
+`-migrate`, with or without `-yes`, asks GitHub for the repository list and,
+to find and check a [renamed
+repository](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves),
+what each name leads to now: every old name a rename was found under, and every
+name the account-wide measurements hold of a repository the configuration does
+not collect. One GraphQL query asks 25 names with `followRenames`, at one point;
+a batch holding a name GitHub serves nothing at is asked again in halves until
+that name is alone. Measured against production on 2026-12-09, the names
+its stores held cost 30 points in 16.7 seconds; asked one at a time after
+the batch that failed, as a sweep asks a missing repository, they cost 60
+points in 26.6 seconds. A start asks none of it.
+
 ### GraphQL is the cheap one, by a wide margin
 
 One query returns the full 366-day contribution calendar, every contribution
