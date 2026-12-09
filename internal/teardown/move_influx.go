@@ -331,12 +331,13 @@ func keptLines(measurement string, types map[string]string, rows []Row, named fu
 		if named(r) {
 			continue
 		}
-		line := sink.LineProtocol(influxPoint(measurement, types, r))
+		p := influxPoint(measurement, types, r)
+		line := sink.LineProtocol(p)
 		if line == "" {
 			return nil, fmt.Errorf("a row of %s at %s has no field line protocol can carry", measurement,
 				r.Time.Format(time.RFC3339Nano))
 		}
-		if key := seriesHash(line); !written[key] {
+		if key := seriesHash(p); !written[key] {
 			written[key] = true
 			out = append(out, line)
 		}
@@ -696,12 +697,13 @@ func spoolLines(spec MoveSpec, types map[string]string, rows []Row) ([]string, e
 	held := map[uint64]bool{}
 	for _, r := range rows {
 		moved, ok := moveRow(spec, r)
-		line := sink.LineProtocol(influxPoint(spec.Measurement, types, moved))
+		p := influxPoint(spec.Measurement, types, moved)
+		line := sink.LineProtocol(p)
 		if line == "" {
 			return nil, fmt.Errorf("a row of %s at %s has no field line protocol can carry", spec.Measurement,
 				r.Time.Format(time.RFC3339Nano))
 		}
-		key := seriesHash(line)
+		key := seriesHash(p)
 		all = append(all, spooled{line: line, key: key, moved: ok})
 		if !ok {
 			held[key] = true
@@ -719,15 +721,14 @@ func spoolLines(spec MoveSpec, types map[string]string, rows []Row) ([]string, e
 	return out, nil
 }
 
-// seriesHash is a line's identity: everything before its fields, and its
-// time, which is what InfluxDB keeps one row of.
-func seriesHash(line string) uint64 {
+// seriesHash is a point's identity, its measurement, tags and time, which is
+// what InfluxDB keeps one row of. It is taken from the point and never cut out
+// of its line: a tag value's space is escaped there, and cutting the line at
+// its first space folded every billing row of one repository and day whose
+// SKU began "Actions" into one, 2,430 rows of production on 2026-12-09.
+func seriesHash(p sink.Point) uint64 {
 	h := fnv.New64a()
-	key, _, _ := strings.Cut(line, " ")
-	_, _ = h.Write([]byte(key))
-	if at := strings.LastIndexByte(line, ' '); at >= 0 {
-		_, _ = h.Write([]byte(line[at:]))
-	}
+	_, _ = h.Write([]byte(sink.Identity(p)))
 	return h.Sum64()
 }
 
