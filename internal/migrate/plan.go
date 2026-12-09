@@ -393,7 +393,7 @@ func (in *Input) keptForGood(ctx context.Context, sp *StorePlan, asker teardown.
 	if !ok || sp.Server == "" || in.TrustRecord {
 		return
 	}
-	found, err := u.Unpurged(ctx, clearable())
+	found, err := u.Unpurged(ctx, copied())
 	if err != nil {
 		return
 	}
