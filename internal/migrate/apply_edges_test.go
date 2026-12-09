@@ -175,7 +175,7 @@ func TestARenameWithNothingLeftIsRecordedAndSaysSo(t *testing.T) {
 	if err != nil || len(done.Results) != 1 || done.Results[0].Err != nil {
 		t.Fatalf("applied %+v, %v", done.Results, err)
 	}
-	if want := "no row of " + oldName + " was also stored under " + newName + " any more, so nothing was removed"; done.Results[0].Outcome.Did != want {
+	if done.Results[0].Outcome.Did != "no row of "+oldName+" was also stored under "+newName+" any more, so nothing was removed" {
 		t.Errorf("the report says %q", done.Results[0].Outcome.Did)
 	}
 	if len(store.specs) != 0 {
@@ -370,9 +370,9 @@ func TestAPruneSaysWhereEachStoreKeptTheRowsItRemoved(t *testing.T) {
 			if rec == nil || rec.Destination != c.Destination {
 				t.Fatalf("the record is %+v", rec)
 			}
-			if kept := slices.ContainsFunc(rec.SetAside, func(s run.Aside) bool {
+			if slices.ContainsFunc(rec.SetAside, func(s run.Aside) bool {
 				return s.Name == tc.aside.Name && s.Migration == runsPruned
-			}); kept != (tc.aside.Name != "") {
+			}) != (tc.aside.Name != "") {
 				t.Errorf("the copies on record are %+v", rec.SetAside)
 			}
 		})

@@ -452,7 +452,10 @@ func TestASpoolStateThatCannotBeTrustedStopsTheRewrite(t *testing.T) {
 			if err := os.Mkdir(spoolStatePath(spool), 0o700); err != nil {
 				t.Fatal(err)
 			}
-		}, "is a directory"},
+			// The reason is the system's own words, "is a directory" on Unix
+			// and "Incorrect function." on Windows, so the error is held to
+			// naming the state file it could not read.
+		}, ".lp.gz.json: "},
 		"its spool gone": {func(t *testing.T, spool string) {
 			t.Helper()
 			writeFile(t, spoolStatePath(spool), `{"measurement":"gh_workflow_run","rows":1}`)

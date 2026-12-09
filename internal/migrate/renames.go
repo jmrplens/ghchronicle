@@ -16,6 +16,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
+// asNumeric casts a value read out of a row's JSON so it compares as a number.
+const asNumeric = "::numeric"
+
 // A repository renamed or transferred keeps every row written under its old
 // name, and every read after the rename writes its window again under the new
 // one: the same run, commit or traffic day is then a row under each name. A
@@ -797,7 +800,7 @@ func renameSQL(measurement string, rn run.Rename) string {
 	id := strconv.FormatInt(rn.RepoID, 10)
 	jsonOf := func(alias, column string) string { return "(to_jsonb(" + alias + ") ->> " + sqlLiteral(column) + ")" }
 	sameID := func(alias string) string {
-		return coalesce(jsonOf(alias, "repo_id")+"::numeric", id) + " = " + id
+		return coalesce(jsonOf(alias, "repo_id")+asNumeric, id) + " = " + id
 	}
 	same := []string{"n.full_name = " + sqlLiteral(rn.To), `n."time" = o."time"`, sameID("n")}
 	for _, t := range tags {
@@ -807,8 +810,8 @@ func renameSQL(measurement string, rn run.Rename) string {
 		same = append(same, coalesce(jsonOf("n", t), "''")+" = "+coalesce(jsonOf("o", t), "''"))
 	}
 	if fold := sink.FoldCount(measurement); fold != "" {
-		same = append(same, coalesce(jsonOf("o", fold)+"::numeric", "1")+" <= "+
-			coalesce(jsonOf("n", fold)+"::numeric", "1"))
+		same = append(same, coalesce(jsonOf("o", fold)+asNumeric, "1")+" <= "+
+			coalesce(jsonOf("n", fold)+asNumeric, "1"))
 	}
 	return "DELETE FROM " + table + " o WHERE o.full_name = " + sqlLiteral(rn.From) + " AND " + sameID("o") +
 		" AND EXISTS (SELECT 1 FROM " + table + " n WHERE " + strings.Join(same, " AND ") + ")"
