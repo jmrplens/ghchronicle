@@ -414,7 +414,7 @@ func whereTheTimeGoes(b *builder) []Panel {
 		// duration, and the run still counted.
 		` median(CAST(CASE WHEN NOT ` + ranNothing("r.") + ` THEN duration_seconds END AS DOUBLE)) AS "Duration",` +
 		` MAX(w.url) AS "Link"` +
-		" FROM " + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
+		ciFrom + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 		ciOnWorkflowPath +
 		" WHERE $__timeFilter(time) AND r." + RF +
 		" GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30"
@@ -937,7 +937,7 @@ func whatKeepsFailing(b *builder) []Panel {
 				` REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END)` +
 				` / COUNT(*) AS "` + ciFailureRate + `", MAX(w.url) AS "Link"` +
-				" FROM " + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
+				ciFrom + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 				ciOnWorkflowPath +
 				" WHERE $__timeFilter(time) AND r." + RF +
 				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "') AND NOT " + ranNothing("r.") +
