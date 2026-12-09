@@ -318,9 +318,9 @@ The runs are a claim that every store holds their jobs, so a start does not
 recall them where that is not known: where no write ledger remembers what the
 stores hold, which is the case once the ledger is deleted to fill a wiped store
 again, with `dedupe_file: off` or a store's own `dedupe: false`, and in a run
-that keeps none, a backfill or a `-once` beside the service; and where a
-destination has been added since the file
-was written. Their jobs are then listed and offered again with every other
+whose ledger holds nothing back, a backfill, or that keeps none, a `-once`
+beside the service; and where a destination has been added, or a sink pointed
+at another store, since the file was written. Their jobs are then listed and offered again with every other
 point. The failed jobs are a claim that every store holds their log, and are
 not recalled in two of those cases alone: a ledger the configuration keeps that
 reads empty, and a destination added since, such as a Loki that has never been
@@ -1462,12 +1462,12 @@ log:
 Debug adds these lines, and no more:
 
 - `loaded the written-points ledger`, with how many points it came back with,
-  when the service or a `-once` starts;
+  when the service, a `-once` or a backfill starts;
 - `no cache file yet, the first pass of each family pays in full`, at the
   first start with a state file;
 - `not every store keeps a write ledger`, when the runs the cache file
-  remembers are listed again because a store keeps no ledger or the run keeps
-  none, a backfill or a `-once` beside the service;
+  remembers are listed again because a store keeps no ledger, or the run holds
+  nothing back, a backfill, or keeps none, a `-once` beside the service;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, with how many a sink left out for being older
   than its horizon, the only way to see that a push was trimmed rather than

@@ -40,7 +40,7 @@ func TestAOnceWaitsForTheOnceThatKeepsTheLedger(t *testing.T) {
 	}
 	done := make(chan held, 1)
 	go func() {
-		lock, keep, holdErr := holdLedger(context.Background(), cfg, true, false, logger)
+		lock, keep, holdErr := holdLedger(context.Background(), cfg, run.HeldByOneShot, 0, logger)
 		done <- held{lock, keep, holdErr}
 	}()
 	if !waitUntil(func() bool { return strings.Contains(logs.String(), "waiting for the run holding the write ledger") }) {
@@ -78,7 +78,7 @@ func TestAServiceWaitsForAOnceToo(t *testing.T) {
 	logger, _ := newLogger(config.Log{Level: "error"}, &syncBuffer{})
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	lock, keep, err := holdLedger(ctx, cfg, true, true, logger)
+	lock, keep, err := holdLedger(ctx, cfg, run.HeldByService, 0, logger)
 	if !errors.Is(err, context.DeadlineExceeded) || keep || lock != nil {
 		t.Errorf("a service beside a -once: keep %v, %v; want it still waiting when stopped", keep, err)
 	}
@@ -97,7 +97,7 @@ func TestAOnceBesideTheServiceKeepsNoLedger(t *testing.T) {
 	defer func() { _ = service.Release() }()
 	var logs syncBuffer
 	logger, _ := newLogger(config.Log{Level: "warn"}, &logs)
-	lock, keep, err := holdLedger(context.Background(), cfg, true, false, logger)
+	lock, keep, err := holdLedger(context.Background(), cfg, run.HeldByOneShot, 0, logger)
 	if err != nil || keep || lock != nil {
 		t.Errorf("a -once beside the service: keep %v, %v", keep, err)
 	}
@@ -116,6 +116,110 @@ func TestAOnceBesideTheServiceKeepsNoLedger(t *testing.T) {
 	}
 }
 
+// TestAOnceGivesUpOnAOnceThatHoldsTheLedgerPastItsWait: a -once that hung
+// holding the ledger would otherwise have every later start of the schedule
+// wait behind it, one more at each. Past its wait the -once ends without
+// sweeping, saying who holds it, and the next start runs what is due.
+func TestAOnceGivesUpOnAOnceThatHoldsTheLedgerPastItsWait(t *testing.T) {
+	t.Parallel()
+	cfg := ledgerConfig(t.TempDir())
+	hung, err := run.TakeLock(cfg.LedgerLockFile(), run.HeldByOneShot, "test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hung.Release() }()
+	logger, _ := newLogger(config.Log{Level: "error"}, &syncBuffer{})
+	start := time.Now()
+	lock, keep, err := holdLedger(context.Background(), cfg, run.HeldByOneShot, 300*time.Millisecond, logger)
+	busy, ok := errors.AsType[*ledgerBusyError](err)
+	if !ok || keep || lock != nil {
+		t.Fatalf("a -once behind one that hung: keep %v, %v; want it to give up", keep, err)
+	}
+	if took := time.Since(start); took < 300*time.Millisecond || took > lockPoll+5*time.Second {
+		t.Errorf("it gave up after %v, want its wait of 300ms", took)
+	}
+	if busy.backfill || busy.held == nil || !strings.Contains(busy.Error(), "the next start runs what is due") {
+		t.Errorf("it gave up as %+v: %v", busy, busy)
+	}
+}
+
+// TestAOnceDoesNotWaitForABackfill: a backfill holds the ledger for hours,
+// writing through it, so a -once that finds it ends at once and sweeps
+// nothing, rather than writing beside it: a value the backfill read before
+// the -once wrote a newer one would land after it, with the ledger saying the
+// newer. A backfill waits for a -once, and the service for a backfill.
+func TestAOnceDoesNotWaitForABackfill(t *testing.T) {
+	t.Parallel()
+	cfg := ledgerConfig(t.TempDir())
+	backfill, err := run.TakeLock(cfg.LedgerLockFile(), run.HeldByBackfill, "test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger, _ := newLogger(config.Log{Level: "error"}, &syncBuffer{})
+	start := time.Now()
+	lock, keep, err := holdLedger(context.Background(), cfg, run.HeldByOneShot, time.Hour, logger)
+	if busy, ok := errors.AsType[*ledgerBusyError](err); !ok || !busy.backfill || keep || lock != nil {
+		t.Fatalf("a -once beside a backfill: keep %v, %v; want it to end at once", keep, err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("it waited %v for a backfill", took)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if lock, keep, err = holdLedger(ctx, cfg, run.HeldByService, 0, logger); !errors.Is(err, context.DeadlineExceeded) ||
+		keep || lock != nil {
+		t.Errorf("a service beside a backfill: keep %v, %v; want it still waiting when stopped", keep, err)
+	}
+	if err = backfill.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	once, err := run.TakeLock(cfg.LedgerLockFile(), run.HeldByOneShot, "test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if lock, keep, err = holdLedger(ctx, cfg, run.HeldByBackfill, 0, logger); !errors.Is(err, context.DeadlineExceeded) ||
+		keep || lock != nil {
+		t.Errorf("a backfill beside a -once: keep %v, %v; want it still waiting when stopped", keep, err)
+	}
+	_ = once.Release()
+
+	service, err := run.TakeLock(cfg.LedgerLockFile(), run.HeldByService, "test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = service.Release() }()
+	if lock, keep, err = holdLedger(context.Background(), cfg, run.HeldByBackfill, 0, logger); err != nil || keep ||
+		lock != nil {
+		t.Errorf("a backfill beside the service: keep %v, %v; want it to keep none and go on", keep, err)
+	}
+}
+
+// TestOnlyAOnceHasAWait: the shortest cadence the configuration runs, for a
+// -once, and no bound for any other run, which a person started or which is
+// the service.
+func TestOnlyAOnceHasAWait(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{
+		GitHub: config.GitHub{Token: "t"}, Targets: config.Targets{User: "octocat"},
+		Every: config.Every{Default: "2h", Families: map[string]string{"actions": "20m"}},
+		Sinks: config.Sinks{Stdout: true, DedupeFile: "off"},
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := onceWait(cfg, &options{once: true}); got != 20*time.Minute {
+		t.Errorf("a -once waits %v, want the 20m of its shortest cadence", got)
+	}
+	for _, o := range []options{{}, {backfill: true}, {migrate: true, yes: true}, {card: "c.svg", cardOnly: true}} {
+		if got := onceWait(cfg, &o); got != 0 {
+			t.Errorf("%+v waits %v, want no bound", o, got)
+		}
+	}
+}
+
 // TestNoLedgerNoLock: a run that keeps no ledger, or a configuration that
 // turns it off, takes no lock and waits for nobody.
 func TestNoLedgerNoLock(t *testing.T) {
@@ -127,15 +231,15 @@ func TestNoLedgerNoLock(t *testing.T) {
 	}
 	defer func() { _ = held.Release() }()
 	logger, _ := newLogger(config.Log{Level: "error"}, &syncBuffer{})
-	if lock, keep, holdErr := holdLedger(context.Background(), cfg, false, false, logger); lock != nil || keep ||
+	if lock, keep, holdErr := holdLedger(context.Background(), cfg, "", 0, logger); lock != nil || keep ||
 		holdErr != nil {
-		t.Errorf("a backfill: %v, keep %v, %v", lock, keep, holdErr)
+		t.Errorf("a card-only run: %v, keep %v, %v", lock, keep, holdErr)
 	}
 	cfg.Sinks.DedupeFile = "off"
 	if cfg.LedgerLockFile() != "" {
 		t.Errorf("dedupe_file: off has a ledger lock at %q", cfg.LedgerLockFile())
 	}
-	if lock, keep, holdErr := holdLedger(context.Background(), cfg, true, false, logger); lock != nil || keep ||
+	if lock, keep, holdErr := holdLedger(context.Background(), cfg, run.HeldByOneShot, 0, logger); lock != nil || keep ||
 		holdErr != nil {
 		t.Errorf("dedupe_file: off: %v, keep %v, %v", lock, keep, holdErr)
 	}

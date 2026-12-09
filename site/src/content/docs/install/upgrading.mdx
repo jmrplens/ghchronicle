@@ -1079,11 +1079,19 @@ A `-once`, from cron, a timer, a Docker scheduler or the Action with its state
 cached, loads `state-written.bin` beside the state file and saves it on its way
 out, as the service does, so each run sends the stores only what changed since
 the last. The first run after the upgrade finds no ledger and sends everything
-once more, as before. Two things follow. A store emptied between runs gets back
-only what changes after, until `state-written.bin` is deleted or one run is made
-with `dedupe_file: off`. And a `-once` that meets one still running waits for
+once more, as before. Several things follow. A store emptied between runs gets
+back only what changes after, until `state-written.bin` is deleted or one run is
+made with `dedupe_file: off`. A `-once` that meets one still running waits for
 it, saying `waiting for the run holding the write ledger to finish`, where up to
-2.10.0 the two ran side by side. See [only what changed is
+2.10.0 the two ran side by side, for as long as the configuration's shortest
+cadence, and then ends without sweeping and exits 0. A backfill holds the ledger
+too, writing every row it walks and recording what it wrote over, and a
+`-once` that finds one running ends at once the same way. The SQL sink keeps no
+ledger in a `-once` unless its `dedupe: true` is set, since nothing tells it
+what psql loaded, so a `-once | psql` prints every row at every run, as before.
+And a sink pointed at another store is sent everything there, under the ledger's
+new salt for it, the service's too, where up to 2.10.0 the service sent the new
+store only what changed. See [only what changed is
 written](/ghchronicle/sinks/#only-what-changed-is-written).
 
 <Aside type="note" title="What else changed">

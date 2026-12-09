@@ -71,22 +71,29 @@ none, and an hourly `-once` added about 366 files a run to
 `gh_dependabot_alert_item` and 67 to `gh_code_scanning_alert_item`, past 40,000
 in about four and a half, eleven and twenty-five days. With the ledger the
 table that grows fastest is `gh_contribution_year`, whose row of the year in
-progress is rewritten about fifteen times a day, and it reaches 40,000 files
-in more than 4.6 years.
+progress is rewritten when the account family runs and it changed, at most once
+an hour: at that ceiling of 24 a day it reaches 40,000 files in 4.6 years.
 
 What Core needs even so is a higher limit. A panel opens every file of the
 range it reads, and Core counts the limit per table scan, not per query.
 Measured with production's rows loaded into 3.12.3: the panels that read a
-table's whole history opened 2 to 249 files each, the calendar 365, the
-repository picker 169, and the six commit panels 4,258 at their ninety days,
-which the default of 432 refuses already; the calendar passes it about three
-days after a store starts. Start Core with `--query-file-limit 10000`, or
-`INFLUXDB3_QUERY_FILE_LIMIT=10000`, which every panel measured there stays
-under: the largest single scan was 9,356 files. A store filled by a
-[backfill](/ghchronicle/how/backfill/) holds more than one written in time
-order, since a checkpointed walk writes a repository at a time: `gh_commit`
-came to 13,604 files instead of 11,950. InfluxDB 3 Enterprise compacts on its
-own and is not bound the same way. See also [the query file
+table's whole history opened 2 to 249 files each and answered in 0.37 s at
+most, the calendar 365, and the six commit panels 4,258 at their ninety days,
+which the default of 432 refuses already; the calendar's row of today, written
+again at most once an hour, passes it in about three days after a store starts.
+
+How far to raise it depends on how the store was written. Written in time
+order, as the service and a scheduled `-once` write from the start, the largest
+single scan was 9,356 files, the jobs table under Commits behind a red branch:
+start Core with `--query-file-limit 10000`, or `INFLUXDB3_QUERY_FILE_LIMIT=10000`.
+A store a [backfill](/ghchronicle/how/backfill/) filled can hold more, since a
+checkpointed walk writes a repository at a time, and a partition written once
+for each repository holds a file for each. The commit panels opened 4,270 files
+at ninety days on a store loaded that way, against 4,258; the jobs table was not
+loaded that way, and production's ninety days of jobs span 21,222 pairs of
+partition and repository against 9,444 partitions, which is the most it can
+hold. Give such a store `--query-file-limit 25000`. InfluxDB 3 Enterprise
+compacts on its own and is not bound the same way. See also [the query file
 limit](/ghchronicle/install/upgrading/#influxdb-3-cores-query-file-limit)
 during a migration.
 

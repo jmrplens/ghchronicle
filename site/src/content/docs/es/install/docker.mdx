@@ -120,7 +120,7 @@ El fichero de configuración se monta de solo lectura. Seis cosas no:
 | -------------------- | -------------------------------------------------------------------------------------- |
 | `state_file`         | Siempre. Sin una ruta persistente el recorrido de estrellas se repite en cada reinicio |
 | `<nombre>-cache.bin` | Siempre. La caché, que vive junto al fichero de estado y no tiene ajuste propio        |
-| `sinks.dedupe_file`  | El servicio y un `-once`, con un destino que lo lleve, y el `.lock` a su lado          |
+| `sinks.dedupe_file`  | Toda ejecución que escribe en un destino que lo lleve, y el `.lock` a su lado          |
 | `<nombre>-lock`      | El servicio permanente, que lo mantiene mientras corre, y `-migrate -yes`              |
 | `sinks.file.path`    | Solo con el destino de fichero                                                         |
 | `log.file`           | Solo con un fichero de log configurado                                                 |
@@ -327,4 +327,6 @@ ejecución recoge todas las familias. Desde 2.11.0 guarda también el [registro 
 escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) que un
 `-once` guarda al salir, así que cada ejecución manda a los almacenes solo lo
 que cambió desde la anterior; dos contenedores que coinciden sobre un mismo
-volumen se turnan, y el segundo espera al primero.
+volumen se turnan, y el segundo espera al primero hasta la cadencia más corta de
+la configuración y luego termina sin pasada, y uno que coincide con un relleno
+termina en el acto.

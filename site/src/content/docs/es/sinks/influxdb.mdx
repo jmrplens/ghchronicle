@@ -72,22 +72,32 @@ a `gh_contribution_day`, el último año del calendario, 147 a
 `gh_dependabot_alert_item` y 67 a `gh_code_scanning_alert_item`, más de 40.000
 en unos cuatro días y medio, once y veinticinco. Con el registro la tabla que
 más crece es `gh_contribution_year`, cuya fila del año en curso se reescribe
-unas quince veces al día, y llega a 40.000 ficheros en más de 4,6 años.
+cuando corre la familia de la cuenta y ha cambiado, como mucho una vez por
+hora: a ese techo de 24 al día llega a 40.000 ficheros en 4,6 años.
 
 Lo que Core necesita aun así es un límite más alto. Un panel abre todos los
 ficheros del rango que lee, y Core cuenta el límite por cada lectura de tabla,
 no por consulta. Medido con las filas de producción cargadas en 3.12.3: los
 paneles que leen la historia entera de una tabla abrieron de 2 a 249 ficheros
-cada uno, el calendario 365, el selector de repositorios 169, y los seis paneles
-de commits 4.258 en sus noventa días, que el valor por omisión de 432 ya
-rechaza; el calendario lo pasa unos tres días después de que un almacén
-arranca. Arranca Core con `--query-file-limit 10000`, o
-`INFLUXDB3_QUERY_FILE_LIMIT=10000`, por debajo del cual quedan todos los paneles
-medidos: la mayor lectura sola fue de 9.356 ficheros. Un almacén llenado con un
-[relleno histórico](/ghchronicle/es/how/backfill/) tiene más que uno escrito en
-orden de tiempo, porque un recorrido con punto de control escribe un
-repositorio cada vez: `gh_commit` llegó a 13.604 ficheros en vez de 11.950.
-InfluxDB 3 Enterprise compacta por su cuenta y no tiene el mismo límite. Mira
+cada uno y respondieron en 0,37 s como mucho, el calendario 365, y los seis
+paneles de commits 4.258 en sus noventa días, que el valor por omisión de 432
+ya rechaza; la fila de hoy del calendario, escrita de nuevo como mucho una vez
+por hora, lo pasa en unos tres días después de que un almacén arranca.
+
+Cuánto subirlo depende de cómo se escribió el almacén. Escrito en orden de
+tiempo, como escriben desde el principio el servicio y un `-once` programado, la
+mayor lectura sola fue de 9.356 ficheros, la tabla de jobs bajo Commits behind
+a red branch: arranca Core con `--query-file-limit 10000`, o
+`INFLUXDB3_QUERY_FILE_LIMIT=10000`. Un almacén que llenó un [relleno
+histórico](/ghchronicle/es/how/backfill/) puede tener más, porque un recorrido
+con punto de control escribe un repositorio cada vez, y una partición escrita
+una vez por cada repositorio tiene un fichero por cada uno. Los paneles de
+commits abrieron 4.270 ficheros en noventa días en un almacén cargado así,
+frente a 4.258; la tabla de jobs no se cargó así, y los noventa días de jobs de
+producción abarcan 21.222 pares de partición y repositorio frente a 9.444
+particiones, que es lo más que puede tener. Dale a ese almacén
+`--query-file-limit 25000`. InfluxDB 3 Enterprise compacta por su cuenta y no
+tiene el mismo límite. Mira
 también [el límite de ficheros por
 consulta](/ghchronicle/es/install/upgrading/#el-límite-de-ficheros-por-consulta-de-influxdb-3-core)
 durante una migración.

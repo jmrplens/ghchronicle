@@ -33,7 +33,7 @@ const (
 	// answers after another full backfill roughly doubles the count; a
 	// hundred and eighty days would be 28,627 and would not. Loaded into
 	// 3.12.3 Core on 2026-12-09 in time order, production's ninety days were
-	// 4,258 files, 5,346 written a repository at a time as a checkpointed
+	// 4,258 files, and 4,270 written a repository at a time as a checkpointed
 	// backfill writes them: past Core's default limit of 432, so the six
 	// gh_commit panels need it raised there.
 	commitWindow = "90d"
@@ -68,7 +68,7 @@ const (
 // thirteen tables behind the fourteen panels, 2 to 249 a table, the most
 // gh_policy_file's 249 and the two alert tables' 183 and 87, which Oldest open
 // alerts reads in two scans, and 36 between the three advisory tables 2.11.0
-// added; every one answered in under 0.3 s, and on Enterprise in 0.40 to
+// added; every one answered in 0.37 s at most, and on Enterprise in 0.40 to
 // 0.57 s. Core counts its limit per table scan, not per query: Commits behind
 // a red branch read 4,258, 9,356 and 8,096 files under a limit of 10,000.
 //

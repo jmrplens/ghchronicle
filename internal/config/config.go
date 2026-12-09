@@ -394,7 +394,9 @@ type SQLSink struct {
 	// last time this sink was given it. A store that keys a row by series and
 	// timestamp overwrites, so rewriting unchanged history changes nothing it
 	// holds and costs a file per partition per write in a store that never
-	// compacts. Nil means on. See sinks.dedupe_file.
+	// compacts. Nil means on for the service and off for a -once, a card or a
+	// backfill, whose statements go to a pipe or a file that nothing tells this
+	// sink was loaded: true keeps it there too. See sinks.dedupe_file.
 	Dedupe *bool `yaml:"dedupe" ghc:"example=true"`
 }
 

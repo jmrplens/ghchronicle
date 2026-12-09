@@ -30,6 +30,10 @@ const (
 	// saved both. Another one waits for it rather than keep the same ledger
 	// beside it: see the command's holdLedger.
 	HeldByOneShot = "a one-shot run"
+	// HeldByBackfill is a backfill holding the write ledger, which it writes
+	// through for hours: a -once that finds it ends rather than waits, and
+	// the service waits for it.
+	HeldByBackfill = "a backfill"
 )
 
 // Holder is who holds the lock, as the holder wrote it into the file.

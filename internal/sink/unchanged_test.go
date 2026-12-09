@@ -854,3 +854,96 @@ func TestFlushSavesOnlyWhatWasRecorded(t *testing.T) {
 		t.Errorf("a nil ledger's flush: %v", err)
 	}
 }
+
+// TestAStoreSaltForgetsEverythingOfOneSink: a sink pointed at another store
+// keeps its name, and the new store has been sent nothing, so every point the
+// ledger remembers of that sink goes out again, while the other sinks, and a
+// measurement salted by a migration as well, keep what they remember.
+func TestAStoreSaltForgetsEverythingOfOneSink(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	ledger := LoadLedger("", 0, 0)
+	day, repo := point("gh_contribution_day", "a", 1, at), point("gh_repo", "a", 1, at)
+	for _, sink := range []string{"influxdb", "postgres"} {
+		_, commit := ledger.Reserve(sink, []Point{day, repo})
+		commit()
+	}
+	ledger.SaltStore("influxdb", "url=http://b:8181 bucket=github")
+	if keep, _ := ledger.Reserve("influxdb", []Point{day, repo}); len(keep) != 2 {
+		t.Errorf("influxdb, pointed elsewhere, offered %d of 2 rows", len(keep))
+	}
+	if keep, _ := ledger.Reserve("postgres", []Point{day, repo}); len(keep) != 0 {
+		t.Errorf("postgres, which was not pointed elsewhere, offered %v", keep)
+	}
+	_, commit := ledger.Reserve("influxdb", []Point{day, repo})
+	commit()
+	if keep, _ := ledger.Reserve("influxdb", []Point{day, repo}); len(keep) != 0 {
+		t.Errorf("a row written to the new store was offered again: %v", keep)
+	}
+	// A migration's salt still forgets its measurement in the new store.
+	ledger.Salt("influxdb", "gh_repo", "2.6.1/gh_repo/x")
+	if keep, _ := ledger.Reserve("influxdb", []Point{day, repo}); len(keep) != 1 || keep[0].Measurement != "gh_repo" {
+		t.Errorf("influxdb offered %v after a migration's salt, want gh_repo alone", keep)
+	}
+	ledger.Salt("influxdb", "gh_repo", "")
+	// And an empty store salt is the identity the points had before it.
+	ledger.SaltStore("influxdb", "")
+	if keep, _ := ledger.Reserve("influxdb", []Point{day, repo}); len(keep) != 0 {
+		t.Errorf("an empty store salt is the identity written first, which was written: %v", keep)
+	}
+	var none *Ledger
+	none.SaltStore("influxdb", "x")
+}
+
+// TestAWriteThroughLedgerHoldsNothingBackAndRecordsWhatItKnew: a backfill
+// writes every row it walks, and where it writes over a value the ledger
+// remembers, the ledger follows it, so a later run that offers the value the
+// ledger held before is not held back from a store that holds the backfill's.
+// A row the ledger never held is not added: the next run writes it anyway.
+func TestAWriteThroughLedgerHoldsNothingBackAndRecordsWhatItKnew(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "written.bin")
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	ledger := LoadLedger(path, 0, 0)
+	_, commit := ledger.Reserve("influxdb", []Point{point("gh_star_day", "a", 3, at)})
+	commit()
+	if err := ledger.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	backfill := LoadLedger(path, 0, 0)
+	backfill.WriteThrough()
+	if !backfill.WritesThrough() {
+		t.Fatal("WritesThrough says no")
+	}
+	offered := []Point{point("gh_star_day", "a", 4, at), point("gh_star_day", "b", 1, at), point("gh_repo", "a", 1, at)}
+	keep, commit := backfill.Reserve("influxdb", offered)
+	if len(keep) != len(offered) {
+		t.Fatalf("a write-through ledger held back %d of %d rows", len(offered)-len(keep), len(offered))
+	}
+	commit()
+	again, commit := backfill.Reserve("influxdb", offered)
+	if len(again) != len(offered) {
+		t.Errorf("offered again, a write-through ledger held back %d rows", len(offered)-len(again))
+	}
+	commit()
+	if err := backfill.Flush(); err != nil {
+		t.Fatal(err)
+	}
+
+	next := LoadLedger(path, 0, 0)
+	if next.Len() != 1 {
+		t.Errorf("the file holds %d entries after the backfill, want the one it held", next.Len())
+	}
+	if back, _ := next.Reserve("influxdb", []Point{point("gh_star_day", "a", 3, at)}); len(back) != 1 {
+		t.Error("the value the backfill wrote over was held back from the next run")
+	}
+	if sent, _ := next.Reserve("influxdb", []Point{point("gh_star_day", "a", 4, at)}); len(sent) != 0 {
+		t.Error("the value the backfill wrote was not recorded")
+	}
+	var none *Ledger
+	none.WriteThrough()
+	if none.WritesThrough() {
+		t.Error("a nil ledger writes through")
+	}
+}

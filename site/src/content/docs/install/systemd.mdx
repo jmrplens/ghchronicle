@@ -86,8 +86,8 @@ ledger, `state-written.bin` by default, which is what stops an unchanged point
 being written again, and its cache, `state-cache.bin`, which is what lets a
 restart ask GitHub only for what changed; and the service holds `state-lock`
 for as long as it runs, which is how `-migrate -yes` knows not to change the
-stores under it, and `state-written.bin.lock`, which is how a `-once` knows the
-ledger is the service's. A backfill, or the reading back of a
+stores under it, and `state-written.bin.lock`, which is how a `-once` or a
+backfill knows the ledger is the service's, or another's. A backfill, or the reading back of a
 [migration](/ghchronicle/install/upgrading/#migrations), that stops half way
 leaves its checkpoint there too. `ReadWritePaths` covers the directory, so all
 of them are already allowed. Put the state file or the ledger
@@ -260,8 +260,13 @@ limit](/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
 of 432. Two runs that meet, one still sweeping when cron starts the next, take
 turns: the second says it is waiting for the first, and then starts from the
 marks, the cache and the ledger the first left, so it runs only what is still
-due. A `-once` run by hand beside the service on the same files waits for
-nobody: the ledger is the service's, so it keeps none and writes every row it
-offers. And a store wiped between two runs gets back only what changes after,
-as under the service, until `state-written.bin` is deleted or one run is made
-with `dedupe_file: off`.
+due. It waits for as long as the shortest cadence the configuration runs,
+fifteen minutes at the built-in ones, and then ends without sweeping and exits
+0, saying who holds the ledger, so a run that hung keeps the schedule's next
+starts from piling up behind it. While a backfill runs on the same files a
+`-once` ends at once in the same way, and the first start after the backfill
+runs what is due. A `-once` run by hand beside the service on the same files
+waits for nobody: the ledger is the service's, so it keeps none and writes every
+row it offers. And a store wiped between two runs gets back only what changes
+after, as under the service, until `state-written.bin` is deleted or one run is
+made with `dedupe_file: off`.

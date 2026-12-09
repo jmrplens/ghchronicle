@@ -74,6 +74,10 @@ como `__VERSION__`, se salta la consulta.
         - cron: "*/30 * * * *"
       workflow_dispatch:
 
+    concurrency:
+      group: ghchronicle-collect
+      cancel-in-progress: false
+
     jobs:
       collect:
         runs-on: ubuntu-latest
@@ -89,7 +93,13 @@ como `__VERSION__`, se salta la consulta.
     ```
 
     El fichero de configuración referencia las credenciales de la base de datos
-    como `${VAR}`, así que entran como secretos y nunca al repositorio.
+    como `${VAR}`, así que entran como secretos y nunca al repositorio. El
+    grupo de `concurrency` deja una sola ejecución del workflow a la vez, y la
+    siguiente espera a la anterior: una primera ejecución que lee historias
+    enteras tarda más de treinta minutos, y dos a la vez escribirían una junto a
+    otra y, con [el directorio de estado en
+    caché](#dos-cosas-que-un-runner-alojado-no-conserva), guardaría cada una un
+    registro de escrituras propio.
 
   </TabItem>
   <TabItem label="card">
@@ -375,6 +385,16 @@ El guardado va en un paso propio porque `actions/cache` en un solo paso no
 guarda nada de un job que no terminó bien, y el intento de la ejecución va en la
 clave porque una clave ya guardada no se vuelve a guardar.
 
+Dale al workflow el grupo de `concurrency` del [ejemplo
+`once`](#los-cuatro-modos). En una máquina un solo proceso a la vez guarda el
+registro de escrituras, mediante un bloqueo a su lado, pero ese bloqueo está en
+el disco de cada runner: dos jobs que se solapan restauran el mismo directorio,
+escriben en los almacenes sin nada que los ordene y guardan dos registros, y la
+siguiente ejecución restaura el último que se guardó. Un valor que uno escribió
+después del más nuevo del otro quedaría en el almacén mientras el registro
+restaurado dice que salió el más nuevo, y una fila de un día pasado se le
+negaría a todas las ejecuciones siguientes.
+
 Una `~` en `state_file` es el directorio personal a partir de la 2.6.1. Una
 versión anterior la lee tal como está escrita, un directorio llamado `~` dentro
 del checkout que el paso de caché nunca ve, así que con un `version` anterior a
@@ -390,16 +410,17 @@ lo vuelve a escribir, ni tampoco el fichero de caché que hay a su lado: entrega
 sus puntos a la tarjeta y a ningún almacén, así que nada de lo que aprendió
 puede decirle a la siguiente recogida que una familia ya está hecha. Quien llena
 la entrada de `actions/cache` es un paso `once`, con el fichero de estado, el de
-caché y el registro de escrituras, o un paso `backfill`, solo con el fichero de
-estado.
+caché y el registro de escrituras, o un paso `backfill`, con el fichero de
+estado y el registro que escribió de paso.
 
 Desde 2.11.0 un paso `once` guarda [el registro de
 escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado),
 `state-written.bin` junto al fichero de estado, como en una máquina: con el
 directorio restaurado manda a los almacenes solo lo que cambió desde la
 ejecución anterior, y sin él cada ejecución empieza un registro nuevo y manda
-cada fila que ofrece, como hacían todas antes. Un `backfill` y una pasada en
-modo `card` no guardan ninguno. Un registro restaurado de un guardado anterior
+cada fila que ofrece, como hacían todas antes. Un `backfill` escribe cada fila
+que recorre, y donde escribe sobre una fila que el registro recuerda, anota el
+valor que mandó; una pasada en modo `card` no guarda ninguno. Un registro restaurado de un guardado anterior
 a la última escritura en el almacén cuesta reescrituras, y algo más: una fila
 cuyo valor cambió y volvió atrás entretanto se da por enviada con el valor al
 que volvió, y el almacén conserva el otro hasta que vuelva a cambiar. Eso es lo

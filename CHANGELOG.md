@@ -515,49 +515,72 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   the 221 the first left without the ledger, and 33 with it, one in each of 31
   tables dated by the run or changed with it and two of stars the first had not
   read, and none to `gh_commits_week`, `gh_star_day`, `gh_contribution_day` or
-  either alert table, which took 52, 18, 6, 3 and 1 without it. A backfill
-  still writes everything it walks, which is how a store missing rows is
-  filled, and keeps no ledger, nor does a card-only run or `-migrate -yes`.
-  One process keeps a ledger file at a time, through `state-written.bin.lock`
-  beside it, taken before the state file is read: two that each load the file
-  and save the whole of it can leave it saying a row went out at a value the
-  store does not hold, a stale write landing after a newer one, and that row of
-  a past day would be held back for good. So a `-once` that meets one still
-  running waits for it and starts from the marks, the cache and the ledger it
-  left, the service waits for a `-once` too, and a `-once` beside the service
-  on the same files keeps none and writes every row, as before. What a kept
-  ledger asks of a `-once` it has always asked of the service: a store emptied
-  between runs gets back only what changes until `state-written.bin` is
-  deleted or one run is made with `dedupe_file: off`. The Action keeps one
-  only where its state directory is cached, and [its
+  either alert table, which took 52, 18, 6, 3 and 1 without it. The ledger is
+  saved however the `-once` ends: one stopped by a timer or Ctrl-C, or ended by
+  a failure, left by an exit that skipped closing the sinks, which is where it
+  is saved. A backfill still writes everything it walks, which is how a store
+  missing rows is filled, and now holds the ledger while it does, recording
+  the value it sent for a row the ledger already remembered; a card-only run
+  and `-migrate -yes` keep none. One process keeps a ledger file at a time,
+  through `state-written.bin.lock` beside it, taken before the state file is
+  read: two that each load the file and save the whole of it, or a writer
+  without the ledger beside one that keeps it, can leave it saying a row went
+  out at a value the store does not hold, a stale write landing after a newer
+  one, and that row of a past day would be held back for good. So a `-once`
+  that meets one still running waits for it, for as long as the
+  configuration's shortest cadence, and starts from the marks, the cache and
+  the ledger it left, or past that ends without sweeping and exits 0, since
+  the next start runs what is due and a run that hung would otherwise have
+  every later start wait behind it; one that meets a backfill ends at once; a
+  backfill waits for a `-once` and the service for either; and a `-once` or a
+  backfill beside the service on the same files keeps none and writes every
+  row, as before, which is the one case left, said on the page. The SQL sink
+  keeps no ledger in a `-once`, a card or a backfill unless its `dedupe: true`
+  is set in so many words: its statements are done once they reach a pipe or a
+  file, psql goes on past one it refused, and a row recorded as sent would have
+  been held back from the next run after a failed load, where up to 2.10.0 the
+  next run printed it again. A sink pointed at another store keeps its name,
+  which the ledger keys by, so the new store was sent only what changed since
+  the last run, by the service as well; the state file's record of the store
+  now carries a salt for the new destination, and the ledger forgets that sink
+  and the cache file's runs are listed again for it. What a kept ledger asks
+  of a `-once` it has always asked of the service: a store emptied between
+  runs gets back only what changes until `state-written.bin` is deleted or one
+  run is made with `dedupe_file: off`. The Action keeps one only where its
+  state directory is cached, and [its
   page](https://jmrp.io/docs/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
   now restores and saves that directory in two steps, the save whatever the
   job came to, since a ledger older than the store's last write would hold
-  back a row whose value moved and moved back in between.
+  back a row whose value moved and moved back in between, and gives the
+  workflow a `concurrency` group, since the lock is on each runner's disk and
+  two overlapping jobs would save two ledgers.
 - **What InfluxDB 3 Core holds, measured.** On 2026-12-09 production's rows
   were loaded into InfluxDB 3.12.3 Core. Each table held one Parquet file per
   ten minute partition with rows when written in time order, which is the
-  floor: ninety days of jobs came to 10,007 to 10,036. Written a repository at
-  a time, as a checkpointed backfill writes, `gh_commit` came to 13,604 files
-  instead of 11,950 (5,346 instead of 4,259 at ninety days), and production's
-  pairs of partition and repository over ninety days bound that (jobs 21,222
-  against 9,444, runs 16,284 against 8,175, commits 5,446 against 4,283). Each
-  panel's own query under EXPLAIN ANALYZE opened what its table holds: 2 to
-  249 files for the whole-history tables (`gh_policy_file` 249, Oldest open
-  alerts 183 and 87 in two scans), answering in under 0.3 s, 365 for the
-  calendar and 169 for the repository picker. Core counts its limit per table
-  scan, not per query: Commits behind a red branch read 4,258, 9,356 and 8,096
-  files under a limit of 10,000. A table grows by its rewrites, not its rows:
-  three writes in one snapshot left one file, an identical rewrite of every
-  row added a file per partition as a changed one did, and a set-aside copy or
-  a refill resets the live table to its floor. The service, with its ledger,
-  rewrites `gh_contribution_year`'s row of the year in progress about 15 times
-  a day, so that table reaches 40,000 in more than 4.6 years and no other
-  sooner. Against Core's default `--query-file-limit` of 432 the six
-  `gh_commit` panels are refused at ninety days now (4,258 files), and the
-  calendar passes it about three days after a store starts: [the InfluxDB
+  floor: ninety days of jobs came to 10,007 to 10,036 files, and `gh_commit`
+  to 11,948. Loaded a repository at a time, as a checkpointed backfill writes,
+  the commit panels opened 4,270 files at ninety days against 4,258; the jobs
+  and runs tables were not loaded that way, and production's pairs of
+  partition and repository over ninety days bound them (jobs 21,222 against
+  9,444, runs 16,284 against 8,175). Each panel's own query under EXPLAIN
+  ANALYZE opened what its table holds: 2 to 249 files for the whole-history
+  tables (`gh_policy_file` 249, Oldest open alerts 183 and 87 in two scans),
+  answering in 0.37 s at most, and 365 for the calendar. Core counts its limit
+  per table scan, not per query: Commits behind a red branch read 4,258, 9,356
+  and 8,096 files under a limit of 10,000. A table grows by its rewrites, not
+  its rows: three writes in one snapshot left one file, an identical rewrite of
+  every row added a file per partition as a changed one did, and a set-aside
+  copy or a refill resets the live table to its floor. The service, with its
+  ledger, rewrites `gh_contribution_year`'s row of the year in progress when the
+  account family runs and it changed, at most once an hour, so at that ceiling
+  of 24 a day the table reaches 40,000 in 4.6 years and no other sooner.
+  Against Core's default `--query-file-limit` of 432 the six `gh_commit` panels
+  are refused at ninety days now (4,258 files), and the calendar's row of today,
+  at the same ceiling, passes it in about three days after a store starts: [the
+  InfluxDB
   page](https://jmrp.io/docs/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
-  says what to raise it to.
+  says what to raise it to, 10,000 for a store written in time order and
+  25,000, above that bound, for one a backfill filled.
 - **Not measured.** Whether a run that a later push left waiting can still be
   approved once it is past 35 days, which only approving one would tell, and
   production and GitHub are read and never written to measure; and whether

@@ -62,8 +62,9 @@ harmless to what the store holds, since a row is keyed by series and timestamp
 and simply overwrites, and it is how a collector that was down for a day
 repairs itself.
 
-It is not harmless to the store's files. InfluxDB 3 Core writes one Parquet
-file per partition per write request and never compacts them, and it refuses
+It is not harmless to the store's files. InfluxDB 3 Core leaves one more Parquet
+file in a partition for each snapshot that rewrites it, changed or not, and
+never compacts them, and it refuses
 any query that would open more than its file limit. Measured before the fix
 below and with the limit then at ten thousand: `gh_notification` held barely
 more than one row per Parquet file, and a query over fourteen days came back
@@ -85,7 +86,7 @@ The ledger stores two 64 bit hashes and a day per point, 20 bytes in the file.
 The author's account had 3.38 million points in it, a file of 67 MB, on
 2026-12-02. It is saved every five minutes for the first hour after a start,
 hourly from then on, and once more at a clean stop or at the end of a `-once`,
-so a process killed outright
+a `-once` stopped or ended by a failure included, so a process killed outright
 offers again about the last hour's rows at most. A row already known whose value
 changes is added to the file at once. It is keyed by sink and records a point
 only once that sink took it, so a store that was unreachable is sent every
@@ -116,12 +117,41 @@ beside it: two that each saved the whole file over the other could leave it
 saying a row went out at a value the store does not hold, a stale write landing
 after a newer one, and the row of a past day would be held back for ever. So a
 `-once` that meets the one before it, still sweeping when cron starts the next,
-waits for it, and a `-once` beside the service on the same files keeps none and
-writes every point, the ledger being the service's. A backfill never opens it,
-since it offers the whole history again, which is what it is for, and neither
-does a card render that writes to no store, nor `-migrate -yes`, which writes
-whole what it reads back. [The Action](https://docs.jmrp.io/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
+waits for it, for as long as the shortest cadence the configuration runs,
+fifteen minutes at the built-in ones, and past that ends without sweeping and
+without failing, since the next start runs what is due; a `-once` that hung can
+hold up no more than that. A backfill holds it too and writes through it: every
+row it walks goes out, which is what a backfill is for, and a row the ledger
+remembers at another value is recorded at the one sent. A `-once` that finds a
+backfill holding it ends at once, a backfill waits for a `-once`, and the
+service waits for either. A card render that writes to no store opens none, nor
+does `-migrate -yes`, which writes whole what it reads back. [The
+Action](https://docs.jmrp.io/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
 keeps one between runs only where its state directory is cached.
+
+One case is left, beside the service. The ledger is the service's for as long
+as it runs, so a `-once` or a backfill started beside it on the same files keeps
+none and writes every point it offers, as both did up to 2.10.0. Nothing orders
+its writes with the service's: a value it read just before the service wrote a
+newer one can land after it, the service's ledger saying the newer went out,
+and that row stays at the older value until it changes again, which for a row of
+a past day may be never. Stop the service for a backfill that has to rule this
+out.
+
+The SQL sink keeps no ledger in a `-once`, a card or a backfill unless its
+`dedupe: true` is set in so many words. Its write is done once the statements
+reach the file or the pipe, and nothing tells it what was loaded: psql reading a
+`-once` through a pipe goes on past a statement it refused, and a file can
+rotate away before whatever loads it has. So each such run prints every row,
+which PostgreSQL takes as the same rows, where a ledger would have held back for
+good a row the load refused. The service keeps it for the SQL file as before.
+
+A sink pointed at another store, another InfluxDB, bucket, database or prefix,
+keeps its name, which is what the ledger keys by. The state file records where
+each store's sink points, and a start that finds it pointed elsewhere says so and
+forgets everything the ledger remembers sending under that name, so the new
+store is sent everything, the jobs of the runs the cache file remembers with
+it.
 
 The sweep log says what this saved:
 
@@ -275,22 +305,29 @@ none, and an hourly `-once` added about 366 files a run to
 `gh_dependabot_alert_item` and 67 to `gh_code_scanning_alert_item`, past 40,000
 in about four and a half, eleven and twenty-five days. With the ledger the
 table that grows fastest is `gh_contribution_year`, whose row of the year in
-progress is rewritten about fifteen times a day, and it reaches 40,000 files
-in more than 4.6 years.
+progress is rewritten when the account family runs and it changed, at most once
+an hour: at that ceiling of 24 a day it reaches 40,000 files in 4.6 years.
 
 What Core needs even so is a higher limit. A panel opens every file of the
 range it reads, and Core counts the limit per table scan, not per query.
 Measured with production's rows loaded into 3.12.3: the panels that read a
-table's whole history opened 2 to 249 files each, the calendar 365, the
-repository picker 169, and the six commit panels 4,258 at their ninety days,
-which the default of 432 refuses already; the calendar passes it about three
-days after a store starts. Start Core with `--query-file-limit 10000`, or
-`INFLUXDB3_QUERY_FILE_LIMIT=10000`, which every panel measured there stays
-under: the largest single scan was 9,356 files. A store filled by a
-[backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) holds more than one written in time
-order, since a checkpointed walk writes a repository at a time: `gh_commit`
-came to 13,604 files instead of 11,950. InfluxDB 3 Enterprise compacts on its
-own and is not bound the same way. See also [the query file
+table's whole history opened 2 to 249 files each and answered in 0.37 s at
+most, the calendar 365, and the six commit panels 4,258 at their ninety days,
+which the default of 432 refuses already; the calendar's row of today, written
+again at most once an hour, passes it in about three days after a store starts.
+
+How far to raise it depends on how the store was written. Written in time
+order, as the service and a scheduled `-once` write from the start, the largest
+single scan was 9,356 files, the jobs table under Commits behind a red branch:
+start Core with `--query-file-limit 10000`, or `INFLUXDB3_QUERY_FILE_LIMIT=10000`.
+A store a [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) filled can hold more, since a
+checkpointed walk writes a repository at a time, and a partition written once
+for each repository holds a file for each. The commit panels opened 4,270 files
+at ninety days on a store loaded that way, against 4,258; the jobs table was not
+loaded that way, and production's ninety days of jobs span 21,222 pairs of
+partition and repository against 9,444 partitions, which is the most it can
+hold. Give such a store `--query-file-limit 25000`. InfluxDB 3 Enterprise
+compacts on its own and is not bound the same way. See also [the query file
 limit](https://docs.jmrp.io/ghchronicle/install/upgrading/#influxdb-3-cores-query-file-limit)
 during a migration.
 
@@ -867,6 +904,14 @@ INSERT statements in PostgreSQL's dialect, written to a rotating file or, with
 ```sh
 ghchronicle -config config.yaml -once | psql "$DATABASE_URL"
 ```
+
+A `-once` prints every row it offers at every run, whatever the [write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) says for the other
+stores: nothing tells this sink what psql loaded, and psql goes on past a
+statement it refused, so a row recorded as sent would be held back from the
+next run after a load that failed. The upsert below makes the rows printed
+again the same rows. Only `dedupe: true`, set in so many words, keeps a ledger
+for it there.
 
 This is one of two ways into PostgreSQL, and the other one connects:
 

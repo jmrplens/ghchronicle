@@ -272,8 +272,8 @@ extiende conforme el colector sigue corriendo. No se puede rellenar: GitHub
 nunca guardó nada más viejo.
 
 **Un panel dice "Query would scan 10000 Parquet files".** InfluxDB 3 Core
-escribe un fichero por partición y por petición de escritura, y no los compacta
-nunca, así que un almacén alimentado por una versión de esta herramienta
+deja un fichero más en una partición por cada instantánea que la reescribe, y
+no los compacta nunca, así que un almacén alimentado por una versión de esta herramienta
 anterior al registro de escrituras guarda sus filas en muchos más ficheros de
 los que necesita. Ensanchar el intervalo del panel no ayuda: el límite cuenta
 los ficheros que abre el planificador, antes de cualquier agregación. Lo que
@@ -629,15 +629,44 @@ actualización](/ghchronicle/es/install/systemd/#tras-una-actualización).
 mientras otro `-once` sobre el mismo [registro de
 escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) seguía
 en su pasada, casi siempre un trabajo de cron que se alargó hasta el siguiente
-arranque, o el servicio arrancó mientras corría uno. Espera a que termine, y
-luego empieza con las marcas, la caché y el registro que dejó, y corre solo lo
-que sigue pendiente. La línea nombra el proceso al que espera.
+arranque, un relleno histórico arrancó mientras corría uno, o el servicio
+arrancó mientras corría uno o un relleno. Espera a que termine, y luego empieza
+con las marcas, la caché y el registro que dejó, y corre solo lo que sigue
+pendiente. La línea nombra el proceso al que espera. Un `-once` no espera más
+que la cadencia más corta que corre la configuración: mira la línea siguiente.
+
+**`another run still holds the write ledger, so this run sweeps nothing: the
+next start runs what is due`.** Un `-once` esperó eso, la cadencia más corta
+que corre la configuración, quince minutos con las de serie, y la ejecución
+anterior seguía con el registro. Termina sin hacer la pasada y sale con 0,
+porque lo que toca ahora sigue tocando en el siguiente arranque, y la línea
+nombra a quien lo tiene. Una vez es una ejecución que tardó más que su horario;
+en cada arranque, una ejecución colgada, que es el proceso que hay que mirar.
+
+**`a backfill holds the write ledger, so this run sweeps nothing: the first
+start after it ends runs what is due`.** Un `-once` arrancó mientras corría un
+relleno histórico sobre los mismos ficheros. El relleno escribe a través del
+registro durante horas, así que el `-once` termina en el acto y sale con 0 en
+vez de escribir a su lado, que podría dejar una fila que escribió con el valor
+más nuevo bajo el más viejo del relleno. No se pierde nada: el primer arranque
+tras el relleno lee lo que toque.
 
 **`a ghchronicle service keeps this write ledger, so this run keeps none and
-writes every row it offers`.** Se lanzó un `-once` junto al servicio sobre los
-mismos ficheros. El registro es del servicio, que lo guarda mientras corre, así
-que el `-once` escribe cada fila que ofrece, como hacía todo `-once` hasta
-2.10.0, y no toca el registro.
+writes every row it offers`.** Se lanzó un `-once` o un relleno histórico junto
+al servicio sobre los mismos ficheros. El registro es del servicio, que lo
+guarda mientras corre, así que la ejecución escribe cada fila que ofrece, como
+hacían los dos hasta 2.10.0, y no toca el registro. Un valor que leyó justo
+antes de que el servicio escribiera uno más nuevo aún puede llegar después y
+quedarse hasta que vuelva a cambiar: [solo se escribe lo que ha
+cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) dice
+cuándo importa.
+
+**`this store's sink points somewhere other than the state file recorded`.** La
+dirección, el bucket, la base de datos o el prefijo de un destino cambió desde
+el último arranque. Al almacén nuevo no se le ha mandado nada de lo que el
+registro recuerda haber mandado al viejo con el mismo nombre de destino, así que
+se le manda todo, y los jobs de las ejecuciones que recuerda la caché se vuelven
+a listar. Se dice una vez, en el arranque que lo ve.
 
 **`written ... points=0 unchanged=...` en un `-once`.** El registro retuvo lo
 que el almacén ya tiene: desde 2.11.0 un `-once` manda solo lo que cambió desde

@@ -129,6 +129,11 @@ type Runner struct {
 	// every run of the window without its jobs. The command sets it: see its
 	// ledgerForgot.
 	Refill bool
+	// Retargeted is the stores whose sink this start found pointed somewhere
+	// other than the state file recorded, which the cache file's runs and
+	// logs say nothing about: their jobs and logs are listed again, as for a
+	// store added. The command sets it from migrate.Retargeted.
+	Retargeted []string
 	// RefillEveryStart says Refill is how this configuration always starts,
 	// a run that opens no ledger or stores that keep none, so the refill is
 	// said at Debug; otherwise a ledger that is kept read empty, and that is

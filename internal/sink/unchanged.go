@@ -57,6 +57,11 @@ type Ledger struct {
 	// salts is, per sink and measurement, what Salt mixed into the identity
 	// of that measurement's points in that sink.
 	salts map[string]map[string]string
+	// stores is, per sink, what SaltStore mixed into the identity of every
+	// point in that sink.
+	stores map[string]string
+	// through is a ledger that holds nothing back: see WriteThrough.
+	through bool
 
 	// sweep is the instant the sweep in hand dates its current state by, and
 	// passing the identities recorded at exactly that instant: see BeginSweep.
@@ -232,6 +237,64 @@ func (l *Ledger) Salt(sink, measurement, salt string) {
 	l.salts[sink][measurement] = salt
 }
 
+// SaltStore makes the ledger forget everything it remembers of one sink, and
+// of that sink alone, the way Salt does for one measurement: every point
+// there gets an identity the ledger has never seen.
+//
+// A sink pointed at another store, another InfluxDB, bucket or database, is
+// keyed by the same name, so without it every row the old store took would be
+// held back from the new one, which has been sent none of them. The command
+// gives it the salt the state file's record of the store keeps from the start
+// that saw the sink point elsewhere; an empty salt, every store never pointed
+// elsewhere since 2.11.0, changes nothing, so the identities a ledger already
+// holds are kept.
+func (l *Ledger) SaltStore(sink, salt string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stores == nil {
+		l.stores = map[string]string{}
+	}
+	if salt == "" {
+		delete(l.stores, sink)
+		return
+	}
+	l.stores[sink] = salt
+}
+
+// WriteThrough makes the ledger hold nothing back: every point offered goes
+// out, and a point the ledger already remembers is recorded at the value it
+// went out with, while one it does not is left out.
+//
+// It is what a backfill keeps, which writes everything it walks because that
+// is how a store missing rows is filled. Holding the ledger without recording
+// would leave it remembering a value the backfill wrote over, and a later run
+// offering that value again, a star day unstarred and starred again, would
+// hold it back from a store that holds the backfill's. Recording what the
+// ledger never held would fill it with years of rows no sweep offers, under
+// the same cap the service's rows live in, for nothing: a row it does not
+// hold is written by the next run anyway.
+func (l *Ledger) WriteThrough() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.through = true
+}
+
+// WritesThrough says whether WriteThrough was called.
+func (l *Ledger) WritesThrough() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.through
+}
+
 // BeginSweep tells the ledger the instant a sweep dates its current state by,
 // and forgets what it recorded at the instant of the sweep before.
 //
@@ -277,10 +340,18 @@ func (l *Ledger) Reserve(sink string, points []Point) (keep []Point, commit func
 	var passing []uint64
 
 	l.mu.Lock()
-	salts := l.salts[sink]
+	salts, store := l.salts[sink], l.stores[sink]
 	for _, p := range points {
-		id, value := digest(sink, p, salts[p.Measurement])
+		id, value := digest(sink, p, storeSalt(store, salts[p.Measurement]))
 		prev, ok := l.seen[id]
+		if l.through {
+			keep = append(keep, p)
+			if ok && prev.value != value {
+				moved = append(moved, change{id, entry{value, day}})
+				changes = append(changes, change{id, entry{value, day}})
+			}
+			continue
+		}
 		if ok && prev.value == value {
 			if prev.day != day {
 				// Still being offered, so keep it from being pruned. This is
@@ -533,6 +604,16 @@ func (l *Ledger) trimLocked() {
 // answer, plus the salt when there is one (see Salt). Value is every field,
 // in the form the line protocol would write, so a float that renders
 // identically counts as unchanged.
+// storeSalt is the salt of one measurement in one sink, SaltStore's mixed with
+// Salt's. Both empty is the empty salt, so that a ledger nobody salted keeps
+// the identities it always had.
+func storeSalt(store, measurement string) string {
+	if store == "" {
+		return measurement
+	}
+	return store + "\x00" + measurement
+}
+
 func digest(sink string, p Point, salt string) (id, value uint64) {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(sink))

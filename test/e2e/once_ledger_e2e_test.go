@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -146,7 +147,9 @@ func TestOverlappingOnceRunsTakeTurnsWithTheLedger(t *testing.T) {
 		return 0, ""
 	})
 	dir := t.TempDir()
-	cfg := writeSinkConfig(t, dir, gh.URL(), influxConfig(rec, ""))
+	// Hourly, so that nothing the first run marks is due again when the
+	// second gets the ledger, however slowly the first ends.
+	cfg := writeSinkConfigAt(t, dir, gh.URL(), influxConfig(rec, ""), everyFamilyAt("1h"))
 
 	first := startOnce(t, cfg)
 	if !waitFor(time.Minute, func() bool { return arrived.Load() > 0 || first.exited() }) || first.exited() {
@@ -166,6 +169,13 @@ func TestOverlappingOnceRunsTakeTurnsWithTheLedger(t *testing.T) {
 		if strings.Contains(out, "sink write failed") {
 			t.Errorf("a sink failed to write:\n%s", out)
 		}
+	}
+	// It read the state file once it had the ledger, so it started from the
+	// marks the first left and found every family swept within the hour. Read
+	// before the wait, the state file was the one the first had not yet
+	// marked, and the second swept every family again.
+	if written := strings.Count(secondOut, "msg=written"); written > 0 {
+		t.Errorf("the second -once wrote %d families after waiting, want none due:\n%s", written, secondOut)
 	}
 
 	path := filepath.Join(dir, "state-written.bin")
@@ -268,6 +278,9 @@ func forgetLastRun(t *testing.T, dir string) {
 	t.Helper()
 	path := filepath.Join(dir, "state.json")
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return // a run stopped before it marked anything
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,9 +297,10 @@ func forgetLastRun(t *testing.T, dir string) {
 	}
 }
 
-// onceProcess is a -once running in the background, whose log the test reads
-// while it runs.
+// onceProcess is a run in the background, whose log the test reads while it
+// runs.
 type onceProcess struct {
+	cmd  *exec.Cmd
 	out  *syncBuffer
 	done chan error
 	gone atomic.Bool
@@ -295,11 +309,18 @@ type onceProcess struct {
 // startOnce starts a -once and leaves it running.
 func startOnce(t *testing.T, cfg string) *onceProcess {
 	t.Helper()
+	return startRun(t, "-config", cfg, "-once")
+}
+
+// startRun starts the binary with args and leaves it running.
+func startRun(t *testing.T, args ...string) *onceProcess {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, binary, "-config", cfg, "-once")
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = collectorEnviron()
-	p := &onceProcess{out: &syncBuffer{}, done: make(chan error, 1)}
+	prepareForTermination(cmd)
+	p := &onceProcess{cmd: cmd, out: &syncBuffer{}, done: make(chan error, 1)}
 	cmd.Stdout, cmd.Stderr = p.out, p.out
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting the binary: %v", err)
@@ -313,7 +334,22 @@ func startOnce(t *testing.T, cfg string) *onceProcess {
 }
 
 func (p *onceProcess) output() string { return p.out.String() }
-func (p *onceProcess) exited() bool   { return p.gone.Load() }
+
+func (p *onceProcess) exited() bool { return p.gone.Load() }
+
+// stop asks the run to stop the way a timer or Ctrl-C does, waits for it to
+// end however it ends, and returns what it printed.
+func (p *onceProcess) stop(t *testing.T) string {
+	t.Helper()
+	if err := signalTermination(p.cmd.Process); err != nil {
+		t.Fatalf("stopping the run: %v", err)
+	}
+	err := <-p.done
+	p.done <- err
+	out := p.out.String()
+	racereport.Check(t, out)
+	return out
+}
 
 // wait waits for the run to end, fails the test if it failed, and returns
 // what it printed.
@@ -327,4 +363,235 @@ func (p *onceProcess) wait(t *testing.T) string {
 	}
 	p.done <- err
 	return out
+}
+
+// everyFamilyAt is a cadence for every family the fake answers.
+func everyFamilyAt(every string) map[string]string {
+	out := make(map[string]string, len(families))
+	for _, f := range families {
+		out[f] = every
+	}
+	return out
+}
+
+// TestAStorePointedElsewhereIsSentEverything: the ledger keys by sink, and a
+// sink pointed at another InfluxDB keeps its name, so a -once that kept the
+// state directory sent the new store only what changed since the last run,
+// and the calendar, every alert and every star day never reached it. The
+// state file records where the sink pointed, and the new store is sent
+// everything, the jobs of the runs the cache file remembers among it.
+func TestAStorePointedElsewhereIsSentEverything(t *testing.T) {
+	t.Parallel()
+	gh := newFakeGitHub(t)
+	a := newCapture(t, nil)
+	dir := t.TempDir()
+	cfg := writeSinkConfig(t, dir, gh.URL(), influxConfig(a, ""))
+	sweepOnce(t, cfg)
+	toA := sentLines(t, a.Writes())
+
+	b := newCapture(t, nil)
+	if again := writeSinkConfig(t, dir, gh.URL(), influxConfig(b, "")); again != cfg {
+		t.Fatalf("the configuration moved from %s to %s", cfg, again)
+	}
+	forgetLastRun(t, dir)
+	out := sweepOnce(t, cfg)
+	toB := sentLines(t, b.Writes())
+	for _, m := range []string{"gh_contribution_day", "gh_dependabot_alert_item", "gh_star_day", "gh_workflow_job"} {
+		if toA.count(m) == 0 {
+			t.Fatalf("the first store got no %s, so this proves nothing", m)
+		}
+		if toB.count(m) < toA.count(m) {
+			t.Errorf("the store the sink now points at got %d of the %d rows of %s the first got", toB.count(m),
+				toA.count(m), m)
+		}
+	}
+	if !strings.Contains(out, "points somewhere other than the state file recorded") {
+		t.Errorf("the run did not say the store was pointed elsewhere:\n%s", out)
+	}
+
+	// And the new store is then kept like any other: nothing is sent twice.
+	forgetLastRun(t, dir)
+	before := len(b.Writes())
+	sweepOnce(t, cfg)
+	if again := sentLines(t, b.Writes()[before:]).sentIn(toB); len(again) > 0 {
+		t.Errorf("the next -once sent the new store again %d rows it took; for instance:\n%s", len(again),
+			strings.Join(firstOf(again, 5), "\n"))
+	}
+}
+
+// TestAOnceThroughAPipeSendsTheSQLAgain: the documented `-once | psql` gives
+// the SQL sink no way to know what psql loaded, which goes on past a statement
+// it refused, so a -once keeps no ledger for it and prints every row at every
+// run, as up to 2.10.0. Recorded, a row of a past day the load refused was
+// never printed again. Told `dedupe: true` in so many words, it keeps one.
+func TestAOnceThroughAPipeSendsTheSQLAgain(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, setting string
+		again         bool
+	}{
+		{"the default", "", true},
+		{"dedupe: true", "\n    dedupe: true", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gh := newFakeGitHub(t)
+			dir := t.TempDir()
+			cfg := writeSinkConfig(t, dir, gh.URL(), "  sql:\n    dialect: postgres\n    path: \"-\""+tc.setting)
+			calendar := func() int {
+				out, _, err := runSplit(t, 2*time.Minute, "-config", cfg, "-once")
+				if err != nil {
+					t.Fatalf("ghchronicle -once failed: %v", err)
+				}
+				return strings.Count(out, `INSERT INTO "gh_contribution_day"`)
+			}
+			first := calendar()
+			if first == 0 {
+				t.Fatal("the first run printed no calendar day, so this proves nothing")
+			}
+			forgetLastRun(t, dir)
+			second := calendar()
+			if tc.again && second < first {
+				t.Errorf("the second -once printed %d of the %d calendar days the first printed to a pipe", second,
+					first)
+			}
+			if !tc.again && second != 0 {
+				t.Errorf("told to keep a ledger, the second -once printed %d calendar days again", second)
+			}
+		})
+	}
+}
+
+// TestAOnceStoppedMidSweepSavesWhatItDelivered: closing the sinks is what
+// saves the ledger, and a -once stopped by a timer or Ctrl-C, or ended by a
+// failure, left by an exit that skipped it, so the next run sent again every
+// row the store had taken, which on InfluxDB 3 Core is a file per partition.
+func TestAOnceStoppedMidSweepSavesWhatItDelivered(t *testing.T) {
+	t.Parallel()
+	gh := newFakeGitHub(t)
+	gate := make(chan struct{})
+	var stopping atomic.Bool
+	var taken atomic.Int32
+	rec := newCapture(t, func(body []byte) (int, string) {
+		if len(body) == 0 {
+			return 0, ""
+		}
+		if stopping.Load() || taken.Add(1) > 5 {
+			select {
+			case <-gate:
+			case <-time.After(time.Minute):
+			}
+			return 503, `{"error":"stopped"}`
+		}
+		return 0, ""
+	})
+	t.Cleanup(func() { close(gate) })
+	dir := t.TempDir()
+	cfg := writeSinkConfig(t, dir, gh.URL(), influxConfig(rec, ""))
+
+	p := startOnce(t, cfg)
+	if !waitFor(time.Minute, func() bool { return taken.Load() > 5 || p.exited() }) || p.exited() {
+		t.Fatalf("the run never reached a write it would be stopped in:\n%s", p.wait(t))
+	}
+	stopping.Store(true)
+	delivered := sentLines(t, rec.Writes())
+	if len(delivered) == 0 {
+		t.Fatal("the store took nothing before the stop, so this proves nothing")
+	}
+	out := p.stop(t)
+	if n := sink.LoadLedger(filepath.Join(dir, "state-written.bin"), 0, 0).Len(); n == 0 {
+		t.Fatalf("stopped, the -once left no ledger:\n%s", out)
+	}
+
+	stopping.Store(false)
+	taken.Store(-1 << 20)
+	forgetLastRun(t, dir)
+	before := len(rec.Writes())
+	sweepOnce(t, cfg)
+	if again := sentLines(t, rec.Writes()[before:]).sentIn(delivered); len(again) > 0 {
+		t.Errorf("after the stop the next -once sent again %d rows the store took; for instance:\n%s",
+			len(again), strings.Join(firstOf(again, 5), "\n"))
+	}
+}
+
+// TestAOnceBesideABackfillSweepsNothing: a backfill holds the ledger for
+// hours, writing through it, so a -once that starts meanwhile ends at once,
+// cleanly, and writes nothing: beside it, a value the backfill read before
+// the -once wrote a newer one would land after it, the ledger saying the
+// newer, and that row of a past day would be held back for good.
+func TestAOnceBesideABackfillSweepsNothing(t *testing.T) {
+	t.Parallel()
+	gh := newFakeGitHub(t)
+	gate := make(chan struct{})
+	var arrived atomic.Int32
+	rec := newCapture(t, func(body []byte) (int, string) {
+		if len(body) > 0 {
+			arrived.Add(1)
+			select {
+			case <-gate:
+			case <-time.After(time.Minute):
+			}
+		}
+		return 0, ""
+	})
+	dir := t.TempDir()
+	cfg := writeSinkConfig(t, dir, gh.URL(), influxConfig(rec, ""))
+
+	backfill := startRun(t, "-config", cfg, "-backfill", "-backfill-since", "30d", "-families", "account")
+	if !waitFor(time.Minute, func() bool { return arrived.Load() > 0 || backfill.exited() }) || backfill.exited() {
+		close(gate)
+		t.Fatalf("the backfill never wrote:\n%s", backfill.wait(t))
+	}
+	before := len(rec.Requests())
+	out, err := run(t, 30*time.Second, "-config", cfg, "-once")
+	written := len(rec.Requests()) - before
+	close(gate)
+	backfillOut := backfill.wait(t)
+	if err != nil {
+		t.Fatalf("a -once beside a backfill failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "a backfill holds the write ledger, so this run sweeps nothing") {
+		t.Errorf("the -once did not say why it swept nothing:\n%s", out)
+	}
+	if written > 0 || strings.Contains(string(out), "msg=written") {
+		t.Errorf("the -once beside the backfill wrote %d requests:\n%s", written, out)
+	}
+	if !strings.Contains(backfillOut, "backfill") || strings.Contains(backfillOut, "sink write failed") {
+		t.Errorf("the backfill did not end as it should:\n%s", backfillOut)
+	}
+}
+
+// TestABackfillWritesWhatTheLedgerHolds: a backfill holds the ledger, so that
+// no -once writes beside it, and writes through it: every row it walks goes
+// out, the ones the ledger remembers among them, since a backfill is how a
+// store missing rows is filled.
+func TestABackfillWritesWhatTheLedgerHolds(t *testing.T) {
+	t.Parallel()
+	gh := newFakeGitHub(t)
+	rec := newCapture(t, nil)
+	dir := t.TempDir()
+	cfg := writeSinkConfig(t, dir, gh.URL(), influxConfig(rec, ""))
+	sweepOnce(t, cfg)
+	calendar := sentLines(t, rec.Writes()).identities("gh_contribution_day")
+	if len(calendar) == 0 {
+		t.Fatal("the -once sent no calendar day, so this proves nothing")
+	}
+
+	before := len(rec.Writes())
+	out, err := run(t, 2*time.Minute, "-config", cfg, "-backfill", "-backfill-since", "30d", "-families", "account")
+	if err != nil {
+		t.Fatalf("the backfill failed: %v\n%s", err, out)
+	}
+	again := 0
+	for id := range sentLines(t, rec.Writes()[before:]).identities("gh_contribution_day") {
+		if calendar[id] {
+			again++
+		}
+	}
+	if again == 0 {
+		t.Errorf("the backfill wrote none of the calendar days the ledger remembers:\n%s", out)
+	}
+	if held := heldBack(string(out)); held > 0 {
+		t.Errorf("the backfill held back %d rows:\n%s", held, out)
+	}
 }

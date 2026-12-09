@@ -88,8 +88,8 @@ volver a escribir un punto que no ha cambiado, y su caché, `state-cache.bin`,
 que es lo que permite a un reinicio preguntar a GitHub solo por lo que cambió;
 y el servicio mantiene `state-lock` mientras corre, que es como `-migrate -yes`
 sabe que no debe cambiar los almacenes por debajo de él, y
-`state-written.bin.lock`, que es como un `-once` sabe que el registro es del
-servicio. Un relleno, o la
+`state-written.bin.lock`, que es como un `-once` o un relleno sabe que el
+registro es del servicio, o de otro. Un relleno, o la
 relectura de una [migración](/ghchronicle/es/install/upgrading/#migraciones),
 que se detiene a medias deja también ahí su punto de control. `ReadWritePaths`
 cubre el directorio, así que todos están ya permitidos. Si
@@ -270,8 +270,14 @@ consulta](/ghchronicle/es/sinks/influxdb/#reescribir-sale-gratis-en-filas-y-no-e
 de 432. Dos ejecuciones que coinciden, una que sigue en su pasada cuando cron
 lanza la siguiente, se turnan: la segunda dice que espera a la primera, y luego
 empieza con las marcas, la caché y el registro que dejó la primera, así que solo
-corre lo que sigue pendiente. Un `-once` lanzado a mano junto al servicio sobre
-los mismos ficheros no espera a nadie: el registro es del servicio, así que no
+corre lo que sigue pendiente. Espera tanto como la cadencia más corta que corre
+la configuración, quince minutos con las de serie, y luego termina sin hacer la
+pasada y sale con 0, diciendo quién tiene el registro, así que una ejecución
+colgada no deja que se le amontonen detrás los siguientes arranques. Mientras
+corre un relleno sobre los mismos ficheros un `-once` termina en el acto de la
+misma manera, y el primer arranque tras el relleno corre lo que toque. Un
+`-once` lanzado a mano junto al servicio sobre los mismos ficheros no espera a
+nadie: el registro es del servicio, así que no
 guarda ninguno y escribe cada fila que ofrece. Y un almacén vaciado entre dos
 ejecuciones solo recibe lo que cambie después, como con el servicio, hasta que
 se borra `state-written.bin` o se hace una ejecución con `dedupe_file: off`.

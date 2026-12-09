@@ -668,20 +668,32 @@ compact, keeps each snapshot that rewrites a partition as one more Parquet file
 whether the rows changed or not: measured on 3.12.3 on 2026-12-09, an hourly
 `-once` added about 366 files a run to `gh_contribution_day` (40,000 in about
 four and a half days), 147 to `gh_dependabot_alert_item` and 67 to
-`gh_code_scanning_alert_item`. A backfill, a card-only run and `-migrate -yes`
-open none (`options.keepsLedger`): a backfill is how a store that lacks rows
-is filled and runs beside the service, which keeps the file, and the salt
-`-migrate -yes` records makes every later ledger forget what it cleared. One
-process at a time keeps a ledger file, through the lock beside it
-(`Config.LedgerLockFile`, `holdLedger`), taken before the state file is read:
-two that each load it and save the whole of it on the way out can leave it
-saying a row went out at a value the store does not hold, a stale write
-landing after a newer one, and the row of a past day is then held back for
-ever. A `-once` waits for a `-once` and the service waits for one; a `-once`
-beside the service keeps none and writes every row, as before. A store wiped
-under a kept ledger gets back only what changes until the ledger file is
-deleted or a run is made with `dedupe_file: off`, the service's rule since the
-ledger existed and a `-once`'s from 2.11.0.
+`gh_code_scanning_alert_item`. A backfill holds the ledger too and writes
+through it (`Ledger.WriteThrough`): every row it walks goes out, since a
+backfill is how a store that lacks rows is filled, and a row the ledger already
+remembers is recorded at the value sent, never one it did not hold. A card-only
+run and `-migrate -yes` open none (`options.ledgerHolder`): the salt `-migrate
+-yes` records makes every later ledger forget what it cleared. One process at a
+time keeps a ledger file, through the lock beside it (`Config.LedgerLockFile`,
+`holdLedger`), taken before the state file is read: two that each load it and
+save the whole of it on the way out, or a writer without it beside one that
+keeps it, can leave it saying a row went out at a value the store does not
+hold, a stale write landing after a newer one, and the row of a past day is
+then held back for ever. A `-once` waits for a `-once` up to the
+configuration's shortest cadence and then ends without sweeping, exit 0
+(`onceWait`, `ledgerBusy`), and ends at once beside a backfill; a backfill
+waits for a `-once`, and the service for either. Beside the service a `-once`
+or a backfill keeps none and writes every row, as before, the one case left
+(documented). Closing the sinks is what saves the ledger, so a run that ends in
+an error closes them before `fatal`. The SQL sink keeps none in a one-shot run
+unless its `dedupe: true` is explicit (`sqlDedupe`): nothing tells it what psql
+or a loader took. A sink pointed at another store keeps its name, which the
+ledger keys by, so the record `migrate.Stamp` makes for the new destination
+carries `StoreRecord.Ledger`, a salt `saltLedger` gives `Ledger.SaltStore`,
+and `Runner.Retargeted` lists the runs' jobs again. A store wiped under a kept
+ledger gets back only what changes until the ledger file is deleted or a run is
+made with `dedupe_file: off`, the service's rule since the ledger existed and a
+`-once`'s from 2.11.0.
 
 **A `url` field is absolute or it is absent.** 75 of the 104 measurements
 carry one (the measurements page says which), and a table listing the rows of

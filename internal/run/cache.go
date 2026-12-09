@@ -216,25 +216,7 @@ func (r *Runner) loadCache(now time.Time) {
 			r.jobless[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = run.Jobs == jobsNone
 		}
 	}
-	stores := r.storeNames()
-	added := !subset(stores, head.Stores)
-	switch {
-	case len(head.Expanded) == 0:
-	case r.Refill && r.RefillEveryStart:
-		r.Log.Debug("not every store keeps a write ledger, listing the jobs of the runs the cache file remembers again",
-			"runs", len(head.Expanded))
-	case r.Refill:
-		r.Log.Info("the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again",
-			"runs", len(head.Expanded), "logs", len(head.Logged))
-	case added:
-		r.Log.Info("a store was added since the cache file was written, listing the jobs of the runs it remembers again",
-			"stores", strings.Join(stores, ","), "written_to", strings.Join(head.Stores, ","),
-			"runs", len(head.Expanded), "logs", len(head.Logged))
-	default:
-		for _, run := range head.Expanded {
-			r.expanded[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = time.Unix(run.Listed, 0)
-		}
-	}
+	added := r.recallRuns(head)
 	// The logs keep a rule of their own where no ledger is kept, a -once
 	// beside the service or a store kept without one: there Refill says
 	// nothing about this start, and forgetting them there was the double
@@ -252,6 +234,39 @@ func (r *Runner) loadCache(now time.Time) {
 	r.Log.Info("cache file read", "file", r.CacheFile, "written", head.Written.Format(time.RFC3339),
 		"answers", taken, "runs", len(r.expanded), "logs", len(r.logged), "refusals", refused, "page_sizes", len(r.counts),
 		"age", now.Sub(head.Written).Round(time.Second).String())
+}
+
+// recallRuns takes back the runs the cache file says every store holds the jobs
+// of, unless a store is being filled again (see Refill) or was added or pointed
+// elsewhere since the file was written, and says which; and reports whether a
+// store was added or pointed elsewhere.
+func (r *Runner) recallRuns(head *cacheHeader) (added bool) {
+	stores := r.storeNames()
+	// A store pointed elsewhere keeps its sink's name, and is as new as one
+	// added: the runs it was given were given to the store it pointed at.
+	added = !subset(stores, head.Stores) || len(r.Retargeted) > 0
+	switch {
+	case len(head.Expanded) == 0:
+	case r.Refill && r.RefillEveryStart:
+		r.Log.Debug("not every store keeps a write ledger, listing the jobs of the runs the cache file remembers again",
+			"runs", len(head.Expanded))
+	case r.Refill:
+		r.Log.Info("the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again",
+			"runs", len(head.Expanded), "logs", len(head.Logged))
+	case added && len(r.Retargeted) > 0:
+		r.Log.Info("a store was pointed elsewhere since the cache file was written, listing the jobs of the runs "+
+			"it remembers again", "stores", strings.Join(r.Retargeted, ","),
+			"runs", len(head.Expanded), "logs", len(head.Logged))
+	case added:
+		r.Log.Info("a store was added since the cache file was written, listing the jobs of the runs it remembers again",
+			"stores", strings.Join(stores, ","), "written_to", strings.Join(head.Stores, ","),
+			"runs", len(head.Expanded), "logs", len(head.Logged))
+	default:
+		for _, run := range head.Expanded {
+			r.expanded[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = time.Unix(run.Listed, 0)
+		}
+	}
+	return added
 }
 
 // settleExpanded ends an actions pass: the runs whose jobs it listed become

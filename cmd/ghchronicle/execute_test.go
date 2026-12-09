@@ -957,8 +957,8 @@ func countUnstorable(t *testing.T, built []sink.Sink) int {
 // remembers keep their jobs from being listed again, which is right only
 // while a write ledger says what the stores hold. Deleting the ledger is how
 // the documentation has a wiped store filled again, and a store with no ledger
-// of its own, or a run that opens none, a backfill or a -once beside the
-// service, is offered every point every time; in
+// of its own, or a run that opens none, a -once beside the service, or that
+// writes through it, a backfill, is offered every point every time; in
 // each of those the runner is told, and lists the jobs with the rest. Only the
 // deleted ledger is this start's doing, and only it is news: the others
 // forget at every start of the same configuration, which the runner is told
@@ -975,19 +975,35 @@ func TestTheRunnerIsToldWhenNoLedgerRemembersTheStores(t *testing.T) {
 		return &config.Config{Sinks: config.Sinks{Influx: &config.InfluxSink{URL: "http://influx:8181", Dedupe: dedupe}}}
 	}
 	lokiOnly := &config.Config{Sinks: config.Sinks{Loki: &config.LokiSink{URL: "http://loki:3100/loki/api/v1/push"}}}
+	sql := func(dedupe *bool) *config.Config {
+		return &config.Config{Sinks: config.Sinks{SQL: &config.SQLSink{Path: "-", Dedupe: dedupe}}}
+	}
+	on := true
+	through := sink.LoadLedger("", 0, 0)
+	_, commit = through.Reserve("influxdb", []sink.Point{{
+		Measurement: "gh_repo", Fields: map[string]any{"stars": 1}, Time: time.Now(),
+	}})
+	commit()
+	through.WriteThrough()
 	for _, tc := range []struct {
 		name               string
 		cfg                *config.Config
 		ledger             *sink.Ledger
+		oneShot            bool
 		forgot, everyStart bool
 	}{
-		{"a ledger that remembers", influx(nil), remembers, false, false},
-		{"a run that opens no ledger", influx(nil), nil, true, true},
-		{"a ledger file deleted", influx(nil), empty(), true, false},
-		{"a store that keeps no ledger", influx(&off), remembers, true, true},
-		{"sinks none of which can keep one", lokiOnly, empty(), true, true},
+		{"a ledger that remembers", influx(nil), remembers, false, false, false},
+		{"a -once whose ledger remembers", influx(nil), remembers, true, false, false},
+		{"a run that opens no ledger", influx(nil), nil, true, true, true},
+		{"a backfill, which writes through", influx(nil), through, true, true, true},
+		{"a ledger file deleted", influx(nil), empty(), false, true, false},
+		{"a store that keeps no ledger", influx(&off), remembers, false, true, true},
+		{"sinks none of which can keep one", lokiOnly, empty(), false, true, true},
+		{"the service's SQL file", sql(nil), remembers, false, false, false},
+		{"a -once's SQL, which keeps none unless told", sql(nil), remembers, true, true, true},
+		{"a -once's SQL told to keep one", sql(&on), remembers, true, false, false},
 	} {
-		forgot, everyStart := ledgerForgot(tc.cfg, tc.ledger)
+		forgot, everyStart := ledgerForgot(tc.cfg, tc.ledger, tc.oneShot)
 		if forgot != tc.forgot || everyStart != tc.everyStart {
 			t.Errorf("%s: ledgerForgot = %v, %v, want %v, %v", tc.name, forgot, everyStart, tc.forgot, tc.everyStart)
 		}
@@ -1005,10 +1021,10 @@ func TestTheRunnerIsToldWhenNoLedgerRemembersTheStores(t *testing.T) {
 		{"a card with sinks", options{card: "card.svg"}, true},
 		{"-once with a card", options{once: true, card: "card.svg"}, true},
 		{"a card-only run", options{card: "card.svg", cardOnly: true}, false},
-		{"-backfill", options{backfill: true}, false},
+		{"-backfill, which writes through it", options{backfill: true}, true},
 		{"-migrate -yes", options{migrate: true, yes: true}, false},
 	} {
-		lock, keep, err := holdLedger(context.Background(), cfg, tc.o.keepsLedger(), !tc.o.oneShot(), logger)
+		lock, keep, err := holdLedger(context.Background(), cfg, tc.o.ledgerHolder(), onceWait(cfg, &tc.o), logger)
 		if err != nil {
 			t.Fatal(err)
 		}
