@@ -508,14 +508,20 @@ func renameSets(key string, sets map[string]*dropSet, done map[string]dropped) (
 func renameOutcome(c Chosen, removed map[string]int, asides []string, sets map[string]*dropSet) Outcome {
 	rn := c.Rename.Rename
 	if c.Store == "telegraf" {
+		// The SQL file's block, not the bare DELETE: the store behind
+		// Telegraf holds only some of the measurements, and a bare
+		// statement against a table it never made fails, once per table.
 		var commands []string
 		for _, m := range slices.Sorted(maps.Keys(sets)) {
 			if slices.Contains(sets[m].spec.Steps, rn.Key()) {
-				commands = append(commands, renameSQL(m, rn))
+				if block, err := teardown.PruneBlock(m, []string{renameSQL(m, rn)}); err == nil && block != "" {
+					commands = append(commands, block)
+				}
 			}
 		}
 		return Outcome{Did: "in the store behind Telegraf, remove the rows of " + rn.From + " that " + rn.To +
-			" also holds, which in PostgreSQL is, a statement per measurement:", Commands: commands}
+			" also holds, which in PostgreSQL is, a block per measurement that does nothing where the table is " +
+			"not there:", Commands: commands}
 	}
 	if c.Store == "sql" {
 		return Outcome{Did: fmt.Sprintf("wrote into the file a DO block for each of the %d measurements with a "+

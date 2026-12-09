@@ -497,9 +497,9 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int)
 		return fmt.Sprintf("write into the file, for each of the %d measurements with a full_name tag, a DO block "+
 			"that deletes %s wherever the file is replayed", len(Named()), what)
 	case "telegraf":
-		return fmt.Sprintf("nothing is sent: in the store behind Telegraf, delete %s; -migrate -yes prints the "+
-			"PostgreSQL statement for each of the %d measurements with a full_name tag, and records your word "+
-			"that they were run", what, len(Named()))
+		return fmt.Sprintf("nothing is sent: in the store behind Telegraf, delete %s; -migrate -yes prints, for "+
+			"each of the %d measurements with a full_name tag, the PostgreSQL block that does it and does nothing "+
+			"where the table is not there, and records your word that they were run", what, len(Named()))
 	}
 	return ""
 }
@@ -621,9 +621,15 @@ func countOf(r teardown.Row, field string) int64 {
 
 // renameSQL is a rename as one DELETE of a measurement in PostgreSQL: the
 // rows of the old name whose instant and every other tag a row of the new
-// name holds, under the same two guards the rule has in Go. Columns are read
-// through to_jsonb, which answers NULL for a column the table lacks, so a
-// table older than repo_id or the fold is handled and not refused.
+// name holds, under the same two guards the rule has in Go. Every column but
+// the name and the time is read through to_jsonb, which answers NULL for a
+// column the table lacks: a table older than repo_id or the fold, or than a
+// tag a later release added, which no PostgreSQL sink adds to a table an
+// earlier release made. Named directly, such a column would end the DELETE
+// with undefined_column, which PruneBlock swallows, and the rows both names
+// hold would stay while the rename is recorded as removed. Read as NULL, it
+// compares as '', the way the rule in Go and Finder.Doubled compare a tag a
+// row lacks.
 func renameSQL(measurement string, rn run.Rename) string {
 	table := `"` + measurement + `"`
 	tags, _ := Tags(measurement)
@@ -637,8 +643,7 @@ func renameSQL(measurement string, rn run.Rename) string {
 		if slices.Contains(followTheName, t) {
 			continue
 		}
-		q := `"` + t + `"`
-		same = append(same, "coalesce(n."+q+", '') = coalesce(o."+q+", '')")
+		same = append(same, "coalesce("+jsonOf("n", t)+", '') = coalesce("+jsonOf("o", t)+", '')")
 	}
 	if fold := sink.FoldCount(measurement); fold != "" {
 		same = append(same, "coalesce("+jsonOf("o", fold)+"::numeric, 1) <= coalesce("+jsonOf("n", fold)+"::numeric, 1)")

@@ -312,8 +312,8 @@ rows as it removes a prune's, in the same pass over each table, and the rename
 is recorded once every table was done; Graphite and InfluxDB 2 are a note, and
 Loki, OTLP and the Prometheus exporter keep nothing to remove. The SQL file is
 written one `DO` block per measurement that carries `full_name`, each a single
-`DELETE` that compares the same columns, and Telegraf's operator is printed the
-same statements.
+`DELETE` that compares the same columns and does nothing where the table is not
+there, and Telegraf's operator is printed the same blocks.
 
 A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
 nothing: it reads the last thirty days of each store for an id under two names,

@@ -548,8 +548,20 @@ func TestTheSQLFileAndTelegrafAreHandedTheRenameAsSQL(t *testing.T) {
 		if r.Err != nil || !in.State.Stores[r.Store].Renames[key].Equal(when) {
 			t.Errorf("%s: %+v, record %+v", r.Store, r, in.State.Stores[r.Store])
 		}
-		if r.Store == "telegraf" && len(r.Outcome.Commands) != len(Named()) {
-			t.Errorf("Telegraf's operator is told %d statements", len(r.Outcome.Commands))
+		if r.Store != "telegraf" {
+			continue
+		}
+		// The blocks the file takes: a bare DELETE fails against each table
+		// the store behind Telegraf never made.
+		if !slices.Equal(r.Outcome.Commands, d.statements) {
+			t.Errorf("Telegraf's operator is told %d commands, not the file's %d blocks",
+				len(r.Outcome.Commands), len(d.statements))
+		}
+		for _, c := range r.Outcome.Commands {
+			if !strings.Contains(c, "IF to_regclass(") {
+				t.Errorf("Telegraf's operator is told a statement no absent table is guarded from:\n%s", c)
+				break
+			}
 		}
 	}
 }
@@ -571,7 +583,7 @@ func TestTheRenameIsOneDeleteTheSQLFileTakes(t *testing.T) {
 	for _, want := range []string{
 		`DELETE FROM "gh_artifact" o WHERE o.full_name = 'jmrplens/cxxward'`,
 		`n.full_name = 'jmrplens/safekeel'`, `n."time" = o."time"`,
-		`coalesce(n."artifact", '') = coalesce(o."artifact", '')`,
+		`coalesce((to_jsonb(n) ->> 'artifact'), '') = coalesce((to_jsonb(o) ->> 'artifact'), '')`,
 		`coalesce((to_jsonb(o) ->> 'repo_id')::numeric, 1475026730) = 1475026730`,
 		`coalesce((to_jsonb(o) ->> 'artifacts')::numeric, 1) <= coalesce((to_jsonb(n) ->> 'artifacts')::numeric, 1)`,
 	} {
@@ -579,8 +591,17 @@ func TestTheRenameIsOneDeleteTheSQLFileTakes(t *testing.T) {
 			t.Errorf("the rename lacks %s:\n%s", want, stmt)
 		}
 	}
-	if strings.Contains(stmt, `n."owner"`) || strings.Contains(stmt, `n."repo"`) {
+	if strings.Contains(stmt, `'owner'`) || strings.Contains(stmt, `'repo'`) {
 		t.Errorf("owner and repo follow the name, and are compared:\n%s", stmt)
+	}
+	// A tag column the table lacks, one a later release added to a table an
+	// earlier one made, is read and never named: named, it would end the
+	// DELETE with undefined_column, which the block swallows.
+	tags, _ := Tags("gh_artifact")
+	for _, tag := range tags {
+		if !slices.Contains(followTheName, tag) && strings.Contains(stmt, `"`+tag+`"`) {
+			t.Errorf("the rename names the column %s, which a table may lack:\n%s", tag, stmt)
+		}
 	}
 }
 

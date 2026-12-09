@@ -329,8 +329,8 @@ poda, en la misma pasada por cada tabla, y el cambio se anota cuando todas las
 tablas están hechas; Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el
 exportador de Prometheus no guardan nada que quitar. En el fichero SQL se escribe
 un bloque `DO` por cada medida que lleva `full_name`, cada uno un único `DELETE`
-que compara las mismas columnas, y a quien opera Telegraf se le imprimen las
-mismas sentencias.
+que compara las mismas columnas y no hace nada donde la tabla no está, y a quien
+opera Telegraf se le imprimen los mismos bloques.
 
 Un arranque nunca quita las filas de un cambio de nombre, diga lo que diga
 `migrate`, y no pregunta nada a GitHub: lee los últimos treinta días de cada
