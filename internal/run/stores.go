@@ -70,6 +70,12 @@ type StoreRecord struct {
 	// store it was about was then never read back; a URL written with a
 	// trailing slash was enough. Taken back if the sink points there again.
 	Former []*StoreRecord `json:"former,omitempty"`
+	// Unlisted says the store did not answer when it was last asked which
+	// copies it holds. Only a start on a new state file and -migrate -yes
+	// ask on their own, so without it a store down at that one start had
+	// the copies the state file does not name left in it for good: every
+	// purge asks it again, between sweeps too, until it answers.
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // Owes says whether the record names something still to do in its store: a

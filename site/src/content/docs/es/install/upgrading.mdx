@@ -220,7 +220,9 @@ PostgreSQL y a Elasticsearch por las copias con el nombre que les da una
 migración, de cada medida que apartan una migración, una poda o la retirada de
 los duplicados de un repositorio renombrado, porque puede que el fichero de
 estado no las nombre; una copia encontrada antes de que pasen sus 24 horas se
-registra, y el servicio la purga tras una pasada posterior. `-migrate` pregunta
+registra, y el servicio la purga tras una pasada posterior. Un almacén que no
+responde entonces se registra como tal, y se le vuelve a preguntar tras cada
+pasada y en cada arranque hasta que responde. `-migrate` pregunta
 lo mismo a cada almacén, también a InfluxDB 3, y lista cada copia que el
 fichero de estado no nombra con lo que la purga. InfluxDB 3 purga las suyas con un
 calendario propio, que se lee de la tabla de sistema de su base de datos

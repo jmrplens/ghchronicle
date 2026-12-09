@@ -64,6 +64,9 @@ func (p Purging) Owed() bool {
 	if p.Ask && (p.Purgers != nil || len(teardown.Purgers(p.Config)) > 0) {
 		return true
 	}
+	if p.unlisted() {
+		return true
+	}
 	for _, rec := range p.State.Stores {
 		for _, a := range rec.SetAside {
 			if !p.Now.Before(PurgedFrom(a)) {
@@ -74,10 +77,26 @@ func (p Purging) Owed() bool {
 	return false
 }
 
+// unlisted says a store ghchronicle purges itself did not answer the last
+// time it was asked which copies it holds, so it is to be asked again.
+func (p Purging) unlisted() bool {
+	purgers := p.Purgers
+	if purgers == nil {
+		purgers = teardown.Purgers(p.Config)
+	}
+	for _, s := range purgers {
+		if rec := p.State.Stores[s.Name()]; rec != nil && rec.Unlisted {
+			return true
+		}
+	}
+	return false
+}
+
 // Run purges every copy that has been kept its day, and says when the next
 // one falls due, zero when none is waiting. A store is only asked anything
-// when a copy it holds has fallen due, or when Ask says to look, so a start or
-// a sweep with nothing set aside costs the stores nothing.
+// when a copy it holds has fallen due, when Ask says to look, or when it did
+// not answer the last time it was asked, so a start or a sweep with nothing
+// set aside costs the stores nothing.
 //
 // Only a copy made the way Clear makes one is ever purged: its name is a
 // measurement a migration or a rewrite sets aside (copied), a dash and the
@@ -117,8 +136,8 @@ func (p Purging) Run(ctx context.Context) time.Time {
 func (p Purging) store(ctx context.Context, name string, rec *run.StoreRecord, s teardown.Purger,
 	next *time.Time,
 ) bool {
-	changed := false
-	for _, a := range p.candidates(ctx, rec, s) {
+	asides, changed := p.candidates(ctx, rec, s)
+	for _, a := range asides {
 		due := PurgedFrom(a)
 		if recordFound(rec, a) {
 			changed = true
@@ -139,28 +158,34 @@ func (p Purging) store(ctx context.Context, name string, rec *run.StoreRecord, s
 }
 
 // candidates is every copy one store holds: the ones the record names, and,
-// when Ask says so, the ones the store itself lists, marked Found where the
-// record does not name them.
-func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardown.Purger) []run.Aside {
+// when Ask says so or the store did not answer the last time it was asked,
+// the ones the store itself lists, marked Found where the record does not
+// name them. It reports whether the record changed: a store that did not
+// answer is recorded as such, and asked again by every purge until it does.
+func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardown.Purger) ([]run.Aside, bool) {
 	var out []run.Aside
 	if rec != nil {
 		out = slices.Clone(rec.SetAside)
 	}
-	if !p.Ask || s == nil {
-		return out
+	if s == nil || !p.Ask && (rec == nil || !rec.Unlisted) {
+		return out, false
 	}
 	listed, err := s.Asides(ctx, copied())
+	changed := rec != nil && rec.Unlisted != (err != nil)
+	if rec != nil {
+		rec.Unlisted = err != nil
+	}
 	if err != nil {
 		p.Log.Warn("set-aside copies not listed: the store did not answer", "sink", s.Name(), "err", err,
-			"next", "asked again at the next start")
-		return out
+			"next", "asked again after the next sweep or start")
+		return out, changed
 	}
 	for _, a := range listed {
 		if !slices.ContainsFunc(out, func(r run.Aside) bool { return r.Name == a.Name }) {
 			out = append(out, run.Aside{Name: a.Name, Measurement: a.Measurement, At: a.At, Found: true})
 		}
 	}
-	return out
+	return out, changed
 }
 
 // recordFound records a copy the store listed that the record does not name,

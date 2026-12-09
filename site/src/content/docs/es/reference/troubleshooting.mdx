@@ -588,7 +588,8 @@ de las dos cosas falló.
 **`set-aside copy not purged` o `set-aside copies not listed`.** Un día después
 de que una migración la apartara, ghchronicle no pudo quitar la copia de
 PostgreSQL ni borrar el clon de Elasticsearch, o no pudo preguntar al almacén
-qué copias guarda. Lo vuelve a intentar tras cada pasada y en cada arranque;
+qué copias guarda. Lo vuelve a intentar tras cada pasada y en cada arranque, también con un
+almacén que no respondió, porque el fichero de estado registra que no lo hizo;
 `aside` nombra la copia, que también se puede quitar a mano. InfluxDB 3 purga
 las suyas con su propio calendario, o, antes de la 3.2, nunca.
 

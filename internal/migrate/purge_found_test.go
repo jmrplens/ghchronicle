@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -171,5 +172,86 @@ func TestThePlanListsEveryCopyAStoreHolds(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Errorf("the dry run changed the state file:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// TestAStoreThatDidNotAnswerIsAskedAgainBetweenSweeps: only a start on a new
+// state file and -migrate -yes ask the stores for their copies, and every
+// later start and purge between sweeps asks nothing. A store down at that one
+// start had every copy the state file does not name left in it for good,
+// while the log promised it would be asked again. The record says it did not
+// answer, so the next purge asks it, between sweeps too, and once it answers
+// no later purge asks anything; the store that did answer is not asked again.
+func TestAStoreThatDidNotAnswerIsAskedAgainBetweenSweeps(t *testing.T) {
+	t.Parallel()
+	cfg := planConfig(t, t.TempDir(), nil)
+	state := run.LoadState("")
+	Stamp(state, cfg, "2.11.0")
+	at := time.Date(2026, 12, 9, 11, 19, 11, 0, time.UTC)
+	const copyName = "gh_commit-20261209T111911"
+	pg := &fakePurger{name: "postgres", down: errors.New("connection refused"), listed: []teardown.Aside{
+		{Name: copyName, Measurement: "gh_commit", At: at},
+	}}
+	es := &fakePurger{name: "elasticsearch"}
+	saves := 0
+	var logged bytes.Buffer
+	started := Purging{
+		Config: cfg, State: state, Save: func() error { saves++; return nil },
+		Purgers: []teardown.Purger{pg, es}, Ask: true, Now: at.Add(time.Hour),
+		Log: slog.New(slog.NewTextHandler(&logged, nil)),
+	}
+	started.Run(t.Context())
+	rec := state.Stores["postgres"]
+	if !rec.Unlisted || state.Stores["elasticsearch"].Unlisted || saves != 1 {
+		t.Fatalf("postgres unlisted %v, elasticsearch unlisted %v, %d saves: want only the store that did not "+
+			"answer recorded, and saved", rec.Unlisted, state.Stores["elasticsearch"].Unlisted, saves)
+	}
+	if !strings.Contains(logged.String(), "asked again after the next sweep or start") {
+		t.Errorf("the log does not say when the store is asked again:\n%s", logged.String())
+	}
+
+	// The next start on this state file is no longer on a new one, and the
+	// purges between sweeps never ask on their own: the record is what asks.
+	between := started
+	between.Ask, between.Now = false, at.Add(2*time.Hour)
+	if !between.Owed() {
+		t.Error("a purge that does not ask owes nothing to a store that did not answer")
+	}
+	pg.calls, es.calls = nil, nil
+	between.Run(t.Context())
+	sentOnly(t, "between sweeps", pg, es, "list "+strings.Join(copied(), ","))
+	if !rec.Unlisted || saves != 1 {
+		t.Errorf("a store still down: unlisted %v, %d saves, want it still recorded and nothing saved",
+			rec.Unlisted, saves)
+	}
+
+	// It answers: its copy is recorded as found, and purged on its day by a
+	// purge that asks nothing again.
+	pg.down, pg.calls = nil, nil
+	between.Now = at.Add(3 * time.Hour)
+	between.Run(t.Context())
+	if rec.Unlisted || len(rec.SetAside) != 1 || rec.SetAside[0].Name != copyName || !rec.SetAside[0].Found ||
+		saves != 2 {
+		t.Fatalf("after it answered: unlisted %v, recorded %+v, %d saves", rec.Unlisted, rec.SetAside, saves)
+	}
+	if between.Owed() {
+		t.Error("with every store listed and nothing due, a purge still owes something")
+	}
+	pg.calls = nil
+	between.Now = at.Add(teardown.Grace + time.Minute)
+	between.Run(t.Context())
+	sentOnly(t, "on its day", pg, es, "purge "+copyName)
+	if len(rec.SetAside) != 0 || rec.Unlisted || saves != 3 {
+		t.Errorf("after the purge: %+v, unlisted %v, %d saves", rec.SetAside, rec.Unlisted, saves)
+	}
+}
+
+// sentOnly fails unless the store was sent exactly what is wanted and the
+// other store nothing at all.
+func sentOnly(t *testing.T, when string, s, other *fakePurger, want ...string) {
+	t.Helper()
+	if !slices.Equal(s.calls, want) || len(other.calls) != 0 {
+		t.Errorf("%s %s was sent %v and %s %v, want %v to %s alone", when, s.name, s.calls, other.name, other.calls,
+			want, s.name)
 	}
 }

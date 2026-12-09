@@ -554,7 +554,8 @@ refill stays owed and the copy is kept, past its day, so the next start or
 **`set-aside copy not purged` or `set-aside copies not listed`.** A day after a
 migration set it aside, ghchronicle could not drop PostgreSQL's copy or delete
 Elasticsearch's clone, or could not ask the store which copies it holds. It
-tries again after every sweep and at every start; `aside` names the copy, which
+tries again after every sweep and at every start, a store that did not answer
+too, since the state file records that it did not; `aside` names the copy, which
 can also be removed by hand. InfluxDB 3 purges its own on its own schedule,
 or, before 3.2, never.
 

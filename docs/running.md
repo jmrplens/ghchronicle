@@ -2773,7 +2773,8 @@ ask PostgreSQL and Elasticsearch for copies named the way a migration names
 them, of every measurement a migration, a prune or the removal of a renamed
 repository's doubles sets aside, since the state file may not name them; a
 copy found before its 24 hours are over is recorded, and the service purges it
-after a later sweep. `-migrate` asks every store the same, InfluxDB 3 too, and
+after a later sweep. A store that does not answer then is recorded as such, and
+asked again after every sweep and at every start until it does. `-migrate` asks every store the same, InfluxDB 3 too, and
 lists each copy the state file does not name with what purges it. InfluxDB 3
 purges its own on a schedule of its own, which
 is read back from the system table of its `_internal` database: 72 hours after
