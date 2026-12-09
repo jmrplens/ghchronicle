@@ -3614,8 +3614,13 @@ Production's store held 54 such runs on 2026-12-09, from 2026-10-16 to
 2026-11-09, among 5,960 failures back to 2025-10-30. A row rewritten this way
 keeps its old duration in InfluxDB and PostgreSQL, which merge a later write's
 fields into a row, and every panel there that reads a run's duration leaves it
-out; Graphite keeps it too, and no panel there can leave it out. Loki holds the
-new line, "without running a job", beside the old one.
+out; Graphite keeps it too, and no panel there can leave it out. Loki takes
+no line older than its stream looks back, the actions cadence and `max_age`,
+so a backfill sends it none of these runs and its old lines stay as they were.
+A run read again within that reach, and the first pass after the upgrade reads
+its two hours again, is sent the line it was sent before, since a line leaves
+`jobless` out while it is false; only a failure that ran nothing gains a
+second line, "without running a job", beside the old one.
 
 #### A repository is known by its id
 

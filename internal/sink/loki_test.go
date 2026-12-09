@@ -333,6 +333,39 @@ func TestLokiSaysARunNobodyApprovedRanNothing(t *testing.T) {
 	}
 }
 
+// TestLokiSendsARunReadAgainAsTheLineAnEarlierReleaseSent: 2.11.0 writes
+// jobless on every run, and Loki keeps a line of another text at the same
+// instant beside the one it holds, so a run 2.10.0 sent and the first pass
+// after the upgrade reads again would be two lines. While false the field is
+// not said; true, the line says it twice, in the sentence and in the field.
+func TestLokiSendsARunReadAgainAsTheLineAnEarlierReleaseSent(t *testing.T) {
+	at := time.Now().Add(-10 * time.Minute).Truncate(time.Second)
+	run := func(fields map[string]any) Point {
+		return Point{
+			Measurement: "gh_workflow_run",
+			Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": "failure"},
+			Fields:      fields,
+			Time:        at,
+		}
+	}
+	before := run(map[string]any{"run_id": 1, "duration_seconds": 42})
+	after := run(map[string]any{"run_id": 1, "duration_seconds": 42, "jobless": false})
+	l := NewLoki("http://loki.invalid", "", nil, 0, 0, 0)
+	lines, _ := l.eventsByStream([]Point{before, after})
+	got := lines["workflow_run"]
+	if len(got) != 2 || got[0].line != got[1].line {
+		t.Fatalf("lines = %+v, want one text twice", got)
+	}
+	if _, ok := after.Fields["jobless"]; !ok {
+		t.Error("the point handed to Loki lost its field: said must work on a copy")
+	}
+	lines, _ = l.eventsByStream([]Point{run(map[string]any{"run_id": 2, "jobless": true})})
+	if line := lines["workflow_run"][0].line; !strings.Contains(line, "without running a job") ||
+		!strings.Contains(line, "jobless=true") {
+		t.Errorf("line = %q, want a run that ran nothing to say so", line)
+	}
+}
+
 // TestEveryDatedItemIsRenderedOrRefused is the forcing function for the event
 // table.
 //

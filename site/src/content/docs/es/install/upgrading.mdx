@@ -1120,8 +1120,14 @@ El almacén de producción tenía 54 ejecuciones así el 2026-12-09, del
 reescrita así conserva su duración antigua en InfluxDB y PostgreSQL, que funden
 los campos de una escritura posterior en la fila, y todos los paneles de allí
 que leen la duración de una ejecución la dejan fuera; Graphite también la
-conserva, y ningún panel de allí puede dejarla fuera. Loki guarda la línea
-nueva, "without running a job", junto a la antigua.
+conserva, y ningún panel de allí puede dejarla fuera. Loki no recibe ninguna
+línea más antigua de lo que mira atrás su flujo, la cadencia de actions y
+`max_age`, así que un backfill no le envía ninguna de estas ejecuciones y sus
+líneas antiguas quedan como estaban. A una ejecución que se vuelve a leer dentro
+de ese alcance, y la primera pasada tras actualizar vuelve a leer sus dos horas,
+se le envía la línea que ya se le envió, porque una línea omite `jobless`
+mientras es false; solo un fallo que no ejecutó nada gana una segunda línea,
+"without running a job", junto a la antigua.
 
 ### Un repositorio se conoce por su id
 

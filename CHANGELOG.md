@@ -132,8 +132,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   the range the store holds lists the job listing of each failure alone, and
   production's 54 such runs, from 2026-10-16 to 2026-11-09, take a `since` of
   60 days, where the whole store, back to 2025-10-30, holds 5,960 failures. Rewritten, such a
-  row keeps its old duration in Graphite, which no panel there can leave out,
-  and Loki holds the new line, "without running a job", beside the old one.
+  row keeps its old duration in Graphite, which no panel there can leave out.
+  Loki takes no line older than its stream looks back, so a backfill sends it
+  none of those runs; a run its reach does hold, which the first pass after
+  the upgrade reads again, is sent the line it was sent before, since Loki's
+  line leaves `jobless` out while it is false and keeps a line of another text
+  at the same instant beside the old one, and only a failure that ran nothing
+  gains its line, "without running a job", beside the old one.
 - **A renamed or transferred repository is read on under its new name
   without reading its history whole again.** The state file now keeps each
   repository's GitHub id (`repo_ids`) at every discovery, archived ones set

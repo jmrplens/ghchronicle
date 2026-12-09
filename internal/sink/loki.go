@@ -145,6 +145,11 @@ type lokiEvent struct {
 	// writes rows of both kinds; nil is every row. A row it turns away is not
 	// counted as dropped, since no horizon kept it out: it was never a line.
 	only func(p Point) bool
+	// unsaid names the fields the line leaves out while they are false: a
+	// field a release adds to every row of a measurement would otherwise
+	// make every line of an item read again a new text at the same instant,
+	// which Loki keeps beside the line an earlier release sent.
+	unsaid []string
 }
 
 // LokiStream is the stream a measurement's events go to, and the family
@@ -247,7 +252,7 @@ var lokiEvents = map[string]lokiEvent{
 			msg += " without running a job"
 		}
 		return msg
-	}},
+	}, unsaid: []string{"jobless"}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),
 			tagOf(p, "full_name"), tagOf(p, "actor"))
@@ -523,7 +528,7 @@ func (l *Loki) eventsByStream(points []Point) (grouped map[string][]lokiEntry, d
 			dropped++
 			continue
 		}
-		grouped[ev.kind] = append(grouped[ev.kind], lokiEntry{stamp, logLine(ev.message(p), p)})
+		grouped[ev.kind] = append(grouped[ev.kind], lokiEntry{stamp, logLine(ev.message(p), ev.said(p))})
 	}
 	return grouped, dropped
 }
@@ -677,6 +682,25 @@ func (d *DroppedError) Error() string {
 // logLine puts the human sentence first and the structured data after it, in
 // logfmt. Loki parses that on read, so the same line is both greppable and
 // queryable without a second copy of the data.
+// said is the point as its line tells it: without the unsaid fields that
+// hold false.
+func (ev lokiEvent) said(p Point) Point {
+	var quiet []string
+	for _, k := range ev.unsaid {
+		if v, ok := p.Fields[k].(bool); ok && !v {
+			quiet = append(quiet, k)
+		}
+	}
+	if len(quiet) == 0 {
+		return p
+	}
+	p.Fields = maps.Clone(p.Fields)
+	for _, k := range quiet {
+		delete(p.Fields, k)
+	}
+	return p
+}
+
 func logLine(msg string, p Point) string {
 	var b strings.Builder
 	b.WriteString(msg)
