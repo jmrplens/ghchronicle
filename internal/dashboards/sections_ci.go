@@ -130,14 +130,19 @@ func runOutcomes(b *builder) []Panel {
 	// rather than in no count but Runs.
 	undecided := "SELECT COUNT(*) AS value FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
 		" AND (conclusion IN ('" + strings.Join(decidedNothing, "', '") + "') OR " + ranNothing("") + ")"
+	// A failure that ran nothing has no duration since 2.11.0, and one an
+	// earlier release wrote keeps the one of its whole wait in the stores that
+	// merge a later write's fields into a row: rewritten saying it ran
+	// nothing, it is left out here.
+	ranSome := " AND NOT " + ranNothing("")
 	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value FROM gh_workflow_run" +
-		ciInRange + RF
+		ciInRange + RF + ranSome
 	queue := "SELECT median(CAST(queued_seconds AS DOUBLE)) AS value FROM gh_workflow_job" +
 		ciInRange + RF
 	durTS := flowSelect + timeBin + "," +
 		` median(CAST(duration_seconds AS DOUBLE)) AS "Median",` +
 		` approx_percentile_cont(duration_seconds, 0.95) AS "95th percentile"` +
-		ciFromRuns + RF + " GROUP BY 1 ORDER BY 1"
+		ciFromRuns + RF + ranSome + " GROUP BY 1 ORDER BY 1"
 	queueTS := flowSelect + timeBin + "," +
 		` median(CAST(queued_seconds AS DOUBLE)) AS "Median queue",` +
 		` MAX(queued_seconds) AS "Worst queue" FROM gh_workflow_job` +
@@ -388,7 +393,10 @@ func whereTheTimeGoes(b *builder) []Panel {
 	byWF := `SELECT REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 		` r.repo AS "Repository",` +
 		` SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) AS "Not successful",` +
-		` median(CAST(duration_seconds AS DOUBLE)) AS "Duration", MAX(w.url) AS "Link"` +
+		// The duration of a failure that ran nothing left out, as in Run
+		// duration, and the run still counted.
+		` median(CAST(CASE WHEN NOT ` + ranNothing("r.") + ` THEN duration_seconds END AS DOUBLE)) AS "Duration",` +
+		` MAX(w.url) AS "Link"` +
 		" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
 		ciOnWorkflowPath +
 		" WHERE $__timeFilter(time) AND r." + RF +
@@ -553,12 +561,12 @@ var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 // and is counted beside decidedNothing in every panel that reads it. It is
 // what a run nobody approved becomes: GitHub expires one after 30 days of
 // waiting, or the pull request is closed, and either way concludes it
-// failure. Up to 2.11.0's pending list it was a failure lasting 30 days, in
-// "Workflows that keep failing" and below every success rate. Only the
-// conclusion and `jobless` tell it (see collect's runJobless), so each store
-// asks the pair: a startup_failure that listed no job is its workflow file's
-// failure, and a row written before 2.11.0, or whose jobs were never listed,
-// has no `jobless` and is the failure GitHub reports.
+// failure. Before 2.11.0 it was a failure lasting 30 days, in "Workflows that
+// keep failing" and below every success rate. Only the conclusion and
+// `jobless` tell it (see collect's runJobless), so each store asks the pair: a
+// startup_failure that listed no job is its workflow file's failure, and a row
+// written before 2.11.0 has no `jobless` and is the failure GitHub reports
+// until a backfill reads it again.
 //
 // ranNothing is it in SQL, for the table prefix given. IS TRUE and not a bare
 // column, because under NOT a missing value would drop the row rather than
@@ -572,7 +580,7 @@ const (
 	ranNothingSeries = "ran no job"
 	// promRanNothing is it as Prometheus matchers. The exporter adds the
 	// jobless label only when it is true (sink's flags), so jobless!="true"
-	// is every other run, those whose jobs were never listed included.
+	// is every other run, those an earlier release wrote included.
 	promRanNothing = `conclusion="failure",jobless="true"`
 	promRanSome    = `conclusion="failure",jobless!="true"`
 	// esRanNothing is it as an Elasticsearch query.

@@ -67,10 +67,10 @@ type rule struct {
 	// doubling, and it has to be one for "alerts by state" to exist at all.
 	labels []string
 	// flags lists boolean fields read as a label only when true, a marker on
-	// the few rows it sets apart: false and absent are one series. As a
-	// label of each value, a run whose jobs a pass left unlisted, which
-	// writes no jobless, and the same run listed by the next, which writes
-	// false, were two series, and the run was counted in both.
+	// the few rows it sets apart: false and absent are one series. As a label
+	// of each value, the field a release adds would give every series it
+	// does not mark a label it did not have, a new series in Prometheus for
+	// every one the exporter served before the upgrade.
 	flags []string
 	// absentIsZero lists the fields whose absence is itself an answer, no or
 	// none, rather than a value nobody knows. Every other field is averaged

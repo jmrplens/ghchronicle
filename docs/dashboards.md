@@ -770,11 +770,14 @@ earlier release stored while it waited for approval, which ran nothing, and was
 a failure until 2.11.0, and so is a failure that ran no job. That is what GitHub
 makes of a fork's pull request run nobody approved: it expires the run after 30
 days of waiting, or concludes it when the pull request is closed, as a failure
-that ran nothing, which 2.11.0 wrote as a failure lasting 30 days. Each store
-tells it by the run's `jobless` field, which says its job listing named no job,
-and "Runs by outcome over time" draws it as its own series, "ran no job". A
-failure written before 2.11.0, or whose jobs were never listed, has no
-`jobless` and counts as the failure GitHub reports. The Workflow column is the file's name, without the
+that ran nothing, which releases before 2.11.0 wrote as a failure lasting the
+whole wait. Each store tells it by the run's `jobless` field, true on a failure
+whose job listing named no job, and "Runs by outcome over time" draws it as
+its own series, "ran no job". Its duration is left out of "Run duration", "Run
+duration over time" and the Workflows table in InfluxDB and PostgreSQL, where a
+row an earlier release wrote keeps the wait once a backfill rewrites it; in
+Graphite it stays. A failure written before 2.11.0 has no `jobless` and counts
+as the failure GitHub reports until a backfill of `actions` reads it again. The Workflow column is the file's name, without the
 `.github/workflows/` every one of them shares, in the two SQL stores.
 "Workflows idle in the range" is the other side of the same question. It follows
 the dashboard's range, so a workflow that runs on a release or once a month is

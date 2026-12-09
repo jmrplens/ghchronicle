@@ -465,11 +465,15 @@ esperaba aprobación, que no ejecutó nada, y que hasta 2.11.0 era un fallo, y
 también un fallo que no ejecutó ningún job. Es lo que GitHub hace de la
 ejecución de un pull request desde un fork que nadie aprobó: la caduca tras 30
 días de espera, o la concluye al cerrarse el pull request, como un fallo que no
-ejecutó nada, y 2.11.0 la escribía como un fallo de 30 días. Cada almacén lo
-distingue por el campo `jobless` de la ejecución, que dice que su listado de
-jobs no nombró ninguno, y "Runs by outcome over time" lo dibuja como su propia
-serie, "ran no job". Un fallo escrito antes de 2.11.0, o cuyos jobs nunca se
-listaron, no tiene `jobless` y cuenta como el fallo que GitHub informa. La
+ejecutó nada, que las versiones anteriores a 2.11.0 escribían como un fallo de
+toda la espera. Cada almacén lo distingue por el campo `jobless` de la
+ejecución, a true en un fallo cuyo listado de jobs no nombró ninguno, y "Runs
+by outcome over time" lo dibuja como su propia serie, "ran no job". Su duración
+queda fuera de "Run duration", "Run duration over time" y la tabla Workflows en
+InfluxDB y PostgreSQL, donde una fila que escribió una versión anterior
+conserva la espera cuando un backfill la reescribe; en Graphite se queda. Un
+fallo escrito antes de 2.11.0 no tiene `jobless` y cuenta como el fallo que
+GitHub informa hasta que un backfill de `actions` lo vuelve a leer. La
 columna Workflow es el nombre del fichero, sin el `.github/workflows/` que
 comparten todos, en los dos almacenes SQL.
 "Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del

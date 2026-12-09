@@ -7,24 +7,27 @@ import (
 	"testing"
 )
 
-// A run nobody approved is item 15 of 2.11.0's pending list: GitHub expires it
-// after 30 days of waiting and concludes it failure, having run nothing, and
-// the dashboards counted it a failure lasting 30 days. These tests hold every
-// store to counting a failure that ran no job as undecided, beside the runs
-// of decidedNothing, and to counting a failure that ran a job, or whose jobs
-// were never listed, as the failure it is.
+// A run nobody approved: GitHub expires it after 30 days of waiting and
+// concludes it failure, having run nothing, and before 2.11.0 the dashboards
+// counted it a failure lasting 30 days. These tests hold every store to
+// counting a failure that ran no job as undecided, beside the runs of
+// decidedNothing, and to counting a failure that ran a job, or one an earlier
+// release wrote with no jobless, as the failure it is.
 
-// ranNothingRows is a store of four runs in the columns the SQL tiles read:
+// ranNothingRows is a store of five runs in the columns the SQL tiles read:
 // a success, a failure that ran a job, a failure GitHub concluded without one,
-// and a failure an earlier release wrote with no jobless column value.
+// which an earlier release wrote lasting its whole wait and a backfill of
+// 2.11.0 rewrote saying it ran nothing, a store that merges the fields of a
+// row keeping the duration, a failure an earlier release wrote with no
+// jobless column value, and a startup_failure.
 const ranNothingRows = `
 CREATE TABLE gh_workflow_run (repo, time, conclusion, jobless, duration_seconds);
 INSERT INTO gh_workflow_run VALUES
  ('site', 1, 'success', 0, 60),
  ('site', 2, 'failure', 0, 60),
- ('site', 3, 'failure', 1, NULL),
+ ('site', 3, 'failure', 1, 2592008),
  ('site', 4, 'failure', NULL, 60),
- ('site', 5, 'startup_failure', 1, 1);
+ ('site', 5, 'startup_failure', 0, 60);
 `
 
 // TestTheSQLTilesCountAFailureThatRanNothingAsUndecided runs the success rate
@@ -43,18 +46,22 @@ func TestTheSQLTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
 	for _, raw := range targets {
 		target, _ := raw.(map[string]any)
 		sql, _ := target["rawSql"].(string)
-		for _, name := range []string{ciSuccessRate, ciUndecidedRuns} {
+		for _, name := range []string{ciSuccessRate, ciUndecidedRuns, ciRunTime} {
 			if strings.Contains(sql, `"`+name+`"`) || strings.Contains(sql, "'"+name+"'") {
 				byName[name] = sql
 			}
 		}
 	}
-	for name, want := range map[string]string{ciSuccessRate: "33.3333333333333", ciUndecidedRuns: "1"} {
+	// SQLite has no median, and a mean of the rows it keeps says as well
+	// which rows those are: the 30 days of the run that ran nothing are not
+	// among them.
+	for name, want := range map[string]string{ciSuccessRate: "33.3333333333333", ciUndecidedRuns: "1", ciRunTime: "60.0"} {
 		sql, found := byName[name]
 		if !found {
 			t.Fatalf("no query of %s among %v", name, byName)
 		}
-		sql = strings.NewReplacer("$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'").Replace(withoutCollation(sql))
+		sql = strings.NewReplacer("$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'",
+			"median(", "avg(", "AS DOUBLE", "AS REAL").Replace(withoutCollation(sql))
 		cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
 		cmd.Stdin = strings.NewReader(ranNothingRows + `SELECT "` + name + `" FROM (` + sql + ");\n")
 		out, err := cmd.CombinedOutput()
@@ -137,6 +144,27 @@ func TestEveryStoreDrawsTheRunsThatRanNothingApart(t *testing.T) {
 		}
 		if overrides := asJSON(t, p["fieldConfig"]); !strings.Contains(overrides, ranNothingSeries) {
 			t.Errorf("%s: %q has no color of its own", store, ranNothingSeries)
+		}
+	}
+}
+
+// TestNoDurationOfARunThatRanNothingIsRead: a failure that ran nothing has no
+// duration since 2.11.0, and one an earlier release wrote keeps that of its
+// whole wait in InfluxDB and PostgreSQL once a backfill rewrites it, those
+// two merging a later write's fields into the row. Every duration of a run
+// the two SQL dashboards read leaves it out, and still counts the run.
+func TestNoDurationOfARunThatRanNothingIsRead(t *testing.T) {
+	t.Parallel()
+	for _, store := range []string{"influxdb", "postgres"} {
+		d := rendered(t, store)
+		for title, want := range map[string]string{
+			"Run duration over time": "AND NOT " + ranNothing(""),
+			"Workflows":              "CASE WHEN NOT " + ranNothing("r.") + " THEN duration_seconds END",
+		} {
+			text := withoutCollation(strings.NewReplacer(`\"`, `"`).Replace(asJSON(t, mustPanel(t, d, title)["targets"])))
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %q reads the duration of a run that ran nothing:\n%s", store, title, text)
+			}
 		}
 	}
 }

@@ -710,14 +710,17 @@ las tenía esperando desde el 2026-03-08. Una ejecución así no corrió nada. U
 intento anterior solo se guarda si un barrido
 lo vio terminar: el listado y la ejecución responden solo el más nuevo.
 
-`jobless` dice lo que respondió el listado de jobs de la ejecución para su
-intento: true cuando no nombró ningún job, false cuando nombró alguno o GitHub
-lo rechazó. Se escribe siempre que se listaron los jobs, en la pasada que
-escribe la fila o en una que recuerda el [fichero de
-caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado), y falta en una
-ejecución cuyos jobs nunca se listaron, entre ellas las de un backfill al que
-se le dijo que no los leyera, y en toda fila escrita antes de 2.11.0. Una
-ejecución que concluyó `failure` con `jobless` a true no lleva
+`jobless` es true en una ejecución que concluyó `failure` cuyo listado de jobs
+no nombró ningún job de su intento, y false en todas las demás, las que
+nombraron alguno, las que GitHub se negó a listar y las que no fallaron. Lo
+lleva toda fila desde 2.11.0, y ninguna escrita antes. La fila de un fallo se
+escribe solo cuando su listado ha respondido, en la pasada que la escribe o en
+una que recuerda el [fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado): un fallo se
+lista más allá de las veinte ejecuciones por repositorio de las que un barrido
+lista los jobs, y también en un backfill al que se le dijo que no leyera jobs,
+que no escribe ninguno, y uno cuyo listado falla espera a la pasada siguiente.
+Una ejecución que concluyó `failure` con `jobless` a true no lleva
 `duration_seconds`, porque no corrió ningún job, y los dashboards no la cuentan
 ni como éxito ni como fallo. La API de GitHub no dice nada más de una ejecución
 así: el 2026-12-09 la ejecución caducada 42569215048 de microsoft/vscode

@@ -858,7 +858,12 @@ Verified, so nobody spends an afternoon on it again:
   with `jobless` true and no duration, and every dashboard counts it as
   decided nothing (`ranNothing`), the run nobody approved and the run GitHub
   could not start alike; the cache file keeps what each listing answered, for
-  Elasticsearch replaces a document whole.
+  Elasticsearch replaces a document whole. A failure's row waits for its
+  listing (`jobsOf`), which is asked past `MaxJobRuns` and by a backfill told
+  not to read jobs: written before, it stayed a failure in the exporter, which
+  cannot take a count back, and kept the wait as its duration in the stores
+  that merge a later row's fields. Every run's row carries the field, false
+  on all but those, so the column the panels name exists from the first pass.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month

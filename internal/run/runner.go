@@ -1841,10 +1841,11 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// about five and a half months back, listed them with no steps.
 		//
 		// backfill.jobs: false reads the runs alone, a hundred a request,
-		// and then what the cache file remembers of the listings is all that
-		// says which failed runs ran nothing: without it each would be
-		// written back as a failure, which Elasticsearch, replacing the
-		// document whole, would keep.
+		// and the job listing of each failure the cache file does not
+		// remember the answer of, writing none of its jobs: only the
+		// listing says which failed runs ran nothing, and without it each
+		// would be written back as a failure, which Elasticsearch, replacing
+		// the document whole, would keep (see collect's jobsOf).
 		return collect.Actions{
 			Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk(),
 			Jobless: r.joblessMemory(),

@@ -20,7 +20,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   changes what is written (a run waiting for approval held, a repository known
   by its id, `repo_id` on five account-wide measurements, `jobless` on a
   workflow run) takes effect at the
-  first start and needs nothing done. What changes rows already stored, the
+  first start and needs nothing done, but for the runs an earlier release
+  stored that ran nothing, which only a backfill of `actions` reads again
+  (below). What changes rows already stored, the
   prune of superseded runs and the rows a renamed repository left under both
   names, both below, is applied only by `-migrate -yes`: never by a start,
   under any `migrate` setting, nor by the Action's ordinary runs. The Action
@@ -90,18 +92,33 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   created, answered attempt 1, a job listing of `total_count` 0, a check suite
   of no check run and a timing of 2,592,008,000 ms, so it was a failure lasting
   30 days, in "Workflows that keep failing", below every success rate and in
-  every mean of a run's duration. A run's row now carries `jobless`, a field,
-  which says whether the job listing every pass already asks named any job of
-  its attempt, and the cache file keeps it beside the runs whose jobs were
-  written, since a pass that leaves it out would put the failure back in
-  Elasticsearch, which replaces a document whole; a failed run a cache file of
-  an earlier release remembers is listed once more. A `failure` with `jobless`
-  true carries no `duration_seconds`, and every dashboard counts it beside the
-  runs that decided nothing: the success rate leaves it out, "Undecided runs"
-  counts it, "Workflows that keep failing", "Time on unsuccessful runs" and
-  "Commits behind a red branch" leave it out, and "Runs by outcome over time"
-  draws it as its own series, `ran no job`, in all five stores (the exporter
-  labels its runs `jobless="true"`, and no other). The job listing cannot tell
+  every mean of a run's duration. Every run's row now carries `jobless`, a
+  field, true when the run concluded `failure` and the job listing every pass
+  already asks named no job of its attempt, false otherwise; on every row, so
+  that the column the panels name exists from the first pass on, which writes
+  the newest runs of every repository. A failure's row is written only once
+  its listing has answered, now or in a pass the cache file remembers, which
+  keeps that answer beside the runs whose jobs were written: a failure is
+  listed past the twenty runs a repository a sweep lists the jobs of, which an
+  expired run, created 30 days before, is always behind on the first sweep and
+  on every run of the Action, and by a backfill told not to read jobs, which
+  writes none of them (one request a failure: 894 of production's 18,046 runs
+  of the 30 days to 2026-12-09); a failure whose listing fails waits for the
+  next pass, as a run whose end is not known does; and a failed run a cache
+  file of an earlier release remembers is listed once more. Written before its
+  listing answered, it was counted as a failure by the exporter for good, kept
+  the whole wait as its duration in the stores that merge a later row's
+  fields, and became a failure again in Elasticsearch, which replaces a
+  document whole. A `failure` with `jobless` true carries no
+  `duration_seconds`, and every dashboard counts it beside the runs that
+  decided nothing: the success rate leaves it out, "Undecided runs" counts it,
+  "Workflows that keep failing", "Time on unsuccessful runs" and "Commits
+  behind a red branch" leave it out, "Runs by outcome over time" draws it as
+  its own series, `ran no job`, in all five stores (the exporter labels its
+  runs `jobless="true"`, and no other), and "Run duration", "Run duration over
+  time" and the Workflows table leave its duration out in InfluxDB and
+  PostgreSQL, where one an earlier release wrote keeps the wait after a
+  backfill rewrites it. The job listing cannot tell
   a run nobody approved from one GitHub could not start: production's store
   held 155 failed runs with no job row on 2026-12-09, of which 54 listed no job
   on GitHub, 23 the fork pull requests of jmrplens/gitlab-mcp-server closed
@@ -110,9 +127,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   answer as the expired run's does. Those ran nothing either and count the
   same; a `startup_failure` keeps its meaning, a workflow file GitHub could not
   read. A row written before 2.11.0 has no `jobless` and is the failure GitHub
-  reported until a pass or a backfill reads it again; a backfill told not to
-  read jobs writes it from what the cache file remembers, and as GitHub
-  reports it past that.
+  reported until it is read again, which an ordinary pass, reading its two
+  hours, does not do: a backfill of `actions` with `backfill.jobs: false` over
+  the range the store holds lists the job listing of each failure alone, and
+  production's 54 such runs, from 2026-10-16 to 2026-11-09, take a `since` of
+  60 days, where the whole store, back to 2025-10-30, holds 5,960 failures. Rewritten, such a
+  row keeps its old duration in Graphite, which no panel there can leave out,
+  and Loki holds the new line, "without running a job", beside the old one.
 - **A renamed or transferred repository is read on under its new name
   without reading its history whole again.** The state file now keeps each
   repository's GitHub id (`repo_ids`) at every discovery, archived ones set

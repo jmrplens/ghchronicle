@@ -1091,6 +1091,38 @@ las conserva con [su fichero de estado en caché](/ghchronicle/es/install/action
 sin él, una ejecución cerrada sin aprobación entre dos ejecuciones de la Action,
 una vez detrás de las páginas que lee una, no tiene fila.
 
+### Una ejecución que nadie aprobó
+
+GitHub concluye `failure` una ejecución que nadie aprobó, a los 30 días o al
+cerrarse su pull request, sin haber ejecutado nada. Desde el primer arranque la
+fila de cada ejecución lleva `jobless`, a true en una ejecución así, que
+entonces no tiene duración, y los dashboards no la cuentan ni como éxito ni
+como fallo. Las ejecuciones que una versión anterior guardó de ese modo siguen
+siendo fallos, con toda la espera como duración, hasta que se vuelven a leer,
+y una pasada normal, que lee sus dos horas, no lo hace. Un backfill de
+`actions` con `backfill.jobs: false` las lee: lista las ejecuciones de cien en
+cien por petición y solo los jobs de cada ejecución fallida, una petición por
+fallo, sin escribir ninguno de esos jobs. Basta un `since` que llegue al fallo
+más antiguo que el almacén deba corregir:
+
+```yaml
+backfill:
+  since: 60d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+El almacén de producción tenía 54 ejecuciones así el 2026-12-09, del
+2026-10-16 al 2026-11-09, entre 5.960 fallos que llegan al 2025-10-30. Una fila
+reescrita así conserva su duración antigua en InfluxDB y PostgreSQL, que funden
+los campos de una escritura posterior en la fila, y todos los paneles de allí
+que leen la duración de una ejecución la dejan fuera; Graphite también la
+conserva, y ningún panel de allí puede dejarla fuera. Loki guarda la línea
+nueva, "without running a job", junto a la antigua.
+
 ### Un repositorio se conoce por su id
 
 El primer arranque anota el id de GitHub de cada repositorio en `repo_ids`.

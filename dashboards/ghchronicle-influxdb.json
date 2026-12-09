@@ -5243,7 +5243,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT median(CAST(duration_seconds AS DOUBLE)) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})",
+              "rawSql": "SELECT median(CAST(duration_seconds AS DOUBLE)) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
               "refId": "D"
             },
             {
@@ -5491,7 +5491,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, median(CAST(duration_seconds AS DOUBLE)) AS \"Median\", approx_percentile_cont(duration_seconds, 0.95) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, median(CAST(duration_seconds AS DOUBLE)) AS \"Median\", approx_percentile_cont(duration_seconds, 0.95) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND NOT (conclusion = 'failure' AND jobless IS TRUE) GROUP BY 1 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5774,7 +5774,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", median(CAST(duration_seconds AS DOUBLE)) AS \"Duration\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30",
+              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", median(CAST(CASE WHEN NOT (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN duration_seconds END AS DOUBLE)) AS \"Duration\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30",
               "refId": "A"
             }
           ],

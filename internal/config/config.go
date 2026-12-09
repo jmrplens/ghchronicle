@@ -107,7 +107,9 @@ type Backfill struct {
 	// Jobs says whether a backfill of actions lists every run's jobs as well
 	// as the runs, one request a run. Off, a backfill reads the runs alone, a
 	// page of a hundred a request: what recovers the runs 2.9.0 kept one row
-	// of a second for, without listing their jobs again. On unless refused.
+	// of a second for, without listing their jobs again. Off, the jobs of each
+	// failed run are still listed and none written, since only the listing
+	// says whether it ran anything (collect's jobsOf). On unless refused.
 	Jobs *bool `yaml:"jobs" ghc:"example=true"`
 }
 

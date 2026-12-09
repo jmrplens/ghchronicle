@@ -1025,14 +1025,17 @@ waiting since 2026-03-08. Such a run ran nothing. An
 earlier attempt is stored only when a sweep saw it finish: the listing and the
 run answer only the newest.
 
-`jobless` says what the run's job listing answered for its attempt: true when
-it named no job, false when it named one or GitHub refused it. It is written
-whenever the jobs were listed, by the pass that writes the row or one the
-[cache file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remembers, and is absent
-from a run whose jobs were never listed, a backfill told not to read them
-among them, and from every row written before 2.11.0. A run that concluded
-`failure` with `jobless` true carries no `duration_seconds`, since no job ran,
-and the dashboards count it as neither a success nor a failure. GitHub's API
+`jobless` is true on a run that concluded `failure` whose job listing named no
+job of its attempt, and false on every other run, those that named one, that
+GitHub refused to list or that did not fail. Every row since 2.11.0 carries
+it, and no row written before. A failure's row is written only once its
+listing has answered, in the pass that writes it or in one the [cache
+file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remembers: a failure is
+listed past the twenty runs a repository a sweep lists the jobs of, and by a
+backfill told not to read jobs, which writes none of them, and one whose
+listing fails waits for the next pass. A run that concluded `failure` with
+`jobless` true carries no `duration_seconds`, since no job ran, and the
+dashboards count it as neither a success nor a failure. GitHub's API
 says nothing else about such a run: on 2026-12-09 the expired run 42569215048
 of microsoft/vscode answered completed, `failure`, attempt 1, a job listing of
 `total_count` 0, a check suite of no check run and a timing of 2,592,008,000

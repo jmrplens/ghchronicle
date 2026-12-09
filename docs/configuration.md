@@ -412,6 +412,10 @@ every run's jobs as well as the runs, one request a run. Off, it reads the runs
 alone, a page of a hundred a request: how the runs of one second that a release
 before 2.10.0 kept one row of are read back without listing every job again
 (see [reading the runs back](https://docs.jmrp.io/ghchronicle/install/upgrading/#reading-the-runs-back)).
+Off, it still lists the jobs of each failed run, and writes none of them, since
+only that listing says whether the run
+[ran a job](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) at
+all (see [a run nobody approved](https://docs.jmrp.io/ghchronicle/install/upgrading/#a-run-nobody-approved)).
 
 A backfill keeps one more file beside `state_file`, `<name>-progress.json`,
 which is where it records what it has already written so a stop costs one

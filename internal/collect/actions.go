@@ -54,15 +54,15 @@ type Actions struct {
 	// listing being newest first, and the file beside the state keeps only
 	// the ones it returned lately. A re-run is a new attempt, so a new key.
 	Expanded map[RunKey]time.Time
-	// Jobless is what the job listing of each run of Expanded answered: true
-	// when it named no job of the attempt, false when it named one or was
-	// refused. A run's row carries it as `jobless` on every pass that writes
-	// the row, listed or not, since Elasticsearch replaces a document whole
-	// and a pass that left the field out would put back a failure that ran
-	// nothing (see runJobless). A run of Expanded missing here, remembered by
-	// a release that kept no such thing, is listed again if it failed, and
-	// one that did not fail is written without the field. Every run listed is
-	// added. Nil remembers nothing.
+	// Jobless is what the job listing of each run answered: true when it
+	// named no job of the attempt, false when it named one or was refused.
+	// Every run listed is added. A failure's row is written only once this or
+	// its listing in the pass says, and carries what it says as `jobless`
+	// (see runJobless) on every pass that writes the row, listed or not, so
+	// that Elasticsearch, which replaces a document whole, never puts back a
+	// failure that ran nothing. A failure missing here, one of Expanded a
+	// release that kept no such thing remembered included, is listed again.
+	// Nil remembers nothing, and every failure is then listed by every pass.
 	Jobless map[RunKey]bool
 	// PerPage is how many runs a page of the listing holds. Zero means a
 	// hundred, the most GitHub serves and what a first sweep and a backfill
@@ -274,10 +274,10 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 	ask := unread == nil || runAlone(unread)
 	concluded, holding, heldErr := a.held(ctx, c, repo, runs, now, ask)
 	listsJobs := a.Jobs
-	a.Jobs = a.Jobs && ask && (heldErr == nil || runAlone(heldErr))
 	// The held runs that concluded off the pages go first, so that a cap on
 	// the job listings reaches them last.
-	points, expanded, err := a.runPoints(ctx, c, repo, append(concluded, runs...), base)
+	points, expanded, err := a.runPoints(ctx, c, repo, append(concluded, runs...), base,
+		ask && (heldErr == nil || runAlone(heldErr)))
 	holding.settle(a.Held, points, now, func(key RunKey) bool {
 		if _, before := a.Expanded[key]; before || !listsJobs {
 			return true
@@ -458,8 +458,18 @@ func runAlone(err error) bool {
 // and returned, and the run is not remembered, so the next sweep asks again.
 // When it ends the listings with other runs unasked, or is not about its run at
 // all, the error is a *JobsUnaskedError.
-func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all []runRow, base map[string]string) (points []sink.Point, expanded []RunKey, err error) {
-	l := &jobListing{ask: a.Jobs, w: a.walk()}
+//
+// The one run that waits for its listing is a failure: only the listing tells
+// one that ran nothing (see runJobless), and its row is written once that is
+// known, as a run whose end is not known waits for its timing (see ended).
+// Written before, it was counted as a failure by the exporter, which counts
+// every row it is handed and cannot take one back, and kept a duration of
+// the whole wait in the stores that merge a later row's fields into it, beside
+// the row the next pass wrote saying it ran nothing. ask is whether the
+// listings may be asked at all in this pass, which a failure that is about
+// every request has already refused.
+func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all []runRow, base map[string]string, ask bool) (points []sink.Point, expanded []RunKey, err error) {
+	l := &jobListing{ask: ask, w: a.walk()}
 	timing := true
 	for i := range all {
 		r := &all[i]
@@ -474,16 +484,22 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 			err = errors.Join(err, endErr)
 			timing = timing && runAlone(endErr)
 		}
-		jp, jobless, told, listErr := a.jobsOf(ctx, c, repo, r, base, l)
+		jp, none, told, listErr := a.jobsOf(ctx, c, repo, r, base, l)
 		points = append(points, jp...)
 		err = errors.Join(err, listErr)
 		if end.IsZero() {
 			continue // its row waits for a pass that can tell where it finished: see ended
 		}
-		fields := workflowRunFields(r, base, lasted, known && !runJobless(r, told && jobless))
-		if told {
-			fields["jobless"] = jobless
+		if r.Conclusion == "failure" && !told {
+			continue // its row waits for a pass whose listing answered: see above
 		}
+		jobless := runJobless(r, none)
+		fields := workflowRunFields(r, base, lasted, known && !jobless)
+		// On every row, so that the column exists in every store that has
+		// the table from the first pass on: the dashboards name it, and
+		// InfluxDB 3 and PostgreSQL refuse a query naming a column no row
+		// carries.
+		fields["jobless"] = jobless
 		points = append(points, sink.Point{
 			Measurement: "gh_workflow_run",
 			Tags: merge(base, map[string]string{
@@ -520,38 +536,50 @@ type jobListing struct {
 }
 
 // jobsOf lists the jobs of one run when this pass should, and says what its
-// listing answered, now or as the memory keeps it: jobless, and told when
-// either one says. The error is the listing's, already counted in l.
-func (a Actions) jobsOf(ctx context.Context, c *ghapi.Client, repo Repo, r *runRow, base map[string]string, l *jobListing) (points []sink.Point, jobless, told bool, err error) {
+// listing answered, now or as the memory keeps it: none, and told when either
+// one says. The error is the listing's, already counted in l.
+//
+// A failure is listed whenever neither has told, past MaxJobRuns and in a
+// backfill told not to read jobs too, since its row waits for the answer (see
+// runPoints). A run nobody approved is created 30 days before it fails, so in
+// a listing ordered by creation it is behind every run since, past the cap of
+// the first sweep and of every run of the Action, whose state file is new each
+// time, and a cap that left it unlisted left it a failure of 30 days for good.
+// It costs a request a failure: production's 30 days to 2026-12-09 held 894
+// failures of 18,046 runs. A backfill that reads no jobs keeps what it learns
+// and writes none of the jobs.
+func (a Actions) jobsOf(ctx context.Context, c *ghapi.Client, repo Repo, r *runRow, base map[string]string, l *jobListing) (points []sink.Point, none, told bool, err error) {
 	key := RunKey{ID: r.ID, Attempt: r.RunAttempt}
 	_, written := a.Expanded[key]
-	jobless, told = a.Jobless[key]
-	// A failed run remembered without what its listing answered is asked
-	// again, once: it may be one that ran nothing, and only the listing says
-	// so. Without that memory there is nothing to fill in.
-	again := written && !told && a.Jobless != nil && r.Conclusion == "failure"
-	if !a.Jobs || (written && !again) || (a.MaxJobRuns > 0 && len(l.expanded) >= a.MaxJobRuns) {
-		return nil, jobless, told, nil
+	none, told = a.Jobless[key]
+	needed := r.Conclusion == "failure" && !told
+	wanted := a.Jobs && !written && (a.MaxJobRuns == 0 || len(l.expanded) < a.MaxJobRuns)
+	if !wanted && !needed {
+		return nil, none, told, nil
 	}
 	if !l.ask {
-		l.unasked = l.unasked || (!written && !l.w.past(r.UpdatedAt))
-		return nil, jobless, told, nil
+		l.unasked = l.unasked || ((!written || needed) && !l.w.past(r.UpdatedAt))
+		return nil, none, told, nil
 	}
-	points, none, err := a.jobsFor(ctx, c, repo, r, base)
+	points, listedNone, err := a.jobsFor(ctx, c, repo, r, base)
 	if err != nil {
 		l.refused++
 		alone := runAlone(err)
 		l.ask = alone && l.refused < maxRefusedRuns
 		l.unasked = l.unasked || (!alone && !l.w.past(r.UpdatedAt))
-		return nil, jobless, told, err
+		return nil, none, told, err
+	}
+	none = listedNone
+	if a.Jobless != nil {
+		a.Jobless[key] = none
+	}
+	if !a.Jobs {
+		return nil, none, true, nil
 	}
 	// Counted even when the listing answered nothing, and so remembered: a
 	// run whose jobs are gone stays gone, and asking again every sweep is the
 	// round trip the memory exists to save.
 	l.expanded = append(l.expanded, key)
-	if a.Jobless != nil {
-		a.Jobless[key] = none
-	}
 	return points, none, true, nil
 }
 
@@ -567,9 +595,10 @@ func (a Actions) jobsOf(ctx context.Context, c *ghapi.Client, repo Repo, r *runR
 const runLifetime = 35 * 24 * time.Hour
 
 // runJobless reports whether a run concluded failure without running a job,
-// jobless being what its job listing answered, and so decided nothing: the
-// dashboards count it as neither a success nor a failure, and its row carries
-// no duration_seconds, which is no time any job ran.
+// none being whether its job listing named no job of its attempt, and so
+// decided nothing: the dashboards count it as neither a success nor a failure,
+// and its row carries no duration_seconds, which is no time any job ran. It is
+// the `jobless` field of every row, false on every run that did not fail.
 //
 // It is what a run nobody approved becomes. GitHub expires one at 30 days and
 // concludes it failure, and closing its pull request does the same at the
@@ -590,8 +619,8 @@ const runLifetime = 35 * 24 * time.Hour
 // does. The other conclusions keep their meaning: startup_failure, a workflow
 // file GitHub could not read, is that file's failure whether or not a job
 // was listed.
-func runJobless(r *runRow, jobless bool) bool {
-	return jobless && r.Conclusion == "failure"
+func runJobless(r *runRow, none bool) bool {
+	return none && r.Conclusion == "failure"
 }
 
 // runStart is when the run's latest attempt began.

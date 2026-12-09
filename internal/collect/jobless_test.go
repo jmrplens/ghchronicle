@@ -1,8 +1,10 @@
 package collect
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,10 +35,9 @@ func joblessPass(t *testing.T, f *heldFake, held []HeldRun, expanded map[RunKey]
 	return points
 }
 
-// TestARunNobodyApprovedRanNothing is item 15 of 2.11.0's pending list: a
-// held run GitHub expired is written as the failure it reports, saying that
-// it ran no job, with no duration, where 2.11.0 wrote a failure lasting 30
-// days. The next pass, which lists no job again, writes the same row from
+// TestARunNobodyApprovedRanNothing: a held run GitHub expired is written as
+// the failure it reports, saying that it ran no job, with no duration, where
+// earlier releases wrote a failure lasting 30 days. The next pass, which lists no job again, writes the same row from
 // what the memory kept: Elasticsearch replaces a document whole, and a row
 // without the field would be a failure there again.
 func TestARunNobodyApprovedRanNothing(t *testing.T) {
@@ -84,9 +85,10 @@ func TestARunNobodyApprovedRanNothing(t *testing.T) {
 
 // TestOnlyAFailureThatRanNothingLosesItsDuration: a run that listed a job is
 // jobless false and keeps its duration, and so does a run canceled before any
-// job, which runJobless leaves to the conclusion it has, as it does
-// startup_failure. A listing that names only another attempt's jobs ran
-// nothing of this one.
+// job, and startup_failure, which runJobless leaves to the conclusion they
+// have. A listing that names only another attempt's jobs ran nothing of this
+// one. Every row carries the field, which is what makes the column exist in
+// every store from the first pass on.
 func TestOnlyAFailureThatRanNothingLosesItsDuration(t *testing.T) {
 	t.Parallel()
 	f := newHeldFake(t)
@@ -107,8 +109,8 @@ func TestOnlyAFailureThatRanNothingLosesItsDuration(t *testing.T) {
 		jobless, lasted bool
 	}{
 		1000163201: {false, true},
-		1000163202: {true, true},
-		1000163203: {true, true},
+		1000163202: {false, true},
+		1000163203: {false, true},
 		1000163204: {true, false},
 	} {
 		rows := runRows(points, id)
@@ -126,9 +128,10 @@ func TestOnlyAFailureThatRanNothingLosesItsDuration(t *testing.T) {
 // TestAFailedRunRememberedWithoutItsAnswerIsListedOnce: a cache file of an
 // earlier release remembers runs whose jobs it wrote and not what the listing
 // answered. A failure among them is listed again, once, since it may be one
-// that ran nothing; a success is written without the field and not asked.
-// Production's four held runs of jmrplens/TFG-TFM_EPS were listed by 2.10.0
-// while they waited, under the attempt they will fail in.
+// that ran nothing; a success is not asked, and is written jobless false,
+// which is all the field says of a run that did not fail. Production's four
+// held runs of jmrplens/TFG-TFM_EPS were listed by 2.10.0 while they waited,
+// under the attempt they will fail in.
 func TestAFailedRunRememberedWithoutItsAnswerIsListedOnce(t *testing.T) {
 	t.Parallel()
 	f := newHeldFake(t)
@@ -147,8 +150,8 @@ func TestAFailedRunRememberedWithoutItsAnswerIsListedOnce(t *testing.T) {
 		if rows := runRows(points, 1000163301); len(rows) != 1 || rows[0].Fields["jobless"] != true {
 			t.Errorf("the failure was written as %v, want it to say it ran no job", rows)
 		}
-		if rows := runRows(points, 1000163302); len(rows) != 1 || rows[0].Fields["jobless"] != nil {
-			t.Errorf("the success was written as %v, want no jobless field", rows)
+		if rows := runRows(points, 1000163302); len(rows) != 1 || rows[0].Fields["jobless"] != false {
+			t.Errorf("the success was written as %v, want jobless false", rows)
 		}
 	}
 	if n := len(f.calls(fmt.Sprintf("%s/%d/jobs", runsPath, 1000163301))); n != 1 {
@@ -159,10 +162,13 @@ func TestAFailedRunRememberedWithoutItsAnswerIsListedOnce(t *testing.T) {
 	}
 }
 
-// TestARunWhoseJobsWereNotReadSaysNothing: a pass that reads no jobs, a
-// backfill told not to, writes no jobless field for a run it was never told
-// about, and the one the memory holds as it was told.
-func TestARunWhoseJobsWereNotReadSaysNothing(t *testing.T) {
+// TestABackfillThatReadsNoJobsStillAsksAFailure: a backfill told not to read
+// jobs lists the jobs of a failure nobody told it about, for whether it ran
+// anything, and writes none of them; a failure the memory holds is not asked,
+// and a success is not asked either. Without the listing the failure that ran
+// nothing was written back as a failure lasting its whole wait, which
+// Elasticsearch, replacing the document whole, kept.
+func TestABackfillThatReadsNoJobsStillAsksAFailure(t *testing.T) {
 	t.Parallel()
 	f := newHeldFake(t)
 	start := testNow.Add(-2 * time.Hour)
@@ -170,18 +176,124 @@ func TestARunWhoseJobsWereNotReadSaysNothing(t *testing.T) {
 	f.listing = []string{
 		runJSON(1000163401, 1, "completed", "failure", start, start, end),
 		runJSON(1000163402, 1, "completed", "failure", start, start, end),
+		runJSON(1000163403, 1, "completed", "failure", start, start, end),
+		finishedJSON(1000163404, end),
 	}
-	a := Actions{Jobs: false, Jobless: map[RunKey]bool{{ID: 1000163402, Attempt: 1}: true}, Walk: Walk{Pages: 1}}
+	f.noJobs(1000163401)
+	f.jobs(1000163403, 1, start, end)
+	f.jobs(1000163404, 1, start, end)
+	jobless := map[RunKey]bool{{ID: 1000163402, Attempt: 1}: true}
+	a := Actions{Jobs: false, Jobless: jobless, Walk: Walk{Pages: 1}}
 	points, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows := runRows(points, 1000163401); len(rows) != 1 || rows[0].Fields["jobless"] != nil ||
-		rows[0].Fields["duration_seconds"] == nil {
-		t.Errorf("the run nobody listed was written as %v, want its duration and no jobless field", rows)
+	for id, want := range map[int64]bool{1000163401: true, 1000163402: true, 1000163403: false, 1000163404: false} {
+		rows := runRows(points, id)
+		if len(rows) != 1 || rows[0].Fields["jobless"] != want {
+			t.Errorf("%d was written as %v, want jobless %v", id, rows, want)
+			continue
+		}
+		if _, lasted := rows[0].Fields["duration_seconds"]; lasted == want {
+			t.Errorf("%d: a duration %v with jobless %v", id, lasted, want)
+		}
 	}
-	if rows := runRows(points, 1000163402); len(rows) != 1 || rows[0].Fields["jobless"] != true ||
-		rows[0].Fields["duration_seconds"] != nil {
-		t.Errorf("the run the memory holds was written as %v, want it to say it ran nothing", rows)
+	for id, want := range map[int64]int{1000163401: 1, 1000163402: 0, 1000163403: 1, 1000163404: 0} {
+		if n := len(f.calls(fmt.Sprintf("%s/%d/jobs", runsPath, id))); n != want {
+			t.Errorf("%d listed %d times, want %d", id, n, want)
+		}
+	}
+	if jobs := byMeasurement(points)["gh_workflow_job"]; len(jobs) != 0 {
+		t.Errorf("a backfill told not to read jobs wrote %d", len(jobs))
+	}
+	if !jobless[RunKey{ID: 1000163401, Attempt: 1}] {
+		t.Errorf("the memory does not keep what the listing answered: %v", jobless)
+	}
+}
+
+// TestAFailureWaitsForItsListing is what a failure's row waited for before it
+// was written. Its listing answered 502 twice: the run has no row in that
+// pass and stays held, and the next pass, whose listing answers, writes the
+// one row, saying it ran no job. Written in the first pass, it was a failure
+// lasting 30 days that the exporter counted, and kept counting, beside the
+// row of the second, which it counted again as a run that ran nothing.
+func TestAFailureWaitsForItsListing(t *testing.T) {
+	t.Parallel()
+	f := newHeldFake(t)
+	created := testNow.Add(-expiry - time.Hour)
+	ended := created.Add(expiry)
+	f.run(waitingRun, runJSON(waitingRun, 1, "completed", "failure", created, created, ended), 0)
+	listing := fmt.Sprintf("%s/%d/jobs", runsPath, waitingRun)
+	f.status(listing, http.StatusBadGateway, "boom")
+	expanded, jobless := map[RunKey]time.Time{}, map[RunKey]bool{}
+	held := []HeldRun{{ID: waitingRun, Repo: testRepo.FullName, Created: created}}
+
+	h := &Holding{}
+	a := Actions{Jobs: true, Expanded: expanded, Jobless: jobless, Walk: Walk{Pages: 1}, Held: held, Holding: h}
+	first, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Error("the listing answered 502 and the pass did not fail")
+	}
+	if rows := runRows(first, waitingRun); len(rows) != 0 {
+		t.Fatalf("the failure was written before its listing answered: %v", rows)
+	}
+	if slices.Contains(h.Released, waitingRun) || len(h.Expired) != 0 || len(h.Final) != 0 {
+		t.Fatalf("the run was let go with no row: %+v", h)
+	}
+
+	f.noJobs(waitingRun)
+	second := joblessPass(t, f, held, expanded, jobless, testNow.Add(15*time.Minute))
+	rows := runRows(second, waitingRun)
+	if len(rows) != 1 || rows[0].Fields["jobless"] != true {
+		t.Fatalf("the pass whose listing answered wrote %v, want one row saying it ran no job", rows)
+	}
+	if _, lasted := rows[0].Fields["duration_seconds"]; lasted {
+		t.Error("the run that ran nothing was given a duration")
+	}
+
+	rd := sink.NewReducer()
+	var series []string
+	for _, pass := range [][]sink.Point{first, second} {
+		gauges, _ := rd.Reduce(pass)
+		for _, g := range gauges {
+			if g.Measurement == "gh_workflow_runs" && g.Tags["conclusion"] == "failure" {
+				series = append(series, g.Tags["jobless"])
+			}
+		}
+	}
+	if len(series) != 1 || series[0] != "true" {
+		t.Errorf("the exporter counted the run in the series %q, want only the one of runs that ran nothing", series)
+	}
+}
+
+// TestAFailureIsNotWrittenWhenNoListingMayBeAsked: a token refused by the
+// listing of an earlier run stops the listings of the pass, and a failure
+// behind it, inside the window, is left for the next pass with the error that
+// says jobs were left unasked, which keeps the pass after a stop from being
+// marked.
+func TestAFailureIsNotWrittenWhenNoListingMayBeAsked(t *testing.T) {
+	t.Parallel()
+	f := newHeldFake(t)
+	start := testNow.Add(-time.Hour)
+	end := start.Add(10 * time.Minute)
+	f.listing = []string{
+		finishedJSON(1000163501, end.Add(time.Minute)),
+		runJSON(1000163502, 1, "completed", "failure", start, start, end),
+	}
+	f.status(fmt.Sprintf("%s/%d/jobs", runsPath, 1000163501), http.StatusUnauthorized, "bad credentials")
+	f.noJobs(1000163502)
+	a := Actions{Since: testNow.Add(-2 * time.Hour), Jobs: true, Expanded: map[RunKey]time.Time{}, Jobless: map[RunKey]bool{}, Walk: Walk{Pages: 1}}
+	points, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+	if _, unasked := errors.AsType[*JobsUnaskedError](err); !unasked {
+		t.Errorf("the pass answered %v, want a *JobsUnaskedError", err)
+	}
+	if rows := runRows(points, 1000163502); len(rows) != 0 {
+		t.Errorf("the failure nobody asked about was written: %v", rows)
+	}
+	if rows := runRows(points, 1000163501); len(rows) != 1 {
+		t.Errorf("the success was written %d times, want once whatever its listing answered", len(rows))
+	}
+	if n := len(f.calls(fmt.Sprintf("%s/%d/jobs", runsPath, 1000163502))); n != 0 {
+		t.Errorf("the failure was listed %d times after the token was refused", n)
 	}
 }

@@ -118,8 +118,8 @@ func TestARunApprovedAfterItWasListed(t *testing.T) {
 // TestARunClosedWithoutApproval: the pull request is closed while its run
 // waits, which concludes that attempt failure at the close. Two sweeps write
 // one row of it, there, and let it go. It ran nothing, so the row says it ran
-// no job and carries no duration, where up to 2.11.0's pending list it was a
-// failure lasting the whole wait.
+// no job and carries no duration, where earlier releases wrote a failure
+// lasting the whole wait.
 func TestARunClosedWithoutApproval(t *testing.T) {
 	t.Parallel()
 	points, states := heldSweeps(t, fakegh.Waiting, fakegh.Closed)

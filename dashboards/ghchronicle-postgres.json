@@ -5299,7 +5299,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
+              "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
               "refId": "D"
             },
             {
@@ -5552,7 +5552,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Median\", percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_seconds) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Median\", percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_seconds) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND NOT (conclusion = 'failure' AND jobless IS TRUE) GROUP BY 1 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5838,7 +5838,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Duration\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name COLLATE \"C\" LIMIT 30",
+              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", percentile_cont(0.5) WITHIN GROUP (ORDER BY CASE WHEN NOT (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN duration_seconds END) AS \"Duration\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name COLLATE \"C\" LIMIT 30",
               "refId": "A"
             }
           ],

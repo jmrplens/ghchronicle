@@ -3587,6 +3587,36 @@ cached](https://docs.jmrp.io/ghchronicle/install/actions/): without it, a run cl
 approval between two runs of the Action, once behind the pages one reads, gets
 no row.
 
+#### A run nobody approved
+
+GitHub concludes a run nobody approved `failure`, at 30 days or when its pull
+request closes, having run nothing. From the first start every run's row
+carries `jobless`, true on such a run, which then has no duration, and the
+dashboards count it as neither a success nor a failure. The runs an earlier
+release stored that way stay failures, with the whole wait as their duration,
+until they are read again, which an ordinary pass, reading its two hours,
+does not do. A backfill of `actions` with `backfill.jobs: false` reads them:
+it lists the runs a hundred a request and the jobs of each failed run alone,
+one request a failure, writing none of the jobs. A `since` that reaches the
+oldest failure the store should correct is enough:
+
+```yaml
+backfill:
+  since: 60d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+Production's store held 54 such runs on 2026-12-09, from 2026-10-16 to
+2026-11-09, among 5,960 failures back to 2025-10-30. A row rewritten this way
+keeps its old duration in InfluxDB and PostgreSQL, which merge a later write's
+fields into a row, and every panel there that reads a run's duration leaves it
+out; Graphite keeps it too, and no panel there can leave it out. Loki holds the
+new line, "without running a job", beside the old one.
+
 #### A repository is known by its id
 
 The first start records each repository's GitHub id in `repo_ids`. From then
