@@ -324,10 +324,13 @@ func (in *Input) check(f *renameFound, answers map[string]collect.Followed, err 
 	case a.ID != f.RepoID:
 		f.verdict, f.check = refused, fmt.Sprintf("GitHub serves another repository at %s (id %d), so its rows "+
 			"are left as they are", f.From, a.ID)
-	case strings.EqualFold(a.Name, f.From):
+	case a.Name == f.From:
 		// A store names the newest name by its newest row, and a row
 		// written late under the old name, a star GitHub listed late,
 		// would turn the rename around and remove the current name's rows.
+		// Compared exactly: GitHub answers a name in any case with the
+		// one it serves, and a rename that changed only the case, which
+		// every tag keeps as written, is answered with its new name.
 		f.verdict, f.check = refused, fmt.Sprintf("GitHub still serves id %d as %s, so that is the name now and "+
 			"its rows are left as they are", f.RepoID, f.From)
 	case a.Name != f.To:

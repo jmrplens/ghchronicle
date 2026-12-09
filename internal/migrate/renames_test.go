@@ -258,6 +258,41 @@ func TestARenameIsRefusedOnceTheOldNameIsAnotherRepository(t *testing.T) {
 	}
 }
 
+// TestARenameOfTheCaseAloneIsARename: GitHub answers a name in any case with
+// the one it serves, so the old name of a rename that changed only its case
+// is answered with the new one, which is a confirmation and not the old name
+// still being served; the stores keep both spellings apart, and the doubles
+// go like any other rename's.
+func TestARenameOfTheCaseAloneIsARename(t *testing.T) {
+	t.Parallel()
+	const upper = "jmrplens/SafeKeel"
+	in, _, _ := renameInput(t, map[string]collect.Followed{upper: {Name: newName, ID: renameID}})
+	in.State.Renames = nil
+	in.State.RecordRename(run.Rename{RepoID: renameID, From: upper, To: newName, Found: renamedAt, By: "listing"})
+	p := Make(t.Context(), in)
+	for _, st := range p.Stores {
+		for _, ri := range st.Renames {
+			// Graphite is noted for every rename: whisper deletes no point.
+			if ri.Rename.From != upper || st.Name == "graphite" {
+				continue
+			}
+			if ri.Status == Noted || strings.Contains(ri.Check, "still serves") {
+				t.Errorf("%s: the rename of the case alone is %s: %s", st.Name, ri.Status, ri.Check)
+			}
+			if want := "GitHub answers " + upper + " as " + newName + " with the same id"; ri.Check != want {
+				t.Errorf("%s: the check reads %q, want %q", st.Name, ri.Check, want)
+			}
+		}
+	}
+	p.SettleRenames(in.State, in.Now)
+	key := run.Rename{RepoID: renameID, From: upper}.Key()
+	for name, rec := range in.State.Stores {
+		if _, noted := rec.Noted[key]; noted && name != "graphite" {
+			t.Errorf("-migrate -yes would record the rename of the case alone as noted in %s", name)
+		}
+	}
+}
+
 // TestARenameIsCheckedAgainAtApply: -migrate -yes makes its plan again, with
 // GitHub asked again, so an old name taken by another repository since the
 // dry run removes nothing.
