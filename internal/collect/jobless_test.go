@@ -297,3 +297,101 @@ func TestAFailureIsNotWrittenWhenNoListingMayBeAsked(t *testing.T) {
 		t.Errorf("the failure was listed %d times after the token was refused", n)
 	}
 }
+
+// TestAFailureWhoseListingIsRefusedIsHeldUntilWritten: a failure of the pages
+// whose job listing answers 502 twice has no row in that pass, and is held,
+// so that a later pass asks about it on its own once the pages no longer show
+// it, as they did not within the hour on a busy repository. Waiting for the
+// next pass's pages, it was lost for good when the refusal outlasted them:
+// GitHub refused one run's listing for 41 hours (2026-11-24 to 26).
+func TestAFailureWhoseListingIsRefusedIsHeldUntilWritten(t *testing.T) {
+	t.Parallel()
+	f := newHeldFake(t)
+	start := testNow.Add(-time.Hour)
+	end := start.Add(10 * time.Minute)
+	const failed = int64(1000163601)
+	failure := runJSON(failed, 1, "completed", "failure", start, start, end)
+	f.listing = []string{failure}
+	listing := fmt.Sprintf("%s/%d/jobs", runsPath, failed)
+	f.status(listing, http.StatusBadGateway, "boom")
+	expanded, jobless := map[RunKey]time.Time{}, map[RunKey]bool{}
+
+	h := &Holding{}
+	a := Actions{Jobs: true, Expanded: expanded, Jobless: jobless, Walk: Walk{Pages: 1}, Holding: h}
+	first, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Error("the listing answered 502 and the pass did not fail")
+	}
+	if rows := runRows(first, failed); len(rows) != 0 {
+		t.Fatalf("the failure was written before its listing answered: %v", rows)
+	}
+	if len(h.Unwritten) != 1 || h.Unwritten[0].ID != failed || !h.Unwritten[0].Created.Equal(start) {
+		t.Fatalf("held %+v, want the failure whose listing answered 502", h.Unwritten)
+	}
+
+	// The pages have moved on, and the listing answers.
+	f.listing = []string{finishedJSON(1000163602, testNow)}
+	f.run(failed, failure, 0)
+	f.noJobs(failed)
+	later := testNow.Add(3 * time.Hour)
+	held := h.Unwritten
+	h = &Holding{}
+	a = Actions{Jobs: true, Expanded: expanded, Jobless: jobless, Walk: Walk{Pages: 1}, Held: held, Holding: h}
+	second, err := a.Collect(ctx(t), f.Client, testRepo, later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := runRows(second, failed)
+	if len(rows) != 1 || rows[0].Fields["jobless"] != true {
+		t.Fatalf("the pass whose listing answered wrote %v, want one row saying it ran no job", rows)
+	}
+	if f.asked(failed) != 1 {
+		t.Errorf("the held failure was asked about %d times, want once", f.asked(failed))
+	}
+	if !slices.Contains(h.Released, failed) || len(h.Unwritten) != 0 {
+		t.Errorf("held %+v, want the failure released once written", h)
+	}
+}
+
+// TestAHeldFailurePastItsLifetimeWaitsForItsListing: a held run past the
+// lifetime of a run that answers failure, and whose job listing answers 502,
+// is kept held rather than let go with no row; the pass whose listing answers
+// writes it and lets it go. Let go unwritten, a run that 2.10.0 wrote had no
+// row in any store.
+func TestAHeldFailurePastItsLifetimeWaitsForItsListing(t *testing.T) {
+	t.Parallel()
+	f := newHeldFake(t)
+	created := testNow.Add(-36 * 24 * time.Hour)
+	ended := created.Add(expiry)
+	f.run(waitingRun, runJSON(waitingRun, 1, "completed", "failure", created, created, ended), 0)
+	f.status(fmt.Sprintf("%s/%d/jobs", runsPath, waitingRun), http.StatusBadGateway, "boom")
+	held := []HeldRun{{ID: waitingRun, Repo: testRepo.FullName, Created: created}}
+	expanded, jobless := map[RunKey]time.Time{}, map[RunKey]bool{}
+
+	h := &Holding{}
+	a := Actions{Jobs: true, Expanded: expanded, Jobless: jobless, Walk: Walk{Pages: 1}, Held: held, Holding: h}
+	first, err := a.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Error("the listing answered 502 and the pass did not fail")
+	}
+	if rows := runRows(first, waitingRun); len(rows) != 0 {
+		t.Fatalf("written before its listing answered: %v", rows)
+	}
+	if len(h.Expired) != 0 || len(h.Final) != 0 || len(h.Released) != 0 || len(h.Unwritten) != 0 {
+		t.Fatalf("the failure past its lifetime was let go with no row: %+v", h)
+	}
+
+	f.noJobs(waitingRun)
+	h = &Holding{}
+	a = Actions{Jobs: true, Expanded: expanded, Jobless: jobless, Walk: Walk{Pages: 1}, Held: held, Holding: h}
+	second, err := a.Collect(ctx(t), f.Client, testRepo, testNow.Add(15*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := runRows(second, waitingRun); len(rows) != 1 || rows[0].Fields["jobless"] != true {
+		t.Fatalf("the pass whose listing answered wrote %v, want one row saying it ran no job", rows)
+	}
+	if !slices.Equal(h.Final, []int64{waitingRun}) || len(h.Expired) != 0 {
+		t.Errorf("%+v, want the run final once written", h)
+	}
+}

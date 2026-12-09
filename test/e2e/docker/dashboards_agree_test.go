@@ -151,7 +151,7 @@ var dashboardsDiffer = []dashboardDiffer{
 	// duration, which is the path Graphite counts this table's runs by.
 	{
 		title: "Workflows", stores: []string{"graphite"},
-		reason: "Runs counts the runs that carry a duration: a run that ran no job, " +
+		reason: "Runs counts the runs that carry a duration: a run 2.11.0 wrote that ran no job, " +
 			"and one GitHub moved whose timing it no longer serves, carry none.",
 		only: []string{"Runs"},
 	},

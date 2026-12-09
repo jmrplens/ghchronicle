@@ -106,6 +106,7 @@ type portRef struct {
 // collide with whatever else the machine is already running.
 var published = []portRef{
 	{"influxdb", 8181},
+	{"influxdb-floor", 8181},
 	{"postgres", 5432},
 	{"elasticsearch", 9200},
 	{"graphite", 2003},
@@ -125,6 +126,9 @@ type Stack struct {
 	InfluxURL      string
 	InfluxDatabase string
 	InfluxToken    string
+	// InfluxFloorURL is the oldest InfluxDB 3 Core the dashboard's run panels
+	// answer on, which nothing but influxdb_floor_test.go writes to.
+	InfluxFloorURL string
 
 	PostgresHost     string
 	PostgresPort     string
@@ -268,6 +272,7 @@ func newStack(dir string, addrs map[portRef]string, boot map[string]time.Duratio
 		InfluxURL:      "http://" + addrs[portRef{"influxdb", 8181}],
 		InfluxDatabase: influxDatabase,
 		InfluxToken:    influxToken,
+		InfluxFloorURL: "http://" + addrs[portRef{"influxdb-floor", 8181}],
 
 		PostgresHost:     host,
 		PostgresPort:     port,
@@ -367,6 +372,7 @@ type check struct {
 // ship one binary and no shell, so nothing inside them can run a probe.
 var checks = []check{
 	{"influxdb", portRef{"influxdb", 8181}, httpGet("/health")},
+	{"influxdb-floor", portRef{"influxdb-floor", 8181}, httpGet("/health")},
 	{"postgres", portRef{"postgres", 5432}, dialTCP},
 	{"elasticsearch", portRef{"elasticsearch", 9200}, httpGet("/_cluster/health?wait_for_status=yellow&timeout=1s")},
 	{"graphite-carbon", portRef{"graphite", 2003}, dialTCP},

@@ -114,10 +114,19 @@ type Actions struct {
 	Holding *Holding
 }
 
-// Holding is what one pass did with the runs waiting for approval.
+// Holding is what one pass did with the runs waiting for approval, and with
+// the runs it could not write a row of yet (Unwritten).
 type Holding struct {
 	// Held is the runs this pass found waiting that Held did not name.
 	Held []HeldRun
+	// Unwritten is the runs the pages showed concluded that this pass could
+	// write no row of and Held did not name: a failure whose job listing did
+	// not answer, or a run whose end could not be told (see runPoints). They
+	// are held as a run waiting for approval is, and asked about on their own
+	// once the pages no longer show them, until a pass writes the row: the
+	// next pass reads only back to its window, and a run of a busy repository
+	// leaves the pages it reads within the hour.
+	Unwritten []HeldRun
 	// Released is the held runs this pass wrote the row of, and the jobs of
 	// unless jobs are not read, which stay held until every sink has taken
 	// them: see settle.
@@ -134,8 +143,10 @@ type Holding struct {
 	Seeded bool
 
 	// decided is the held runs this pass had an answer about, which is what
-	// lets one past its lifetime go: see settle.
-	decided map[int64]bool
+	// lets one past its lifetime go, and concluded the ones of those it found
+	// concluded, which only a row lets go: see settle.
+	decided   map[int64]bool
+	concluded map[int64]bool
 }
 
 // RunKey is the identity of one attempt of a workflow run. The attempt is
@@ -284,6 +295,7 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 		}
 		return slices.Contains(expanded, key)
 	})
+	holding.unwritten(a.Held, runs, points, repo)
 	if a.Holding != nil {
 		*a.Holding = *holding
 	}
@@ -449,19 +461,22 @@ func runAlone(err error) bool {
 //
 // A run whose jobs could not be listed costs its jobs and nothing else. Every
 // run here is already in hand, so each is rendered whatever the listings
-// answered, and the runs behind the one that failed are still asked for
-// theirs. It used to end the walk there: GitHub answered 502 to the job
-// listing of one run for 41 hours (2026-11-24 to 26, 326 answers, each after
-// ten seconds), and for as long as it did that run had no row, the runs behind
-// it were not read and the repository's total and cache went unwritten. A
-// backfill would have stopped at it every time. It is still a failure, joined
-// and returned, and the run is not remembered, so the next sweep asks again.
-// When it ends the listings with other runs unasked, or is not about its run at
-// all, the error is a *JobsUnaskedError.
+// answered, but for a failure (below), and the runs behind the one that failed
+// are still asked for theirs. It used to end the walk there: GitHub answered
+// 502 to the job listing of one run for 41 hours (2026-11-24 to 26, 326
+// answers, each after ten seconds), and for as long as it did that run had no
+// row, the runs behind it were not read and the repository's total and cache
+// went unwritten. A backfill would have stopped at it every time. It is still
+// a failure, joined and returned, and the run is not remembered, so the next
+// sweep asks again. When it ends the listings with other runs unasked, or is
+// not about its run at all, the error is a *JobsUnaskedError.
 //
 // The one run that waits for its listing is a failure: only the listing tells
 // one that ran nothing (see runJobless), and its row is written once that is
 // known, as a run whose end is not known waits for its timing (see ended).
+// Either is held (Holding.Unwritten) and asked about on its own once off the
+// pages, until a pass writes it: the next pass reads only back to its window,
+// and a failure refused for as long as that 502 lasted would have left it.
 // Written before, it was counted as a failure by the exporter, which counts
 // every row it is handed and cannot take one back, and kept a duration of
 // the whole wait in the stores that merge a later row's fields into it, beside

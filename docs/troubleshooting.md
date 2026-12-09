@@ -321,7 +321,8 @@ A family that is not due yet simply does not appear.
 > repository's id and the renames found: a repository renamed while the file
 > is gone is read as a new one under its new name, and an `exclude` entry
 > naming its old name no longer excludes it. `held_runs` are the runs waiting
-> for approval: one approved or closed while the file is gone gets no row. See
+> for approval and the failures waiting for their job listing: one approved or
+> closed while the file is gone gets no row. See
 > [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).

@@ -255,8 +255,9 @@ func TestASweepThatFailedKeepsTheJobsItHadAlreadyCollected(t *testing.T) {
 	// One run that cannot list its jobs loses its jobs and nothing else: every
 	// run keeps its row, and so does the repository's total. The one that
 	// failed is the exception: whether it ran anything only its listing says
-	// (see runPoints), so its row waits for the next pass, as a run whose end
-	// is not known does.
+	// (see runPoints), so its row waits for a pass whose listing answers, as a
+	// run whose end is not known does, and it is held until then (see
+	// TestAFailureWhoseListingIsRefusedIsHeldUntilWritten).
 	if n := len(only(t, points, "gh_workflow_run")); n != 2 {
 		t.Errorf("%d runs written beside the failure whose jobs answered 502, want the other 2", n)
 	}

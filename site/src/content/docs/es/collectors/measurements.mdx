@@ -719,7 +719,9 @@ una que recuerda el [fichero de
 caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado): un fallo se
 lista más allá de las veinte ejecuciones por repositorio de las que un barrido
 lista los jobs, y también en un backfill al que se le dijo que no leyera jobs,
-que no escribe ninguno, y uno cuyo listado falla espera a la pasada siguiente.
+que no escribe ninguno, y uno cuyo listado falla se retiene en `held_runs` del
+[fichero de estado](/ghchronicle/es/configuration/#state_file) y se pregunta
+hasta que una pasada lo escribe.
 Una ejecución que concluyó `failure` con `jobless` a true no lleva
 `duration_seconds`, porque no corrió ningún job, y los dashboards no la cuentan
 ni como éxito ni como fallo. La API de GitHub no dice nada más de una ejecución

@@ -14,6 +14,8 @@
 #
 #   influxdb       the sink that keeps the dated history, and the one whose
 #                  column typing this suite exists to pin down
+#   influxdb-floor the oldest InfluxDB 3 Core the dashboard's run panels
+#                  answer on, asked those panels' queries and nothing else
 #   postgres       the target of the SQL sink's DDL and INSERTs, fed by psql
 #   elasticsearch  the _bulk sink, and the dynamic mapping the dashboards
 #                  aggregate on through the .keyword sub-fields
@@ -66,6 +68,30 @@ services:
     ports:
       - "127.0.0.1:49200-49299:8181"
     mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8181/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
+
+  # InfluxDB 3 Core 3.4.0, the oldest release the InfluxDB dashboard's run
+  # panels answer on: they read gh_workflow_run through a union by name, which
+  # gives a table that holds no jobless the column, and 3.0.0 to 3.3.0 refuse
+  # one at planning ("UNION ALL BY NAME not implemented"). Nothing writes to it
+  # but influxdb_floor_test.go, which holds those panels to it.
+  influxdb-floor:
+    image: influxdb:3.4.0-core
+    command:
+      - influxdb3
+      - serve
+      - --node-id=e2e-floor
+      - --object-store=memory
+      - --http-bind=0.0.0.0:8181
+      - --without-auth
+    ports:
+      - "127.0.0.1:49200-49299:8181"
+    mem_limit: 1g
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://127.0.0.1:8181/health"]
       interval: 2s

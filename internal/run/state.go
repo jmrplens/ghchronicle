@@ -34,8 +34,9 @@ import (
 // back, which the store, asked, shows as a store that never held the old
 // shape. Nothing reads that history back until a backfill of its families.
 // So does held_runs: a run waiting for approval that is approved or closed
-// while the file is gone, once it has left the newest page of its listing, is
-// never asked about again. repo_ids and renames cost what a rename cost before
+// while the file is gone, or a failure still waiting for its job listing to
+// answer, once it has left the newest page of its listing, is never asked
+// about again. repo_ids and renames cost what a rename cost before
 // they were kept: a repository renamed while the file is gone is read under
 // its new name as a new one, its marks left under the old name, and an
 // exclude entry naming the old name no longer excludes it.
@@ -108,8 +109,10 @@ import (
 //     removes, and each store's record keeps Renames once it is applied
 //     there, or -migrate found nothing doubled there. See Rename.
 //   - held_runs: the runs waiting for approval, by repository id in decimal,
-//     each asked about again until it concludes and written only then. See
-//     collect.HeldRun.
+//     each asked about again until it concludes and written only then, and
+//     the runs that concluded and could not be written yet, a failure whose
+//     job listing did not answer among them, asked about until a pass writes
+//     them. See collect.HeldRun and collect.Holding.Unwritten.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.

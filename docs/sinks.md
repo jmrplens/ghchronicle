@@ -79,7 +79,7 @@ sinks:
   dedupe_file: /var/lib/ghchronicle/state-written.bin # default: beside state_file
   dedupe_horizon: 720h # forget a point nothing offers any more
   influxdb:
-    dedupe: true # the default, here and for telegraf, graphite, sql and elasticsearch
+    dedupe: true # the default, here and for telegraf, graphite and elasticsearch, and for sql in the service
 ```
 
 The ledger stores two 64 bit hashes and a day per point, 20 bytes in the file.
@@ -138,8 +138,9 @@ and that row stays at the older value until it changes again, which for a row of
 a past day may be never. Stop the service for a backfill that has to rule this
 out.
 
-The SQL sink keeps no ledger in a `-once`, a card or a backfill unless its
-`dedupe: true` is set in so many words. Its write is done once the statements
+The SQL sink's default is on for the service alone: it keeps no ledger in a
+`-once`, a card or a backfill unless its `dedupe: true` is set in so many words.
+Its write is done once the statements
 reach the file or the pipe, and nothing tells it what was loaded: psql reading a
 `-once` through a pipe goes on past a statement it refused, and a file can
 rotate away before whatever loads it has. So each such run prints every row,
@@ -392,6 +393,14 @@ Use the **InfluxDB 3 datasource in SQL mode** for the shipped dashboard, and
 point it at the database the sink writes to. The dashboard file declares
 `DS_INFLUXDB` as an input, so importing asks you to choose your own datasource
 rather than carrying somebody else's uid.
+
+Every panel of the dashboard answers on InfluxDB 3 Core or Enterprise 3.5.0 and
+later. The run panels that tell a run that ran no job read the runs through a
+union by name, which 3.0.3 to 3.3.0 refuse ("UNION ALL BY NAME not
+implemented"), and 3.4.0 refuses the three star panels that read a star's
+`user`; measured on 2026-12-09, and the [panels
+page](https://docs.jmrp.io/ghchronicle/dashboards/panels/) says which. The sink itself, and what a
+migration does, work from 3.0.0, as the section below says.
 
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'

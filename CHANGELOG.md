@@ -103,8 +103,12 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   expired run, created 30 days before, is always behind on the first sweep and
   on every run of the Action, and by a backfill told not to read jobs, which
   writes none of them (one request a failure: 894 of production's 18,046 runs
-  of the 30 days to 2026-12-09); a failure whose listing fails waits for the
-  next pass, as a run whose end is not known does; and a failed run a cache
+  of the 30 days to 2026-12-09); a failure whose listing fails, like a run
+  whose end is not known, is held in the state file's `held_runs` and asked
+  about on its own once the pages no longer show it, until a pass writes it,
+  since the next pass reads only back to its window and a busy repository's
+  failure leaves it within the hour, and one held past the 35 days a run can
+  last is let go only once written; and a failed run a cache
   file of an earlier release remembers is listed once more. Written before its
   listing answered, it was counted as a failure by the exporter for good, kept
   the whole wait as its duration in the stores that merge a later row's
@@ -126,8 +130,19 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   read the runs through a union by name in InfluxDB 3, which gives the column
   a NULL where the table has none and is planned away (DataFusion 52.5.0, the
   time filter still on the scan), and the column through `to_jsonb` of the row
-  in PostgreSQL. Graphite's Workflows table counts the runs that carry a
-  duration, which a run that ran no job does not, and says so. The job listing cannot tell
+  in PostgreSQL. A union by name needs InfluxDB 3 Core or Enterprise 3.4 or
+  later: 3.0.3, 3.1.0, 3.2.0 and 3.3.0 refuse it at planning, "UNION ALL BY
+  NAME not implemented", whatever the store holds, so on those servers the
+  eight run targets that name `jobless` (the success rate, "Undecided runs"
+  and "Run duration" tiles, "Runs by outcome over time", "Run duration over
+  time", the two Workflows tables and "Commits behind a red branch"), which
+  answered there before, are refused; 3.4.0, 3.8.3 and 3.12.3 answer them
+  (measured 2026-12-09), and the containerised suite holds them to 3.4.0. The
+  whole dashboard answers from 3.5.0: 3.4.0 also refuses the three star panels
+  that name a star's `user`, as it did before. Graphite's Workflows table
+  counts the runs that carry a duration, which a run 2.11.0 wrote that ran no
+  job does not; one an earlier release wrote keeps the wait there after a
+  backfill rewrites it, and is counted, as the panel says. The job listing cannot tell
   a run nobody approved from one GitHub could not start: production's store
   held 155 failed runs with no job row on 2026-12-09, of which 54 listed no job
   on GitHub, 23 the fork pull requests of jmrplens/gitlab-mcp-server closed
@@ -443,8 +458,8 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   three times, in every release since the first. A pass now skips the jobs
   whose log every sink took, kept in the cache file as `Logged`, so a restart
   and a `-once` on a schedule skip them too; a ledger the configuration keeps
-  that reads empty, a store added since the file was written and a migration
-  that names `joblogs` get them again, and a backfill reads every log. A job
+  that reads empty, a store added since the file was written, a sink pointed
+  at another store since, and a migration that names `joblogs` get them again, and a backfill reads every log. A job
   of a re-run is a new job and is read. A line printed without a timestamp of
   its own, such as the rest of a JSON summary, was dated at the job's
   completion, so the lines of a summary shared one instant: Loki dropped the

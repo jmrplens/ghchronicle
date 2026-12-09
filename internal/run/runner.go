@@ -963,8 +963,10 @@ const actionsUnfinished = "actions/unfinished"
 // listing that failed, the jobs never asked for behind a failure that ended the
 // job listings of a repository, every row when a sink refused them, and, in the
 // loop, the jobs it left for the next tick to ask for (see latePass). A run that
-// was asked for its jobs and alone refused them has its row and is not one of
-// these, since one such run was refused for 41 hours. Unmarked, the next pass
+// was asked for its jobs and alone refused them is not one of these, since one
+// such run was refused for 41 hours: it has its row, or, a failure, whose row
+// waits for its listing, is held in held_runs and asked about on its own until
+// a pass writes it (collect.Holding.Unwritten). Unmarked, the next pass
 // reads back to the same run, past the runs whose jobs this one wrote.
 //
 // For a day and no longer, so that a sink that refuses every old row, or a

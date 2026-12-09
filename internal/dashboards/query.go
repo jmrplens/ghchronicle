@@ -247,7 +247,9 @@ var (
 	// PostgreSQL read 47.5 s from the same four jobs; DataFusion's exact
 	// percentile_cont is refused by InfluxDB 3 Core before 3.9.0; and a median
 	// over an integer column is an integer, 47. Measured against 3.0.3, 3.9.0
-	// and 3.11.2: the median over the double reads 47.5 in all three.
+	// and 3.11.2: the median over the double reads 47.5 in all three. The run
+	// panels need 3.4 since 2.11.0 (see runsRead), and the median is still
+	// what keeps 3.4 to 3.8 answering.
 	pgMedian = regexp.MustCompile(`median\(CAST\(([a-z_.]+) AS DOUBLE\)\)`)
 	// The same over a CASE, a median of the rows its condition keeps, the
 	// others being NULL, which both medians skip.
@@ -317,15 +319,6 @@ func outsideQuotes(s string, f func(string) string) string {
 	return out.String()
 }
 
-// toPG translates a panel's InfluxDB SQL into PostgreSQL.
-//
-// The SQL sink writes the same facts as one table per measurement with the
-// same names, so the translation is dialect only: Grafana's time macro, the
-// percentile aggregate, the series column the PostgreSQL datasource names
-// `metric`, the tag names that are reserved words there, and the order of
-// text, which byteOrder makes InfluxDB's whatever the database's collation.
-// The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
-// DEFAULT ”), so the identity test compares against the empty string.
 // pgJobless is how ranNothing reads jobless, with the row it is read from
 // when the query names one.
 var pgJobless = regexp.MustCompile(`\b(?:(\w+)\.)?jobless IS TRUE`)
@@ -345,6 +338,15 @@ func pgRunsRead(s string) string {
 	})
 }
 
+// toPG translates a panel's InfluxDB SQL into PostgreSQL.
+//
+// The SQL sink writes the same facts as one table per measurement with the
+// same names, so the translation is dialect only: Grafana's time macro, the
+// percentile aggregate, the series column the PostgreSQL datasource names
+// `metric`, the tag names that are reserved words there, and the order of
+// text, which byteOrder makes InfluxDB's whatever the database's collation.
+// The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
+// DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
 	s := pgRunsRead(q)
 	// A dollar in a replacement is a group reference, so the macros' own

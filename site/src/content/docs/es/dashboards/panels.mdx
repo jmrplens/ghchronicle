@@ -478,9 +478,18 @@ que solo escribieron versiones anteriores no tiene columna `jobless`, e
 InfluxDB y PostgreSQL rechazan una consulta que nombra una columna que la tabla
 no tiene, así que los paneles la leen donde puede faltar: InfluxDB mediante una
 unión por nombre que da a la columna un NULL donde la tabla no la tiene,
-PostgreSQL mediante la fila como JSON. La tabla Workflows de Graphite cuenta
-las ejecuciones que llevan una duración, y una ejecución que no ejecutó ningún
-job no la lleva. La
+PostgreSQL mediante la fila como JSON. Esa unión necesita InfluxDB 3 Core o
+Enterprise 3.4 o posterior: de 3.0.3 a 3.3.0 la rechazan tenga lo que tenga el
+almacén, "UNION ALL BY NAME not implemented", así que allí se rechazan los
+recuadros de tasa de éxito, "Undecided runs" y "Run duration", "Runs by outcome
+over time", "Run duration over time", las dos tablas de workflows y "Commits
+behind a red branch" (medido el 2026-12-09; 3.4.0, 3.8.3 y 3.12.3 los
+responden). Todos los demás paneles responden desde 3.5.0, la primera que lee
+la columna `user` de una estrella. La tabla Workflows de Graphite cuenta las
+ejecuciones que llevan una duración, y una ejecución que 2.11.0 escribió y que
+no ejecutó ningún job no la lleva; una que escribió una versión anterior
+conserva allí la espera después de que un backfill la reescriba, porque
+Graphite nunca borra una serie, y se cuenta con ella. La
 columna Workflow es el nombre del fichero, sin el `.github/workflows/` que
 comparten todos, en los dos almacenes SQL.
 "Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del

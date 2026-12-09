@@ -495,7 +495,9 @@ changes it.
 **The cache file only makes a pass cheaper.** `<state>-cache.bin`, beside the
 state file, keeps the client's conditional answers, the workflow runs whose
 jobs were written and whether each listing named a job (`jobless`, which a
-lost file lists again), the standing refusals and the page sizes `totals` set.
+lost file lists again), the failed jobs whose log every sink took (`Logged`,
+which a lost file fetches again), the standing refusals and the page sizes
+`totals` set.
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
@@ -505,8 +507,10 @@ asks again unconditionally rather than replaying a body stored without it. Three
 versions are raised by hand, since nothing derives them: `cacheMagic` for the
 file's layout, `ledgerMagic` for the write ledger's record, and `coauthoredRule`
 for what the Pair Extraordinaire tally counts, raised with any change to its
-search, its trailer or the commits it reads. A file or tally of another version
-is ignored and rebuilt once. A card-only run and a backfill read the file and
+search, its trailer or the commits it reads. A field gob decodes as absent
+from a file an older release wrote, as `Logged` and a run's `Jobs` were, keeps
+`cacheMagic`; only a change an older file would be misread by raises it. A file
+or tally of another version is ignored and rebuilt once. A card-only run and a backfill read the file and
 never write it: the card delivered no jobs to a store, and a backfill's pages
 would push the sweeps' own out.
 

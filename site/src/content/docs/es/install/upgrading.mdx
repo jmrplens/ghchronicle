@@ -895,8 +895,11 @@ allí, y Telegraf sigue recibiendo cada ejecución y cada job en su segundo.
 
 Las ejecuciones que un almacén nunca guardó solo vuelven de GitHub, y solo
 mientras GitHub las guarda, 90 días por omisión. Después del movimiento, un
-backfill de `actions` con `backfill.jobs: false` lee solo las ejecuciones, una
-página de cien por petición, sin volver a listar los jobs de cada ejecución:
+backfill de `actions` con `backfill.jobs: false` lee las ejecuciones, una
+página de cien por petición, sin volver a listar los jobs de cada ejecución;
+aún lista los jobs de cada ejecución fallida cuya respuesta de listado no guarda
+el fichero de caché, una petición por fallo, porque solo esa respuesta dice si
+la ejecución ejecutó algún job:
 
 ```yaml
 backfill:

@@ -82,7 +82,7 @@ sinks:
   dedupe_file: /var/lib/ghchronicle/state-written.bin # por omisión: junto a state_file
   dedupe_horizon: 720h # olvida un punto que ya nadie ofrece
   influxdb:
-    dedupe: true # el valor por omisión, aquí y en telegraf, graphite, sql y elasticsearch
+    dedupe: true # el valor por omisión, aquí y en telegraf, graphite y elasticsearch, y en sql en el servicio
 ```
 
 El registro guarda dos hashes de 64 bits y un día por punto, 20 bytes en el
@@ -148,8 +148,8 @@ fila se queda con el valor viejo hasta que vuelva a cambiar, que para una fila
 de un día pasado puede ser nunca. Para un relleno histórico que tenga que
 descartarlo, para el servicio.
 
-El destino SQL no guarda registro en un `-once`, una tarjeta o un relleno
-histórico salvo que su `dedupe: true` esté puesto tal cual. Su escritura acaba
+El valor por omisión del destino SQL solo es activo en el servicio: no guarda
+registro en un `-once`, una tarjeta o un relleno histórico salvo que su `dedupe: true` esté puesto tal cual. Su escritura acaba
 cuando las sentencias llegan al fichero o a la tubería, y nada le dice qué se
 cargó: psql leyendo un `-once` por una tubería sigue adelante tras una sentencia
 que rechazó, y un fichero puede rotar antes de que lo cargue quien sea. Así que

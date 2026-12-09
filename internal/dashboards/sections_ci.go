@@ -71,8 +71,12 @@ const (
 // 2.11.0 no longer writes to. A union by name gives the column a typed NULL
 // where the table has none and takes the table's where it has one (measured
 // against InfluxDB 3.12.3 Core, DataFusion 52.5.0, whose plan keeps the
-// time filter on the scan and drops the empty side). PostgreSQL has no union
-// by name: toPG reads the table itself and the column through to_jsonb of the
+// time filter on the scan and drops the empty side). A union by name is what
+// sets the oldest InfluxDB 3 these panels answer on at 3.4.0: 3.0.3 to 3.3.0
+// refuse one at planning, "UNION ALL BY NAME not implemented", whatever the
+// table holds (measured 2026-12-09), so the documentation names 3.4 and the
+// containerised suite holds the panels to it (influxdb_floor_test.go).
+// PostgreSQL has no union by name: toPG reads the table itself and the column through to_jsonb of the
 // row, which is NULL for a key the row lacks.
 const runsRead = "(SELECT * FROM " + ciRun + " UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false)"
 
@@ -253,7 +257,7 @@ func runOutcomes(b *builder) []Panel {
 				grNamed("F", ciArtifactStorage, latestSum(artifactBytes)),
 				grNamed("G", ciCacheSize, latestSum(rp("gh_actions_cache", "size_bytes"))),
 			},
-			GRDesc: grSlot,
+			GRDesc: grSlot + " " + grKeptWait,
 			// Each value a series named by its tile, and the panel adds up the
 			// rows of each name, since a stat has one calculation for every
 			// value: the byte totals are the newest document of each
@@ -301,7 +305,7 @@ func runOutcomes(b *builder) []Panel {
 				grq(fmt.Sprintf(`alias(%s, "Median")`, medianBucket(runSeconds)), "A"),
 				grq(fmt.Sprintf(`alias(%s, "Worst")`, worstBucket(runSeconds)), "B"),
 			},
-			GRDesc: grWorst + " " + grSlot,
+			GRDesc: grWorst + " " + grSlot + " " + grKeptWait,
 			ES: []Target{
 				esq(ciRun, []any{b.mPct("duration_seconds", 50)}, []any{b.dh()}, "A", []string{ESF}, "Median"),
 				esq(ciRun, []any{b.mPct("duration_seconds", 95)}, []any{b.dh()}, "B", []string{ESF}, "95th percentile"),
@@ -587,10 +591,19 @@ var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 // startup_failure that listed no job is its workflow file's failure, and a row
 // written before 2.11.0 has no `jobless` and is the failure GitHub reports
 // until a backfill reads it again.
-//
+
 // grWorkflowRuns is what the Workflows table counts in Graphite.
-const grWorkflowRuns = "Runs counts the runs that carry a duration: a run that ran no job, " +
-	"and one GitHub moved whose timing it no longer serves, carry none."
+const grWorkflowRuns = "Runs counts the runs that carry a duration: a run 2.11.0 wrote that ran no job, " +
+	"and one GitHub moved whose timing it no longer serves, carry none. " + grKeptWait
+
+// grKeptWait is what Graphite keeps of a run that ran no job an earlier
+// release wrote: that release wrote its whole wait as duration_seconds, and
+// a backfill that rewrites it in 2.11.0 adds jobless beside that path, since
+// Graphite drops no path it was sent. The SQL stores leave such a duration
+// out by jobless and Elasticsearch replaces the document whole, so only here
+// does the wait stay in a duration.
+const grKeptWait = "A run that ran no job written by a release before 2.11.0 keeps the wait it was " +
+	"written with as its duration here, a backfill notwithstanding, and is counted with it."
 
 // ranNothing is it in SQL, for the table prefix given. IS TRUE and not a bare
 // column, because under NOT a missing value would drop the row rather than
@@ -925,7 +938,7 @@ func whatKeepsFailing(b *builder) []Panel {
 			},
 			GR: wastedGR, GRTF: wastedGRtf,
 			GRDesc: ciElapsedHere + " Graphite has no conclusion to filter a sum by here, so " +
-				"this is the whole time rather than the wasted part. " + grRows,
+				"this is the whole time rather than the wasted part. " + grKeptWait + " " + grRows,
 			ES: wastedES, ESTF: wastedEStf,
 			ESDesc: ciElapsedHere + " Elasticsearch aggregates one index at a time, and the " +
 				"jobs are another.",

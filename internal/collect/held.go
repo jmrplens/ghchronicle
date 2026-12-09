@@ -72,10 +72,14 @@ func (a Actions) held(ctx context.Context, c *ghapi.Client, repo Repo, listed []
 	// answered is every run a listing of this pass returned, whatever it
 	// said: asking it again would only hear the same.
 	answered := map[int64]bool{}
+	h.concluded = map[int64]bool{}
 	hold := func(rows []runRow) {
 		for i := range rows {
 			r := &rows[i]
 			answered[r.ID] = true
+			if finished(r) {
+				h.concluded[r.ID] = true
+			}
 			if known[r.ID] || !holdable(r, now) {
 				continue
 			}
@@ -115,6 +119,7 @@ func (a Actions) held(ctx context.Context, c *ghapi.Client, repo Repo, listed []
 			ask = runAlone(askErr)
 		case r != nil:
 			h.decided[run.ID] = true
+			h.concluded[run.ID] = finished(r)
 			concluded = append(concluded, *r)
 		default:
 			// Refused, which is a token that can no longer read the
@@ -184,6 +189,38 @@ func (a Actions) askRun(ctx context.Context, c *ghapi.Client, repo Repo, id int6
 	return &r, false, nil
 }
 
+// finished reports whether a run has concluded, which is what runPoints
+// writes a row of once it can.
+func finished(r *runRow) bool {
+	return r.Status == "completed" && !awaitingApproval(r)
+}
+
+// unwritten holds the runs of the pages that concluded and have no row among
+// points (see Holding.Unwritten), unless an earlier pass or this one already
+// holds them.
+func (h *Holding) unwritten(held []HeldRun, listed []runRow, points []sink.Point, repo Repo) {
+	known := map[int64]bool{}
+	for _, run := range held {
+		known[run.ID] = true
+	}
+	for _, run := range h.Held {
+		known[run.ID] = true
+	}
+	for _, p := range points {
+		if p.Measurement == "gh_workflow_run" {
+			known[p.Own] = true
+		}
+	}
+	for i := range listed {
+		r := &listed[i]
+		if known[r.ID] || !finished(r) || r.CreatedAt.IsZero() {
+			continue
+		}
+		known[r.ID] = true
+		h.Unwritten = append(h.Unwritten, HeldRun{ID: r.ID, Repo: repo.FullName, Created: r.CreatedAt})
+	}
+}
+
 // settle finishes what held learned once runPoints has rendered the rows:
 // a held run whose row is among points, and whose jobs are written too, is
 // released, and one past runLifetime that this pass decided is let go whether
@@ -197,11 +234,14 @@ func (a Actions) askRun(ctx context.Context, c *ghapi.Client, repo Repo, id int6
 // writes the same row on the same identity and lists the jobs.
 //
 // A run older than its lifetime is asked once more, by the pages or on its
-// own, and what it answers then is the last this asks: one that concluded is
-// written, and one that still waits has run nothing and is let go without a
-// row, since GitHub leaves some runs waiting for months (see runLifetime). One
-// this pass could not ask, for want of budget or with a refused token, is held
-// until a pass can.
+// own, and one that still waits has run nothing and is let go without a row,
+// since GitHub leaves some runs waiting for months (see runLifetime). One that
+// concluded is let go once a pass writes its row, which a failure whose job
+// listing does not answer, or a run whose end cannot be told, waits for (see
+// runPoints): let go unwritten, it had no row in any store, where the runner's
+// heldForgotten, at twice the lifetime, is bound enough. One this pass could
+// not ask, for want of budget or with a refused token, is held until a pass
+// can.
 func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time, jobsDone func(RunKey) bool) {
 	written := map[int64]bool{}
 	for _, p := range points {
@@ -222,11 +262,11 @@ func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time, job
 		case gone[run.ID]:
 		case past && rendered:
 			h.Final = append(h.Final, run.ID)
-		case past && h.decided[run.ID]:
+		case past && h.decided[run.ID] && !h.concluded[run.ID]:
 			h.Expired = append(h.Expired, run)
 		case whole:
 			h.Released = append(h.Released, run.ID)
 		}
 	}
-	h.decided = nil
+	h.decided, h.concluded = nil, nil
 }

@@ -599,11 +599,6 @@ func (l *Ledger) trimLocked() {
 	}
 }
 
-// digest hashes a point's identity and its value separately. Identity is what
-// a store keys a row by, plus the sink, so two destinations never share an
-// answer, plus the salt when there is one (see Salt). Value is every field,
-// in the form the line protocol would write, so a float that renders
-// identically counts as unchanged.
 // storeSalt is the salt of one measurement in one sink, SaltStore's mixed with
 // Salt's. Both empty is the empty salt, so that a ledger nobody salted keeps
 // the identities it always had.
@@ -614,6 +609,11 @@ func storeSalt(store, measurement string) string {
 	return store + "\x00" + measurement
 }
 
+// digest hashes a point's identity and its value separately. Identity is what
+// a store keys a row by, plus the sink, so two destinations never share an
+// answer, plus the salt when there is one (see Salt). Value is every field,
+// in the form the line protocol would write, so a float that renders
+// identically counts as unchanged.
 func digest(sink string, p Point, salt string) (id, value uint64) {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(sink))

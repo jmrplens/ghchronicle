@@ -687,7 +687,9 @@ listing has answered, in the pass that writes it or in one the [cache
 file](/ghchronicle/configuration/#the-cache-beside-it) remembers: a failure is
 listed past the twenty runs a repository a sweep lists the jobs of, and by a
 backfill told not to read jobs, which writes none of them, and one whose
-listing fails waits for the next pass. A run that concluded `failure` with
+listing fails is held in the [state
+file](/ghchronicle/configuration/#state_file)'s `held_runs` and asked about
+until a pass writes it. A run that concluded `failure` with
 `jobless` true carries no `duration_seconds`, since no job ran, and the
 dashboards count it as neither a success nor a failure. GitHub's API
 says nothing else about such a run: on 2026-12-09 the expired run 42569215048

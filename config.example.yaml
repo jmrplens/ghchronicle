@@ -94,8 +94,9 @@ sinks:
     # which is text meant for a log store.
     # exclude: [gh_job_log]
     # Skip a point whose fields have not changed since the last write. On by
-    # default here and for telegraf, graphite, sql and elasticsearch, because
-    # a store keyed by series and timestamp holds nothing new from a rewrite.
+    # default here and for telegraf, graphite and elasticsearch, and for sql in
+    # the service only, because a store keyed by series and timestamp holds
+    # nothing new from a rewrite.
     # Set it to false to send every point again, which is what a store that
     # has been wiped wants for one run.
     # dedupe: true
@@ -191,6 +192,9 @@ sinks:
   #   path: /var/lib/ghchronicle/points.sql
   #   max_bytes: 67108864
   #   keep: 5
+  #   # Unset, on for the service and off for a -once, a card or a backfill,
+  #   # whose statements nothing says were loaded; true keeps the ledger in
+  #   # those too.
   #   dedupe: true
 
   # The same tables, written straight into a PostgreSQL that is running. This

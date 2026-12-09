@@ -679,9 +679,6 @@ func (d *DroppedError) Error() string {
 	return fmt.Sprintf("%d entries older than %s were not sent, which Loki would have rejected outright", d.N, d.Older)
 }
 
-// logLine puts the human sentence first and the structured data after it, in
-// logfmt. Loki parses that on read, so the same line is both greppable and
-// queryable without a second copy of the data.
 // said is the point as its line tells it: without the unsaid fields that
 // hold false.
 func (ev lokiEvent) said(p Point) Point {
@@ -701,6 +698,9 @@ func (ev lokiEvent) said(p Point) Point {
 	return p
 }
 
+// logLine puts the human sentence first and the structured data after it, in
+// logfmt. Loki parses that on read, so the same line is both greppable and
+// queryable without a second copy of the data.
 func logLine(msg string, p Point) string {
 	var b strings.Builder
 	b.WriteString(msg)

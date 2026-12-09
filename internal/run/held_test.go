@@ -355,3 +355,19 @@ func TestARunHeldForARepositoryNoLongerCollectedIsForgotten(t *testing.T) {
 		t.Error("a run of a repository still collected was let go")
 	}
 }
+
+// TestARunLeftUnwrittenIsKeptInTheStateFile: a run that concluded and that a
+// pass could not write, a failure whose job listing GitHub refused, is kept in
+// held_runs as a run waiting for approval is, whatever the sinks said, so that
+// a later pass asks about it once the pages no longer show it.
+func TestARunLeftUnwrittenIsKeptInTheStateFile(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
+	fake := &heldFake{created: now.Add(-time.Hour), state: "waiting"}
+	r := heldRunner(t, fake, newRunsSink())
+	repo := r.repos[0]
+	r.keepHolding(repo, &collect.Holding{Unwritten: []collect.HeldRun{{ID: heldID, Repo: "o/n", Created: fake.created}}}, now)
+	if !isHeld(r) {
+		t.Errorf("held_runs is %v, want the run left unwritten", r.State.HeldRuns)
+	}
+}

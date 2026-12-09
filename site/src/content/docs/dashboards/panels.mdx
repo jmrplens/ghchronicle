@@ -439,8 +439,16 @@ table only earlier releases wrote has no `jobless` column, and InfluxDB and
 PostgreSQL refuse a query that names a column the table lacks, so the panels
 read it where it may be missing: InfluxDB through a union by name that gives
 the column a NULL where the table has none, PostgreSQL through the row as
-JSON. Graphite's Workflows table counts the runs that carry a duration, which
-a run that ran no job does not. The Workflow column is the file's name, without the
+JSON. That union needs InfluxDB 3 Core or Enterprise 3.4 or later: 3.0.3 to
+3.3.0 refuse it whatever the store holds, "UNION ALL BY NAME not implemented",
+so there the success rate, "Undecided runs" and "Run duration" tiles, "Runs by
+outcome over time", "Run duration over time", the two Workflows tables and
+"Commits behind a red branch" are refused (measured on 2026-12-09; 3.4.0, 3.8.3
+and 3.12.3 answer them). Every other panel answers from 3.5.0, which is the
+first to read a star's `user` column. Graphite's Workflows table counts the
+runs that carry a duration, which a run 2.11.0 wrote that ran no job does not;
+one an earlier release wrote keeps the wait there after a backfill rewrites
+it, since Graphite never drops a series, and is counted with it. The Workflow column is the file's name, without the
 `.github/workflows/` every one of them shares, in the two SQL stores.
 "Workflows idle in the range" is the other side of the same question. It follows
 the dashboard's range, so a workflow that runs on a release or once a month is

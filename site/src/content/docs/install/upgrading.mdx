@@ -841,8 +841,10 @@ sent each run and job at its second.
 
 The runs a store never held come back only from GitHub, and only for as long as
 GitHub holds them, 90 days by default. After the move, a backfill of `actions`
-with `backfill.jobs: false` reads the runs alone, a page of a hundred a request,
-without listing every run's jobs again:
+with `backfill.jobs: false` reads the runs, a page of a hundred a request,
+without listing every run's jobs again; it still lists the jobs of each failed
+run whose listing's answer the cache file does not hold, one request a failure,
+since only that answer says whether the run ran a job:
 
 ```yaml
 backfill:
