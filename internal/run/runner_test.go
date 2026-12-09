@@ -873,6 +873,10 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 	if got := r.jobLogs(now); !got.Since.Equal(now.Add(-2*time.Hour)) || got.Walk.Pages != 0 || got.MaxJobs != 0 || got.Warn == nil {
 		t.Errorf("a sweep = %+v, want two hours back on the collector's own page", got)
 	}
+	// A sweep skips the logs an earlier pass read; a backfill asks for all.
+	if got := r.jobLogs(now); got.Logged == nil {
+		t.Error("a sweep remembers no log it read, so the overlap of two windows fetches each again")
+	}
 	// Left unmarked by passes a sink refused, or stopped: back to a cadence
 	// before the last run, on every page, and never past ninety days.
 	ninety := now.AddDate(0, 0, -90)
@@ -886,8 +890,8 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 		r.State.Mark("joblogs", tc.last)
 		got := r.jobLogs(now)
 		widened := tc.reach.Before(now.Add(-2 * time.Hour))
-		if !got.Since.Equal(tc.reach) || widened != (got.Walk.Pages == -1 && got.Walk.Since.Equal(tc.reach)) {
-			t.Errorf("a sweep after a run at %s = %+v, want %s back", tc.last, got, tc.reach)
+		if !got.Since.Equal(tc.reach) || widened != (got.Walk.Pages == -1 && got.Walk.Since.Equal(tc.reach)) || got.Logged == nil {
+			t.Errorf("a sweep after a run at %s = %+v, want %s back, skipping the logs read", tc.last, got, tc.reach)
 		}
 	}
 	r.Backfill = true
@@ -901,8 +905,9 @@ func TestJobLogsReachBackNoFurtherThanGitHubKeepsThem(t *testing.T) {
 	} {
 		r.BackfillSince = tc.since
 		got := r.jobLogs(now)
-		if !got.Since.Equal(tc.reach) || !got.Walk.Since.Equal(tc.reach) || got.Walk.Pages != -1 || got.MaxJobs != 500 || got.Warn == nil {
-			t.Errorf("a backfill with %s = %+v, want every page back to %s, five hundred jobs", tc.name, got, tc.reach)
+		if !got.Since.Equal(tc.reach) || !got.Walk.Since.Equal(tc.reach) || got.Walk.Pages != -1 || got.MaxJobs != 500 ||
+			got.Warn == nil || got.Logged != nil {
+			t.Errorf("a backfill with %s = %+v, want every page back to %s, five hundred jobs, no log skipped", tc.name, got, tc.reach)
 		}
 	}
 }

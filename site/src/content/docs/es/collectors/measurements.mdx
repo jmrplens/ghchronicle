@@ -1673,6 +1673,24 @@ Los códigos de color se eliminan y se quita la marca de orden de bytes que
 GitHub escribe antes de la primera marca de tiempo, para que buscar una palabra
 no falle porque la palabra estuviera coloreada.
 
+Una línea impresa sin marca de tiempo propia, como la segunda y siguientes de un
+resumen JSON, se fecha un nanosegundo después de la línea anterior, así que las
+líneas de un resumen conservan su orden y cada una su propio instante. Hasta
+2.10.0 cada una se fechaba cuando terminó el job: Loki guarda una línea por marca
+de tiempo y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una
+fila por instante. Las líneas anteriores a la primera marca de tiempo que tiene
+la cola cuentan hacia atrás desde ella, y una cola sin ninguna cuenta hacia atrás
+desde que terminó el job.
+
+El log de cada job fallido se lee una vez. La ventana abarca dos cadencias, así
+que un fallo de la última cadencia está también en la pasada siguiente, y cada
+pasada volvía a descargar su log: una petición cobrada sin ETag que la convierta
+en un 304, y después la descarga del log entero. Entre el 2026-11-22 y el
+2026-12-09 se descargaron 1.152 logs 2.345 veces. Ahora una pasada se salta los
+jobs cuyo log aceptaron todos los destinos, que guarda [el fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado); un job de una
+reejecución es un job nuevo y se lee, y un backfill los lee todos.
+
 La lista de fallos se pide solo para las ejecuciones creadas en los treinta y
 un días anteriores a que se abriera la ventana, redondeado al día hacia abajo.
 Treinta y un días porque una reejecución conserva el created_at de su primer

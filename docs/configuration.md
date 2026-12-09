@@ -291,7 +291,7 @@ persistent path:
 
 Beside `state_file`, as `<name>-cache.bin`, is what a sweep learned about GitHub
 that makes the next one cheap. There is nothing to configure: its place is the
-state file's. It holds four things:
+state file's. It holds five things:
 
 - the [conditional cache](https://docs.jmrp.io/ghchronicle/api/#etags-and-why-a-304-is-free): every
   answer asked for within twice the longest cadence the configuration runs, and
@@ -299,23 +299,27 @@ state file's. It holds four things:
   with, so a restart asks with `If-None-Match` and is answered a free 304;
 - the workflow runs whose jobs were written, so a restart does not list them
   again;
+- the failed jobs whose log was written, so neither a restart nor the next
+  pass, whose window overlaps this one's, fetches it again;
 - the [refusals](https://docs.jmrp.io/ghchronicle/api/#a-refusal-is-remembered-too), each until the
   end of its own day;
 - the page sizes the `totals` family gave the pull request query.
 
-All four used to live in the process, and every restart paid for them again.
-Measured on the author's service on 2026-09-26, the first 38 minutes after a
-restart spent 1,092 charged core requests on passes that cost about 66 with the
-cache warm.
+The first four used to live in the process, and every restart paid for them
+again. Measured on the author's service on 2026-09-26, the first 38 minutes
+after a restart spent 1,092 charged core requests on passes that cost about 66
+with the cache warm.
 
-The runs are a claim that every store holds their jobs, so a start does not
-recall them where that is not known: where no write ledger remembers what the
-stores hold, which is the case once the ledger is deleted to fill a wiped store
-again, with `dedupe_file: off` or a store's own `dedupe: false`, and in a run
-that ends with its sweep; and where a destination has been added since the file
-was written. Their jobs are then listed and offered again with every other
-point. Two of those cases are news, a ledger the configuration keeps that reads
-empty and a destination added, and start-up says them:
+The runs are a claim that every store holds their jobs, and the failed jobs a
+claim that every store holds their log, so a start does not recall them where
+that is not known: where no write ledger remembers what the stores hold, which
+is the case once the ledger is deleted to fill a wiped store again, with
+`dedupe_file: off` or a store's own `dedupe: false`, and in a run that ends with
+its sweep; and where a destination has been added since the file was written,
+such as a Loki that has never been given a log. Their jobs are then listed, and
+their logs fetched, and offered again with every other point. Two of those cases
+are news, a ledger the configuration keeps that reads empty and a destination
+added, and start-up says them:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
@@ -324,10 +328,12 @@ level=INFO msg="a store was added since the cache file was written, listing the 
 
 The others are how the configuration always runs, a store kept without a
 ledger or a run that ends with its sweep, and are said only at `debug`, as
-`not every store keeps a write ledger`.
+`not every store keeps a write ledger`. Since 2.11.0 each of these lines says
+how many logs as `logs`, beside `runs`.
 
 Every start that finds the file says what it read, at its first sweep, and
-one that finds none says so at `debug`:
+one that finds none says so at `debug`, and since 2.11.0 says `logs` after
+`runs`:
 
 ```text
 level=INFO msg="cache file read" file=/var/lib/ghchronicle/state-cache.bin written=2026-09-27T15:27:41+02:00 answers=1170 runs=672 refusals=100 page_sizes=54 age=1s
@@ -1444,16 +1450,16 @@ Debug adds these lines, and no more:
   when the service starts;
 - `no cache file yet, the first pass of each family pays in full`, at the
   first start with a state file;
-- `not every store keeps a write ledger`, when the runs the cache file
-  remembers are listed again because a store keeps no ledger or the run ends
-  with its sweep;
+- `not every store keeps a write ledger`, when the runs and logs the cache
+  file remembers are asked for again because a store keeps no ledger or the run
+  ends with its sweep;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, with how many a sink left out for being older
   than its horizon, the only way to see that a push was trimmed rather than
   rejected;
 - `card-only sweep, the state file is left as it was`;
-- `cache file saved`, with how many answers and runs it holds and how long it
-  took;
+- `cache file saved`, with how many answers, runs and logs it holds and how
+  long it took;
 - `migration not needed` and `migration applied before`, at every start, for
   each change a store never needed or has had applied already;
 - `migration noted: nothing is changed` and `migration frozen`, at every start

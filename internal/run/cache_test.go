@@ -766,3 +766,122 @@ func TestAClearedStoreIsNotClaimedToHoldWhatItLost(t *testing.T) {
 		t.Errorf("a file that is not there: %v", err)
 	}
 }
+
+// TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt: the joblogs window is two
+// cadences wide, so a run that failed in the last cadence is in the next pass
+// too, and its jobs' logs were fetched again by every pass that reached it, a
+// charged redirect and a download of the whole log each time: 943 jobs twice
+// and 125 three times in production between 2026-11-22 and 2026-12-09. A log
+// is now fetched once every store took its lines, again when one refused them,
+// and again by a process whose stores include one the cache file was not
+// written for.
+func TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	failed := start.Add(-10 * time.Minute).UTC().Format(time.RFC3339)
+	var fetched atomic.Int32
+	handler := func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/repos/o/n/actions/runs":
+			_, _ = fmt.Fprintf(w, `{"total_count":1,"workflow_runs":[{"id":21,"run_attempt":1,"status":"completed",`+
+				`"conclusion":"failure","path":".github/workflows/ci.yml","updated_at":%q,"created_at":%q}]}`, failed, failed)
+		case "/repos/o/n/actions/runs/21/jobs":
+			_, _ = fmt.Fprintf(w, `{"total_count":1,"jobs":[{"id":31,"name":"CI","conclusion":"failure","completed_at":%q}]}`, failed)
+		case "/repos/o/n/actions/jobs/31/logs":
+			fetched.Add(1)
+			_, _ = fmt.Fprintf(w, "%s Error: Process completed with exit code 1.\n", failed)
+		default:
+			http.NotFound(w, req)
+		}
+	}
+	cacheFile := filepath.Join(t.TempDir(), "state-cache.bin")
+	process := func(stores ...sink.Sink) *Runner {
+		r := sweepRunner(t, handler)
+		r.Cfg.Every = everyOnly()
+		r.Cfg.Every.Families["joblogs"] = "30m"
+		if err := r.Cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		r.Sinks, r.CacheFile = stores, cacheFile
+		r.loadCache(time.Now())
+		return r
+	}
+	pass := func(r *Runner, at time.Time) int32 {
+		t.Helper()
+		if err := r.repoFamilies(context.Background(), at); err != nil {
+			t.Fatal(err)
+		}
+		return fetched.Load()
+	}
+
+	down := errors.New("the store is down")
+	store := &captured{name: "store", fail: func() error { return down }}
+	r := process(store)
+	if n := pass(r, start); n != 1 {
+		t.Fatalf("the first pass fetched the log %d times, want once", n)
+	}
+	if err := r.SaveCache(); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, err := readCache(cacheFile); err != nil || len(head.Logged) != 0 {
+		t.Errorf("the cache file keeps %+v (%v) after a pass no store took, want no job", head, err)
+	}
+
+	store.fail = nil
+	if n := pass(r, start.Add(30*time.Minute)); n != 2 {
+		t.Errorf("after a pass the store refused, the log was fetched %d times in all, want again", n)
+	}
+	lines := store.measured("gh_job_log")
+	// Still inside the window of two cadences, and due, since a pass may run
+	// half a tick early.
+	if n := pass(r, start.Add(45*time.Minute)); n != 2 {
+		t.Errorf("after a pass the store took, the log was fetched %d times in all, want no more", n)
+	}
+	if got := store.measured("gh_job_log"); got != lines {
+		t.Errorf("the store was given %d log lines more, want none", got-lines)
+	}
+	if err := r.SaveCache(); err != nil {
+		t.Fatal(err)
+	}
+	head, _, err := readCache(cacheFile)
+	if err != nil || len(head.Logged) != 1 || head.Logged[0].ID != 31 {
+		t.Fatalf("the cache file keeps %+v (%v), want the job the store took", head, err)
+	}
+
+	// A restart remembers it.
+	if n := pass(process(&captured{name: "store"}), start.Add(45*time.Minute)); n != 2 {
+		t.Errorf("after a restart the log was fetched %d times in all, want no more", n)
+	}
+	// A store added since the file was written has never been given it.
+	if n := pass(process(&captured{name: "store"}, &captured{name: "loki"}), start.Add(45*time.Minute)); n != 3 {
+		t.Errorf("with a store added, the log was fetched %d times in all, want once more", n)
+	}
+}
+
+// TestAMigrationForgetsTheLogsTheCacheFileRemembers: a store a migration
+// clears of gh_job_log no longer holds the logs the cache file says every
+// store holds.
+func TestAMigrationForgetsTheLogsTheCacheFileRemembers(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state-cache.bin")
+	head := cacheHeader{
+		Expanded: []expandedRun{{ID: 1, Attempt: 1, Listed: 1}},
+		Logged:   []loggedJob{{ID: 2, Listed: 1}},
+	}
+	if err := writeCache(path, &head, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := ForgetInCache(path, []string{"actions"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := readCache(path)
+	if err != nil || len(got.Expanded) != 0 || len(got.Logged) != 1 {
+		t.Fatalf("after actions was forgotten the file keeps %+v (%v), want the logs alone", got, err)
+	}
+	if err = ForgetInCache(path, []string{"joblogs"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err = readCache(path); err != nil || len(got.Logged) != 0 {
+		t.Errorf("after joblogs was forgotten the file keeps %+v (%v), want no log", got, err)
+	}
+}
