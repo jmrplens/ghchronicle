@@ -4,6 +4,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -692,6 +693,25 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 	measurement string, repos []string,
 ) map[string]grafana.Picture {
 	t.Helper()
+	return n.drawnTargets(ctx, t, store, titles, measurement, repos, false)
+}
+
+// drawnReading is drawnPanels with only the targets that read measurement: a
+// panel of tiles over several measurements, as Runs in range is, asks
+// InfluxDB 3 and PostgreSQL for tables a namespace seeded with one
+// measurement never made, which they answer with an error rather than
+// nothing.
+func (n *panelsNS) drawnReading(ctx context.Context, t *testing.T, store string, titles []string,
+	measurement string, repos []string,
+) map[string]grafana.Picture {
+	t.Helper()
+	return n.drawnTargets(ctx, t, store, titles, measurement, repos, true)
+}
+
+func (n *panelsNS) drawnTargets(ctx context.Context, t *testing.T, store string, titles []string,
+	measurement string, repos []string, reading bool,
+) map[string]grafana.Picture {
+	t.Helper()
 	dashboard, plugin := store, map[string]string{
 		"influxdb": "influxdb", "postgres": "grafana-postgresql-datasource", "sql": "grafana-postgresql-datasource",
 		"elasticsearch": "elasticsearch", "graphite": "graphite",
@@ -710,14 +730,9 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 		}
 		targets := make([]map[string]any, 0, len(p.Targets))
 		for _, target := range p.Targets {
-			rewritten := maps.Clone(target)
-			for _, key := range []string{"query", "target"} {
-				if q, ok := rewritten[key].(string); ok {
-					q = strings.ReplaceAll(q, "_index:"+elasticsearchPrefix+"-", "_index:"+n.name+"-")
-					rewritten[key] = strings.ReplaceAll(q, "github."+measurement+".", n.name+"."+measurement+".")
-				}
+			if !reading || reads(target, measurement) {
+				targets = append(targets, n.turned(target, measurement))
 			}
-			targets = append(targets, rewritten)
 		}
 		p.Targets = targets
 		panels = append(panels, p)
@@ -741,6 +756,26 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 		out[r.Panel.Title] = pic
 	}
 	return out
+}
+
+// reads reports whether a panel's target names measurement anywhere in its
+// query, whatever the store calls the field the query is in.
+func reads(target map[string]any, measurement string) bool {
+	text, err := json.Marshal(target)
+	return err == nil && strings.Contains(string(text), measurement)
+}
+
+// turned is target with the suite's own index prefix and the Graphite paths
+// of measurement turned to the namespace's.
+func (n *panelsNS) turned(target map[string]any, measurement string) map[string]any {
+	rewritten := maps.Clone(target)
+	for _, key := range []string{"query", "target"} {
+		if q, ok := rewritten[key].(string); ok {
+			q = strings.ReplaceAll(q, "_index:"+elasticsearchPrefix+"-", "_index:"+n.name+"-")
+			rewritten[key] = strings.ReplaceAll(q, "github."+measurement+".", n.name+"."+measurement+".")
+		}
+	}
+	return rewritten
 }
 
 // takenBackRow is how many rows of a table name the answer taken back, in
@@ -954,8 +989,8 @@ type dedupedRead struct {
 // drawn is what the two panels of one store draw.
 func (r dedupedRead) drawn(ctx context.Context, t *testing.T, store string) (dedupedDrawn, string) {
 	t.Helper()
-	runs := r.ns.drawnPanels(ctx, t, store, []string{runsPanel}, "workflow_run", r.repos)[runsPanel]
-	usage := r.ns.drawnPanels(ctx, t, store, []string{usagePanel}, "billing_usage", r.repos)[usagePanel]
+	runs := r.ns.drawnReading(ctx, t, store, []string{runsPanel}, "workflow_run", r.repos)[runsPanel]
+	usage := r.ns.drawnReading(ctx, t, store, []string{usagePanel}, "billing_usage", r.repos)[usagePanel]
 	got := dedupedDrawn{runs: -1, gross: map[string]float64{}}
 	for _, tile := range runs.Tiles {
 		if v, ok := tile.Value.(float64); ok && strings.HasPrefix(tile.Name, runsTile) {
@@ -979,8 +1014,8 @@ func (r dedupedRead) drawn(ctx context.Context, t *testing.T, store string) (ded
 			}
 		}
 	}
-	// The tile alone of the first panel: its other tiles read measurements
-	// whose Graphite paths are not turned to the namespace's.
+	// The tile alone of the first panel: drawnReading leaves out the tiles
+	// over other measurements, and of what is left only this one counts runs.
 	return got, fmt.Sprintf("%s=%v; %s: %s", runsTile, got.runs, usagePanel, pictured(usage))
 }
 
