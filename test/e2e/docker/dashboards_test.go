@@ -721,16 +721,19 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 
 // dashboardMissing is every panel a store refuses because the query names
 // something this sweep never wrote: the value is the identifier the store
-// reports missing, either a bare measurement or measurement.field, and the test
-// checks against the sweep's own points that it really is absent before
-// accepting the excuse.
+// reports missing, either a bare measurement or measurement.field, or every
+// one of them, a space apart, when the query names more than one, and the test
+// checks against the sweep's own points that each really is absent before
+// accepting the excuse. Every one, and not the first the store happens to
+// name: the floor's check (influxdb_floor_test.go) writes what an entry names
+// and asks the panel again, and a name left out leaves the panel refused.
 //
 // The class matters more than the list. InfluxDB 3 creates a column the first
 // time it sees a value and DataFusion refuses to plan a query naming a column
 // that does not exist, so a panel selecting a field this account has never had
 // a value for does not come back empty: it comes back broken. PostgreSQL fails
 // the same way for a missing table, and for a field the sink never saw, but not
-// for the eight `url` fields below, because each of those measurements writes
+// for the nine `url` fields below, because each of those measurements writes
 // its url as an empty string when the fixture has none: the SQL sink declares
 // the column and leaves it null, while the InfluxDB line protocol drops an
 // empty string and never creates it. A measurement that writes its url through
@@ -740,7 +743,7 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 // Which of these a real account would meet is worth separating:
 //
 //   - `url` is absent from those fixtures and never absent from GitHub, so the
-//     eight are thin fixtures rather than a defect a user would see. Seven more
+//     nine are thin fixtures rather than a defect a user would see. Seven more
 //     stood here until the fixtures gained the url GitHub always sends.
 //     gh_repo.url on panel 157 and gh_repo_total.url on panel 23 went first:
 //     both reached InfluxDB as an empty string, which the line protocol drops,
@@ -815,7 +818,7 @@ var dashboardMissing = map[string]map[int]string{
 		51:  "gh_workflow.url",
 		55:  "gh_workflow.url",
 		58:  "gh_workflow.url",
-		69:  "gh_commit.url",
+		69:  "gh_commit.url gh_workflow_run.url",
 		70:  "gh_label.url",
 		71:  "gh_milestone.url",
 		76:  "gh_issue_event",
@@ -917,33 +920,42 @@ func dashboardCheckError(t *testing.T, run *dashboardRun, store string, o *dashb
 }
 
 // dashboardCheckMissing is what keeps the list above from being an excuse: the
-// identifier it names has to be one the sweep really never wrote, and the store
-// has to be complaining about that identifier and not about something else.
+// identifiers it names have to be ones the sweep really never wrote, and the
+// store has to be complaining about one of them and not about something else.
 func dashboardCheckMissing(t *testing.T, run *dashboardRun, store string, o *dashboardOutcome, missing string) {
 	t.Helper()
-	measurement, field, hasField := strings.Cut(missing, ".")
-	named := field
-	if !hasField {
-		named = measurement
+	if why := unwrittenExcuse(run.written, run.inWindow, missing, o.err); why != "" {
+		t.Errorf("panel %d %q is excused on %s as %q, but %s", o.panel.Index, o.panel.Title, store, missing, why)
 	}
-	switch {
-	case !hasField:
-		if run.written[measurement] != nil {
-			t.Errorf("panel %d %q is excused on %s as %q having no table, but the sweep wrote %d "+
-				"of them", o.panel.Index, o.panel.Title, store, measurement, run.inWindow[measurement])
+}
+
+// unwrittenExcuse says why a refusal is not the one an entry of dashboardMissing
+// excuses, over the points of the sweep that loaded the store (written and
+// inWindow, as dashboardOracle reduces them), and is empty when it is. Shared
+// with the floor's check, so that a refusal is excused there on the same terms
+// as in the suite's own store and not on a looser one.
+func unwrittenExcuse(written map[string]map[string]bool, inWindow map[string]int, missing, refusal string) string {
+	named := false
+	for id := range strings.FieldsSeq(missing) {
+		measurement, field, hasField := strings.Cut(id, ".")
+		switch {
+		case !hasField && written[measurement] != nil:
+			return fmt.Sprintf("%s has no table there, and the sweep wrote %d of them", measurement, inWindow[measurement])
+		case hasField && written[measurement] == nil:
+			return "the sweep wrote no " + measurement + " at all"
+		case hasField && written[measurement][field]:
+			return "the sweep did write " + id + ", so the store refusing it is a defect and not a thin " +
+				"fixture: " + grafana.Trim(refusal, 200)
 		}
-	case run.written[measurement] == nil:
-		t.Errorf("panel %d %q is excused on %s as %q, but the sweep wrote no %s at all",
-			o.panel.Index, o.panel.Title, store, missing, measurement)
-	case run.written[measurement][field]:
-		t.Errorf("panel %d %q is excused on %s as %q, but the sweep did write that field, so the "+
-			"store refusing it is a defect and not a thin fixture: %s",
-			o.panel.Index, o.panel.Title, store, missing, grafana.Trim(o.err, 200))
+		if !hasField {
+			field = measurement
+		}
+		named = named || strings.Contains(refusal, field)
 	}
-	if !strings.Contains(o.err, named) {
-		t.Errorf("panel %d %q is excused on %s as %q, but that is not what the store complained "+
-			"about: %s", o.panel.Index, o.panel.Title, store, missing, grafana.Trim(o.err, 200))
+	if !named {
+		return "that is not what the store complained about: " + grafana.Trim(refusal, 200)
 	}
+	return ""
 }
 
 // dashboardCheckStale fails on an entry that no longer describes anything, so

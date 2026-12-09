@@ -391,8 +391,12 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   dashboard was asked of 3.4.0 over a database holding every table and column
   they read: those three were the only ones refused, and none is now
   (2026-12-09). The containerised suite runs 3.4.0 beside the store it loads
-  and asks it every panel of the dashboard over what a sweep wrote there, and
-  the run panels over a table with `jobless` and one without.
+  and asks it every panel of the dashboard over what a sweep wrote there, then
+  again over a database holding every table and column the panels read, from a
+  sweep of every measurement and the few fields its fixtures leave out, since a
+  panel over a table a sweep never wrote is refused before a column or a
+  function of it is planned; and the run panels over a table with `jobless`
+  and one without.
 - **Dashboards: the advisory tables are as tall as the advisories they hold,
   and every GHSA id is whole.** "Advisories reported" was nine units tall and
   showed 6 of production's 14 advisories whole on 2026-12-09, the oldest,
