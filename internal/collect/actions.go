@@ -512,8 +512,15 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 	return oneEachItem(points), expanded, err
 }
 
-// runLifetime is the longest a workflow run can last, its waits and approvals
-// included: GitHub cancels one that reaches it.
+// runLifetime is the longest a workflow run that ran can last, its waits and
+// approvals included, which GitHub documents as its limit. It is no bound on
+// what GitHub lists: a run still waiting for approval can wait far longer.
+// Measured on 2026-12-09, a run of a pull request's head that a later push
+// replaced stays action_required while the new head's runs expire at 30 days
+// (99 days on microsoft/vscode, since July on pytorch/pytorch, closed pull
+// requests included), and so do runs Copilot started (since 2026-03-08 on
+// pytorch/pytorch). Such a run has run nothing, so past this it is let go
+// with no row: see holdable.
 const runLifetime = 35 * 24 * time.Hour
 
 // runStart is when the run's latest attempt began.

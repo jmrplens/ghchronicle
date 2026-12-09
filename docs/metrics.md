@@ -984,8 +984,10 @@ changed. On 2026-12-08 the newest hundred runs of forty repositories held seven
 whose `updated_at` was in December and their start in June, and up to 2.9.0
 such a run was written a second time at the new instant with a
 `duration_seconds` of the months between, 15,568,722 for a run of 58 seconds.
-No run lasts longer than the 35 days GitHub allows one, waits and approvals
-included, so since 2.10.0 a run that seems to is asked its timing, whose
+No run that ran lasts longer than the 35 days GitHub allows one, waits and
+approvals included (one still waiting for approval can be listed for much
+longer, but it ran nothing and gets no row, below), so since 2.10.0 a run that
+seems to is asked its timing, whose
 `run_duration_ms` GitHub fixed when the run ended, and is written where it
 finished, on the row it already had. GitHub announced in February 2025 that
 the timing endpoint is closing down; where it refuses, the run is written at
@@ -997,17 +999,27 @@ finished.
 A run waiting for approval, which is what a fork's pull request runs as on a
 repository that asks first, is written once it concludes and not while it
 waits. GitHub lists it completed with the conclusion `action_required` until
-somebody approves it, which starts a new attempt, or the pull request is
-closed, which concludes the same attempt `failure` at the close. Up to 2.10.0
+somebody approves it, which starts a new attempt, the pull request is
+closed, which concludes the same attempt `failure` at the close, or it has
+waited 30 days, when GitHub concludes it `failure` as documented: of
+microsoft/vscode's fork runs created from 2026-11-08 to midday 2026-11-09, 87
+had turned `failure` 30 days and 8 s to 5 min 17 s after they were created, on
+2026-12-09, and the 6 created 40 minutes later still waited. Up to 2.10.0
 the waiting row was written and stayed beside the row of how the run ended,
 since `conclusion` is a tag: 42 runs in production held both on 2026-12-08.
 Since 2.11.0 such a run is held in the [state
 file](https://docs.jmrp.io/ghchronicle/configuration/#state_file) and asked about by id every
 pass until it concludes. Approved, it is written at its new attempt, where that
 attempt finished, with that attempt's jobs, which are the only ones it has.
-Closed without an approval, it is written `failure` at the close, lasting the
-whole wait. Deleted while it waited, it ran nothing and gets no row. One that
-reaches the 35 days a run can last without concluding is let go with no row. An
+Closed without an approval, or expired, it is written `failure` at the close
+or the expiry, lasting the whole wait. Deleted while it waited, it ran nothing
+and gets no row. One that reaches the 35 days a run can last without concluding
+is let go with no row: GitHub does not expire every waiting run, nor cancel
+one at 35 days. A run of a head that a later push to its pull request replaced stays
+waiting while the new head's runs expire, closed pull requests included, and
+so do runs started by Copilot: on 2026-12-09 two open pull requests of
+microsoft/vscode had runs waiting 93 and 99 days, and pytorch/pytorch had runs
+waiting since 2026-03-08. Such a run ran nothing. An
 earlier attempt is stored only when a sweep saw it finish: the listing and the
 run answer only the newest.
 

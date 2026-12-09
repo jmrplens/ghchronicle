@@ -667,9 +667,10 @@ nada de ella cambie. El 2026-12-08 las cien ejecuciones más nuevas de cuarenta
 repositorios tenían siete con el `updated_at` en diciembre y el inicio en
 junio, y hasta 2.9.0 una ejecución así se escribía una segunda vez en el
 instante nuevo con un `duration_seconds` de los meses que había en medio,
-15.568.722 para una ejecución de 58 segundos. Ninguna ejecución dura más de
-los 35 días que GitHub le permite, esperas y aprobaciones incluidas, así que
-desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
+15.568.722 para una ejecución de 58 segundos. Ninguna ejecución que corrió
+dura más de los 35 días que GitHub le permite, esperas y aprobaciones incluidas
+(una que sigue esperando aprobación puede listarse mucho más tiempo, pero no
+corrió nada y no recibe fila, más abajo), así que desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
 `run_duration_ms` GitHub fijó al terminar la ejecución, y se escribe donde
 terminó, en la fila que ya tenía. GitHub anunció en febrero de 2025 que el
 endpoint de timing se va a retirar; donde lo rechace, la ejecución se escribe
@@ -681,18 +682,30 @@ terminó.
 Una ejecución que espera aprobación, que es como corre el pull request de un
 fork en un repositorio que pregunta antes, se escribe cuando concluye y no
 mientras espera. GitHub la lista terminada con la conclusión `action_required`
-hasta que alguien la aprueba, lo que empieza un intento nuevo, o se cierra el
-pull request, lo que concluye el mismo intento `failure` al cerrarse. Hasta
+hasta que alguien la aprueba, lo que empieza un intento nuevo, se cierra el
+pull request, lo que concluye el mismo intento `failure` al cerrarse, o lleva
+30 días esperando, cuando GitHub la concluye `failure` como documenta: de las
+ejecuciones de forks de microsoft/vscode creadas del 2026-11-08 a mediodía del
+2026-11-09, 87 habían pasado a `failure` 30 días y de 8 s a 5 min 17 s después
+de crearse, el 2026-12-09, y las 6 creadas 40 minutos más tarde seguían
+esperando. Hasta
 2.10.0 la fila de la espera se escribía y quedaba junto a la de cómo terminó la
 ejecución, porque `conclusion` es una etiqueta: 42 ejecuciones de producción
 tenían las dos el 2026-12-08. Desde 2.11.0 una ejecución así se retiene en el
 [fichero de estado](/ghchronicle/es/configuration/#state_file) y se pregunta por
 su id en cada pasada hasta que concluye. Aprobada, se escribe en su intento
 nuevo, donde terminó ese intento, con los jobs de ese intento, que son los
-únicos que tiene. Cerrada sin aprobación, se escribe `failure` al cerrarse,
-con la espera entera como duración. Borrada mientras esperaba, no corrió nada y
-no recibe fila. Una que llega a los 35 días que puede durar una ejecución sin
-concluir se suelta sin fila. Un intento anterior solo se guarda si un barrido
+únicos que tiene. Cerrada sin aprobación, o caducada, se escribe `failure` al
+cerrarse o al caducar, con la espera entera como duración. Borrada mientras
+esperaba, no corrió nada y no recibe fila. Una que llega a los 35 días que
+puede durar una ejecución sin concluir se suelta sin fila: GitHub no caduca
+toda ejecución que espera, ni cancela una a los 35 días. Una ejecución de un
+head que un push posterior a su pull request reemplazó sigue esperando mientras
+caducan las del head nuevo, también con el pull request cerrado, y lo mismo las
+que inicia Copilot: el 2026-12-09 dos pull requests abiertos de
+microsoft/vscode tenían ejecuciones esperando 93 y 99 días, y pytorch/pytorch
+las tenía esperando desde el 2026-03-08. Una ejecución así no corrió nada. Un
+intento anterior solo se guarda si un barrido
 lo vio terminar: el listado y la ejecución responden solo el más nuevo.
 
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.

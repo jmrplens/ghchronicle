@@ -329,7 +329,14 @@ familia de toda la cuenta nombra un repositorio), unos 25 nombres por punto. Una
 cambio de cada nombre anterior al más reciente. Antes de quitar nada vuelve a
 preguntar a GitHub si el nombre antiguo sigue llevando al mismo id: un nombre
 que ahora tiene otro repositorio se rechaza, y uno en el que GitHub no conoce
-nada se deja como está. En producción, el 2026-12-09, encontró tres:
+nada se deja como está. GitHub no da a la redirección de un cambio de nombre
+ninguna duración y nombra la reutilización del nombre antiguo como lo único
+que la termina, así que se pregunta por un nombre antiguo por mucho tiempo que
+haga que se dejó: el 2026-12-09 `twitter/bootstrap`, renombrado en 2013, seguía
+llevando a `twbs/bootstrap` con el mismo id, `6to5/6to5` (2015) a `babel/babel`
+y `Homebrew/homebrew` (2016) a `Homebrew/legacy-homebrew`, mientras que
+`ry/deno`, cuyo nombre se volvió a ocupar, respondía con el id de otro
+repositorio. En producción, el 2026-12-09, encontró tres:
 `jmrplens/cxxward`, renombrado `jmrplens/safekeel`, con 1.262 filas bajo los dos
 nombres en diez medidas (499 artefactos, 294 commits, 159 ejecuciones), y dos
 repositorios que otra persona transfirió, una estrella dada y un comentario de
@@ -341,7 +348,9 @@ las 20 ese mismo día, producción no nombró más cambio que el de
 donde antes había 4: los 17 de más son 10 repositorios borrados que el informe
 de facturación sigue nombrando, 2 forks privados temporales de avisos de
 seguridad y 5 repositorios más borrados después. El plan entero tardó 59
-segundos donde antes tardaba 36.
+segundos donde antes tardaba 36, y 27 una vez que un lote con un nombre que no
+lleva a ninguna parte se leyó entero en vez de preguntarse otra vez por
+mitades.
 
 Un cambio de nombre se busca en cada medida que un recolector escribe con una
 etiqueta `full_name`, {stats.renamedIn}, y el registro de cada almacén en el fichero de estado

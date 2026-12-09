@@ -426,12 +426,15 @@ to find and check a [renamed
 repository](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves),
 what each name leads to now: every old name a rename was found under, and every
 name the account-wide measurements hold of a repository the configuration does
-not collect. One GraphQL query asks 25 names with `followRenames`, at one point;
-a batch holding a name GitHub serves nothing at is asked again in halves until
-that name is alone. Measured against production on 2026-12-09, the names
-its stores held cost 30 points in 16.7 seconds; asked one at a time after
-the batch that failed, as a sweep asks a missing repository, they cost 60
-points in 26.6 seconds. A start asks none of it.
+not collect. One GraphQL query asks 25 names with `followRenames`, at one point,
+and a name GitHub serves nothing at costs nothing more: GitHub answers the batch
+with the other names and an error for that one, and since 2.11.0's release
+both are read. Measured against production on 2026-12-09, the 223 names its
+stores held that the configuration does not collect are 9 batches; read the
+way the builds before the release did, which asked a batch holding such a name
+again in halves until the name was alone, they cost 29 points in 22 seconds,
+and asked one at a time after the batch that failed, as a sweep asks a missing
+repository, 98 names cost 60 points in 26.6 seconds. A start asks none of it.
 
 ### GraphQL is the cheap one, by a wide margin
 

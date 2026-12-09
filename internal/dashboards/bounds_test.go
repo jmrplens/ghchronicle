@@ -186,8 +186,10 @@ func TestNoPanelBoundsItselfWithASubquery(t *testing.T) {
 // wholeHistoryPanels is every panel that reads its measurement from the
 // beginning rather than over the dashboard range, and why a narrower bound
 // would change what it answers. Measured against the production database on
-// 2026-09-14 with system.parquet_files, against a limit of 40,000 files per
-// scan: the largest of them opens 991, which is 2.5 per cent of it.
+// 2026-09-14 and 17 with system.parquet_files, against a limit of 40,000 files
+// per scan: the largest of them, Oldest open alerts, opened 1,732, which is 4.3
+// per cent of it. The entries added since give the ten minute partitions that
+// hold the rows instead, the floor of Core's count (see wholeHistory).
 //
 // The list is here so that each new one is a deliberate act and so that the
 // next round has the reasons in one place rather than spread over six files.
@@ -214,20 +216,23 @@ var wholeHistoryPanels = map[string]string{
 		"gh_dependabot_ecosystem, 45 files",
 	"Sponsorships": "dated the day the sponsorship began, one of them in 2021; " +
 		"gh_sponsorship, 4 files",
-	// The five below joined in 2.11.0. Their file counts could not be read:
-	// production's InfluxDB 3 Enterprise answers system.parquet_files with no
-	// row. Their rows were counted instead, on 2026-12-08.
+	// The five below joined in 2.11.0. Production's InfluxDB 3 Enterprise
+	// lists no parquet file, so each gives the ten minute partitions that hold
+	// its rows, the floor of what Core would open, measured on 2026-12-09.
 	"Security advisories": "a published or closed advisory is one row dated when that happened, " +
-		"so the default thirty days lost it a month later; gh_repo_advisory, 3 rows",
+		"so the default thirty days lost it a month later; gh_repo_advisory, 3 rows in 3 partitions",
 	"Advisories reported": "the same: GHSA-fq4c-jvch-7jr8, published on 2026-10-25, was in no " +
-		"range of thirty days on 2026-12-08; gh_advisory_reported, 114 rows of 12 advisories",
+		"range of thirty days on 2026-12-08; gh_advisory_reported, 121 rows of 14 advisories in " +
+		"31 partitions, one more a day while any of them is open",
 	"Fixes sent for advisories": "a merged or closed fix is one row dated when that happened, as " +
-		"the advisories are; gh_advisory_fix, 4 rows",
+		"the advisories are; gh_advisory_fix, 8 rows in 2 partitions, one more a day while a fix " +
+		"is open",
 	"Time to resolve an alert": "an alert is dated when it was raised and the table lists the ones " +
 		"resolved in the range, which a bound on the raised date cuts at the range's length: 33 of " +
-		"406 resolved alerts took over thirty days; gh_dependabot_alert_item, 456 rows",
+		"406 resolved alerts took over thirty days; gh_dependabot_alert_item, 457 rows in 183 " +
+		"partitions, the table Oldest open alerts already reads whole",
 	"Scanning alerts resolved": "the same, by severity: 1,297 of 1,636 resolved alerts took over " +
-		"thirty days; gh_code_scanning_alert_item, 1,641 rows",
+		"thirty days; gh_code_scanning_alert_item, 1,641 rows in 87 partitions, the same",
 }
 
 // saysItKeepsItsOwnWindow is how a panel tells the reader that the range
@@ -280,19 +285,19 @@ func TestEveryWholeHistoryWindowIsOnTheList(t *testing.T) {
 	}
 }
 
-// flagsLookup is the join repoFlagsJoin writes. It carries the unbounded
-// window and is not the panel reading its own measurement from the beginning:
-// it reads the newest gh_repo row per repository, a snapshot of 59 rows in one
-// parquet file on the production store, while the panel's own rows still
-// follow the dashboard range. So it is taken out before a panel is judged,
-// and the rule above keeps meaning what it says. The reason it must be
-// unbounded at all is in repoFlagsJoin.
+// flagsLookup is the join repoFlagsJoin writes. It reads the newest gh_repo
+// row per repository over the picker's seven days and not over the page's
+// range, while the panel's own rows still follow the dashboard range. It
+// carried the unbounded window until 2.11.0, and is still taken out before a
+// panel is judged, so that the rule above means what it says whatever window
+// the lookup takes. The reason it must not follow the range is in
+// repoFlagsJoin.
 //
-// One pattern for one lookup, deliberately. A second unbounded lookup gets its
-// own pattern here and its own entry in the file-limit accounting in bounds.go,
-// rather than this one widened to match both: a pattern loose enough to cover
-// two is loose enough to hide a panel that reads its whole measurement by
-// accident, which is the thing the rule above exists to catch.
+// One pattern for one lookup, deliberately. A second lookup outside the range
+// gets its own pattern here and its own entry in the file-limit accounting in
+// bounds.go, rather than this one widened to match both: a pattern loose
+// enough to cover two is loose enough to hide a panel that reads its whole
+// measurement by accident, which is the thing the rule above exists to catch.
 var flagsLookup = regexp.MustCompile(
 	`LEFT JOIN \(SELECT repo, full_name, fork, archived FROM .*?\) f ON f\.full_name = \w+\.full_name`,
 )
@@ -332,10 +337,16 @@ func TestTheRepositoryFlagsAreReadOutsideTheRange(t *testing.T) {
 			if lookup == "" {
 				t.Fatalf("%s %s no longer joins the repository's own flags: %s", store, title, sql)
 			}
-			if strings.Contains(lookup, "$__timeFilter") || strings.Contains(lookup, "__timeGroup") ||
-				!strings.Contains(lookup, "30 years") {
+			if strings.Contains(lookup, "$__timeFilter") || strings.Contains(lookup, "__timeGroup") {
 				t.Errorf("%s %s reads the flags inside the dashboard range, so the exclusion "+
 					"turns itself off on a range holding no sweep: %s", store, title, lookup)
+			}
+			// The picker's window, which holds a row of every repository RF
+			// lets through, and nothing that grows with the clock: the whole
+			// history read 1,954 partitions of gh_repo on 2026-12-09.
+			if !strings.Contains(lookup, pickerWindow) || strings.Contains(lookup, wholeHistory) {
+				t.Errorf("%s %s reads the flags on another window than the picker's: %s",
+					store, title, lookup)
 			}
 		}
 	}

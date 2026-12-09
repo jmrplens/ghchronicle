@@ -42,16 +42,21 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   while it waits.** A fork's pull request run is listed completed with the
   conclusion `action_required` until somebody approves it, which starts a new
   attempt, or the pull request is closed, which concludes the same attempt
-  `failure` at the close. Each was written at the waiting state and again at
+  `failure` at the close, or it waits 30 days and GitHub expires it as
+  `failure`. Each was written at the waiting state and again at
   its end, `conclusion` being a tag: 42 runs in production held both on
   2026-12-08, and "Workflows that keep failing" counted the waiting row as a
   failure. Such a run is now held in the state file, `held_runs`, keyed by its
   repository's id so a rename does not orphan it, and asked about by id each
-  pass, conditionally (a repeat answered 304 and was not charged, measured),
-  until it concludes, is deleted (a 404 or 410: no row, it ran nothing), or
-  reaches the 35 days a run can last, when it is asked one last time. A run
-  closed without approval is written as `failure` at the close with the wait as
-  its duration, and an approved one as its new attempt with its jobs. Once a
+  pass, conditionally (on 2026-12-09 each of the four held runs answered 200
+  with an ETag and two repeats with that `If-None-Match` 304, and the listing
+  `status=action_required` the same twice: `X-Ratelimit-Used` stayed put
+  across all twelve 304s and rose by one for each 200), until it concludes, is
+  deleted (a 404 or 410: no row, it ran nothing), or is 35 days old, when it is
+  asked one last time and let go: a run that still waits then has run nothing
+  and gets no row. A run closed without approval, or expired, is written as
+  `failure` at the close or the expiry with the wait as its duration, and an
+  approved one as its new attempt with its jobs. Once a
   day per repository the listing `status=action_required` holds what no page
   showed, which also re-seeds the held set after an upgrade, a stop or a
   backfill. A hold is kept at once; a release only once every sink took the
@@ -62,9 +67,22 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   is new at every run unless cached, so a run closed without approval between
   two runs of the Action, once behind the pages one reads, gets no row, where
   2.10.0 kept its waiting row. The rows already stored are the prune
-  `2.11.0/gh_workflow_run/superseded` below. Not measured: GitHub's
-  documented expiry of a waiting run after 30 days, which four runs in
-  production will show around 2027-01-03.
+  `2.11.0/gh_workflow_run/superseded` below. GitHub expires a run that waited
+  30 days, as documented: of microsoft/vscode's fork pull request runs created
+  from 2026-11-08 to midday 2026-11-09, 87 had turned `failure` 30 days and
+  8 s to 5 min 17 s after they were created. Each was attempt 1, with no job
+  and no check run, and the 6 created 40 minutes later still waited
+  (2026-12-09). Not every waiting run ends that way, nor does GitHub cancel one
+  at 35 days. A run whose pull request was pushed to again stays waiting while
+  the new head's runs expire: 11 runs of two open vscode pull requests had
+  waited 93 and 99 days, and 22 of five pull requests of pytorch/pytorch and
+  vercel/next.js waited back to 2026-07-16, two of those pull requests closed.
+  Runs started by Copilot waited back to 2026-03-08. Such a run is held its 35
+  days and let go without a row. The four runs held in production are of their
+  pull request's current head and should fail at about 13:15 UTC on
+  2027-01-03. An expired run is a `failure` lasting 30 days, as GitHub reports
+  it, so a repository that gets fork pull requests nobody approves shows them
+  in "Workflows that keep failing".
 - **A renamed or transferred repository is read on under its new name
   without reading its history whole again.** The state file now keeps each
   repository's GitHub id (`repo_ids`) at every discovery, archived ones set
@@ -218,6 +236,49 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   59 seconds where it took 36. Production pins no gist, so leaving one out is
   held by the tests alone, on the fake and against each store of the
   containerised suite.
+- **Every copy a store holds is listed by `-migrate` and purged by its day.**
+  A copy a migration, a prune or the removal of a renamed repository's
+  doubles set aside in PostgreSQL or Elasticsearch, found by a start on a new
+  state file or by `-migrate -yes` before its 24 hours were over, was never
+  recorded, so the service's purges between sweeps, which ask the stores
+  nothing, left it for good. It is now recorded as found (`found` in the
+  store's record) and purged once its day is over, and no refill ever reads
+  from it, since a rename's or a prune's copy holds rows a carry must not write
+  back. `-migrate` now asks PostgreSQL, Elasticsearch and InfluxDB 3 for every
+  copy they hold of any measurement a copy can be of, InfluxDB 3's with the
+  time its system table says the server purges it, and lists the ones the
+  state file does not name, with what purges each. A store that did not answer
+  when a start on a new state file asked which copies it holds was never asked
+  again, although the log said it would be; the state file now records that it
+  did not answer (`unlisted`), and every purge asks it again, between sweeps
+  too, until it does. Production's state file names all 18 copies its
+  InfluxDB 3 holds, each with the migration or rename that made it, on
+  2026-12-09.
+- **A rename's redirect has no end but the old name's reuse, and `-migrate`
+  reads a batch of names whole around one that leads nowhere.** GitHub's
+  documentation gives the redirect no lifetime and names reuse as what ends
+  it: "If you create a new repository under your account in the future, do
+  not reuse the original name of the renamed repository. If you do, redirects
+  to the renamed repository will no longer work." On 2026-12-09 REST answered
+  301 to `/repositories/{id}`, and `followRenames` the new name with the same
+  id, for twitter/bootstrap (twbs/bootstrap since 2013), 6to5/6to5
+  (babel/babel since 2015) and Homebrew/homebrew (Homebrew/legacy-homebrew
+  since 2016), and for seven other old names; ry/deno, whose name was taken
+  again, answers another repository's id, which is what makes `-migrate`
+  refuse a rename. In production the five measurements that carry `repo_id`
+  hold 271 repository names, `gh_notification` 136 of them, and of those
+  `-migrate` asked GitHub about the 223 it does not collect: 29 queries of a
+  point each in 22 s, since a batch of 25 holding a name GitHub serves nowhere
+  was asked again in halves down to that name, two such names in one batch
+  costing 13. Four of the 223 lead nowhere and none is a rename. GitHub's
+  answer to such a batch already holds every other name, with `null` and a
+  `NOT_FOUND` whose path is the alias for the one it does not serve, and the
+  client threw that data away with the first error; `FollowNames` now reads
+  both (`ghapi.GraphQLPartial`), so those 223 names are 9 queries, one a
+  batch, and only an error that names no alias halves a batch. The whole
+  `-migrate` plan against production, which asks about the names of all 20
+  account-wide measurements, took 27 s with it on 2026-12-09 where it took 59
+  s without, and named the same 21 names leading nowhere and the same rename.
 - **Dashboards: every advisory whatever the range, alerts by when they were
   resolved, no "(none)" bar, and a run that waited for approval is no
   failure.** The three advisory tables read their whole history, as their
@@ -252,6 +313,26 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   17 ids took 158 to 165 and lost their last letter. The Security screenshot
   is taken with fourteen reported advisories in the demonstration account, as
   production has.
+- **Dashboards: the four lists of what to do next read the repositories'
+  flags over the picker's seven days, and what every whole-history panel
+  reads is measured.** "Open the longest", "Open issues the longest",
+  "Workflows idle in the range" and "Stale branches" join `gh_repo` for its
+  `fork` and `archived` tags, and read it over thirty years, which was one
+  parquet file of 59 rows when it was measured on 2026-09-17. `gh_repo` is
+  written at every sweep: on 2026-12-09 production held 89,599 rows in 1,954
+  ten minute partitions, twenty-four more a day, which InfluxDB 3 Core files
+  one each, past its
+  default `--query-file-limit` of 432 at eighteen days and at its 40,000 in
+  about four years, when the four lists would have failed whole. They read the
+  picker's seven days now, which hold a row of every repository the lists can
+  show, since each filters on the picker. The fourteen panels that read their
+  measurement whole read thirteen tables holding 961 ten minute partitions,
+  the floor of the files Core would open, the most `gh_policy_file`'s 249; the
+  three advisory tables this release reads whole hold 36, and the two alert
+  tables 183 and 87, which "Oldest open alerts" already read whole. Production
+  runs InfluxDB 3 Enterprise, which keeps files per day across tables and
+  lists none in `system.parquet_files`, so the partitions were counted from the
+  rows, and each of those panels answered there in 0.40 to 0.57 s.
 - **InfluxDB 3's move became one rewrite that a prune shares, and each store
   that keeps rows has a Pruner.** Every kept row of a table is spooled beside
   the state file, `<state>-rewrite-<measurement>.lp.gz` for a prune and the
@@ -314,11 +395,12 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   The write ledger no longer keeps an entry for each line InfluxDB leaves out,
   so they count as `filtered` on every pass instead of `unchanged` on the
   second.
-- **Not measured.** GitHub's 30-day expiry of a run awaiting approval; how
-  long GitHub keeps a rename's redirect when the name is not reused; the
-  GraphQL cost of `gh_notification`'s distinct names; the file counts of
-  the advisory and resolved-alert tables on an InfluxDB 3 Core store, which now
-  read their whole history.
+- **Not measured.** Whether a run that a later push left waiting can still be
+  approved once it is past 35 days, which only approving one would tell, and
+  production and GitHub are read and never written to measure; the exact file
+  counts of the whole-history tables on an InfluxDB 3 Core store, since
+  production runs Enterprise, which lists no file per table, and only the
+  floor, the ten minute partitions that hold rows, could be read from it.
 
 ## 2.10.0 - 2026-12-08
 

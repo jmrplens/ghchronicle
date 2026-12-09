@@ -431,9 +431,11 @@ and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
 co-authored commits and `collect.FollowNames`) halves the batch down to one.
-`FollowNames` halves on an alias's NOT_FOUND as well, since most of its names
-are somebody else's and a few of each batch can be gone, where `aliasBatch`
-asks such a batch again one name at a time. A query that pages nothing
+`FollowNames` reads an alias's NOT_FOUND or FORBIDDEN beside the others' data
+(`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
+most of its names are somebody else's and a few of each batch can be gone, and
+halves only on an error that names no alias, where `aliasBatch` asks such a
+batch again one name at a time. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,

@@ -310,7 +310,13 @@ an account-wide family names a repository in), about 25 names to a point. A
 chain of renames is one rename from each older name to the newest.
 Before anything is removed it asks GitHub again whether the old name still
 leads to the same id: a name another repository holds since is refused, and
-one GitHub knows nothing at is left alone. In production on 2026-12-09 it found
+one GitHub knows nothing at is left alone. GitHub gives a rename's redirect no
+lifetime and names the old name's reuse as the one thing that ends it, so an
+old name is asked however long ago it was left: on 2026-12-09
+`twitter/bootstrap`, renamed in 2013, still led to `twbs/bootstrap` with the
+same id, `6to5/6to5` (2015) to `babel/babel` and `Homebrew/homebrew` (2016) to
+`Homebrew/legacy-homebrew`, while `ry/deno`, whose name was taken again,
+answered another repository's id. In production on 2026-12-09 it found
 three, `jmrplens/cxxward` renamed `jmrplens/safekeel` with 1,262 rows under
 both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
 repositories somebody else transferred, a star given and a discussion comment
@@ -322,7 +328,8 @@ rename but `jmrplens/cxxward` again, and 21 repositories that lead nowhere
 where there had been 4: the 17 more are 10 deleted repositories the billing
 report still names, 2 temporary private forks of security advisories and 5
 other repositories deleted since. The whole plan took 59 seconds where it had
-taken 36.
+taken 36, and 27 once a batch holding a name that leads nowhere was read whole
+rather than asked again in halves.
 
 A rename is looked for in every measurement a collector writes with a
 `full_name` tag, {stats.renamedIn}, and each store's record in the state file names the ones it

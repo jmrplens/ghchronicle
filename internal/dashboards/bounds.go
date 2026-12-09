@@ -47,19 +47,27 @@ const (
 // this window is refused while the same count over ninety days answers, so
 // now() minus an interval is folded before the files are counted. What it
 // bounds is everything, so the protection is in the size of the tables behind
-// it, and that is measured: the largest of the nine, gh_star, opens 991 files
-// against a limit of 40,000, and the whole set together opens 2,969. Each
-// panel is on the list in bounds_test.go with the reason a narrower window
-// would change its answer. Five joined in 2.11.0, the three advisory tables and
-// the two of resolved alerts, whose files production could not count (its
-// InfluxDB 3 Enterprise answers system.parquet_files with no row): together
-// they read 2,218 rows there on 2026-12-08, 1,641 of them code scanning alerts.
+// it. Each panel is on the list in bounds_test.go with the reason a narrower
+// window would change its answer and the size of what it reads.
 //
-// A tenth reader is not a panel: repoFlagsJoin reads gh_repo on this window so
-// that the four lists of what to do next can leave out what nobody can act on
-// whatever the page's range is set to. It is the cheapest of the ten, one
-// parquet file and 59 rows measured the same way on 2026-09-17, and it is
-// counted here because the budget is over readers and not over panels.
+// Production has run InfluxDB 3 Enterprise since, whose storage keeps files
+// per day across tables and answers system.parquet_files with no row, so what
+// Core would open is counted from the rows: Core files a table by ten minute
+// partition and writes a file for each partition a write touches, and the
+// ledger sends a row again only when a field changed, so the partitions that
+// hold rows are the floor of its count, and those plus the rows its ceiling.
+// Measured on 2026-12-09, the thirteen tables behind the fourteen panels hold
+// 961 partitions, the most of them gh_policy_file's 249 and the two alert
+// tables' 183 and 87, which Oldest open alerts already read whole; the three
+// advisory tables 2.11.0 added hold 36 between them. On Enterprise each of
+// those panels answered in 0.40 to 0.57 s.
+//
+// repoFlagsJoin read gh_repo on this window too until 2.11.0, and it was the
+// largest reader, not a panel: gh_repo is stamped at every sweep, so it grows
+// with the clock and not with the account, 89,599 rows in 1,954 partitions on
+// 2026-12-09, twenty-four a day since 2026-09-17, which would have reached the
+// 40,000 in about four years and was past Core's default of 432 at eighteen
+// days. It reads the picker's seven days now: see there.
 const wholeHistory = "time > now() - INTERVAL '30 years'"
 
 // esWholeHistory is the same window for Elasticsearch, whose every query the

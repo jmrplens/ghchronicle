@@ -1298,7 +1298,37 @@ func redirectTarget(resp *http.Response) (string, error) {
 
 // GraphQL runs one query and unmarshals data into out.
 func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any, out any) error {
-	return c.graphql(ctx, query, vars, out, true)
+	return c.graphql(ctx, query, vars, out, true, false)
+}
+
+// GraphQLPartial runs one query as GraphQL does, except that an answer
+// carrying errors beside its data still unmarshals the data into out, and the
+// errors come back as a *PartialError naming each one's path. It is for an
+// aliased batch whose aliases fail on their own: GitHub answers a batch with a
+// repository it serves nowhere with every other alias's data, null for that
+// one and a NOT_FOUND whose path is the alias (measured on 2026-12-09, a batch
+// of five with two such names, a point), which GraphQL throws away with the
+// data, so a caller had to halve the batch to find the name.
+func (c *Client) GraphQLPartial(ctx context.Context, query string, vars map[string]any, out any) error {
+	return c.graphql(ctx, query, vars, out, true, true)
+}
+
+// GraphQLError is one entry of a GraphQL answer's errors: what failed and the
+// path of the field it failed in, whose first element is the alias in an
+// aliased batch.
+type GraphQLError struct {
+	Type    string `json:"type"`
+	Message string `json:"message"`
+	Path    []any  `json:"path"`
+}
+
+// PartialError is an answer that carried errors, whose data GraphQLPartial
+// has unmarshalled all the same. Its text is the one GraphQL gives the same
+// answer, so a test of the message reads both alike.
+type PartialError struct{ Errors []GraphQLError }
+
+func (e *PartialError) Error() string {
+	return fmt.Sprintf("graphql: %s: %s", e.Errors[0].Type, e.Errors[0].Message)
 }
 
 // GraphQLRate reads the GraphQL budget with a query that is not charged for it.
@@ -1317,7 +1347,7 @@ func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any,
 // It also goes around the brake, because a client refusing to spend its
 // reserve must still be able to say how little is left.
 func (c *Client) GraphQLRate(ctx context.Context) (RateState, error) {
-	if err := c.graphql(ctx, BudgetQuery, nil, nil, false); err != nil {
+	if err := c.graphql(ctx, BudgetQuery, nil, nil, false, false); err != nil {
 		return RateState{}, err
 	}
 	st, _ := c.RateFor("graphql")
@@ -1332,8 +1362,9 @@ func (c *Client) GraphQLSpend() GraphQLSpend {
 }
 
 // graphql sends one query. charged says whether it spends the budget, which
-// decides both whether the brake applies and whether the cost is counted.
-func (c *Client) graphql(ctx context.Context, query string, vars map[string]any, out any, charged bool) error {
+// decides both whether the brake applies and whether the cost is counted, and
+// partial whether data that came with errors is unmarshalled too.
+func (c *Client) graphql(ctx context.Context, query string, vars map[string]any, out any, charged, partial bool) error {
 	if charged {
 		if err := c.brake(ctx, graphqlPath); err != nil {
 			return err
@@ -1371,10 +1402,7 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 
 	var envelope struct {
 		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Type    string `json:"type"`
-			Message string `json:"message"`
-		} `json:"errors"`
+		Errors []GraphQLError  `json:"errors"`
 	}
 	if resp.StatusCode >= 500 || !strings.Contains(resp.Header.Get("Content-Type"), "json") {
 		// The gateway answers a query it cannot finish in ten seconds with
@@ -1407,7 +1435,15 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	// GraphQL answers 200 with an errors array, so the status alone says
 	// nothing. A missing field on one repository must not fail the sweep.
 	if len(envelope.Errors) > 0 {
-		return fmt.Errorf("graphql: %s: %s", envelope.Errors[0].Type, envelope.Errors[0].Message)
+		if !partial {
+			return fmt.Errorf("graphql: %s: %s", envelope.Errors[0].Type, envelope.Errors[0].Message)
+		}
+		if out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+			if bad := json.Unmarshal(envelope.Data, out); bad != nil {
+				return fmt.Errorf("graphql: %w", bad)
+			}
+		}
+		return &PartialError{Errors: envelope.Errors}
 	}
 	if out == nil {
 		return nil

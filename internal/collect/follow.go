@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
@@ -56,15 +57,16 @@ func FollowNames(ctx context.Context, c *ghapi.Client, names []string) (map[stri
 	return out, failed
 }
 
-// followIn asks after one batch of names and, when one of them leads nowhere
-// or the batch is too large, after each half on its own. GitHub answers a
-// batch with a name it does not serve with the others' data and a NOT_FOUND
-// for that alias, and the client keeps only the error, so the name has to
-// be found by asking again. aliasBatch asks again one name at a time, which
-// is right for a sweep that meets a renamed repository once; here most names
-// are somebody else's and a few of every batch can be gone: measured against
-// production on 2026-12-09, one at a time took 60 queries and 26.6 s, a point
-// each.
+// followIn asks after one batch of names. GitHub answers a batch with a name
+// it does not serve, or does not show this token, with the others' data, null
+// for that alias and a NOT_FOUND or FORBIDDEN whose path is the alias, so such
+// an answer is read whole and the name is left out. Only a batch too large,
+// or one whose errors do not each name an alias of its own, is asked again in
+// halves. Halving was how the name was found while the client kept the error
+// alone: measured against production on 2026-12-09, the 223 names -migrate
+// asks about took 29 queries in 22 s, a point each, where they are 9 batches,
+// since a batch of 25 holding two such names took 13; one name at a time, as
+// aliasBatch asks, took 60 queries and 26.6 s for 98 names.
 func followIn(ctx context.Context, c *ghapi.Client, batch []Repo, out map[string]Followed) error {
 	var b strings.Builder
 	b.WriteString("query {")
@@ -74,7 +76,10 @@ func followIn(ctx context.Context, c *ghapi.Client, batch []Repo, out map[string
 	b.WriteString(" }")
 	b.WriteString(followFragment)
 	var res map[string]json.RawMessage
-	err := c.GraphQL(ctx, b.String(), nil, &res)
+	err := c.GraphQLPartial(ctx, b.String(), nil, &res)
+	if partial, ok := errors.AsType[*ghapi.PartialError](err); ok && aliasesLeadNowhere(partial, len(batch)) {
+		err = nil
+	}
 	if err == nil {
 		decodeAliases(batch, res, func(repo Repo, n followedNode) {
 			if n.NameWithOwner != "" && n.DatabaseID != 0 {
@@ -93,4 +98,22 @@ func followIn(ctx context.Context, c *ghapi.Client, batch []Repo, out map[string
 		return nil
 	}
 	return err
+}
+
+// aliasesLeadNowhere says whether every error of an answer is a repository
+// GitHub does not serve or does not show, each at an alias of the batch, so
+// the data beside them is every other name's answer. An error without such a
+// path is about the query and not one name, and the batch is asked again.
+func aliasesLeadNowhere(p *ghapi.PartialError, size int) bool {
+	for _, e := range p.Errors {
+		if e.Type != "NOT_FOUND" && e.Type != "FORBIDDEN" || len(e.Path) == 0 {
+			return false
+		}
+		alias, _ := e.Path[0].(string)
+		i, err := strconv.Atoi(strings.TrimPrefix(alias, "r"))
+		if !strings.HasPrefix(alias, "r") || err != nil || i < 0 || i >= size {
+			return false
+		}
+	}
+	return true
 }

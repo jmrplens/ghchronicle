@@ -17,15 +17,21 @@ import (
 //
 // GitHub lists such a run completed, with the conclusion action_required
 // (measured on 2026-12-08: the four runs of jmrplens/TFG-TFM_EPS waiting since
-// 2026-12-04), and ends the wait in one of two ways that matter here. Approved,
-// the run starts a new attempt and the single run answers that one: run
-// 40340914602 of jmrplens/gitlab-mcp-server answered attempt 2, success,
+// 2026-12-04), and ends the wait in one of three ways that matter here.
+// Approved, the run starts a new attempt and the single run answers that one:
+// run 40340914602 of jmrplens/gitlab-mcp-server answered attempt 2, success,
 // created 14:34:54 and started 15:17:38, and its jobs, filter=all, were all of
 // attempt 2. Closed without approval, the same attempt turns failure, dated
 // at the close: 38829850762 answered attempt 1, failure, updated 13 h 45 m
-// after it was created. Written while it waited, a run kept that row beside
-// the one of how it ended, since conclusion is a tag: 88 such rows in
-// production on 2026-12-08, 42 of them beside the row of the end.
+// after it was created. Left waiting 30 days, GitHub expires it, failure too:
+// 87 fork runs of microsoft/vscode, measured on 2026-12-09, each attempt 1
+// with no job, 30 days and 8 s to 5 min 17 s after it was created. None of
+// the three is certain to come: a run of a head that a later push replaced
+// stays waiting while the new head's runs expire, closed pull requests
+// included (pytorch/pytorch's back to July), and so do runs Copilot started.
+// Written while it waited, a run kept that row beside the one of how it ended,
+// since conclusion is a tag: 88 such rows in production on 2026-12-08, 42 of
+// them beside the row of the end.
 //
 // The status is read too: the API documents action_required as a status as
 // well as a conclusion, though every waiting run measured was completed.
@@ -34,8 +40,11 @@ func awaitingApproval(r *runRow) bool {
 }
 
 // holdable reports whether a run waiting for approval is worth holding: one
-// created more than runLifetime before now cannot conclude any more, and
-// would be held only to be dropped at its next ask.
+// created more than runLifetime before now is one GitHub has left waiting
+// past every expiry it applies, and would be held only to be dropped at its
+// next ask. Whether such a run can still be approved is not known, since only
+// approving one would tell; one approved that late would sit deep in the
+// listing, which orders by created_at, where a sweep's pages do not reach.
 func holdable(r *runRow, now time.Time) bool {
 	return awaitingApproval(r) && !r.CreatedAt.IsZero() && now.Sub(r.CreatedAt) <= runLifetime
 }
@@ -188,9 +197,11 @@ func (a Actions) askRun(ctx context.Context, c *ghapi.Client, repo Repo, id int6
 // writes the same row on the same identity and lists the jobs.
 //
 // A run older than its lifetime is asked once more, by the pages or on its
-// own, since GitHub ends any run at 35 days counting its waits and approvals,
-// and what it answers then is the last there is. One this pass could not ask,
-// for want of budget or with a refused token, is held until a pass can.
+// own, and what it answers then is the last this asks: one that concluded is
+// written, and one that still waits has run nothing and is let go without a
+// row, since GitHub leaves some runs waiting for months (see runLifetime). One
+// this pass could not ask, for want of budget or with a refused token, is held
+// until a pass can.
 func (h *Holding) settle(held []HeldRun, points []sink.Point, now time.Time, jobsDone func(RunKey) bool) {
 	written := map[int64]bool{}
 	for _, p := range points {

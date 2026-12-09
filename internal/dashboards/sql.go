@@ -227,21 +227,30 @@ instead of this note.
 // pull requests were dependabot's in two archived repositories, every workflow
 // in "Workflows idle in the range" was in an archived one, and 1,083 of
 // the 1,208 branches in "Stale branches" were a fork's.
-// The lookup takes wholeHistory and never the page's range, which is the whole
-// difference between a fix and a fix that switches itself off. gh_repo is a
-// snapshot, so a repository's flags are only knowable where a sweep landed: on
-// a range holding none the join matches nothing, COALESCE reads every missing
-// flag as "not flagged", and all four panels quietly revert to listing what
-// nobody can act on. That is not a corner: measured on the production store on
-// 2026-09-17, gh_repo holds 59 rows at exactly one timestamp, so every range
-// that does not contain the last sweep has no flags at all, and which ranges
-// those are moves with the clock. The scan is free, which is what lets the
-// window be the unbounded one: one parquet file and 59 rows
-// (system.parquet_files, same day) against the forty thousand file limit the
-// other whole-history panels are measured against.
+// The lookup takes the picker's own window and never the page's range, which
+// is the whole difference between a fix and a fix that switches itself off.
+// gh_repo is a snapshot, so a repository's flags are only knowable where a
+// sweep landed: on a range holding none the join matches nothing, COALESCE
+// reads every missing flag as "not flagged", and all four panels quietly
+// revert to listing what nobody can act on. That is not a corner: measured on
+// the production store on 2026-09-17, gh_repo held 59 rows at exactly one
+// timestamp, so every range that did not contain the last sweep had no flags
+// at all, and which ranges those are moves with the clock.
+//
+// It read wholeHistory until 2.11.0, as the scan was free then: one parquet
+// file and 59 rows. It is not: gh_repo is written at every sweep, 1,954 ten
+// minute partitions by 2026-12-09 and twenty-four more a day, past Core's
+// default file limit of 432 at eighteen days and at the forty thousand in
+// about four years, when all four lists would have failed whole. The picker's
+// seven days lose nothing those lists can show: each filters on RF, which
+// lets through only the repositories the picker lists, each of them one with
+// a gh_repo row inside that window, and the newest flags of a repository are
+// in its newest row. The one repository RF lets through without such a row is
+// another owner's of the same short name that nothing collects any more, let
+// through by that short name alone, and its rows are listed unflagged.
 func repoFlagsJoin(on string) string {
 	return " LEFT JOIN (" +
-		latestPerRepoWithin([]string{"fork", "archived"}, wholeHistory) +
+		latestPerRepoWithin([]string{"fork", "archived"}, pickerWindow) +
 		") f ON f.full_name = " + on + ".full_name"
 }
 
