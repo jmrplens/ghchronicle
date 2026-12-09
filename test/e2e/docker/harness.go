@@ -126,8 +126,8 @@ type Stack struct {
 	InfluxURL      string
 	InfluxDatabase string
 	InfluxToken    string
-	// InfluxFloorURL is the oldest InfluxDB 3 Core the dashboard's run panels
-	// answer on, which nothing but influxdb_floor_test.go writes to.
+	// InfluxFloorURL is the oldest InfluxDB 3 Core the InfluxDB dashboard
+	// answers on, which nothing but influxdb_floor_test.go writes to.
 	InfluxFloorURL string
 
 	PostgresHost     string

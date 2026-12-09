@@ -167,11 +167,10 @@ apúntalo a la base de datos en la que escribe el destino. El fichero del dashbo
 declara `DS_INFLUXDB` como entrada, así que al importarlo te pide elegir tu
 propio datasource en vez de arrastrar el uid de otra persona.
 
-Todos los paneles del dashboard responden en InfluxDB 3 Core o Enterprise 3.5.0
+Todos los paneles del dashboard responden en InfluxDB 3 Core o Enterprise 3.4.0
 y posteriores. Los paneles de ejecuciones que distinguen una ejecución que no
 ejecutó ningún job leen las ejecuciones mediante una unión por nombre, que de
-3.0.3 a 3.3.0 se rechaza ("UNION ALL BY NAME not implemented"), y 3.4.0 rechaza
-los tres paneles de estrellas que leen el `user` de una estrella; medido el
+3.0.3 a 3.3.0 se rechaza ("UNION ALL BY NAME not implemented"); medido el
 2026-12-09, y la [página de los
 paneles](/ghchronicle/es/dashboards/panels/) dice cuáles. El destino en sí, y
 lo que hace una migración, funcionan desde 3.0.0, como dice la sección

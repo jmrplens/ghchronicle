@@ -787,8 +787,8 @@ JSON. That union needs InfluxDB 3 Core or Enterprise 3.4 or later: 3.0.3 to
 so there the success rate, "Undecided runs" and "Run duration" tiles, "Runs by
 outcome over time", "Run duration over time", the two Workflows tables and
 "Commits behind a red branch" are refused (measured on 2026-12-09; 3.4.0, 3.8.3
-and 3.12.3 answer them). Every other panel answers from 3.5.0, which is the
-first to read a star's `user` column. Graphite's Workflows table counts the
+and 3.12.3 answer them). 3.4 is the oldest release every panel of the InfluxDB
+dashboard answers on. Graphite's Workflows table counts the
 runs that carry a duration, which a run 2.11.0 wrote that ran no job does not;
 one an earlier release wrote keeps the wait there after a backfill rewrites
 it, since Graphite never drops a series, and is counted with it. The Workflow column is the file's name, without the

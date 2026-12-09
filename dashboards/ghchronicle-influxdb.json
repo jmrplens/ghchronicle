@@ -2250,7 +2250,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT user AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, user LIMIT 50",
+              "rawSql": "SELECT \"user\" AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, \"user\" LIMIT 50",
               "refId": "A"
             }
           ],
@@ -16156,7 +16156,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '(none)' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '(none)' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
               "refId": "A"
             }
           ],
@@ -16314,7 +16314,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, user LIMIT 25",
+              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, \"user\" LIMIT 25",
               "refId": "A"
             }
           ],

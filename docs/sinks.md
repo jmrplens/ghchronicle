@@ -394,11 +394,10 @@ point it at the database the sink writes to. The dashboard file declares
 `DS_INFLUXDB` as an input, so importing asks you to choose your own datasource
 rather than carrying somebody else's uid.
 
-Every panel of the dashboard answers on InfluxDB 3 Core or Enterprise 3.5.0 and
+Every panel of the dashboard answers on InfluxDB 3 Core or Enterprise 3.4.0 and
 later. The run panels that tell a run that ran no job read the runs through a
 union by name, which 3.0.3 to 3.3.0 refuse ("UNION ALL BY NAME not
-implemented"), and 3.4.0 refuses the three star panels that read a star's
-`user`; measured on 2026-12-09, and the [panels
+implemented"); measured on 2026-12-09, and the [panels
 page](https://docs.jmrp.io/ghchronicle/dashboards/panels/) says which. The sink itself, and what a
 migration does, work from 3.0.0, as the section below says.
 

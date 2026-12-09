@@ -74,8 +74,9 @@ const (
 // time filter on the scan and drops the empty side). A union by name is what
 // sets the oldest InfluxDB 3 these panels answer on at 3.4.0: 3.0.3 to 3.3.0
 // refuse one at planning, "UNION ALL BY NAME not implemented", whatever the
-// table holds (measured 2026-12-09), so the documentation names 3.4 and the
-// containerised suite holds the panels to it (influxdb_floor_test.go).
+// table holds (measured 2026-12-09), so the documentation names 3.4 as the
+// dashboard's one floor and the containerised suite holds every panel to it
+// (influxdb_floor_test.go).
 // PostgreSQL has no union by name: toPG reads the table itself and the column through to_jsonb of the
 // row, which is NULL for a key the row lacks.
 const runsRead = "(SELECT * FROM " + ciRun + " UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false)"

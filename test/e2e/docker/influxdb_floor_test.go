@@ -5,12 +5,15 @@ package docker
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/grafana"
 )
 
-// The oldest InfluxDB 3 Core the dashboard's run panels answer on.
+// The oldest InfluxDB 3 Core the InfluxDB dashboard answers on, 3.4.0.
 //
 // The panels that name jobless read gh_workflow_run through a union by name
 // (runsRead in internal/dashboards), so that a table holding no jobless, one
@@ -18,11 +21,16 @@ import (
 // the whole query refused. InfluxDB 3 Core 3.0.3, 3.1.0, 3.2.0 and 3.3.0 refuse
 // such a union at planning, whatever the data ("This feature is not
 // implemented: UNION ALL BY NAME not implemented"); 3.4.0 answers it (measured
-// 2026-12-09). The documentation states 3.4 as what those panels need, and
-// this holds the server the suite runs at that floor to it.
+// 2026-12-09). 3.4.0 also read the column user, bare, as SQL's USER and
+// refused the three star panels that name it ("Invalid function 'user'"),
+// until the builder quoted it (quoteReserved in internal/dashboards). The
+// documentation states 3.4 as the one floor of the whole dashboard, and this
+// holds the server the suite runs at that floor to it: every panel over what
+// a sweep wrote there, and the run panels over a table with jobless and one
+// without.
 
-// floorRunsAt is where the rows below are dated, and floorRange the range the
-// panels are asked over: fixed, since nothing here is read back by a sweep.
+// floorRunsAt is where the rows below are dated, and floorFrom to floorTo the
+// range the run panels are asked over: fixed, since no sweep reads them back.
 var (
 	floorRunsAt = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	floorFrom   = floorRunsAt.AddDate(0, -1, 0)
@@ -63,7 +71,7 @@ func floorLines(withJobless bool) string {
 	}, "\n")
 }
 
-// floorQuery is a panel's InfluxDB SQL with what Grafana substitutes in it
+// floorQuery is a run panel's InfluxDB SQL with what Grafana substitutes in it
 // substituted, over floorFrom to floorTo and the one repository.
 func floorQuery(sql string) string {
 	return strings.NewReplacer(
@@ -105,15 +113,103 @@ func floorTargets(t *testing.T) map[string]string {
 	return out
 }
 
-// TestTheRunPanelsAnswerOnTheOldestInfluxDBTheyNeed: every InfluxDB target
-// that reads the runs through the union by name answers on 3.4.0, over a
-// table that holds jobless and over one that does not.
-func TestTheRunPanelsAnswerOnTheOldestInfluxDBTheyNeed(t *testing.T) {
+// floorDatabase is the database the floor's sweep writes, on a server of its
+// own, so the name the suite's store uses is free there.
+const floorDatabase = influxDatabase
+
+// floorDatasource is a datasource over the floor's database, made at run time
+// rather than provisioned since nothing but this test asks it anything.
+var floorDatasource = grafana.Datasource{
+	UID: "e2e-influxdb-floor", Name: "e2e-influxdb-floor", Type: "influxdb", URL: "http://influxdb-floor:8181",
+	JSON:   map[string]any{"version": "SQL", "dbName": floorDatabase, "httpMode": "POST", "insecureGrpc": true},
+	Secret: map[string]string{"token": influxToken},
+}
+
+// TestTheInfluxDBDashboardAnswersOnTheOldestInfluxDBItNames: every InfluxDB
+// target of the generated dashboard answers on 3.4.0 over what the suite's
+// sweep writes there, asked through Grafana the way the suite asks its own
+// store, and every target that reads the runs through the union by name
+// answers over a table that holds jobless and over one that does not.
+func TestTheInfluxDBDashboardAnswersOnTheOldestInfluxDBItNames(t *testing.T) {
 	s := Start(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
 	floor := *s
 	floor.InfluxURL = s.InfluxFloorURL
+	t.Run("every panel over the suite's sweep", func(t *testing.T) {
+		floorEveryPanel(t, s, &floor)
+	})
+	t.Run("the run panels over a table with jobless and one without", func(t *testing.T) {
+		floorRunPanels(t, &floor)
+	})
+}
+
+// floorEveryPanel loads the floor with a sweep of its own and asks it every
+// panel of the InfluxDB dashboard through a datasource over it.
+func floorEveryPanel(t *testing.T, s, floor *Stack) {
+	t.Helper()
+	ctx := t.Context()
+	sweep, err := sqlStoresSweepInto(ctx, t, floor, "floor", floorDatabase, suiteNow())
+	if err != nil {
+		t.Fatalf("the sweep into InfluxDB %s: %v", floor.InfluxURL, err)
+	}
+	points := sqlStoresPoints(t, sweep)
+	floorHoldsTheSweep(ctx, t, floor, points)
+
+	client := grafana.Client{URL: s.GrafanaURL, Token: s.GrafanaToken}
+	if _, err = client.EnsureDatasource(ctx, floorDatasource, time.Minute); err != nil {
+		t.Fatalf("the datasource over the floor: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = client.Delete(context.WithoutCancel(ctx), grafana.DatasourcePath(floorDatasource.UID), time.Minute)
+	})
+	doc, err := dashboardDocument("influxdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := dashboardStore{"influxdb", floorDatasource.UID, "influxdb"}
+	results := client.CheckPanels(ctx, dashboardRange, "now", grafana.Panels(doc["panels"]),
+		dashboardVars(doc, store, dashboardRepos(points)), grafana.Options{
+			Timeout:       120 * time.Second,
+			Workers:       dashboardWorkers(store.name),
+			IntervalMs:    dashboardInterval,
+			MaxDataPoints: dashboardMaxDataPoints,
+		})
+	targets := 0
+	for _, r := range results {
+		targets += len(r.Panel.Targets)
+		if r.Err != "" && !floorUnwritten(r) {
+			t.Errorf("panel %d %q was refused by InfluxDB 3.4.0: %s",
+				r.Panel.Index, r.Panel.Title, grafana.Trim(r.Err, 400))
+		}
+	}
+	// A floor rather than the count, 179 when this was written, so that a
+	// dashboard read short of its panels fails here rather than passing over
+	// nothing.
+	if targets < 170 {
+		t.Errorf("%d InfluxDB targets were asked, want the dashboard's 179 or about", targets)
+	}
+}
+
+// floorUnwritten is the one refusal let through, the one the suite's own store
+// gives the same panel: a table or a field the fixtures never write, which
+// TestDashboardPanelsAreAcceptedByTheirStore holds to being unwritten, named
+// in the refusal itself.
+func floorUnwritten(r grafana.Result) bool {
+	missing, listed := dashboardMissing["influxdb"][r.Panel.Index]
+	if !listed {
+		return false
+	}
+	if _, field, hasField := strings.Cut(missing, "."); hasField {
+		missing = field
+	}
+	return strings.Contains(r.Err, missing)
+}
+
+// floorRunPanels asks every target that reads the runs through the union by
+// name over a table that holds jobless and over one that does not.
+func floorRunPanels(t *testing.T, floor *Stack) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
 	targets := floorTargets(t)
 	// Runs in range B, C and D, Runs by outcome over time, Run duration over
 	// time, Workflows, Workflows that keep failing, Commits behind a red
@@ -125,17 +221,50 @@ func TestTheRunPanelsAnswerOnTheOldestInfluxDBTheyNeed(t *testing.T) {
 		name    string
 		jobless bool
 	}{{"floor_jobless", true}, {"floor_before", false}} {
-		status, body, err := influxWriteLine(ctx, &floor, db.name, floorLines(db.jobless))
+		status, body, err := influxWriteLine(ctx, floor, db.name, floorLines(db.jobless))
 		if err != nil || status != 204 {
 			t.Fatalf("%s: writing the runs answered %d %s: %v", db.name, status, body, err)
 		}
-		if _, err = influxAwaitRow(ctx, &floor, db.name, "SELECT * FROM gh_workflow_run"); err != nil {
+		if _, err = influxAwaitRow(ctx, floor, db.name, "SELECT * FROM gh_workflow_run"); err != nil {
 			t.Fatalf("%s: %v", db.name, err)
 		}
 		for name, sql := range targets {
-			if _, queryErr := influxSQL(ctx, &floor, db.name, floorQuery(sql)); queryErr != nil {
+			if _, queryErr := influxSQL(ctx, floor, db.name, floorQuery(sql)); queryErr != nil {
 				t.Errorf("%s, %s: %v", db.name, name, queryErr)
 			}
 		}
+	}
+}
+
+// floorHoldsTheSweep fails unless the floor holds a table for every
+// measurement the sweep emitted to InfluxDB: a sink exits zero when the store refused it,
+// and a panel over a table the floor never took would be excused as one the
+// fixtures never write.
+func floorHoldsTheSweep(ctx context.Context, t *testing.T, floor *Stack, points []sqlStoresPoint) {
+	t.Helper()
+	rows, err := influxSQL(ctx, floor, floorDatabase,
+		"SELECT table_name FROM information_schema.tables WHERE table_schema = 'iox'")
+	if err != nil {
+		t.Fatalf("the floor's tables: %v", err)
+	}
+	held := map[string]bool{}
+	for _, row := range rows {
+		name, _ := row["table_name"].(string)
+		held[name] = true
+	}
+	var lacking []string
+	for _, p := range points {
+		// gh_job_log is excluded from the InfluxDB sink by default, as
+		// TestInfluxDBTypedEveryColumnTheWayTheSinkMeantIt says: no table of
+		// it is owed.
+		if p.Measurement == "gh_job_log" {
+			continue
+		}
+		if !held[p.Measurement] && !slices.Contains(lacking, p.Measurement) {
+			lacking = append(lacking, p.Measurement)
+		}
+	}
+	if len(lacking) > 0 {
+		t.Fatalf("InfluxDB 3.4.0 holds no table of %d measurements the sweep wrote: %v", len(lacking), lacking)
 	}
 }

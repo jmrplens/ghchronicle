@@ -137,9 +137,8 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   and "Run duration" tiles, "Runs by outcome over time", "Run duration over
   time", the two Workflows tables and "Commits behind a red branch"), which
   answered there before, are refused; 3.4.0, 3.8.3 and 3.12.3 answer them
-  (measured 2026-12-09), and the containerised suite holds them to 3.4.0. The
-  whole dashboard answers from 3.5.0: 3.4.0 also refuses the three star panels
-  that name a star's `user`, as it did before. Graphite's Workflows table
+  (measured 2026-12-09). 3.4 is the floor of the whole dashboard (below).
+  Graphite's Workflows table
   counts the runs that carry a duration, which a run 2.11.0 wrote that ran no
   job does not; one an earlier release wrote keeps the wait there after a
   backfill rewrites it, and is counted, as the panel says. The job listing cannot tell
@@ -380,6 +379,20 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   published say what they count. The Continuous integration and Security
   screenshots are retaken from the demonstration account on this release's
   dashboard.
+- **Dashboards: the InfluxDB dashboard answers on InfluxDB 3 Core or
+  Enterprise 3.4 and later, every panel of it.** 3.4.0 reads a bare `user` as
+  SQL's `USER`, a function it does not have, and refused the three star panels
+  that name a star's `user` ("Invalid function 'user'"), Recent stars,
+  Languages starred and Recently starred, as it had since those panels named
+  the column; 3.5.0 and later read it as the column. The query builder now
+  quotes the column wherever a SQL panel names it bare, which the PostgreSQL
+  translation already did, since PostgreSQL reserves the word too; nothing
+  else of the five dashboards changes. Every InfluxDB target of the generated
+  dashboard was asked of 3.4.0 over a database holding every table and column
+  they read: those three were the only ones refused, and none is now
+  (2026-12-09). The containerised suite runs 3.4.0 beside the store it loads
+  and asks it every panel of the dashboard over what a sweep wrote there, and
+  the run panels over a table with `jobless` and one without.
 - **Dashboards: the advisory tables are as tall as the advisories they hold,
   and every GHSA id is whole.** "Advisories reported" was nine units tall and
   showed 6 of production's 14 advisories whole on 2026-12-09, the oldest,

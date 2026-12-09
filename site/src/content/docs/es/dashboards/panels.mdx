@@ -484,8 +484,8 @@ almacén, "UNION ALL BY NAME not implemented", así que allí se rechazan los
 recuadros de tasa de éxito, "Undecided runs" y "Run duration", "Runs by outcome
 over time", "Run duration over time", las dos tablas de workflows y "Commits
 behind a red branch" (medido el 2026-12-09; 3.4.0, 3.8.3 y 3.12.3 los
-responden). Todos los demás paneles responden desde 3.5.0, la primera que lee
-la columna `user` de una estrella. La tabla Workflows de Graphite cuenta las
+responden). 3.4 es la versión más antigua en la que responden todos los paneles
+del dashboard de InfluxDB. La tabla Workflows de Graphite cuenta las
 ejecuciones que llevan una duración, y una ejecución que 2.11.0 escribió y que
 no ejecutó ningún job no la lleva; una que escribió una versión anterior
 conserva allí la espera después de que un backfill la reescriba, porque

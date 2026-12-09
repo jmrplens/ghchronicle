@@ -201,9 +201,9 @@ func bucketSentence(title string, o Opts) string {
 // estimatedInInfluxDB is what a chart that draws a percentile other than the
 // median says of it. Every median is exact in both SQL stores (see pgMedian).
 // No other percentile can be in InfluxDB without leaving InfluxDB 3 Core 3.4
-// to 3.8 behind, the releases before 3.9.0 the run panels answer on (3.4 is
-// their oldest: see runsRead), since those versions refuse DataFusion's exact
-// percentile_cont, so the InfluxDB SQL keeps the estimate and the panel says
+// to 3.8 behind, the releases before 3.9.0 the dashboard answers on (3.4 is
+// its oldest: see runsRead and sqlReserved), since those versions refuse
+// DataFusion's exact percentile_cont, so the InfluxDB SQL keeps the estimate and the panel says
 // that it is one: the same estimate read 52 s for a median whose exact value
 // was 47.5 s.
 func estimatedInInfluxDB(which string) string {
