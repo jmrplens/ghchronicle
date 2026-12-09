@@ -50,15 +50,52 @@ first; the other four query sets are translations of it.
 
 ## Rewriting is free in rows and not in files
 
-InfluxDB 3 Core writes one Parquet file per partition per write request and
-never compacts them, and it refuses any query that would open more than its
-file limit. So the row that overwrites harmlessly still costs a file, and a
-sweep that offers the same history every six hours buys "Query would scan
-10000 Parquet files, exceeding the file limit" a few weeks later.
+InfluxDB 3 Core never compacts, and it refuses any query that would open more
+Parquet files than its `--query-file-limit`, 432 by default. It files a table
+by ten minute partition and leaves one more file in a partition for each
+snapshot that rewrites it, whether the rows changed or not: measured on 3.12.3
+on 2026-12-09, three writes inside one snapshot left one file, and an
+identical rewrite of every row added a file to every partition, as a changed
+one did. So a table written in time order holds one file per partition with
+rows and grows by its rewrites, not by its rows, and the row that overwrites
+harmlessly still costs a file: a sweep that offers the same history every six
+hours buys "Query would scan 10000 Parquet files, exceeding the file limit" a
+few weeks later.
 
 That is why the write ledger exists, why `dedupe` is on by default here, and
 why turning it off is a decision rather than a tidy-up:
 [only what changed is written](/ghchronicle/sinks/#only-what-changed-is-written).
+A `-once` keeps it as the service does from 2.11.0 on. Up to 2.10.0 it kept
+none, and an hourly `-once` added about 366 files a run to
+`gh_contribution_day`, the calendar's trailing year, 147 to
+`gh_dependabot_alert_item` and 67 to `gh_code_scanning_alert_item`, past 40,000
+in about four and a half, eleven and twenty-five days. With the ledger the
+table that grows fastest is `gh_contribution_year`, whose row of the year in
+progress is rewritten when the account family runs and it changed, at most once
+an hour: at that ceiling of 24 a day it reaches 40,000 files in 4.6 years.
+
+What Core needs even so is a higher limit. A panel opens every file of the
+range it reads, and Core counts the limit per table scan, not per query.
+Measured with production's rows loaded into 3.12.3: the panels that read a
+table's whole history opened 2 to 249 files each and answered in 0.37 s at
+most, the calendar 365, and the six commit panels 4,258 at their ninety days,
+which the default of 432 refuses already; the calendar's row of today, written
+again at most once an hour, passes it in about three days after a store starts.
+
+How far to raise it depends on how the store was written. Written in time
+order, as the service and a scheduled `-once` write from the start, the largest
+single scan was 9,356 files, the jobs table under Commits behind a red branch:
+start Core with `--query-file-limit 10000`, or `INFLUXDB3_QUERY_FILE_LIMIT=10000`.
+A store a [backfill](/ghchronicle/how/backfill/) filled can hold more, since a
+checkpointed walk writes a repository at a time, and a partition written once
+for each repository holds a file for each. The commit panels opened 4,270 files
+at ninety days on a store loaded that way, against 4,258; the jobs table was not
+loaded that way, and production's ninety days of jobs span 21,222 pairs of
+partition and repository against 9,444 partitions, which is the most it can
+hold. Give such a store `--query-file-limit 25000`. InfluxDB 3 Enterprise
+compacts on its own and is not bound the same way. See also [the query file
+limit](/ghchronicle/install/upgrading/#influxdb-3-cores-query-file-limit)
+during a migration.
 
 ## `exclude`
 

@@ -129,6 +129,11 @@ type Runner struct {
 	// every run of the window without its jobs. The command sets it: see its
 	// ledgerForgot.
 	Refill bool
+	// Retargeted is the stores whose sink this start found pointed somewhere
+	// other than the state file recorded, which the cache file's runs and
+	// logs say nothing about: their jobs and logs are listed again, as for a
+	// store added. The command sets it from migrate.Retargeted.
+	Retargeted []string
 	// RefillEveryStart says Refill is how this configuration always starts,
 	// a run that opens no ledger or stores that keep none, so the refill is
 	// said at Debug; otherwise a ledger that is kept read empty, and that is
@@ -1064,8 +1069,8 @@ const (
 // price of the strict rule is what the retries cost the sinks that took the
 // rows: one behind the write ledger is not sent them again, since the ledger
 // answers per sink and records only what its sink took; one with none, stdout,
-// the file, Loki, OTLP, the exporter, and every sink of a -once run, which
-// opens no ledger, is sent the same rows again. What they keep of that
+// the file, Loki, OTLP, the exporter, and every sink of a -once beside the
+// service, which keeps none, is sent the same rows again. What they keep of that
 // converges: Loki keeps a line sent twice at the same instant once (see its
 // page) and drops what is older than its max_age, the Reducer behind the
 // exporter and OTLP counts an item by its identity, and a dump replayed into a

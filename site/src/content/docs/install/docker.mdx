@@ -115,7 +115,7 @@ The config file is mounted read-only. Six things are not:
 | ------------------- | --------------------------------------------------------------------------------- |
 | `state_file`        | Always. Without a persistent path the stargazer walk repeats on every restart     |
 | `<name>-cache.bin`  | Always. The cache, which sits beside the state file and has no setting of its own |
-| `sinks.dedupe_file` | The long-running service, with a sink that keeps it. A `-once` run opens none     |
+| `sinks.dedupe_file` | Every run that writes to a sink that keeps it, and the `.lock` beside it          |
 | `<name>-lock`       | The long-running service, which holds it while it runs, and `-migrate -yes`       |
 | `sinks.file.path`   | Only with the file sink                                                           |
 | `log.file`          | Only with a log file configured                                                   |
@@ -260,7 +260,8 @@ find the lock it holds beside the state file: with the service still running,
 container gives it, and changes nothing. Measured with two containers on one
 named volume: a `flock` one of them held was refused to the other, and granted
 once the first had gone. A one-shot container a scheduler runs, below, holds
-no lock while it sweeps, so pause the scheduler for the length of the two runs.
+only the write ledger's lock while it sweeps, which `-migrate -yes` does not
+take, so pause the scheduler for the length of the two runs.
 
 ## From PostgreSQL 18 to 19
 
@@ -309,4 +310,9 @@ docker run --rm \
 
 Mount the state volume in this mode too. It is what makes the second run
 cheap, and what keeps each family to its own cadence: without it every run
-collects every family.
+collects every family. From 2.11.0 it also keeps the [write
+ledger](/ghchronicle/sinks/#only-what-changed-is-written) a `-once` saves on its
+way out, so each run sends the stores only what changed since the last; two
+containers that meet on one volume take turns, the second waiting for the
+first for up to the configuration's shortest cadence and then ending without a
+sweep, and one that meets a backfill ends at once.

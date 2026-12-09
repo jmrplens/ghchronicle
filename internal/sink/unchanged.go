@@ -24,13 +24,17 @@ import (
 // makes re-collection converge instead of accumulating and lets a sweep
 // rewrite GitHub's fourteen-day traffic window in full.
 //
-// It is not free either. InfluxDB 3 Core writes one Parquet file per partition
-// per write request and never compacts them, so a sweep that offers a year of
-// dated history every hour leaves one file per day per sweep. Measured on the
-// account this was developed against: gh_notification held 27,131 rows in
-// 17,270 files, and a query over fourteen days was refused outright with
-// "Query would scan 10000 Parquet files, exceeding the file limit". The rows
-// were right; the number of files they arrived in was not.
+// It is not free either. InfluxDB 3 Core never compacts, and every snapshot
+// that rewrites a partition, a ten-minute window of time, leaves one more
+// Parquet file in it, whether the rows changed or not: measured on 3.12.3 on
+// 2026-12-09, three writes in one snapshot left one file, and an identical
+// rewrite of every row added a file to every partition as a changed one did.
+// So a sweep that offers a year of dated history every hour leaves a file per
+// day per sweep. Measured on the account this was developed against:
+// gh_notification held 27,131 rows in 17,270 files, and a query over fourteen
+// days was refused outright with "Query would scan 10000 Parquet files,
+// exceeding the file limit". The rows were right; the number of files they
+// arrived in was not.
 //
 // Aggregating harder in the query does not help, because the limit counts the
 // files the planner has to open, before any aggregation happens. The fix has
@@ -40,12 +44,24 @@ import (
 // The ledger keys on measurement, tags, timestamp and sink name, and stores a
 // hash of the fields. A changed field is a different hash, so it goes out. Two
 // sinks each get their own answer, because one of them may have been down.
+//
+// The service and every -once keep it, a -once in the file it saves on its way
+// out, since a -once on a schedule offers the same history at every run. Up to
+// 2.10.0 it kept none, and on Core an hourly -once added about 366 files a run
+// to gh_contribution_day alone, the trailing year the account family offers
+// each pass, which passes 40,000 files in about four and a half days. One
+// process at a time keeps a file: see the command's holdLedger.
 type Ledger struct {
 	mu   sync.Mutex
 	seen map[uint64]entry
 	// salts is, per sink and measurement, what Salt mixed into the identity
 	// of that measurement's points in that sink.
 	salts map[string]map[string]string
+	// stores is, per sink, what SaltStore mixed into the identity of every
+	// point in that sink.
+	stores map[string]string
+	// through is a ledger that holds nothing back: see WriteThrough.
+	through bool
 
 	// sweep is the instant the sweep in hand dates its current state by, and
 	// passing the identities recorded at exactly that instant: see BeginSweep.
@@ -221,6 +237,64 @@ func (l *Ledger) Salt(sink, measurement, salt string) {
 	l.salts[sink][measurement] = salt
 }
 
+// SaltStore makes the ledger forget everything it remembers of one sink, and
+// of that sink alone, the way Salt does for one measurement: every point
+// there gets an identity the ledger has never seen.
+//
+// A sink pointed at another store, another InfluxDB, bucket or database, is
+// keyed by the same name, so without it every row the old store took would be
+// held back from the new one, which has been sent none of them. The command
+// gives it the salt the state file's record of the store keeps from the start
+// that saw the sink point elsewhere; an empty salt, every store never pointed
+// elsewhere since 2.11.0, changes nothing, so the identities a ledger already
+// holds are kept.
+func (l *Ledger) SaltStore(sink, salt string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stores == nil {
+		l.stores = map[string]string{}
+	}
+	if salt == "" {
+		delete(l.stores, sink)
+		return
+	}
+	l.stores[sink] = salt
+}
+
+// WriteThrough makes the ledger hold nothing back: every point offered goes
+// out, and a point the ledger already remembers is recorded at the value it
+// went out with, while one it does not is left out.
+//
+// It is what a backfill keeps, which writes everything it walks because that
+// is how a store missing rows is filled. Holding the ledger without recording
+// would leave it remembering a value the backfill wrote over, and a later run
+// offering that value again, a star day unstarred and starred again, would
+// hold it back from a store that holds the backfill's. Recording what the
+// ledger never held would fill it with years of rows no sweep offers, under
+// the same cap the service's rows live in, for nothing: a row it does not
+// hold is written by the next run anyway.
+func (l *Ledger) WriteThrough() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.through = true
+}
+
+// WritesThrough says whether WriteThrough was called.
+func (l *Ledger) WritesThrough() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.through
+}
+
 // BeginSweep tells the ledger the instant a sweep dates its current state by,
 // and forgets what it recorded at the instant of the sweep before.
 //
@@ -266,10 +340,18 @@ func (l *Ledger) Reserve(sink string, points []Point) (keep []Point, commit func
 	var passing []uint64
 
 	l.mu.Lock()
-	salts := l.salts[sink]
+	salts, store := l.salts[sink], l.stores[sink]
 	for _, p := range points {
-		id, value := digest(sink, p, salts[p.Measurement])
+		id, value := digest(sink, p, storeSalt(store, salts[p.Measurement]))
 		prev, ok := l.seen[id]
+		if l.through {
+			keep = append(keep, p)
+			if ok && prev.value != value {
+				moved = append(moved, change{id, entry{value, day}})
+				changes = append(changes, change{id, entry{value, day}})
+			}
+			continue
+		}
 		if ok && prev.value == value {
 			if prev.day != day {
 				// Still being offered, so keep it from being pruned. This is
@@ -439,10 +521,21 @@ func (l *Ledger) Save() error {
 	if len(l.seen) > l.maxEntries {
 		l.trimLocked()
 	}
+	// What this sweep stamped with its own instant stays in memory, where a
+	// family that offers it twice is still answered, and out of the file: the
+	// next process dates its sweep by another instant, so it can never offer
+	// them, and a -once on a schedule, which saves at every exit, would keep
+	// each run's for the whole horizon.
+	passing := make(map[uint64]bool, len(l.passing))
+	for _, id := range l.passing {
+		passing[id] = true
+	}
 	out := make([]byte, 0, len(ledgerMagic)+len(l.seen)*ledgerRecord)
 	out = append(out, ledgerMagic...)
 	for id, e := range l.seen {
-		out = appendRecord(out, id, e)
+		if !passing[id] {
+			out = appendRecord(out, id, e)
+		}
 	}
 	// Before the file is written, so that what is recorded meanwhile counts
 	// as not saved.
@@ -455,6 +548,23 @@ func (l *Ledger) Save() error {
 	l.failed = err != nil
 	l.dirty = l.dirty || l.failed
 	return err
+}
+
+// Flush saves the ledger when something was recorded since the last save, or
+// the last save failed. Every sink behind the ledger closes it, so a run with
+// three such stores would otherwise write the whole file three times on its
+// way out, which for a -once on a schedule is at every exit.
+func (l *Ledger) Flush() error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	due := l.dirty || l.failed
+	l.mu.Unlock()
+	if !due {
+		return nil
+	}
+	return l.Save()
 }
 
 // replace puts a whole ledger in the place of the one there.
@@ -494,6 +604,16 @@ func (l *Ledger) trimLocked() {
 // answer, plus the salt when there is one (see Salt). Value is every field,
 // in the form the line protocol would write, so a float that renders
 // identically counts as unchanged.
+// storeSalt is the salt of one measurement in one sink, SaltStore's mixed with
+// Salt's. Both empty is the empty salt, so that a ledger nobody salted keeps
+// the identities it always had.
+func storeSalt(store, measurement string) string {
+	if store == "" {
+		return measurement
+	}
+	return store + "\x00" + measurement
+}
+
 func digest(sink string, p Point, salt string) (id, value uint64) {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(sink))
@@ -633,5 +753,5 @@ func (u *Unchanged) Dropped() uint64 {
 }
 
 func (u *Unchanged) Close() error {
-	return errors.Join(u.ledger.Save(), u.inner.Close())
+	return errors.Join(u.ledger.Flush(), u.inner.Close())
 }

@@ -76,6 +76,14 @@ type StoreRecord struct {
 	// the copies the state file does not name left in it for good: every
 	// purge asks it again, between sweeps too, until it answers.
 	Unlisted bool `json:"unlisted,omitempty"`
+	// Ledger is what the write ledger mixes into the identity of every row
+	// it remembers sending this store, empty for a store whose sink has not
+	// pointed elsewhere since 2.11.0. A sink keeps its name when it is
+	// pointed at another store, and the ledger keys by that name, so without
+	// it every row the old store took was held back from the new one: a
+	// record made for a new destination gives that destination here, and a
+	// record taken back keeps its own. See sink.Ledger.SaltStore.
+	Ledger string `json:"ledger,omitempty"`
 }
 
 // Owes says whether the record names something still to do in its store: a

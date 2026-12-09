@@ -188,8 +188,9 @@ func TestNoPanelBoundsItselfWithASubquery(t *testing.T) {
 // would change what it answers. Measured against the production database on
 // 2026-09-14 and 17 with system.parquet_files, against a limit of 40,000 files
 // per scan: the largest of them, Oldest open alerts, opened 1,732, which is 4.3
-// per cent of it. The entries added since give the ten minute partitions that
-// hold the rows instead, the floor of Core's count (see wholeHistory).
+// per cent of it. The entries 2.11.0 added give the files each panel's query
+// opened on an InfluxDB 3.12.3 Core loaded with production's rows on
+// 2026-12-09 (see wholeHistory).
 //
 // The list is here so that each new one is a deliberate act and so that the
 // next round has the reasons in one place rather than spread over six files.
@@ -217,22 +218,24 @@ var wholeHistoryPanels = map[string]string{
 	"Sponsorships": "dated the day the sponsorship began, one of them in 2021; " +
 		"gh_sponsorship, 4 files",
 	// The five below joined in 2.11.0. Production's InfluxDB 3 Enterprise
-	// lists no parquet file, so each gives the ten minute partitions that hold
-	// its rows, the floor of what Core would open, measured on 2026-12-09.
+	// lists no parquet file, so each gives the files its query opened under
+	// EXPLAIN ANALYZE on a 3.12.3 Core loaded with production's rows in time
+	// order on 2026-12-09: one file per ten minute partition that holds rows,
+	// since Core leaves one file per snapshot that rewrites a partition.
 	"Security advisories": "a published or closed advisory is one row dated when that happened, " +
-		"so the default thirty days lost it a month later; gh_repo_advisory, 3 rows in 3 partitions",
+		"so the default thirty days lost it a month later; gh_repo_advisory, 3 rows in 3 files",
 	"Advisories reported": "the same: GHSA-fq4c-jvch-7jr8, published on 2026-10-25, was in no " +
 		"range of thirty days on 2026-12-08; gh_advisory_reported, 121 rows of 14 advisories in " +
-		"31 partitions, one more a day while any of them is open",
+		"31 files, one more a day while any of them is open",
 	"Fixes sent for advisories": "a merged or closed fix is one row dated when that happened, as " +
-		"the advisories are; gh_advisory_fix, 8 rows in 2 partitions, one more a day while a fix " +
+		"the advisories are; gh_advisory_fix, 8 rows in 2 files, one more a day while a fix " +
 		"is open",
 	"Time to resolve an alert": "an alert is dated when it was raised and the table lists the ones " +
 		"resolved in the range, which a bound on the raised date cuts at the range's length: 33 of " +
 		"406 resolved alerts took over thirty days; gh_dependabot_alert_item, 457 rows in 183 " +
-		"partitions, the table Oldest open alerts already reads whole",
+		"files, the table Oldest open alerts already reads whole",
 	"Scanning alerts resolved": "the same, by severity: 1,297 of 1,636 resolved alerts took over " +
-		"thirty days; gh_code_scanning_alert_item, 1,641 rows in 87 partitions, the same",
+		"thirty days; gh_code_scanning_alert_item, 1,641 rows in 87 files, the same",
 }
 
 // saysItKeepsItsOwnWindow is how a panel tells the reader that the range

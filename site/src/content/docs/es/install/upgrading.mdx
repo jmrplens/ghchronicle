@@ -1141,6 +1141,29 @@ Un cambio de nombre anterior a la actualización no lo encuentra el listado, que
 aún no tiene ningún id anotado, pero `-migrate` lo encuentra en los almacenes o
 en GitHub.
 
+### Un `-once` guarda el registro de escrituras
+
+Un `-once`, desde cron, un temporizador, un planificador de Docker o la Action
+con su estado en caché, carga `state-written.bin` junto al fichero de estado y
+lo guarda al salir, igual que el servicio, así que cada ejecución manda a los
+almacenes solo lo que cambió desde la anterior. La primera ejecución tras la
+actualización no encuentra registro y lo manda todo una vez más, como antes. De
+ahí salen varias cosas. Un almacén vaciado entre ejecuciones solo recibe lo que
+cambie después, hasta que se borra `state-written.bin` o se hace una ejecución
+con `dedupe_file: off`. Un `-once` que coincide con otro aún en marcha lo
+espera, diciendo `waiting for the run holding the write ledger to finish`, donde
+hasta 2.10.0 los dos corrían a la vez, tanto como la cadencia más corta de la
+configuración, y luego termina sin hacer la pasada y sale con 0. Un relleno
+histórico también guarda el registro, escribiendo cada fila que recorre y
+anotando lo que sobrescribió, y un `-once` que encuentra uno en marcha termina
+en el acto de la misma manera. El destino SQL no guarda registro en un `-once`
+salvo que su `dedupe: true` esté puesto, porque nada le dice qué cargó psql, así
+que un `-once | psql` imprime todas las filas en cada ejecución, como antes. Y a
+un destino apuntado a otro almacén se le manda allí todo, con una sal nueva del
+registro para él, también al servicio, donde hasta 2.10.0 el servicio solo le
+mandaba al almacén nuevo lo que cambiaba. Mira [solo se escribe lo que ha
+cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

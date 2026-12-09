@@ -225,8 +225,10 @@ func Stamp(state *run.State, cfg *config.Config, release string) []string {
 			if rec, former = retarget(rec, s.destination); rec == nil {
 				// Pointed at a store this file has no history of: whoever
 				// wrote it first is not known, and the planner reads that
-				// as older than anything.
-				rec = &run.StoreRecord{Destination: s.destination}
+				// as older than anything. Nothing has been sent there
+				// either, whatever the write ledger remembers sending the
+				// store it pointed at before.
+				rec = &run.StoreRecord{Destination: s.destination, Ledger: s.destination}
 			}
 		}
 		switch {
@@ -258,6 +260,24 @@ func Stamp(state *run.State, cfg *config.Config, release string) []string {
 		state.Stores[s.name] = rec
 	}
 	return warnings
+}
+
+// Retargeted is every store this configuration writes whose sink the state
+// file last recorded pointed somewhere else, which Stamp is about to give a
+// record of its new destination: what was remembered of the old store, the
+// jobs and logs the cache file says every store holds among it, is not true
+// of this one. Asked before Stamp, which settles the difference.
+func Retargeted(state *run.State, cfg *config.Config) []string {
+	var out []string
+	for _, s := range storesOf(cfg) {
+		if s.reach == untouched {
+			continue
+		}
+		if rec := state.Stores[s.name]; rec != nil && rec.Destination != s.destination {
+			out = append(out, s.name)
+		}
+	}
+	return out
 }
 
 // retarget is a store record for a sink now pointed at dest: the record kept

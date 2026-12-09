@@ -25,6 +25,14 @@ INSERT statements in PostgreSQL's dialect, written to a rotating file or, with
 ghchronicle -config config.yaml -once | psql "$DATABASE_URL"
 ```
 
+A `-once` prints every row it offers at every run, whatever the [write
+ledger](/ghchronicle/sinks/#only-what-changed-is-written) says for the other
+stores: nothing tells this sink what psql loaded, and psql goes on past a
+statement it refused, so a row recorded as sent would be held back from the
+next run after a load that failed. The upsert below makes the rows printed
+again the same rows. Only `dedupe: true`, set in so many words, keeps a ledger
+for it there.
+
 This is one of two ways into PostgreSQL, and the other one connects:
 
 ```yaml

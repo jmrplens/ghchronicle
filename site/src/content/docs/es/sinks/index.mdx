@@ -64,9 +64,9 @@ escribirlo todo es inofensivo para lo que guarda el almacén, porque la fila se
 indexa por serie y marca de tiempo y simplemente se sobrescribe, y es así como
 se repara un colector que estuvo caído un día.
 
-No es inofensivo para los ficheros del almacén. InfluxDB 3 Core escribe un
-fichero Parquet por partición y por petición de escritura, no los compacta
-nunca, y rechaza cualquier consulta que abriría más ficheros que su límite.
+No es inofensivo para los ficheros del almacén. InfluxDB 3 Core deja un fichero
+Parquet más en una partición por cada instantánea que la reescribe, cambie o
+no, no los compacta nunca, y rechaza cualquier consulta que abriría más ficheros que su límite.
 Medido antes del arreglo de abajo y con el límite entonces en diez mil:
 `gh_notification` tenía poco más de una fila por fichero Parquet, y una consulta
 sobre catorce días volvió con "Query would scan 10000 Parquet files, exceeding
@@ -88,9 +88,10 @@ sinks:
 El registro guarda dos hashes de 64 bits y un día por punto, 20 bytes en el
 fichero. La cuenta del autor tenía 3,38 millones de puntos, un fichero de 67 MB,
 el 2026-12-02. Se guarda cada cinco minutos durante la primera hora tras un
-arranque, cada hora a partir de ahí y una vez más en una parada limpia, así que
-un proceso matado sin más vuelve a ofrecer como mucho las filas de la última
-hora, más o menos. Una fila ya conocida cuyo valor cambia se añade al fichero en
+arranque, cada hora a partir de ahí y una vez más en una parada limpia o al
+final de un `-once`, también de uno parado o que acabó en un fallo, así que un
+proceso matado sin más vuelve a ofrecer como mucho las filas de la última hora,
+más o menos. Una fila ya conocida cuyo valor cambia se añade al fichero en
 el momento. Va indexado por destino y apunta un punto solo cuando ese destino lo
 ha aceptado, así que a un almacén que estuvo inalcanzable se le envía todo punto
 que le faltó y que una pasada posterior vuelve a ofrecer, y a los demás no se les
@@ -113,13 +114,55 @@ un arranque que no encuentra el registro los vuelve a listar. Es el segundo
 fichero que conviene poner en una ruta persistente, junto al [fichero de
 estado](/ghchronicle/es/configuration/).
 
-Una ejecución que termina cuando termina su pasada no abre el registro. `-once`,
-`-backfill` y el dibujo de una tarjeta escriben una vez y salen, así que no hay
-nada que guardar ni nada que podar, y cada una de ellas vuelve a ofrecer la
-historia entera. Para eso está el relleno histórico; y por eso una tarea
-programada con `-once`, que es la forma en que corre
-[la Action](/ghchronicle/es/install/actions/), escribe todos los puntos cada
-vez. Donde eso importe, hay que correr el bucle.
+Un `-once` mantiene el registro igual que el servicio, desde 2.11.0, y lo guarda
+en disco al salir, así que un `-once` programado manda solo lo que cambió desde
+la ejecución anterior; hasta 2.10.0 no guardaba ninguno y escribía todos los
+puntos cada vez, que en InfluxDB 3 Core [es un fichero por
+reescritura](/ghchronicle/es/sinks/influxdb/#reescribir-sale-gratis-en-filas-y-no-en-ficheros).
+Un solo proceso guarda un fichero de registro a la vez, mediante
+`state-written.bin.lock` a su lado: dos que guardasen el fichero entero uno
+encima del otro podrían dejarlo diciendo que una fila salió con un valor que el
+almacén no tiene, una escritura vieja que llega después de una nueva, y la fila
+de un día pasado se retendría para siempre. Así que un `-once` que coincide con
+el anterior, todavía en su pasada cuando cron lanza el siguiente, lo espera,
+tanto como la cadencia más corta que corre la configuración, quince minutos con
+las de serie, y pasado eso termina sin hacer la pasada y sin fallar, porque el
+siguiente arranque corre lo que toque; un `-once` colgado no puede retener más
+que eso. Un relleno histórico también lo guarda y escribe a través de él: sale
+cada fila que recorre, que para eso está, y una fila que el registro recuerda
+con otro valor se anota con el que se mandó. Un `-once` que encuentra un relleno
+histórico guardándolo termina en el acto, un relleno histórico espera a un
+`-once`, y el servicio espera a cualquiera de los dos. El dibujo de una tarjeta
+que no escribe en ningún almacén no abre ninguno, ni tampoco `-migrate -yes`,
+que escribe entero lo que vuelve a leer. [La
+Action](/ghchronicle/es/install/actions/#dos-cosas-que-un-runner-alojado-no-conserva)
+guarda uno entre ejecuciones solo donde su directorio de estado está en caché.
+
+Queda un caso, junto al servicio. El registro es del servicio mientras corre,
+así que un `-once` o un relleno histórico lanzado a su lado sobre los mismos
+ficheros no guarda ninguno y escribe todos los puntos que ofrece, como hacían
+los dos hasta 2.10.0. Nada ordena sus escrituras con las del servicio: un valor
+que leyó justo antes de que el servicio escribiera uno más nuevo puede llegar
+después, con el registro del servicio diciendo que salió el más nuevo, y esa
+fila se queda con el valor viejo hasta que vuelva a cambiar, que para una fila
+de un día pasado puede ser nunca. Para un relleno histórico que tenga que
+descartarlo, para el servicio.
+
+El destino SQL no guarda registro en un `-once`, una tarjeta o un relleno
+histórico salvo que su `dedupe: true` esté puesto tal cual. Su escritura acaba
+cuando las sentencias llegan al fichero o a la tubería, y nada le dice qué se
+cargó: psql leyendo un `-once` por una tubería sigue adelante tras una sentencia
+que rechazó, y un fichero puede rotar antes de que lo cargue quien sea. Así que
+cada una de esas ejecuciones imprime todas las filas, que PostgreSQL toma como
+las mismas, donde un registro habría retenido para siempre una fila que la carga
+rechazó. El servicio lo guarda para el fichero SQL como antes.
+
+Un destino apuntado a otro almacén, otro InfluxDB, bucket, base de datos o
+prefijo, conserva su nombre, que es por lo que indexa el registro. El fichero de
+estado anota adónde apunta el destino de cada almacén, y un arranque que lo
+encuentra apuntando a otro sitio lo dice y olvida todo lo que el registro
+recuerda haber mandado con ese nombre, así que al almacén nuevo se le manda
+todo, con los jobs de las ejecuciones que recuerda la caché.
 
 El registro de la pasada dice lo que esto ha ahorrado:
 

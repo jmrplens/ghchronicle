@@ -186,6 +186,53 @@ func TestASinkAddedLaterOrPointedElsewhere(t *testing.T) {
 	}
 }
 
+// TestASinkPointedElsewhereIsForgottenByTheLedger: a sink pointed at another
+// store keeps its name, which is what the write ledger keys by, so the record
+// made for the new store gives the ledger a salt of its own: nothing the old
+// store took is held back from it. A sink that never moved has none, so the
+// identities a ledger already holds stay as they are, and one pointed back at
+// a store it owes something keeps the salt that store's rows were written
+// under. Retargeted, asked before Stamp, names the store whose sink moved.
+func TestASinkPointedElsewhereIsForgottenByTheLedger(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := everySink(t, dir)
+	state := olderState(t, dir)
+	Stamp(state, cfg, "2.11.0")
+	if moved := Retargeted(state, cfg); len(moved) != 0 {
+		t.Errorf("nothing moved and Retargeted named %v", moved)
+	}
+	for name, rec := range state.Stores {
+		if rec.Ledger != "" {
+			t.Errorf("%s never pointed elsewhere and its ledger salt is %q", name, rec.Ledger)
+		}
+	}
+	home := state.Stores["influxdb"].Destination
+	state.Stores["influxdb"].OweRefill(comments, "gh_discussion_comment", []string{"discussions"}, time.Time{})
+
+	cfg.Sinks.Influx.URL = "http://elsewhere:8181"
+	if moved := Retargeted(state, cfg); len(moved) != 1 || moved[0] != "influxdb" {
+		t.Errorf("Retargeted named %v, want influxdb", moved)
+	}
+	Stamp(state, cfg, "2.11.0")
+	rec := state.Stores["influxdb"]
+	if rec.Ledger == "" || rec.Ledger != rec.Destination {
+		t.Errorf("pointed elsewhere, the record is %+v, want its destination as the ledger's salt", rec)
+	}
+	if moved := Retargeted(state, cfg); len(moved) != 0 {
+		t.Errorf("once stamped, Retargeted still named %v", moved)
+	}
+	if again := Stamp(state, cfg, "2.11.0"); state.Stores["influxdb"].Ledger != rec.Ledger {
+		t.Errorf("a second start changed the salt to %q (%v)", state.Stores["influxdb"].Ledger, again)
+	}
+
+	cfg.Sinks.Influx.URL = "http://influx:8181"
+	Stamp(state, cfg, "2.11.0")
+	if back := state.Stores["influxdb"]; back.Destination != home || back.Ledger != "" {
+		t.Errorf("pointed back at the store it owes, the record is %+v, want its own, unsalted", back)
+	}
+}
+
 // TestADowngradeIsSaidOnce: the record's last writer newer than the binary.
 func TestADowngradeIsSaidOnce(t *testing.T) {
 	t.Parallel()

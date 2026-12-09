@@ -558,7 +558,7 @@ func TestEveryStoreThatCanBeClearedHasItsWay(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	sinks, _, err := buildSinks(cfg, slog.New(slog.DiscardHandler), true)
+	sinks, _, err := buildSinks(cfg, slog.New(slog.DiscardHandler), true, false)
 	if err != nil {
 		t.Fatal(err)
 	}

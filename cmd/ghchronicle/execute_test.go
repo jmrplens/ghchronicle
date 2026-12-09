@@ -910,7 +910,7 @@ func TestNoSinkCountsAPointItCannotStore(t *testing.T) {
 		t.Run(dump, func(t *testing.T) {
 			dir := t.TempDir()
 			logger, _ := newLogger(config.Log{Level: "error"}, io.Discard)
-			built, _, err := buildSinks(everySinkConfig(t, dir, dump), logger, false)
+			built, _, err := buildSinks(everySinkConfig(t, dir, dump), logger, false, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -957,7 +957,8 @@ func countUnstorable(t *testing.T, built []sink.Sink) int {
 // remembers keep their jobs from being listed again, which is right only
 // while a write ledger says what the stores hold. Deleting the ledger is how
 // the documentation has a wiped store filled again, and a store with no ledger
-// of its own, or a run that opens none, is offered every point every time; in
+// of its own, or a run that opens none, a -once beside the service, or that
+// writes through it, a backfill, is offered every point every time; in
 // each of those the runner is told, and lists the jobs with the rest. Only the
 // deleted ledger is this start's doing, and only it is news: the others
 // forget at every start of the same configuration, which the runner is told
@@ -974,19 +975,35 @@ func TestTheRunnerIsToldWhenNoLedgerRemembersTheStores(t *testing.T) {
 		return &config.Config{Sinks: config.Sinks{Influx: &config.InfluxSink{URL: "http://influx:8181", Dedupe: dedupe}}}
 	}
 	lokiOnly := &config.Config{Sinks: config.Sinks{Loki: &config.LokiSink{URL: "http://loki:3100/loki/api/v1/push"}}}
+	sql := func(dedupe *bool) *config.Config {
+		return &config.Config{Sinks: config.Sinks{SQL: &config.SQLSink{Path: "-", Dedupe: dedupe}}}
+	}
+	on := true
+	through := sink.LoadLedger("", 0, 0)
+	_, commit = through.Reserve("influxdb", []sink.Point{{
+		Measurement: "gh_repo", Fields: map[string]any{"stars": 1}, Time: time.Now(),
+	}})
+	commit()
+	through.WriteThrough()
 	for _, tc := range []struct {
 		name               string
 		cfg                *config.Config
 		ledger             *sink.Ledger
+		oneShot            bool
 		forgot, everyStart bool
 	}{
-		{"a ledger that remembers", influx(nil), remembers, false, false},
-		{"a run that opens no ledger", influx(nil), nil, true, true},
-		{"a ledger file deleted", influx(nil), empty(), true, false},
-		{"a store that keeps no ledger", influx(&off), remembers, true, true},
-		{"sinks none of which can keep one", lokiOnly, empty(), true, true},
+		{"a ledger that remembers", influx(nil), remembers, false, false, false},
+		{"a -once whose ledger remembers", influx(nil), remembers, true, false, false},
+		{"a run that opens no ledger", influx(nil), nil, true, true, true},
+		{"a backfill, which writes through", influx(nil), through, true, true, true},
+		{"a ledger file deleted", influx(nil), empty(), false, true, false},
+		{"a store that keeps no ledger", influx(&off), remembers, false, true, true},
+		{"sinks none of which can keep one", lokiOnly, empty(), false, true, true},
+		{"the service's SQL file", sql(nil), remembers, false, false, false},
+		{"a -once's SQL, which keeps none unless told", sql(nil), remembers, true, true, true},
+		{"a -once's SQL told to keep one", sql(&on), remembers, true, false, false},
 	} {
-		forgot, everyStart := ledgerForgot(tc.cfg, tc.ledger)
+		forgot, everyStart := ledgerForgot(tc.cfg, tc.ledger, tc.oneShot)
 		if forgot != tc.forgot || everyStart != tc.everyStart {
 			t.Errorf("%s: ledgerForgot = %v, %v, want %v, %v", tc.name, forgot, everyStart, tc.forgot, tc.everyStart)
 		}
@@ -994,14 +1011,31 @@ func TestTheRunnerIsToldWhenNoLedgerRemembersTheStores(t *testing.T) {
 
 	cfg := everySinkConfig(t, t.TempDir(), "json")
 	logger, _ := newLogger(config.Log{Level: "error"}, io.Discard)
-	for oneShot, want := range map[bool]bool{true: false, false: true} {
-		built, ledger, err := buildSinks(cfg, logger, oneShot)
+	for _, tc := range []struct {
+		name string
+		o    options
+		want bool
+	}{
+		{"the service", options{}, true},
+		{"-once", options{once: true}, true},
+		{"a card with sinks", options{card: "card.svg"}, true},
+		{"-once with a card", options{once: true, card: "card.svg"}, true},
+		{"a card-only run", options{card: "card.svg", cardOnly: true}, false},
+		{"-backfill, which writes through it", options{backfill: true}, true},
+		{"-migrate -yes", options{migrate: true, yes: true}, false},
+	} {
+		lock, keep, err := holdLedger(context.Background(), cfg, tc.o.ledgerHolder(), onceWait(cfg, &tc.o), logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		built, ledger, err := buildSinks(cfg, logger, tc.o.oneShot(), keep)
 		if err != nil {
 			t.Fatal(err)
 		}
 		closeAll(t, built)
-		if (ledger != nil) != want {
-			t.Errorf("one-shot %v: buildSinks handed back the ledger %v, want one %v", oneShot, ledger != nil, want)
+		_ = lock.Release()
+		if (ledger != nil) != tc.want {
+			t.Errorf("%s: buildSinks handed back the ledger %v, want one %v", tc.name, ledger != nil, tc.want)
 		}
 	}
 }
@@ -1015,7 +1049,7 @@ func TestBuildSinksBuildsEveryConfiguredSink(t *testing.T) {
 	var logs syncBuffer
 	logger, _ := newLogger(config.Log{Level: "debug"}, &logs)
 
-	oneShot, _, err := buildSinks(cfg, logger, true)
+	oneShot, _, err := buildSinks(cfg, logger, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1025,7 +1059,7 @@ func TestBuildSinksBuildsEveryConfiguredSink(t *testing.T) {
 	}
 	closeAll(t, oneShot)
 
-	serving, _, err := buildSinks(cfg, logger, false)
+	serving, _, err := buildSinks(cfg, logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1069,7 +1103,7 @@ func TestTheLokiSinkKeepsAnHourWhenTheConfigSaysNothing(t *testing.T) {
 		DedupeFile: "off",
 	}}
 	logger, _ := newLogger(config.Log{Level: "error"}, io.Discard)
-	built, _, err := buildSinks(cfg, logger, false)
+	built, _, err := buildSinks(cfg, logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1192,7 +1226,7 @@ func builtLoki(t *testing.T, families map[string]string) (*sink.Loki, []sink.Sin
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	built, _, err := buildSinks(cfg, logger, false)
+	built, _, err := buildSinks(cfg, logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1209,7 +1243,7 @@ func TestBuildSinksWithTheLedgerOff(t *testing.T) {
 	cfg := &config.Config{Sinks: config.Sinks{Stdout: true, DedupeFile: "off"}}
 	var logs syncBuffer
 	logger, _ := newLogger(config.Log{Level: "debug"}, &logs)
-	got, _, err := buildSinks(cfg, logger, false)
+	got, _, err := buildSinks(cfg, logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1238,7 +1272,7 @@ func TestBuildSinksWritesJSONToStdoutOnlyWhenAskedFor(t *testing.T) {
 	} {
 		t.Run("stdout_format "+tc.format, func(t *testing.T) {
 			cfg := &config.Config{Sinks: config.Sinks{Stdout: true, StdoutFormat: tc.format, DedupeFile: "off"}}
-			built, _, err := buildSinks(cfg, logger, true)
+			built, _, err := buildSinks(cfg, logger, true, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1277,7 +1311,7 @@ func TestBuildSinksSkipsTheLedgerOnlyForASinkThatRefusesIt(t *testing.T) {
 				Telegraf:   &config.TelegrafSink{URL: url + "/telegraf", Batch: 10, Dedupe: tc.dedupe},
 				DedupeFile: filepath.Join(t.TempDir(), "written.bin"),
 			}}
-			built, _, err := buildSinks(cfg, logger, false)
+			built, _, err := buildSinks(cfg, logger, false, true)
 			if err != nil {
 				t.Fatal(err)
 			}

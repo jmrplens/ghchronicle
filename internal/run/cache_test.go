@@ -612,12 +612,21 @@ func oneRunServer(listed *atomic.Int32) http.HandlerFunc {
 // writing to sinks, with the cache file at cacheFile read first.
 func actionsProcess(t *testing.T, handler http.HandlerFunc, cacheFile string, refill bool, sinks ...sink.Sink) *Runner {
 	t.Helper()
+	return retargetedProcess(t, handler, cacheFile, refill, nil, sinks...)
+}
+
+// retargetedProcess is actionsProcess for a start that found the stores named
+// pointed somewhere other than the state file recorded.
+func retargetedProcess(t *testing.T, handler http.HandlerFunc, cacheFile string, refill bool, retargeted []string,
+	sinks ...sink.Sink,
+) *Runner {
+	t.Helper()
 	r := sweepRunner(t, handler)
 	r.Cfg.Every = everyOnly("actions")
 	if err := r.Cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	r.Sinks, r.CacheFile, r.Refill = sinks, cacheFile, refill
+	r.Sinks, r.CacheFile, r.Refill, r.Retargeted = sinks, cacheFile, refill, retargeted
 	r.loadCache(time.Now())
 	if err := r.repoFamilies(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
@@ -629,20 +638,24 @@ func actionsProcess(t *testing.T, handler http.HandlerFunc, cacheFile string, re
 // file keeps are a claim that every store holds their jobs, and no sweep lists
 // the jobs of a run it remembers. A store wiped and filled again, by deleting
 // the write ledger and restarting as the documentation says, and a store added
-// since the file was written hold none of them, so for both the runs are not
-// recalled and their jobs reach the store with the runs. Recalled, the refilled
-// store got gh_workflow_run and no gh_workflow_job for every run of the window.
+// since the file was written hold none of them, and nor does a store whose
+// sink was pointed at it since, which keeps the sink's name; so for each the
+// runs are not recalled and their jobs reach the store with the runs.
+// Recalled, the refilled store got gh_workflow_run and no gh_workflow_job for
+// every run of the window.
 func TestAStoreFilledAgainIsOfferedTheJobsOfTheRunsRemembered(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name   string
-		refill bool
-		added  bool
-		jobs   bool
+		name       string
+		refill     bool
+		added      bool
+		retargeted bool
+		jobs       bool
 	}{
 		{name: "the same store with the ledger read"},
 		{name: "a store filled again", refill: true, jobs: true},
 		{name: "a store added", added: true, jobs: true},
+		{name: "a store pointed elsewhere", retargeted: true, jobs: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -665,7 +678,11 @@ func TestAStoreFilledAgainIsOfferedTheJobsOfTheRunsRemembered(t *testing.T) {
 				store = &captured{name: "postgres"}
 				sinks = append(sinks, store)
 			}
-			process(tc.refill, sinks...)
+			var retargeted []string
+			if tc.retargeted {
+				retargeted = []string{"influxdb"}
+			}
+			retargetedProcess(t, oneRunServer(&listed), cacheFile, tc.refill, retargeted, sinks...)
 			if (listed.Load() == 2) != tc.jobs {
 				t.Errorf("the second process listed the jobs %d times in all, want them listed again %v", listed.Load(), tc.jobs)
 			}

@@ -348,17 +348,21 @@ Las ejecuciones son la afirmación de que cada almacén tiene sus jobs, así que
 arranque no las recupera donde eso no se sabe: donde ningún registro de
 escrituras recuerda lo que tienen los almacenes, que es lo que pasa al borrar el
 registro para volver a llenar un almacén vaciado, con `dedupe_file: off` o con
-el `dedupe: false` de un almacén, y en una ejecución que termina con su pasada;
-y donde se ha añadido un destino desde que se escribió el fichero. Sus jobs se
+el `dedupe: false` de un almacén, y en una ejecución cuyo registro no retiene
+nada, un relleno histórico, o que no guarda ninguno, un `-once` junto al
+servicio; y donde se ha añadido un destino, o se ha apuntado un destino a otro
+almacén, desde que se escribió el fichero. Sus jobs se
 vuelven a listar entonces y se ofrecen otra vez con todos los demás puntos. Los
 jobs fallidos son la afirmación de que cada almacén tiene su log, y solo no se
 recuperan en dos de esos casos: un registro que la configuración mantiene y que
 se lee vacío, y un destino añadido desde entonces, como un Loki al que nunca se
-le ha dado un log. Una ejecución que termina con su pasada y un almacén sin
-registro sí los recuperan, porque así arranca esa configuración cada vez, y
-olvidarlos ahí volvía a descargar los logs de la última ventana en cada
-ejecución de un `-once` programado; Loki, que guarda los logs, no tiene registro
-que borrar. Esos dos casos son noticia, y el arranque los dice:
+le ha dado un log. Una ejecución que no guarda registro y un almacén sin él sí
+los recuperan, porque así arranca esa ejecución cada vez, y olvidarlos ahí
+volvía a descargar los logs de la última ventana en cada ejecución de un
+`-once` programado hasta 2.10.0, que no guardaba ninguno; Loki, que guarda los
+logs, no tiene registro que borrar. Un `-once` guarda el registro desde 2.11.0,
+así que su primera ejecución tras la actualización, que no encuentra ninguno,
+es la que los vuelve a listar. Esos dos casos son noticia, y el arranque los dice:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
@@ -366,7 +370,7 @@ level=INFO msg="a store was added since the cache file was written, listing the 
 ```
 
 Los demás son como corre siempre la configuración, un almacén sin registro o
-una ejecución que termina con su pasada, y solo se dicen en `debug`, como
+una ejecución que no guarda ninguno, y solo se dicen en `debug`, como
 `not every store keeps a write ledger`. Desde 2.11.0 las dos líneas de arriba
 dicen cuántos logs como `logs`, junto a `runs`.
 
