@@ -463,12 +463,36 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   The write ledger no longer keeps an entry for each line InfluxDB leaves out,
   so they count as `filtered` on every pass instead of `unchanged` on the
   second.
+- **A GraphQL answer whose body stops arriving at GitHub's timeout is that
+  timeout.** GitHub's gateway does not always end a query it gives up on with
+  the 502 or 504 it documents. The production proxy's log from 2026-09-11 to
+  2026-12-09, 205,250 queries, holds ten answers of status 200 after 11.13 to
+  11.19 seconds whose body was empty, or once broken off after 438,528 bytes
+  of a commit page of fifty, beside 160 502s after 10.38 to 11.75 seconds and
+  41 504s after 11.03 to 11.54. The service logged each as a failure,
+  "graphql: EOF" or "graphql: unexpected EOF", so the walk did not halve its
+  page and the pull request walk, the totals batch, the outbound search or the
+  commit walk lost that repository or that pass. Such an answer of any status,
+  once the ten-second window has passed, timed to where its body stopped and
+  not to its headers, is now a query too large: every paged walk halves its
+  page on the same cursor and every batch or parted query splits, as for the
+  502 or 504. The empty or broken-off 200 is how the recording proxy hands on
+  an answer whose body stopped, ended cleanly or reset alike, so any way a
+  body stops arriving counts, a reset stream or a broken connection as well as
+  an early end, and not a body that arrived whole as bad JSON, nor one this
+  client stopped reading at its own deadline or because its caller went away.
+  A body that stops sooner stays a failure; none did in the log, where the
+  only other two 200s without a rateLimit block were 177 and 178 bytes in
+  under a second and a half, the size of a whole answer carrying errors alone.
 - **Not measured.** Whether a run that a later push left waiting can still be
   approved once it is past 35 days, which only approving one would tell, and
   production and GitHub are read and never written to measure; the exact file
   counts of the whole-history tables on an InfluxDB 3 Core store, since
   production runs Enterprise, which lists no file per table, and only the
-  floor, the ten minute partitions that hold rows, could be read from it.
+  floor, the ten minute partitions that hold rows, could be read from it;
+  and whether GitHub ends the stream of a query it gives up on or resets it,
+  since the recording proxy drops the error of its own read and the log keeps
+  no bodies.
 
 ## 2.10.0 - 2026-12-08
 

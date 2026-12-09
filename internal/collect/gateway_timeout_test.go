@@ -85,11 +85,10 @@ func TestCommitsHalveAPageTheGatewayGaveUpOnAndGoOn(t *testing.T) {
 
 // TestCommitsHalveAPageGitHubCutShortAtItsTimeout is the commit walk of
 // jmrplens/kleidos on 2026-12-05 and twice on 2026-12-09: a page of fifty
-// answered 200 after eleven seconds, uncharged, empty or broken off 438,528
-// bytes in, which failed the repository as "graphql: EOF" and "graphql:
-// unexpected EOF". It is GitHub's timeout as much as the 502 is, so the page
-// is asked again at half the size on the same cursor and the walk reads every
-// commit. The window is the client's own, shortened, and the cut answer takes
+// answered 200 after eleven seconds, empty or broken off 438,528 bytes in,
+// which failed the repository as "graphql: EOF" and "graphql: unexpected
+// EOF". It is GitHub's timeout as much as the 502 is, so the page is asked
+// again at half the size on the same cursor and the walk reads every commit. The window is the client's own, shortened, and the cut answer takes
 // longer than it, rather than the fixture's zero, which would take any cut
 // for the timeout.
 func TestCommitsHalveAPageGitHubCutShortAtItsTimeout(t *testing.T) {

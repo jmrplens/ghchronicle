@@ -5,22 +5,24 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// cutAnswer answers a query the way GitHub ended ten of them in the
-// production proxy's log from 2026-09-11 to 2026-12-09: a 200 after the
-// gateway's ten seconds, uncharged, with a body that is empty or breaks off.
+// cutAnswer answers a query the way ten of them reached the service through
+// the recording proxy from 2026-09-11 to 2026-12-09: a 200 after the
+// gateway's ten seconds, with a body that is empty or breaks off.
 //
 // wait is how long the answer takes; early sends the headers at once and
 // breaks the body off after wait, and otherwise nothing is sent until then.
 // body is what is written before it breaks off, under a Content-Length longer
 // than it, which the server cannot keep, so it closes the connection and the
 // client's read fails cut short. An empty body declares no length and is
-// whole, as GitHub's empty answers were.
+// whole, as the proxy's empty answers were.
 type cutAnswer struct {
 	contentType string
 	body        string
@@ -171,4 +173,106 @@ func TestAnAnswerCutShortUnderTheWindowIsNotTheTimeout(t *testing.T) {
 			t.Errorf("the server saw %d queries, want the 500 and its one retry", n)
 		}
 	})
+}
+
+// abortedQueries is a client that speaks HTTP/2 to a server which sends a
+// 200's headers and body at once, then resets the stream after wait. That is
+// what a client talking to api.github.com directly would read if GitHub reset
+// the stream at its timeout rather than ending it: the recording proxy the
+// production log was taken through drops the error of its own read and hands
+// on a 200 that ends cleanly, so the log cannot say which GitHub does.
+func abortedQueries(t *testing.T, body string, wait time.Duration) *Client {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if r.ProtoMajor != 2 {
+			t.Errorf("the query came over %s, want HTTP/2", r.Proto)
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(body))
+		w.(http.Flusher).Flush()
+		time.Sleep(wait)
+		panic(http.ErrAbortHandler)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	c := New("test-token", 5*time.Second)
+	c.SetBaseURL(srv.URL)
+	c.SetRetryPause(0)
+	c.http.Transport = srv.Client().Transport
+	return c
+}
+
+// TestAStreamResetAtTheWindowIsGitHubsTimeout: the shape is not the proxy's
+// alone. A body that stops arriving past the window is the timeout however
+// the transport reports it, a reset stream included, empty or broken off.
+func TestAStreamResetAtTheWindowIsGitHubsTimeout(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{"empty": "", "broken off": cutPage} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := abortedQueries(t, body, 60*time.Millisecond)
+			c.SetTimeoutWindow(30 * time.Millisecond)
+			err := everyQueryEntry["GraphQL"](c)
+			if tl, ok := errors.AsType[*TooLargeError](err); !ok || tl.Status != http.StatusOK || !tl.Cut {
+				t.Errorf("err = %v, want GitHub's timeout, a 200 cut short", err)
+			}
+		})
+	}
+	t.Run("under the window", func(t *testing.T) {
+		t.Parallel()
+		c := abortedQueries(t, cutPage, 0)
+		c.SetTimeoutWindow(time.Minute)
+		err := everyQueryEntry["GraphQL"](c)
+		if _, tooLarge := errors.AsType[*TooLargeError](err); tooLarge || err == nil {
+			t.Errorf("err = %v, want the reset as a failure, not the timeout", err)
+		}
+	})
+}
+
+// TestThisClientGivingUpIsNotGitHubsTimeout: a body this client stopped
+// reading, at its own deadline or because its caller went away, did not run
+// out at GitHub's end, so a walk must not halve its page for it; a stop has
+// to read as the stop it is.
+func TestThisClientGivingUpIsNotGitHubsTimeout(t *testing.T) {
+	t.Parallel()
+	slow := cutAnswer{contentType: "application/json", body: cutPage, wait: 2 * time.Second, early: true}
+	t.Run("its own deadline", func(t *testing.T) {
+		t.Parallel()
+		c, _ := cutQueries(t, slow)
+		c.http.Timeout = 150 * time.Millisecond
+		c.SetTimeoutWindow(30 * time.Millisecond)
+		err := everyQueryEntry["GraphQL"](c)
+		if _, tooLarge := errors.AsType[*TooLargeError](err); tooLarge || err == nil {
+			t.Errorf("err = %v, want this client's deadline, not GitHub's timeout", err)
+		}
+	})
+	t.Run("its caller gone", func(t *testing.T) {
+		t.Parallel()
+		c, _ := cutQueries(t, slow)
+		c.SetTimeoutWindow(30 * time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+		var out struct{ Viewer struct{ Login string } }
+		err := c.GraphQL(ctx, "query { viewer { login } }", aPage, &out)
+		if _, tooLarge := errors.AsType[*TooLargeError](err); tooLarge || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want the caller's deadline, not GitHub's timeout", err)
+		}
+	})
+}
+
+// TestALongPageBrokenOffAtTheWindowIsGitHubsTimeout: a StatusError keeps only
+// the first 512 bytes of a page, and a page that breaks off past them is cut
+// short all the same.
+func TestALongPageBrokenOffAtTheWindowIsGitHubsTimeout(t *testing.T) {
+	t.Parallel()
+	page := "<html><body>" + strings.Repeat("x", 4096)
+	c, _ := cutQueries(t, cutAnswer{contentType: "text/html", body: page, wait: 60 * time.Millisecond, early: true})
+	c.SetTimeoutWindow(30 * time.Millisecond)
+	err := everyQueryEntry["GraphQL"](c)
+	if tl, ok := errors.AsType[*TooLargeError](err); !ok || tl.Status != http.StatusOK || !tl.Cut {
+		t.Errorf("err = %v, want GitHub's timeout, a 200 cut short", err)
+	}
 }
