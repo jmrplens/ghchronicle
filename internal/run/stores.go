@@ -31,6 +31,10 @@ type StoreRecord struct {
 	// Applied is when each migration was applied to this store, by the ID
 	// the registry gives it.
 	Applied map[string]time.Time `json:"applied,omitempty"`
+	// Renames is when the rows a rename left under both names were removed
+	// from this store, by Rename.Key. Apart from Applied because a rename is
+	// not a registry entry: it happens at run time, to any repository.
+	Renames map[string]time.Time `json:"renames,omitempty"`
 	// NotNeeded is when a start found the store holding nothing of a
 	// migration's old shape. A later start takes the record's word for it
 	// and does not ask the store again, which is what makes a start cost the

@@ -48,11 +48,14 @@ internal/grafana    the little Grafana client, and the panel run both the
 internal/httpx      a connection pool per client, never http.DefaultTransport's
 internal/teardown   what -uninstall drops from each store, what a migration
                     asks it and sets aside there, found by asking the store,
-                    and the Movers that move runs and jobs to their own
-                    instants. Destructive by design, and the caller confirms
+                    the Movers that move runs and jobs to their own instants,
+                    the Finders that read the rows a prune or a rename names,
+                    the Pruners that remove them, and InfluxDB 3's rewrite
+                    engine both share. Destructive by design, and the caller confirms
 internal/migrate    the registry of every change to what a stored row is keyed
-                    by, the plan -migrate prints, what a start applies on its
-                    own, the refill, and the purge of what was set aside
+                    by, the prune rules, the renames found in the stores and
+                    on GitHub, the plan -migrate prints, what a start applies
+                    on its own, the refill, and the purge of what was set aside
 test/e2e            builds the binary and runs it against a fake GitHub
 test/e2e/docker     the same binary against the real stores in Docker, every
                     process at one instant, and the five dashboards against
@@ -202,11 +205,9 @@ its own, whatever `migrate: auto` says: the store's rows are the only copy of
 the runs GitHub no longer serves. Only a `teardown.Mover` applies one,
 PostgreSQL in place in one transaction after a copy, Elasticsearch writing each
 document with create before it deletes the one it came from, InfluxDB 3 through
-a spool of line protocol beside the state file (`<state>-move-<measurement>.lp.gz`)
-that is read a day at a time against the server's count of each day, from the
-oldest row the server names (unnamed, the move is refused, never floored) to
-the newest whatever its date, written and synced before the table is set aside
-and removed only once every day is back, and the SQL file one DO block; InfluxDB
+the rewrite engine below, whose spool for a move is still
+`<state>-move-<measurement>.lp.gz`, so one 2.10.0 left resumes unchanged, and
+the SQL file one DO block; InfluxDB
 2 is a note. A row 2.10.0 already wrote at an item's own instant wins over the
 row moved onto it, in every store. A store receives each item at its own
 instant only once the plan finds no row of it on the second, or its record says
@@ -217,6 +218,94 @@ them first, since what they feed may be a store 2.9.0 wrote. Until then a store
 gets the second, as before. The 2.0.0
 renaming of the repository tags is not in the registry, on purpose: a 1.x
 store is recreated, and the registry starts at what a 2.x store can hold.
+
+A prune is the fourth kind, `Prune` (2.11.0, `2.11.0/gh_workflow_run/superseded`):
+rows a release no longer writes, each removed only where the same store holds
+the row that replaces it, by the rule the entry names in `Rule`, written once
+in Go (`pruneRules`, `internal/migrate/prune.go`) and once as the SQL the file
+and Telegraf are handed, the two held to agree part by part. No tag changes and
+nothing is read again, so its `Reach` is `Current`, and `decide` and
+`Start.decideOne` take the kind before `Reach`, which would make it a note. It
+is never applied on its own, whatever `migrate: auto` says, nor by the Action's
+ordinary runs; only `-migrate -yes`, which the Action runs in `mode: migrate`.
+A start asks only bounded questions (the candidate read, and of Elasticsearch
+`teardown.Waiter`, GET alone), records it not needed only when the answer kept
+nothing that can become removable, and `-migrate` asks again in a store it was
+applied to: a row kept because its run still waited is replaced once the run
+ends. `-migrate -yes` applies prunes after every other item, moves included,
+reads the rows again from the live store, never from the printed plan, and
+gathers every reason it has to remove rows of one measurement in one store into
+one drop set (`Applying.dropSets`, `setFor`), so a table is set aside once. A
+`teardown.Pruner` applies it: InfluxDB 3 through the rewrite engine, PostgreSQL
+by a copy and one transaction that deletes each row by its instant and every
+key column with `IS NOT DISTINCT FROM` (a tag first seen in one process is a
+plain column that can be NULL), Elasticsearch by a clone and a delete by the
+`_id` each document was read with (`Row.ID`), never one computed again; the
+SQL file gets `teardown.PruneBlock`, one DO block per measurement whose guard
+tokenizes the statement and refuses any table but that measurement, Telegraf's
+operator the same SQL, recorded applied on that word, and InfluxDB 2 and
+Graphite a note.
+Every store refuses an identity that names two rows before it changes anything.
+`storesOf` says for each store whether a Pruner, the record or a note removes
+them, which `TestEverySinkIsAStoreThePlannerKnows` holds.
+
+InfluxDB 3's rewrite engine (`internal/teardown/move_influx.go`) is the one way
+rows leave or move there: every kept row of the table is spooled as gzipped
+line protocol beside the state file, read a day at a time against the server's
+count of each day, from the oldest row the server names (unnamed, it is
+refused, never floored) to the newest whatever its date, written and synced
+before the table is set aside, written back newest first, held day by day to
+the lines spooled, and removed only once every day is back; then the rows
+removed are asked for again. A prune's spool is `<state>-rewrite-<measurement>.lp.gz`
+(`config.RewriteFile`), its state records the steps it applies, so a resumed
+rewrite records exactly those whatever is pending now, and a table holding none
+of the rows named is never spooled. A move and a prune of one table refuse
+each other while the other's spool waits (`teardown.Unfinished`). The table is
+short until it is written back, so nothing is decided on what it answers, and
+the next `-migrate -yes` writes back every table a rewrite left set aside,
+whether or not anything pending still names it (`StorePlan.Unwritten`, chosen
+as `Chosen.Rewrite`, a pass naming nothing), since a rename found by a table
+short of its rows is found no more; every start warns of each. Until then the
+plan keeps a prune pending while either spool waits, a rename while either
+spool of any table with `full_name` waits (`RenameItem.Waiting`, which puts the
+rename in that table's pass and asks the table again at apply: after a move's
+spool, written back by the move applied before it, it is counted from the whole
+table; with a rewrite's it fails with the write-back and is counted again by the
+next `-migrate -yes`), and a move while the rewrite of its table waits, applied
+after the pass that writes it back and never recorded not needed by a start; a
+change of the tag key there is unreachable until then.
+
+A renamed repository's rows are not a registry entry: a rename changes a tag
+value, not a key, and happens to any repository at any time, so
+`identity.json` and the registry's tests are not involved. Each rename is a
+`run.Rename`. The state file's `renames` keeps the ones the listing found, which
+carry the per-repository marks to the new name; one `-migrate` finds in a store
+or on GitHub lives only in that plan. Each store's record keeps
+`Renames[key]` once it is applied there, or `-migrate` found nothing doubled
+there (`SettleRenames`), which moves with the sink's destination as every
+record does.
+`-migrate` finds them in the state file, in each store that can be asked
+(`Finder.Renamed`: one id under two names in `gh_repo_total` or in the
+`repo_id` of the five account-wide measurements, the newest name the new one,
+GitHub deciding when the newest rows tie) and on GitHub (`collect.FollowNames`),
+and checks with GitHub, again at `-migrate -yes`, that the old name still leads
+to the same id: a name another id holds now, one GitHub knows nothing at, and
+one GitHub still serves exactly as itself are refused. Of the old name's rows
+it removes only those whose instant and every other tag the new name holds,
+never one carrying another `repo_id` and never a folded row that counts more
+than the new one, through the same drop set and Pruner as a prune, and records
+the rename once every table carrying it is done. In a store whose refill
+carries a copy of a table with `full_name` back, which writes the old name's
+rows with the rest, its prunes and renames follow the refill, the carried
+tables read too, and while that refill is still owed the renames there remove
+nothing (`afterCarry`). Such a rename is pending even with nothing doubled, and
+so never recorded not needed by `SettleRenames` (`RenameItem.Carries`, the
+carrying changes owed there or pending in the same plan), and one whose
+carrying change was not applied, held back or refused, is held back with it
+(`carryToCome`). A start reads each
+store's last thirty days, asks GitHub nothing, applies nothing and warns. The
+duties of every destructive step hold here too, and `migrate_rename_test.go` is
+its run against the real stores.
 
 **Unavailable is not a failure.** `ghapi.UnavailableError` (403/404: the
 feature is switched off) and `ghapi.NotReadyError` (202: GitHub is still
@@ -240,6 +329,27 @@ keep as its own budget. `ghapi.follow` keeps the token under the base URL, not
 the whole host, since an Enterprise Server may serve storage beside its API, and
 never sends it again once a hop has left the API. A fake's storage is therefore
 on a second server.
+
+**A repository is known by its id.** Discovery reads each repository's GitHub
+id from the listings and from `GET /repos/{name}`, and tells repositories apart
+by it; the state file keeps `repo_ids` at every discovery, archived ones set
+aside included. A listing that answers a known id under another name is a
+rename or a transfer: `(*Runner).followRenames` carries every mark kept by name
+to the new name at once, keeping one the new name already has, records a
+`run.Rename` and warns. A name another id held has its marks forgotten, and
+renamed repositories are taken aside first, so a swap keeps each one's own.
+Only a rename the listing finds carries marks; one `-migrate` finds in a store
+or on GitHub feeds the removal of doubled rows alone, and the old name's marks
+are inert, since nothing is discovered under it. A name in `targets.repos` that
+GitHub serves under another, through the 301 to `/repositories/{id}`, is
+collected once, under GitHub's name, with its marks carried from the configured
+name (`Discovery.Configured`), and is left out of the searches for work
+elsewhere under both names; an `exclude` entry naming a former name
+(`Filter.Former`) still excludes that repository and no other.
+`TestEveryRepositoryKeyOfTheStateIsCarried` walks `State` by reflection and
+fails on a map keyed by name that a rename neither carries nor lists in
+`notByName` with its reason. The cache file is not carried: an answer kept
+under the old name's URL misses once.
 
 **The activity feeds end with a 422.** Past their ceiling GitHub answers 422
 "pagination is limited for this resource". `isPaginationLimit` treats that as
@@ -293,8 +403,11 @@ only a 502 or 504 that took GitHub's documented ten seconds
 query would only time out on again, so `Pulls`, `Commits`, the co-authored walk
 and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
-at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own and the
-co-authored commits) halves the batch down to one. A query that pages nothing
+at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
+co-authored commits and `collect.FollowNames`) halves the batch down to one.
+`FollowNames` halves on an alias's NOT_FOUND as well, since most of its names
+are somebody else's and a few of each batch can be gone, where `aliasBatch`
+asks such a batch again one name at a time. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,
@@ -342,7 +455,7 @@ state file, keeps the client's conditional answers, the workflow runs whose
 jobs were written, the standing refusals and the page sizes `totals` set.
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
-today, or that claims a store holds rows, which is `commit_head`, belongs in the
+and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
 state file, never here. An answer is keyed by its URL and a digest of the shape
 of the type it was decoded into (`decodingName`), so a struct that gains a field
 asks again unconditionally rather than replaying a body stored without it. Three
@@ -452,6 +565,29 @@ list twenty a repository until the sinks take their rows. What a head's
 `ReadHead.Commits` holds is added to and never replaced: a commit the default
 branch lost is still stored.
 
+**A run waiting for approval is held, not written.** A fork's pull request run
+is listed completed with conclusion `action_required` until it is approved or
+the pull request is closed (the GitHub facts below), and `conclusion` is a tag,
+so a row written while it waited stayed beside the row of its end. `runPoints`
+writes no row of one and lists no jobs for it; `Actions` holds it in the state
+file's `held_runs`, keyed by the repository's id (`heldKey`; the name only
+while no id is known), asks each held run the pages did not answer for by id,
+conditionally, and writes it once it concludes: the new attempt with its jobs,
+or `failure` at the close. A 404 or 410 drops it, unasked of `Refusals`, since
+the 404 is about the run; a run not yet `completed` stays held; one past
+`runLifetime` is asked one last time and let go. Once a UTC day per repository
+`?status=action_required` holds what no page showed (`seedDue`, marked in
+`last_full` through `later`), which is what re-seeds the set on the Action's
+new state file. A hold is kept at once, since it claims nothing about a store;
+a release only once every sink took the run's row and its jobs (`settleHeld`),
+which no day overrides, since the 35 days end every hold; a drop at once. A
+held run never leaves the actions pass unmarked, a backfill holds too and a
+resumed one gets back what the stopped one held, and the runs held for a
+repository no longer collected are forgotten at twice a run's lifetime. 2.11.0
+writes no `action_required` row; the ones stored before it are the prune
+`2.11.0/gh_workflow_run/superseded`, and `decidedNothing` keeps the ones left
+out of every failure count.
+
 **A family is marked, and its marks move, only once every sink took its rows.**
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
@@ -467,9 +603,9 @@ point and writes only events. A refused family runs again at the next tick and
 then backs off, doubling up to its cadence (`backingOff`), and after a day it is
 marked whatever that sink says, so one store gone for good does not hold the
 others back. commit_head, the runs whose jobs were listed, the open
-Dependabot alerts and the advisory fixes a pass settled keep their own
-stricter rules (`settleHeads`, `settleExpanded`, `settleAlerts`,
-`settleFixes`), which no day overrides. A family that reads only the newest page of
+Dependabot alerts, the advisory fixes a pass settled and the held runs it let
+go keep their own stricter rules (`settleHeads`, `settleExpanded`,
+`settleAlerts`, `settleFixes`, `settleHeld`), which no day overrides. A family that reads only the newest page of
 a list, or a current state, does not get back what fell off it while a store
 refused; the How it works page lists which families do.
 
@@ -541,6 +677,10 @@ stores let the first through with `RFA`, under All and only when it has a row
 inside the picker's seven days (`setAsideCollected`), and Elasticsearch and
 Graphite hold the same seven days (`esCollectedWindow`, `grCollected`), so a
 store's leftovers from a repository nobody collects any more count nowhere.
+And InfluxDB 3 Enterprise 3.12.3 answers `col NOT IN (...) OR col = x` wrong,
+with no error: measured on 2026-12-08 over three months of runs, it kept the
+4,861 canceled ones and none of the 3,335 others. Such a filter is a `CASE`,
+as `failedRunsPerCommit` writes it.
 
 **A PostgreSQL table is declared in two steps.** `CREATE TABLE IF NOT EXISTS`
 declares `time` and the tags, which are the primary key and the one thing a
@@ -683,6 +823,32 @@ Verified, so nobody spends an afternoon on it again:
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month
   before it 304 to all 56.
+- A run waiting for approval as anything but a waiting state. A fork's pull
+  request run is listed `completed` with conclusion `action_required`, having
+  run nothing (no job, duration 0), until somebody approves it, which starts
+  attempt 2 under the same run id, or the pull request is closed, which turns
+  the same attempt `failure` at the close with the wait as its duration
+  (49,479 s for one run, which `timing` agreed with). Inside one run and
+  attempt nothing else changes after its row: `actor` changed in none of
+  80,063 rows (2026-12-08). `runs/{id}` answers the newest attempt and its jobs
+  are that attempt's, and asked again it answered 304, not charged.
+  `?status=action_required` listed exactly the runs still waiting, 4 on one
+  repository and none on two others. 42 of production's 46 waiting rows with
+  nothing after them were of runs that now answer 404. GitHub documents an
+  expiry after 30 days, not measured. `/attempts/{n}` dated an earlier attempt
+  1 s after the listing in 8 of 50, so reading it would double rows.
+- A renamed repository's old name for good. REST answers it with a 301 to
+  `/repositories/{id}`, and GraphQL's
+  `repository(owner, name, followRenames: true)` with the current
+  `nameWithOwner` and `databaseId`, whatever the case asked (`JMRPLENS/GHCHRONICLE` answered `jmrplens/ghchronicle`, 2026-12-09),
+  but only while no repository takes the name: once one does, the old name is
+  the new one's, with its id, so only the id tells them apart. How long the
+  redirect lasts otherwise is not measured. Search does not follow a rename:
+  `repo:jmrplens/cxxward` answered 422 on 2026-12-08. An aliased batch with a
+  name that leads nowhere answers the others with a NOT_FOUND for that alias,
+  which the client keeps only as the error, so `FollowNames` asks each half
+  again; production's names cost 30 points in 16.7 s that way, against 60 in
+  26.6 s one name at a time.
 - A list of the security advisories an account reported. Checked on 2026-11-16
   against the whole GraphQL schema and REST's OpenAPI description 1.1.4:
   GraphQL has no repository advisories and its `SecurityAdvisory` no credits,
@@ -856,7 +1022,9 @@ saying what a migration does there. Every sink that writes rows goes behind
 second instant could double and nil otherwise, so that `migrate.Instants`
 decides it; such a store owes a `teardown.Mover`, or a plan item that says
 why it has none (InfluxDB 2, Graphite), since only a Mover applies an
-`Instant` entry.
+`Instant` entry, and the same for a prune and a rename: a `teardown.Pruner`
+and a `teardown.Finder`, the state file's record, or a note, said in
+`storesOf` (`prunes`, `pruneNote`).
 
 `docs/` is generated, never hand-edited either. The English pages of the site
 are the source, `site/scripts/gen-docs.mjs` writes every file under `docs/` from

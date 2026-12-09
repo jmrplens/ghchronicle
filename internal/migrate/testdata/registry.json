@@ -11,5 +11,6 @@
   {"id":"2.10.0/gh_ruleset_version/ruleset","release":"2.10.0","measurement":"gh_ruleset_version","kind":2,"old_tags":null},
   {"id":"2.10.0/gh_star_given/language","release":"2.10.0","measurement":"gh_star_given","kind":1,"old_tags":["language"]},
   {"id":"2.10.0/gh_workflow_job/instant","release":"2.10.0","measurement":"gh_workflow_job","kind":3,"old_tags":null,"moved":"job_id","moved_from":"url"},
-  {"id":"2.10.0/gh_workflow_run/instant","release":"2.10.0","measurement":"gh_workflow_run","kind":3,"old_tags":null,"moved":"run_id"}
+  {"id":"2.10.0/gh_workflow_run/instant","release":"2.10.0","measurement":"gh_workflow_run","kind":3,"old_tags":null,"moved":"run_id"},
+  {"id":"2.11.0/gh_workflow_run/superseded","release":"2.11.0","measurement":"gh_workflow_run","kind":4,"old_tags":null,"rule":"superseded-run"}
 ]

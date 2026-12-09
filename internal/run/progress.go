@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
 
@@ -630,6 +631,39 @@ func (p *Progress) WroteRepo(family, repo string, points int, now time.Time) err
 	return p.save(now)
 }
 
+// Rename points every repository the checkpoint names as written under from
+// at to, which a rename found at discovery calls: the walk carries on under
+// the name the repository has now, and one it delivered under the old name
+// is not walked again under the new. Saved with the next repository.
+func (p *Progress) Rename(from, to string) {
+	if !p.Active() {
+		return
+	}
+	for family, repos := range p.Written {
+		at := slices.Index(repos, from)
+		switch {
+		case at < 0:
+		case slices.Contains(repos, to):
+			p.Written[family] = slices.Delete(repos, at, at+1)
+		default:
+			repos[at] = to
+		}
+	}
+}
+
+// Forget takes a repository out of every family the checkpoint names it as
+// written in, for a name another repository took: what the checkpoint says
+// of it is the other one's, and the one that has it now owes its own walk.
+// Saved with the next repository.
+func (p *Progress) Forget(full string) {
+	if !p.Active() {
+		return
+	}
+	for family, repos := range p.Written {
+		p.Written[family] = slices.DeleteFunc(repos, func(repo string) bool { return repo == full })
+	}
+}
+
 // FinishFamily records that a family's whole pass is written, and saves.
 //
 // The repositories it listed go with it: they are the detail of a family that
@@ -680,6 +714,16 @@ func (p *Progress) Restore(s *State) {
 		maps.Copy(s.LastHead, p.Learned.LastHead)
 		maps.Copy(s.CommitHead, p.Learned.CommitHead)
 		maps.Copy(s.LastFull, p.Learned.LastFull)
+		// Added to, run by run, rather than copied over: a run the stopped
+		// walk let go and the state file still holds is asked about once
+		// more and written again on its own identity, which costs a request,
+		// where a run it held and this one dropped would lose its row.
+		if s.HeldRuns == nil {
+			s.HeldRuns = map[string][]collect.HeldRun{}
+		}
+		for key, runs := range p.Learned.HeldRuns {
+			holdIn(s.HeldRuns, key, runs)
+		}
 		if p.Learned.LastNotified.After(s.LastNotified) {
 			s.LastNotified = p.Learned.LastNotified
 		}

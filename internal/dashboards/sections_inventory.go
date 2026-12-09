@@ -398,7 +398,8 @@ func whatTheyPublish(b *builder) []Panel {
 				"The exporter skips `gh_package_version`: a publication date is "+
 					"history, and the count of versions is already a field on "+
 					"`gh_package`, shown in the Packages table."),
-			Desc: "Every tagged package version, dated when it was published. Untagged versions " +
+			Desc: "Every tagged package version published in the range, dated when it was " +
+				"published. Untagged versions " +
 				"are counted in the table above but not listed: a build that leaves fifty " +
 				"untagged layers would bury the releases nobody can name.",
 			Overrides: []any{

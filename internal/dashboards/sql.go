@@ -90,6 +90,21 @@ func agoSQL(ts, seconds string) string {
 	return fmt.Sprintf("%s - arrow_cast(%s * 1000000000, 'Duration(Nanosecond)')", ts, seconds)
 }
 
+// laterSQL is a timestamp column plus a column of seconds, the other way
+// round: an alert dated when it was raised gives the instant it was resolved.
+// The 2.11.0 design compared the epoch instead,
+// CAST(date_part('epoch', time) AS BIGINT) + seconds against the range's
+// epoch bounds, since DataFusion refuses Int64 * INTERVAL. This is agoSQL's
+// cast, which DataFusion takes: one form for both directions, which toPG
+// already rewrites as seconds * INTERVAL '1 second', and which keeps the
+// comparison with $__timeFrom() and $__timeTo() a comparison of timestamps,
+// as every other range in these dashboards is. Measured on production's
+// InfluxDB 3 on 2026-12-08: 33 resolutions in thirty days from 406 resolved
+// Dependabot alerts, seconds_to_resolve an Int64, in 0.03 to 0.06 s.
+func laterSQL(ts, seconds string) string {
+	return fmt.Sprintf("%s + arrow_cast(%s * 1000000000, 'Duration(Nanosecond)')", ts, seconds)
+}
+
 // otherRows folds a ranked list into its first n rows and one row named
 // `other` holding the sum of the rest, which is what keeps a bar chart of
 // twenty two repositories readable. `ranked` is a statement whose columns are

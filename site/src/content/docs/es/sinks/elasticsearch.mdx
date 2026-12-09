@@ -214,6 +214,24 @@ no borra nada. ghchronicle borra el clon 24 horas después. A un clúster que
 rechaza los scripts no se le puede preguntar si el movimiento se debe, y el plan
 lo dice.
 
+**Una poda borra por el id que leyó.** Las filas que una versión ya no escribe,
+cada una solo donde el índice guarda el documento que la sustituye, las quita
+`-migrate -yes` solo, nunca un arranque. Los documentos se encuentran con
+agregaciones compuestas y se leen desde un punto en el tiempo, y cada uno se
+borra por el `_id` con el que se leyó, nunca por uno calculado de nuevo a partir
+de sus valores. Se cuentan antes, y un índice que no guarda ninguno no se clona;
+si no, el índice se bloquea, se clona a `<índice>-<instante>` y se desbloquea,
+los documentos se borran de mil en mil por petición bulk, y se vuelven a contar:
+no puede quedar ninguno. ghchronicle borra el clon 24 horas después.
+
+**Los duplicados de un repositorio renombrado se borran igual.** Los
+documentos de un nombre antiguo cuyo instante y cada una de cuyas otras
+etiquetas también tiene el nombre nuevo los borra solo `-migrate -yes`, después
+de que GitHub diga que el nombre antiguo sigue llevando al mismo repositorio,
+desde el mismo clon que cualquier poda del índice. Un arranque pregunta por los
+nombres de cada id en los últimos treinta días solo con GET: [lo que deja un
+repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Elasticsearch con los demás, y

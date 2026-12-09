@@ -77,6 +77,29 @@ declara cada tabla y cada columna de campo que escribe, porque no puede
 preguntar cuáles existen, y PostgreSQL lo dice por cada una que ya está, con un
 `relation ... already exists` para la tabla. No ha fallado nada.
 
+**`repository renamed; -migrate removes the rows both names hold`.** Una
+pasada listó el id de un repositorio con otro nombre que el listado anterior:
+se renombró o se transfirió. Nada se vuelve a leer desde el principio: cada
+marca que el fichero de estado guarda por nombre pasó al nombre nuevo, y
+`carried` dice cuáles. Lo que cada familia lee en una pasada normal se lee otra
+vez con el nombre nuevo, al lado de las filas de los mismos días que tiene el
+nombre antiguo, y esas son las que `-migrate` lista y `-migrate -yes` quita.
+Las filas que solo tiene el nombre antiguo se quedan con él. Ver [un
+repositorio se conoce por su
+id](/ghchronicle/es/how/#un-repositorio-se-conoce-por-su-id).
+
+**`targets.repos names jmrplens/cxxward, which GitHub now calls
+jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the
+configuration`.** Un nombre de `repos` se renombró o se transfirió, y GitHub
+aún lo responde con una redirección al id del repositorio. Se recoge una vez,
+con el nombre de GitHub, y la línea se dice una vez por proceso. Pon el nombre
+nuevo en la configuración: la redirección dura solo hasta que alguien coge el
+nombre antiguo, y entonces el nombre configurado nombra al otro repositorio. La
+misma línea con `targets.exclude matches` dice que una entrada de `exclude`
+nombra un nombre anterior de un repositorio, que sigue excluido. Ver [un
+repositorio renombrado o
+transferido](/ghchronicle/es/configuration/targets/#un-repositorio-renombrado-o-transferido).
+
 **Una familia que no aparece nunca en el log.** Aún no le toca. Con una cadencia
 de doce horas, medio día de logs puede legítimamente no mencionar nunca
 `stats`. Una familia de seis horas o más también puede tocarle y estar esperando
@@ -300,9 +323,9 @@ Una familia a la que aún no le toca sencillamente no aparece.
 
 <Aside
   type="tip"
-  title="Borrar el fichero de estado cuesta cuota, y cinco cosas más"
+  title="Borrar el fichero de estado cuesta cuota, y ocho cosas más"
 >
-  Recuerda doce cosas, y siete de ellas solo cuestan cuota cuando se van: lo que
+  Recuerda quince cosas, y siete de ellas solo cuestan cuota cuando se van: lo que
   se vuelve a recoger se indexa por medida, etiquetas y marca de tiempo y
   sobrescribe. `last_head` es el commit desde el que arrancaba cada diff de
   dependencias, y sin él la pasada siguiente tiene la fotografía y no el diff.
@@ -315,7 +338,13 @@ Una familia a la que aún no le toca sencillamente no aparece.
   nada vuelve a leer ese historial hasta que lo haga un `-backfill -families`.
   `open_alerts` guarda las alertas de Dependabot vistas abiertas por última vez:
   una que GitHub retire mientras falta el fichero no se pregunta nunca por
-  número, y su fila sigue abierta. Ver [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
+  número, y su fila sigue abierta. `repo_ids` y `renames` son el id de cada
+  repositorio y los renombrados encontrados: un repositorio renombrado mientras
+  falta el fichero se lee como uno nuevo con su nombre nuevo, y una entrada de
+  `exclude` que nombra su nombre antiguo deja de excluirlo. `held_runs` son las
+  ejecuciones que esperan aprobación: una aprobada o cerrada mientras falta el
+  fichero no recibe fila. Ver
+  [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
   fichero de caché que hay a su lado cuesta cuota y nada más: ver [la caché que
   hay a su lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
 </Aside>

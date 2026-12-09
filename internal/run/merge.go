@@ -119,6 +119,7 @@ func mergeRecord(base, mine, theirs *StoreRecord) *StoreRecord {
 		out.NotNeeded = nil
 	}
 	out.Noted = laterOf(mine.Noted, theirs.Noted)
+	out.Renames = laterOf(mine.Renames, theirs.Renames)
 	out.SetAside = mergeAsides(b.SetAside, mine.SetAside, theirs.SetAside)
 	switch {
 	case sameJSON(mine.Refill, b.Refill):

@@ -47,7 +47,27 @@ type store struct {
 	// influx is the InfluxDB sink, for the request that removes a copy a
 	// server keeps for good.
 	influx *config.InfluxSink
+	// prunes is how rows a prune names leave a store that keeps rows: a
+	// teardown.Pruner, the record of what was written into it, or a note
+	// of why they stay.
+	prunes prunes
+	// pruneNote is why the rows stay, or what records them gone, as a
+	// clause.
+	pruneNote string
 }
+
+// prunes is how a store that keeps rows loses the ones a prune names.
+type prunes int
+
+const (
+	// byPruner: teardown.Pruner removes them, after a copy.
+	byPruner prunes = iota + 1
+	// byRecord: the store cannot be asked, and the state file's record of
+	// what was written or done there says they are gone.
+	byRecord
+	// noted: nothing removes them, and the plan says so.
+	noted
+)
 
 // storesOf is every store the configuration writes, in the order of the
 // configuration's own sinks block.
@@ -62,6 +82,8 @@ func storesOf(cfg *config.Config) []store {
 		out = append(out, store{
 			name: "influxdb", reach: asked,
 			destination: dest + " bucket=" + i.Bucket, exclude: i.Exclude, influx: i,
+			prunes: byPruner, pruneNote: "InfluxDB 3 sets the table aside and writes back every other row; " +
+				"InfluxDB 2 keeps them, since its delete takes a tag predicate but not the existence of another row",
 		})
 	}
 	if s.Prometheus != nil {
@@ -93,27 +115,38 @@ func storesOf(cfg *config.Config) []store {
 		out = append(out, store{name: "stdout", reach: untouched, quiet: "nothing printed is kept"})
 	}
 	if t := s.Telegraf; t != nil {
-		out = append(out, store{name: "telegraf", reach: recorded, destination: "url=" + normalURL(t.URL)})
+		out = append(out, store{
+			name: "telegraf", reach: recorded, destination: "url=" + normalURL(t.URL),
+			prunes: byRecord, pruneNote: "the plan prints the statements for the store behind it, and -migrate -yes " +
+				"records the operator's word that they were run",
+		})
 	}
 	if g := s.Graphite; g != nil {
 		out = append(out, store{
 			name: "graphite", reach: recorded,
 			destination: "addr=" + g.Addr + " prefix=" + g.Prefix, prefix: g.Prefix,
+			prunes: noted, pruneNote: "whisper deletes no point, so the rows a prune names stay in their series",
 		})
 	}
 	if q := s.SQL; q != nil {
 		out = append(out, store{
 			name: "sql", reach: recorded, destination: "path=" + q.Path,
-			fresh: neverWritten(q.Path),
+			fresh:  neverWritten(q.Path),
+			prunes: byRecord, pruneNote: "-migrate -yes writes one DO block per measurement into the file, which " +
+				"removes the rows where it is replayed, and records it written",
 		})
 	}
 	if p := s.Postgres; p != nil {
-		out = append(out, store{name: "postgres", reach: asked, destination: postgresDestination(p.DSN)})
+		out = append(out, store{
+			name: "postgres", reach: asked, destination: postgresDestination(p.DSN),
+			prunes: byPruner, pruneNote: "the table is copied and the rows deleted in one transaction",
+		})
 	}
 	if e := s.Elasticsearch; e != nil {
 		out = append(out, store{
 			name: "elasticsearch", reach: asked,
 			destination: "url=" + normalURL(e.URL) + " prefix=" + strings.ToLower(e.Prefix),
+			prunes:      byPruner, pruneNote: "the index is cloned and each document deleted by the _id it was read with",
 		})
 	}
 	return out

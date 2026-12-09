@@ -102,6 +102,45 @@ más corta gasta cuota para no aprender nada. Los forks y
 los archivados quedan fuera por omisión, por la razón que se expone en
 [objetivos](/ghchronicle/es/configuration/targets/).
 
+### Un repositorio se conoce por su id
+
+Cada marca que el fichero de estado guarda de un repositorio se guarda por su
+nombre completo, y un renombrado o una transferencia, que GitHub permite a
+cualquier repositorio en cualquier momento, cambian el nombre y conservan el id.
+Así que el fichero de estado guarda también el id: `repo_ids` es el nombre con
+el que se listó por última vez el id de cada repositorio, escrito en cada
+descubrimiento, incluidos los archivados que se dejan aparte. Un listado que
+devuelve un id con otro nombre es un renombrado, y antes de que corra ninguna
+familia cada marca del nombre antiguo pasa al nuevo: la lista de stargazers y
+el historial de estrellas recorridos enteros, los commits leídos y entregados,
+la lectura del día de los elementos abiertos, la cabeza de dependencias y las
+alertas de Dependabot abiertas. Una marca que el nombre nuevo ya tenga es suya y
+se conserva. El renombrado se anota en `renames`, que es también lo que hace que
+una entrada de `exclude` que nombra el nombre antiguo siga excluyendo el
+repositorio.
+
+```text
+level=WARN msg="repository renamed; -migrate removes the rows both names hold" id=1475026730 from=jmrplens/cxxward to=jmrplens/safekeel carried=first_saw,history_read,last_head,commit_head,last_full/issues
+```
+
+Antes de 2.11.0 un repositorio renombrado se leía como uno nuevo:
+jmrplens/cxxward, renombrado jmrplens/safekeel el 2026-12-06, recorrió entera
+su lista de stargazers y su historial de estrellas, volvió a escribir sus
+treinta días de commits y empezó de nuevo su diferencia de dependencias. Lo que
+el traspaso no puede ahorrar es lo que cada familia lee en una pasada normal,
+catorce días de tráfico o la página más reciente de ejecuciones, que se lee otra
+vez con el nombre nuevo junto a las filas de los mismos días del nombre
+antiguo; `-migrate` quita esas. El historial que GitHub aún sirve más allá de
+esas ventanas se queda con el nombre antiguo, y solo un
+[backfill](/ghchronicle/es/how/backfill/) lo vuelve a escribir con el nuevo.
+
+Un nombre que coge otro repositorio después de que el fichero de estado lo
+listara es un id nuevo, y empieza sin marcas: lo que se guardaba con ese nombre
+es del otro repositorio. La [caché junto al fichero de
+estado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado) no se
+traspasa, porque sus respuestas se indexan por URL: la primera pasada con el
+nombre nuevo paga entera, una vez.
+
 ## El fallo es por repositorio, no por pasada
 
 Una familia que falla en un repositorio se registra y se salta; la pasada
@@ -151,7 +190,7 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ## El fichero de estado
 
-`state_file` guarda [doce cosas](/ghchronicle/es/configuration/#state_file), y
+`state_file` guarda [quince cosas](/ghchronicle/es/configuration/#state_file), y
 las dos por las que se juzga una pasada son cuándo corrió cada familia por
 última vez y cuándo se vio cada repositorio por primera vez.
 

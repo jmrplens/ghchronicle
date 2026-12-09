@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -275,6 +277,9 @@ type Runner struct {
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
 	pending []pendingMark
+	// released is the held runs the actions pass under way wrote the row of,
+	// let go of only once every sink took it: see settleHeld.
+	released []pendingMark
 }
 
 // pendingMark is one mark a family's pass has learned and may not keep until
@@ -348,8 +353,20 @@ func (r *Runner) walk() collect.Walk {
 
 // collected is what the targets collect beside the account's own
 // repositories, which the searches for work elsewhere leave out.
+//
+// The names discovery collects go in beside the configured ones: a name in
+// targets.repos that GitHub now serves under another is collected under the
+// other, and search does not follow a rename (repo:jmrplens/cxxward answered
+// 422 on 2026-12-08, the repository being jmrplens/safekeel), so leaving out
+// the configured name alone would count the repository's own pull requests
+// as work elsewhere as well. The account's and the organizations' own names
+// add nothing, since their owners are left out whole.
 func (r *Runner) collected() collect.Collected {
-	return collect.Collected{Orgs: r.Cfg.Targets.Orgs, Repos: r.Cfg.Targets.Repos}
+	repos := slices.Clone(r.Cfg.Targets.Repos)
+	for _, repo := range r.repos {
+		repos = append(repos, repo.FullName)
+	}
+	return collect.Collected{Orgs: r.Cfg.Targets.Orgs, Repos: repos}
 }
 
 // discoverInterval bounds how often the repository list is rebuilt. Repos are
@@ -421,7 +438,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
 	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
-	r.forgetFixes = nil
+	r.forgetFixes, r.released = nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -480,16 +497,147 @@ func (r *Runner) discoverRepos(ctx context.Context, now time.Time) error {
 	if r.repos != nil && now.Sub(r.reposAt) < discoverInterval-r.slack() {
 		return nil
 	}
-	found, err := collect.Discover(ctx, r.API, DiscoveryFilter(r.Cfg, r.Backfill))
+	filter := DiscoveryFilter(r.Cfg, r.Backfill)
+	filter.Former, filter.Warn = r.State.Former(), r.warnOnce
+	found, err := collect.Discover(ctx, r.API, filter)
 	if err != nil {
 		r.noteFamily(discoverFamily, 0, 1, 0)
 		r.noteFamilyFailure(discoverFamily, err)
 		return err
 	}
+	r.followRenames(found, now)
 	r.repos, r.archived, r.reposAt = found.Repos, found.Archived, now
 	r.cacheDirty = true
 	r.Log.Info("repositories discovered", "count", len(r.repos), "archived_aside", len(r.archived))
 	return nil
+}
+
+// followRenames keeps each listed repository's id against the name it was
+// listed under, and carries every mark of a repository the listing found
+// under another name than last time to the new one, before any family reads
+// a mark.
+//
+// A rename or a transfer keeps the id and changes the name every mark is
+// kept by, so before this a repository renamed was read as a new one: its
+// stargazer list and star history walked whole again, its month of commits
+// and issues read and written again under the new name, its dependency diff
+// started over from a photograph, and the Dependabot alerts it had open
+// forgotten (jmrplens/cxxward, renamed jmrplens/safekeel on 2026-12-06).
+// What a carry cannot save is each family's ordinary window, read again under
+// the new name beside the rows the old one holds, which -migrate removes.
+//
+// Applied at once, not through later: it moves claims already settled and
+// makes none. Only a rename the listing finds carries anything; one found in
+// a store or on GitHub names rows to remove and touches no mark, since the
+// old name's marks are then inert: nothing is discovered under it.
+//
+// A name another repository held when the state file last listed it is that
+// one's, and what is kept under it is forgotten before anything is carried
+// onto it: a new repository that took a renamed one's old name owes its own
+// walks. So every renamed repository's marks are taken aside before any is
+// put down, and two that swapped names in one listing each keep their own.
+func (r *Runner) followRenames(found collect.Discovery, now time.Time) {
+	if r.State.RepoIDs == nil {
+		r.State.RepoIDs = map[string]string{}
+	}
+	listed := slices.DeleteFunc(append(slices.Clone(found.Repos), found.Archived...),
+		func(repo collect.Repo) bool { return repo.ID == 0 })
+	before := maps.Clone(r.State.RepoIDs)
+	holder := make(map[string]string, len(before))
+	for id, full := range before {
+		holder[full] = id
+	}
+	listedNow := map[string]bool{}
+	for _, repo := range listed {
+		listedNow[strconv.FormatInt(repo.ID, 10)] = true
+	}
+
+	type move struct {
+		repo       collect.Repo
+		id, from   string
+		carried    []string
+		configured bool
+	}
+	var moves []move
+	for _, repo := range listed {
+		id := strconv.FormatInt(repo.ID, 10)
+		was, known, configured := previousName(repo, before, holder, found.Configured)
+		if known && was != repo.FullName {
+			// Aside under a key no repository can be named, which is the
+			// id after a character GitHub refuses in a name.
+			moves = append(moves, move{repo: repo, id: id, from: was, carried: r.renameMarks(was, "\x00"+id), configured: configured})
+		}
+	}
+	for _, repo := range listed {
+		id := strconv.FormatInt(repo.ID, 10)
+		if other, held := holder[repo.FullName]; held && other != id {
+			if !listedNow[other] {
+				delete(r.State.RepoIDs, other)
+			}
+			r.forgetName(repo.FullName, id, other)
+		}
+	}
+	for _, m := range moves {
+		r.renameMarks("\x00"+m.id, m.repo.FullName)
+		if m.configured && len(m.carried) == 0 {
+			// Nothing was ever kept under the configured name, a new state
+			// file: discovery's warning about the configuration is all there
+			// is to say.
+			continue
+		}
+		r.State.RecordRename(Rename{RepoID: m.repo.ID, From: m.from, To: m.repo.FullName, Found: now, By: "listing"})
+		r.Log.Warn("repository renamed; -migrate removes the rows both names hold",
+			"id", m.id, "from", m.from, "to", m.repo.FullName, "carried", strings.Join(m.carried, ","))
+	}
+	for _, repo := range listed {
+		r.State.RepoIDs[strconv.FormatInt(repo.ID, 10)] = repo.FullName
+	}
+}
+
+// previousName is the name repo's marks are under before this discovery:
+// the one its id was last listed under, and on the first discovery that
+// keeps its id, the name in targets.repos it is collected instead of, which
+// configured says. Up to 2.10.0 such a name was collected under the
+// configured spelling whatever GitHub called the repository, so that is
+// where its marks are, unless another id held the name: then they are that
+// one's.
+func previousName(repo collect.Repo, before, holder map[string]string, configured map[int64]string) (
+	was string, known, fromConfig bool,
+) {
+	if was, known = before[strconv.FormatInt(repo.ID, 10)]; known {
+		return was, true, false
+	}
+	name, renamed := configured[repo.ID]
+	if _, other := holder[name]; !renamed || other {
+		return "", false, false
+	}
+	return name, true, true
+}
+
+// forgetName drops what this process keeps by a name another repository
+// held, in the state file, in a backfill's checkpoint and in memory: a
+// repository that takes it owes its own walks.
+func (r *Runner) forgetName(full, id, had string) {
+	r.Progress.Forget(full)
+	delete(r.lateReports, full)
+	if forgotten := r.State.Forget(full); len(forgotten) > 0 {
+		r.Log.Info("a repository took a name another one had, and the marks kept under it are forgotten",
+			"name", full, "id", id, "had", had, "forgotten", strings.Join(forgotten, ","))
+	}
+}
+
+// renameMarks moves what this process keeps by a repository's name, in the
+// state file, in a backfill's checkpoint and in memory, from one name to the
+// other, and says which marks of the state file it moved.
+func (r *Runner) renameMarks(from, to string) []string {
+	r.Progress.Rename(from, to)
+	if pending, late := r.lateReports[from]; late {
+		delete(r.lateReports, from)
+		if _, own := r.lateReports[to]; !own {
+			r.lateReports[to] = pending
+		}
+	}
+	return r.State.Rename(from, to)
 }
 
 // DiscoveryFilter is which repositories a sweep, or a backfill, of cfg
@@ -745,6 +893,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 	switch family {
 	case "actions":
 		r.settleExpanded(delivered)
+		r.settleHeld("", delivered)
+		r.forgetStale(now)
 		r.lateRefused = !delivered && r.late != nil
 	case "commits":
 		r.settleHeads(delivered, now)
@@ -1132,6 +1282,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			// Before the checkpoint, which saves the state with it.
 			r.settleHead(family, repo, err == nil && delivered, now)
 			r.settleRepoMarks(repo.FullName, delivered)
+			r.settleHeld(repo.FullName, delivered)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}
@@ -1570,7 +1721,9 @@ func dayReadKey(family string, repo collect.Repo) string {
 
 // dayReadDue reports whether this sweep takes the day's read of family for
 // repo: every open item, and what moved since the day's read before it. Only
-// issues has one, and a backfill takes none.
+// issues has one, and a backfill takes none. The day's listing of the runs
+// waiting for approval is recorded beside it, under "actions/<full_name>",
+// and decided by seedDue.
 //
 // Due once per UTC day, not once every twenty-four hours. An open pull
 // request nobody touches is stamped at the start of the UTC day and this read
@@ -1715,8 +1868,11 @@ func (r *Runner) workflowRuns(ctx context.Context, repo collect.Repo, now time.T
 		r.Log.Warn("actions: more runs since the window than a pass lists, the older ones are left without a row, "+
 			"a backfill of actions reads them", "repo", repo.FullName, "runs", listed, "since", actions.Since.Format(time.RFC3339))
 	}
+	holding := &collect.Holding{}
+	actions.Held, actions.Seed, actions.Holding = r.heldRuns(repo), r.seedDue(repo, now), holding
 	points, err := actions.Collect(ctx, r.API, repo, now)
 	r.late.listed(actions.MaxJobRuns, len(r.expanded)-before)
+	r.keepHolding(repo, holding, now)
 	return points, err
 }
 

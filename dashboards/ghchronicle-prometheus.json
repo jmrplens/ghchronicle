@@ -2302,7 +2302,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus the curve is the repositories' star count as the exporter read it, so it starts the day the exporter did and sits at GitHub's count.",
+          "description": "The star count as it climbed, holding its last value to the end of the range. In InfluxDB and PostgreSQL it is rebuilt from GitHub's daily star history for every repository, back to the first star, so widening the range shows more of it. There it usually sits at or a little below the star count GitHub shows, since that count also includes accounts GitHub no longer lists, but a star given more than thirty weeks ago and later taken back can stay in it, so it can also sit above. Against GitHub Enterprise Server, which does not serve the history, the curve is empty in those two stores. Archived repositories the filter sets aside are not here; the Overview's Stars counts them. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus the curve is the repositories' star count as the exporter read it, so it starts the day the exporter did and sits at GitHub's count.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2366,7 +2366,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The twelve most starred; the rest are one bar called other. Prometheus shows the twelve and folds nothing.",
+          "description": "The twelve most starred; the rest are one bar called other. Archived repositories the filter sets aside are not here; the Overview's Stars counts them. Prometheus shows the twelve and folds nothing.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5027,7 +5027,7 @@
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5298,7 +5298,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "(sum(increase(github_workflow_runs_total{conclusion=~\"cancelled|skipped\",repo=~\"$repo\"}[$__range]))) or vector(0)",
+              "expr": "(sum(increase(github_workflow_runs_total{conclusion=~\"cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range]))) or vector(0)",
               "instant": true,
               "legendFormat": "Undecided runs",
               "range": false,
@@ -5502,7 +5502,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
+          "description": "A run's duration runs from its start to its end, so it includes the time its jobs waited for a runner, which Queue wait over time shows. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In InfluxDB the 95th percentile is an estimate (approx_percentile_cont, a t-digest), since InfluxDB 3 Core has no exact percentile before 3.9.0, so it can read differently from the exact one PostgreSQL draws; the median is exact in both. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6236,7 +6236,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6335,7 +6335,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)",
+              "expr": "topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) \u003e 3)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -6344,7 +6344,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)",
+              "expr": "sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) \u003e 3)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -6353,7 +6353,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (full_name, repo, workflow) (100 * (topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)) / (sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped\",repo=~\"$repo\"}[$__range])) \u003e 3)))",
+              "expr": "sum by (full_name, repo, workflow) (100 * (topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) \u003e 3)) / (sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) and on (full_name, repo, workflow) topk(20, sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~\"success|cancelled|skipped|action_required\",repo=~\"$repo\"}[$__range])) \u003e 3)))",
               "format": "table",
               "instant": true,
               "range": false,
@@ -8192,7 +8192,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Prometheus keeps no forker and no fork's own date, so this is per repository, with no By or Forked column: forks seen over the range, the share ever pushed to, and on average how long after the fork its last push came, which is negative for a fork nobody has pushed to at all: GitHub gives such a fork the parent's own last push, which usually predates it, and two thirds of the forks measured here are that. How long a fork has been idle is the row's own date subtracted from now, which only the two SQL stores can do. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Prometheus keeps no forker and no fork's own date, so this is per repository, with no By or Forked column: forks seen over the range, the share ever pushed to, and on average how long after the fork its last push came, which is negative for a fork nobody has pushed to at all: GitHub gives such a fork the parent's own last push, which usually predates it, and two thirds of the forks measured here are that. How long a fork has been idle is the row's own date subtracted from now, which only the two SQL stores can do. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12062,7 +12062,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Code scanning alerts that were fixed or dismissed, and how long each severity stayed open. The list was always downloaded whole and these dates thrown away, so before this only the open count existed. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
+          "description": "Code scanning alerts that were fixed or dismissed, resolved in the range, whenever raised, and how long each severity stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is counted too. The list was always downloaded whole and these dates thrown away, so before this only the open count existed. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12219,7 +12219,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Dependabot alerts that were fixed or dismissed, newest first, with the advisory each one was and how long it stayed open. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Prometheus keeps the severity only, so this is the alerts resolved per severity, the worst mean score and the mean time, and no alert's Package, Raised, Repository, Advisory, CVSS or Outcome survives the exporter. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Dependabot alerts that were fixed or dismissed, resolved in the range, whenever raised, newest resolution first, with the advisory each one was and how long it stayed open: the rows are read whatever the dashboard range, so an alert that took longer than the range to resolve is here too. Outcome is which of the two it was, read from the alert's own state rather than from the reason it was dismissed: an account that has only ever fixed its alerts has never written such a reason, and a column these stores were never given does not exist to be selected. The score is there because the word rounds it away: one alert in the measured account scores 9.3 under a word whose mean is 6.1. It is the v4 score where the advisory carries one. Prometheus keeps the severity only, so this is the alerts resolved per severity, the worst mean score and the mean time, and no alert's Package, Resolved, Raised, Repository, Advisory, CVSS or Outcome survives the exporter. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12233,6 +12233,22 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Resolved"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -12414,7 +12430,7 @@
             "sortBy": [
               {
                 "desc": true,
-                "displayName": "Raised"
+                "displayName": "Resolved"
               }
             ]
           },
@@ -13467,7 +13483,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Every rule a push walked past, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Prometheus counts the rows, a push per rule it broke, and drops the Pushed date, the actor, the ref and the reason, because a series per push would never move again. Pushes by one actor to one kind of ref in one second are one row, as they are in every store; GitHub's own count of them, a suite per commit, is gh_rule_suite's suites. In Prometheus this counts the collector's last sweep, not the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Prometheus counts the rows, a push per rule it broke, and drops the Pushed date, the actor, the ref and the reason, because a series per push would never move again. Pushes by one actor to one kind of ref in one second are one row, as they are in every store; GitHub's own count of them, a suite per commit, is gh_rule_suite's suites. In Prometheus this counts the collector's last sweep, not the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -16468,7 +16484,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. A series written before 2.10.0 names the language with the label language, and is counted under that language too.",
+          "description": "The mirror of the stars received: what this account was reading, dated when it starred it. The only measurement here about somebody else's work. A repository GitHub detects no language in is left out. The language is the one GitHub reported when the star was last read: the newest 500 stars are read again each pass, so an older star, or one taken back, keeps the language it had then. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. A series written before 2.10.0 names the language with the label language, and is counted under that language too.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -16513,7 +16529,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), \"repo_language\", \"$1\", \"language\", \"(.+)\")))",
+              "expr": "topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), \"repo_language\", \"$1\", \"language\", \"(.+)\")) unless on (repo_language) label_replace(vector(1), \"repo_language\", \"(none)\", \"\", \"\"))",
               "format": "table",
               "instant": true,
               "range": false,

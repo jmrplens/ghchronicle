@@ -829,9 +829,11 @@ func reported(ctx context.Context, o options, cfg *config.Config,
 		// Nor this one, which takes away rather than collects.
 		err = uninstall(ctx, cfg, o.uninstall, o.yes, stdout)
 	case o.migrate && !o.yes:
-		// This one asks GitHub for the repository list alone, and the
-		// stores what they hold. With -yes it changes them, which takes the
-		// sinks and is not a report.
+		// This one asks GitHub for the repository list and, through
+		// followRenames, what each old name and each name of somebody
+		// else's repository the stores hold is now, and the stores what
+		// they hold. With -yes it changes them, which takes the sinks and is
+		// not a report.
 		err = migratePlan(ctx, cfg, api, o.path, stdout, time.Now())
 	case o.list:
 		err = listRepositories(ctx, api, cfg, stdout)
@@ -1047,11 +1049,12 @@ func shownPath(path string) string {
 // totals, which is where the account's stars and forks count it, and a
 // backfill collects the rest of it.
 func listRepositories(ctx context.Context, api *ghapi.Client, cfg *config.Config, stdout io.Writer) error {
-	found, err := collect.Discover(ctx, api, &collect.Filter{
-		User: cfg.Targets.User, Orgs: cfg.Targets.Orgs, Repos: cfg.Targets.Repos,
-		Exclude: cfg.Targets.Exclude, IncludeForks: cfg.Targets.IncludeForks,
-		IncludeArchived: cfg.Targets.IncludeArchived, IncludePrivate: cfg.Targets.PrivateIncluded(),
-	})
+	// The former names a sweep found are read from the state file, which
+	// this only reads, so an exclude entry naming one lists what a sweep
+	// collects.
+	filter := run.DiscoveryFilter(cfg, false)
+	filter.Former = run.LoadState(cfg.StateFile).Former()
+	found, err := collect.Discover(ctx, api, filter)
 	if err != nil {
 		return err
 	}

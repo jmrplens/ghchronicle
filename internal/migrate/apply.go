@@ -5,12 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
+)
+
+// The messages of the log lines applying writes for each item, one text
+// wherever an item ends that way, so that a person who searches the log for
+// one finds every line of it.
+const (
+	renameFailed     = "rename failed"
+	migrationFailed  = "migration failed"
+	migrationApplied = "migration applied"
 )
 
 // Applier brings one store along for one migration: whatever that store's
@@ -62,6 +74,24 @@ type Chosen struct {
 	// for it has to match.
 	Destination string
 	Item        Item
+	// Rename is the rename whose doubles this choice removes, nil for a
+	// registry item; Item is then empty.
+	Rename *RenameItem
+	// Rewrite is the measurement whose table an earlier rewrite set aside in
+	// InfluxDB 3 and did not write back, which this choice writes back from
+	// its spool; Item is then empty.
+	Rewrite string
+}
+
+// Label names what was chosen, as the report says it.
+func (c Chosen) Label() string {
+	switch {
+	case c.Rename != nil:
+		return c.Rename.Label()
+	case c.Rewrite != "":
+		return "the rewrite of " + c.Rewrite + " left unfinished"
+	}
+	return c.Item.Migration.ID
 }
 
 // Result is how one chosen item went.
@@ -125,17 +155,143 @@ var ErrNoRefill = errors.New("this build cannot read the history again: run a ba
 // stopped before it finished. An item that fails is reported and the rest go
 // on, the way -uninstall goes on: stopping at the first would leave the rest
 // unapplied for no reason of their own. The error is the refill's.
+//
+// The prunes and the renames follow every other item, and the moves that wait
+// for a rewrite of their table follow them; in a store whose refill carries a
+// copy of a table with full_name back, all of those follow the refill (see
+// afterCarry), and a rename whose carrying change is still not applied there
+// is held back (see carryToCome).
 func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) {
 	done := Outcomes{Results: make([]Result, 0, len(chosen))}
+	var prunes, waiting []Chosen
 	for _, c := range chosen {
-		r := Result{Chosen: c}
-		r.Outcome, r.Err = a.one(ctx, c)
-		done.Results = append(done.Results, r)
+		switch {
+		case c.Rename != nil || c.Rewrite != "" || c.Item.Migration.Kind == Prune:
+			// After every other item, the moves among them: a prune or a
+			// rename removes rows by their whole identity, the instant
+			// included, so it reads the table as the move left it.
+			prunes = append(prunes, c)
+		case c.Item.Migration.Kind == Instant && a.rewriteWaits(c):
+			// A table a prune's or a rename's rewrite set aside is written
+			// back by that rewrite's pass, which a move would be refused
+			// before, so the move follows it.
+			waiting = append(waiting, c)
+		default:
+			r := Result{Chosen: c}
+			r.Outcome, r.Err = a.one(ctx, c)
+			done.Results = append(done.Results, r)
+		}
 	}
-	if done.Refill = a.refill(ctx); done.Refill != nil {
+	// A store whose refill writes back a copy of a table with full_name
+	// removes a rename's rows after it: the copy holds the old name's rows
+	// as they were, and removed first they would be written back.
+	// A rename whose carrying change was not applied waits for it whatever
+	// it was found to hold.
+	carried := map[string][]string{}
+	var heldBack []Result
+	prunes = slices.DeleteFunc(prunes, func(c Chosen) bool {
+		if c.Rename == nil {
+			return false
+		}
+		if owed := a.carryOwed(c.Store, a.State.Stores[c.Store]); len(owed) > 0 {
+			carried[c.Store] = owed
+			return false
+		}
+		if r := a.carryToCome(c); r != nil {
+			heldBack = append(heldBack, *r)
+			return true
+		}
+		return false
+	})
+	prunes, laterPrunes := split(prunes, carried)
+	waiting, laterWaiting := split(waiting, carried)
+	done.Results = append(done.Results, a.prune(ctx, prunes)...)
+	done.Results = append(done.Results, heldBack...)
+	done.Results = append(done.Results, a.moved(ctx, waiting)...)
+	done.Refill = a.refill(ctx)
+	if len(carried) > 0 {
+		var held []Result
+		laterPrunes, held = a.afterCarry(laterPrunes, carried)
+		done.Results = append(done.Results, a.prune(ctx, laterPrunes)...)
+		done.Results = append(done.Results, held...)
+		done.Results = append(done.Results, a.moved(ctx, laterWaiting)...)
+	}
+	if done.Refill != nil {
 		return done, done.Refill.Err
 	}
 	return done, nil
+}
+
+// split is, in the order given, what was chosen in a store not named and
+// what was chosen in one that is.
+func split(chosen []Chosen, stores map[string][]string) (rest, named []Chosen) {
+	for _, c := range chosen {
+		if _, in := stores[c.Store]; in {
+			named = append(named, c)
+		} else {
+			rest = append(rest, c)
+		}
+	}
+	return rest, named
+}
+
+// moved applies the moves that waited for a rewrite of their table.
+func (a Applying) moved(ctx context.Context, waiting []Chosen) []Result {
+	out := make([]Result, 0, len(waiting))
+	for _, c := range waiting {
+		r := Result{Chosen: c}
+		r.Outcome, r.Err = a.one(ctx, c)
+		out = append(out, r)
+	}
+	return out
+}
+
+// afterCarry is what a store whose refill was to write a copy back removes
+// once the refill has run. Paid, each rename also reads the tables the carry
+// wrote, where the old name's rows it wrote back are; still owed, the
+// renames are held back, since the run that pays it writes them back again,
+// and the rest of the store's prunes go on.
+func (a Applying) afterCarry(later []Chosen, carried map[string][]string) (keep []Chosen, held []Result) {
+	var out []Chosen
+	for _, c := range later {
+		if c.Rename == nil {
+			out = append(out, c)
+			continue
+		}
+		if owed := a.carryOwed(c.Store, a.State.Stores[c.Store]); len(owed) > 0 {
+			err := fmt.Errorf("%w: held back while the refill of %s is owed in %s, since what pays it writes "+
+				"the old name's rows of the copy back; run -migrate -yes again once it is paid",
+				teardown.ErrUntouched, quoted(owed), c.Store)
+			a.Log.Error(renameFailed, "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+				"to", c.Rename.Rename.To, "err", err, "resume", a.Resume)
+			held = append(held, Result{Chosen: c, Err: err})
+			continue
+		}
+		ri := *c.Rename
+		ri.Doubled = maps.Clone(ri.Doubled)
+		if ri.Doubled == nil {
+			ri.Doubled = map[string]int{}
+		}
+		for _, m := range carried[c.Store] {
+			if _, counted := ri.Doubled[m]; !counted {
+				ri.Doubled[m] = 0
+			}
+		}
+		c.Rename = &ri
+		out = append(out, c)
+	}
+	return out, held
+}
+
+// rewriteWaits says a prune's or a rename's rewrite set the chosen item's
+// table aside in InfluxDB 3 and has not written it back.
+func (a Applying) rewriteWaits(c Chosen) bool {
+	if c.Store != "influxdb" || a.Config == nil {
+		return false
+	}
+	m := c.Item.Migration.Measurement
+	why, err := teardown.Unfinished(a.Config.RewriteFile(m), m)
+	return err == nil && why != ""
 }
 
 // one applies one item and records it.
@@ -151,7 +307,7 @@ func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) 
 func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	m := c.Item.Migration
 	failed := func(err error) (Outcome, error) {
-		a.Log.Error("migration failed", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+		a.Log.Error(migrationFailed, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 			"err", err, "resume", a.Resume)
 		return Outcome{}, err
 	}
@@ -197,7 +353,7 @@ func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	if a.Cleared != nil {
 		a.Cleared(c)
 	}
-	a.Log.Info("migration applied", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+	a.Log.Info(migrationApplied, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 		"did", out.Did, "aside", out.Aside)
 	return out, nil
 }
@@ -230,9 +386,635 @@ func (a Applying) move(ctx context.Context, c Chosen, applier Applier, failed fu
 	if a.Cleared != nil {
 		a.Cleared(c)
 	}
-	a.Log.Info("migration applied", "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+	a.Log.Info(migrationApplied, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
 		"did", out.Did, "aside", out.Aside)
 	return out, nil
+}
+
+// pruning is an Applier that can remove the rows of a drop set: a store asked
+// which rows they are, or one handed the SQL of each rule instead.
+type pruning interface {
+	// finder is how the store is asked which of its rows a rule removes, nil
+	// for a store that cannot be asked.
+	finder() teardown.Finder
+	// prune removes what the set names from its measurement, in one pass.
+	prune(ctx context.Context, set *dropSet) (Outcome, error)
+}
+
+// dropSet is every row one -migrate -yes removes from one measurement of one
+// store, whatever the reason: each Prune entry chosen there, and each rename
+// whose old name holds rows the new name holds too. One pass, so the table is
+// set aside once however many reasons there are.
+type dropSet struct {
+	// spec is what a store that can be asked is handed: each row by its whole
+	// identity, and the steps that named them, which a rewrite of InfluxDB 3
+	// keeps with its spool.
+	spec teardown.PruneSpec
+	// deletes is what a store that cannot be asked is handed instead: one
+	// DELETE of the measurement per step, the SQL form of what chose its rows.
+	deletes []string
+	// chosen is the registry items the set applies, each reported with it.
+	// A rename is reported once for every set it is in, by its store.
+	chosen []Chosen
+	// rewrites is the rewrites left unfinished that the set's pass writes
+	// back, each reported with it.
+	rewrites []Chosen
+	// named is how many rows each step named, by the step.
+	named map[string]int
+	// seen is every row spec.Drop names, by identityKey.
+	seen map[string]bool
+}
+
+// dropSets is the drop set of each measurement a store loses rows of in this
+// -migrate -yes, by measurement. The rows each chosen Prune entry's rule
+// removes are read again from the live store now, never taken from the plan
+// that was printed, which a sweep may have overtaken. A rule the store could
+// not be asked about fails its item alone. The renames add their rows to the
+// same sets through setFor, so that a table is set aside once.
+func (a Applying) dropSets(ctx context.Context, p pruning, chosen []Chosen) (map[string]*dropSet, []Result) {
+	sets := map[string]*dropSet{}
+	var failed []Result
+	for _, c := range chosen {
+		if c.Rename != nil {
+			if r := a.renameDrops(ctx, p, c, sets); r != nil {
+				failed = append(failed, *r)
+			}
+			continue
+		}
+		if c.Rewrite != "" {
+			// A set naming nothing, if nothing else names the table: the
+			// pass finishes the spool before it reads anything.
+			set := a.setFor(sets, c.Rewrite)
+			set.rewrites = append(set.rewrites, c)
+			continue
+		}
+		m := c.Item.Migration
+		rule, known := pruneRules[m.Rule]
+		if !known {
+			failed = append(failed, Result{Chosen: c, Err: fmt.Errorf("%w: this build has no rule %q",
+				teardown.ErrUntouched, m.Rule)})
+			continue
+		}
+		var rows []teardown.Row
+		if f := p.finder(); f != nil {
+			var err error
+			if rows, err = f.Superseded(ctx, m.Measurement); err != nil {
+				failed = append(failed, Result{Chosen: c, Err: fmt.Errorf("%w: reading which rows of %s %s: %w",
+					teardown.ErrUntouched, m.Measurement, rule.what, err)})
+				continue
+			}
+		}
+		set := a.setFor(sets, m.Measurement)
+		if p.finder() != nil {
+			found := rule.decide(rows)
+			for _, s := range found.Pruned {
+				set.add(teardown.IdentityOf(s.Row, set.spec.Tags))
+			}
+			set.named[m.ID] = len(found.Pruned)
+		} else {
+			set.deletes = append(set.deletes, rule.sql(`"`+m.Measurement+`"`))
+		}
+		set.spec.Steps = append(set.spec.Steps, m.ID)
+		set.chosen = append(set.chosen, c)
+	}
+	return sets, failed
+}
+
+// renameDrops adds to the drop sets the rows a rename leaves under both names,
+// each measurement's to its own set, and fails the rename alone, adding
+// nothing, when a store could not say which rows they are. A store that can
+// be asked is asked again now, about the measurements the plan found doubled
+// there; one that cannot is handed the rule as SQL for every measurement
+// with a full_name tag, since nothing says which of them it holds.
+func (a Applying) renameDrops(ctx context.Context, p pruning, c Chosen, sets map[string]*dropSet) *Result {
+	rn := c.Rename.Rename
+	key := rn.Key()
+	f := p.finder()
+	if f == nil {
+		for _, m := range Named() {
+			set := a.setFor(sets, m)
+			set.deletes = append(set.deletes, renameSQL(m, rn))
+			set.spec.Steps = append(set.spec.Steps, key)
+		}
+		return nil
+	}
+	// A table the plan counted short, set aside by a rewrite or by a move,
+	// is asked again with the rest: a move's spool was written back by the
+	// move, applied before this, so the table answers whole now, and a
+	// table it answered short of is only ever read again here.
+	asked := slices.Sorted(maps.Keys(c.Rename.Doubled))
+	for _, m := range c.Rename.Waiting {
+		if !slices.Contains(asked, m) {
+			asked = append(asked, m)
+		}
+	}
+	d, err := doubledIn(ctx, f, rn, asked)
+	if err != nil {
+		return &Result{Chosen: c, Err: fmt.Errorf("%w: %w", teardown.ErrUntouched, err)}
+	}
+	// A waiting table gets a set whatever it was found to hold. Its pass
+	// refuses while a move's spool is still unfinished, and writes a
+	// rewrite's spool back alone, failing the rename with a ResumedError, so
+	// that it is counted again from the whole table: either way the rename
+	// is not recorded on a count of a short table.
+	tables := slices.Sorted(maps.Keys(d.drop))
+	for _, m := range c.Rename.Waiting {
+		if !slices.Contains(tables, m) {
+			tables = append(tables, m)
+		}
+	}
+	for _, m := range tables {
+		set := a.setFor(sets, m)
+		for _, r := range d.drop[m] {
+			set.add(teardown.IdentityOf(r, set.spec.Tags))
+		}
+		set.spec.Steps = append(set.spec.Steps, key)
+		set.named[key] = len(d.drop[m])
+	}
+	return nil
+}
+
+// add names a row to the set once, however many steps name it: a run the
+// prune removes may also be a row of a rename's old name, and the report
+// counts the rows the set names.
+func (set *dropSet) add(id teardown.Identity) {
+	key := identityKey(id)
+	if set.seen[key] {
+		return
+	}
+	if set.seen == nil {
+		set.seen = map[string]bool{}
+	}
+	set.seen[key] = true
+	set.spec.Drop = append(set.spec.Drop, id)
+}
+
+// identityKey is an identity as one string: the instant, the document's _id
+// and every tag, sorted.
+func identityKey(id teardown.Identity) string {
+	var b strings.Builder
+	b.WriteString(strconv.FormatInt(id.Time.UnixNano(), 10))
+	b.WriteString("\x00")
+	b.WriteString(id.ID)
+	for _, t := range slices.Sorted(maps.Keys(id.Tags)) {
+		b.WriteString("\x00" + t + "=" + id.Tags[t])
+	}
+	return b.String()
+}
+
+// setFor is the drop set of a measurement, made the first time a step wants
+// it: keyed by the tags this release writes, and spooled, in InfluxDB 3,
+// beside the state file.
+func (a Applying) setFor(sets map[string]*dropSet, measurement string) *dropSet {
+	if s := sets[measurement]; s != nil {
+		return s
+	}
+	tags, _ := Tags(measurement)
+	s := &dropSet{spec: teardown.PruneSpec{Measurement: measurement, Tags: tags}, named: map[string]int{}}
+	if a.Config != nil {
+		s.spec.Spool = a.Config.RewriteFile(measurement)
+	}
+	sets[measurement] = s
+	return s
+}
+
+// prune applies every chosen Prune entry, store by store in the order they
+// were chosen, and in each store every measurement's drop set in one pass.
+func (a Applying) prune(ctx context.Context, chosen []Chosen) []Result {
+	var stores []string
+	byStore := map[string][]Chosen{}
+	for _, c := range chosen {
+		if _, seen := byStore[c.Store]; !seen {
+			stores = append(stores, c.Store)
+		}
+		byStore[c.Store] = append(byStore[c.Store], c)
+	}
+	var out []Result
+	for _, name := range stores {
+		items := byStore[name]
+		p, ok := a.Appliers[name].(pruning)
+		var failed []Result
+		switch {
+		case ctx.Err() != nil:
+			failed = failedAll(items, ctx.Err())
+		case !ok:
+			failed = failedAll(items, fmt.Errorf("%w: this build has no way to remove chosen rows in %s",
+				teardown.ErrUntouched, name))
+		}
+		if failed == nil {
+			var sets map[string]*dropSet
+			sets, failed = a.dropSets(ctx, p, items)
+			done := map[string]dropped{}
+			for _, m := range slices.Sorted(maps.Keys(sets)) {
+				results, d := a.drop(ctx, name, items[0].Destination, p, sets[m])
+				out = append(out, results...)
+				done[m] = d
+			}
+			out = append(out, a.renamed(name, items, sets, done, failed)...)
+		}
+		for _, r := range failed {
+			if r.Rewrite != "" {
+				a.Log.Error("rewrite not written back", "sink", r.Store, "measurement", r.Rewrite, "err", r.Err,
+					"resume", a.Resume)
+				continue
+			}
+			if r.Rename != nil {
+				a.Log.Error(renameFailed, "sink", r.Store, "id", r.Rename.Rename.RepoID, "from", r.Rename.Rename.From,
+					"to", r.Rename.Rename.To, "err", r.Err, "resume", a.Resume)
+				continue
+			}
+			m := r.Item.Migration
+			a.Log.Error(migrationFailed, "sink", r.Store, "measurement", m.Measurement, "migration", m.ID,
+				"err", r.Err, "resume", a.Resume)
+		}
+		out = append(out, failed...)
+	}
+	return out
+}
+
+// dropped is how one drop set's pass went.
+type dropped struct {
+	out Outcome
+	err error
+}
+
+// renamed is the result of each rename chosen in a store, once every drop
+// set of the store has been applied: it is recorded done only when every set
+// that carried its rows was, since a rename's rows are in many tables and
+// the record says none of them is left. One that failed before any set was
+// made, in failed, is reported there.
+func (a Applying) renamed(store string, items []Chosen, sets map[string]*dropSet, done map[string]dropped,
+	failed []Result,
+) []Result {
+	var out []Result
+	for _, c := range items {
+		if c.Rename == nil || slices.ContainsFunc(failed, func(r Result) bool { return r.Rename == c.Rename }) {
+			continue
+		}
+		key := c.Rename.Rename.Key()
+		removed, asides, err := renameSets(key, sets, done)
+		r := Result{Chosen: c, Err: err}
+		if r.Err != nil {
+			a.Log.Error(renameFailed, "sink", store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+				"to", c.Rename.Rename.To, "err", r.Err, "resume", a.Resume)
+			out = append(out, r)
+			continue
+		}
+		rec := a.State.Stores[store]
+		if rec == nil || rec.Destination != c.Destination {
+			rec = &run.StoreRecord{Destination: c.Destination}
+			a.State.Stores[store] = rec
+		}
+		r.Outcome = renameOutcome(c, removed, asides, sets)
+		if rec.Renames == nil {
+			rec.Renames = map[string]time.Time{}
+		}
+		rec.Renames[key] = a.now().UTC()
+		if err = a.Save(); err != nil {
+			a.Log.Error("rename not recorded: the state file was not saved", "sink", store, "rename", key, "err", err)
+		}
+		a.Log.Info("rename applied", "sink", store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+			"to", c.Rename.Rename.To, "did", r.Outcome.Did)
+		out = append(out, r)
+	}
+	return out
+}
+
+// carryOwed is the measurements with a full_name tag that a refill still owed
+// in the store writes back from a copy of its old rows, the old name's rows
+// of a rename among them: none in a store no copy can be read back from,
+// whose refill writes only what GitHub serves.
+func (a Applying) carryOwed(store string, rec *run.StoreRecord) []string {
+	if rec == nil || rec.Refill == nil || a.Rows[store] == nil {
+		return nil
+	}
+	var out []string
+	for _, id := range rec.Refill.Migrations {
+		if m, ok := carriesNamed(id); ok && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// carriesNamed is the measurement a change writes back from a copy of its old
+// rows once its refill is paid, when that measurement has a full_name tag,
+// so that the copy holds a renamed repository's rows under its old name.
+func carriesNamed(id string) (string, bool) {
+	m, known := registered(id)
+	if !known || len(m.Carry) == 0 || !slices.Contains(Named(), m.Measurement) {
+		return "", false
+	}
+	return m.Measurement, true
+}
+
+// carryToCome fails a rename the plan found a carrying change pending for, in
+// a store a copy can be read back from, when that change is still not applied
+// there: this -migrate -yes did not apply it, held back or refused, so no
+// refill of it is owed yet, and whatever applies it later writes the old
+// name's rows of its copy back after the rename was recorded removed. Nil
+// once every such change is applied.
+func (a Applying) carryToCome(c Chosen) *Result {
+	if len(c.Rename.Carries) == 0 || a.Rows[c.Store] == nil {
+		return nil
+	}
+	rec := a.State.Stores[c.Store]
+	if rec != nil && rec.Destination != c.Destination {
+		rec = nil
+	}
+	var toCome []string
+	for _, id := range c.Rename.Carries {
+		if _, applied := appliedOn(rec, id); applied {
+			continue
+		}
+		if m, ok := carriesNamed(id); ok && !slices.Contains(toCome, m) {
+			toCome = append(toCome, m)
+		}
+	}
+	if len(toCome) == 0 {
+		return nil
+	}
+	slices.Sort(toCome)
+	err := fmt.Errorf("%w: held back while the change of %s is pending in %s, since applying it writes the old "+
+		"name's rows of its copy back; run -migrate -yes again once it is applied", teardown.ErrUntouched,
+		quoted(toCome), c.Store)
+	a.Log.Error(renameFailed, "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+		"to", c.Rename.Rename.To, "err", err, "resume", a.Resume)
+	return &Result{Chosen: c, Err: err}
+}
+
+// renameSets is what the sets that carried a rename's rows did: the rows each
+// removed, the copies kept, and every set that failed.
+func renameSets(key string, sets map[string]*dropSet, done map[string]dropped) (removed map[string]int,
+	asides []string, err error,
+) {
+	removed = map[string]int{}
+	var errs []error
+	for _, m := range slices.Sorted(maps.Keys(sets)) {
+		switch {
+		case !slices.Contains(sets[m].spec.Steps, key):
+		case done[m].err != nil:
+			errs = append(errs, fmt.Errorf("%s: %w", m, done[m].err))
+		default:
+			if n := sets[m].named[key]; n > 0 {
+				removed[m] = n
+			}
+			if done[m].out.Aside != "" {
+				asides = append(asides, done[m].out.Aside)
+			}
+		}
+	}
+	return removed, asides, errors.Join(errs...)
+}
+
+// renameOutcome is what applying a rename did in one store.
+func renameOutcome(c Chosen, removed map[string]int, asides []string, sets map[string]*dropSet) Outcome {
+	rn := c.Rename.Rename
+	if c.Store == "telegraf" {
+		// The SQL file's block, not the bare DELETE: the store behind
+		// Telegraf holds only some of the measurements, and a bare
+		// statement against a table it never made fails, once per table.
+		var commands []string
+		for _, m := range slices.Sorted(maps.Keys(sets)) {
+			if slices.Contains(sets[m].spec.Steps, rn.Key()) {
+				if block, err := teardown.PruneBlock(m, []string{renameSQL(m, rn)}); err == nil && block != "" {
+					commands = append(commands, block)
+				}
+			}
+		}
+		return Outcome{Did: "in the store behind Telegraf, remove the rows of " + rn.From + " that " + rn.To +
+			" also holds, which in PostgreSQL is, a block per measurement that does nothing where the table is " +
+			"not there:", Commands: commands}
+	}
+	if c.Store == "sql" {
+		return Outcome{Did: fmt.Sprintf("wrote into the file a DO block for each of the %d measurements with a "+
+			"full_name tag, which removes the rows of %s that %s also holds wherever the file is replayed",
+			len(Named()), rn.From, rn.To)}
+	}
+	if len(removed) == 0 {
+		return Outcome{Did: "no row of " + rn.From + " was also stored under " + rn.To + " any more, so nothing " +
+			"was removed"}
+	}
+	out := Outcome{Did: "removed " + removedSaid(rn, removed)}
+	if len(asides) > 0 {
+		out.Did += "; each table was kept as it was first: " + strings.Join(asides, ", ")
+	}
+	return out
+}
+
+// failedAll is every item failed for one reason.
+func failedAll(items []Chosen, err error) []Result {
+	out := make([]Result, len(items))
+	for i, c := range items {
+		out[i] = Result{Chosen: c, Err: err}
+	}
+	return out
+}
+
+// drop removes one drop set's rows and records each step it applied. The
+// record follows the store's answer, unlike a clear's refill, which is owed
+// before: a prune owes nothing afterwards, and one whose answer was lost is
+// asked of the store again at the next -migrate, which finds what is left.
+// A rewrite an earlier run left unfinished is finished instead, and records
+// the steps its spool named.
+func (a Applying) drop(ctx context.Context, store, destination string, p pruning, set *dropSet) ([]Result, dropped) {
+	rec := a.State.Stores[store]
+	if rec == nil || rec.Destination != destination {
+		rec = &run.StoreRecord{Destination: destination}
+		a.State.Stores[store] = rec
+	}
+	out, err := p.prune(ctx, set)
+	if out.Kept != nil {
+		rec.KeepAside(*out.Kept)
+	}
+	at := a.now()
+	var resumed *teardown.ResumedError
+	switch {
+	case err == nil:
+		for _, step := range set.spec.Steps {
+			recordStep(rec, step, at)
+		}
+	case errors.As(err, &resumed):
+		for _, step := range resumed.Steps {
+			recordStep(rec, step, at)
+		}
+	}
+	if saveErr := a.Save(); saveErr != nil {
+		a.Log.Error("migration not recorded: the state file was not saved", "sink", store,
+			"measurement", set.spec.Measurement, "steps", strings.Join(set.spec.Steps, ","), "err", saveErr)
+	}
+	results := make([]Result, 0, len(set.chosen)+len(set.rewrites))
+	for _, c := range set.rewrites {
+		results = append(results, a.writtenBack(store, c, out, err))
+	}
+	for _, c := range set.chosen {
+		m := c.Item.Migration
+		results = append(results, Result{Chosen: c, Outcome: out, Err: err})
+		if err != nil {
+			a.Log.Error(migrationFailed, "sink", store, "measurement", m.Measurement, "migration", m.ID,
+				"err", err, "resume", a.Resume)
+			continue
+		}
+		if a.Cleared != nil {
+			a.Cleared(c)
+		}
+		a.Log.Info(migrationApplied, "sink", store, "measurement", m.Measurement, "migration", m.ID,
+			"rows", set.named[m.ID], "did", out.Did, "aside", out.Aside)
+	}
+	return results, dropped{out: out, err: err}
+}
+
+// writtenBack is how a rewrite left unfinished went, which the pass of its
+// table finishes before anything else (teardown.ResumedError): written back,
+// whatever the steps it had recorded came to, it succeeded, and the steps are
+// reported with the items they are of.
+func (a Applying) writtenBack(store string, c Chosen, out Outcome, err error) Result {
+	r := Result{Chosen: c, Outcome: out}
+	var resumed *teardown.ResumedError
+	switch {
+	case errors.As(err, &resumed):
+		r.Outcome.Did = "wrote back every row its spool held"
+		if len(resumed.Steps) > 0 {
+			r.Outcome.Did += ", which applied " + quoted(resumed.Steps)
+		}
+		if len(resumed.Unapplied) > 0 {
+			r.Outcome.Did += fmt.Sprintf(", into a table it had not set aside, which still holds %d of the rows "+
+				"it was to remove, so %s is pending still", resumed.Left, quoted(resumed.Unapplied))
+		}
+	case err != nil:
+		r.Err = err
+		a.Log.Error("rewrite not written back", "sink", store, "measurement", c.Rewrite, "err", err,
+			"resume", a.Resume)
+		return r
+	default:
+		// Finished between the plan and now, or never set the table aside:
+		// the pass found no spool to write back.
+		r.Outcome.Did = "nothing was left to write back"
+	}
+	a.Log.Info("rewrite written back", "sink", store, "measurement", c.Rewrite, "did", r.Outcome.Did)
+	return r
+}
+
+// recordStep records one step of a drop set as applied in a store's record,
+// a registry entry by its ID. A rename's key, run.Rename.Key, is not: its
+// rows are in many tables, and it is recorded once every one of them is done
+// (see renamed), which a set, or a rewrite resumed from a spool, cannot say.
+// A step that names no entry, left in a spool by another release, is not
+// recorded either.
+func recordStep(rec *run.StoreRecord, step string, at time.Time) {
+	if slices.ContainsFunc(Registry, func(m Migration) bool { return m.ID == step }) {
+		rec.MarkApplied(step, at)
+		return
+	}
+}
+
+// stepsOf is how many rows each step of a set named, as a clause.
+func (set *dropSet) stepsOf() string {
+	parts := make([]string, 0, len(set.spec.Steps))
+	for _, s := range set.spec.Steps {
+		if n, counted := set.named[s]; counted {
+			parts = append(parts, fmt.Sprintf("%s: %s", s, thousands(int64(n))))
+		} else {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// keptBy is the record of the copy a drop set's pass made, nil when it made
+// none. It names every step, so that no refill is ever taken to depend on it.
+func keptBy(set *dropSet, aside teardown.Aside) *run.Aside {
+	if aside.Name == "" {
+		return nil
+	}
+	return &run.Aside{
+		Name: aside.Name, Measurement: set.spec.Measurement, Migration: strings.Join(set.spec.Steps, " "),
+		At: aside.At, ByServer: aside.ByServer, Until: aside.Until, ForGood: aside.ForGood,
+	}
+}
+
+// finder is the store's Finder, nil for one that cannot be asked.
+func (c Clearing) finder() teardown.Finder {
+	f, _ := c.Store.(teardown.Finder)
+	return f
+}
+
+// prune removes the rows the set names, through the store's Pruner, which
+// keeps a copy first.
+func (c Clearing) prune(ctx context.Context, set *dropSet) (Outcome, error) {
+	m := set.spec.Measurement
+	pruner, ok := c.Store.(teardown.Pruner)
+	if !ok {
+		return Outcome{}, fmt.Errorf("%w: %s cannot remove a chosen row", teardown.ErrUntouched, c.Store.Name())
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	aside, err := pruner.Prune(ctx, set.spec, now())
+	out := Outcome{Aside: aside.Name, Kept: keptBy(set, aside)}
+	if err != nil {
+		return out, err
+	}
+	if c.Forget != nil {
+		c.Forget(m)
+	}
+	n := len(set.spec.Drop)
+	removed := fmt.Sprintf("removed the %s %s of %s named (%s)", thousands(int64(n)), plural(n, "row", "rows"), m,
+		set.stepsOf())
+	switch {
+	case aside.Name == "":
+		out.Did = "the store held no row of " + m + " to remove any more, so nothing was set aside"
+	case aside.ByServer:
+		out.Did = removed + "; InfluxDB keeps the table as it was as " + aside.Name + " until " +
+			PurgedFrom(run.Aside{At: aside.At, ByServer: true, Until: aside.Until}).UTC().Format(timeLayout)
+	default:
+		out.Did = removed + "; the rows as they were are kept as " + aside.Name + ", which ghchronicle purges " +
+			"once 24 hours have passed"
+	}
+	return out, nil
+}
+
+// finder is nil: the file cannot be asked what it was replayed into.
+func (Dropping) finder() teardown.Finder { return nil }
+
+// prune writes one DO block that removes, wherever the file is replayed, the
+// rows each step's rule names there.
+func (d Dropping) prune(_ context.Context, set *dropSet) (Outcome, error) {
+	block, err := teardown.PruneBlock(set.spec.Measurement, set.deletes)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("%w: %w", teardown.ErrUntouched, err)
+	}
+	if block != "" {
+		if written := d.Sink.Statement(block); written != nil {
+			return Outcome{}, written
+		}
+	}
+	return Outcome{Did: fmt.Sprintf("wrote into %s one DO block that removes, wherever the file is replayed, the "+
+		"rows of %s %s (%s)", d.Path, set.spec.Measurement, plural(len(set.spec.Steps), "its step names",
+		"its steps name"), set.stepsOf())}, nil
+}
+
+// finder is nil: whatever stands behind Telegraf, or holds Graphite's files,
+// cannot be asked from here.
+func (Instructions) finder() teardown.Finder { return nil }
+
+// prune says what to run in the store behind Telegraf, and counts that as
+// applied: -migrate -yes is the operator's word that it was run.
+// A set with no statement to give is refused rather than recorded: the record
+// would be the operator's word for something nobody was told to do.
+func (Instructions) prune(_ context.Context, set *dropSet) (Outcome, error) {
+	if len(set.deletes) == 0 {
+		return Outcome{}, fmt.Errorf("%w: no statement removes the rows of %s %s", teardown.ErrUntouched,
+			set.spec.Measurement, plural(len(set.spec.Steps), "this step names", "these steps name"))
+	}
+	return Outcome{
+		Did: fmt.Sprintf("in the store behind Telegraf, remove the rows of %s %s (%s), which in PostgreSQL "+
+			"is:", set.spec.Measurement, plural(len(set.spec.Steps), "this step names", "these steps name"),
+			set.stepsOf()),
+		Commands: set.deletes,
+	}, nil
 }
 
 // settleFailure records what a failed item leaves: the copy a failed clear
@@ -295,6 +1077,18 @@ func (p Plan) Pending(others bool) (apply, held []Chosen) {
 			}
 			apply = append(apply, c)
 		}
+		// Never held back: what goes is a row the new name holds the same
+		// item of, whoever's it is.
+		for _, ri := range st.Renames {
+			if ri.Status == Pending {
+				apply = append(apply, Chosen{Store: st.Name, Destination: st.Destination, Rename: &ri})
+			}
+		}
+		// Never held back either: writing a spool back restores rows the
+		// table held, and the server's copy of it does not stay.
+		for _, u := range st.Unwritten {
+			apply = append(apply, Chosen{Store: st.Name, Destination: st.Destination, Rewrite: u.Measurement})
+		}
 	}
 	return apply, held
 }
@@ -318,6 +1112,12 @@ func (p Plan) Unreached() []string {
 			if it.Status == Unreachable {
 				out = append(out, fmt.Sprintf("%s did not answer about %s: %s", st.Name, it.Migration.ID,
 					oneLine(it.Evidence)))
+			}
+		}
+		for _, ri := range st.Renames {
+			if ri.Status == Unreachable {
+				out = append(out, fmt.Sprintf("%s: the %s was not settled: %s", st.Name, ri.Label(),
+					oneLine(ri.Evidence)))
 			}
 		}
 	}

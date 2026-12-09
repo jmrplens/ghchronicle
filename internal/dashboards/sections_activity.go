@@ -330,7 +330,17 @@ func workElsewhere(b *builder) Panel {
 // neither names the old tag, which a table 2.10.0 made has no column for.
 func starsGiven(b *builder) []Panel {
 	langES, langEStf := esTbl("gh_star_given", []any{b.tm("repo_language", 12)}, []any{b.mCount()},
-		[]named{{"repo_language.keyword", "Language"}, {"n", overviewStarsGiven}}, nil)
+		[]named{{"repo_language.keyword", "Language"}, {"n", overviewStarsGiven}},
+		[]string{"NOT repo_language.keyword:" + noneElasticsearch})
+	// A series from before 2.10.0 carries the label language; it is grouped
+	// under its language rather than under none. increase() returns the
+	// instant vector label_replace needs. The sentinel is taken out after the
+	// grouping, where both shapes carry it under one label: a matcher before
+	// it would have to name `language`, which the exporter no longer writes,
+	// to reach 2.9.0's series.
+	langProm := fmt.Sprintf(`topk(12, sum by (repo_language) (label_replace(`+
+		`increase(github_stars_given_total[$__range]), "repo_language", "$1", "language", "(.+)"))`+
+		` unless on (repo_language) label_replace(vector(1), "repo_language", %q, "", ""))`, noneValue)
 
 	starGR, starGRtf := gTbl(rowsOf("keepLastValue("+gp("gh_star_given", "repo_stars")+")",
 		gn("gh_star_given", "full_name")), "Repository", []col{{"lastNotNull", activityItsStars}})
@@ -355,21 +365,16 @@ func starsGiven(b *builder) []Panel {
 		panel("barchart", "Languages starred", box{W: 12, H: 8, X: 0, Y: 40}, []Target{sqlT(
 			`SELECT repo_language AS "Language", COUNT(*) AS "Stars given" FROM (` +
 				fmt.Sprintf(oneRowAStar, "repo_language") + ") x" +
-				" WHERE rn = 1 AND repo_language <> ''" +
+				" WHERE rn = 1 AND repo_language <> " + noneSQL +
 				" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
 		)}, &P{
-			// A series from before 2.10.0 carries the label language; it is
-			// grouped under its language rather than under none. increase()
-			// returns the instant vector label_replace needs.
-			Prom: []Target{promTbl(
-				`topk(12, sum by (repo_language) (label_replace(increase(github_stars_given_total[$__range]), ` +
-					`"repo_language", "$1", "language", "(.+)")))`,
-			)},
+			Prom: []Target{promTbl(langProm)},
 			PromTF: []any{organize(map[string]string{
 				"repo_language": "Language", "Value": overviewStarsGiven,
 			}, nil)},
 			Desc: "The mirror of the stars received: what this account was reading, dated when " +
-				"it starred it. The only measurement here about somebody else's work." + asLastRead,
+				"it starred it. The only measurement here about somebody else's work. A " +
+				"repository GitHub detects no language in is left out." + asLastRead,
 			SQLDesc: "A star a store holds only as 2.9.0 wrote it, before the store was brought " +
 				"along, has no language to be counted by, and is left out.",
 			PromDesc: sinceStart + " A series written before 2.10.0 names the language with the " +

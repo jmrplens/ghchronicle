@@ -169,9 +169,14 @@ func TestAStartRecordsWhatItNeedNotAskAgain(t *testing.T) {
 	log.Reset()
 	second := &fakeStore{name: "influxdb", server: "InfluxDB 3 Core 3.11.2", shapes: held}
 	start(second).Decide(t.Context())
-	if second.described != 0 || len(second.asked) != 0 {
-		t.Errorf("a start with every migration settled asked the store %d times and about %v",
-			second.described, second.asked)
+	// Asked nothing of the registry's changes, and the two things the
+	// search for a rename needs at every start: which server it is, since
+	// InfluxDB 2 is never searched, and the repository ids it holds lately
+	// under two names.
+	if len(second.asked) != 0 || second.described != 1 || len(second.renamedSince) != 1 ||
+		second.renamedSince[0].IsZero() {
+		t.Errorf("a start with every migration settled asked the store about %v, described it %d times, and "+
+			"asked about renames since %v", second.asked, second.described, second.renamedSince)
 	}
 	if got := linesOf(log.String(), "level=DEBUG", `msg="migration noted: nothing is changed"`, caches); len(got) != 1 {
 		t.Errorf("the second start does not say the note at Debug alone:\n%s", log.String())

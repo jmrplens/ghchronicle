@@ -246,6 +246,43 @@ respondieron en 15 a 50 ms en producción. A InfluxDB 2 no se le pregunta ni se
 le mueve: un borrado ahí es definitivo, así que el plan lo lleva como nota y el
 bucket sigue recibiendo ejecuciones y jobs en su segundo.
 
+**Una poda pasa por la misma clase de fichero.** Las filas que una versión ya no
+escribe, cada una solo donde el almacén guarda la fila que la sustituye, las
+quita `-migrate -yes` solo, nunca un arranque. Se nombran por su identidad
+entera, leída antes del almacén, y se vuelven a leer los días en que están
+fechadas: una tabla que no guarda ninguna no se toca. Si no, todas las demás
+filas se escriben en `<state>-rewrite-<medida>.lp.gz` junto al fichero de
+estado, la tabla se aparta, el fichero se reescribe y se comprueba día a día
+como el de un movimiento, y se vuelven a pedir las filas nombradas, de las que
+no puede quedar ninguna. Todas las razones que un `-migrate -yes` tiene para
+quitar filas de una medida van en una sola pasada, así que una tabla se aparta
+una vez. El registro del fichero nombra lo que aplica y las filas que quita, así
+que una reescritura cortada, de una poda o de un cambio de nombre, la reescribe
+primero el siguiente `-migrate -yes`, la nombre o no algo pendiente, que vuelve
+a pedir esas filas: si no queda ninguna, la registra como exactamente lo
+que aplicó; si siguen ahí, porque la ejecución se cortó antes de apartar la
+tabla, no registra nada. Lo que quede pendiente entonces se vuelve a leer, de la
+tabla entera, en la ejecución siguiente. Un movimiento y una poda de una misma tabla
+nunca corren mientras el fichero del otro espera a reescribirse. Una etiqueta
+que la tabla aún guarda y que esta versión no escribe podría hacer que una
+identidad nombre dos filas, y rechaza la poda antes de cambiar nada. **Medido
+contra el InfluxDB 3 Enterprise 3.12.3 de producción el 2026-12-08**, solo
+leyendo: las ejecuciones que comparar, 90 en 135 filas, se leyeron un mes cada
+vez en 0,6 s (de 0,42 a 0,48 s el 2026-12-09, la cifra que da la página de
+actualización), las filas que un renombrado dejó bajo los dos nombres en 0,1 a
+0,6 s por tabla, y las 499, 159 y 294 filas así de `gh_artifact`,
+`gh_workflow_run` y `gh_commit` se volvieron a nombrar sobre los 3, 7 y 8 días
+en que están fechadas. No se usan los borrados de filas propios de InfluxDB 3
+Enterprise: se aplican un día después, no guardan copia, y Core no los tiene. A
+InfluxDB 2 no se le poda, y el plan lo dice.
+
+**Los duplicados de un repositorio renombrado siguen el mismo camino.** Las
+filas de un nombre antiguo cuyo instante y cada una de cuyas otras etiquetas
+también tiene el nombre nuevo las quita solo `-migrate -yes`, después de que
+GitHub diga que el nombre antiguo sigue llevando al mismo repositorio, por el
+mismo fichero y en la misma pasada que cualquier poda de la tabla: [lo que deja
+un repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ### Antes de la 3.2 la copia se queda
 
 **Medido contra InfluxDB 3 Core 3.0.0, 3.0.3 y 3.1.0**, ninguna de las cuales

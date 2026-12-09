@@ -240,6 +240,7 @@ type inboxThread struct {
 	Unread     bool      `json:"unread"`
 	UpdatedAt  time.Time `json:"updated_at"`
 	Repository struct {
+		ID       int64  `json:"id"`
 		FullName string `json:"full_name"`
 		Private  bool   `json:"private"`
 	} `json:"repository"`
@@ -275,6 +276,9 @@ func (n *Notifications) threadPoint(it *inboxThread) sink.Point {
 	// name so a database that already holds the tag column keeps accepting
 	// writes.
 	fields["is_unread"] = it.Unread
+	// Every thread of a folded row is of one repository, so the id the fold
+	// keeps, the newest member's, is that repository's.
+	withRepoID(fields, it.Repository.ID)
 	return sink.Point{
 		Measurement: "gh_notification",
 		Tags: merge(fullNameTags(it.Repository.FullName), map[string]string{

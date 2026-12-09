@@ -67,6 +67,21 @@ func TestEverySinkIsAStoreThePlannerKnows(t *testing.T) {
 			t.Errorf("%s names its destination with a credential: %s", s.name, s.destination)
 		}
 	}
+	// Each store that keeps rows says how the rows a prune names leave it,
+	// and the stores a teardown.Pruner reaches are exactly the ones that
+	// say it does.
+	pruners := teardown.Pruners(teardown.Clearers(cfg))
+	for _, s := range stores {
+		switch {
+		case s.reach == untouched && s.prunes != 0:
+			t.Errorf("%s keeps no rows, and says how a prune removes them", s.name)
+		case s.reach != untouched && (s.prunes == 0 || s.pruneNote == ""):
+			t.Errorf("%s keeps rows, and says nothing of how a prune removes them, or why it does not", s.name)
+		}
+		if _, ok := pruners[s.name]; ok != (s.prunes == byPruner) {
+			t.Errorf("%s is pruned by a teardown.Pruner: %v, and says so: %v", s.name, ok, s.prunes == byPruner)
+		}
+	}
 	if got := storeNamed(stores, "postgres").destination; got != "host=db port=5433 database=metrics schema=gh" {
 		t.Errorf("the postgres destination is %q", got)
 	}

@@ -28,8 +28,8 @@ import (
 
 // TestExecuteMigratePlansWhatItCannotCompareToo: a GitHub that refuses the
 // token, or no token at all, still gives a plan, which says what it could
-// not compare, and the move of runs and jobs, which a SQL file owes until
-// somebody applies it; the plan exits 0, since a dry run that found work to do has
+// not compare, and the move of runs and jobs and the prune of runs, which a
+// SQL file owes until somebody applies them; the plan exits 0, since a dry run that found work to do has
 // not failed; and the state file is neither created nor written. -migrate
 // -yes with no token refuses before it touches anything.
 func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
@@ -39,7 +39,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.Contains(got.stdout, "\n2 pending. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n3 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
@@ -278,8 +278,14 @@ func TestAStartAppliesTheSafeOnesBeforeItsFirstSweep(t *testing.T) {
 	if got = runCommand(t, "-config", cfg, "-once"); got.status != notExited || len(ways.applied) != 0 {
 		t.Errorf("a second start = %d and applied %v", got.status, ways.applied)
 	}
+	// What a start still asks of the table is the rename question: the
+	// catalog, to see whether it holds a repository's id beside its name,
+	// and the names of each id lately. Never its rows.
 	for _, a := range store.asked {
-		if strings.Contains(a, "gh_discussion_comment") {
+		switch {
+		case !strings.Contains(a, "gh_discussion_comment"), strings.Contains(a, "SELECT repo_id, full_name"),
+			strings.Contains(a, "information_schema.columns"):
+		default:
 			t.Errorf("the second start asked the store %q, which the record settles", a)
 		}
 	}
@@ -700,14 +706,16 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 	if got.status != notExited || got.stdout != "" {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
-	// The comments of 2.6.1, the alerts of 2.9.0, and the stars and the two
-	// moves of 2.10.0, all owed by a file 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n5 applied.\n") {
+	// The comments of 2.6.1, the alerts of 2.9.0, the stars and the two
+	// moves of 2.10.0 and the prune of 2.11.0, all owed by a file 2.6.0
+	// wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n6 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n") ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_star_given\";\n") ||
+		!strings.Contains(sql, "\nDO $ghchronicle_prune$") ||
 		strings.Contains(sql, "what this release would change") || !strings.Contains(sql, "INSERT INTO") {
 		t.Errorf("standard output is not the SQL alone:\n%s", sql)
 	}

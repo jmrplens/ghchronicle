@@ -49,7 +49,7 @@ keep it running once you are done watching it.
   ship as `tar.gz` (`zip` on Windows).
 
   ```sh
-  tar -xzf ghchronicle_2.10.0_linux_amd64.tar.gz
+  tar -xzf ghchronicle_2.11.0_linux_amd64.tar.gz
   sudo install -m 755 ghchronicle /usr/local/bin/
   ```
 
@@ -165,7 +165,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.10.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.11.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -190,7 +190,7 @@ Release archives are named
 | `aarch64`          | `linux_arm64`       |
 
 ```sh
-VERSION=2.10.0
+VERSION=2.11.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_linux_${arch}.tar.gz"
@@ -228,7 +228,7 @@ the file, then verify the archive against the file.
     ```
 
     ```text
-    ghchronicle_2.10.0_linux_amd64.tar.gz: OK
+    ghchronicle_2.11.0_linux_amd64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -298,7 +298,7 @@ meant to.
 the build date of that release.
 
 ```text
-ghchronicle 2.10.0 (commit <commit>, built <date>)
+ghchronicle 2.11.0 (commit <commit>, built <date>)
 ```
 
 ### Run it once
@@ -348,7 +348,7 @@ find.
   the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
+  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
   ```
 
   The first version comes from the `VERSION` file the module embeds.
@@ -419,7 +419,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.10.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.11.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -444,7 +444,7 @@ architecture.
 | `x86_64`           | Intel              | `darwin_amd64`      |
 
 ```sh
-VERSION=2.10.0
+VERSION=2.11.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_darwin_${arch}.tar.gz"
@@ -482,7 +482,7 @@ signature over that file.
     ```
 
     ```text
-    ghchronicle_2.10.0_darwin_arm64.tar.gz: OK
+    ghchronicle_2.11.0_darwin_arm64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -702,7 +702,7 @@ so the Xcode command line tools are not needed for it.
   module version the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
+  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
   ```
 
 - **make**
@@ -781,7 +781,7 @@ takes parameters, which needs the slightly longer form because `iex` has
 nowhere to put them:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.10.0 -BinDir C:\tools -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.11.0 -BinDir C:\tools -NoPathUpdate
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -844,7 +844,7 @@ rather than the shell:
 ```
 
 ```powershell
-$version = "2.10.0"
+$version = "2.11.0"
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $base = "https://github.com/jmrplens/ghchronicle/releases/download/v$version"
 $zip = "ghchronicle_${version}_windows_${arch}.zip"
@@ -967,7 +967,7 @@ It answers with one line: the release number, then the commit and the build
 date of that release.
 
 ```text
-ghchronicle 2.10.0 (commit <commit>, built <date>)
+ghchronicle 2.11.0 (commit <commit>, built <date>)
 ```
 
 > **If Windows warns about the file**
@@ -1204,7 +1204,7 @@ means no MSVC, no MinGW and no Windows SDK.
   compiled it:
 
   ```text
-  ghchronicle 2.10.0 (module v2.10.0, built with <go version>)
+  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
   ```
 
 - **From a checkout**
@@ -1959,11 +1959,11 @@ tag, recorded in a public transparency log. With
 cosign verify \
   --certificate-identity-regexp 'https://github.com/jmrplens/ghchronicle/.github/workflows/release.yml@refs/tags/.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/jmrplens/ghchronicle:v2.10.0 > /dev/null
+  ghcr.io/jmrplens/ghchronicle:v2.11.0 > /dev/null
 ```
 
 ```text
-Verification for ghcr.io/jmrplens/ghchronicle:v2.10.0 --
+Verification for ghcr.io/jmrplens/ghchronicle:v2.11.0 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
@@ -2221,7 +2221,7 @@ it downloads a release binary and calls it.
 | `card-width`      | `""`                 | Card width in pixels. Empty draws the layout at its own width; each one draws between two ends of its own, stated in its [section](https://docs.jmrp.io/ghchronicle/card/layouts/). Only `activity-heatmap` spends the room on data, a whole year of the calendar at its far end |
 | `card-speed`      | `""`                 | How fast an animated layout plays, as a decimal from 0 to 1. Empty means 0.5, the pace every card has always been drawn at; below it the card is slower, above it faster, and every animated layout scales together. 0 is the slowest animation and not a still card, `card-motion: off` is |
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
-| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.10.0` and `v2.10.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.11.0` and `v2.11.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
 
 ### How the binary is installed
 
@@ -2241,7 +2241,7 @@ input, and asks again without it if that is refused; on GitHub Enterprise Server
 it sends no token, since that one belongs to another host. Without a token the
 API allows sixty requests an hour, shared by every job on the runner's address,
 and a lookup refused for that fails the step with a message that says so.
-Naming a release in `version`, such as `2.10.0`, skips the lookup.
+Naming a release in `version`, such as `2.11.0`, skips the lookup.
 
 ### The four modes
 
@@ -2504,6 +2504,15 @@ beside the state, nothing is asked with an ETag, so no answer is a free 304. On
 a small account that is a handful of calls; on an account with many stars, old
 repositories or a long history, cache it.
 
+It also keeps the workflow runs [waiting for
+approval](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration), which
+are written only once they conclude. Each run reads the day's listing of the
+runs still waiting and holds them again, but a run closed without an approval
+between two runs of the Action, once it is behind the pages a run reads, is
+asked about by nothing and gets no row. It ran nothing; up to 2.10.0 its
+waiting row was kept instead. With the state file cached it is asked about by
+id until it concludes, and written.
+
 Caching needs a `config:` file. Without one the Action writes a configuration
 of its own and puts the state in a new temporary directory under `RUNNER_TEMP`
 on every run, which no cache step can name. With one, point `state_file` at the
@@ -2584,8 +2593,9 @@ ghchronicle -config /etc/ghchronicle/config.yaml -migrate
 ```
 
 It prints one block per store and one line per change, and changes nothing: the
-stores are asked questions, GitHub is asked for the repository list alone, and
-the state file is read and never written. A store that can be asked decides for
+stores are asked questions, GitHub is asked for the repository list and
+whether the names a renamed repository left lead where they did, and the state
+file is read and never written. A store that can be asked decides for
 itself; one that cannot is decided by what the state file remembers of it.
 
 | Store                                | What decides                                                                                                                                              |
@@ -2743,7 +2753,8 @@ inputs](https://docs.jmrp.io/ghchronicle/install/actions/#inputs).
 | Telegraf                                                                      | Says what to do in the store behind it                                                                                                     |
 
 A move of 2.10.0 is not a clear: see [what moving does in each
-store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store).
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store). Nor is a prune: see [what a prune does
+in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store).
 
 Each store touches that one measurement and nothing else: the table, index or
 paths named exactly, in the database, bucket, schema or prefix the sink writes
@@ -2776,6 +2787,116 @@ keeping what it remembers, and the [cache file](https://docs.jmrp.io/ghchronicle
 forgets what it claims about the families that write the measurement, their
 refusals and, when `actions` is among them, the workflow runs whose jobs it had
 written, so the sweeps after it ask everything a first sweep asks.
+
+#### What a prune does in each store
+
+A prune is the fourth kind of change, beside a clear, a note and a move. It
+removes rows a release no longer writes, by a rule the binary carries, and only
+where the store holds the row that replaces each of them, so nothing is read
+again from GitHub. The first is `2.11.0/gh_workflow_run/superseded`, which of
+each run removes three kinds of row: the row of a run waiting for approval when
+the same attempt ended later, in another second; the row of a request an
+approval answered with a later attempt; and the second end of an attempt GitHub
+moved months after it ended, where the row of its real end is held at an
+earlier second. Two rows in one second are never compared, a run with two
+final conclusions in one attempt is left whole and named, and a row waiting for
+approval with nothing after it stays: it is the only record of its run, which
+GitHub may since have deleted. The plan counts each kind, shows up to five rows
+of each with the row that replaces it, and says what it keeps. Measured in
+production on 2026-12-08, it names 44 of the 135 rows of 90 runs that held a row
+waiting for approval or a second end, and keeps 46, 42 of them of runs GitHub
+has deleted.
+
+Like a move, a prune is never applied by a start, whatever `migrate` says, nor
+by the Action's ordinary runs: a start says at every run that it is pending, and
+`-migrate -yes` applies it, which the Action runs in `mode: migrate`. A store it was applied to is asked again by `-migrate`, and is
+pending again once it holds such rows again: a row kept because its run was
+still waiting for approval is replaced as soon as the run ends and this release
+writes the end, and an instance of an earlier release writing to the store does
+the same. A start takes the state file's word for it, and asks Elasticsearch
+only for the runs with a row waiting for approval, since every candidate would
+be a walk of the index.
+
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Writes every other row of the table to `<state>-rewrite-<measurement>.lp.gz` beside the state file, a day at a time, each day held to the rows the server counts in it; sets the table aside, which InfluxDB keeps 72 hours by default; writes the file back, asks for the rows it removed again, and only then removes the file |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final, and the rows stay                                                                                                                                                                                                                                                                      |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then deletes each row named, by its instant and every column of its key, in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                            |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>` and deletes each document named by the `_id` it was read with; ghchronicle deletes the clone 24 hours later                                                                                                                                                                              |
+| SQL file                                                                      | Writes one `DO` block into the file that deletes, where it is replayed, the rows the rule names, and does nothing where the table or a column it reads is not there                                                                                                                                                              |
+| Graphite                                                                      | Nothing: a note. Whisper deletes no point, so the rows stay in their series                                                                                                                                                                                                                                                      |
+| Telegraf                                                                      | Prints the statement that deletes them from a PostgreSQL behind it, and records the prune as applied as soon as it runs: delete them there first                                                                                                                                                                                 |
+
+Every reason one `-migrate -yes` has to remove rows of one measurement in one
+store is one pass, after any move of the same table, so a table is set aside
+once. The rows are read from the store again when the prune is applied, not
+taken from the plan, and a store holding none of them is not touched. A
+`-migrate -yes` stopped after InfluxDB 3's table was set aside, for a prune or
+a rename, leaves the table short of what its file holds. The next one writes
+every such table back first, whether or not anything pending still names it,
+and the plan lists each as `the rewrite of <measurement> left unfinished`;
+every start warns of it until then. The prune stays pending there, a rename
+stays pending, and a move or any other change of that table stays undecided,
+whatever the table holds, until the file is written back.
+
+#### What a renamed repository leaves
+
+A repository renamed or transferred keeps its id, and every row is keyed by
+its name. A store that read it before and after holds its history under the
+old name and the new one, and every row read again under the new name (a
+commit, a run, an artifact, a day of traffic) is twice: once under each name,
+at one instant. The dashboards' repository picker lists a name with a row in
+the last seven days, so the old name leaves it a week after the rename while
+its rows stay, and the panels that add up every repository count each of those
+rows twice.
+
+`-migrate` finds each rename three ways: the state file, which records one as
+soon as the repository listing answers a known id under a new name; each store
+that can be asked, which holds one id under two names in `gh_repo_total` or in
+the five account-wide measurements that carry `repo_id`, the newest name being
+the one renamed to, and GitHub saying which when the newest rows of both are at
+one instant, as a star read again under the new name is; and GitHub, which it
+asks with `followRenames` about every
+name the account-wide measurements hold of a repository the configuration does
+not collect (a star given, an outbound contribution), about 25 names to a
+point. A chain of renames is one rename from each older name to the newest.
+Before anything is removed it asks GitHub again whether the old name still
+leads to the same id: a name another repository holds since is refused, and
+one GitHub knows nothing at is left alone. In production on 2026-12-09 it found
+three, `jmrplens/cxxward` renamed `jmrplens/safekeel` with 1,262 rows under
+both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
+repositories somebody else transferred, a star given and a discussion comment
+each, for 30 points in 16.7 seconds.
+
+Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
+every other tag the new name also holds, which are the same item read twice.
+Every other row of the old name stays under that name: it is history GitHub may
+no longer serve, and the plan counts it (59,717 rows of `jmrplens/cxxward` in
+production, among them jobs, steps and artifacts). Two rows are never compared when either carries a `repo_id`
+that is not the repository's, and of the five measurements that count items
+into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
+`gh_rule_suite` and `gh_rule_failure`) a pair whose old row counts more is
+left and listed: a smaller count does not replace it. Each store removes the
+rows as it removes a prune's, in the same pass over each table, and the rename
+is recorded once every table was done. In a store that owes a refill which
+writes a copy of the old rows back, the old name's among them, or where a
+change pending in the same plan leaves one, the rename is pending even when
+nothing is held twice yet, the rows are removed after the refill, the tables it
+wrote read as well, and while that refill is still owed, or the change is not
+applied, the rename waits for the `-migrate -yes` that pays it.
+Graphite and InfluxDB 2 are a note, and Loki, OTLP and the Prometheus exporter
+keep nothing to remove. The SQL file is written one `DO` block per measurement
+that carries `full_name`, each a single `DELETE` that compares the same columns
+and does nothing where the table is not there; a tag column the table lacks is
+read as empty on both rows, as the stores that are asked compare a tag a row
+lacks. Telegraf's operator is printed the same blocks.
+
+A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
+nothing: it reads the last thirty days of each store for an id under two names,
+warns once per rename and store with `repository renamed: rows of the old name
+are doubled`, naming both names without calling either the old one when the
+store's newest rows under them tie, and says the command that plans it and the
+one that applies it.
 
 #### Reading the history back
 
@@ -3338,7 +3459,97 @@ it, a run it moved is written at its `updated_at` with no `duration_seconds`,
 which the query below does not find. The rows already written at the moved instant stay
 until removed by hand: they are the rows of `gh_workflow_run` whose
 `duration_seconds` is above 3,024,000, the seconds in the 35 days a run may
-last.
+last. From 2.11.0, `-migrate -yes` removes each of them where the store holds
+the row where the run finished: see [what a prune does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store).
+
+### To 2.11.0
+
+#### Stop, plan, apply, start
+
+2.11.0 changes what is written at its first start, and nothing it changes in
+the rows already stored is applied by a start. Two things are owed there: [the
+prune](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store) of the run rows a later row of the
+same run replaces, `2.11.0/gh_workflow_run/superseded`, and [the rows a renamed
+repository left under both names](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves). Neither
+is applied on its own under any `migrate` setting, nor by the Action's ordinary
+runs, so the upgrade is the four steps of [applying it by
+hand](https://docs.jmrp.io/ghchronicle/install/upgrading/#applying-it-by-hand) with the plan read in between:
+
+```sh
+systemctl stop ghchronicle
+ghchronicle -config /etc/ghchronicle/config.yaml -migrate
+ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes
+systemctl start ghchronicle
+```
+
+With the Action, dispatch one run with `mode: migrate`, which runs
+`-migrate -yes`, with the state file [restored from its
+cache](https://docs.jmrp.io/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep),
+and let it finish. InfluxDB 3 writes each table it rewrites to a file beside
+the state file before it sets the table aside, and writes it back from that
+file: a job cancelled in between takes the file with its runner, and the rows
+not yet written back are then only in the copy InfluxDB keeps for 72 hours.
+
+Until then every start says what is owed, at `WARN`, once per migration and
+store and once per rename and store, with both commands; one line each in the
+log, wrapped and shortened here:
+
+```text
+level=WARN msg="migration pending" sink=influxdb measurement=gh_workflow_run
+  migration=2.11.0/gh_workflow_run/superseded why="a run waiting for approval ..."
+  not_applied="a prune rewrites the table, and only -migrate -yes applies one: ..."
+  plan="ghchronicle -config /etc/ghchronicle/config.yaml -migrate"
+  apply="ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes"
+level=WARN msg="repository renamed: rows of the old name are doubled" sink=influxdb
+  id=1475026730 from=jmrplens/cxxward to=jmrplens/safekeel found="..."
+  plan="ghchronicle -config /etc/ghchronicle/config.yaml -migrate"
+  apply="ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes"
+```
+
+A start asks each store only bounded questions: the prune's candidate rows,
+which took 0.42 to 0.48 seconds on production's InfluxDB 3 on 2026-12-09 and are asked
+at every start until the prune is applied, or of Elasticsearch only the runs
+with a row waiting for approval; and the last thirty days of ids under two
+names, 0.035 seconds there. It asks GitHub nothing. Neither change alters what
+any sink writes, so a store that does not answer holds nothing back.
+
+`-migrate` costs more, and asks GitHub: about 45 seconds for the whole plan in
+production, 30 GraphQL points in 16.7 seconds of them to find and check the
+renames. `-migrate -yes` makes the plan again, asks GitHub again before it
+removes a rename's rows, and rewrites each table once, whatever the number of
+reasons it has to remove rows from it. In production that is twelve tables of
+332,400 rows from which it removes 1,308, which by 2.10.0's move should take
+two to four minutes, not measured; InfluxDB 3 keeps each table it sets aside 72
+hours, and PostgreSQL's copies and Elasticsearch's clones are removed 24 hours
+later. The spool beside the state file holds every kept row of the table being
+written back, so that disk needs room for the largest of them while it runs.
+Every instance that writes to a store has to run 2.11.0 first: one still on
+2.10.0 writes a run waiting for approval again, and the plan shows the prune
+pending again.
+
+#### A run waiting for approval is held
+
+A workflow run that waits for approval is no longer written while it waits.
+It is held in the state file, `held_runs`, asked about each pass until it
+concludes, and written once, as how it concluded. The first actions pass of
+each repository asks GitHub for the runs still waiting, a request a day per
+repository, answered free when nothing changed, which holds again the ones
+written while they waited. The Action keeps them only with [its state file
+cached](https://docs.jmrp.io/ghchronicle/install/actions/): without it, a run closed without
+approval between two runs of the Action, once behind the pages one reads, gets
+no row.
+
+#### A repository is known by its id
+
+The first start records each repository's GitHub id in `repo_ids`. From then
+on a repository renamed or transferred is read on under its new name, with the
+marks kept under the old one carried to it, and a warning: `repository
+renamed; -migrate removes the rows both names hold`. A name in `targets.repos`
+that GitHub now serves under another is collected once, under GitHub's name,
+with a warning to update the configuration. A rename before the upgrade is not
+found by the listing, which has no id on record yet, but `-migrate` finds it in
+the stores or on GitHub.
 
 > **What else changed**
 >

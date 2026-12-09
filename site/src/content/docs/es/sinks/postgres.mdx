@@ -257,6 +257,29 @@ porque puede reproducirse en una base de datos que escribió la 2.9.0. **Probado
 55001234567 quedó en `.291567` de su segundo, un segundo movimiento no cambió
 nada, y las demás tablas no se tocaron.
 
+**Una poda borra en el sitio.** Las filas que una versión ya no escribe, cada
+una solo donde la tabla guarda la fila que la sustituye, las quita
+`-migrate -yes` solo, nunca un arranque. Cada una se nombra por su identidad
+entera, leída antes de la tabla, y las filas se cuentan antes de cambiar nada:
+una tabla que no guarda ninguna no se copia. Si no, la tabla se copia a
+`<medida>-<instante>` con todos sus índices y, en una transacción, cada fila se
+borra por su instante y por cada etiqueta a la que se ata, comparada con
+`IS NOT DISTINCT FROM` para que coincida una columna en la que la fila guarda
+NULL, una etiqueta vista por primera vez dentro de un proceso; un borrado que
+quitaría más de una fila deshace la poda entera. ghchronicle borra la copia 24
+horas después. En el fichero SQL una poda es un bloque `DO` por medida que nombra
+la única tabla, cada regla un `DELETE` en un bloque propio que una columna que
+falte en la tabla reproducida termina por sí solo, y nada en absoluto donde la
+tabla no existe.
+
+**Los duplicados de un repositorio renombrado se borran igual.** Las filas de
+un nombre antiguo cuyo instante y cada una de cuyas otras etiquetas también
+tiene el nombre nuevo las borra solo `-migrate -yes`, después de que GitHub diga
+que el nombre antiguo sigue llevando al mismo repositorio, en la misma
+transacción que cualquier poda de la tabla; en el fichero SQL cada medida con la
+etiqueta `full_name` recibe un `DELETE` que compara las mismas columnas: [lo que
+deja un repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ## TimescaleDB
 
 Convierte cada tabla en hypertable una vez exista. La clave primaria ya incluye

@@ -18,6 +18,7 @@
           "comments": {"totalCount": 2},
           "repository": {
             "nameWithOwner": "someone/else",
+            "databaseId": 4000001,
             "stargazerCount": 5152,
             "forkCount": 555,
             "isPrivate": false,
@@ -39,6 +40,7 @@
           "comments": {"totalCount": 4},
           "repository": {
             "nameWithOwner": "someone/else",
+            "databaseId": 4000001,
             "stargazerCount": 5152,
             "forkCount": 555,
             "isPrivate": false,
@@ -60,6 +62,7 @@
           "comments": {"totalCount": 3},
           "repository": {
             "nameWithOwner": "someone/else",
+            "databaseId": 4000001,
             "stargazerCount": 5152,
             "forkCount": 555,
             "isPrivate": false,
@@ -77,6 +80,7 @@
           "comments": {"totalCount": 0},
           "repository": {
             "nameWithOwner": "another/project",
+            "databaseId": 4000002,
             "stargazerCount": 21,
             "forkCount": 4,
             "isPrivate": false,
@@ -94,6 +98,7 @@
           "comments": {"totalCount": 1},
           "repository": {
             "nameWithOwner": "another/project",
+            "databaseId": 4000002,
             "stargazerCount": 21,
             "forkCount": 4,
             "isPrivate": false,

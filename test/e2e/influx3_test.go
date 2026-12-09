@@ -214,6 +214,12 @@ var (
 	queryDistinct = regexp.MustCompile(`^SELECT DISTINCT (.+?) FROM "([^"]+)"` +
 		`(?: WHERE "([^"]+)" IS NULL OR lower\("[^"]+"\) <> lower\('([^']*)'\))?( ORDER BY v)?$`)
 	selected = regexp.MustCompile(`^"([^"]+)" AS (v\d*)$`)
+	// queryOldest and queryNames are the rename question: the oldest row of
+	// a table, and each id and name it holds together inside a window.
+	queryOldest = regexp.MustCompile(`^SELECT min\(time\) AS oldest FROM "([^"]+)"$`)
+	queryNames  = regexp.MustCompile(`^SELECT repo_id, full_name, min\("time"\) AS first, max\("time"\) AS last ` +
+		`FROM "([^"]+)" WHERE "time" >= '([^']+)'(?: AND "time" < '([^']+)')? AND repo_id IS NOT NULL ` +
+		`GROUP BY repo_id, full_name$`)
 	// querySystem is when the server purges a table it soft deleted, which
 	// 3.11.2 keeps in the system table of its _internal database, and
 	// queryDeleted the same for every table it deleted, which -migrate asks
@@ -285,10 +291,86 @@ func (s *influx3) query(w http.ResponseWriter, q string) {
 		}})
 	case queryDistinct.MatchString(q):
 		s.distinct(w, queryDistinct.FindStringSubmatch(q))
+	case queryOldest.MatchString(q):
+		table := s.table(w, queryOldest.FindStringSubmatch(q)[1])
+		if table == nil {
+			return
+		}
+		rows := []map[string]any{}
+		if oldest, held := table.oldest(); held {
+			rows = append(rows, map[string]any{"oldest": influxText(oldest)})
+		}
+		s.answer(w, rows)
+	case queryNames.MatchString(q):
+		s.names(w, queryNames.FindStringSubmatch(q))
 	default:
 		s.t.Errorf("InfluxDB 3 was asked %q, which the model does not answer", q)
 		http.Error(w, "the model does not answer this query", http.StatusBadRequest)
 	}
+}
+
+// oldest is the instant of the table's oldest row, false when it has none.
+func (t *influxTable) oldest() (int64, bool) {
+	oldest, held := int64(0), false
+	for _, r := range t.rows {
+		if !held || r.time < oldest {
+			oldest, held = r.time, true
+		}
+	}
+	return oldest, held
+}
+
+// influxText is an instant as the JSON format writes one.
+func influxText(at int64) string {
+	return time.Unix(0, at).UTC().Format("2006-01-02T15:04:05.999999999")
+}
+
+// names is each id and name a table holds together inside a window, with the
+// first and last instant of each.
+func (s *influx3) names(w http.ResponseWriter, m []string) {
+	table := s.table(w, m[1])
+	if table == nil {
+		return
+	}
+	from, err := time.Parse(time.RFC3339Nano, m[2])
+	if err != nil {
+		s.t.Errorf("a window starting %q: %v", m[2], err)
+	}
+	to := time.Unix(1<<33, 0)
+	if m[3] != "" {
+		if to, err = time.Parse(time.RFC3339Nano, m[3]); err != nil {
+			s.t.Errorf("a window ending %q: %v", m[3], err)
+		}
+	}
+	type span struct{ first, last int64 }
+	spans := map[[2]string]*span{}
+	for _, r := range table.rows {
+		id, held := r.fields["repo_id"]
+		if !held || r.time < from.UnixNano() || r.time >= to.UnixNano() {
+			continue
+		}
+		key := [2]string{fmt.Sprint(id), r.tags["full_name"]}
+		sp := spans[key]
+		if sp == nil {
+			sp = &span{r.time, r.time}
+			spans[key] = sp
+		}
+		sp.first, sp.last = min(sp.first, r.time), max(sp.last, r.time)
+	}
+	rows := []map[string]any{}
+	for _, key := range slices.SortedFunc(maps.Keys(spans), func(a, b [2]string) int {
+		return strings.Compare(a[0]+"/"+a[1], b[0]+"/"+b[1])
+	}) {
+		var name any
+		if key[1] != "" {
+			name = key[1]
+		}
+		rows = append(rows, map[string]any{
+			"repo_id": json.RawMessage(key[0]), "full_name": name,
+			"first": influxText(spans[key].first), "last": influxText(spans[key].last),
+		})
+	}
+	s.answer(w, rows)
 }
 
 // distinct is SELECT DISTINCT over tag columns, each named "tag" AS v<n>.

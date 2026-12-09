@@ -4,6 +4,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -496,6 +497,19 @@ func (n *panelsNS) remove(ctx context.Context, t *testing.T) {
 // comments, and the state file 2.6.0 left.
 func (n *panelsNS) config(t *testing.T, dir, github string) string {
 	t.Helper()
+	return n.configWith(t, dir, github, `every:
+  default: 0
+  families:
+    discussions: 1m
+    outbound: 1m
+`)
+}
+
+// configWith is config with every family at the cadences every gives, the
+// built-in ones when it is empty: a family switched off leaves what it wrote
+// as history, which no prune touches.
+func (n *panelsNS) configWith(t *testing.T, dir, github, every string) string {
+	t.Helper()
 	state := filepath.Join(dir, n.name+"-state.json")
 	if err := os.WriteFile(state, []byte(`{"last_run":{"repo":"2026-09-27T10:00:00Z"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -521,16 +535,11 @@ sinks:
     prefix: %s
   sql:
     path: %s
-every:
-  default: 0
-  families:
-    discussions: 1m
-    outbound: 1m
-state_file: %s
+%sstate_file: %s
 log:
   level: debug
 `, github, sqlStoresLogin, n.s.InfluxURL, n.s.InfluxToken, n.name, n.dsn(), n.s.ElasticsearchURL, n.name,
-		n.s.GraphiteAddr, n.name, n.sql, state)
+		n.s.GraphiteAddr, n.name, n.sql, every, state)
 	path := filepath.Join(dir, n.name+".yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -670,16 +679,37 @@ func (n *panelsNS) wantTakenBack(ctx context.Context, t *testing.T, store string
 func (n *panelsNS) drawn(ctx context.Context, t *testing.T, store string) map[string]grafana.Picture {
 	t.Helper()
 	requireTheSuiteDay(t, "the range "+store+"'s comment panels are asked over")
-	return n.drawnPanels(ctx, t, store, commentPanels, "discussion_comment")
+	return n.drawnPanels(ctx, t, store, commentPanels, "discussion_comment", nil)
 }
 
 // drawnPanels is what each panel of those titles in one store's dashboard
 // draws over the namespace, each target turned from the suite's own index
-// prefix and the Graphite paths of measurement to the namespace's. It does
-// not hold the run to the suite's day: a caller that seeds from the wall
-// clock, as the contribution mix does, has no fixture a midnight could move.
+// prefix and the Graphite paths of measurement to the namespace's, with the
+// repository picker's All standing for repos where the store's variable has
+// no all value of its own. It does not hold the run to the suite's day: a
+// caller that seeds from the wall clock, as the contribution mix does, has no
+// fixture a midnight could move.
 func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, titles []string,
-	measurement string,
+	measurement string, repos []string,
+) map[string]grafana.Picture {
+	t.Helper()
+	return n.drawnTargets(ctx, t, store, titles, measurement, repos, false)
+}
+
+// drawnReading is drawnPanels with only the targets that read measurement: a
+// panel of tiles over several measurements, as Runs in range is, asks
+// InfluxDB 3 and PostgreSQL for tables a namespace seeded with one
+// measurement never made, which they answer with an error rather than
+// nothing.
+func (n *panelsNS) drawnReading(ctx context.Context, t *testing.T, store string, titles []string,
+	measurement string, repos []string,
+) map[string]grafana.Picture {
+	t.Helper()
+	return n.drawnTargets(ctx, t, store, titles, measurement, repos, true)
+}
+
+func (n *panelsNS) drawnTargets(ctx context.Context, t *testing.T, store string, titles []string,
+	measurement string, repos []string, reading bool,
 ) map[string]grafana.Picture {
 	t.Helper()
 	dashboard, plugin := store, map[string]string{
@@ -700,14 +730,9 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 		}
 		targets := make([]map[string]any, 0, len(p.Targets))
 		for _, target := range p.Targets {
-			rewritten := maps.Clone(target)
-			for _, key := range []string{"query", "target"} {
-				if q, ok := rewritten[key].(string); ok {
-					q = strings.ReplaceAll(q, "_index:"+elasticsearchPrefix+"-", "_index:"+n.name+"-")
-					rewritten[key] = strings.ReplaceAll(q, "github."+measurement+".", n.name+"."+measurement+".")
-				}
+			if !reading || reads(target, measurement) {
+				targets = append(targets, n.turned(target, measurement))
 			}
-			targets = append(targets, rewritten)
 		}
 		p.Targets = targets
 		panels = append(panels, p)
@@ -716,7 +741,7 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 		t.Fatalf("the %s dashboard has %d of the panels %v", dashboard, len(panels), titles)
 	}
 	client := grafana.Client{URL: n.s.GrafanaURL, Token: n.s.GrafanaToken}
-	vars := dashboardVars(doc, dashboardStore{name: dashboard, uid: n.uids[store], plugin: plugin}, nil)
+	vars := dashboardVars(doc, dashboardStore{name: dashboard, uid: n.uids[store], plugin: plugin}, repos)
 	out := map[string]grafana.Picture{}
 	for _, r := range client.CheckPanels(ctx, dashboardRange, "now", panels, vars, grafana.Options{
 		Timeout: time.Minute, Workers: 1, IntervalMs: dashboardInterval, MaxDataPoints: dashboardMaxDataPoints,
@@ -731,6 +756,26 @@ func (n *panelsNS) drawnPanels(ctx context.Context, t *testing.T, store string, 
 		out[r.Panel.Title] = pic
 	}
 	return out
+}
+
+// reads reports whether a panel's target names measurement anywhere in its
+// query, whatever the store calls the field the query is in.
+func reads(target map[string]any, measurement string) bool {
+	text, err := json.Marshal(target)
+	return err == nil && strings.Contains(string(text), measurement)
+}
+
+// turned is target with the suite's own index prefix and the Graphite paths
+// of measurement turned to the namespace's.
+func (n *panelsNS) turned(target map[string]any, measurement string) map[string]any {
+	rewritten := maps.Clone(target)
+	for _, key := range []string{"query", "target"} {
+		if q, ok := rewritten[key].(string); ok {
+			q = strings.ReplaceAll(q, "_index:"+elasticsearchPrefix+"-", "_index:"+n.name+"-")
+			rewritten[key] = strings.ReplaceAll(q, "github."+measurement+".", n.name+"."+measurement+".")
+		}
+	}
+	return rewritten
 }
 
 // takenBackRow is how many rows of a table name the answer taken back, in
@@ -793,4 +838,221 @@ func firstNonEmpty(a, b string) string {
 func panelsExec(ctx context.Context, t *testing.T, binary, cfg string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	return collectorExec(ctx, t, binary, append([]string{"-config", cfg}, args...)...)
+}
+
+// What a reader sees of the runs and the bill after -migrate -yes has pruned
+// the runs and removed a renamed repository's doubles, in every store that
+// keeps rows, through the dashboards' own queries. hello-world was read
+// under its old name and then, renamed hello-world-renamed, under the new
+// one: two runs and two days of the bill are in both, a run and a day are in
+// the old name's history alone, and a run under the new name waited for
+// approval and then failed in place, which 2.9.0 and 2.10.0 stored as two
+// rows. Before, "Runs in range" counts seven runs where there are four, and
+// "Usage by repository" bills the old name for the two days the new name is
+// billed for too. After, InfluxDB 3, PostgreSQL, Elasticsearch and the SQL
+// file replayed into PostgreSQL draw four runs and the old name's own day
+// alone, all four alike. Graphite draws what it drew before: whisper deletes
+// no point, so the prune and the rename are notes there and its panels keep
+// counting both, which its page says. The Prometheus dashboard is not here:
+// its panels read the current gauges, which hold no history to double.
+
+const panelsDeduped = "migrate15panels"
+
+// The two panels, the tile of the first that counts runs, and how many runs
+// and how much of the bill each name holds before and after.
+const (
+	runsPanel  = "Runs in range"
+	runsTile   = "Workflow runs"
+	usagePanel = "Usage by repository"
+)
+
+// dedupedRows is what the stores hold before -migrate -yes.
+func dedupedRows(now time.Time) []sink.Point {
+	at := now.Add(-72 * time.Hour).Truncate(time.Second)
+	named := func(m, name string, when time.Time, tags map[string]string, fields map[string]any) sink.Point {
+		owner, repo, _ := strings.Cut(name, "/")
+		all := map[string]string{"full_name": name, "owner": owner, "repo": repo}
+		maps.Copy(all, tags)
+		return sink.Point{Measurement: m, Time: when, Tags: all, Fields: fields}
+	}
+	run := func(name string, id int64, conclusion string, when time.Time) sink.Point {
+		return named("gh_workflow_run", name, sink.Within(when, id), map[string]string{
+			"workflow": "ci", "event": "push", "conclusion": conclusion, "actor": fakegh.Login,
+		}, map[string]any{"run_id": id, "attempt": int64(1), "duration_seconds": int64(60)})
+	}
+	bill := func(name string, day time.Time, gross float64) sink.Point {
+		return named("gh_billing_usage", name, day, map[string]string{
+			"product": "actions", "sku": "actions_linux", "unit": "minutes", "user": fakegh.Login,
+		}, map[string]any{"gross": gross, "net": 0.0, "quantity": gross / 0.008, "price_per_unit": 0.008})
+	}
+	total := func(name string, when time.Time) sink.Point {
+		return named("gh_repo_total", name, when, map[string]string{
+			"archived": "false", "fork": "false", "visibility": "public",
+		}, map[string]any{"repo_id": int64(fakegh.RepoID), "stars": int64(3)})
+	}
+	day := at.Truncate(24 * time.Hour)
+	return []sink.Point{
+		total(renameOld, at.Add(-48*time.Hour)), total(renameNew, at),
+		// The prune's: a wait for approval the same run's failure replaces.
+		run(renameNew, 19500000201, "action_required", at),
+		run(renameNew, 19500000201, "failure", at.Add(13*time.Hour)),
+		// The rename's: two runs under both names, one under the old alone.
+		run(renameOld, 19500000202, "success", at.Add(-time.Hour)),
+		run(renameNew, 19500000202, "success", at.Add(-time.Hour)),
+		run(renameOld, 19500000203, "failure", at.Add(-2*time.Hour)),
+		run(renameNew, 19500000203, "failure", at.Add(-2*time.Hour)),
+		run(renameOld, 19500000204, "success", at.Add(-10*24*time.Hour)),
+		bill(renameOld, day.AddDate(0, 0, -1), 1.5), bill(renameNew, day.AddDate(0, 0, -1), 1.5),
+		bill(renameOld, day.AddDate(0, 0, -2), 2.5), bill(renameNew, day.AddDate(0, 0, -2), 2.5),
+		bill(renameOld, day.AddDate(0, 0, -12), 0.75),
+	}
+}
+
+// dedupedDrawn is what one store's two panels draw of the runs and the bill:
+// the runs the tile counts, and each repository's gross.
+type dedupedDrawn struct {
+	runs  float64
+	gross map[string]float64
+}
+
+func TestAfterThePruneAndTheRenameTheRunsAndTheBillAgree(t *testing.T) {
+	ctx := t.Context()
+	s := Start(t)
+	dir, err := sqlStoresWorkDir("migrate-panels-deduped")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := sqlStoresBuild(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns := seedPanels(ctx, t, s, panelsDeduped, dedupedRows(time.Now().UTC()), dir)
+	ns.replay(ctx, t, ns.sqlBefore(t))
+	repos := []string{strings.TrimPrefix(renameOld, fakegh.Login+"/"), renamedTo}
+	rowStores := []string{"influxdb", "postgres", "elasticsearch", "sql"}
+
+	before := dedupedRead{s: s, ns: ns, repos: repos}
+	doubled := dedupedDrawn{runs: 7, gross: map[string]float64{repos[0]: 4.75, repos[1]: 4}}
+	for _, store := range rowStores {
+		before.want(ctx, t, store, doubled, "before -migrate -yes")
+	}
+	graphiteBefore := before.graphite(ctx, t)
+
+	gh := newSQLStoresGitHub(t)
+	gh.Rename(renamedTo)
+	// Every family at its built-in cadence: with actions off, the runs
+	// would be history nothing writes, which no prune touches.
+	cfg := ns.configWith(t, dir, gh.URL(), "")
+	stdout, stderr, err := panelsExec(ctx, t, binary, cfg, "-migrate", "-yes")
+	if err != nil {
+		t.Fatalf("-migrate -yes: %v\n%s\n%s", err, stdout, stderr)
+	}
+	t.Logf("-migrate -yes:\n%s", stdout)
+	for _, store := range rowStores {
+		for _, label := range []string{
+			"2.11.0/gh_workflow_run/superseded",
+			fmt.Sprintf("rename %s to %s (id %d)", renameOld, renameNew, fakegh.RepoID),
+		} {
+			if !strings.Contains(stdout, "  applied     "+label+" in "+store+": ") {
+				t.Errorf("-migrate -yes does not say it applied %s to %s", label, store)
+			}
+		}
+	}
+	storeCall(ctx, t, http.MethodPost, s.ElasticsearchURL+"/"+panelsDeduped+"-*/_refresh", "", "")
+	after, err := os.ReadFile(ns.sql)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appended, ok := strings.CutPrefix(string(after), ns.sqlBefore(t))
+	if !ok {
+		t.Fatal("-migrate -yes did not go on from what the SQL file held")
+	}
+	ns.replay(ctx, t, appended)
+
+	once := dedupedDrawn{runs: 4, gross: map[string]float64{repos[0]: 0.75, repos[1]: 4}}
+	for _, store := range rowStores {
+		before.want(ctx, t, store, once, "after -migrate -yes")
+	}
+	if got := before.graphite(ctx, t); got != graphiteBefore {
+		t.Errorf("Graphite, where the prune and the rename are notes, draws something else after -migrate -yes:\n"+
+			"before %s\nafter  %s", graphiteBefore, got)
+	}
+}
+
+// dedupedRead asks the two panels of a store through Grafana.
+type dedupedRead struct {
+	s     *Stack
+	ns    *panelsNS
+	repos []string
+}
+
+// drawn is what the two panels of one store draw.
+func (r dedupedRead) drawn(ctx context.Context, t *testing.T, store string) (dedupedDrawn, string) {
+	t.Helper()
+	runs := r.ns.drawnReading(ctx, t, store, []string{runsPanel}, "workflow_run", r.repos)[runsPanel]
+	usage := r.ns.drawnReading(ctx, t, store, []string{usagePanel}, "billing_usage", r.repos)[usagePanel]
+	got := dedupedDrawn{runs: -1, gross: map[string]float64{}}
+	for _, tile := range runs.Tiles {
+		if v, ok := tile.Value.(float64); ok && strings.HasPrefix(tile.Name, runsTile) {
+			got.runs = v
+		}
+	}
+	var repo, gross *grafana.Field
+	for _, col := range usage.Columns {
+		switch firstNonEmpty(col.Display, col.Name) {
+		case "Repository":
+			repo = col
+		case "Gross":
+			gross = col
+		}
+	}
+	if repo != nil && gross != nil {
+		for i, name := range repo.Values {
+			v, ok := number(gross.Values[i])
+			if s, named := name.(string); named && ok {
+				got.gross[s] += v
+			}
+		}
+	}
+	// The tile alone of the first panel: drawnReading leaves out the tiles
+	// over other measurements, and of what is left only this one counts runs.
+	return got, fmt.Sprintf("%s=%v; %s: %s", runsTile, got.runs, usagePanel, pictured(usage))
+}
+
+// want holds one store's two panels to what they draw, asking again while a
+// store has not caught up with a write.
+func (r dedupedRead) want(ctx context.Context, t *testing.T, store string, want dedupedDrawn, when string) {
+	t.Helper()
+	var last string
+	err := WaitUntil(ctx, store+" drawing the runs and the bill "+when, 2*time.Minute, func(ctx context.Context) error {
+		got, drawn := r.drawn(ctx, t, store)
+		last = drawn
+		if got.runs != want.runs || !maps.Equal(got.gross, want.gross) {
+			return fmt.Errorf("%v runs and %v, want %v and %v", got.runs, got.gross, want.runs, want.gross)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Errorf("%s %s: %v\n%s", store, when, err, last)
+	}
+}
+
+// graphite is what Graphite's two panels draw, as one string a before and an
+// after compare in.
+func (r dedupedRead) graphite(ctx context.Context, t *testing.T) string {
+	t.Helper()
+	_, drawn := r.drawn(ctx, t, "graphite")
+	return drawn
+}
+
+// pictured is a drawing as text: each tile and each column with its values.
+func pictured(pic grafana.Picture) string {
+	var b strings.Builder
+	for _, tile := range pic.Tiles {
+		fmt.Fprintf(&b, "%s=%v ", tile.Name, tile.Value)
+	}
+	for _, col := range pic.Columns {
+		fmt.Fprintf(&b, "%s=%v ", firstNonEmpty(col.Display, col.Name), col.Values)
+	}
+	return strings.TrimSpace(b.String())
 }

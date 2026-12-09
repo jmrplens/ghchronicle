@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,40 @@ type Filter struct {
 	IncludeForks    bool
 	IncludeArchived bool
 	IncludePrivate  bool
+	// Former is every name a repository had before a rename a sweep found,
+	// by its id, which the state file's renames hold. An exclude entry that
+	// names a former name still excludes the repository: the entry was
+	// written for the repository, and a rename is not the operator changing
+	// their mind.
+	Former map[int64][]string
+	// Warn, when set, is told what the configuration names by a name GitHub
+	// no longer gives the repository. The runner hands it warnOnce, so a
+	// stale name is one line a process and not one per discovery.
+	Warn func(msg string, args ...any)
+
+	// holders is each name the listing gives a repository with an id, in
+	// lower case, by that id: a former name another repository has now
+	// is that one's, and an exclude entry naming it means that one.
+	holders map[string]int64
+}
+
+// warn says msg through Warn when there is one.
+func (f *Filter) warn(msg string, args ...any) {
+	if f.Warn != nil {
+		f.Warn(msg, args...)
+	}
+}
+
+// repoKey is what tells one repository from another in a listing: its id
+// when GitHub gave one, its name otherwise. By name alone, a repository the
+// account owns and the configuration names by an old name was collected
+// twice every sweep, once under each, and one named in another case than the
+// listing's twice as well.
+func repoKey(r Repo) string {
+	if r.ID != 0 {
+		return "id:" + strconv.FormatInt(r.ID, 10)
+	}
+	return "name:" + r.FullName
 }
 
 // Discovery is what one read of the listings found.
@@ -37,6 +72,11 @@ type Filter struct {
 type Discovery struct {
 	Repos    []Repo
 	Archived []Repo
+	// Configured is, by id, each name in targets.repos that GitHub serves
+	// under another and is collected under GitHub's. Up to 2.10.0 such a
+	// repository was collected under the configured name, so that is where
+	// its marks are when the state file has no id on record for it yet.
+	Configured map[int64]string
 }
 
 // Discover lists the repositories to collect.
@@ -47,25 +87,42 @@ type Discovery struct {
 // What does still move on an archived one, its stars, forks and watchers, the
 // totals family reads for every repository in Discovery.Archived instead.
 func Discover(ctx context.Context, c *ghapi.Client, f *Filter) (Discovery, error) {
-	seen := map[string]bool{}
+	// A copy, since what the listing holds is this discovery's and not the
+	// caller's.
+	filter := *f
+	f = &filter
+	seen := map[string]int{}
 	aside := map[string]bool{}
 	var out Discovery
 	keep := func(r Repo, filtered bool) {
-		if seen[r.FullName] {
+		key := repoKey(r)
+		if i, dup := seen[key]; dup {
+			// The listing collected it already, and the configuration names
+			// it too, in another case: the configured spelling is the one
+			// its rows have always carried, so it is the one kept.
+			if !filtered && out.Repos[i].FullName != r.FullName && strings.EqualFold(out.Repos[i].FullName, r.FullName) {
+				out.Repos[i].Owner, out.Repos[i].Name, out.Repos[i].FullName = r.Owner, r.Name, r.FullName
+			}
 			return
 		}
 		if filtered && !f.wants(r) {
-			if f.archivedAside(r) && !aside[r.FullName] {
-				aside[r.FullName] = true
+			if f.archivedAside(r) && !aside[key] {
+				aside[key] = true
 				out.Archived = append(out.Archived, r)
 			}
 			return
 		}
-		seen[r.FullName] = true
+		seen[key] = len(out.Repos)
 		out.Repos = append(out.Repos, r)
 	}
 
 	owned, err := f.ownedRepos(ctx, c)
+	f.holders = make(map[string]int64, len(owned))
+	for _, r := range owned {
+		if r.ID != 0 {
+			f.holders[strings.ToLower(r.FullName)] = r.ID
+		}
+	}
 	for _, r := range owned {
 		keep(r, true)
 	}
@@ -75,21 +132,25 @@ func Discover(ctx context.Context, c *ghapi.Client, f *Filter) (Discovery, error
 
 	// Explicitly named repositories are collected whatever the filters say:
 	// naming one is the clearest possible statement of intent.
-	named, err := namedRepos(ctx, c, f.Repos, owned)
+	named, configured, err := namedRepos(ctx, c, f.Repos, owned, f.warn)
+	out.Configured = configured
 	for _, r := range named {
 		keep(r, false)
 	}
 	// A repository set aside by the listing and then named is collected in
 	// full, and a collected repository has its archive on record from its
 	// own totals row, so it has no business in the second list as well.
-	out.Archived = slices.DeleteFunc(out.Archived, func(r Repo) bool { return seen[r.FullName] })
+	out.Archived = slices.DeleteFunc(out.Archived, func(r Repo) bool {
+		_, collected := seen[repoKey(r)]
+		return collected
+	})
 	return out, err
 }
 
 // wants reports whether a discovered repository survives the filter.
 func (f *Filter) wants(r Repo) bool {
 	switch {
-	case excluded(r.FullName, f.Exclude):
+	case f.excludes(r):
 		return false
 	case r.Fork && !f.IncludeForks:
 		return false
@@ -99,6 +160,30 @@ func (f *Filter) wants(r Repo) bool {
 		return false
 	}
 	return true
+}
+
+// excludes reports whether an exclude entry matches the repository, by its
+// name or by a name it had before a rename.
+func (f *Filter) excludes(r Repo) bool {
+	if excluded(r.FullName, f.Exclude) {
+		return true
+	}
+	if r.ID == 0 {
+		return false
+	}
+	for _, former := range f.Former[r.ID] {
+		// A former name another repository of the listing has now is the
+		// other one's: excluding it by that name excludes that one alone.
+		if holder, taken := f.holders[strings.ToLower(former)]; taken && holder != r.ID {
+			continue
+		}
+		if excluded(former, f.Exclude) {
+			f.warn(fmt.Sprintf("targets.exclude matches %s, a former name of %s (id %d): still excluded; "+
+				"update the configuration", former, r.FullName, r.ID))
+			return true
+		}
+	}
+	return false
 }
 
 // archivedAside reports whether a repository the filter refused was refused
@@ -131,6 +216,7 @@ func (f *Filter) ownedRepos(ctx context.Context, c *ghapi.Client) ([]Repo, error
 	for _, src := range sources {
 		for page := 1; page <= 20; page++ {
 			var batch []struct {
+				ID       int64  `json:"id"`
 				FullName string `json:"full_name"`
 				Name     string `json:"name"`
 				Private  bool   `json:"private"`
@@ -158,7 +244,7 @@ func (f *Filter) ownedRepos(ctx context.Context, c *ghapi.Client) ([]Repo, error
 					continue
 				}
 				out = append(out, Repo{
-					Owner: r.Owner.Login, Name: r.Name, FullName: r.FullName,
+					ID: r.ID, Owner: r.Owner.Login, Name: r.Name, FullName: r.FullName,
 					Private: r.Private, Fork: r.Fork, Archived: r.Archived,
 					HasDiscussions: r.HasDiscussions, CreatedAt: r.CreatedAt,
 				})
@@ -182,48 +268,95 @@ func (f *Filter) ownedRepos(ctx context.Context, c *ghapi.Client) ([]Repo, error
 // move: 212 of the 405 reads of the fifteen forks the production
 // configuration names came back 200 in 30.9 hours. What is left to read is a
 // name no listing returned, another owner's repository or one of an
-// organization not listed.
+// organization not listed, and a name GitHub no longer gives the repository.
 //
 // The match ignores case, as GitHub does when it serves a name, and the
 // repository keeps the spelling the configuration gave it, which is the one
 // every tag has always carried.
 //
+// A name GitHub serves under another, a repository renamed or transferred
+// since the configuration was written, is collected under GitHub's name: the
+// old one answers 301 to /repositories/{id} (measured on 2026-12-08 for
+// jmrplens/cxxward, renamed jmrplens/safekeel), which the client follows with
+// the token, and the body names the repository as it is now. Collected under
+// the configured name, its rows went on under a name nobody reads, and when
+// the account also owned it, the listing collected it a second time under
+// the other. warn is told, so the configuration can be put right.
+//
 // A repository the token cannot see still counts as named: it is listed with
 // what little is known about it rather than dropped, because the name in the
 // configuration is the statement of intent.
-func namedRepos(ctx context.Context, c *ghapi.Client, names []string, listed []Repo) ([]Repo, error) {
+//
+// configured is, by id, each name collected under GitHub's instead.
+func namedRepos(ctx context.Context, c *ghapi.Client, names []string, listed []Repo, warn func(string, ...any)) (
+	out []Repo, configured map[int64]string, err error,
+) {
 	known := make(map[string]Repo, len(listed))
+	byID := make(map[int64]Repo, len(listed))
 	for _, r := range listed {
 		known[strings.ToLower(r.FullName)] = r
+		if r.ID != 0 {
+			byID[r.ID] = r
+		}
 	}
-	var out []Repo
 	for _, full := range names {
 		owner, name, ok := strings.Cut(full, "/")
 		if !ok {
-			return out, fmt.Errorf("targets.repos: %q is not owner/name", full)
+			return out, configured, fmt.Errorf("targets.repos: %q is not owner/name", full)
 		}
 		if r, found := known[strings.ToLower(full)]; found {
 			r.Owner, r.Name, r.FullName = owner, name, full
 			out = append(out, r)
 			continue
 		}
-		var r struct {
-			Private        bool      `json:"private"`
-			Fork           bool      `json:"fork"`
-			Archived       bool      `json:"archived"`
-			HasDiscussions bool      `json:"has_discussions"`
-			CreatedAt      time.Time `json:"created_at"`
+		repo, renamed, askErr := askNamed(ctx, c, full, byID)
+		if askErr != nil {
+			return out, configured, askErr
 		}
-		if _, _, err := c.GetJSON(ctx, "/repos/"+full, &r, ""); err != nil && !isSkippable(err) {
-			return out, err
+		if renamed {
+			warn(fmt.Sprintf("targets.repos names %s, which GitHub now calls %s (id %d): collected as %s; "+
+				"update the configuration", full, repo.FullName, repo.ID, repo.FullName))
+			if configured == nil {
+				configured = map[int64]string{}
+			}
+			configured[repo.ID] = full
 		}
-		out = append(out, Repo{
-			Owner: owner, Name: name, FullName: full,
-			Private: r.Private, Fork: r.Fork, Archived: r.Archived,
-			HasDiscussions: r.HasDiscussions, CreatedAt: r.CreatedAt,
-		})
+		out = append(out, repo)
 	}
-	return out, nil
+	return out, configured, nil
+}
+
+// askNamed reads a configured name no listing returned, and says whether
+// GitHub serves it under another name, which it is then kept under: the
+// listing's own entry when the listing has the id under that name.
+func askNamed(ctx context.Context, c *ghapi.Client, full string, byID map[int64]Repo) (Repo, bool, error) {
+	var r struct {
+		ID             int64     `json:"id"`
+		FullName       string    `json:"full_name"`
+		Private        bool      `json:"private"`
+		Fork           bool      `json:"fork"`
+		Archived       bool      `json:"archived"`
+		HasDiscussions bool      `json:"has_discussions"`
+		CreatedAt      time.Time `json:"created_at"`
+	}
+	if _, _, err := c.GetJSON(ctx, "/repos/"+full, &r, ""); err != nil && !isSkippable(err) {
+		return Repo{}, false, err
+	}
+	owner, name, _ := strings.Cut(full, "/")
+	repo := Repo{
+		ID: r.ID, Owner: owner, Name: name, FullName: full,
+		Private: r.Private, Fork: r.Fork, Archived: r.Archived,
+		HasDiscussions: r.HasDiscussions, CreatedAt: r.CreatedAt,
+	}
+	nowOwner, nowName, named := strings.Cut(r.FullName, "/")
+	if r.ID == 0 || !named || strings.EqualFold(r.FullName, full) {
+		return repo, false, nil
+	}
+	if l, listedToo := byID[r.ID]; listedToo {
+		return l, true, nil
+	}
+	repo.Owner, repo.Name, repo.FullName = nowOwner, nowName, r.FullName
+	return repo, true, nil
 }
 
 // excluded matches a repository against the exclusion patterns, which accept

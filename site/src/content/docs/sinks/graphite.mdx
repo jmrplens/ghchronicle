@@ -179,8 +179,20 @@ The move of 2.10.0, a run or a job from its second to an instant of its own,
 has nothing to do here: a path holds one value a second, and no panel reads a
 single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
 writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
-quantity; `run_id` on a run, a job or an artifact and `suite_id` on a rule
-suite keep the paths they always had.
+quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
+`gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` and
+`gh_notification`; `run_id` on a run, a job or an artifact, `suite_id` on a
+rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
+always had.
+
+A prune, rows a release no longer writes removed where the store holds the row
+that replaces each, cannot be applied here: whisper deletes no point, so those
+values stay in their series, and the plan says so.
+
+Nor can a renamed repository's doubles be removed: the old name's points stay
+in its own series, and removing its directory by hand would also remove the
+history only that name holds: [what a renamed repository
+leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
 ## Where to go next
 

@@ -74,6 +74,27 @@ every table and every field column it writes, since it cannot ask which exist,
 and PostgreSQL says so for each one that does, with a `relation ... already
 exists` for the table. Nothing failed.
 
+**`repository renamed; -migrate removes the rows both names hold`.** A sweep
+listed a repository's id under another name than the last listing did: it was
+renamed or transferred. Nothing is read again from the start: every mark the
+state file keeps by name moved to the new name, and `carried` says which. What
+each family reads on an ordinary pass is read again under the new name, beside
+the rows the old name holds of the same days, and those are what `-migrate`
+lists and `-migrate -yes` removes. The rows only the old name holds stay under
+it. See [a repository is known by its
+id](/ghchronicle/how/#a-repository-is-known-by-its-id).
+
+**`targets.repos names jmrplens/cxxward, which GitHub now calls
+jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the
+configuration`.** A name in `repos` was renamed or transferred, and GitHub
+still answers it with a redirect to the repository's id. It is collected once,
+under GitHub's name, and the line is said once per process. Put the new name
+in the configuration: the redirect lasts only until somebody takes the old
+name, and the configured name then names the other repository. The same line
+with `targets.exclude matches` says an `exclude` entry names a former name of
+a repository, which stays excluded. See [a renamed or transferred
+repository](/ghchronicle/configuration/targets/#a-renamed-or-transferred-repository).
+
 **A family that never appears in the log.** It is not due yet. With a
 twelve-hour cadence, half a day of logs can legitimately never mention
 `stats`. A family of six hours or more can also be due and waiting its turn
@@ -283,9 +304,9 @@ A family that is not due yet simply does not appear.
 
 <Aside
   type="tip"
-  title="Deleting the state file costs quota, and five things more"
+  title="Deleting the state file costs quota, and eight things more"
 >
-  It remembers twelve things, and seven of them cost only quota when they go:
+  It remembers fifteen things, and seven of them cost only quota when they go:
   what is collected again is keyed by measurement, tags and timestamp and
   overwrites. `last_head` is the commit each dependency diff started from, and
   without it the next sweep has the photograph and no diff. `reported` holds
@@ -297,8 +318,12 @@ A family that is not due yet simply does not appear.
   owes among it, and without it nothing reads that history back until a
   `-backfill -families` does. `open_alerts` holds the Dependabot alerts last
   seen open: one GitHub withdraws while the file is gone is never asked about by
-  number, and its row stays open. See [the state
-  file](/ghchronicle/configuration/#state_file). The cache file beside it costs
+  number, and its row stays open. `repo_ids` and `renames` are each
+  repository's id and the renames found: a repository renamed while the file
+  is gone is read as a new one under its new name, and an `exclude` entry
+  naming its old name no longer excludes it. `held_runs` are the runs waiting
+  for approval: one approved or closed while the file is gone gets no row. See
+  [the state file](/ghchronicle/configuration/#state_file). The cache file beside it costs
   quota and nothing more: see [the cache beside
   it](/ghchronicle/configuration/#the-cache-beside-it).
 </Aside>

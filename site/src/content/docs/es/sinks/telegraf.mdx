@@ -106,6 +106,21 @@ filas no se puedan mover, corre `-migrate -yes` con una configuración que deje
 fuera este sink, y el movimiento sigue pendiente aquí. Ver [A la
 2.10.0](/ghchronicle/es/install/upgrading/#a-la-2100).
 
+Una poda, las filas que una versión ya no escribe quitadas donde el almacén
+guarda la fila que sustituye a cada una, se dice igual: `-migrate -yes` imprime
+la forma SQL de cada regla para el almacén que hay detrás de Telegraf, las
+mismas sentencias que recibe el fichero SQL, y registra tu palabra de que se
+ejecutaron.
+
+Los duplicados de un repositorio renombrado, las filas de un nombre antiguo
+cuyo instante y cada una de cuyas otras etiquetas también tiene el nombre nuevo,
+se dicen igual: un bloque por cada medida con la etiqueta `full_name`, que no
+hace nada donde la tabla no está y lee vacía en las dos filas una columna de
+etiqueta que la tabla no tiene, impreso para el almacén detrás de Telegraf
+una vez que GitHub dice que el
+nombre antiguo sigue llevando al mismo repositorio: [lo que deja un repositorio
+renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Telegraf con los demás, y

@@ -97,7 +97,7 @@
     {
       "section": "Continuous integration",
       "image": "continuous-integration.png",
-      "captured": "2026-12-08",
+      "captured": "2026-12-09",
       "shown": [
         "Runs in range",
         "Runs by outcome over time",
@@ -189,7 +189,7 @@
     {
       "section": "Security",
       "image": "security.png",
-      "captured": "2026-12-08",
+      "captured": "2026-12-09",
       "shown": [
         "Open alerts",
         "Alerts by severity",

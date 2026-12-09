@@ -31,6 +31,10 @@ import (
 type Row struct {
 	Time    time.Time
 	Columns map[string]any
+	// ID is the _id Elasticsearch read the document with, empty from every
+	// other store. A document is deleted by the id it was read with, never by
+	// one computed again from its values.
+	ID string
 }
 
 // RowReader is a store that can hand back the rows of chosen items from a

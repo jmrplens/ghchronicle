@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // What a real Graphite does with what the sink writes, and whether the paths
@@ -430,8 +432,10 @@ func graphiteHasNumber(points []sqlStoresPoint) bool {
 }
 
 // graphiteNumberOf is the name of the first numeric field of a point, in the
-// order the sink writes them: a string is not a metric, and a field whose name
-// is also a tag's is dropped, as in the line protocol.
+// order the sink writes them: a string is not a metric, a field whose name is
+// also a tag's is dropped, as in the line protocol, and so is an id the sink
+// leaves out. Without that last rule gh_star_given's repo_id, which sorts
+// before repo_stars, named a path the sink never writes.
 func graphiteNumberOf(p sqlStoresPoint) (field string, ok bool) {
 	fields := make([]string, 0, len(p.Fields))
 	for k := range p.Fields {
@@ -440,6 +444,9 @@ func graphiteNumberOf(p sqlStoresPoint) (field string, ok bool) {
 	sort.Strings(fields)
 	for _, k := range fields {
 		if _, clash := p.Tags[k]; clash {
+			continue
+		}
+		if sink.Identifier(p.Measurement, k) {
 			continue
 		}
 		switch p.Fields[k].(type) {

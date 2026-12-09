@@ -103,6 +103,13 @@ type Item struct {
 	// unanswered says the store was asked which of its rows a move would
 	// move and gave no answer: Undecided names the measurement.
 	unanswered bool
+	// Pruned is what a Prune entry's rule found among the rows the store
+	// answered with, nil where no store was asked.
+	Pruned *pruneFindings
+	// provisional says a not needed holds for now only, so a start does not
+	// record it: the store answered a start's narrower question, or kept rows
+	// a later row of the same item can still come to replace.
+	provisional bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -116,6 +123,9 @@ type StorePlan struct {
 	// Err is why the store could not be asked at all.
 	Err   error
 	Items []Item
+	// Renames is every rename found, anywhere, and what this store holds of
+	// each, after the registry's items.
+	Renames []RenameItem
 	// Kept is the copies of old rows a migration set aside here that the
 	// state file names and nobody has purged yet: what undoing it needs.
 	// Where the store keeps a copy for good, which -migrate asks it, the
@@ -130,6 +140,17 @@ type StorePlan struct {
 	// that still owe a refill there, which nothing reads while it points
 	// here.
 	Elsewhere []*run.StoreRecord
+	// Unwritten is every table of InfluxDB 3 that a prune's or a rename's
+	// rewrite set aside and has not written back from its spool, whether or
+	// not anything pending names it now: a rename found by a table that is
+	// short of its rows is found no more, and the spool would otherwise wait
+	// past the server's copy.
+	Unwritten []Unwritten
+}
+
+// Unwritten is one table a rewrite left set aside, and why it is said so.
+type Unwritten struct {
+	Measurement, Evidence string
 }
 
 // Plan is every configured store and what this release would change in it.
@@ -140,7 +161,7 @@ type Plan struct {
 	Stores []StorePlan
 }
 
-// Count is how many items of the plan are in a status.
+// Count is how many items of the plan are in a status, renames included.
 func (p Plan) Count(s Status) int {
 	n := 0
 	for _, st := range p.Stores {
@@ -148,6 +169,14 @@ func (p Plan) Count(s Status) int {
 			if it.Status == s {
 				n++
 			}
+		}
+		for _, ri := range st.Renames {
+			if ri.Status == s {
+				n++
+			}
+		}
+		if s == Pending {
+			n += len(st.Unwritten)
 		}
 	}
 	return n
@@ -178,6 +207,11 @@ type Input struct {
 	// costs nothing; the dry run does not, because the store is the
 	// authority and the dry run is where a reader asks it.
 	TrustRecord bool
+	// Resolve asks GitHub what each repository name is now, which is how a
+	// rename's old name is checked before anything is removed under it, and
+	// how a rename of somebody else's repository is found. Nil asks GitHub
+	// nothing, which is what a start does.
+	Resolve Resolver
 	// StoreTimeout bounds the questions put to each store. Zero is no bound.
 	// A start sets one, so that a store that does not answer delays it by
 	// that much and is then said to be unreachable.
@@ -232,6 +266,7 @@ func (in *Input) make(ctx context.Context) Plan {
 	for _, st := range storesOf(in.Config) {
 		p.Stores = append(p.Stores, in.plan(ctx, st, byName[st.name]))
 	}
+	in.renames(ctx, &p, byName)
 	// After the stores, because a list read lazily is only known to be
 	// missing once a store has wanted it; one nobody wanted is not a gap.
 	if !in.ReposKnown && (in.repos == nil || in.repos.asked) {
@@ -276,7 +311,10 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 	switch {
 	case open == 0:
 		// Every change is settled by the record, so the store is not asked
-		// even which server it is: a steady start costs it nothing.
+		// about any of them. The rename search after the registry's items
+		// still asks it, at a start too, which server it is (one /ping or
+		// version read, since InfluxDB 2 cannot be searched) and which ids
+		// it holds under two names lately, both within one StoreTimeout.
 	case st.reach == asked && asker == nil:
 		sp.Err = fmt.Errorf("no way to ask %s was built", st.name)
 		return sp
@@ -295,8 +333,47 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 		}
 		sp.Items = append(sp.Items, in.item(ctx, st, asker, sp.Server, m))
 	}
+	if st.name == "influxdb" && st.reach == asked {
+		sp.Unwritten = in.unwritten()
+	}
 	in.keptForGood(ctx, &sp, asker)
 	return sp
+}
+
+// unwritten is every table a prune's or a rename's rewrite set aside in
+// InfluxDB 3 and has not written back. A move's own spool is not here: the
+// move's item finds it (teardown.WholeAsker) and finishing it is applying
+// the move. A spool whose state cannot be read is here too, with why, since
+// the table may be short of what it holds.
+func (in *Input) unwritten() []Unwritten {
+	if in.Config == nil {
+		return nil
+	}
+	var out []Unwritten
+	for _, m := range rewritten() {
+		why, err := teardown.Unfinished(in.Config.RewriteFile(m), m)
+		switch {
+		case err != nil:
+			out = append(out, Unwritten{Measurement: m, Evidence: err.Error()})
+		case why != "":
+			out = append(out, Unwritten{Measurement: m, Evidence: why})
+		}
+	}
+	return out
+}
+
+// rewritten is every measurement a drop set can be made of, so every one a
+// rewrite's spool can be about: each Prune entry's, and each with a
+// full_name tag, whose rows a rename removes.
+func rewritten() []string {
+	out := Named()
+	for _, m := range Registry {
+		if m.Kind == Prune && !slices.Contains(out, m.Measurement) {
+			out = append(out, m.Measurement)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // unpurger is a store that can say which copies nothing will ever purge on
@@ -383,6 +460,8 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 	switch {
 	case m.Kind == Instant:
 		held = in.instant(ctx, &it, st, asker, server, rec)
+	case m.Kind == Prune:
+		held = in.prune(ctx, &it, st, asker, server, rec, retargeted)
 	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
 	default:
@@ -405,6 +484,20 @@ func (in *Input) ask(ctx context.Context, it *Item, asker teardown.Inspector, re
 	}
 	it.Rows, it.Oldest = shape.Rows, shape.Oldest
 	when, applied := appliedOn(rec, m.ID)
+	if !applied && asker.Name() == "influxdb" {
+		// A table a prune's or a rename's rewrite set aside answers without
+		// what its spool holds, and would be found, and recorded by a
+		// start, not to need a change its spool may still need.
+		why, failed := unfinishedRewrite(in.Config, m.Measurement)
+		switch {
+		case failed != nil:
+			it.Status, it.Evidence = Unreachable, failed.Error()
+			return false
+		case why != "":
+			it.Status, it.Evidence = Unreachable, why+"; the table is asked again once -migrate -yes has written it back"
+			return false
+		}
+	}
 	switch {
 	case m.Kind == Value:
 		return in.heldValue(it, rec, shape)
@@ -453,12 +546,32 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a move would move"
 		return false
 	}
+	when, applied := appliedOn(rec, m.ID)
+	if st.name == "influxdb" && in.Config != nil {
+		// Whole reads the move's own spool. A prune's or a rename's rewrite
+		// of the same table that set it aside leaves it short, or missing,
+		// and the rows its spool still holds come back where they were,
+		// on the second where nothing moved them: read as holding no row
+		// to move, a start would record the move not needed and send each
+		// item at its own instant beside them.
+		why, err := teardown.Unfinished(in.Config.RewriteFile(m.Measurement), m.Measurement)
+		switch {
+		case err != nil:
+			it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
+			return false
+		case why != "" && applied:
+			it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)+"; "+why
+			return false
+		case why != "":
+			it.Evidence, it.provisional = why+"; -migrate -yes writes it back first, and moves the table once it has", true
+			return true
+		}
+	}
 	w, err := asks.Whole(ctx, m.spec(in.Config))
 	if err != nil {
 		it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
 		return false
 	}
-	when, applied := appliedOn(rec, m.ID)
 	switch {
 	case w.Unfinished != "":
 		it.Evidence, it.Unfinished = w.Unfinished, true
@@ -498,6 +611,148 @@ func recallMove(it *Item, rec *run.StoreRecord) bool {
 	}
 	it.Evidence = "this store cannot be asked, and what it is replayed into or feeds may hold " + m.Measurement +
 		" on the second whoever first wrote it: only the move recorded as applied says otherwise"
+	return true
+}
+
+// prune decides whether a store holds rows a Prune entry's rule removes. A
+// store that can be asked answers with the rows of every candidate item, and
+// the rule, the same for every store, judges them here. The SQL file and
+// Telegraf are decided by the record of the prune applied there, as a move
+// is, and for the same reason. Graphite and InfluxDB 2 remove no chosen row,
+// so there it is only spoken about.
+//
+// A start asks Elasticsearch only for the runs with a row waiting for
+// approval, which never walks the index; whatever else the rule finds there,
+// -migrate finds.
+func (in *Input) prune(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string,
+	rec *run.StoreRecord, retargeted bool,
+) bool {
+	m := it.Migration
+	rule := pruneRules[m.Rule]
+	switch {
+	case st.prunes == noted:
+		// A store this release first wrote holds nothing it never writes,
+		// and the record says who did, as for any change of a store that
+		// cannot be asked.
+		if in.recall(it, st, rec, retargeted) {
+			it.Status, it.Evidence = Noted, it.Evidence+"; "+st.pruneNote
+			it.Action = "nothing is changed: the rows of " + m.Measurement + " " + rule.what + " stay where they are"
+		}
+		return false
+	case st.reach != asked:
+		return recallPrune(it, rec)
+	case isInfluxDB2(server):
+		it.Status, it.Evidence = Noted, "InfluxDB 2's delete takes a tag predicate but not the existence of another "+
+			"row, so it cannot remove only the rows another one replaces"
+		it.Action = "nothing is changed: the rows of " + m.Measurement + " " + rule.what + " stay where they are"
+		return false
+	}
+	finder, ok := asker.(teardown.Finder)
+	if !ok || rule.decide == nil {
+		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a later row replaces"
+		return false
+	}
+	if st.name == "influxdb" {
+		// A rewrite stopped after the table was set aside leaves it missing
+		// every row its spool has not written back, so the table answers
+		// short and would be found not needed, and recorded so by a start,
+		// while only -migrate -yes writes the spool back.
+		why, err := unfinishedRewrite(in.Config, m.Measurement)
+		switch {
+		case err != nil:
+			it.Status, it.Evidence = Unreachable, err.Error()
+			return false
+		case why != "":
+			it.Evidence, it.provisional = why+"; -migrate -yes writes it back first", true
+			return true
+		}
+	}
+	read, partial := finder.Superseded, false
+	if w, waits := asker.(teardown.Waiter); waits && in.TrustRecord {
+		read, partial = w.Waiting, true
+	}
+	rows, err := read(ctx, m.Measurement)
+	if err != nil {
+		it.Status, it.Evidence = Unreachable, err.Error()
+		return false
+	}
+	found := rule.decide(rows)
+	it.Pruned = &found
+	// A run kept waiting for approval is replaced once it ends and this
+	// release writes its end, so a store that keeps one is asked again at
+	// every start, as is one asked the narrower question.
+	it.provisional = partial || len(found.Kept) > 0
+	when, applied := appliedOn(rec, m.ID)
+	switch {
+	case len(found.Pruned) > 0:
+		it.Evidence = found.said(m.Measurement)
+		if applied {
+			// -migrate reopens it: what 2.11.0 writes can make a row stored
+			// before it one a later row replaces, as a run waiting at the
+			// upgrade that is closed afterwards.
+			it.Evidence += fmt.Sprintf("; the state file records it as applied on %s, and rows a later row "+
+				"replaces are there again", when.UTC().Format(time.DateOnly))
+		}
+		return true
+	case applied:
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)+found.keptSaid()+
+			found.unknownSaid()
+	default:
+		it.Status, it.Evidence = NotNeeded, "no row of "+m.Measurement+" is replaced by a later row of the same "+
+			"run"+found.keptSaid()+found.unknownSaid()
+		if partial {
+			it.Evidence += "; a start asks only about runs with a row waiting for approval, and -migrate also " +
+				"looks for a run stored at two ends"
+		}
+	}
+	return false
+}
+
+// unfinishedRewrite says why InfluxDB 3's table of the measurement is short of
+// rows: a prune's rewrite or a move set it aside and has not written all of
+// its spool back. Empty when neither did, or there is no state file to spool
+// beside.
+func unfinishedRewrite(cfg *config.Config, measurement string) (string, error) {
+	if cfg == nil {
+		return "", nil
+	}
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement)} {
+		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
+			return why, err
+		}
+	}
+	return "", nil
+}
+
+// rewritesWaiting is, of the measurements named, those whose InfluxDB 3
+// table a rewrite set aside and has not written back, and why for each.
+func rewritesWaiting(cfg *config.Config, measurements []string) (waiting, why []string, err error) {
+	for _, m := range measurements {
+		said, failed := unfinishedRewrite(cfg, m)
+		if failed != nil {
+			return nil, nil, failed
+		}
+		if said != "" {
+			waiting, why = append(waiting, m), append(why, said)
+		}
+	}
+	return waiting, why, nil
+}
+
+// recallPrune decides a prune in a store that cannot be asked, the SQL file
+// and Telegraf, as recallMove decides a move: what the file is replayed into,
+// or what Telegraf feeds, may be a store an earlier release wrote, whoever
+// first wrote the sink, so only the record of the prune applied there says it
+// holds no row the rule removes.
+func recallPrune(it *Item, rec *run.StoreRecord) bool {
+	m := it.Migration
+	if when, applied := appliedOn(rec, m.ID); applied {
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
+		return false
+	}
+	it.Evidence = "this store cannot be asked, and what it is replayed into or feeds may hold " +
+		"rows of " + m.Measurement + " " + pruneRules[m.Rule].what + ", whoever first wrote it: only the prune recorded " +
+		"as applied says otherwise"
 	return true
 }
 
@@ -584,6 +839,17 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 		it.Action = moveAction(st, server, m)
 		it.AccountsChecked = true
 		it.Unsafe = []string{movedOnlyByYes}
+		return
+	case m.Kind == Prune:
+		// Before Reach, which would make it a note: a prune reads nothing
+		// again, so how much GitHub serves is no bound on it. Each row it
+		// removes is replaced by a row of the same item in the same store,
+		// whoever's, so nobody's rows are held back for either. Never on its
+		// own, for the reason a move never is.
+		it.Status = Pending
+		it.Action, it.Commands = pruneAction(in.Config, st, server, m)
+		it.AccountsChecked = true
+		it.Unsafe = []string{prunedOnlyByYes}
 		return
 	case m.Kind == Value:
 		it.Status, it.Action = Noted, "nothing is changed"
@@ -840,6 +1106,43 @@ func moveAction(st store, server string, m Migration) string {
 			"item at its own instant"
 	}
 	return ""
+}
+
+// prunedOnlyByYes is why a start never prunes a store's rows on its own.
+const prunedOnlyByYes = "a prune rewrites the table, and only -migrate -yes applies one: the store's own rows " +
+	"are the only copy of the runs GitHub no longer serves, so nothing removes any unasked"
+
+// pruneAction is what -migrate -yes does to remove the rows a prune names
+// from one store, and what somebody else has to run where ghchronicle cannot.
+// Every reason one -migrate -yes has to remove rows of a measurement in a
+// store goes into one pass, so the table is set aside at most once.
+func pruneAction(cfg *config.Config, st store, server string, m Migration) (what string, commands []string) {
+	rule := pruneRules[m.Rule]
+	switch st.name {
+	case "influxdb":
+		spool := "a file beside the state file"
+		if cfg != nil && cfg.RewriteFile(m.Measurement) != "" {
+			spool = cfg.RewriteFile(m.Measurement)
+		}
+		return "remove: every other row of " + m.Measurement + " is first written to " + spool + ", a day at a " +
+			"time, each day held to the rows the server counts in it; then the table is set aside, which InfluxDB " +
+			"keeps " + influxKeeps(server) + ", the file is written back and the rows removed are asked for again " +
+			"before it is removed. A stop after the file is written resumes from it at the next -migrate -yes", nil
+	case "postgres":
+		return "remove in place: one transaction copies the table, kept for 24 hours, and deletes each row named " +
+			"by its time and every column of its key", nil
+	case "elasticsearch":
+		return "remove: the index is cloned, kept for 24 hours, and each document named is deleted by the _id " +
+			"it was read with", nil
+	case "sql":
+		return "write into the file one DO block that deletes the rows of " + m.Measurement + " " + rule.what +
+			" wherever the file is replayed, as the rule reads in SQL", nil
+	case "telegraf":
+		said := "nothing is sent: in the store behind Telegraf, delete the rows of " + m.Measurement + " " +
+			rule.what + ", which in PostgreSQL is the statement below, then apply this to record it:"
+		return said, []string{rule.sql(`"` + m.Measurement + `"`)}
+	}
+	return "", nil
 }
 
 // influxKeeps is how long the InfluxDB a plan is about keeps a table set

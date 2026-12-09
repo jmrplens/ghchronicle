@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/collect"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
@@ -34,9 +35,71 @@ type fakeStore struct {
 	// when a measurement is not named, and wholeErr its answer instead.
 	wholes   map[string]teardown.Whole
 	wholeErr error
+	// superseded is each measurement's candidate rows, as a Finder answers
+	// them, and supersededErr its answer instead.
+	superseded    map[string][]teardown.Row
+	supersededErr error
+	// candidates is how many times the store was asked for every candidate
+	// row of a prune.
+	candidates int
+	// ids is what the store says of the repository ids it holds under two
+	// names, and renamedSince the bound of each time it was asked.
+	ids          []teardown.RenamedID
+	renamedSince []time.Time
+	// doubled is each measurement's rows under each name, by name, which
+	// Doubled compares as a store does; doubledAsked is every measurement
+	// asked about, and doubledErr its answer instead.
+	doubled      map[string]map[string][]teardown.Row
+	doubledAsked []string
+	doubledErr   error
 }
 
 func (f *fakeStore) Name() string { return f.name }
+
+func (f *fakeStore) Superseded(_ context.Context, m string) ([]teardown.Row, error) {
+	f.asked = append(f.asked, m)
+	f.candidates++
+	return f.superseded[m], f.supersededErr
+}
+
+func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, from, to string) (fromRows, toRows []teardown.Row,
+	held int, err error,
+) {
+	f.doubledAsked = append(f.doubledAsked, m)
+	if f.doubledErr != nil {
+		return nil, nil, 0, f.doubledErr
+	}
+	fromRows, toRows, err = doubledOf(f.doubled[m][from], f.doubled[m][to], tags)
+	return fromRows, toRows, len(f.doubled[m][from]), err
+}
+
+func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.RenamedID, error) {
+	f.renamedSince = append(f.renamedSince, since)
+	return f.ids, nil
+}
+
+// doubledOf is what a store's Doubled answers: the rows under each name
+// whose instant and every other tag the other name also holds.
+func doubledOf(fromAll, toAll []teardown.Row, tags []string) (fromRows, toRows []teardown.Row, err error) {
+	fromKeys, toKeys := map[string]bool{}, map[string]bool{}
+	for _, r := range fromAll {
+		fromKeys[renameKey(r, tags)] = true
+	}
+	for _, r := range toAll {
+		toKeys[renameKey(r, tags)] = true
+	}
+	for _, r := range fromAll {
+		if toKeys[renameKey(r, tags)] {
+			fromRows = append(fromRows, r)
+		}
+	}
+	for _, r := range toAll {
+		if fromKeys[renameKey(r, tags)] {
+			toRows = append(toRows, r)
+		}
+	}
+	return fromRows, toRows, nil
+}
 
 func (f *fakeStore) Whole(_ context.Context, spec teardown.MoveSpec) (teardown.Whole, error) {
 	f.asked = append(f.asked, spec.Measurement)
@@ -193,12 +256,14 @@ const (
 	stars      = "2.10.0/gh_star_given/language"
 	jobsMoved  = "2.10.0/gh_workflow_job/instant"
 	runsMoved  = "2.10.0/gh_workflow_run/instant"
+	runsPruned = "2.11.0/gh_workflow_run/superseded"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
 // history. Nothing is pending in a store that can be asked. The move of runs
-// and jobs stays pending in the SQL file and Telegraf, which cannot be asked:
+// and jobs, and the prune of runs, stay pending in the SQL file and Telegraf,
+// which cannot be asked:
 // a new state file and a new file say nothing of the store they are replayed
 // into or feed, and the Action starts every run on both.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
@@ -219,9 +284,13 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			blind := it.Migration.Kind == Instant && (st.Name == "sql" || st.Name == "telegraf")
+			blind := (it.Migration.Kind == Instant || it.Migration.Kind == Prune) && (st.Name == "sql" || st.Name == "telegraf")
+			byYes := movedOnlyByYes
+			if it.Migration.Kind == Prune {
+				byYes = prunedOnlyByYes
+			}
 			switch {
-			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, movedOnlyByYes)):
+			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
 				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
 					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
 			case !blind && it.Status != NotNeeded:
@@ -236,7 +305,7 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "4 pending. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "6 pending. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }
@@ -594,6 +663,12 @@ func TestThePlanReadsAsWritten(t *testing.T) {
 	in.Inspectors[0].(*fakeStore).wholes = map[string]teardown.Whole{
 		"gh_workflow_run": {Exists: true, Movable: true},
 		"gh_workflow_job": {Exists: true, Unmovable: 3},
+	}
+	in.Inspectors[0].(*fakeStore).superseded = map[string][]teardown.Row{"gh_workflow_run": supersededShapes()}
+	in.Inspectors[0].(*fakeStore).doubled = bothNames()
+	in.State.RecordRename(run.Rename{RepoID: renameID, From: oldName, To: newName, Found: renamedAt, By: "listing"})
+	in.Resolve = func(context.Context, []string) (map[string]collect.Followed, error) {
+		return map[string]collect.Followed{oldName: {Name: newName, ID: renameID}}, nil
 	}
 	p := Make(t.Context(), in)
 	var out bytes.Buffer

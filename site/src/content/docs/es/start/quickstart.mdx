@@ -184,14 +184,18 @@ dónde llega y lo que cuesta.
 
 <Aside type="caution" title="Conserva el fichero de estado">
   `state_file` es lo que recuerda por dónde iba cada familia, y
-  [dentro viven doce cosas](/ghchronicle/es/configuration/#state_file). Bórralo
+  [dentro viven quince cosas](/ghchronicle/es/configuration/#state_file). Bórralo
   y la siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y nada más
-  en siete de las doce. Las otras cinco son el commit desde el que arranca cada
-  diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
+  en siete de las quince. Las otras ocho son el commit desde el que arranca
+  cada diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
   repositorios que solo nombró un hilo de la bandeja que ya no está; qué commits
   se escribieron, cuyo último mes se escribe entonces otra vez; las alertas de
   Dependabot leídas abiertas por última vez, de modo que una que GitHub retire
-  en el hueco sigue abierta; y lo que el
+  en el hueco sigue abierta; el id de cada repositorio y los renombrados
+  encontrados, de modo que un repositorio renombrado en el hueco se lee como uno
+  nuevo y una entrada de `exclude` que nombra su nombre antiguo deja de
+  excluirlo; las ejecuciones que esperan aprobación, de modo que una aprobada o
+  cerrada en el hueco no recibe fila; y lo que el
   fichero registra de cada almacén, entre ello una relectura que una migración
   aún debe, que entonces nada vuelve a leer.
 </Aside>
