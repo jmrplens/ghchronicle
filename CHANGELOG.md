@@ -13,6 +13,200 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.11.0 - 2026-12-08
+
+- **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
+  start it again; nothing in 2.11.0 rewrites a store on its own.** What
+  changes what is written (a run waiting for approval held, a repository known
+  by its id, `repo_id` on five account-wide measurements) takes effect at the
+  first start and needs nothing done. What changes rows already stored, the
+  prune of superseded runs and the rows a renamed repository left under both
+  names, both below, is applied only by `-migrate -yes`: never by a start,
+  under any `migrate` setting, and never by the Action. Every start says what
+  is owed, once per migration and once per rename and store, with the command
+  that plans it and the one that applies it; it asks no store more than a
+  bounded question (the prune's candidate rows, or Elasticsearch's runs with a
+  row waiting for approval, and each store's last thirty days of ids under two
+  names) and GitHub nothing. Stop the service first: `-migrate -yes` holds the
+  state file's lock, and InfluxDB 3 sets each table it rewrites aside while it
+  writes it back, keeping the copy 72 hours. Neither the prune nor a rename
+  changes what any sink writes, so a store that does not answer holds nothing
+  back. The [upgrading
+  page](https://jmrp.io/docs/ghchronicle/install/upgrading/#to-2110) says what
+  each store does, what it costs and what the plan prints.
+- **A workflow run waiting for approval is written once it concludes, not
+  while it waits.** A fork's pull request run is listed completed with the
+  conclusion `action_required` until somebody approves it, which starts a new
+  attempt, or the pull request is closed, which concludes the same attempt
+  `failure` at the close. Each was written at the waiting state and again at
+  its end, `conclusion` being a tag: 42 runs in production held both on
+  2026-12-08, and "Workflows that keep failing" counted the waiting row as a
+  failure. Such a run is now held in the state file, `held_runs`, keyed by its
+  repository's id so a rename does not orphan it, and asked about by id each
+  pass, conditionally (a repeat answered 304 and was not charged, measured),
+  until it concludes, is deleted (a 404 or 410: no row, it ran nothing), or
+  reaches the 35 days a run can last, when it is asked one last time. A run
+  closed without approval is written as `failure` at the close with the wait as
+  its duration, and an approved one as its new attempt with its jobs. Once a
+  day per repository the listing `status=action_required` holds what no page
+  showed, which also re-seeds the held set after an upgrade, a stop or a
+  backfill. A hold is kept at once; a release only once every sink took the
+  run's row and its jobs, and no day overrides that, since the 35 days end
+  every hold. A held run never leaves the actions pass unmarked, and a
+  backfill holds too. `conclusion` and `actor` stay tags: nothing else changes
+  inside an attempt (0 actor changes in 80,063 rows). The Action's state file
+  is new at every run unless cached, so a run closed without approval between
+  two runs of the Action, once behind the pages one reads, gets no row, where
+  2.10.0 kept its waiting row. The rows already stored are the prune
+  `2.11.0/gh_workflow_run/superseded` below. Not measured: GitHub's
+  documented expiry of a waiting run after 30 days, which four runs in
+  production will show around 2027-01-03.
+- **A renamed or transferred repository is read on under its new name
+  without reading its history whole again.** The state file now keeps each
+  repository's GitHub id (`repo_ids`) at every discovery, archived ones set
+  aside included, and a listing that answers a known id under a new name
+  carries every mark kept by name to it (`first_saw`, `history_read`,
+  `last_head`, `commit_head`, the day's reads of `last_full`, `open_alerts`,
+  the backfill checkpoint's entries and a late SBOM report), keeping one the
+  new name already has, records the rename in `renames`, and warns: the
+  stargazer list and star history are not walked whole again, the month of
+  commits and issues is not written again, and the dependency diff and the
+  open Dependabot alerts carry on. A name another id held has its marks
+  forgotten, and a swap of two names keeps each repository's own. Before,
+  jmrplens/cxxward, renamed jmrplens/safekeel on 2026-12-06, was read as a new
+  repository. A name in `targets.repos` that GitHub now serves under another,
+  through the 301 to `/repositories/{id}`, is collected once under GitHub's
+  name, with a warning to update the configuration, and its marks are carried
+  from the configured name; it was collected under the configured name, and a
+  second time under the new one when the account also owned it. Such a
+  repository is left out of the searches for work elsewhere under both names,
+  since search does not follow a rename (`repo:jmrplens/cxxward` answered 422
+  on 2026-12-08). An `exclude` entry naming a former name still excludes the
+  repository, and only it, with a warning naming both names. A test walks the
+  state file by reflection and fails on any map keyed by repository name that
+  a rename does not carry and no reason leaves behind. The cache file is
+  untouched: an answer kept under the old name's URL misses once.
+- **Stars given, outbound work, discussion comments and inbox threads carry
+  the repository's id.** The field `repo_id` on `gh_star_given`,
+  `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment`
+  (from both families that write it) and `gh_notification`, GraphQL's
+  `databaseId` or REST's `repository.id`, lets a store tell one repository
+  from another across a rename or a transfer, which GitHub allows any
+  repository at any time: MadsLorentzen/ai-job-search, starred, is now
+  ai-job-search-dev/ai-job-search, and was one star stored under two names. It
+  is a field, written where GitHub answers one, so no row changes identity and
+  no migration is owed; rows written before 2.11.0 lack it, and `-migrate`
+  asks GitHub about their names instead. Graphite writes no path for it on
+  these five and keeps the one `gh_repo` has always had.
+- **`-migrate -yes` removes the run rows a later row of the same run
+  replaces.** A fourth kind of migration, a prune, removes rows this release
+  no longer writes, and only where the store holds the row that replaces each:
+  `2.11.0/gh_workflow_run/superseded` names 44 of the 135 rows of 90 runs in
+  production, 23 rows waiting for approval of runs GitHub then concluded in
+  place, 19 waiting rows of runs approved into a new attempt, and the two runs
+  of jmrplens/pe-mcp-intraweb stored again where GitHub moved their
+  `updated_at` months later, with durations of 15,568,722 s and 13,870,782 s,
+  which 2.10.0 left to be removed by hand. Rows of one second are never
+  compared, a run with two final conclusions in one attempt is left whole and
+  named whatever the store's status, and the 46 rows waiting with nothing
+  after them stay: 42 are the only record of runs GitHub has deleted, and the
+  others become removable once their run ends and this release writes the end,
+  which is why `-migrate` asks again in a store the prune was applied to. The
+  plan counts each part and shows up to five rows of each beside the row that
+  replaces it. Like a move, a prune is never applied by a start, under any
+  `migrate` setting, nor by the Action. InfluxDB 3 writes every other row to a
+  file beside the state file, sets the table aside (the server keeps the copy
+  72 hours) and writes it back, and a `-migrate -yes` stopped after the table
+  was set aside keeps the prune pending until the next one writes the file
+  back, rather than reading the short table as having nothing to remove;
+  PostgreSQL deletes in one transaction after a copy; Elasticsearch after a
+  clone, by the `_id` each document was read with; the SQL file gets one `DO`
+  block and Telegraf the statement; InfluxDB 2 and Graphite keep the rows, and
+  the plan says so. Measured read-only against production on 2026-12-09: the
+  candidate read took 0.42 s on InfluxDB 3 and the rule named the same 44 rows
+  as the day before.
+- **`-migrate -yes` removes the rows a renamed repository left under both
+  names.** A repository renamed or transferred keeps its id, but every row is
+  keyed by its name, so a store that read it before and after the rename holds
+  each item read again twice, once under each name at one instant, and the
+  panels that add up every repository count those rows twice. `-migrate` now
+  finds each rename in three places: the state file, each store holding one id
+  under two names, and GitHub, which it asks with `followRenames` about every
+  old name and every name of somebody else's repository the account-wide
+  measurements hold. Where a store's newest rows under both names tie, as a
+  star read again does, GitHub decides which name is the new one. Before
+  anything is removed it asks GitHub again whether the old name still leads to
+  the same id; a name another repository holds since is refused, and a rename
+  that only changed the letter case counts as one. It then removes only the
+  old name's rows whose instant and every other tag the new name also holds,
+  in the same pass over each table as a prune, and the plan counts what stays.
+  Every other row of the old name stays, since it is history GitHub may no
+  longer serve. A row that carries another repository's id is never removed,
+  nor is a folded row that counts more than the new one. Graphite and InfluxDB
+  2 are noted. The SQL file and Telegraf's operator get one guarded block per
+  measurement with a `full_name` tag, which does nothing where a table or a
+  tag column is missing. Measured against production on 2026-12-09:
+  jmrplens/cxxward, renamed jmrplens/safekeel, holds 1,262 rows under both
+  names in ten measurements (499 artifacts, 294 commits, 159 runs), and 59,717
+  other rows stay under the old name; two transferred repositories hold a star
+  and a discussion comment twice. Finding and checking the renames costs 30
+  GraphQL points in 16.7 s, and the whole plan about 45 s. A start never
+  removes them and asks GitHub nothing; it reads the last thirty days of each
+  store and warns. The removal has not been applied to production.
+- **Dashboards: every advisory whatever the range, alerts by when they were
+  resolved, no "(none)" bar, and a run that waited for approval is no
+  failure.** The three advisory tables read their whole history, as their
+  descriptions promised: GHSA-fq4c-jvch-7jr8, published on 2026-10-25, was in
+  no thirty days on 2026-12-08. "Time to resolve an alert" and "Scanning
+  alerts resolved" list the alerts resolved in the range, whenever raised,
+  with a Resolved column: over thirty days, 33 against 26 and 113 against 108.
+  Elasticsearch and Graphite still read the alerts raised in the range and say
+  so. Languages starred leaves out the stars of a repository GitHub detects no
+  language in, the fourth bar of production's 98 stars, in the four stores
+  that draw it. A run stored while it waited for approval counts as undecided,
+  no longer as a failure in "Workflows that keep failing", its twins and
+  "Commits behind a red branch", whose filter became a `CASE`: InfluxDB 3
+  Enterprise 3.12.3 answers `NOT IN` (three values)
+  `OR conclusion = 'cancelled'` with the canceled runs alone, and the table
+  listed 66 commits over thirty days where the runs held 342. "Workflows that keep failing"
+  names the workflow file, and Run duration over time, Stars over time, Stars
+  by repository, the calendar, Forks, Rules bypassed and Container tags
+  published say what they count. The Continuous integration and Security
+  screenshots are retaken from the demonstration account on this release's
+  dashboard.
+- **InfluxDB 3's move became one rewrite that a prune shares, and each store
+  that keeps rows has a Pruner.** Every kept row of a table is spooled beside
+  the state file, `<state>-rewrite-<measurement>.lp.gz` for a prune and the
+  move's own file for a move, so a spool 2.10.0 left is resumed as it was; the
+  table is set aside once, written back and checked day by day, and the rows
+  removed are asked for again. Every reason one `-migrate -yes` has to remove
+  rows of a measurement in a store is one pass, after any move of the table,
+  and a table holding none of the rows named is never spooled. A resumed
+  rewrite records applied exactly the steps its spool names, and a prune killed
+  before its delete reached the server applies nothing. PostgreSQL copies the
+  table and deletes each row by its instant and every key column with
+  `IS NOT DISTINCT FROM`, so a tag column holding NULL is matched; Elasticsearch
+  clones the index and deletes by the `_id` each document was read with, never
+  one computed again. Every store refuses an identity that names two rows
+  before it changes anything. The SQL file's block is held by a tokenizer that
+  refuses any statement naming a table but the one measurement. InfluxDB 3
+  Enterprise's own row deletes are not used: they are asynchronous, keep no
+  copy, and Core lacks them. The containerised suite applies the prune and a
+  rename with `-migrate -yes` in InfluxDB 3.12.3 Core, PostgreSQL 19.0 and
+  Elasticsearch 9.5.7 and in the SQL file replayed into PostgreSQL, holds every
+  store to its seed less exactly the rows named, row by row and value by
+  value, and draws "Runs in range" and "Usage by repository" alike in each of
+  them after it, Graphite unchanged; its run on this release, 77 tests in
+  457 s, passed after the first found that last test asking InfluxDB 3 for a
+  table its fixture never made.
+- **Not measured.** GitHub's 30-day expiry of a run awaiting approval; how
+  long GitHub keeps a rename's redirect when the name is not reused; the
+  rewrite of the twelve production tables a `-migrate -yes` would touch
+  (1,308 rows of 332,400, two to four minutes by estimate from 2.10.0's move);
+  the GraphQL cost of `gh_notification`'s distinct names; the file counts of
+  the advisory and resolved-alert tables on an InfluxDB 3 Core store, which now
+  read their whole history.
+
 ## 2.10.0 - 2026-12-08
 
 - **Upgrading: the move of runs and jobs waits for `-migrate -yes`, run with

@@ -33,8 +33,9 @@ ghchronicle -config /etc/ghchronicle/config.yaml -migrate
 ```
 
 Imprime un bloque por almacén y una línea por cambio, y no cambia nada: a los
-almacenes se les hacen preguntas, a GitHub solo se le pide la lista de
-repositorios, y el fichero de estado se lee y nunca se escribe. Un almacén al
+almacenes se les hacen preguntas, a GitHub se le pide la lista de
+repositorios y si los nombres que dejó un repositorio renombrado llevan adonde
+llevaban, y el fichero de estado se lee y nunca se escribe. Un almacén al
 que se le puede preguntar decide por sí mismo; uno al que no, lo decide lo que
 el fichero de estado recuerda de él.
 
@@ -940,6 +941,90 @@ el instante movido se quedan hasta que se borren a mano: son las filas de
 los 35 días que puede durar una ejecución. Desde la 2.11.0, `-migrate -yes`
 quita cada una donde el almacén guarda la fila en la que terminó la ejecución:
 ver [qué hace una poda en cada almacén](#qué-hace-una-poda-en-cada-almacén).
+
+## A la 2.11.0
+
+### Parar, planificar, aplicar, arrancar
+
+La 2.11.0 cambia lo que se escribe desde su primer arranque, y nada de lo que
+cambia en las filas ya guardadas lo aplica un arranque. Ahí se deben dos cosas:
+[la poda](#qué-hace-una-poda-en-cada-almacén) de las filas de ejecuciones que
+sustituye una fila posterior de la misma ejecución,
+`2.11.0/gh_workflow_run/superseded`, y [las filas que un repositorio renombrado
+dejó bajo los dos nombres](#lo-que-deja-un-repositorio-renombrado). Ninguna se
+aplica sola con ningún valor de `migrate`, ni desde la Action, así que la
+actualización son los pasos de [aplicarlo a mano](#aplicarlo-a-mano) con el
+plan leído en medio:
+
+```sh
+systemctl stop ghchronicle
+ghchronicle -config /etc/ghchronicle/config.yaml -migrate
+ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes
+systemctl start ghchronicle
+```
+
+Hasta entonces cada arranque dice lo que se debe, en `WARN`, una vez por
+migración y almacén y una vez por cambio de nombre y almacén, con las dos
+órdenes; una línea cada una en el registro, partida y acortada aquí:
+
+```text
+level=WARN msg="migration pending" sink=influxdb measurement=gh_workflow_run
+  migration=2.11.0/gh_workflow_run/superseded why="a run waiting for approval ..."
+  not_applied="a prune rewrites the table, and only -migrate -yes applies one: ..."
+  plan="ghchronicle -config /etc/ghchronicle/config.yaml -migrate"
+  apply="ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes"
+level=WARN msg="repository renamed: rows of the old name are doubled" sink=influxdb
+  id=1475026730 from=jmrplens/cxxward to=jmrplens/safekeel found="..."
+  plan="ghchronicle -config /etc/ghchronicle/config.yaml -migrate"
+  apply="ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes"
+```
+
+Un arranque solo hace a cada almacén preguntas acotadas: las filas candidatas
+de la poda, que tardaron 0,42 segundos en el InfluxDB 3 de producción el
+2026-12-09 y se preguntan en cada arranque hasta que la poda se aplica, o a
+Elasticsearch solo las ejecuciones con una fila esperando aprobación; y los
+últimos treinta días de ids bajo dos nombres, 0,035 segundos allí. A GitHub no
+le pregunta nada. Ninguno de los dos cambios altera lo que escribe un destino,
+así que un almacén que no responde no retiene nada.
+
+`-migrate` cuesta más, y pregunta a GitHub: unos 45 segundos el plan entero en
+producción, 30 puntos de GraphQL en 16,7 segundos de ellos para encontrar y
+comprobar los cambios de nombre. `-migrate -yes` vuelve a hacer el plan, vuelve
+a preguntar a GitHub antes de quitar las filas de un cambio de nombre, y
+reescribe cada tabla una vez, tenga las razones que tenga para quitarle filas.
+En producción son doce tablas de 332.400 filas de las que quita 1.308, lo que,
+por el movimiento de la 2.10.0, debería llevar de dos a cuatro minutos, sin
+medir; InfluxDB 3 guarda 72 horas cada tabla que aparta, y las copias de
+PostgreSQL y los clones de Elasticsearch se quitan 24 horas después. El
+fichero junto al de estado guarda cada fila que se conserva de la tabla que se
+está reescribiendo, así que ese disco necesita sitio para la mayor de ellas
+mientras corre. Cada instancia que escribe en un almacén tiene que correr la
+2.11.0 antes: una que siga en la 2.10.0 vuelve a escribir una ejecución que
+espera aprobación, y el plan vuelve a mostrar la poda pendiente.
+
+### Una ejecución que espera aprobación se retiene
+
+Una ejecución de un workflow que espera aprobación ya no se escribe mientras
+espera. Se retiene en el fichero de estado, `held_runs`, se pregunta por ella en
+cada pasada hasta que concluye, y se escribe una vez, como concluyó. La primera
+pasada de actions de cada repositorio pide a GitHub las ejecuciones que siguen
+esperando, una petición al día por repositorio, gratis cuando nada cambió, lo
+que vuelve a retener las que se escribieron mientras esperaban. La Action solo
+las conserva con [su fichero de estado en caché](/ghchronicle/es/install/actions/):
+sin él, una ejecución cerrada sin aprobación entre dos ejecuciones de la Action,
+una vez detrás de las páginas que lee una, no tiene fila.
+
+### Un repositorio se conoce por su id
+
+El primer arranque anota el id de GitHub de cada repositorio en `repo_ids`.
+Desde entonces un repositorio renombrado o transferido se sigue leyendo con su
+nombre nuevo, con las marcas guardadas bajo el antiguo llevadas a él, y un
+aviso: `repository renamed; -migrate removes the rows both names hold`. Un
+nombre de `targets.repos` que GitHub sirve ahora con otro se recoge una vez,
+con el nombre de GitHub, con un aviso para que se actualice la configuración.
+Un cambio de nombre anterior a la actualización no lo encuentra el listado, que
+aún no tiene ningún id anotado, pero `-migrate` lo encuentra en los almacenes o
+en GitHub.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
