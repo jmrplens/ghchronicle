@@ -158,7 +158,8 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   owed, or the change is not applied, the rename waits for the `-migrate -yes`
   that pays it. Graphite and InfluxDB 2 are noted. The SQL file
   and Telegraf's operator get one guarded block per measurement with a
-  `full_name` tag, which does nothing where the table is missing and reads a
+  `full_name` tag their record does not say the rename was settled in, which
+  does nothing where the table is missing and reads a
   tag column the table lacks as empty on both rows, as the stores that are
   asked compare a tag a row lacks. Measured against production on 2026-12-09:
   jmrplens/cxxward, renamed jmrplens/safekeel, holds 1,262 rows under both
@@ -167,7 +168,24 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   and a discussion comment twice. Finding and checking the renames costs 30
   GraphQL points in 16.7 s, and the whole plan about 45 s. A start never
   removes them and asks GitHub nothing; it reads the last thirty days of each
-  store and warns. The removal has not been applied to production.
+  store and warns. A rename is looked for in every measurement a collector
+  writes with a `full_name` tag, 85, and each store's record names the ones it
+  was settled in, `renamed_in`. The build that first applied the removal to
+  production, on 2026-12-09, looked in 81: it read the list from
+  `identity.json`, made from a sweep of the suites' own account, which writes
+  no `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` or
+  `gh_issue_event`. It removed the renames' 1,264 rows and recorded all three
+  removed while 9 rows of jmrplens/cxxward stayed under both names, 8 commit
+  days and the day it was created, and nothing would have looked again. The
+  sweep now adds what that account lacks, a test fails when a collector writes
+  a measurement the file does not hold, and another holds the dashboards' tag
+  table to it. A record that names fewer measurements than there are, or none,
+  as that build's do, is not settled: a start warns of it naming them,
+  `-migrate` counts every measurement in a store it can ask whatever the
+  record says, which in production finds those 9 rows and nothing else, and
+  the SQL file and Telegraf are handed a block for each measurement their
+  record does not name. Once `-migrate -yes` has removed what it found, or
+  found nothing, the record names all 85 and a start no longer asks.
 - **Dashboards: every advisory whatever the range, alerts by when they were
   resolved, no "(none)" bar, and a run that waited for approval is no
   failure.** The three advisory tables read their whole history, as their

@@ -307,6 +307,23 @@ both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
 repositories somebody else transferred, a star given and a discussion comment
 each, for 30 points in 16.7 seconds.
 
+A rename is looked for in every measurement a collector writes with a
+`full_name` tag, 85, and each store's record in the state file names the ones it
+was settled in there. Builds of 2.11.0 before its release looked in 81: the list
+lacked `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` and
+`gh_issue_event`, since the sweep it is made from never wrote them, and in
+production that build recorded `jmrplens/cxxward` removed while 9 of its rows
+stayed under both names, 8 commit days in `gh_contribution_day_repo` and its
+creation in `gh_repo_created` (measured on 2026-12-09; the other two renames
+hold nothing there). A record that names fewer measurements than there are,
+or none, as every record those builds made, is not settled: a start warns of it
+with `repository renamed: the old name's rows were not looked for in every
+measurement`, naming them; `-migrate` counts every measurement in a store it
+can ask, whatever the record says, and finds those 9 rows pending; and the SQL
+file and Telegraf are handed a block for each measurement their record does not
+name. Once `-migrate -yes` has removed what it found, or found nothing, the
+record names all 85 and a start is quiet about it.
+
 Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
 every other tag the new name also holds, which are the same item read twice.
 Every other row of the old name stays under that name: it is history GitHub may
@@ -325,7 +342,8 @@ wrote read as well, and while that refill is still owed, or the change is not
 applied, the rename waits for the `-migrate -yes` that pays it.
 Graphite and InfluxDB 2 are a note, and Loki, OTLP and the Prometheus exporter
 keep nothing to remove. The SQL file is written one `DO` block per measurement
-that carries `full_name`, each a single `DELETE` that compares the same columns
+that carries `full_name` and that its record does not say the rename was
+settled in, each a single `DELETE` that compares the same columns
 and does nothing where the table is not there; a tag column the table lacks is
 read as empty on both rows, as the stores that are asked compare a tag a row
 lacks. Telegraf's operator is printed the same blocks.

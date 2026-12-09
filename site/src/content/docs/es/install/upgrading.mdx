@@ -325,6 +325,25 @@ nombres en diez medidas (499 artefactos, 294 commits, 159 ejecuciones), y dos
 repositorios que otra persona transfirió, una estrella dada y un comentario de
 discusión cada uno, por 30 puntos en 16,7 segundos.
 
+Un cambio de nombre se busca en cada medida que un recolector escribe con una
+etiqueta `full_name`, 85, y el registro de cada almacén en el fichero de estado
+nombra aquellas en las que quedó resuelto allí. Las compilaciones de 2.11.0
+anteriores a su publicación buscaban en 81: a la lista le faltaban
+`gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` y
+`gh_issue_event`, porque el barrido del que sale nunca las escribía, y en
+producción esa compilación anotó `jmrplens/cxxward` como quitado mientras 9 de
+sus filas seguían bajo los dos nombres, 8 días de commits en
+`gh_contribution_day_repo` y su creación en `gh_repo_created` (medido el
+2026-12-09; los otros dos cambios no guardan nada ahí). Un registro que nombra
+menos medidas de las que hay, o ninguna, como todos los que hicieron esas
+compilaciones, no está resuelto: un arranque avisa con `repository renamed: the
+old name's rows were not looked for in every measurement`, nombrándolas;
+`-migrate` cuenta todas las medidas en un almacén al que puede preguntar, diga
+lo que diga el registro, y encuentra pendientes esas 9 filas; y al fichero SQL y
+a Telegraf se les da un bloque por cada medida que su registro no nombra. Cuando
+`-migrate -yes` ha quitado lo que encontró, o no encontró nada, el registro
+nombra las 85 y un arranque ya no avisa de él.
+
 De las filas del nombre antiguo, `-migrate -yes` quita solo aquellas cuyo
 instante y cada una de cuyas otras etiquetas también tiene el nombre nuevo, que
 son el mismo elemento leído dos veces. Cualquier otra fila del nombre antiguo se
@@ -345,7 +364,8 @@ la relectura, leyendo también las tablas que escribió, y mientras esa relectur
 se siga debiendo, o el cambio no esté aplicado, el cambio de nombre espera al
 `-migrate -yes` que la paga. Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el exportador de
 Prometheus no guardan nada que quitar. En el fichero SQL se escribe un bloque
-`DO` por cada medida que lleva `full_name`, cada uno un único `DELETE` que
+`DO` por cada medida que lleva `full_name` y en la que su registro no dice que
+el cambio quedó resuelto, cada uno un único `DELETE` que
 compara las mismas columnas y no hace nada donde la tabla no está; una columna
 de etiqueta que la tabla no tiene se lee vacía en las dos filas, como comparan
 los almacenes a los que se pregunta una etiqueta que a una fila le falta. A
