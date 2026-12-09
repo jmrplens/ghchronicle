@@ -29,6 +29,10 @@ import (
 // them, keeps what the old name alone holds, and records the rename settled
 // in every measurement, and a second -migrate -yes finds nothing.
 
+// firstMissed is the measurements with a full_name tag that builds of 2.11.0
+// before its release did not look for a rename in.
+var firstMissed = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_repo_archived", "gh_repo_created"}
+
 const (
 	renameSettledNamespace = "migrate211renamed"
 	renameSettledReplay    = "migrate211renamedsql"
@@ -146,11 +150,12 @@ func TestARenameRecordedBeforeEveryMeasurementWasListedIsLookedForAgain(t *testi
 	holdExactly(t, "after -migrate -yes", heldSets(ctx, t, s, renameSettledNamespace, renameSettledReplay, points),
 		kept, append(slices.Clone(stores), "sql")...)
 	renameRecordedIn(t, dir, append(slices.Clone(stores), "sql"), migrate.Named())
-	// A record that named nowhere is handed every block again: the file
-	// may have been replayed into a store the first blocks never reached.
-	if n := sqlBlocks(t, dir) - firstBlocks; n != len(migrate.Named()) {
-		t.Errorf("-migrate -yes wrote %d blocks into the file, want one for each of the %d measurements with a "+
-			"full_name tag", n, len(migrate.Named()))
+	// A record that names nowhere is handed a block only for each of the
+	// four the first builds' list lacked: the blocks the first -migrate -yes
+	// wrote for every other measurement are in the file, and replay with it.
+	if n := sqlBlocks(t, dir) - firstBlocks; n != len(firstMissed) {
+		t.Errorf("-migrate -yes wrote %d blocks into the file, want one for each of the %d the first builds "+
+			"never looked in", n, len(firstMissed))
 	}
 	blocks := sqlBlocks(t, dir)
 

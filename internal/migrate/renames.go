@@ -85,10 +85,13 @@ type RenameItem struct {
 	// cannot be asked, those its record does not say it was settled in.
 	// What a removal is recorded as settled in.
 	In []string
-	// Unsettled is the measurements with a full_name tag that a rename the
-	// store's record says was removed was never looked for in: the list it
-	// was looked for in then lacked them.
+	// Unsettled is the measurements of relisted that a rename the store's
+	// record says was removed was never looked for in: the list it was
+	// looked for in then lacked them.
 	Unsettled []string
+	// listed is how many measurements with a full_name tag the record of a
+	// removal names, none for a record made before it named any.
+	listed int
 }
 
 // Label names the rename the way every line about it does.
@@ -121,6 +124,17 @@ const renamedOnlyByYes = "a rename's doubles are removed only by -migrate -yes, 
 var accountWide = []string{
 	"gh_star_given", "gh_external_contribution", "gh_upstream_repo", "gh_discussion_comment", "gh_notification",
 }
+
+// relisted is the measurements with a full_name tag that the list a rename
+// is looked for in lacked when builds of 2.11.0 before its release recorded
+// removals, since the sweep identity.json is made from wrote none of them. A
+// removal on record is looked for again in these alone, where the record does
+// not name them. A measurement a later release adds reopens nothing: its
+// collector writes the name GitHub answers with when it reads, so it holds no
+// row of a name given up before it was first written, and a record that lacks
+// it is settled. One found missing from the list after a removal was recorded
+// belongs here.
+var relisted = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_repo_archived", "gh_repo_created"}
 
 // followTheName is the tags a rename changes with the full name: what two
 // rows of one item under the two names differ by.
@@ -490,7 +504,7 @@ func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker te
 		// A start counts nothing: the join is -migrate's, at tens of seconds.
 		ri.Status, ri.Evidence = Pending, "-migrate counts the rows both names hold"
 		if applied {
-			ri.Evidence = unsettledSaid(appliedAt, settledOf(ri.Unsettled), ri.Unsettled) + "; -migrate counts the rows " +
+			ri.Evidence = unsettledSaid(appliedAt, ri.listed, ri.Unsettled) + "; -migrate counts the rows " +
 				"both names hold there"
 		}
 		return ri
@@ -507,21 +521,27 @@ type renameRecord struct {
 }
 
 // recordedRename reads a store's record of a rename, nil for none, and sets
-// on the item where it is still to be looked for. A removal is settled only
-// in the measurements its record names: one recorded before a measurement
-// was in the list is looked for there again, and only there where the store
-// cannot be asked.
+// on the item where it is still to be looked for: every measurement with a
+// full_name tag for a rename not removed, and for one removed, those of
+// relisted its record does not name, which is where a store that cannot be
+// asked is handed the rule again.
 func recordedRename(rec *run.StoreRecord, key string, ri *RenameItem) renameRecord {
 	var r renameRecord
 	if rec != nil {
 		r.at, r.applied = rec.Renames[key]
 	}
-	unsettled, _ := rec.RenameUnsettled(key, Named())
-	r.settled = r.applied && len(unsettled) == 0
-	ri.In = unsettled
-	if r.applied {
-		ri.Unsettled = unsettled
+	if !r.applied {
+		ri.In = Named()
+		return r
 	}
+	ri.Unsettled, _ = rec.RenameUnsettled(key, relisted)
+	ri.In = ri.Unsettled
+	for _, m := range rec.RenamedIn[key] {
+		if slices.Contains(Named(), m) {
+			ri.listed++
+		}
+	}
+	r.settled = len(ri.Unsettled) == 0
 	return r
 }
 
@@ -535,7 +555,7 @@ func renameUnasked(st store, sp *StorePlan, ri RenameItem, r renameRecord) Renam
 	ri.Status, ri.Evidence = Pending, "this store cannot be asked, and what it is replayed into or feeds may "+
 		"hold rows under both names: only the removal recorded as done says otherwise"
 	if r.applied {
-		ri.Evidence = unsettledSaid(r.at, settledOf(ri.Unsettled), ri.Unsettled) + "; " + ri.Evidence
+		ri.Evidence = unsettledSaid(r.at, ri.listed, ri.Unsettled) + "; " + ri.Evidence
 	}
 	ri.Action = renameAction(st, sp.Server, ri.Rename, nil, len(ri.In))
 	return ri
@@ -598,7 +618,7 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 		ri.Status, ri.Evidence = Pending, doubledSaid(ri.Rename, ri.Doubled)
 		switch {
 		case applied && len(ri.Unsettled) > 0:
-			ri.Evidence += "; " + unsettledSaid(appliedAt, settledOf(ri.Unsettled), ri.Unsettled)
+			ri.Evidence += "; " + unsettledSaid(appliedAt, ri.listed, ri.Unsettled)
 		case applied:
 			ri.Evidence += fmt.Sprintf("; the state file records them removed on %s, and rows both names hold "+
 				"are there again", appliedAt.UTC().Format(time.DateOnly))
@@ -691,25 +711,19 @@ func byMeasurement(counts map[string]int) (total int, clause string) {
 	return total, clause
 }
 
-// settledOf is the measurements with a full_name tag that are not among
-// those a recorded rename was never looked for in.
-func settledOf(unsettled []string) []string {
-	return slices.DeleteFunc(Named(), func(m string) bool { return slices.Contains(unsettled, m) })
-}
-
 // unsettledSaid is the clause of a removal recorded before the measurements
-// named were in the list a rename is looked for in: settled names the ones
-// the record says it was looked for in, none where the record says nothing
-// of them.
-func unsettledSaid(at time.Time, settled, unsettled []string) string {
+// unsettled were in the list a rename is looked for in: listed is how many
+// the record names, none for a record that names no measurement.
+func unsettledSaid(at time.Time, listed int, unsettled []string) string {
 	when := at.UTC().Format(time.DateOnly)
-	if len(settled) == 0 {
+	if listed == 0 {
 		return fmt.Sprintf("the state file records the rows both names hold removed on %s without the "+
-			"measurements they were looked for in, which a build of 2.11.0 before its release did not record, and "+
-			"whose list lacked four with a full_name tag, so all %d are looked at again", when, len(unsettled))
+			"measurements they were looked for in, as only builds of 2.11.0 before its release recorded it, whose "+
+			"list lacked %s, which %s looked at now", when, sample(unsettled),
+			plural(len(unsettled), "is", "are"))
 	}
 	return fmt.Sprintf("the state file records the rows both names hold removed on %s in %d %s with a full_name "+
-		"tag, and %s %s not among them", when, len(settled), plural(len(settled), "measurement", "measurements"),
+		"tag, and %s %s not among them", when, listed, plural(listed, "measurement", "measurements"),
 		sample(unsettled), plural(len(unsettled), "was", "were"))
 }
 

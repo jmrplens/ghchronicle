@@ -36,11 +36,11 @@ type StoreRecord struct {
 	// not a registry entry: it happens at run time, to any repository.
 	Renames map[string]time.Time `json:"renames,omitempty"`
 	// RenamedIn is, by Rename.Key, every measurement the rename's doubles
-	// were looked for and removed in. A rename in Renames is settled only in
-	// these: up to 2.11.0's first build the list it was looked for in lacked
-	// four measurements with a full_name tag, and a record without this
-	// field, or one a later release's new measurement is missing from, is
-	// looked at again there.
+	// were looked for and removed in. Up to 2.11.0's release the list a
+	// rename was looked for in lacked four measurements with a full_name
+	// tag, and a record without this field, or without those four, is looked
+	// at again in them (migrate's relisted). A measurement a later release
+	// adds is not: its rows carry the name GitHub answered with when read.
 	RenamedIn map[string][]string `json:"renamed_in,omitempty"`
 	// NotNeeded is when a start found the store holding nothing of a
 	// migration's old shape. A later start takes the record's word for it

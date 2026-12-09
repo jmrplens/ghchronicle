@@ -23,7 +23,9 @@ var missedAtFirst = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_r
 
 // lookedAtFirst is every measurement with a full_name tag but those four:
 // what a record made by a build that lacked them settled.
-func lookedAtFirst() []string { return settledOf(missedAtFirst) }
+func lookedAtFirst() []string {
+	return slices.DeleteFunc(Named(), func(m string) bool { return slices.Contains(missedAtFirst, m) })
+}
 
 // missedDoubles is what production held of the rename in the two of the four
 // that had rows: the day of the repository's creation and its commit days,
@@ -54,10 +56,10 @@ func missedDoubles() map[string]map[string][]teardown.Row {
 
 // TestAStartSaysARenameRecordedBeforeAMeasurementWasListed: a start trusts a
 // record of a rename removed only in the measurements it names. One made by a
-// build whose list lacked four is warned of, naming them, and one that names
-// no measurement at all, which every record 2.11.0 made before its release
-// is, is warned of in all of them; a start still counts nothing, and a record
-// naming every measurement is settled.
+// build whose list lacked four is warned of, naming them, and so is one that
+// names no measurement at all, which every record 2.11.0 made before its
+// release is; a start still counts nothing, and a record naming every
+// measurement is settled.
 func TestAStartSaysARenameRecordedBeforeAMeasurementWasListed(t *testing.T) {
 	t.Parallel()
 	in, stores, _ := renameInput(t, nil)
@@ -75,9 +77,11 @@ func TestAStartSaysARenameRecordedBeforeAMeasurementWasListed(t *testing.T) {
 			"gh_contribution_day_repo, gh_issue_event, gh_repo_archived, gh_repo_created were not among them") {
 		t.Errorf("the rename settled in 81 is %s, unsettled %v: %s", influx.Status, influx.Unsettled, influx.Evidence)
 	}
-	if pg := renameOf(t, p, "postgres"); pg.Status != Pending || len(pg.Unsettled) != len(Named()) ||
-		!strings.Contains(pg.Evidence, "without the measurements they were looked for in") {
-		t.Errorf("the rename recorded with no list is %s, unsettled %d: %s", pg.Status, len(pg.Unsettled), pg.Evidence)
+	if pg := renameOf(t, p, "postgres"); pg.Status != Pending || !slices.Equal(pg.Unsettled, missedAtFirst) ||
+		!strings.Contains(pg.Evidence, "without the measurements they were looked for in, as only builds of "+
+			"2.11.0 before its release recorded it, whose list lacked gh_contribution_day_repo, gh_issue_event, "+
+			"gh_repo_archived, gh_repo_created, which are looked at now") {
+		t.Errorf("the rename recorded with no list is %s, unsettled %v: %s", pg.Status, pg.Unsettled, pg.Evidence)
 	}
 	if es := renameOf(t, p, "elasticsearch"); es.Status != Applied || !es.Recorded {
 		t.Errorf("the rename settled in every measurement is %s: %s", es.Status, es.Evidence)
@@ -204,6 +208,41 @@ func TestTheSQLFileIsHandedOnlyWhatItsRecordNeverNamed(t *testing.T) {
 	}
 }
 
+// TestTheSQLFileRecordedWithNoListIsHandedTheFourAndSettled: a SQL file
+// whose record names no measurement, as the first builds left every record,
+// already holds their blocks for every measurement but the four, which
+// replay with the file. It is handed those four, and its record then names
+// every measurement, so it is not handed anything again.
+func TestTheSQLFileRecordedWithNoListIsHandedTheFourAndSettled(t *testing.T) {
+	t.Parallel()
+	in, _, _ := renameInput(t, nil)
+	key := renameKeyOf()
+	in.State.Stores["sql"].Renames = map[string]time.Time{key: renamedAt}
+	d := &dropRecorder{}
+	when := time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)
+	a := Applying{
+		Config: in.Config, State: in.State, Save: func() error { return nil },
+		Appliers: map[string]Applier{"sql": Dropping{Sink: d, Path: "points.sql"}},
+		Now:      func() time.Time { return when }, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	chosen, _ := Make(t.Context(), in).Pending(false)
+	chosen = slices.DeleteFunc(chosen, func(c Chosen) bool { return c.Store != "sql" || c.Rename == nil })
+	done, err := a.Apply(t.Context(), chosen)
+	if err != nil || len(done.Results) != 1 || done.Results[0].Err != nil {
+		t.Fatalf("applied %+v, %v", done.Results, err)
+	}
+	if len(d.statements) != len(missedAtFirst) {
+		t.Errorf("the file was written %d blocks, want one for each of the %d the first builds never looked in",
+			len(d.statements), len(missedAtFirst))
+	}
+	if rec := in.State.Stores["sql"]; !slices.Equal(rec.RenamedIn[key], Named()) {
+		t.Errorf("the SQL file's record names %d measurements, want all %d", len(rec.RenamedIn[key]), len(Named()))
+	}
+	if again := renameOf(t, Make(t.Context(), in), "sql"); again.Status != Applied {
+		t.Errorf("the SQL file handed the four is %s: %s", again.Status, again.Evidence)
+	}
+}
+
 // TestMigrateYesSettlesAnEarlierRemovalFoundClean: a store whose record names
 // no measurement, counted clean by -migrate in every one, is settled in all
 // of them by -migrate -yes, keeping the date the rows were removed on, so
@@ -243,5 +282,54 @@ func TestARenameRecordNamesEveryMeasurementItIsSettledIn(t *testing.T) {
 	key := run.Rename{RepoID: renameID, From: oldName}.Key()
 	if got := in.State.Stores["postgres"].RenamedIn[key]; !slices.Equal(got, Named()) {
 		t.Errorf("postgres is settled in %v, want all %d measurements with a full_name tag", got, len(Named()))
+	}
+}
+
+// TestAMeasurementListedAfterARemovalReopensNothing: a record that names
+// every measurement the first builds missed is settled, whatever else it
+// lacks. That is what every record looks like to a later release that adds a
+// measurement with a full_name tag, whose rows are written under the name
+// GitHub answers with then and so hold nothing of a name given up before:
+// a start trusts it without a warning, and a store that cannot be asked is
+// handed no block.
+func TestAMeasurementListedAfterARemovalReopensNothing(t *testing.T) {
+	t.Parallel()
+	in, _, _ := renameInput(t, nil)
+	in.TrustRecord, in.Resolve = true, nil
+	key := renameKeyOf()
+	lacking := slices.DeleteFunc(Named(), func(m string) bool { return m == "gh_star_day" })
+	stores := []string{"influxdb", "postgres", "elasticsearch", "sql", "telegraf"}
+	for _, name := range stores {
+		in.State.Stores[name].MarkRenamed(key, lacking, renamedAt)
+	}
+	p := Make(t.Context(), in)
+	for _, name := range stores {
+		if ri := renameOf(t, p, name); ri.Status != Applied || !ri.Recorded || len(ri.Unsettled) > 0 {
+			t.Errorf("%s, recorded in every measurement but one a later release could add, is %s, unsettled %v: %s",
+				name, ri.Status, ri.Unsettled, ri.Evidence)
+		}
+	}
+	var log bytes.Buffer
+	Start{
+		Plan: p, Auto: true, State: in.State, Now: in.Now, DryRun: "ghchronicle -migrate",
+		Apply: "ghchronicle -migrate -yes", Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}.Decide(t.Context())
+	if got := linesOf(log.String(), "level=WARN", "repository renamed"); len(got) != 0 {
+		t.Errorf("a settled rename is warned of:\n%s", log.String())
+	}
+}
+
+// TestRelistedIsWhatTheFirstBuildsMissed pins the list a recorded removal is
+// looked for again in: the four the sweep did not write up to 2.11.0's
+// release, each still written with a full_name tag.
+func TestRelistedIsWhatTheFirstBuildsMissed(t *testing.T) {
+	t.Parallel()
+	if !slices.Equal(relisted, missedAtFirst) {
+		t.Errorf("relisted is %v, want %v", relisted, missedAtFirst)
+	}
+	for _, m := range relisted {
+		if !slices.Contains(Named(), m) {
+			t.Errorf("%s is relisted and has no full_name tag in identity.json", m)
+		}
 	}
 }

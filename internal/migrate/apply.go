@@ -667,7 +667,7 @@ func (a Applying) renamed(store string, items []Chosen, sets map[string]*dropSet
 			a.State.Stores[store] = rec
 		}
 		r.Outcome = renameOutcome(c, removed, asides, sets)
-		rec.MarkRenamed(key, renamedIn(c), a.now())
+		rec.MarkRenamed(key, settledWith(rec, key, renamedIn(c)), a.now())
 		if err = a.Save(); err != nil {
 			a.Log.Error("rename not recorded: the state file was not saved", "sink", store, "rename", key, "err", err)
 		}
@@ -686,6 +686,20 @@ func renamedIn(c Chosen) []string {
 		return c.Rename.In
 	}
 	return Named()
+}
+
+// settledWith is what applying a rename settles it in: the measurements it
+// was looked for in, and for a rename the record already held removed, every
+// one outside relisted as well, which that earlier removal settled whatever
+// its record names. A store that cannot be asked is handed relisted alone,
+// and its record still names every measurement after.
+func settledWith(rec *run.StoreRecord, key string, in []string) []string {
+	if _, before := rec.Renames[key]; !before {
+		return in
+	}
+	return append(slices.Clone(in), slices.DeleteFunc(Named(), func(m string) bool {
+		return slices.Contains(relisted, m)
+	})...)
 }
 
 // carryOwed is the measurements with a full_name tag that a refill still owed
