@@ -410,6 +410,9 @@ type fakePruner struct {
 	order []string
 	err   error
 	reads int
+	// doubledFrom and doubledTo are what Doubled answers of every
+	// measurement.
+	doubledFrom, doubledTo []teardown.Row
 }
 
 func (f *fakePruner) Superseded(context.Context, string) ([]teardown.Row, error) {
@@ -420,7 +423,7 @@ func (f *fakePruner) Superseded(context.Context, string) ([]teardown.Row, error)
 func (f *fakePruner) Doubled(context.Context, string, []string, string, string) (fromRows, toRows []teardown.Row,
 	held int, err error,
 ) {
-	return nil, nil, 0, nil
+	return f.doubledFrom, f.doubledTo, len(f.doubledFrom), nil
 }
 
 func (f *fakePruner) Renamed(context.Context, time.Time) ([]teardown.RenamedID, error) {
@@ -709,5 +712,81 @@ func TestARunLeftWholeIsNamedWhateverTheStatus(t *testing.T) {
 	p.Print(&out)
 	if n := strings.Count(out.String(), said); n < 2 {
 		t.Errorf("the plan names the run left whole %d times:\n%s", n, out.String())
+	}
+}
+
+// TestAMoveWaitsForARewriteOfItsTable: a prune's rewrite of the runs stopped
+// after InfluxDB 3 set the table aside leaves it short or missing, and the
+// rows still in its spool come back on the second where nothing moved them.
+// The move reads only its own spool, so it is kept pending there rather than
+// found not needed, a start records nothing and keeps sending the second,
+// and -migrate -yes moves the table only once the prune's pass has written
+// it back. A move already applied stays applied.
+func TestAMoveWaitsForARewriteOfItsTable(t *testing.T) {
+	t.Parallel()
+	in, _ := pruneInput(t, nil)
+	spool := in.Config.RewriteFile("gh_workflow_run")
+	unfinishedSpool(t, spool, "gh_workflow_run")
+	it := itemOf(t, Make(t.Context(), in), "influxdb", runsMoved)
+	if it.Status != Pending || it.Unfinished || !strings.Contains(it.Evidence, "has not written all of "+spool+" back yet") {
+		t.Errorf("a move of a table a prune set aside is %s (unfinished %v): %s", it.Status, it.Unfinished, it.Evidence)
+	}
+	in.TrustRecord = true
+	s := Start{
+		Plan: Make(t.Context(), in), Auto: true, CanApply: func(string) bool { return true },
+		Service: true, State: in.State, Now: in.Now, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	s.Decide(t.Context())
+	if _, recorded := in.State.Stores["influxdb"].NotNeeded[runsMoved]; recorded {
+		t.Error("a start recorded the move not needed in a table a prune set aside")
+	}
+	if Instants(s.Plan, in.State)["influxdb"]["gh_workflow_run"] {
+		t.Error("a table a prune set aside is sent each run at its own instant")
+	}
+	in.State.Stores["influxdb"].MarkApplied(runsMoved, in.Now)
+	if it = itemOf(t, Make(t.Context(), in), "influxdb", runsMoved); it.Status != Applied {
+		t.Errorf("a move applied before the prune set the table aside is %s: %s", it.Status, it.Evidence)
+	}
+
+	store := &fakePruner{rows: []teardown.Row{closedRow, closedTrue}}
+	store.name = "influxdb"
+	a, chosen, _ := applyingPrune(t, store)
+	unfinishedSpool(t, a.Config.RewriteFile("gh_workflow_run"), "gh_workflow_run")
+	if _, err := a.Apply(t.Context(), []Chosen{chosen[1], chosen[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(store.order, []string{"prune gh_workflow_run", "move gh_workflow_run"}) {
+		t.Errorf("with the table set aside by a prune the store was handed %v, want the prune's pass first", store.order)
+	}
+}
+
+// TestARowTwoStepsNameIsRemovedAndCountedOnce: a run's row the prune removes
+// that is also a row of a rename's old name is named once in the set, so the
+// report counts the rows removed and not the reasons.
+func TestARowTwoStepsNameIsRemovedAndCountedOnce(t *testing.T) {
+	t.Parallel()
+	store := &fakePruner{rows: []teardown.Row{closedRow, closedTrue}}
+	store.name = "influxdb"
+	store.doubledFrom = []teardown.Row{closedRow}
+	store.doubledTo = []teardown.Row{runRowAt(101, 1, "action_required", shapesAt, "octocat/new-name", 0)}
+	a, chosen, _ := applyingPrune(t, store)
+	rename := Chosen{Store: "influxdb", Destination: chosen[0].Destination, Rename: &RenameItem{
+		Rename: run.Rename{RepoID: 7, From: "octocat/hello-world", To: "octocat/new-name"}, Status: Pending,
+		Doubled: map[string]int{"gh_workflow_run": 1},
+	}}
+	done, err := a.Apply(t.Context(), []Chosen{chosen[0], rename})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.specs) != 1 || len(store.specs[0].Drop) != 1 || len(store.specs[0].Steps) != 2 {
+		t.Fatalf("the store was handed %+v", store.specs)
+	}
+	for _, r := range done.Results {
+		if r.Err != nil {
+			t.Errorf("%s failed: %v", r.Label(), r.Err)
+		}
+		if r.Rename == nil && !strings.Contains(r.Outcome.Did, "removed the 1 row of gh_workflow_run named") {
+			t.Errorf("the prune's report says %q", r.Outcome.Did)
+		}
 	}
 }

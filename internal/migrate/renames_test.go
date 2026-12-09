@@ -506,6 +506,9 @@ type renameStore struct {
 	fakeClearer
 	specs  []teardown.PruneSpec
 	failOn string
+	// resumeOn is a measurement whose pass finishes a rewrite an earlier
+	// run left set aside, and says so with a ResumedError.
+	resumeOn string
 }
 
 func (r *renameStore) Name() string { return r.fakeStore.name }
@@ -514,6 +517,9 @@ func (r *renameStore) Prune(_ context.Context, spec teardown.PruneSpec, at time.
 	r.specs = append(r.specs, spec)
 	if spec.Measurement == r.failOn {
 		return teardown.Aside{}, fmt.Errorf("busy: %w", teardown.ErrUntouched)
+	}
+	if spec.Measurement == r.resumeOn {
+		return teardown.Aside{}, &teardown.ResumedError{Measurement: spec.Measurement}
 	}
 	return teardown.Aside{
 		Name:        spec.Measurement + "-" + at.UTC().Format("20060102T150405"),
@@ -704,5 +710,253 @@ func TestAStoreThatDoesNotAnswerLeavesItsRenameUnsettled(t *testing.T) {
 	}
 	if u := p.Unreached(); !slices.ContainsFunc(u, func(s string) bool { return strings.Contains(s, "rename "+oldName) }) {
 		t.Errorf("the unreached say %v", u)
+	}
+}
+
+// unfinishedSpool writes a rewrite's spool of the measurement as a run left it
+// once it had asked for the table to be set aside.
+func unfinishedSpool(t *testing.T, spool, measurement string) {
+	t.Helper()
+	if err := os.WriteFile(spool, []byte("gzip of the rows kept"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := `{"measurement":"` + measurement + `","rows":91,"clear_sent":"2026-12-09T08:30:00Z"}`
+	if err := os.WriteFile(spool+".json", []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestARewriteStoppedPartwayKeepsTheRenamePending: a rename's rewrite of a
+// table stopped after InfluxDB 3 set it aside leaves the table without the
+// days its spool has not written back, the old name's doubles among them, so
+// the count finds none there. The rename stays pending rather than recorded
+// done, and -migrate -yes hands that table a pass whatever it was found to
+// hold, which writes the spool back and fails the rename until it is counted
+// again from the whole table.
+func TestARewriteStoppedPartwayKeepsTheRenamePending(t *testing.T) {
+	t.Parallel()
+	in, stores, _ := renameInput(t, nil)
+	stores["influxdb"].doubled = map[string]map[string][]teardown.Row{"gh_commit": bothNames()["gh_commit"]}
+	spool := in.Config.RewriteFile("gh_artifact")
+	unfinishedSpool(t, spool, "gh_artifact")
+	p := Make(t.Context(), in)
+	ri := renameOf(t, p, "influxdb")
+	if ri.Status != Pending || !slices.Equal(ri.Waiting, []string{"gh_artifact"}) ||
+		!strings.Contains(ri.Evidence, "has not written all of "+spool+" back yet") ||
+		!strings.HasPrefix(ri.Evidence, "2 rows of "+oldName) {
+		t.Errorf("a rename with a table set aside is %s, waiting on %v: %s", ri.Status, ri.Waiting, ri.Evidence)
+	}
+	if got := renameOf(t, p, "postgres"); got.Status != NotNeeded || len(got.Waiting) > 0 {
+		t.Errorf("PostgreSQL, which spools nothing, is %s waiting on %v", got.Status, got.Waiting)
+	}
+	key := run.Rename{RepoID: renameID, From: oldName}.Key()
+	p.SettleRenames(in.State, in.Now)
+	if _, ok := in.State.Stores["influxdb"].Renames[key]; ok {
+		t.Error("-migrate -yes recorded done a rename whose table is set aside")
+	}
+
+	// Nothing doubled anywhere the table answers: still pending.
+	stores["influxdb"].doubled = nil
+	if ri = renameOf(t, Make(t.Context(), in), "influxdb"); ri.Status != Pending || ri.Total() != 0 {
+		t.Errorf("a rename with a table set aside and nothing counted is %s: %s", ri.Status, ri.Evidence)
+	}
+
+	store := &renameStore{fakeStore: stores["influxdb"], resumeOn: "gh_artifact"}
+	in.Inspectors[0] = store
+	when := time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	var log bytes.Buffer
+	a := Applying{
+		Config: in.Config, State: in.State, Save: func() error { return nil },
+		Appliers: map[string]Applier{"influxdb": Clearing{Store: store, Config: in.Config, Now: func() time.Time { return when }}},
+		Now:      func() time.Time { return when }, Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}
+	chosen, _ := Make(t.Context(), in).Pending(false)
+	chosen = slices.DeleteFunc(chosen, func(c Chosen) bool { return c.Store != "influxdb" || c.Rename == nil })
+	done, _ := a.Apply(t.Context(), chosen)
+	if len(store.specs) != 1 || store.specs[0].Measurement != "gh_artifact" || len(store.specs[0].Drop) != 0 ||
+		!slices.Equal(store.specs[0].Steps, []string{key}) || store.specs[0].Spool != spool {
+		t.Errorf("the table set aside was handed %+v, want its own pass with nothing named", store.specs)
+	}
+	var resumed *teardown.ResumedError
+	if len(done.Results) != 1 || !errors.As(done.Results[0].Err, &resumed) {
+		t.Errorf("the rename that resumed a rewrite ended %+v", done.Results)
+	}
+	if _, ok := in.State.Stores["influxdb"].Renames[key]; ok {
+		t.Error("a rename that resumed a rewrite is recorded done")
+	}
+}
+
+// owingACarry is a rename applied in InfluxDB while it owes the refill of a
+// change that carries its copy back, the refill ending with refillErr: how
+// many passes ran before the refill, the tables handed, whether the rename was
+// recorded, its result, and the log. The refill writes the alert under the
+// new name and the carry its copy's row under the old.
+type owingACarry struct {
+	passesAtRefill int
+	tables         []string
+	recorded       bool
+	result         Result
+	log            string
+}
+
+func applyOwingACarry(t *testing.T, refillErr error, copies bool) owingACarry {
+	t.Helper()
+	const alerts = "gh_dependabot_alert_item"
+	alert := func(name string) teardown.Row {
+		return namedRow(renamedAt.Add(-48*time.Hour), name, map[string]any{"number": "7", "severity": "high"})
+	}
+	a, chosen, store, log := applyingRename(t, "")
+	a.State.Stores["influxdb"].OweRefill("2.9.0/gh_dependabot_alert_item/severity_relationship_scope", alerts,
+		[]string{"security"}, time.Time{})
+	if copies {
+		a.Rows = map[string]teardown.RowReader{"influxdb": &fakeRows{name: "influxdb"}}
+	}
+	out := owingACarry{passesAtRefill: -1}
+	a.Refill = func(context.Context, RefillWalk) error {
+		out.passesAtRefill = len(store.specs)
+		store.doubled[alerts] = map[string][]teardown.Row{oldName: {alert(oldName)}, newName: {alert(newName)}}
+		return refillErr
+	}
+	done, _ := a.Apply(t.Context(), chosen)
+	_, out.recorded = a.State.Stores["influxdb"].Renames[run.Rename{RepoID: renameID, From: oldName}.Key()]
+	for _, res := range done.Results {
+		if res.Rename != nil {
+			out.result = res
+		}
+	}
+	for _, s := range store.specs {
+		out.tables = append(out.tables, s.Measurement)
+	}
+	out.log = log.String()
+	return out
+}
+
+// TestARenameInAStoreOwingACarryFollowsTheRefill: a change that carries its
+// copy back writes the old name's rows of it with the rest, beside the new
+// name's. So in a store owing such a refill the rename's rows are removed
+// after it, the carried table read as well, and recorded; while the refill is
+// still owed the rename removes nothing, since the run that pays it writes
+// them back. A store no copy is read back from removes them first, as before.
+func TestARenameInAStoreOwingACarryFollowsTheRefill(t *testing.T) {
+	t.Parallel()
+	paid := applyOwingACarry(t, nil, true)
+	if paid.passesAtRefill != 0 || !slices.Equal(paid.tables, []string{"gh_commit", "gh_dependabot_alert_item", "gh_traffic"}) {
+		t.Errorf("with the carry paid, %d passes ran before the refill and the store was handed %v",
+			paid.passesAtRefill, paid.tables)
+	}
+	if !paid.recorded || paid.result.Err != nil || !strings.HasPrefix(paid.result.Outcome.Did, "removed the 4 rows") {
+		t.Errorf("with the carry paid: recorded %v, %+v", paid.recorded, paid.result)
+	}
+
+	owed := applyOwingACarry(t, errors.New("rate limited"), true)
+	if len(owed.tables) != 0 || owed.recorded || !errors.Is(owed.result.Err, teardown.ErrUntouched) ||
+		!strings.Contains(owed.result.Err.Error(), "the refill of gh_dependabot_alert_item is owed") {
+		t.Errorf("with the carry owed still the store was handed %v: recorded %v, %+v", owed.tables, owed.recorded,
+			owed.result)
+	}
+	if said := linesOf(owed.log, "level=ERROR", `msg="rename failed"`, "is owed"); len(said) != 1 {
+		t.Errorf("the rename held back is not said:\n%s", owed.log)
+	}
+
+	noCopy := applyOwingACarry(t, nil, false)
+	if noCopy.passesAtRefill != 2 || !noCopy.recorded || noCopy.result.Err != nil {
+		t.Errorf("a store that keeps no copy: %d passes before the refill, recorded %v, %+v",
+			noCopy.passesAtRefill, noCopy.recorded, noCopy.result)
+	}
+}
+
+// TestAChangeIsNotDecidedOnATableSetAside: a registry change of a table a
+// rename's rewrite set aside is not decided on what the table answers, which
+// lacks what the spool holds, and a start records nothing of it.
+func TestAChangeIsNotDecidedOnATableSetAside(t *testing.T) {
+	t.Parallel()
+	in, _, _ := renameInput(t, nil)
+	spool := in.Config.RewriteFile("gh_star_given")
+	unfinishedSpool(t, spool, "gh_star_given")
+	if it := itemOf(t, Make(t.Context(), in), "influxdb", stars); it.Status != Unreachable ||
+		!strings.Contains(it.Evidence, "has not written all of "+spool+" back yet") {
+		t.Errorf("a change of a table set aside is %s: %s", it.Status, it.Evidence)
+	}
+	in.TrustRecord, in.Resolve = true, nil
+	s := Start{
+		Plan: Make(t.Context(), in), Auto: true, CanApply: func(string) bool { return true },
+		Service: true, State: in.State, Now: in.Now, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	for _, c := range s.Decide(t.Context()) {
+		if c.Store == "influxdb" && c.Item.Migration.ID == stars {
+			t.Error("a start applies a change of a table set aside")
+		}
+	}
+	if _, recorded := in.State.Stores["influxdb"].NotNeeded[stars]; recorded {
+		t.Error("a start recorded a change of a table set aside not needed")
+	}
+	if it := itemOf(t, Make(t.Context(), in), "postgres", stars); it.Status == Unreachable {
+		t.Errorf("PostgreSQL, which spools nothing, is %s: %s", it.Status, it.Evidence)
+	}
+}
+
+// TestEveryTableARewriteLeftIsWrittenBack: a rewrite of InfluxDB 3 stopped
+// after the table was set aside is written back by the next -migrate -yes
+// whatever table it is and whether or not anything pending names it, since a
+// rename found by a table short of its rows is found no more. The plan says
+// so, a start warns of it at every start, and the table's own pass writes it
+// back alone; PostgreSQL, which spools nothing, has none.
+func TestEveryTableARewriteLeftIsWrittenBack(t *testing.T) {
+	t.Parallel()
+	in, stores, _ := renameInput(t, nil)
+	in.State.Renames, in.Resolve = nil, nil
+	stores["influxdb"].doubled, stores["elasticsearch"].doubled = nil, nil
+	spool := in.Config.RewriteFile("gh_commits_week")
+	unfinishedSpool(t, spool, "gh_commits_week")
+	p := Make(t.Context(), in)
+	var out bytes.Buffer
+	p.Print(&out)
+	if !strings.Contains(out.String(), "pending     the rewrite of gh_commits_week left unfinished: a rewrite set "+
+		"gh_commits_week aside") {
+		t.Errorf("the plan does not say the table is set aside:\n%s", out.String())
+	}
+	chosen, _ := p.Pending(false)
+	chosen = slices.DeleteFunc(chosen, func(c Chosen) bool { return c.Store != "influxdb" })
+	if len(chosen) != 1 || chosen[0].Rewrite != "gh_commits_week" {
+		t.Fatalf("chosen in InfluxDB %+v", chosen)
+	}
+
+	var log bytes.Buffer
+	in.TrustRecord = true
+	s := Start{
+		Plan: Make(t.Context(), in), Auto: true, CanApply: func(string) bool { return true }, Service: true,
+		State: in.State, Now: in.Now, Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}
+	if applied := s.Decide(t.Context()); len(applied) != 0 {
+		t.Errorf("a start applies %+v", applied)
+	}
+	if said := linesOf(log.String(), "level=WARN", "a table is set aside", "measurement=gh_commits_week",
+		"stop this service"); len(said) != 1 {
+		t.Errorf("a start does not warn of the table set aside:\n%s", log.String())
+	}
+
+	store := &renameStore{fakeStore: stores["influxdb"], resumeOn: "gh_commits_week"}
+	when := time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	a := Applying{
+		Config: in.Config, State: in.State, Save: func() error { return nil },
+		Appliers: map[string]Applier{"influxdb": Clearing{Store: store, Config: in.Config, Now: func() time.Time { return when }}},
+		Now:      func() time.Time { return when }, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	done, err := a.Apply(t.Context(), chosen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.specs) != 1 || store.specs[0].Measurement != "gh_commits_week" || len(store.specs[0].Drop) != 0 ||
+		len(store.specs[0].Steps) != 0 || store.specs[0].Spool != spool {
+		t.Errorf("the table set aside was handed %+v, want its own pass naming nothing", store.specs)
+	}
+	if len(done.Results) != 1 || done.Results[0].Err != nil ||
+		!strings.HasPrefix(done.Results[0].Outcome.Did, "wrote back every row its spool held") {
+		t.Errorf("the write-back ended %+v", done.Results)
+	}
+	var report bytes.Buffer
+	Report{Results: done.Results}.Print(&report)
+	if !strings.Contains(report.String(), "applied     the rewrite of gh_commits_week left unfinished in influxdb") {
+		t.Errorf("the report says:\n%s", report.String())
 	}
 }

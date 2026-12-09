@@ -829,9 +829,11 @@ func reported(ctx context.Context, o options, cfg *config.Config,
 		// Nor this one, which takes away rather than collects.
 		err = uninstall(ctx, cfg, o.uninstall, o.yes, stdout)
 	case o.migrate && !o.yes:
-		// This one asks GitHub for the repository list alone, and the
-		// stores what they hold. With -yes it changes them, which takes the
-		// sinks and is not a report.
+		// This one asks GitHub for the repository list and, through
+		// followRenames, what each old name and each name of somebody
+		// else's repository the stores hold is now, and the stores what
+		// they hold. With -yes it changes them, which takes the sinks and is
+		// not a report.
 		err = migratePlan(ctx, cfg, api, o.path, stdout, time.Now())
 	case o.list:
 		err = listRepositories(ctx, api, cfg, stdout)

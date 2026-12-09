@@ -60,8 +60,26 @@ func (s Start) Decide(ctx context.Context) []Chosen {
 		for _, ri := range st.Renames {
 			s.rename(ctx, Chosen{Store: st.Name, Destination: st.Destination, Rename: &ri})
 		}
+		for _, u := range st.Unwritten {
+			s.unwritten(st.Name, u)
+		}
 	}
 	return apply
+}
+
+// unwritten says, at every start, a table a rewrite set aside and has not
+// written back: it is short of the rows its spool holds, and only
+// -migrate -yes writes them back, before the server's copy of the table is
+// gone.
+func (s Start) unwritten(store string, u Unwritten) {
+	args := []any{
+		"sink", store, "measurement", u.Measurement, "found", oneLine(u.Evidence), "plan", s.DryRun,
+		"apply", s.Apply,
+	}
+	if s.Service {
+		args = append(args, "first", "stop this service: -migrate -yes refuses to run beside it")
+	}
+	s.Log.Warn("a table is set aside: a rewrite did not write it back", args...)
 }
 
 // rename says one rename in one store, which a start never applies: it asks

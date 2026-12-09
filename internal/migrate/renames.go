@@ -54,6 +54,10 @@ type RenameItem struct {
 	// them: a start counts nothing.
 	Kept    int
 	Counted bool
+	// Waiting is the measurements whose InfluxDB 3 table a rewrite set
+	// aside and has not written back: they answered the count short, and
+	// applying writes them back before anything is counted there again.
+	Waiting []string
 	// Evidence is what decided the status, and Action what applying does.
 	// Commands is what somebody else has to run where ghchronicle cannot.
 	Evidence string
@@ -501,7 +505,26 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 	}
 	ri.Doubled, ri.Left = d.counts(), d.left
 	ri.Kept, ri.Counted = d.held-ri.Total(), true
+	var waits []string
+	if st.name == "influxdb" {
+		// A table a rewrite set aside answers without the rows its spool
+		// has not written back, the old name's doubles among them, so it
+		// would be counted clean and the rename recorded done there, while
+		// only a pass handed that table writes the spool back.
+		if ri.Waiting, waits, err = rewritesWaiting(in.Config, Named()); err != nil {
+			ri.Status, ri.Evidence = Unreachable, oneLine(err.Error())
+			return ri
+		}
+	}
 	switch {
+	case len(ri.Waiting) > 0:
+		ri.Status, ri.Evidence = Pending, strings.Join(waits, "; ")
+		if ri.Total() > 0 {
+			ri.Evidence = doubledSaid(ri.Rename, ri.Doubled) + "; " + ri.Evidence
+		}
+		ri.Action = "write back what " + plural(len(ri.Waiting), "the rewrite of ", "the rewrites of ") +
+			quoted(ri.Waiting) + " left set aside, and remove the rows both names hold everywhere else; the " +
+			"rename is counted again from the whole table, and finished, by the -migrate -yes after it"
 	case ri.Total() > 0:
 		ri.Status, ri.Evidence = Pending, doubledSaid(ri.Rename, ri.Doubled)
 		if applied {

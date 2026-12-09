@@ -101,10 +101,12 @@ import (
 //     a sweep that lists an id under another name knows it for a rename and
 //     not a new repository. Written at every discovery, archived
 //     repositories set aside included.
-//   - renames: every rename found, by the listing, in a store or on GitHub,
-//     each with the name its id has now. A rename the listing finds carries
-//     every per-repository mark above from the old name to the new; the
-//     others only name the rows a migration removes. See Rename.
+//   - renames: every rename the listing found, each with the name its id
+//     has now, which carries every per-repository mark above from the old
+//     name to the new. One -migrate finds in a store or on GitHub is not
+//     kept here: it lives in that plan, which only names the rows it
+//     removes, and each store's record keeps Renames once it is applied
+//     there, or -migrate found nothing doubled there. See Rename.
 //   - held_runs: the runs waiting for approval, by repository id in decimal,
 //     each asked about again until it concludes and written only then. See
 //     collect.HeldRun.
@@ -189,8 +191,9 @@ type Rename struct {
 	To    string    `json:"to"`
 	Found time.Time `json:"found"`
 	// By is what found it: "listing" (a sweep listed the id under a new
-	// name), "store" (a store holds the id under two names) or "github"
-	// (GitHub answered the old name with another).
+	// name), which is the only one the state file keeps; the plan of
+	// -migrate also finds "store" (a store holds the id under two names)
+	// and "github" (GitHub answered the old name with another), never saved.
 	By string `json:"by"`
 }
 

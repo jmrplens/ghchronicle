@@ -140,6 +140,17 @@ type StorePlan struct {
 	// that still owe a refill there, which nothing reads while it points
 	// here.
 	Elsewhere []*run.StoreRecord
+	// Unwritten is every table of InfluxDB 3 that a prune's or a rename's
+	// rewrite set aside and has not written back from its spool, whether or
+	// not anything pending names it now: a rename found by a table that is
+	// short of its rows is found no more, and the spool would otherwise wait
+	// past the server's copy.
+	Unwritten []Unwritten
+}
+
+// Unwritten is one table a rewrite left set aside, and why it is said so.
+type Unwritten struct {
+	Measurement, Evidence string
 }
 
 // Plan is every configured store and what this release would change in it.
@@ -163,6 +174,9 @@ func (p Plan) Count(s Status) int {
 			if ri.Status == s {
 				n++
 			}
+		}
+		if s == Pending {
+			n += len(st.Unwritten)
 		}
 	}
 	return n
@@ -319,8 +333,47 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 		}
 		sp.Items = append(sp.Items, in.item(ctx, st, asker, sp.Server, m))
 	}
+	if st.name == "influxdb" && st.reach == asked {
+		sp.Unwritten = in.unwritten()
+	}
 	in.keptForGood(ctx, &sp, asker)
 	return sp
+}
+
+// unwritten is every table a prune's or a rename's rewrite set aside in
+// InfluxDB 3 and has not written back. A move's own spool is not here: the
+// move's item finds it (teardown.WholeAsker) and finishing it is applying
+// the move. A spool whose state cannot be read is here too, with why, since
+// the table may be short of what it holds.
+func (in *Input) unwritten() []Unwritten {
+	if in.Config == nil {
+		return nil
+	}
+	var out []Unwritten
+	for _, m := range rewritten() {
+		why, err := teardown.Unfinished(in.Config.RewriteFile(m), m)
+		switch {
+		case err != nil:
+			out = append(out, Unwritten{Measurement: m, Evidence: err.Error()})
+		case why != "":
+			out = append(out, Unwritten{Measurement: m, Evidence: why})
+		}
+	}
+	return out
+}
+
+// rewritten is every measurement a drop set can be made of, so every one a
+// rewrite's spool can be about: each Prune entry's, and each with a
+// full_name tag, whose rows a rename removes.
+func rewritten() []string {
+	out := Named()
+	for _, m := range Registry {
+		if m.Kind == Prune && !slices.Contains(out, m.Measurement) {
+			out = append(out, m.Measurement)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // unpurger is a store that can say which copies nothing will ever purge on
@@ -431,6 +484,20 @@ func (in *Input) ask(ctx context.Context, it *Item, asker teardown.Inspector, re
 	}
 	it.Rows, it.Oldest = shape.Rows, shape.Oldest
 	when, applied := appliedOn(rec, m.ID)
+	if !applied && asker.Name() == "influxdb" {
+		// A table a prune's or a rename's rewrite set aside answers without
+		// what its spool holds, and would be found, and recorded by a
+		// start, not to need a change its spool may still need.
+		why, failed := unfinishedRewrite(in.Config, m.Measurement)
+		switch {
+		case failed != nil:
+			it.Status, it.Evidence = Unreachable, failed.Error()
+			return false
+		case why != "":
+			it.Status, it.Evidence = Unreachable, why+"; the table is asked again once -migrate -yes has written it back"
+			return false
+		}
+	}
 	switch {
 	case m.Kind == Value:
 		return in.heldValue(it, rec, shape)
@@ -479,12 +546,32 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 		it.Status, it.Evidence = Unreachable, "this store cannot be asked which of its rows a move would move"
 		return false
 	}
+	when, applied := appliedOn(rec, m.ID)
+	if st.name == "influxdb" && in.Config != nil {
+		// Whole reads the move's own spool. A prune's or a rename's rewrite
+		// of the same table that set it aside leaves it short, or missing,
+		// and the rows its spool still holds come back where they were,
+		// on the second where nothing moved them: read as holding no row
+		// to move, a start would record the move not needed and send each
+		// item at its own instant beside them.
+		why, err := teardown.Unfinished(in.Config.RewriteFile(m.Measurement), m.Measurement)
+		switch {
+		case err != nil:
+			it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
+			return false
+		case why != "" && applied:
+			it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)+"; "+why
+			return false
+		case why != "":
+			it.Evidence, it.provisional = why+"; -migrate -yes writes it back first, and moves the table once it has", true
+			return true
+		}
+	}
 	w, err := asks.Whole(ctx, m.spec(in.Config))
 	if err != nil {
 		it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
 		return false
 	}
-	when, applied := appliedOn(rec, m.ID)
 	switch {
 	case w.Unfinished != "":
 		it.Evidence, it.Unfinished = w.Unfinished, true
@@ -635,6 +722,21 @@ func unfinishedRewrite(cfg *config.Config, measurement string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// rewritesWaiting is, of the measurements named, those whose InfluxDB 3
+// table a rewrite set aside and has not written back, and why for each.
+func rewritesWaiting(cfg *config.Config, measurements []string) (waiting, why []string, err error) {
+	for _, m := range measurements {
+		said, failed := unfinishedRewrite(cfg, m)
+		if failed != nil {
+			return nil, nil, failed
+		}
+		if said != "" {
+			waiting, why = append(waiting, m), append(why, said)
+		}
+	}
+	return waiting, why, nil
 }
 
 // recallPrune decides a prune in a store that cannot be asked, the SQL file

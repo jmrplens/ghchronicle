@@ -223,6 +223,11 @@ func printStore(w io.Writer, st StorePlan) {
 	for _, ri := range st.Renames {
 		printRename(w, ri)
 	}
+	for _, u := range st.Unwritten {
+		fmt.Fprintf(w, "  %-*sthe rewrite of %s left unfinished: %s\n%swould: write the table back from its "+
+			"spool before anything else is done to it, whatever else is pending\n", statusWidth, Pending,
+			u.Measurement, oneLine(u.Evidence), indent)
+	}
 	if o := st.Owed; o != nil {
 		fmt.Fprintf(w, "  %-*s%s, %s, writing %s: cleared by %s and not read back yet; -migrate -yes, "+
 			"or a start under migrate: auto, reads it\n", statusWidth, "refill owed", quoted(o.Families),

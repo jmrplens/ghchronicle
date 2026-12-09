@@ -273,10 +273,11 @@ func holdStateFile(ctx context.Context, cfg *config.Config, logger *slog.Logger)
 // would take.
 //
 // It changes nothing, anywhere: the stores are asked questions, GitHub is
-// asked for the repository list, and the state file is read and never
-// written, not even to record what the stores said. A dry run that wrote
-// its findings down would make the next plan read differently from this one
-// for no reason the reader could see.
+// asked for the repository list and, through followRenames, what each old
+// name and each name of somebody else's repository the stores hold is now,
+// and the state file is read and never written, not even to record what the
+// stores said. A dry run that wrote its findings down would make the next plan
+// read differently from this one for no reason the reader could see.
 func migratePlan(ctx context.Context, cfg *config.Config, api *ghapi.Client, configPath string,
 	stdout io.Writer, now time.Time,
 ) error {
