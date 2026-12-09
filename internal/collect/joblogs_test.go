@@ -469,7 +469,8 @@ func TestJobLogsSkipTheJobsAlreadyLogged(t *testing.T) {
 // TestJobLogsLinesWithoutATimestampFollowThePreviousLine: a JSON summary a
 // step prints is one timestamp and many lines without one. They were all
 // stored at completed_at, where Loki kept one of each identical text and a
-// store kept one row of the instant; each now follows the line before it.
+// store kept one row of the instant; each now follows the line before it, far
+// enough after it that PostgreSQL, which keeps a microsecond, keeps both.
 func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
@@ -502,8 +503,22 @@ func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
 			t.Errorf("line %d %q is at %s, after %s: want its own instant after the line before it",
 				i, points[i].Fields["line"], points[i].Time, points[i-1].Time)
 		}
-		if !points[i].Time.Before(printed.Add(100 * time.Nanosecond)) {
-			t.Errorf("line %d is at %s, past the next instant GitHub could stamp", i, points[i].Time)
+	}
+	// PostgreSQL keeps a microsecond: pgx truncates to it, and the SQL file's
+	// text is rounded to it. The lines share every tag, so two that land on
+	// one microsecond are one row there, the last overwriting the other.
+	for _, reduce := range []struct {
+		name string
+		to   func(time.Time) time.Time
+	}{
+		{"truncated", func(at time.Time) time.Time { return at.Truncate(time.Microsecond) }},
+		{"rounded", func(at time.Time) time.Time { return at.Round(time.Microsecond) }},
+	} {
+		for i := 1; i < len(points); i++ {
+			if a, b := reduce.to(points[i-1].Time), reduce.to(points[i].Time); !b.After(a) {
+				t.Errorf("%s to a microsecond, line %d is at %s and the line before it at %s: want each its own row",
+					reduce.name, i, b, a)
+			}
 		}
 	}
 }
@@ -516,6 +531,7 @@ func TestLineInstants(t *testing.T) {
 	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
 	stamp := time.Date(2026, 9, 6, 14, 5, 50, 0, time.UTC)
 	stamped := stamp.Format(time.RFC3339Nano) + " a"
+	const us = time.Microsecond
 	later := stamp.Add(time.Second).Format(time.RFC3339Nano) + " c"
 	for _, tc := range []struct {
 		name  string
@@ -526,9 +542,9 @@ func TestLineInstants(t *testing.T) {
 		{
 			"cut before the first stamp",
 			[]string{"x", "y", stamped, "b", later},
-			[]time.Time{stamp.Add(-2), stamp.Add(-1), stamp, stamp.Add(1), stamp.Add(time.Second)},
+			[]time.Time{stamp.Add(-2 * us), stamp.Add(-us), stamp, stamp.Add(us), stamp.Add(time.Second)},
 		},
-		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2), completed.Add(-1), completed}},
+		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2 * us), completed.Add(-us), completed}},
 		{"nothing", nil, []time.Time{}},
 	} {
 		got := lineInstants(tc.lines, completed)

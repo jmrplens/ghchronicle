@@ -253,6 +253,33 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   them after it, Graphite unchanged; its run on this release, 77 tests in
   457 s, passed after the first found that last test asking InfluxDB 3 for a
   table its fixture never made.
+- **Each failed job's log is read once, and its lines keep their order.** The
+  `joblogs` window is two cadences wide on purpose, so a failure of the last
+  cadence is in the next pass too, and nothing recorded which logs a pass had
+  read, so each was fetched again: a charged request with no ETag, then a
+  download of the whole log. The production proxy saw 2,345 fetches of 1,152
+  jobs between 2026-11-22 and 2026-12-09, 943 of them fetched twice and 125
+  three times, in every release since the first. A pass now skips the jobs
+  whose log every sink took, kept in the cache file as `Logged`, so a restart
+  and a `-once` on a schedule skip them too; a ledger the configuration keeps
+  that reads empty, a store added since the file was written and a migration
+  that names `joblogs` get them again, and a backfill reads every log. A job
+  of a re-run is a new job and is read. A line printed without a timestamp of
+  its own, such as the rest of a JSON summary, was dated at the job's
+  completion, so the lines of a summary shared one instant: Loki dropped the
+  repeated `}` and `},` (job "CI" of run 48288480268 kept 36 of its 40 lines),
+  and a store keeps one row of an instant. Each such line is now dated a
+  microsecond after the line before it, the finest instant PostgreSQL keeps;
+  a nanosecond, the first version of this change, put a stamped line and the
+  unstamped ones after it on one row there. A log an earlier release stored
+  that 2.11.0 reads again keeps its unstamped lines at the job's completion
+  beside the new ones, one stray last line in PostgreSQL, the SQL file and
+  Elasticsearch and each distinct line in Loki: the logs of the first pass's
+  window after the upgrade, and every log a backfill reads, ninety days by
+  default. InfluxDB leaves `gh_job_log` out unless its `exclude` is changed.
+  The write ledger no longer keeps an entry for each line InfluxDB leaves out,
+  so they count as `filtered` on every pass instead of `unchanged` on the
+  second.
 - **Not measured.** GitHub's 30-day expiry of a run awaiting approval; how
   long GitHub keeps a rename's redirect when the name is not reused; the
   GraphQL cost of `gh_notification`'s distinct names; the file counts of

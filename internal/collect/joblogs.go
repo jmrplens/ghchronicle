@@ -294,19 +294,26 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 
 // lineInstants is the instant each line of a tail is stored at: its own
 // timestamp, and for a line without one, such as the second and later lines
-// of a JSON summary a step printed, a nanosecond after the line before it.
+// of a JSON summary a step printed, a microsecond after the line before it.
 //
 // Up to 2.10.0 such a line was stored at the job's completed_at, so the lines
 // of one summary fell on one instant, after everything else the job printed.
 // Loki keeps one line of a stream per timestamp and text, and dropped the
 // repeated ones: job "CI" of run 48288480268 kept 36 of its 40 lines, the "}"
 // and "}," of its summary. A store behind sink.Settle keeps one row per
-// identity, which here is one line per instant. A nanosecond is below the
-// hundred GitHub writes its timestamps to, so the next line it stamped still
-// comes after.
+// identity, which here is one line per instant.
+//
+// A microsecond, not less, because it is the finest instant PostgreSQL keeps:
+// pgx truncates to it and the SQL file's text is rounded to it, and the lines
+// of a job share every tag, so a smaller step put a stamped line and the
+// unstamped ones after it on one key, the last overwriting the rest. Lines a
+// microsecond apart stay apart under either. GitHub stamps to a tenth of a
+// microsecond, so a line it stamped less than a microsecond after the one
+// before can sort before an unstamped line that preceded it; it keeps its own
+// row unless it falls on that line's instant exactly.
 //
 // The lines before the first one with a timestamp, the end of output whose
-// stamped first line the tail cut off, count back a nanosecond each from that
+// stamped first line the tail cut off, count back a microsecond each from that
 // one; a tail with no timestamp at all counts back from completed_at, the only
 // date the job gives it, which its last line keeps.
 func lineInstants(lines []string, completed time.Time) []time.Time {
@@ -321,7 +328,7 @@ func lineInstants(lines []string, completed time.Time) []time.Time {
 				first = i
 			}
 		case first >= 0:
-			instants[i] = instants[i-1].Add(time.Nanosecond)
+			instants[i] = instants[i-1].Add(time.Microsecond)
 		}
 	}
 	anchor, end := completed, len(lines)-1
@@ -329,7 +336,7 @@ func lineInstants(lines []string, completed time.Time) []time.Time {
 		anchor, end = instants[first], first
 	}
 	for i := 0; i < len(lines) && instants[i].IsZero(); i++ {
-		instants[i] = anchor.Add(-time.Duration(end-i) * time.Nanosecond)
+		instants[i] = anchor.Add(-time.Duration(end-i) * time.Microsecond)
 	}
 	return instants
 }

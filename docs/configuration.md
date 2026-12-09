@@ -310,16 +310,20 @@ again. Measured on the author's service on 2026-09-26, the first 38 minutes
 after a restart spent 1,092 charged core requests on passes that cost about 66
 with the cache warm.
 
-The runs are a claim that every store holds their jobs, and the failed jobs a
-claim that every store holds their log, so a start does not recall them where
-that is not known: where no write ledger remembers what the stores hold, which
-is the case once the ledger is deleted to fill a wiped store again, with
-`dedupe_file: off` or a store's own `dedupe: false`, and in a run that ends with
-its sweep; and where a destination has been added since the file was written,
-such as a Loki that has never been given a log. Their jobs are then listed, and
-their logs fetched, and offered again with every other point. Two of those cases
-are news, a ledger the configuration keeps that reads empty and a destination
-added, and start-up says them:
+The runs are a claim that every store holds their jobs, so a start does not
+recall them where that is not known: where no write ledger remembers what the
+stores hold, which is the case once the ledger is deleted to fill a wiped store
+again, with `dedupe_file: off` or a store's own `dedupe: false`, and in a run
+that ends with its sweep; and where a destination has been added since the file
+was written. Their jobs are then listed and offered again with every other
+point. The failed jobs are a claim that every store holds their log, and are
+not recalled in two of those cases alone: a ledger the configuration keeps that
+reads empty, and a destination added since, such as a Loki that has never been
+given a log. A run that ends with its sweep and a store kept without a ledger
+recall them, since that is how such a configuration starts every time, and
+forgetting them there fetched the logs of the last window again at every run of
+a `-once` on a schedule; Loki, which keeps the logs, has no ledger to delete.
+Those two cases are news, and start-up says them:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
@@ -328,7 +332,7 @@ level=INFO msg="a store was added since the cache file was written, listing the 
 
 The others are how the configuration always runs, a store kept without a
 ledger or a run that ends with its sweep, and are said only at `debug`, as
-`not every store keeps a write ledger`. Since 2.11.0 each of these lines says
+`not every store keeps a write ledger`. Since 2.11.0 the two lines above say
 how many logs as `logs`, beside `runs`.
 
 Every start that finds the file says what it read, at its first sweep, and
@@ -1450,9 +1454,9 @@ Debug adds these lines, and no more:
   when the service starts;
 - `no cache file yet, the first pass of each family pays in full`, at the
   first start with a state file;
-- `not every store keeps a write ledger`, when the runs and logs the cache
-  file remembers are asked for again because a store keeps no ledger or the run
-  ends with its sweep;
+- `not every store keeps a write ledger`, when the runs the cache file
+  remembers are listed again because a store keeps no ledger or the run ends
+  with its sweep;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, with how many a sink left out for being older
   than its horizon, the only way to see that a push was trimmed rather than

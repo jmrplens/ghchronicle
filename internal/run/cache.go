@@ -194,15 +194,17 @@ func (r *Runner) loadCache(now time.Time) {
 	// configuration has never been given the logs of the window.
 	r.expanded = make(map[collect.RunKey]time.Time, len(head.Expanded))
 	r.logged = make(map[int64]time.Time, len(head.Logged))
-	switch stores := r.storeNames(); {
-	case len(head.Expanded) == 0 && len(head.Logged) == 0:
+	stores := r.storeNames()
+	added := !subset(stores, head.Stores)
+	switch {
+	case len(head.Expanded) == 0:
 	case r.Refill && r.RefillEveryStart:
 		r.Log.Debug("not every store keeps a write ledger, listing the jobs of the runs the cache file remembers again",
-			"runs", len(head.Expanded), "logs", len(head.Logged))
+			"runs", len(head.Expanded))
 	case r.Refill:
 		r.Log.Info("the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again",
 			"runs", len(head.Expanded), "logs", len(head.Logged))
-	case !subset(stores, head.Stores):
+	case added:
 		r.Log.Info("a store was added since the cache file was written, listing the jobs of the runs it remembers again",
 			"stores", strings.Join(stores, ","), "written_to", strings.Join(head.Stores, ","),
 			"runs", len(head.Expanded), "logs", len(head.Logged))
@@ -210,6 +212,15 @@ func (r *Runner) loadCache(now time.Time) {
 		for _, run := range head.Expanded {
 			r.expanded[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = time.Unix(run.Listed, 0)
 		}
+	}
+	// The logs keep a rule of their own where the configuration never keeps a
+	// ledger, a run that ends with its sweep or a store kept without one:
+	// there Refill says nothing about this start, and forgetting them there
+	// was the double fetch itself for a -once on a schedule, whose window
+	// overlaps the last one's. Loki, which keeps the logs, has no ledger to
+	// delete. A ledger this configuration keeps that reads empty does say a
+	// wiped store is being filled again, and a store added has had none.
+	if !added && (!r.Refill || r.RefillEveryStart) {
 		for _, job := range head.Logged {
 			r.logged[job.ID] = time.Unix(job.Listed, 0)
 		}

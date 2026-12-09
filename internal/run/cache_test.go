@@ -795,7 +795,8 @@ func TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt(t *testing.T) {
 		}
 	}
 	cacheFile := filepath.Join(t.TempDir(), "state-cache.bin")
-	process := func(stores ...sink.Sink) *Runner {
+	// refill and everyStart are what the command's ledgerForgot answers.
+	processAs := func(refill, everyStart bool, stores ...sink.Sink) *Runner {
 		r := sweepRunner(t, handler)
 		r.Cfg.Every = everyOnly()
 		r.Cfg.Every.Families["joblogs"] = "30m"
@@ -803,9 +804,11 @@ func TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Sinks, r.CacheFile = stores, cacheFile
+		r.Refill, r.RefillEveryStart = refill, everyStart
 		r.loadCache(time.Now())
 		return r
 	}
+	process := func(stores ...sink.Sink) *Runner { return processAs(false, false, stores...) }
 	pass := func(r *Runner, at time.Time) int32 {
 		t.Helper()
 		if err := r.repoFamilies(context.Background(), at); err != nil {
@@ -832,9 +835,10 @@ func TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt(t *testing.T) {
 		t.Errorf("after a pass the store refused, the log was fetched %d times in all, want again", n)
 	}
 	lines := store.measured("gh_job_log")
+	at45 := start.Add(45 * time.Minute)
 	// Still inside the window of two cadences, and due, since a pass may run
 	// half a tick early.
-	if n := pass(r, start.Add(45*time.Minute)); n != 2 {
+	if n := pass(r, at45); n != 2 {
 		t.Errorf("after a pass the store took, the log was fetched %d times in all, want no more", n)
 	}
 	if got := store.measured("gh_job_log"); got != lines {
@@ -848,13 +852,34 @@ func TestTheLogOfAFailedJobIsReadOnceEveryStoreTookIt(t *testing.T) {
 		t.Fatalf("the cache file keeps %+v (%v), want the job the store took", head, err)
 	}
 
-	// A restart remembers it.
-	if n := pass(process(&captured{name: "store"}), start.Add(45*time.Minute)); n != 2 {
-		t.Errorf("after a restart the log was fetched %d times in all, want no more", n)
-	}
-	// A store added since the file was written has never been given it.
-	if n := pass(process(&captured{name: "store"}, &captured{name: "loki"}), start.Add(45*time.Minute)); n != 3 {
-		t.Errorf("with a store added, the log was fetched %d times in all, want once more", n)
+	// Each process below reads the file the pass above saved, and the count
+	// of fetches runs on across them.
+	for _, next := range []struct {
+		why   string
+		r     func() *Runner
+		total int32
+	}{
+		{"a restart remembers it", func() *Runner { return process(&captured{name: "store"}) }, 2},
+		// So does a process that never opens a ledger, a -once on a schedule
+		// or a Loki alone, for which Refill is how every start begins:
+		// forgotten there, each such process fetched the last window's logs
+		// again.
+		{"a run that keeps no ledger remembers it", func() *Runner {
+			return processAs(true, true, &captured{name: "store"})
+		}, 2},
+		// A ledger the configuration keeps that reads empty is a wiped store
+		// being filled again.
+		{"a ledger read empty fetches it once more", func() *Runner {
+			return processAs(true, false, &captured{name: "store"})
+		}, 3},
+		// A store added since the file was written has never been given it.
+		{"a store added fetches it once more", func() *Runner {
+			return process(&captured{name: "store"}, &captured{name: "loki"})
+		}, 4},
+	} {
+		if n := pass(next.r(), at45); n != next.total {
+			t.Errorf("%s: the log was fetched %d times in all, want %d", next.why, n, next.total)
+		}
 	}
 }
 
