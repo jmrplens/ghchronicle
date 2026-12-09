@@ -147,6 +147,14 @@ var dashboardsDiffer = []dashboardDiffer{
 		reason: "The exporter keeps the mean duration of a job, where the other stores take the median",
 		only:   []string{"Duration"},
 	},
+	// The fixture's run nobody approved, 1000163137, ran no job and has no
+	// duration, which is the path Graphite counts this table's runs by.
+	{
+		title: "Workflows", stores: []string{"graphite"},
+		reason: "Runs counts the runs that carry a duration: a run that ran no job, " +
+			"and one GitHub moved whose timing it no longer serves, carry none.",
+		only: []string{"Runs"},
+	},
 	// A row per push and rule, where Graphite counts the rows per
 	// repository, ruleset and rule.
 	{

@@ -6137,7 +6137,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Graphite names each row workflow and repository from the path; the failures are in the chart above. Graphite has no rows: each series is reduced over the range to two numbers, Runs and Duration, so Repository and Not successful are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Graphite names each row workflow and repository from the path; the failures are in the chart above. Runs counts the runs that carry a duration: a run that ran no job, and one GitHub moved whose timing it no longer serves, carry none. Graphite has no rows: each series is reduced over the range to two numbers, Runs and Duration, so Repository and Not successful are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

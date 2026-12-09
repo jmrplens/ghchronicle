@@ -27,9 +27,15 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 		var want []string
 		switch store.Name {
 		case "influxdb", "postgres":
+			// PostgreSQL reads jobless through the row, which a table
+			// without the column answers NULL (see runsRead).
+			jobless := "r.jobless IS TRUE"
+			if store.Name == "postgres" {
+				jobless = "(to_jsonb(r) ->> 'jobless')::boolean IS TRUE"
+			}
 			want = []string{
 				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required')" +
-					" AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
+					" AND NOT (r.conclusion = 'failure' AND " + jobless + ")",
 				"REPLACE(workflow, '.github/workflows/', '')",
 				fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing),
 			}

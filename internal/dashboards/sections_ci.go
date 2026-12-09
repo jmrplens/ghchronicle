@@ -57,7 +57,24 @@ const declaredWorkflows = "SELECT full_name, path, MAX(url) AS url FROM gh_workf
 const (
 	ciInRange  = " WHERE $__timeFilter(time) AND "
 	ciFromRuns = ciFrom + ciRun + ciInRange
+	// ciFromRunsRead is ciFromRuns for a query that names jobless.
+	ciFromRunsRead = ciFrom + runsRead + " AS " + ciRun + ciInRange
 )
+
+// runsRead is gh_workflow_run as a query that names jobless reads it: with
+// the column whether or not the table has one. InfluxDB 3 and PostgreSQL
+// refuse a whole query that names a column the table lacks, and a table
+// holds jobless only once 2.11.0 has written a run to it, so a store that
+// held only rows from before was refused the success rate, Runs by outcome,
+// the Workflows tables and Commits behind a red branch: between -migrate -yes
+// and the first actions pass after the upgrade, and for good in a store
+// 2.11.0 no longer writes to. A union by name gives the column a typed NULL
+// where the table has none and takes the table's where it has one (measured
+// against InfluxDB 3.12.3 Core, DataFusion 52.5.0, whose plan keeps the
+// time filter on the scan and drops the empty side). PostgreSQL has no union
+// by name: toPG reads the table itself and the column through to_jsonb of the
+// row, which is NULL for a key the row lacks.
+const runsRead = "(SELECT * FROM " + ciRun + " UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false)"
 
 // ciOnWorkflowPath is how a run meets its declaration: the run carries the file
 // under `workflow` and declaredWorkflows carries it under `path`, in the
@@ -123,26 +140,26 @@ func runOutcomes(b *builder) []Panel {
 	decided := "conclusion IN ('success', 'failure') AND NOT " + ranNothing("")
 	success := "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END)" +
 		" / NULLIF(SUM(CASE WHEN " + decided + " THEN 1 ELSE 0 END), 0) AS value" +
-		ciFromRuns + RF
+		ciFromRunsRead + RF
 	// The runs of decidedNothing and the failures that ran nothing, which
 	// every panel that leaves runs out of the failures reads, so a run stored
 	// while it waited for approval, or one nobody approved, is undecided here
 	// rather than in no count but Runs.
-	undecided := "SELECT COUNT(*) AS value FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
+	undecided := "SELECT COUNT(*) AS value" + ciFromRunsRead + RF +
 		" AND (conclusion IN ('" + strings.Join(decidedNothing, "', '") + "') OR " + ranNothing("") + ")"
 	// A failure that ran nothing has no duration since 2.11.0, and one an
 	// earlier release wrote keeps the one of its whole wait in the stores that
 	// merge a later write's fields into a row: rewritten saying it ran
 	// nothing, it is left out here.
 	ranSome := " AND NOT " + ranNothing("")
-	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value FROM gh_workflow_run" +
-		ciInRange + RF + ranSome
+	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value" +
+		ciFromRunsRead + RF + ranSome
 	queue := "SELECT median(CAST(queued_seconds AS DOUBLE)) AS value FROM gh_workflow_job" +
 		ciInRange + RF
 	durTS := flowSelect + timeBin + "," +
 		` median(CAST(duration_seconds AS DOUBLE)) AS "Median",` +
 		` approx_percentile_cont(duration_seconds, 0.95) AS "95th percentile"` +
-		ciFromRuns + RF + ranSome + " GROUP BY 1 ORDER BY 1"
+		ciFromRunsRead + RF + ranSome + " GROUP BY 1 ORDER BY 1"
 	queueTS := flowSelect + timeBin + "," +
 		` median(CAST(queued_seconds AS DOUBLE)) AS "Median queue",` +
 		` MAX(queued_seconds) AS "Worst queue" FROM gh_workflow_job` +
@@ -347,7 +364,7 @@ func runOutcomes(b *builder) []Panel {
 func runsByOutcome(b *builder) Panel {
 	perDay := flowSelect + timeBin + ", CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries +
 		"' ELSE conclusion END AS series," +
-		" COUNT(*) AS runs FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
+		" COUNT(*) AS runs" + ciFromRunsRead + RF +
 		" GROUP BY 1, 2 ORDER BY 1"
 	return panel("timeseries", "Runs by outcome over time", box{W: 12, H: 8, X: 0, Y: 5}, []Target{sqlTS(perDay)}, &P{
 		Prom: []Target{daily(fmt.Sprintf(
@@ -397,7 +414,7 @@ func whereTheTimeGoes(b *builder) []Panel {
 		// duration, and the run still counted.
 		` median(CAST(CASE WHEN NOT ` + ranNothing("r.") + ` THEN duration_seconds END AS DOUBLE)) AS "Duration",` +
 		` MAX(w.url) AS "Link"` +
-		" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
+		" FROM " + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 		ciOnWorkflowPath +
 		" WHERE $__timeFilter(time) AND r." + RF +
 		" GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30"
@@ -482,8 +499,11 @@ func whereTheTimeGoes(b *builder) []Panel {
 				unitOf("Duration", "s", 130), linkOn("Workflow"),
 			},
 			GR: wfGR, GRTF: wfGRtf,
-			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " + grRows,
-			ES:     wfES, ESTF: wfEStf,
+			// One series a row cannot be counted by attempt and take its median
+			// by duration_seconds, so Runs counts the slots that hold a duration.
+			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " +
+				grWorkflowRuns + " " + grRows,
+			ES: wfES, ESTF: wfEStf,
 			ESDesc: "In Elasticsearch the failures are a success rate in place of Not successful, " +
 				"the mean of the boolean `success` field.",
 			ESOver: []any{unitOf(ciSuccessRate, "percentunit", 110)},
@@ -568,6 +588,10 @@ var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 // written before 2.11.0 has no `jobless` and is the failure GitHub reports
 // until a backfill reads it again.
 //
+// grWorkflowRuns is what the Workflows table counts in Graphite.
+const grWorkflowRuns = "Runs counts the runs that carry a duration: a run that ran no job, " +
+	"and one GitHub moved whose timing it no longer serves, carry none."
+
 // ranNothing is it in SQL, for the table prefix given. IS TRUE and not a bare
 // column, because under NOT a missing value would drop the row rather than
 // keep it.
@@ -913,10 +937,10 @@ func whatKeepsFailing(b *builder) []Panel {
 				` REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END)` +
 				` / COUNT(*) AS "` + ciFailureRate + `", MAX(w.url) AS "Link"` +
-				" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
+				" FROM " + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 				ciOnWorkflowPath +
 				" WHERE $__timeFilter(time) AND r." + RF +
-				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "') AND NOT " + ranNothing("") +
+				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "') AND NOT " + ranNothing("r.") +
 				" GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > " +
 				strconv.Itoa(keepsFailing) + " ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
 		)}, &P{

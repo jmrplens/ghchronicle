@@ -777,7 +777,13 @@ its own series, "ran no job". Its duration is left out of "Run duration", "Run
 duration over time" and the Workflows table in InfluxDB and PostgreSQL, where a
 row an earlier release wrote keeps the wait once a backfill rewrites it; in
 Graphite it stays. A failure written before 2.11.0 has no `jobless` and counts
-as the failure GitHub reports until a backfill of `actions` reads it again. The Workflow column is the file's name, without the
+as the failure GitHub reports until a backfill of `actions` reads it again. A
+table only earlier releases wrote has no `jobless` column, and InfluxDB and
+PostgreSQL refuse a query that names a column the table lacks, so the panels
+read it where it may be missing: InfluxDB through a union by name that gives
+the column a NULL where the table has none, PostgreSQL through the row as
+JSON. Graphite's Workflows table counts the runs that carry a duration, which
+a run that ran no job does not. The Workflow column is the file's name, without the
 `.github/workflows/` every one of them shares, in the two SQL stores.
 "Workflows idle in the range" is the other side of the same question. It follows
 the dashboard's range, so a workflow that runs on a release or once a month is

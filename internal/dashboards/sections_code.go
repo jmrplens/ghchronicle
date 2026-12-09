@@ -283,7 +283,7 @@ func failedRunsPerCommit() string {
 		" ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn" +
 		" FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time," +
 		" ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest" +
-		" FROM " + ciRun + " r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM " + ciJob +
+		" FROM " + runsRead + " r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM " + ciJob +
 		codeInRange + RF + " AND conclusion IN ('failure', 'timed_out')) j" +
 		" ON j.full_name = r.full_name AND j.run_id = r.run_id" +
 		codeInRange + "r." + RF +

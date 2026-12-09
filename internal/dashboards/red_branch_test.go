@@ -22,9 +22,13 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 	t.Parallel()
 	for _, store := range []string{"influxdb", "postgres"} {
 		sql := withoutCollation(sqlOf(t, mustPanel(t, rendered(t, store), redBranch)))
+		jobless := "r.jobless IS TRUE"
+		if store == "postgres" {
+			jobless = "(to_jsonb(r) ->> 'jobless')::boolean IS TRUE"
+		}
 		for _, want := range []string{
 			"CASE WHEN r.conclusion IN ('success', '" + strings.Join(decidedNothing, "', '") + "')" +
-				" OR (r.conclusion = 'failure' AND r.jobless IS TRUE)",
+				" OR (r.conclusion = 'failure' AND " + jobless + ")",
 			"THEN r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL ELSE true END",
 			"FROM gh_workflow_job WHERE $__timeFilter(time)",
 			"j.full_name = r.full_name AND j.run_id = r.run_id",
@@ -127,8 +131,9 @@ func TestRedBranchListsOnlyCommitsWithAFailedRun(t *testing.T) {
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 is not on PATH")
 	}
+	// SQLite has no union by name, and the fixture's table has the column.
 	sql := strings.NewReplacer(
-		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'",
+		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'", runsRead, ciRun,
 	).Replace(sqlOf(t, mustPanel(t, rendered(t, "influxdb"), redBranch)))
 	cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
 	cmd.Stdin = strings.NewReader(strings.ReplaceAll(redBranchRows, "CANCELED", cancelledRun) +

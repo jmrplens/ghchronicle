@@ -60,8 +60,9 @@ func TestTheSQLTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
 		if !found {
 			t.Fatalf("no query of %s among %v", name, byName)
 		}
+		// SQLite has no union by name, and the fixture's table has the column.
 		sql = strings.NewReplacer("$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'",
-			"median(", "avg(", "AS DOUBLE", "AS REAL").Replace(withoutCollation(sql))
+			"median(", "avg(", "AS DOUBLE", "AS REAL", runsRead, ciRun).Replace(withoutCollation(sql))
 		cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
 		cmd.Stdin = strings.NewReader(ranNothingRows + `SELECT "` + name + `" FROM (` + sql + ");\n")
 		out, err := cmd.CombinedOutput()
@@ -127,7 +128,7 @@ func TestEveryStoreDrawsTheRunsThatRanNothingApart(t *testing.T) {
 	t.Parallel()
 	for store, want := range map[string][]string{
 		"influxdb": {"CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries + "' ELSE conclusion END AS "},
-		"postgres": {"CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries + "' ELSE conclusion END AS "},
+		"postgres": {"CASE WHEN " + pgRunsRead(ranNothing("")) + " THEN '" + ranNothingSeries + "' ELSE conclusion END AS "},
 		"prometheus": {
 			`conclusion!="failure"`, promRanSome,
 			`label_replace(sum(increase(github_workflow_runs_total{` + promRanNothing,
@@ -136,7 +137,7 @@ func TestEveryStoreDrawsTheRunsThatRanNothingApart(t *testing.T) {
 		"elasticsearch": {"NOT " + esRanNothing, esRanNothing},
 	} {
 		p := mustPanel(t, rendered(t, store), "Runs by outcome over time")
-		text := withoutCollation(strings.NewReplacer(`\"`, `"`).Replace(asJSON(t, p["targets"])))
+		text := withoutCollation(strings.NewReplacer(`\"`, `"`, `\u003e`, ">", `\u003c`, "<").Replace(asJSON(t, p["targets"])))
 		for _, w := range want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s: the chart lacks %s:\n%s", store, w, text)
@@ -161,10 +162,59 @@ func TestNoDurationOfARunThatRanNothingIsRead(t *testing.T) {
 			"Run duration over time": "AND NOT " + ranNothing(""),
 			"Workflows":              "CASE WHEN NOT " + ranNothing("r.") + " THEN duration_seconds END",
 		} {
-			text := withoutCollation(strings.NewReplacer(`\"`, `"`).Replace(asJSON(t, mustPanel(t, d, title)["targets"])))
+			if store == "postgres" {
+				want = pgRunsRead(want)
+			}
+			text := withoutCollation(strings.NewReplacer(`\"`, `"`, `\u003e`, ">", `\u003c`, "<").Replace(asJSON(t, mustPanel(t, d, title)["targets"])))
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: %q reads the duration of a run that ran nothing:\n%s", store, title, text)
 			}
 		}
+	}
+}
+
+// TestEveryQueryThatNamesJoblessReadsItWhereTheTableMayLackIt: a table holds
+// jobless only once 2.11.0 has written a run to it, and InfluxDB 3 and
+// PostgreSQL refuse a whole query that names a column the table lacks. The
+// containerised suite drew "Runs in range" over a store of earlier rows, as
+// production is between -migrate -yes and the first actions pass after the
+// upgrade, and InfluxDB answered "No field named jobless". So in InfluxDB every
+// query naming it reads the runs through runsRead and never the table bare,
+// and in PostgreSQL it is named only inside to_jsonb of a row.
+func TestEveryQueryThatNamesJoblessReadsItWhereTheTableMayLackIt(t *testing.T) {
+	t.Parallel()
+	bare := regexp.MustCompile(`\b` + ciRun + `\b`)
+	named := 0
+	for _, store := range []string{"influxdb", "postgres"} {
+		for title, p := range rendered(t, store) {
+			targets, _ := p["targets"].([]any)
+			for _, raw := range targets {
+				target, _ := raw.(map[string]any)
+				sql, _ := target["rawSql"].(string)
+				if !strings.Contains(sql, "jobless") {
+					continue
+				}
+				named++
+				var rest string
+				switch store {
+				case "influxdb":
+					// The alias a query gives runsRead is the table's name.
+					rest = strings.ReplaceAll(strings.ReplaceAll(sql, runsRead+" AS "+ciRun, ""), runsRead, "")
+					if bare.MatchString(rest) {
+						t.Errorf("%s: %q names jobless and reads %s itself, which may lack it:\n%s", store, title, ciRun, sql)
+					}
+					rest = strings.ReplaceAll(rest, "jobless IS TRUE", "")
+				case "postgres":
+					rest = regexp.MustCompile(`to_jsonb\(\w+\) ->> 'jobless'`).ReplaceAllString(sql, "")
+				}
+				if strings.Contains(rest, "jobless") {
+					t.Errorf("%s: %q names jobless where a table without it refuses the query:\n%s", store, title, sql)
+				}
+			}
+		}
+	}
+	// Five panels in each SQL store, the stat group's two queries among them.
+	if named < 12 {
+		t.Errorf("only %d queries name jobless: the panels that leave runs that ran nothing out have moved", named)
 	}
 }

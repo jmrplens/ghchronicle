@@ -473,7 +473,14 @@ queda fuera de "Run duration", "Run duration over time" y la tabla Workflows en
 InfluxDB y PostgreSQL, donde una fila que escribió una versión anterior
 conserva la espera cuando un backfill la reescribe; en Graphite se queda. Un
 fallo escrito antes de 2.11.0 no tiene `jobless` y cuenta como el fallo que
-GitHub informa hasta que un backfill de `actions` lo vuelve a leer. La
+GitHub informa hasta que un backfill de `actions` lo vuelve a leer. Una tabla
+que solo escribieron versiones anteriores no tiene columna `jobless`, e
+InfluxDB y PostgreSQL rechazan una consulta que nombra una columna que la tabla
+no tiene, así que los paneles la leen donde puede faltar: InfluxDB mediante una
+unión por nombre que da a la columna un NULL donde la tabla no la tiene,
+PostgreSQL mediante la fila como JSON. La tabla Workflows de Graphite cuenta
+las ejecuciones que llevan una duración, y una ejecución que no ejecutó ningún
+job no la lleva. La
 columna Workflow es el nombre del fichero, sin el `.github/workflows/` que
 comparten todos, en los dos almacenes SQL.
 "Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del

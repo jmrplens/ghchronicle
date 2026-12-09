@@ -326,8 +326,27 @@ func outsideQuotes(s string, f func(string) string) string {
 // text, which byteOrder makes InfluxDB's whatever the database's collation.
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
+// pgJobless is how ranNothing reads jobless, with the row it is read from
+// when the query names one.
+var pgJobless = regexp.MustCompile(`\b(?:(\w+)\.)?jobless IS TRUE`)
+
+// pgRunsRead reads the run table as runsRead does, for PostgreSQL: the table
+// itself, and jobless through to_jsonb of the row, NULL where the table has no
+// such column. IS TRUE stays, so that under NOT a run without the column is
+// kept rather than dropped.
+func pgRunsRead(s string) string {
+	s = strings.ReplaceAll(s, runsRead, ciRun)
+	return pgJobless.ReplaceAllStringFunc(s, func(m string) string {
+		row := pgJobless.FindStringSubmatch(m)[1]
+		if row == "" {
+			row = ciRun
+		}
+		return "(to_jsonb(" + row + ") ->> 'jobless')::boolean IS TRUE"
+	})
+}
+
 func toPG(q string) string {
-	s := q
+	s := pgRunsRead(q)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")
@@ -373,7 +392,8 @@ func toPG(q string) string {
 	// PostgreSQL has a date_bin of its own, which the Sunday week above is
 	// written with; the DataFusion spelling is the one with INTERVAL.
 	if strings.Contains(s, "date_bin(INTERVAL") || strings.Contains(s, "approx_percentile") ||
-		strings.Contains(s, "median(") || strings.Contains(s, "$__dateBin") || strings.Contains(s, "arrow_cast") {
+		strings.Contains(s, "median(") || strings.Contains(s, "$__dateBin") || strings.Contains(s, "arrow_cast") ||
+		strings.Contains(s, "BY NAME") {
 		panic("untranslated SQL for PostgreSQL: " + s)
 	}
 	return s

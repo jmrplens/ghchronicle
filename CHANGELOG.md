@@ -118,7 +118,16 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   runs `jobless="true"`, and no other), and "Run duration", "Run duration over
   time" and the Workflows table leave its duration out in InfluxDB and
   PostgreSQL, where one an earlier release wrote keeps the wait after a
-  backfill rewrites it. The job listing cannot tell
+  backfill rewrites it. A table only earlier releases wrote has no `jobless`
+  column, and InfluxDB 3 and PostgreSQL refuse a whole query that names one:
+  the containerised suite found "Runs in range" refused over such a store
+  after `-migrate -yes`, which is production's state until the first actions
+  pass, and for good in a store 2.11.0 no longer writes to. So those panels
+  read the runs through a union by name in InfluxDB 3, which gives the column
+  a NULL where the table has none and is planned away (DataFusion 52.5.0, the
+  time filter still on the scan), and the column through `to_jsonb` of the row
+  in PostgreSQL. Graphite's Workflows table counts the runs that carry a
+  duration, which a run that ran no job does not, and says so. The job listing cannot tell
   a run nobody approved from one GitHub could not start: production's store
   held 155 failed runs with no job row on 2026-12-09, of which 54 listed no job
   on GitHub, 23 the fork pull requests of jmrplens/gitlab-mcp-server closed

@@ -1629,6 +1629,13 @@ already in Loki keeps the text it was sent with:
   used to read `release TAG of OWNER/REPO, N downloads`, so a query filtering
   on `downloads` matches only the old lines.
 
+In 2.11.0 a workflow run that ran nothing, which is what GitHub makes of a run
+nobody approved, reads `WORKFLOW on OWNER/REPO: failure without running a job`,
+with no duration. Every run's row carries the field `jobless` from that
+release on, and its line says it only when it is true: a line that gained
+`jobless=false` would be another text at the same instant, which Loki keeps
+beside the line an earlier release sent of every run read again.
+
 `batch` is how many entries go in one push, 1000 unless it is lowered.
 
 The stream label is `kind`, which is what you filter on first.
