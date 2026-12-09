@@ -83,6 +83,67 @@ func TestCommitsHalveAPageTheGatewayGaveUpOnAndGoOn(t *testing.T) {
 	}
 }
 
+// TestCommitsHalveAPageGitHubCutShortAtItsTimeout is the commit walk of
+// jmrplens/kleidos on 2026-12-05 and twice on 2026-12-09: a page of fifty
+// answered 200 after eleven seconds, uncharged, empty or broken off 438,528
+// bytes in, which failed the repository as "graphql: EOF" and "graphql:
+// unexpected EOF". It is GitHub's timeout as much as the 502 is, so the page
+// is asked again at half the size on the same cursor and the walk reads every
+// commit. The window is the client's own, shortened, and the cut answer takes
+// longer than it, rather than the fixture's zero, which would take any cut
+// for the timeout.
+func TestCommitsHalveAPageGitHubCutShortAtItsTimeout(t *testing.T) {
+	t.Parallel()
+	cuts := map[string]func(http.ResponseWriter){
+		"broken off": func(w http.ResponseWriter) {
+			const begun = `{"data":{"ghcRateLimit":{"limit":5000,"cost":1},"repository":{"defaultBranchRef":{"target":{"history":{"nodes":[{"oid":"`
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			// Promised longer than it is, so the server closes the
+			// connection under the client's read.
+			w.Header().Set("Content-Length", "438528")
+			_, _ = w.Write([]byte(begun))
+			w.(http.Flusher).Flush()
+			time.Sleep(60 * time.Millisecond)
+		},
+		"empty": func(w http.ResponseWriter) {
+			time.Sleep(60 * time.Millisecond)
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+		},
+	}
+	for name, cut := range cuts {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			f.Client.SetTimeoutWindow(30 * time.Millisecond)
+			pages := &commitPagesAsked{}
+			f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, vars map[string]any) {
+				pages.note(vars)
+				switch {
+				case vars["after"] == nil:
+					f.write(w, "graphql_commits_page1.json")
+				case vars["first"] == float64(50):
+					cut(w)
+				default:
+					f.write(w, "graphql_commits_page2.json")
+				}
+			})
+			points, err := Commits{Walk: Unbounded}.Collect(ctx(t), f.Client, testRepo, testNow)
+			if err != nil {
+				t.Fatalf("a page GitHub cut short at its timeout must be asked again smaller, not failed: %v", err)
+			}
+			checkPoints(t, points)
+			cursor := "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 1"
+			if want := "50 <nil>, 50 " + cursor + ", 25 " + cursor; pages.String() != want {
+				t.Errorf("pages asked = %s, want %s", pages, want)
+			}
+			if got := len(only(t, points, "gh_commit")); got != 3 {
+				t.Errorf("got %d commits, want the 3 of both pages, each once", got)
+			}
+		})
+	}
+}
+
 // TestASweepReadsTheSpanItWasGivenAtAHalvedPage: a sweep reads one page of
 // fifty commits. Halved to twenty-five it reads two, which is the same span of
 // the history in one more request, rather than half of what it was asked for.

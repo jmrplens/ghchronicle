@@ -227,7 +227,14 @@ Lo que no se vuelve a preguntar:
 - **El tiempo límite de GraphQL de GitHub.** Un `502` o un `504` a una
   consulta que estuvo diez segundos en marcha significa una consulta demasiado
   grande para responderla en ellos, con la que la misma consulta volvería a
-  toparse. Los recorridos de pull requests, de commits y de pull requests en
+  toparse. También lo es una respuesta de cualquier estado cuyo cuerpo se
+  acaba, vacío o cortado, pasados diez segundos: GitHub termina así algunas de
+  las consultas que abandona, con un `200` que no se cobra. El log del proxy de
+  producción hasta el 2026-12-09 guarda diez, tras 11,13 a 11,19 segundos,
+  junto a 201 `502` y `504` tras 10,38 a 11,75, y ningún cuerpo que se acabara
+  antes, que sigue siendo un fallo. Hasta 2.10.0 cada una de las diez era un
+  fallo, así que su recorrido no reducía la página a la mitad y perdía el
+  repositorio en esa pasada. Los recorridos de pull requests, de commits y de pull requests en
   coautoría vuelven a preguntar sobre el mismo cursor con media página mientras
   sea mayor que diez, así que una página de cincuenta se vuelve a pedir con
   veinticinco, doce y seis, y una consulta sobre varios repositorios a la vez se

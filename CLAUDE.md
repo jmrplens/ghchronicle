@@ -424,8 +424,12 @@ storage's is a credential and an error's text reaches every store:
 of an answer it could not parse, and `GetReport` drops the body of a refusal by
 storage. In GraphQL
 only a 502 or 504 that took GitHub's documented ten seconds
-(`ghapi.GraphQLTimeoutWindow`; all 51 in the production proxy's log came after
-10.45 to 11.23 s) is the query being too large (`TooLargeError`), which the same
+(`ghapi.GraphQLTimeoutWindow`; all 201 in the production proxy's log to
+2026-12-09 came after 10.38 to 11.75 s), or an answer of any status whose body
+runs out, empty or broken off, once that window has passed (`cutAtTimeout`: ten
+200s after 11.13 to 11.19 s, uncharged, which the service had logged as
+`graphql: EOF` and `graphql: unexpected EOF` failures), is the query being too
+large (`TooLargeError`, `Cut` for the second), which the same
 query would only time out on again, so `Pulls`, `Commits`, the co-authored walk
 and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
@@ -450,8 +454,11 @@ FORBIDDEN, 403, 404 and 202 alone. Any other 500, 502, 503 or 504 to a query is
 asked once more like a GET, on the same page: the log's three 503s came after
 0.70 to 1.08 s, and each, read as too large, ended a commit walk as though the
 history had run out and reported success. A query that fails twice, or an answer
-that is not JSON and not that timeout, is a `StatusError`, a failure. Do not
-port either remedy to the other.
+that is not JSON and not that timeout, is a `StatusError`, a failure. A body
+that runs out under the window stays the decoder's error, a failure asked once:
+none did in the log. The window is timed from the attempt's send to where its
+body ran out, not to its headers, since a cut answer can send those at once. Do
+not port either remedy to the other.
 
 **Three families read only what moved, and the gate is exact, not a guess.**
 `commits`, `issueevents` and the incremental pass of `issues` leave unread a
@@ -809,6 +816,18 @@ Verified, so nobody spends an afternoon on it again:
   movement aliases took up to 7.8 s on busy repositories, and fifty archived
   lifetime rows met the 502 twice at 10.7 and 11.1 s. Both batch 25
   (2026-09-26 and 27).
+- GitHub's GraphQL timeout is not always the 502 or 504 it documents. The
+  production proxy's log from 2026-09-11 to 2026-12-09, 205,250 queries, holds
+  ten answers of status 200 after 11.13 to 11.19 seconds, uncharged (cost 0,
+  the budget's used count unmoved), nine with an empty body and one broken off
+  after 438,528 bytes (the commits of jmrplens/kleidos at fifty a page,
+  2026-12-09); the walks they ended were the pull request and issue walk, the
+  totals batch, the outbound search and the commit walk. Beside them, 160 502s
+  after 10.38 to 11.75 s and 41 504s after 11.03 to 11.54, and nothing empty or
+  broken off under ten seconds: the only other uncharged 200s were 177 and 178
+  bytes in 0.95 and 1.42 s (2026-10-22), the size of a whole answer carrying
+  errors alone. The proxy's own 17 502s, which carry no header of GitHub's, are
+  not counted.
 - A commit history page is bounded the same way, by the check contexts each
   commit carries. The production proxy's log from 2026-09-11 to 2026-09-29
   holds twelve pages of fifty answered with GitHub's timeout, in six
