@@ -23,19 +23,34 @@ package dashboards
 // advisories.unpublished_details is on, so a row of one may read
 // "(not published)" on purpose. Its page opens for its author and the repository's
 // maintainers alone until it is published.
+//
+// Each table is as tall as the rows it holds, since an advisory is a handful
+// of rows where an alert is hundreds, and the oldest, a published one, is the
+// last row: at nine units "Advisories reported" showed 6 of production's 14
+// advisories whole and a seventh cut on 2026-12-09, GHSA-fq4c-jvch-7jr8 below
+// the scroll. Measured in Grafana 13.3.2, a table of H units shows
+// (38H - 94) / 36 rows whole, so about one more row per unit. The reported
+// ones went from 1 to 14 in the six weeks before, so that table is 20 units
+// and shows 18; the received ones, 3 then, and the fixes, 4, show 6 at nine.
 func advisories(b *builder) []Panel {
 	return []Panel{
-		advisoryTable(b, "Security advisories", "gh_repo_advisory", 60, true),
-		advisoryTable(b, "Advisories reported", "gh_advisory_reported", 69, false),
-		advisoryFixTable(b, 78),
+		advisoryTable(b, "Security advisories", "gh_repo_advisory", box{W: 24, H: 9, X: 0, Y: 60}, true),
+		advisoryTable(b, "Advisories reported", "gh_advisory_reported", box{W: 24, H: 20, X: 0, Y: 69}, false),
+		advisoryFixTable(b, box{W: 24, H: 9, X: 0, Y: 89}),
 	}
 }
+
+// ghsaWidth fits a GHSA id whole. At 170 the cell left 157 pixels of text
+// in Grafana 13.3.2's 14 px Inter, and 6 of production's 17 ids took 158 to
+// 165 (2026-12-09), losing their last letter: w and m are wide, and GitHub
+// draws an id's twelve letters at random.
+const ghsaWidth = 185
 
 // advisoryFixTable is the fixes this account sent through the temporary
 // private fork of an advisory it reported, read like the two tables above:
 // an open one is a daily snapshot, a merged or closed one a row dated when
 // that happened, so the newest row of each pull request inside the range.
-func advisoryFixTable(b *builder, y int) Panel {
+func advisoryFixTable(b *builder, at box) Panel {
 	const m = "gh_advisory_fix"
 	query := `SELECT x.full_name AS "Repository", x.ghsa AS "GHSA", x.number AS "Pull request",` +
 		` ` + agoSQL("x.time", "x.seconds_open") + ` AS "Opened",` +
@@ -55,7 +70,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 		{"title.keyword", "Title"},
 		{panelURLField, "Link"},
 	}, nil, hideColumns(panelESTime))
-	return panel("table", "Fixes sent for advisories", box{W: 24, H: 7, X: 0, Y: y}, []Target{sqlT(query)}, &P{
+	return panel("table", "Fixes sent for advisories", at, []Target{sqlT(query)}, &P{
 		PromNote: cannot("each fix, newest first, with its state and a link to its advisory.",
 			"A fix's rows are dated in the past or are a daily snapshot, and the exporter keeps neither; "+
 				"its state and title are strings besides."),
@@ -72,7 +87,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 			"(not published) unless advisories.unpublished_details is on. The link opens the " +
 			"advisory, which lists its fork's pull requests and outlives the fork.",
 		Overrides: []any{
-			fullNameColumn(), width("GHSA", 170), width("Pull request", 110), when("Opened"),
+			fullNameColumn(), width("GHSA", ghsaWidth), width("Pull request", 110), when("Opened"),
 			unitOf("Merged or closed", "time: YYYY-MM-DD HH:mm", 165), width("State", 90),
 			ownerLinkOn("GHSA", "the advisory"),
 		},
@@ -88,7 +103,7 @@ func advisoryFixTable(b *builder, y int) Panel {
 // repositories through the repository picker and names the comments; the
 // reported one is about other people's repositories, which no picker lists,
 // and says what the account was credited as.
-func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
+func advisoryTable(b *builder, title, m string, at box, received bool) Panel {
 	where, extra, extraES, extraName := " AND "+RF, `x.comments AS "Comments"`, b.mMax("comments"), "Comments"
 	esWhere := []string{ESF}
 	if !received {
@@ -147,7 +162,7 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 			"table above, and the Summary of one not yet published reads (not published) unless " +
 			"advisories.unpublished_details is on."
 	}
-	return panel("table", title, box{W: 24, H: 9, X: 0, Y: y}, []Target{sqlT(query)}, &P{
+	return panel("table", title, at, []Target{sqlT(query)}, &P{
 		PromNote: cannot("each advisory, newest first, with its state, severity and summary and a "+
 			"link to it.",
 			"An advisory's rows are dated in the past or are a daily snapshot, and the "+
@@ -159,7 +174,7 @@ func advisoryTable(b *builder, title, m string, y int, received bool) Panel {
 		Desc:   desc,
 		ESOpts: Opts{"time_from": esWholeHistory},
 		Overrides: []any{
-			fullNameColumn(), width("GHSA", 170), when("Opened"), unitOf("Published or closed", "time: YYYY-MM-DD HH:mm", 165),
+			fullNameColumn(), width("GHSA", ghsaWidth), when("Opened"), unitOf("Published or closed", "time: YYYY-MM-DD HH:mm", 165),
 			width("State", 90),
 			width("Severity", 90), width(extraName, 110), ownerLinkOn("GHSA", "the advisory"),
 		},
