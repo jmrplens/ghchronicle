@@ -527,7 +527,8 @@ func TestAPruneTheStoreRefusedRecordsNothing(t *testing.T) {
 
 // TestAResumedRewriteRecordsTheStepsItsSpoolNamed: a rewrite an earlier run
 // left unfinished is finished instead of this one, which applied what its
-// spool named and not what is asked now.
+// spool named and not what is asked now. A rename it named is not recorded:
+// its rows are in other tables too, which only the plan read again says.
 func TestAResumedRewriteRecordsTheStepsItsSpoolNamed(t *testing.T) {
 	t.Parallel()
 	store := &fakePruner{
@@ -538,7 +539,7 @@ func TestAResumedRewriteRecordsTheStepsItsSpoolNamed(t *testing.T) {
 	a, chosen, _ := applyingPrune(t, store)
 	done, _ := a.Apply(t.Context(), chosen[:1])
 	rec := a.State.Stores["influxdb"]
-	if _, ok := rec.Applied[runsPruned]; !ok || rec.Renames["rename/7/o/old"].IsZero() || done.Results[0].Err == nil {
+	if _, ok := rec.Applied[runsPruned]; !ok || !rec.Renames["rename/7/o/old"].IsZero() || done.Results[0].Err == nil {
 		t.Errorf("a resumed rewrite: record %+v, results %+v", rec, done.Results)
 	}
 }
@@ -581,6 +582,8 @@ func TestTheSQLFileAndTelegrafAreHandedTheRule(t *testing.T) {
 
 // TestADropSetIsOnePassPerMeasurement: two steps of one measurement in one
 // store, a prune and a rename, are one spec, so the table is set aside once.
+// The pass records the prune; the rename is recorded once every table of it
+// is done, which one set cannot say (see TestARenameIsRecordedOnceEveryTableIsDone).
 func TestADropSetIsOnePassPerMeasurement(t *testing.T) {
 	t.Parallel()
 	store := &fakePruner{rows: []teardown.Row{closedRow, closedTrue}}
@@ -599,7 +602,7 @@ func TestADropSetIsOnePassPerMeasurement(t *testing.T) {
 		t.Errorf("the store was handed %+v", store.specs)
 	}
 	rec := a.State.Stores["influxdb"]
-	if _, ok := rec.Applied[runsPruned]; !ok || rec.Renames["rename/7/octocat/old-name"].IsZero() {
+	if _, ok := rec.Applied[runsPruned]; !ok || !rec.Renames["rename/7/octocat/old-name"].IsZero() {
 		t.Errorf("the record of the pass: %+v", rec)
 	}
 }

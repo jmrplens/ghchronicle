@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
@@ -129,5 +130,62 @@ func TestAStartsQuestionToElasticsearchWalksNoAttempt(t *testing.T) {
 	none.Prefix = "elsewhere"
 	if rows, err = (&elastic{sink: none}).Waiting(t.Context(), "gh_workflow_run"); err != nil || len(rows) > 0 {
 		t.Errorf("an index that is not there = %v, %v", rows, err)
+	}
+}
+
+// TestAStartAsksElasticsearchForTheLastNamesByGetAlone: the start's rename
+// question reads the names each id was stored under since the bound it is
+// given, by GET and nothing else: no refresh and no mapping, which a start
+// does not send. A store whose names are mapped as keyword alone, with no
+// sub-field, is read through the field itself.
+func TestAStartAsksElasticsearchForTheLastNamesByGetAlone(t *testing.T) {
+	t.Parallel()
+	for _, keyword := range []bool{true, false} {
+		q := &requests{}
+		var ranges []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body := q.note(r)
+			if r.Method != http.MethodGet || strings.Trim(r.URL.Path, "/") != "ghchronicle-gh_repo_total/_search" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"error":{"type":"index_not_found_exception"},"status":404}`)
+				return
+			}
+			if i := strings.Index(body, `"gte":"`); i >= 0 {
+				ranges = append(ranges, body[i+7:i+27])
+			}
+			if strings.Contains(body, `"after"`) {
+				_, _ = io.WriteString(w, `{"aggregations":{"b":{"buckets":[]}}}`)
+				return
+			}
+			named := strings.Contains(body, `"field":"full_name.keyword"`) == keyword
+			bucket := func(id int, name string, lo, hi int64) map[string]any {
+				key := map[string]any{"id": id, "name": nil}
+				if named {
+					key["name"] = name
+				}
+				return map[string]any{"key": key, "lo": map[string]any{"value": lo}, "hi": map[string]any{"value": hi}}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"aggregations": map[string]any{"b": map[string]any{
+				"after_key": map[string]any{"id": 8, "name": "o/other"},
+				"buckets": []any{
+					bucket(7, "o/old", 1764294319000, 1765061213000), bucket(7, "o/new", 1765064813000, 1765238400000),
+					bucket(8, "o/other", 1764294319000, 1765238400000),
+				},
+			}}})
+		}))
+		since := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+		renamed, err := (&elastic{sink: &config.ElasticsearchSink{URL: srv.URL, Prefix: "ghchronicle"}}).
+			RenamedLately(t.Context(), since)
+		srv.Close()
+		if err != nil || len(renamed) != 1 || renamed[0].RepoID != 7 || len(renamed[0].Names) != 2 ||
+			renamed[0].Names[1].FullName != "o/new" {
+			t.Errorf("keyword sub-field %v: RenamedLately = %+v, %v", keyword, renamed, err)
+		}
+		if c := q.changes(); len(c) > 0 {
+			t.Errorf("keyword sub-field %v: the start's question sent %v", keyword, c)
+		}
+		if len(ranges) == 0 || slices.ContainsFunc(ranges, func(s string) bool { return s != "2026-11-09T09:00:00Z" }) {
+			t.Errorf("keyword sub-field %v: the names were read since %v", keyword, ranges)
+		}
 	}
 }

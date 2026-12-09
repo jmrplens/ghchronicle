@@ -284,7 +284,7 @@ func migratePlan(ctx context.Context, cfg *config.Config, api *ghapi.Client, con
 	if err != nil {
 		return err
 	}
-	in := migrate.Input{Config: cfg, State: state, Release: version, Now: now}
+	in := migrate.Input{Config: cfg, State: state, Release: version, Now: now, Resolve: resolver(cfg, api)}
 	in.Repos, in.ReposWhy = coveredRepos(ctx, api, cfg)
 	in.ReposKnown = in.ReposWhy == ""
 	plan := migrate.Make(ctx, in)
@@ -355,8 +355,12 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 	}
 	plan := migrate.Make(ctx, migrate.Input{
 		Config: cfg, State: state, Release: version, Now: time.Now(), Repos: repos, ReposKnown: true,
+		Resolve: resolver(cfg, m.api),
 	})
 	plan.PrintStores(stdout)
+	// What the plan found of a rename that nothing is applied to is
+	// recorded, so that a start, which counts nothing, stops warning of it.
+	plan.SettleRenames(state, time.Now())
 	chosen, held := plan.Pending(o.migrateOthers)
 	report := migrate.Report{
 		Held: held, Unreached: plan.Unreached(), Others: flagOthers,
@@ -430,6 +434,18 @@ func holdIfServing(ctx context.Context, cfg *config.Config, serving bool, logger
 		fatal(stderr, err)
 	}
 	return nil, false
+}
+
+// resolver is how -migrate asks GitHub what a repository name is now, nil
+// without a token: the plan then says every rename's old name was not
+// checked, and nothing is removed under it.
+func resolver(cfg *config.Config, api *ghapi.Client) migrate.Resolver {
+	if cfg.GitHub.Token == "" || api == nil {
+		return nil
+	}
+	return func(ctx context.Context, names []string) (map[string]collect.Followed, error) {
+		return collect.FollowNames(ctx, api, names)
+	}
 }
 
 // coveredRepos is every repository a refill of cfg would read, which is what

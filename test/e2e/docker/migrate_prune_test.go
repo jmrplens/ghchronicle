@@ -235,15 +235,27 @@ func rowColumns(row map[string]json.RawMessage, timeKey string, tagKeys map[stri
 // repository row, and the replay once it is loaded, by store.
 func supersededSets(ctx context.Context, t *testing.T, s *Stack, points []sink.Point, replayed bool) map[string]pointset.Set {
 	t.Helper()
+	replay := ""
+	if replayed {
+		replay = pruneYesReplay
+	}
+	return heldSets(ctx, t, s, pruneYesNamespace, replay, points)
+}
+
+// heldSets is every row and value each store of the namespace holds of the
+// measurements the points name, and the schema the SQL file was replayed
+// into when one is named, by store.
+func heldSets(ctx context.Context, t *testing.T, s *Stack, ns, replay string, points []sink.Point) map[string]pointset.Set {
+	t.Helper()
 	tagKeys := tagKeysOf(points)
 	out := map[string]pointset.Set{}
-	schemas := map[string]string{"postgres": pruneYesNamespace}
-	if replayed {
-		schemas["sql"] = pruneYesReplay
+	schemas := map[string]string{"postgres": ns}
+	if replay != "" {
+		schemas["sql"] = replay
 	}
-	for _, m := range []string{"gh_workflow_run", "gh_repo"} {
+	for _, m := range slices.Sorted(maps.Keys(tagKeys)) {
 		var influx []map[string]json.RawMessage
-		asideInfluxSQL(ctx, t, s, pruneYesNamespace, `SELECT * FROM "`+m+`"`, &influx)
+		asideInfluxSQL(ctx, t, s, ns, `SELECT * FROM "`+m+`"`, &influx)
 		addTo(out, "influxdb", func(set pointset.Set) { rowsAsSet(t, set, "influxdb", m, "time", tagKeys[m], influx) })
 		for store, schema := range schemas {
 			text, err := s.Psql(ctx, "SELECT row_to_json(r) FROM "+schema+"."+m+" r")
@@ -260,7 +272,7 @@ func supersededSets(ctx context.Context, t *testing.T, s *Stack, points []sink.P
 			}
 			addTo(out, store, func(set pointset.Set) { rowsAsSet(t, set, store, m, "time", tagKeys[m], rows) })
 		}
-		docs := esSources(ctx, t, s, pruneYesNamespace+"-"+m)
+		docs := esSources(ctx, t, s, ns+"-"+m)
 		addTo(out, "elasticsearch", func(set pointset.Set) {
 			rowsAsSet(t, set, "elasticsearch", m, "@timestamp", tagKeys[m], docs)
 		})
@@ -323,7 +335,7 @@ func holdExactly(t *testing.T, when string, got map[string]pointset.Set, want po
 
 // replayTheSQLFile loads, into a schema of its own, the rows as the SQL sink
 // writes them and then the file -migrate -yes wrote, as a user replays both.
-func replayTheSQLFile(ctx context.Context, t *testing.T, s *Stack, dir string, points []sink.Point) {
+func replayTheSQLFile(ctx context.Context, t *testing.T, s *Stack, dir, schema string, points []sink.Point) {
 	t.Helper()
 	seed := filepath.Join(dir, "seed.sql")
 	w := sink.NewSQL("postgres", seed, 0, 0)
@@ -334,8 +346,8 @@ func replayTheSQLFile(ctx context.Context, t *testing.T, s *Stack, dir string, p
 		t.Fatal(err)
 	}
 	var file bytes.Buffer
-	file.WriteString("DROP SCHEMA IF EXISTS " + pruneYesReplay + " CASCADE;\nCREATE SCHEMA " + pruneYesReplay +
-		";\nSET search_path TO " + pruneYesReplay + ";\n")
+	file.WriteString("DROP SCHEMA IF EXISTS " + schema + " CASCADE;\nCREATE SCHEMA " + schema +
+		";\nSET search_path TO " + schema + ";\n")
 	for _, path := range []string{seed, filepath.Join(dir, "points.sql")} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -344,7 +356,7 @@ func replayTheSQLFile(ctx context.Context, t *testing.T, s *Stack, dir string, p
 		file.Write(b)
 		file.WriteString("\n")
 	}
-	t.Cleanup(func() { _, _ = s.Psql(context.WithoutCancel(ctx), "DROP SCHEMA IF EXISTS "+pruneYesReplay+" CASCADE;") })
+	t.Cleanup(func() { _, _ = s.Psql(context.WithoutCancel(ctx), "DROP SCHEMA IF EXISTS "+schema+" CASCADE;") })
 	if out, err := s.LoadSQL(ctx, &file); err != nil {
 		t.Fatalf("replaying the SQL file: %v\n%s", err, out)
 	}
@@ -391,7 +403,7 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	}
 	t.Logf("-migrate -yes:\n%s", stdout)
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+pruneYesNamespace+"-*/_refresh", "", "")
-	replayTheSQLFile(ctx, t, s, dir, points)
+	replayTheSQLFile(ctx, t, s, dir, pruneYesReplay, points)
 	got := supersededSets(ctx, t, s, points, true)
 	holdExactly(t, "after -migrate -yes", got, kept, append(slices.Clone(stores), "sql")...)
 	state := run.LoadState(filepath.Join(dir, "state.json"))

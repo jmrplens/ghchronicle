@@ -355,3 +355,57 @@ func (e *elastic) Renamed(ctx context.Context, since time.Time) ([]RenamedID, er
 	}
 	return found.result(), nil
 }
+
+// Glancer is a Finder that can also answer a start's question about renames
+// by reads alone, without the refresh and the mapping Renamed sends first,
+// which a start sends no store.
+type Glancer interface {
+	// RenamedLately is Renamed from rows dated since then, which a start
+	// bounds to its last days.
+	RenamedLately(ctx context.Context, since time.Time) ([]RenamedID, error)
+}
+
+var _ Glancer = (*elastic)(nil)
+
+// RenamedLately walks, in each index that holds a repository's id beside its
+// name, every pair of the two dated since then, by GET alone. The sink maps a
+// string as text with a keyword sub-field, which is what is aggregated; an
+// index created under an explicit mapping may hold the name as a keyword
+// itself, which the sub-field then lacks so that every bucket names nobody,
+// and it is walked again by the field. A document written in the last second
+// may be missed, and the next start or -migrate finds it.
+func (e *elastic) RenamedLately(ctx context.Context, since time.Time) ([]RenamedID, error) {
+	found := newRenamedIDs()
+	for _, m := range renameSources {
+		filter := []any{map[string]any{"exists": map[string]string{"field": "repo_id"}}}
+		if !since.IsZero() {
+			filter = append(filter, map[string]any{"range": map[string]any{"@timestamp": map[string]string{
+				"gte": since.UTC().Format(time.RFC3339Nano),
+			}}})
+		}
+		for _, field := range []string{"full_name.keyword", "full_name"} {
+			named, nameless := 0, 0
+			err := e.buckets(ctx, e.indexURL(m), map[string]any{"bool": map[string]any{"filter": filter}},
+				[][2]string{{"id", "repo_id"}, {"name", field}}, map[string]any{
+					"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
+					"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+				}, func(b esBucket) {
+					full, _ := b.Key["name"].(string)
+					if full == "" {
+						nameless++
+						return
+					}
+					named++
+					id, _ := numberOf(b.Key["id"])
+					found.add(m, id, full, b.Lo.at(), b.Hi.at())
+				})
+			if err != nil {
+				return nil, fmt.Errorf("reading the names of %s: %w", m, err)
+			}
+			if named > 0 || nameless == 0 {
+				break
+			}
+		}
+	}
+	return found.result(), nil
+}

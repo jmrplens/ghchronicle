@@ -263,8 +263,8 @@ func TestMigrateIsADryRunThatChangesNothing(t *testing.T) {
 		}
 	}
 	for _, r := range gh.Requests() {
-		if r.Method != http.MethodGet || r.Path != "/user/repos" && r.Path != "/orgs/"+fakegh.Org+"/repos" {
-			t.Errorf("a dry run asked GitHub %s %s, want the repository lists alone", r.Method, r.Path)
+		if !askedByADryRun(r) {
+			t.Errorf("a dry run asked GitHub %s %s, want the repository lists and the names it follows alone", r.Method, r.Path)
 		}
 	}
 	if after := snapshot(t, dir); !maps.Equal(before, after) {
@@ -839,4 +839,17 @@ func appendToConfig(t *testing.T, path, lines string) {
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// askedByADryRun is what -migrate may ask GitHub: the repository lists, for
+// which rows are this configuration's, and the names the stores hold that it
+// follows to find a rename. Never anything a sweep reads.
+func askedByADryRun(r fakegh.Request) bool {
+	switch {
+	case r.Method == http.MethodGet:
+		return r.Path == "/user/repos" || r.Path == "/orgs/"+fakegh.Org+"/repos"
+	case r.Method == http.MethodPost && r.Path == "/graphql":
+		return strings.Contains(r.GraphQL, "followRenames: true") && !strings.Contains(r.GraphQL, "history(")
+	}
+	return false
 }

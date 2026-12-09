@@ -42,6 +42,12 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               kept: 1 row that waited for approval with no later row; each is the only record of its run
               left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
+              found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
+              3 rows of jmrplens/cxxward are also stored under jmrplens/safekeel, in 2 measurements: gh_commit 2, gh_traffic 1
+              kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
+              would: remove the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds: for each of the 2 tables, every other row is first written to a file beside the state file, then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back, with any prune of the same table in the same pass
+              needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 
 loki
   nothing to migrate: a stream is its job, kind and configured labels, and a tag change moves none of them
@@ -106,6 +112,12 @@ telegraf  url=http://telegraf:8186/telegraf
               nothing is sent: in the store behind Telegraf, delete the rows of gh_workflow_run a later row of the same run replaces, which in PostgreSQL is the statement below, then apply this to record it:
                 DELETE FROM "gh_workflow_run" o WHERE ((coalesce(o.conclusion, '') = 'action_required' AND EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) = coalesce(o.attempt, 0) AND coalesce(n.conclusion, '') <> 'action_required' AND date_trunc('second', n."time") > date_trunc('second', o."time"))) OR (coalesce(o.conclusion, '') = 'action_required' AND EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) > coalesce(o.attempt, 0) AND date_trunc('second', n."time") > date_trunc('second', o."time"))) OR (EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) = coalesce(o.attempt, 0) AND coalesce(n.conclusion, '') = coalesce(o.conclusion, '') AND date_trunc('second', n."time") < date_trunc('second', o."time")))) AND NOT EXISTS (SELECT 1 FROM "gh_workflow_run" u WHERE u.run_id = o.run_id AND coalesce(u.conclusion, '') <> 'action_required' GROUP BY coalesce(u.attempt, 0) HAVING count(DISTINCT coalesce(u.conclusion, '')) > 1)
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
+              found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
+              this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
+              kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
+              would: nothing is sent: in the store behind Telegraf, delete the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds; -migrate -yes prints the PostgreSQL statement for each of the 81 measurements with a full_name tag, and records your word that they were run
+              needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 
 graphite  addr=graphite:2003 prefix=github
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -166,6 +178,10 @@ graphite  addr=graphite:2003 prefix=github
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.11.0; this store cannot be asked; whisper deletes no point, so the rows a prune names stay in their series
               why: a run waiting for approval was written as concluded action_required beside the row of its real end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, and a row is removed only where the store holds the row that replaces it
               nothing is changed: the rows of gh_workflow_run a later row of the same run replaces stay where they are
+  note        rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
+              found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
+              whisper deletes no point, so the old name's points stay in their series
+              nothing is changed: removing the old name's directory by hand would also remove the history only it holds
 
 sql  path=<dir>/points.sql
   not needed  1.0.0/gh_code_scanning_alert_item/state: no release wrote this shape, and only a store that can be asked could show one a build before 1.0.0 left
@@ -229,6 +245,12 @@ sql  path=<dir>/points.sql
               why: a run waiting for approval was written as concluded action_required beside the row of its real end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, and a row is removed only where the store holds the row that replaces it
               write into the file one DO block that deletes the rows of gh_workflow_run a later row of the same run replaces wherever the file is replayed, as the rule reads in SQL
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
+              found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
+              this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
+              kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
+              would: write into the file, for each of the 81 measurements with a full_name tag, a DO block that deletes the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds wherever the file is replayed
+              needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 
 postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   pending     1.0.0/gh_code_scanning_alert_item/state
@@ -259,8 +281,9 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_workflow_job/instant: the store holds no gh_workflow_job
   not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
   not needed  2.11.0/gh_workflow_run/superseded: no row of gh_workflow_run is replaced by a later row of the same run
+  not needed  rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730): no row of jmrplens/cxxward is also stored under jmrplens/safekeel
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-21 pending, 21 noted, elasticsearch did not answer. Nothing was changed.
+24 pending, 22 noted, elasticsearch did not answer. Nothing was changed.

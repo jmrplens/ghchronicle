@@ -123,6 +123,9 @@ type StorePlan struct {
 	// Err is why the store could not be asked at all.
 	Err   error
 	Items []Item
+	// Renames is every rename found, anywhere, and what this store holds of
+	// each, after the registry's items.
+	Renames []RenameItem
 	// Kept is the copies of old rows a migration set aside here that the
 	// state file names and nobody has purged yet: what undoing it needs.
 	// Where the store keeps a copy for good, which -migrate asks it, the
@@ -147,12 +150,17 @@ type Plan struct {
 	Stores []StorePlan
 }
 
-// Count is how many items of the plan are in a status.
+// Count is how many items of the plan are in a status, renames included.
 func (p Plan) Count(s Status) int {
 	n := 0
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
 			if it.Status == s {
+				n++
+			}
+		}
+		for _, ri := range st.Renames {
+			if ri.Status == s {
 				n++
 			}
 		}
@@ -185,6 +193,11 @@ type Input struct {
 	// costs nothing; the dry run does not, because the store is the
 	// authority and the dry run is where a reader asks it.
 	TrustRecord bool
+	// Resolve asks GitHub what each repository name is now, which is how a
+	// rename's old name is checked before anything is removed under it, and
+	// how a rename of somebody else's repository is found. Nil asks GitHub
+	// nothing, which is what a start does.
+	Resolve Resolver
 	// StoreTimeout bounds the questions put to each store. Zero is no bound.
 	// A start sets one, so that a store that does not answer delays it by
 	// that much and is then said to be unreachable.
@@ -239,6 +252,7 @@ func (in *Input) make(ctx context.Context) Plan {
 	for _, st := range storesOf(in.Config) {
 		p.Stores = append(p.Stores, in.plan(ctx, st, byName[st.name]))
 	}
+	in.renames(ctx, &p, byName)
 	// After the stores, because a list read lazily is only known to be
 	// missing once a store has wanted it; one nobody wanted is not a gap.
 	if !in.ReposKnown && (in.repos == nil || in.repos.asked) {

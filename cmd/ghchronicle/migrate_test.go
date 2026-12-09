@@ -278,8 +278,14 @@ func TestAStartAppliesTheSafeOnesBeforeItsFirstSweep(t *testing.T) {
 	if got = runCommand(t, "-config", cfg, "-once"); got.status != notExited || len(ways.applied) != 0 {
 		t.Errorf("a second start = %d and applied %v", got.status, ways.applied)
 	}
+	// What a start still asks of the table is the rename question: the
+	// catalog, to see whether it holds a repository's id beside its name,
+	// and the names of each id lately. Never its rows.
 	for _, a := range store.asked {
-		if strings.Contains(a, "gh_discussion_comment") {
+		switch {
+		case !strings.Contains(a, "gh_discussion_comment"), strings.Contains(a, "SELECT repo_id, full_name"),
+			strings.Contains(a, "information_schema.columns"):
+		default:
 			t.Errorf("the second start asked the store %q, which the record settles", a)
 		}
 	}

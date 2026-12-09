@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,8 +215,8 @@ func planned(t *testing.T, u *upgraded) {
 		t.Errorf("a dry run changed the files beside it:\nbefore %v\nafter  %v", fileNames(before), fileNames(after))
 	}
 	for _, r := range u.gh.Requests() {
-		if r.Method != http.MethodGet || r.Path != "/user/repos" && r.Path != "/orgs/"+fakegh.Org+"/repos" {
-			t.Errorf("a dry run asked GitHub %s %s, want the repository lists alone", r.Method, r.Path)
+		if !askedByADryRun(r) {
+			t.Errorf("a dry run asked GitHub %s %s, want the repository lists and the names it follows alone", r.Method, r.Path)
 		}
 	}
 }
