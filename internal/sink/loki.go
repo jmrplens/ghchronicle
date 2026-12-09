@@ -513,7 +513,7 @@ func (l *Loki) eventsByStream(points []Point) (grouped map[string][]lokiEntry, d
 		if !ok || (ev.only != nil && !ev.only(p)) {
 			continue
 		}
-		stamp := stampOf(p)
+		stamp := lokiStampOf(p)
 		if stamp.Before(now.Add(-l.horizon(ev.kind))) {
 			dropped++
 			continue
@@ -521,6 +521,15 @@ func (l *Loki) eventsByStream(points []Point) (grouped map[string][]lokiEntry, d
 		grouped[ev.kind] = append(grouped[ev.kind], lokiEntry{stamp, logLine(ev.message(p), p)})
 	}
 	return grouped, dropped
+}
+
+// lokiStampOf is the instant a point's line is pushed at: its Event when it
+// has one, and otherwise the instant every sink dates it by.
+func lokiStampOf(p Point) time.Time {
+	if !p.Event.IsZero() {
+		return p.Event
+	}
+	return stampOf(p)
 }
 
 // admit drops what Loki would refuse for being too far behind the newest entry
@@ -584,7 +593,12 @@ func (l *Loki) push(ctx context.Context, values map[string][][2]string) (ignored
 	for _, kind := range kinds {
 		entries := values[kind]
 		// Loki rejects a stream whose entries are not in ascending time order.
-		sort.Slice(entries, func(i, j int) bool { return entries[i][0] < entries[j][0] })
+		// Stable, so the entries of one instant, which a job's lines without
+		// a timestamp are at its completed_at, are pushed in the order they
+		// were printed. Loki promises no order for them on a query, only that
+		// its increment_duplicate_timestamp keeps the received one, so the
+		// push is what can give them one to keep.
+		sort.SliceStable(entries, func(i, j int) bool { return entries[i][0] < entries[j][0] })
 		labels := map[string]string{"kind": kind}
 		maps.Copy(labels, l.Labels)
 		streams = append(streams, lokiStream{Stream: labels, Values: entries})

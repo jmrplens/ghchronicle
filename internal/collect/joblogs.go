@@ -63,8 +63,9 @@ type JobLogs struct {
 const sweepJobs = 50
 
 // jobRef is the part of a run's job listing this collector needs: which job it
-// was, and when it finished, which is the date a tail with no timestamp at all
-// falls back to (see lineInstants).
+// was, and when it finished, which is the instant of the last line without a
+// timestamp and the one Loki is sent every such line at (see lineInstants and
+// lokiInstants).
 type jobRef struct {
 	ID          int64     `json:"id"`
 	Name        string    `json:"name"`
@@ -256,6 +257,7 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 	}
 	lines := lastLines(text, tail)
 	instants := lineInstants(lines, job.CompletedAt)
+	events := lokiInstants(lines, job.CompletedAt)
 	for i, line := range lines {
 		_, msg := splitLogLine(line)
 		points = append(points, sink.Point{
@@ -286,7 +288,8 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 				// table (docs/sinks.md).
 				"head_branch": run.Branch,
 			},
-			Time: instants[i],
+			Time:  instants[i],
+			Event: events[i],
 		})
 	}
 	return points, true, nil
@@ -294,14 +297,25 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 
 // lineInstants is the instant each line of a tail is stored at: its own
 // timestamp, and for a line without one, such as the second and later lines
-// of a JSON summary a step printed, a microsecond after the line before it.
+// of a JSON summary a step printed, a microsecond after the line before it,
+// except the last such line of the tail, which is stored at completed_at.
 //
-// Up to 2.10.0 such a line was stored at the job's completed_at, so the lines
-// of one summary fell on one instant, after everything else the job printed.
-// Loki keeps one line of a stream per timestamp and text, and dropped the
-// repeated ones: job "CI" of run 48288480268 kept 36 of its 40 lines, the "}"
-// and "}," of its summary. A store behind sink.Settle keeps one row per
-// identity, which here is one line per instant.
+// Up to 2.10.0 every line without a timestamp was stored at the job's
+// completed_at, so the lines of one summary fell on one instant, after
+// everything else the job printed. A store behind sink.Settle keeps one row
+// per identity, which here is one line per instant, and kept the last of them:
+// of the 4,554 jobs Loki held from 2026-09-10 to 2026-12-09, 645 had lines on
+// their completed_at, 4,393 lines, of which a store that keeps rows held one
+// a job.
+//
+// That last line stays at completed_at so that a log an earlier release
+// stored and this one reads again, in the pass after the upgrade or in a
+// backfill, writes the same row over it rather than leaving it beside the
+// line's new instant for good. What it costs is that line's place: it sorts
+// after every line the job printed, as it did, where the others now sort
+// where they were printed. GitHub's completed_at is a whole second, and in 5
+// of those 645 jobs it fell up to 0.2 s before the last stamped line, which
+// then sorts after it.
 //
 // A microsecond, not less, because it is the finest instant PostgreSQL keeps:
 // pgx truncates to it and the SQL file's text is rounded to it, and the lines
@@ -318,7 +332,7 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 // date the job gives it, which its last line keeps.
 func lineInstants(lines []string, completed time.Time) []time.Time {
 	instants := make([]time.Time, len(lines))
-	first := -1
+	first, last := -1, -1
 	for i, line := range lines {
 		at, _ := splitLogLine(line)
 		switch {
@@ -330,6 +344,9 @@ func lineInstants(lines []string, completed time.Time) []time.Time {
 		case first >= 0:
 			instants[i] = instants[i-1].Add(time.Microsecond)
 		}
+		if at.IsZero() {
+			last = i
+		}
 	}
 	anchor, end := completed, len(lines)-1
 	if first >= 0 {
@@ -337,6 +354,41 @@ func lineInstants(lines []string, completed time.Time) []time.Time {
 	}
 	for i := 0; i < len(lines) && instants[i].IsZero(); i++ {
 		instants[i] = anchor.Add(-time.Duration(end-i) * time.Microsecond)
+	}
+	if last >= 0 {
+		instants[last] = completed
+	}
+	return instants
+}
+
+// lokiInstants is the instant Loki is sent each line of a tail at, which for
+// a line without a timestamp is not its row's: completed_at, where every
+// release before 2.11.0 sent it.
+//
+// Loki is handed every point rather than one per row, and keeps an entry per
+// instant and text, the querier dropping one that matches another's instant,
+// labels and text (Loki's documentation, "Timestamp ordering" and
+// "Querier"). So such a line sent at its row's instant was a second entry
+// beside the one Loki already held at completed_at, for every log read again,
+// while at completed_at it is the same entry. Lines of one text are one entry
+// there too, so the second and later of them go a nanosecond apart, after it:
+// up to 2.10.0 Loki kept one line of each text, and 387 of the 631 jobs it
+// held more than one line of at completed_at (2026-09-10 to 2026-12-09) held
+// fewer than the tail's forty, 1,905 short in all, the closing braces of a
+// summary among them. Zero for a stamped line, which Loki is sent at its own
+// instant.
+func lokiInstants(lines []string, completed time.Time) []time.Time {
+	instants := make([]time.Time, len(lines))
+	if completed.IsZero() {
+		return instants
+	}
+	seen := map[string]int{}
+	for i, line := range lines {
+		if at, _ := splitLogLine(line); !at.IsZero() {
+			continue
+		}
+		instants[i] = completed.Add(time.Duration(seen[line]))
+		seen[line]++
 	}
 	return instants
 }

@@ -47,6 +47,14 @@ type Point struct {
 	// points of one identity and two members are two items, not a batch
 	// carrying a row twice.
 	Member string
+	// Event is the instant Loki puts the point's line at when that is not
+	// Time, and zero otherwise. Like Past it is no part of the row, and no
+	// other sink reads it. Loki keeps one entry per instant and text and is
+	// handed every point, so a line an earlier release sent at another
+	// instant than the row's own is sent at that instant again, where Loki
+	// already holds it, rather than a second time at the row's: a job log
+	// line without a timestamp, which went to the job's completed_at.
+	Event time.Time
 }
 
 // Distinct keeps one point of each item, the last one given, in the place the

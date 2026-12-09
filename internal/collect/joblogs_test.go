@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -470,7 +471,11 @@ func TestJobLogsSkipTheJobsAlreadyLogged(t *testing.T) {
 // step prints is one timestamp and many lines without one. They were all
 // stored at completed_at, where Loki kept one of each identical text and a
 // store kept one row of the instant; each now follows the line before it, far
-// enough after it that PostgreSQL, which keeps a microsecond, keeps both.
+// enough after it that PostgreSQL, which keeps a microsecond, keeps both, but
+// the last, which keeps completed_at so that a log read again overwrites the
+// row an earlier release left there. Loki is sent every one of them at
+// completed_at, where it already holds them, a repeated text a nanosecond
+// after the one before it.
 func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
@@ -503,6 +508,15 @@ func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
 			t.Errorf("line %d %q is at %s, after %s: want its own instant after the line before it",
 				i, points[i].Fields["line"], points[i].Time, points[i-1].Time)
 		}
+		if want := finished.Add(time.Duration(i - 1)); !points[i].Event.Equal(want) {
+			t.Errorf("line %d is sent to Loki at %s, want %s", i, points[i].Event, want)
+		}
+	}
+	if !points[0].Event.IsZero() {
+		t.Errorf("the stamped line is sent to Loki at %s, want its own instant", points[0].Event)
+	}
+	if last := points[len(points)-1]; !last.Time.Equal(finished) {
+		t.Errorf("the last line without a timestamp is at %s, want completed_at %s", last.Time, finished)
 	}
 	// PostgreSQL keeps a microsecond: pgx truncates to it, and the SQL file's
 	// text is rounded to it. The lines share every tag, so two that land on
@@ -524,8 +538,9 @@ func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
 }
 
 // TestLineInstants: lines before the first stamp count back from it, a tail
-// with no stamp counts back from completed_at, and every instant is distinct
-// and in the order the lines were printed.
+// with no stamp counts back from completed_at, the last line without a stamp
+// is at completed_at, and every instant is distinct and, but for that line,
+// in the order the lines were printed.
 func TestLineInstants(t *testing.T) {
 	t.Parallel()
 	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
@@ -541,8 +556,16 @@ func TestLineInstants(t *testing.T) {
 		{"all stamped", []string{stamped, later}, []time.Time{stamp, stamp.Add(time.Second)}},
 		{
 			"cut before the first stamp",
-			[]string{"x", "y", stamped, "b", later},
-			[]time.Time{stamp.Add(-2 * us), stamp.Add(-us), stamp, stamp.Add(us), stamp.Add(time.Second)},
+			[]string{"x", "y", stamped, later},
+			[]time.Time{stamp.Add(-2 * us), completed, stamp, stamp.Add(time.Second)},
+		},
+		{
+			"cut before the first stamp, and a summary after it",
+			[]string{"x", "y", stamped, "b", "}", "}", later},
+			[]time.Time{
+				stamp.Add(-2 * us), stamp.Add(-us), stamp, stamp.Add(us), stamp.Add(2 * us), completed,
+				stamp.Add(time.Second),
+			},
 		},
 		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2 * us), completed.Add(-us), completed}},
 		{"nothing", nil, []time.Time{}},
@@ -557,5 +580,23 @@ func TestLineInstants(t *testing.T) {
 				t.Errorf("%s: line %d at %s, want %s", tc.name, i, got[i], tc.want[i])
 			}
 		}
+	}
+}
+
+// TestLokiInstants: every line without a stamp is sent to Loki at
+// completed_at, where every release before 2.11.0 sent it, a text that
+// repeats a nanosecond after the one before it, and a stamped line at its
+// own instant.
+func TestLokiInstants(t *testing.T) {
+	t.Parallel()
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	stamped := time.Date(2026, 9, 6, 14, 5, 50, 0, time.UTC).Format(time.RFC3339Nano) + " a"
+	got := lokiInstants([]string{"}", stamped, "{", "}", "},", "}"}, completed)
+	want := []time.Time{completed, {}, completed, completed.Add(1), completed, completed.Add(2)}
+	if !slices.EqualFunc(got, want, time.Time.Equal) {
+		t.Errorf("sent at %v, want %v", got, want)
+	}
+	if zero := lokiInstants([]string{"}"}, time.Time{}); !zero[0].IsZero() {
+		t.Errorf("a job with no completed_at is sent at %s, want the row's own instant", zero[0])
 	}
 }

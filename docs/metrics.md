@@ -1946,24 +1946,32 @@ word happened to be coloured.
 
 A line printed without a timestamp of its own, such as the second and later
 lines of a JSON summary, is dated a microsecond after the line before it, so the
-lines of a summary keep their order and each its own row. Up to 2.10.0 each was
-dated when the job completed: Loki keeps one line of a timestamp and a text and
-dropped the repeated `}` and `},`, and a store keeps one row of an instant. A
-microsecond because PostgreSQL keeps no finer instant. GitHub stamps to a tenth
-of a microsecond, so a line it stamped less than a microsecond after an
-unstamped one can sort before it. Lines before the first timestamp the tail
-holds count back from it, and a tail with none counts back from the job's
-completion.
+lines of a summary keep their order and each its own row. The last such line of
+the tail is the exception: it keeps the job's completion, so it sorts after
+every line the job printed, as it always did. Up to 2.10.0 every such line was
+dated when the job completed: Loki keeps one entry of an instant and a text and
+dropped the repeated `}` and `},`, and a store keeps one row of an instant,
+which held the last of them. A microsecond because PostgreSQL keeps no finer
+instant. GitHub stamps to a tenth of a microsecond, so a line it stamped less
+than a microsecond after an unstamped one can sort before it, and its
+completion is a whole second, which can fall a fraction of a second before the
+last stamped line. Lines before the first timestamp the tail holds count back
+from it, and a tail with none counts back from the job's completion.
 
-A log an earlier release stored and 2.11.0 reads again keeps its unstamped lines
-at the job's completion beside the same lines at their new instants, in every
+Loki is sent every line without a timestamp at the job's completion, as up to
+2.10.0, and a text that repeats there a nanosecond after the one before it, so
+it keeps the repeated lines it used to drop. They are pushed in the order the
+job printed them, the repeats after the rest, and Loki documents no order for
+the entries of one instant unless `increment_duplicate_timestamp` is on.
+
+A log an earlier release stored and 2.11.0 reads again, in the first `joblogs`
+pass after the upgrade, whose window of two cadences the cache file does not
+yet cover, or in a backfill, leaves nothing beside what it stored. In every
 store that keeps `gh_job_log` (all but InfluxDB, which leaves it out unless its
-`exclude` is changed) and in Loki: one stray line at the end of each such job in
-PostgreSQL, the SQL file and Elasticsearch, which kept one row at that instant,
-and each distinct unstamped line in Loki. Two reads reach such logs: the first `joblogs` pass after the upgrade,
-whose window of two cadences the cache file does not yet cover, and a backfill,
-which reads every log GitHub still keeps, ninety days by default. Nothing
-removes those rows, since what is stored is only the tail of a failed job.
+`exclude` is changed) the row at the job's completion is written again with the
+same line, and the other lines take rows of their own. Loki is sent the lines
+it holds at the instants it holds them, which it keeps once, and gains only the
+repeated lines it dropped.
 
 Each failed job's log is read once. The window is two cadences wide, so a
 failure of the last cadence is in the next pass too, and each pass fetched its

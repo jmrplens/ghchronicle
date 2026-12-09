@@ -382,16 +382,22 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   of a re-run is a new job and is read. A line printed without a timestamp of
   its own, such as the rest of a JSON summary, was dated at the job's
   completion, so the lines of a summary shared one instant: Loki dropped the
-  repeated `}` and `},` (job "CI" of run 48288480268 kept 36 of its 40 lines),
-  and a store keeps one row of an instant. Each such line is now dated a
-  microsecond after the line before it, the finest instant PostgreSQL keeps;
-  a nanosecond, the first version of this change, put a stamped line and the
-  unstamped ones after it on one row there. A log an earlier release stored
-  that 2.11.0 reads again keeps its unstamped lines at the job's completion
-  beside the new ones, one stray last line in PostgreSQL, the SQL file and
-  Elasticsearch and each distinct line in Loki: the logs of the first pass's
-  window after the upgrade, and every log a backfill reads, ninety days by
-  default. InfluxDB leaves `gh_job_log` out unless its `exclude` is changed.
+  repeated `}` and `},` (job "CI" of run 48288480268 kept 36 of its 40 lines;
+  387 of the 631 jobs production's Loki held more than one such line of
+  between 2026-09-10 and 2026-12-09 were short of the tail's forty, 1,905
+  lines in all), and a store keeps one row of an instant, so it held one of
+  each job's. Each such line is now dated a microsecond after the line before
+  it, the finest instant PostgreSQL keeps (a nanosecond, the first version of
+  this change, put a stamped line and the unstamped ones after it on one row
+  there), but the last of the tail, which keeps the job's completion and so
+  sorts after everything the job printed, as it always did. Loki is still sent
+  every such line at the job's completion, a repeated text a nanosecond after
+  the one before it. So a log an earlier release stored that 2.11.0 reads
+  again, in the first pass's window after the upgrade or in a backfill, leaves
+  nothing beside it: a store writes the row at the job's completion again with
+  the same line, and Loki is sent the entries it holds, which it keeps once,
+  and gains only the repeated lines it dropped. InfluxDB leaves `gh_job_log`
+  out unless its `exclude` is changed.
   The write ledger no longer keeps an entry for each line InfluxDB leaves out,
   so they count as `filtered` on every pass instead of `unchanged` on the
   second.
