@@ -368,6 +368,69 @@ func TestARenameChainCollapses(t *testing.T) {
 	}
 }
 
+// TestATieInTheStoreIsPutTheRightWayRound: a star or a comment read again
+// under a transferred repository's new name is written at the instant it was
+// under the old one, so the store's newest rows under the two names tie, and
+// the names' order, which put the new name first here, says nothing. -migrate
+// takes the direction from GitHub, whether the names are among those it asks
+// about anyway or not, and lists no rename the wrong way round; a start, which
+// asks GitHub nothing, warns of both names without calling either the old.
+func TestATieInTheStoreIsPutTheRightWayRound(t *testing.T) {
+	t.Parallel()
+	const (
+		was = "echavet/MitsubishiCN105ESPHome"
+		now = "MitsubishiCN105ESPHome/MitsubishiCN105ESPHome"
+		id  = int64(204460263)
+	)
+	comment := renamedAt.AddDate(0, -3, 0)
+	tied := []teardown.RenamedID{{RepoID: id, In: []string{"gh_discussion_comment"}, Names: []teardown.StoredName{
+		{FullName: now, First: comment, Last: comment},
+		{FullName: was, First: comment, Last: comment},
+	}}}
+	answers := map[string]collect.Followed{
+		oldName: {Name: newName, ID: renameID}, was: {Name: now, ID: id}, now: {Name: now, ID: id},
+	}
+	for _, held := range []bool{false, true} {
+		in, stores, asked := renameInput(t, answers)
+		stores["influxdb"].ids = tied
+		if held {
+			stores["postgres"].rows = map[string][]map[string]string{"gh_discussion_comment": {
+				{"full_name": was}, {"full_name": now},
+			}}
+		}
+		var got []string
+		for _, ri := range Make(t.Context(), in).Stores[0].Renames {
+			if ri.Rename.RepoID == id {
+				got = append(got, fmt.Sprintf("%s>%s %s undirected=%v", ri.Rename.From, ri.Rename.To, ri.Status,
+					ri.Undirected))
+			}
+		}
+		if want := []string{was + ">" + now + " not needed undirected=false"}; !slices.Equal(got, want) {
+			t.Errorf("held=%v: the tie reads %q, want %q", held, got, want)
+		}
+		if !slices.Contains((*asked)[0], now) || !slices.Contains((*asked)[0], was) {
+			t.Errorf("held=%v: GitHub was not asked about both names: %v", held, (*asked)[0])
+		}
+	}
+
+	in, stores, _ := renameInput(t, nil)
+	stores["influxdb"].ids = tied
+	in.TrustRecord, in.Resolve = true, nil
+	var log bytes.Buffer
+	Start{
+		Plan: Make(t.Context(), in), Auto: true, State: in.State, Now: in.Now,
+		DryRun: "ghchronicle -migrate", Apply: "ghchronicle -migrate -yes",
+		Log: slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}.Decide(t.Context())
+	if got := linesOf(log.String(), "level=WARN", "sink=influxdb ", "id=204460263",
+		`names="`+now+" and "+was+`"`, `newer="not known until -migrate asks GitHub"`); len(got) != 1 {
+		t.Errorf("a start does not warn of both names without a direction:\n%s", log.String())
+	}
+	if strings.Contains(log.String(), "from="+now) {
+		t.Errorf("a start calls the current name the old one:\n%s", log.String())
+	}
+}
+
 // TestARenameRecordFollowsItsStore: what a store's record says of a rename
 // goes with the record when the sink points elsewhere, and comes back with
 // it, as every record does.

@@ -72,6 +72,15 @@ func (s Start) rename(ctx context.Context, c Chosen) {
 	ri := c.Rename
 	rn := ri.Rename
 	args := []any{"sink", c.Store, "id", rn.RepoID, "from", rn.From, "to", rn.To}
+	if ri.Undirected {
+		// The store's newest rows under both names are at one instant, and
+		// a start asks GitHub nothing: which is the old name is -migrate's
+		// to say.
+		args = []any{
+			"sink", c.Store, "id", rn.RepoID, "names", rn.From + " and " + rn.To,
+			"newer", "not known until -migrate asks GitHub",
+		}
+	}
 	switch ri.Status {
 	case Pending:
 		args = append(args, "found", strings.Join(ri.Found, "; "), "plan", s.DryRun, "apply", s.Apply)

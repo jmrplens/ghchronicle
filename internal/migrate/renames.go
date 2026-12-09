@@ -56,6 +56,10 @@ type RenameItem struct {
 	Commands []string
 	// Recorded says the record settled the item and the store was not asked.
 	Recorded bool
+	// Undirected says nothing found which of the two names is the newer:
+	// From and To are in the order of the names, and a start says both
+	// names without calling either the old one.
+	Undirected bool
 }
 
 // Label names the rename the way every line about it does.
@@ -116,6 +120,12 @@ type renameFound struct {
 	found   []string
 	verdict verdict
 	check   string
+	// tied says that only a store found it, whose newest rows under the two
+	// names are at one instant, so From and To are in the order of their
+	// names and nothing says which is the newer: what a measurement dated
+	// by its event, a star or a comment, holds once a re-read wrote its
+	// newest row again under the new name.
+	tied bool
 }
 
 // renames finds every rename, checks each with GitHub where the plan may ask
@@ -125,7 +135,7 @@ type renameFound struct {
 func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardown.Inspector) {
 	stores := storesOf(in.Config)
 	found := map[string]*renameFound{}
-	add := func(rn run.Rename, how string) {
+	add := func(rn run.Rename, how string, tied bool) {
 		if rn.From == "" || rn.To == "" || rn.From == rn.To || rn.RepoID <= 0 {
 			return
 		}
@@ -134,13 +144,14 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 			if !slices.Contains(f.found, how) {
 				f.found = append(f.found, how)
 			}
+			f.tied = f.tied && tied
 			return
 		}
-		found[key] = &renameFound{Rename: rn, found: []string{how}}
+		found[key] = &renameFound{Rename: rn, found: []string{how}, tied: tied}
 	}
 	for _, rn := range in.State.Renames {
 		add(rn, fmt.Sprintf("the state file records it, found by the %s on %s", rn.By,
-			rn.Found.UTC().Format(time.DateOnly)))
+			rn.Found.UTC().Format(time.DateOnly)), false)
 	}
 	askErrs := map[string]error{}
 	for i, st := range stores {
@@ -155,6 +166,7 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 	if in.Resolve != nil {
 		answers, resolveErr = in.followed(ctx, p, stores, byName, found, add)
 	}
+	orient(found, answers)
 	keys := slices.Sorted(maps.Keys(found))
 	for _, key := range keys {
 		in.check(found[key], answers, resolveErr)
@@ -175,7 +187,7 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 // only for the last days, by reads alone; InfluxDB 2 is never asked, since
 // nothing can be removed from it.
 func (in *Input) renamedIn(ctx context.Context, st store, sp *StorePlan, asker teardown.Inspector,
-	add func(run.Rename, string),
+	add func(run.Rename, string, bool),
 ) error {
 	if in.StoreTimeout > 0 {
 		var cancel context.CancelFunc
@@ -220,7 +232,7 @@ func (in *Input) renamedIn(ctx context.Context, st store, sp *StorePlan, asker t
 		for _, n := range id.Names[:len(id.Names)-1] {
 			add(run.Rename{RepoID: id.RepoID, From: n.FullName, To: to.FullName, Found: in.Now, By: "store"},
 				fmt.Sprintf("%s holds id %d under both names%s, %s last on %s", st.name, id.RepoID, where,
-					n.FullName, n.Last.UTC().Format(time.DateOnly)))
+					n.FullName, n.Last.UTC().Format(time.DateOnly)), n.Last.Equal(to.Last))
 		}
 	}
 	return nil
@@ -231,13 +243,20 @@ func (in *Input) renamedIn(ctx context.Context, st store, sp *StorePlan, asker t
 // configuration does not collect, which is how a rename of somebody else's
 // repository is found: a name answered with another is one.
 func (in *Input) followed(ctx context.Context, p *Plan, stores []store, byName map[string]teardown.Inspector,
-	found map[string]*renameFound, add func(run.Rename, string),
+	found map[string]*renameFound, add func(run.Rename, string, bool),
 ) (map[string]collect.Followed, error) {
 	held := in.othersHeld(ctx, p, stores, byName)
 	names := slices.Sorted(maps.Keys(held))
-	for _, f := range found {
-		if !held[f.From] {
-			names = append(names, f.From)
+	asked := maps.Clone(held)
+	for _, key := range slices.Sorted(maps.Keys(found)) {
+		f := found[key]
+		// Both names of a tied rename, which orient needs to say which
+		// is the newer.
+		for i, name := range []string{f.From, f.To} {
+			if !asked[name] && (i == 0 || f.tied) {
+				asked[name] = true
+				names = append(names, name)
+			}
 		}
 	}
 	answers, err := in.Resolve(ctx, names)
@@ -249,7 +268,8 @@ func (in *Input) followed(ctx context.Context, p *Plan, stores []store, byName m
 			nowhere = append(nowhere, name)
 		case ok && f.Name != name:
 			add(run.Rename{RepoID: f.ID, From: name, To: f.Name, Found: in.Now, By: "github"},
-				fmt.Sprintf("the account-wide measurements name %s, which GitHub answers with another name", name))
+				fmt.Sprintf("the account-wide measurements name %s, which GitHub answers with another name", name),
+				false)
 		}
 	}
 	if len(nowhere) > 0 {
@@ -299,6 +319,51 @@ func (in *Input) othersHeld(ctx context.Context, p *Plan, stores []store,
 	return held
 }
 
+// orient puts each tied rename the right way round, or drops it for the same
+// rename another source found the right way round. Another source's word, a
+// rename on record or a store whose newest rows say it, is taken first; then
+// GitHub's, which answers both names with the one it serves now. A tied
+// rename neither settles stays as it is, and says so: a start, which asks
+// GitHub nothing, warns of it without naming a direction, and -migrate
+// refuses it when GitHub still serves the name it would remove.
+func orient(found map[string]*renameFound, answers map[string]collect.Followed) {
+	for _, key := range slices.Sorted(maps.Keys(found)) {
+		f := found[key]
+		if f == nil || !f.tied {
+			continue
+		}
+		back := run.Rename{RepoID: f.RepoID, From: f.To, To: f.From, Found: f.Found, By: f.By}
+		if r := found[back.Key()]; r != nil && !r.tied {
+			r.found = appendNew(r.found, f.found...)
+			delete(found, key)
+			continue
+		}
+		from, fromOK := answers[f.From]
+		to, toOK := answers[f.To]
+		switch {
+		case fromOK && toOK && from.ID == f.RepoID && to.ID == f.RepoID && from.Name == f.From && to.Name == f.From:
+			delete(found, key)
+			if r := found[back.Key()]; r != nil {
+				r.found, r.tied = appendNew(r.found, f.found...), false
+				continue
+			}
+			found[back.Key()] = &renameFound{Rename: back, found: f.found}
+		case fromOK && from.ID == f.RepoID && from.Name == f.To:
+			f.tied = false
+		}
+	}
+}
+
+// appendNew is list with every one of more it does not hold yet.
+func appendNew(list []string, more ...string) []string {
+	for _, m := range more {
+		if !slices.Contains(list, m) {
+			list = append(list, m)
+		}
+	}
+	return list
+}
+
 // check is what GitHub's answer for a rename's old name says of it. The old
 // name has to lead to the same id: one that leads to another has been taken
 // by another repository since, whose rows its name may hold.
@@ -307,7 +372,13 @@ func (in *Input) check(f *renameFound, answers map[string]collect.Followed, err 
 		f.verdict = notAsked
 		// A start asks GitHub nothing and prints no plan; a dry run
 		// without a token says what it could not check.
-		if !in.TrustRecord {
+		switch {
+		case in.TrustRecord:
+		case f.tied:
+			f.check = fmt.Sprintf("the newest rows under %s and %s are at one instant, so the store does not say "+
+				"which name is the newer, and GitHub was not asked, which -migrate -yes asks before anything is "+
+				"removed", f.From, f.To)
+		default:
 			f.check = fmt.Sprintf("GitHub was not asked whether %s still leads to id %d, which -migrate -yes "+
 				"asks before anything is removed", f.From, f.RepoID)
 		}
@@ -344,7 +415,7 @@ func (in *Input) check(f *renameFound, answers map[string]collect.Followed, err 
 func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker teardown.Inspector, f *renameFound,
 	askErr error,
 ) RenameItem {
-	ri := RenameItem{Rename: f.Rename, Found: f.found, Check: f.check}
+	ri := RenameItem{Rename: f.Rename, Found: f.found, Check: f.check, Undirected: f.tied}
 	key := f.Key()
 	rec := in.State.Stores[st.name]
 	if rec != nil && rec.Destination != st.destination {
@@ -628,8 +699,8 @@ func countOf(r teardown.Row, field string) int64 {
 // earlier release made. Named directly, such a column would end the DELETE
 // with undefined_column, which PruneBlock swallows, and the rows both names
 // hold would stay while the rename is recorded as removed. Read as NULL, it
-// compares as '', the way the rule in Go and Finder.Doubled compare a tag a
-// row lacks.
+// compares as the empty string, the way the rule in Go and Finder.Doubled
+// compare a tag a row lacks.
 func renameSQL(measurement string, rn run.Rename) string {
 	table := `"` + measurement + `"`
 	tags, _ := Tags(measurement)

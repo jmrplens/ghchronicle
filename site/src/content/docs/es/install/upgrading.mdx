@@ -303,7 +303,9 @@ cada una de esas filas.
 estado, que lo anota en cuanto el listado de repositorios responde un id
 conocido con otro nombre; cada almacén al que se puede preguntar, que guarda un
 mismo id bajo dos nombres en `gh_repo_total` o en las cinco medidas de toda la
-cuenta que llevan `repo_id`, y el nombre más reciente es el nuevo; y GitHub, al
+cuenta que llevan `repo_id`, y el nombre más reciente es el nuevo, salvo cuando
+las filas más recientes de los dos están en un mismo instante, como una estrella
+leída otra vez bajo el nombre nuevo, y entonces lo dice GitHub; y GitHub, al
 que pregunta con `followRenames` por cada nombre que esas cinco medidas guardan
 de un repositorio que la configuración no recoge (una estrella dada, una
 contribución fuera), unos 25 nombres por punto. Una cadena de cambios es un
@@ -335,8 +337,9 @@ opera Telegraf se le imprimen los mismos bloques.
 Un arranque nunca quita las filas de un cambio de nombre, diga lo que diga
 `migrate`, y no pregunta nada a GitHub: lee los últimos treinta días de cada
 almacén en busca de un id bajo dos nombres, avisa una vez por cambio y almacén
-con `repository renamed: rows of the old name are doubled`, y dice la orden que
-lo planifica y la que lo aplica.
+con `repository renamed: rows of the old name are doubled`, nombrando los dos
+nombres sin llamar antiguo a ninguno cuando las filas más recientes del almacén
+bajo ellos empatan, y dice la orden que lo planifica y la que lo aplica.
 
 ### Volver a leer el historial
 

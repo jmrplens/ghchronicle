@@ -288,7 +288,9 @@ rows twice.
 soon as the repository listing answers a known id under a new name; each store
 that can be asked, which holds one id under two names in `gh_repo_total` or in
 the five account-wide measurements that carry `repo_id`, the newest name being
-the one renamed to; and GitHub, which it asks with `followRenames` about every
+the one renamed to, and GitHub saying which when the newest rows of both are at
+one instant, as a star read again under the new name is; and GitHub, which it
+asks with `followRenames` about every
 name the account-wide measurements hold of a repository the configuration does
 not collect (a star given, an outbound contribution), about 25 names to a
 point. A chain of renames is one rename from each older name to the newest.
@@ -318,7 +320,9 @@ there, and Telegraf's operator is printed the same blocks.
 A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
 nothing: it reads the last thirty days of each store for an id under two names,
 warns once per rename and store with `repository renamed: rows of the old name
-are doubled`, and says the command that plans it and the one that applies it.
+are doubled`, naming both names without calling either the old one when the
+store's newest rows under them tie, and says the command that plans it and the
+one that applies it.
 
 ### Reading the history back
 
