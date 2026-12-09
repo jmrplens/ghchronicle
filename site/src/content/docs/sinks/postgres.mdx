@@ -258,6 +258,13 @@ file a prune is one `DO` block per measurement naming the one table, each rule
 a `DELETE` in a block of its own that a column the replayed table lacks ends
 alone, and nothing at all where the table does not exist.
 
+**A renamed repository's doubles are deleted the same way.** The rows of an old
+name whose instant and every other tag the new name also holds are deleted by
+`-migrate -yes` alone, after GitHub says the old name still leads to the same
+repository, in the same transaction as any prune of the table; into the SQL
+file each measurement with a `full_name` tag gets one `DELETE` that compares
+the same columns: [what a renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
 ## TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already

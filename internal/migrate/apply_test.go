@@ -98,26 +98,28 @@ func TestApplyingRecordsEachItemAndRefillsOnlyWhatItCleared(t *testing.T) {
 	// in neither store asked: the fixture's alert and star tables carry no
 	// old tag. The moves of 2.10.0 are pending in the two stores that follow
 	// the record and can hold rows: Telegraf's is its operator's word, and
-	// the SQL file has no way here, as for every other change.
+	// the SQL file has no way here, as for every other change. So is the
+	// prune of 2.11.0, which comes after every other item.
 	wantOK := []string{
 		"influxdb:" + scanning, "influxdb:" + comments, "telegraf:" + comments, "telegraf:" + alerts,
 		"telegraf:" + stars, "telegraf:" + jobsMoved, "telegraf:" + runsMoved,
-		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars,
+		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars, "telegraf:" + runsPruned,
 	}
 	wantFailed := []string{
 		"sql:" + comments, "sql:" + alerts, "sql:" + stars, "sql:" + jobsMoved, "sql:" + runsMoved,
-		"postgres:" + scanning,
+		"postgres:" + scanning, "sql:" + runsPruned,
 	}
 	if !slices.Equal(ok, wantOK) || !slices.Equal(failed, wantFailed) {
 		t.Errorf("applied %v and failed %v, want %v and %v", ok, failed, wantOK, wantFailed)
 	}
 	// Once after each item a store was handed, once more before each of
-	// those that owes a refill, which is every one but Telegraf's five, its
-	// two moves among them since a move reads nothing again, and once when
-	// the refill ended and was no longer owed. The SQL file's are handed to
-	// no store: this build has no way to bring it along.
+	// those that owes a refill, which is every one but Telegraf's six, its
+	// two moves and its prune among them since neither reads anything
+	// again, and once when the refill ended and was no longer owed. The SQL
+	// file's are handed to no store: this build has no way to bring it
+	// along.
 	handed := len(wantOK) + 1
-	if want := handed + (handed - 5) + 1; saves != want {
+	if want := handed + (handed - 6) + 1; saves != want {
 		t.Errorf("the state file was saved %d times, want %d", saves, want)
 	}
 	for _, id := range wantOK {

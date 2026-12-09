@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,8 +215,8 @@ func planned(t *testing.T, u *upgraded) {
 		t.Errorf("a dry run changed the files beside it:\nbefore %v\nafter  %v", fileNames(before), fileNames(after))
 	}
 	for _, r := range u.gh.Requests() {
-		if r.Method != http.MethodGet || r.Path != "/user/repos" && r.Path != "/orgs/"+fakegh.Org+"/repos" {
-			t.Errorf("a dry run asked GitHub %s %s, want the repository lists alone", r.Method, r.Path)
+		if !askedByADryRun(r) {
+			t.Errorf("a dry run asked GitHub %s %s, want the repository lists and the names it follows alone", r.Method, r.Path)
 		}
 	}
 }
@@ -243,7 +242,7 @@ func appliedByHand(t *testing.T, u *upgraded) {
 			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n6 applied.\n",
+		"\n7 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)

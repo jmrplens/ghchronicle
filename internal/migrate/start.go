@@ -57,8 +57,52 @@ func (s Start) Decide(ctx context.Context) []Chosen {
 				apply = append(apply, c)
 			}
 		}
+		for _, ri := range st.Renames {
+			s.rename(ctx, Chosen{Store: st.Name, Destination: st.Destination, Rename: &ri})
+		}
 	}
 	return apply
+}
+
+// rename says one rename in one store, which a start never applies: it asks
+// GitHub nothing, and only GitHub can say the old name still leads to the
+// same repository. Every start says one that is pending again, as it does a
+// migration; one nothing can apply is said once at Info.
+func (s Start) rename(ctx context.Context, c Chosen) {
+	ri := c.Rename
+	rn := ri.Rename
+	args := []any{"sink", c.Store, "id", rn.RepoID, "from", rn.From, "to", rn.To}
+	if ri.Undirected {
+		// The store's newest rows under both names are at one instant, and
+		// a start asks GitHub nothing: which is the old name is -migrate's
+		// to say.
+		args = []any{
+			"sink", c.Store, "id", rn.RepoID, "names", rn.From + " and " + rn.To,
+			"newer", "not known until -migrate asks GitHub",
+		}
+	}
+	switch ri.Status {
+	case Pending:
+		args = append(args, "found", strings.Join(ri.Found, "; "), "plan", s.DryRun, "apply", s.Apply)
+		if s.Service {
+			args = append(args, "first", "stop this service: -migrate -yes refuses to run beside it")
+		}
+		s.Log.Warn("repository renamed: rows of the old name are doubled", args...)
+	case Unreachable:
+		s.Log.Warn("rename check failed: the store did not answer", append(args, "err", oneLine(ri.Evidence),
+			"next", "asked again at the next start")...)
+	case Noted:
+		rec := s.record(c)
+		level := slog.LevelDebug
+		if _, said := rec.Noted[rn.Key()]; !said {
+			level = slog.LevelInfo
+			rec.MarkNoted(rn.Key(), s.Now)
+		}
+		s.Log.Log(ctx, level, "repository renamed: nothing is changed", append(args, "found", ri.Evidence,
+			"action", ri.Action)...)
+	default:
+		s.Log.Debug("repository rename settled", append(args, "found", ri.Evidence)...)
+	}
 }
 
 // decideOne says one item, and reports whether this start applies it.
@@ -66,7 +110,7 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 	it, m := c.Item, c.Item.Migration
 	switch it.Status {
 	case NotNeeded:
-		if !it.Recorded {
+		if !it.Recorded && !it.provisional {
 			s.record(c).MarkNotNeeded(m.ID, s.Now)
 		}
 		s.Log.Debug("migration not needed", "sink", c.Store, "migration", m.ID, "found", it.Evidence)
@@ -78,8 +122,14 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 		s.Log.Warn("migration check failed: the store did not answer", "sink", c.Store, "migration", m.ID,
 			"err", oneLine(it.Evidence), "next", "asked again at the next start")
 	case Pending:
-		if m.Kind == Instant {
+		// Whatever migrate says and whatever the store: a move and a prune
+		// change the only copy of history GitHub no longer serves.
+		switch m.Kind {
+		case Instant:
 			s.Pending(c, []string{movedOnlyByYes})
+			return false
+		case Prune:
+			s.Pending(c, []string{prunedOnlyByYes})
 			return false
 		}
 		if why := s.notOnItsOwn(c); len(why) > 0 {

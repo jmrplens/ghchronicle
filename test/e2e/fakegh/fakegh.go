@@ -311,6 +311,8 @@ type Server struct {
 	// renamed is the name hello-world is served under since Rename, empty
 	// while it has its own.
 	renamed string
+	// taken is each name answered as another repository's: see TakeName.
+	taken map[string]int64
 	// approval is what has become of WaitingRun: see SetApproval.
 	approval Approval
 }
@@ -540,6 +542,9 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 	var query string
 	if r.URL.Path == "/graphql" {
 		query = graphQLQuery(body)
+		if followAlias.MatchString(query) {
+			return s.followed(query)
+		}
 	}
 	routed, repo := r, ""
 	if s.perRepo {

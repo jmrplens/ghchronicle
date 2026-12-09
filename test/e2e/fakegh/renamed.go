@@ -2,7 +2,12 @@ package fakegh
 
 import (
 	"bytes"
+	"cmp"
+	"encoding/json"
+	"hash/fnv"
+	"maps"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -79,7 +84,9 @@ func (s *Server) movedPermanently(r *http.Request) answer {
 // renamedAnswer is an answer as it reads once hello-world has another name.
 func (s *Server) renamedAnswer(a answer) answer {
 	renamed := s.renamedTo()
-	if renamed == "" || a.status == http.StatusMovedPermanently {
+	// followed names each repository as it is already, the old name too when
+	// another repository has taken it.
+	if renamed == "" || a.status == http.StatusMovedPermanently || followAlias.MatchString(a.graphQL) {
 		return a
 	}
 	a.body = bytes.ReplaceAll(a.body, []byte(repoName), []byte(renamed))
@@ -104,4 +111,59 @@ func cutRepo(path, prefix string) (string, bool) {
 		return "", false
 	}
 	return rest, true
+}
+
+// followAlias is one repository a -migrate asks after by name, following
+// renames.
+var followAlias = regexp.MustCompile(`(r\d+): repository\(owner: "([^"]*)", name: "([^"]*)", followRenames: true\)`)
+
+// TakeName makes the fake answer a name as another repository's, with the id
+// given, the way GitHub answers an old name somebody has created a
+// repository under since. An id of 0 gives the name back.
+func (s *Server) TakeName(fullName string, id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.taken == nil {
+		s.taken = map[string]int64{}
+	}
+	s.taken[fullName] = id
+	if id == 0 {
+		delete(s.taken, fullName)
+	}
+}
+
+// followed answers the names a query asks after as GitHub does: hello-world's
+// old name and its new one as the name it has now, with its id, a name taken
+// since as that repository, and any other name as itself, under an id of its
+// own.
+func (s *Server) followed(query string) answer {
+	renamed := s.renamedTo()
+	s.mu.Lock()
+	taken := maps.Clone(s.taken)
+	s.mu.Unlock()
+	data := map[string]any{}
+	for _, m := range followAlias.FindAllStringSubmatch(query, -1) {
+		name := m[2] + "/" + m[3]
+		node := map[string]any{"nameWithOwner": name, "databaseId": nameID(name)}
+		switch id, held := taken[name]; {
+		case held:
+			node["databaseId"] = id
+		case name == Login+"/"+repoName || renamed != "" && name == Login+"/"+renamed:
+			node["nameWithOwner"], node["databaseId"] = Login+"/"+cmp.Or(renamed, repoName), RepoID
+		}
+		data[m[1]] = node
+	}
+	body, err := json.Marshal(map[string]any{"data": data})
+	if err != nil {
+		s.tb.Errorf("answering followRenames: %v", err)
+	}
+	return answer{status: http.StatusOK, contentType: jsonType, body: body, cost: 1, graphQL: query}
+}
+
+// nameID is an id for a repository no fixture names, the same for one name
+// whenever it is asked.
+func nameID(name string) int64 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(name))
+	return int64(h.Sum32()) + 1<<32
 }

@@ -2752,7 +2752,8 @@ inputs](https://docs.jmrp.io/ghchronicle/install/actions/#inputs).
 | Telegraf                                                                      | Says what to do in the store behind it                                                                                                     |
 
 A move of 2.10.0 is not a clear: see [what moving does in each
-store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store).
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store). Nor is a prune: see [what a prune does
+in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store).
 
 Each store touches that one measurement and nothing else: the table, index or
 paths named exactly, in the database, bucket, schema or prefix the sink writes
@@ -2785,6 +2786,105 @@ keeping what it remembers, and the [cache file](https://docs.jmrp.io/ghchronicle
 forgets what it claims about the families that write the measurement, their
 refusals and, when `actions` is among them, the workflow runs whose jobs it had
 written, so the sweeps after it ask everything a first sweep asks.
+
+#### What a prune does in each store
+
+A prune is the fourth kind of change, beside a clear, a note and a move. It
+removes rows a release no longer writes, by a rule the binary carries, and only
+where the store holds the row that replaces each of them, so nothing is read
+again from GitHub. The first is `2.11.0/gh_workflow_run/superseded`, which of
+each run removes three kinds of row: the row of a run waiting for approval when
+the same attempt ended later, in another second; the row of a request an
+approval answered with a later attempt; and the second end of an attempt GitHub
+moved months after it ended, where the row of its real end is held at an
+earlier second. Two rows in one second are never compared, a run with two
+final conclusions in one attempt is left whole and named, and a row waiting for
+approval with nothing after it stays: it is the only record of its run, which
+GitHub may since have deleted. The plan counts each kind, shows up to five rows
+of each with the row that replaces it, and says what it keeps. Measured in
+production on 2026-12-08, it names 44 of the 135 rows of 90 runs that held a row
+waiting for approval or a second end, and keeps 46, 42 of them of runs GitHub
+has deleted.
+
+Like a move, a prune is never applied by a start, whatever `migrate` says, nor
+by the Action: a start says at every run that it is pending, and `-migrate -yes`
+applies it. A store it was applied to is asked again by `-migrate`, and is
+pending again once it holds such rows again: a row kept because its run was
+still waiting for approval is replaced as soon as the run ends and this release
+writes the end, and an instance of an earlier release writing to the store does
+the same. A start takes the state file's word for it, and asks Elasticsearch
+only for the runs with a row waiting for approval, since every candidate would
+be a walk of the index.
+
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Writes every other row of the table to `<state>-rewrite-<measurement>.lp.gz` beside the state file, a day at a time, each day held to the rows the server counts in it; sets the table aside, which InfluxDB keeps 72 hours by default; writes the file back, asks for the rows it removed again, and only then removes the file |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final, and the rows stay                                                                                                                                                                                                                                                                      |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then deletes each row named, by its instant and every column of its key, in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                            |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>` and deletes each document named by the `_id` it was read with; ghchronicle deletes the clone 24 hours later                                                                                                                                                                              |
+| SQL file                                                                      | Writes one `DO` block into the file that deletes, where it is replayed, the rows the rule names, and does nothing where the table or a column it reads is not there                                                                                                                                                              |
+| Graphite                                                                      | Nothing: a note. Whisper deletes no point, so the rows stay in their series                                                                                                                                                                                                                                                      |
+| Telegraf                                                                      | Prints the statement that deletes them from a PostgreSQL behind it, and records the prune as applied as soon as it runs: delete them there first                                                                                                                                                                                 |
+
+Every reason one `-migrate -yes` has to remove rows of one measurement in one
+store is one pass, after any move of the same table, so a table is set aside
+once. The rows are read from the store again when the prune is applied, not
+taken from the plan, and a store holding none of them is not touched. A
+`-migrate -yes` stopped after InfluxDB 3's table was set aside leaves the prune
+pending there, whatever the table holds, until the next one writes the file
+back.
+
+#### What a renamed repository leaves
+
+A repository renamed or transferred keeps its id, and every row is keyed by
+its name. A store that read it before and after holds its history under the
+old name and the new one, and every row read again under the new name (a
+commit, a run, an artifact, a day of traffic) is twice: once under each name,
+at one instant. The dashboards' repository picker lists a name with a row in
+the last seven days, so the old name leaves it a week after the rename while
+its rows stay, and the panels that add up every repository count each of those
+rows twice.
+
+`-migrate` finds each rename three ways: the state file, which records one as
+soon as the repository listing answers a known id under a new name; each store
+that can be asked, which holds one id under two names in `gh_repo_total` or in
+the five account-wide measurements that carry `repo_id`, the newest name being
+the one renamed to, and GitHub saying which when the newest rows of both are at
+one instant, as a star read again under the new name is; and GitHub, which it
+asks with `followRenames` about every
+name the account-wide measurements hold of a repository the configuration does
+not collect (a star given, an outbound contribution), about 25 names to a
+point. A chain of renames is one rename from each older name to the newest.
+Before anything is removed it asks GitHub again whether the old name still
+leads to the same id: a name another repository holds since is refused, and
+one GitHub knows nothing at is left alone. In production on 2026-12-09 it found
+three, `jmrplens/cxxward` renamed `jmrplens/safekeel` with 1,262 rows under
+both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
+repositories somebody else transferred, a star given and a discussion comment
+each, for 30 points in 16.7 seconds.
+
+Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
+every other tag the new name also holds, which are the same item read twice.
+Every other row of the old name stays under that name: it is history GitHub may
+no longer serve, and the plan counts it (59,717 rows of `jmrplens/cxxward` in
+production, among them jobs, steps and artifacts). Two rows are never compared when either carries a `repo_id`
+that is not the repository's, and of the five measurements that count items
+into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
+`gh_rule_suite` and `gh_rule_failure`) a pair whose old row counts more is
+left and listed: a smaller count does not replace it. Each store removes the
+rows as it removes a prune's, in the same pass over each table, and the rename
+is recorded once every table was done; Graphite and InfluxDB 2 are a note, and
+Loki, OTLP and the Prometheus exporter keep nothing to remove. The SQL file is
+written one `DO` block per measurement that carries `full_name`, each a single
+`DELETE` that compares the same columns and does nothing where the table is not
+there, and Telegraf's operator is printed the same blocks.
+
+A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
+nothing: it reads the last thirty days of each store for an id under two names,
+warns once per rename and store with `repository renamed: rows of the old name
+are doubled`, naming both names without calling either the old one when the
+store's newest rows under them tie, and says the command that plans it and the
+one that applies it.
 
 #### Reading the history back
 
@@ -3347,7 +3447,9 @@ it, a run it moved is written at its `updated_at` with no `duration_seconds`,
 which the query below does not find. The rows already written at the moved instant stay
 until removed by hand: they are the rows of `gh_workflow_run` whose
 `duration_seconds` is above 3,024,000, the seconds in the 35 days a run may
-last.
+last. From 2.11.0, `-migrate -yes` removes each of them where the store holds
+the row where the run finished: see [what a prune does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store).
 
 > **What else changed**
 >

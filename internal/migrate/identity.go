@@ -37,3 +37,16 @@ func Tags(measurement string) ([]string, bool) {
 	tags, ok := identity()[measurement]
 	return slices.Clone(tags), ok
 }
+
+// Named is every measurement this release writes with a full_name tag,
+// sorted: the ones a renamed repository leaves rows of under its old name.
+func Named() []string {
+	var out []string
+	for m, tags := range identity() {
+		if slices.Contains(tags, "full_name") {
+			out = append(out, m)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

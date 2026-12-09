@@ -79,12 +79,15 @@ type pin struct {
 	// so the pins of every other kind read as they always did.
 	Moved     string `json:"moved,omitempty"`
 	MovedFrom string `json:"moved_from,omitempty"`
+	// The rule a prune names, which says which rows a state file that
+	// recorded it applied had removed.
+	Rule string `json:"rule,omitempty"`
 }
 
 func pinOf(m Migration) pin {
 	return pin{
 		ID: m.ID, Release: m.Release, Measurement: m.Measurement, Kind: m.Kind, OldTags: m.OldTags,
-		Moved: m.Moved, MovedFrom: m.MovedFrom,
+		Moved: m.Moved, MovedFrom: m.MovedFrom, Rule: m.Rule,
 	}
 }
 

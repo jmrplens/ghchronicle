@@ -82,7 +82,7 @@ func (r Report) Print(w io.Writer) {
 	}
 	applied, failed := 0, 0
 	for _, res := range r.Results {
-		id := res.Item.Migration.ID + " in " + res.Store
+		id := res.Label() + " in " + res.Store
 		if res.Err != nil {
 			failed++
 			fmt.Fprintf(w, "  %-*s%s: %s\n", statusWidth, "failed", id, oneLine(res.Err.Error()))
@@ -220,6 +220,9 @@ func printStore(w io.Writer, st StorePlan) {
 	for _, it := range st.Items {
 		printItem(w, it)
 	}
+	for _, ri := range st.Renames {
+		printRename(w, ri)
+	}
 	if o := st.Owed; o != nil {
 		fmt.Fprintf(w, "  %-*s%s, %s, writing %s: cleared by %s and not read back yet; -migrate -yes, "+
 			"or a start under migrate: auto, reads it\n", statusWidth, "refill owed", quoted(o.Families),
@@ -303,6 +306,9 @@ func printItem(w io.Writer, it Item) {
 	for _, lost := range it.Lost {
 		detail(notComingBack, lost)
 	}
+	for _, l := range prunedLines(it.Pruned) {
+		detail(l[0], l[1])
+	}
 	if it.Status != Pending {
 		return
 	}
@@ -322,6 +328,60 @@ func printItem(w io.Writer, it Item) {
 	for _, why := range it.Unsafe {
 		detail("needs your word: ", why)
 	}
+}
+
+// printRename is one rename in one store: a line for a settled one, and what
+// was found and would be done for one that is not.
+func printRename(w io.Writer, ri RenameItem) {
+	switch ri.Status {
+	case NotNeeded, Applied, Unreachable:
+		fmt.Fprintf(w, "  %-*s%s: %s\n", statusWidth, ri.Status, ri.Label(), oneLine(ri.Evidence))
+		return
+	}
+	fmt.Fprintf(w, "  %-*s%s\n", statusWidth, ri.Status, ri.Label())
+	detail := func(label, text string) {
+		if text != "" {
+			fmt.Fprintf(w, "%s%s%s\n", indent, label, text)
+		}
+	}
+	found := strings.Join(ri.Found, "; ")
+	if ri.Check != "" {
+		found += "; " + ri.Check
+	}
+	detail("found: ", found)
+	if ri.Evidence != ri.Check {
+		detail("", ri.Evidence)
+	}
+	for _, l := range ri.Left {
+		detail("left: ", l)
+	}
+	if ri.Status == Pending {
+		detail("kept: ", keptSaid(ri))
+		detail("would: ", ri.Action)
+	} else {
+		detail("", ri.Action)
+	}
+	for _, c := range ri.Commands {
+		detail("  ", c)
+	}
+	if ri.Status == Pending {
+		detail("needs your word: ", renamedOnlyByYes)
+	}
+}
+
+// keptSaid is what stays of the old name's rows once a rename's doubles are
+// removed: counted where -migrate asked the store, and said where it could
+// not be.
+func keptSaid(ri RenameItem) string {
+	const history = " under that name, history GitHub may no longer serve"
+	switch {
+	case !ri.Counted:
+		return "every other row of " + ri.Rename.From + " stays" + history
+	case ri.Kept == 0:
+		return "nothing: every row of " + ri.Rename.From + " is one " + ri.Rename.To + " also holds"
+	}
+	return fmt.Sprintf("%s other %s of %s %s", thousands(int64(ri.Kept)), plural(ri.Kept, "row", "rows"),
+		ri.Rename.From, plural(ri.Kept, "stays", "stay")) + history
 }
 
 // bound says how far back a refill reads.

@@ -119,10 +119,13 @@ ghchronicle -config config.yaml -migrate
 el binario, cada uno una medida que una versión anterior escribió con una clave
 que esta ya no usa, e imprime un bloque por almacén: lo que cada cambio
 encuentra allí, la prueba, lo que haría falta para ponerlo al día y lo que se
-volvería a leer de GitHub. No cambia nada. A los almacenes se les hacen
-preguntas, a GitHub solo se le pide la lista de repositorios, y el fichero de
-estado se lee y nunca se escribe, así que sale con 0 encuentre lo que
-encuentre. Sin token funciona igual y dice lo que no pudo comparar.
+volvería a leer de GitHub, y después cada repositorio renombrado cuyas filas el
+almacén guarda bajo los dos nombres. No cambia nada. A los almacenes se les
+hacen preguntas, a GitHub se le pide la lista de repositorios y, para encontrar
+y comprobar un cambio de nombre, adónde lleva hoy cada nombre antiguo y cada
+nombre de un repositorio ajeno que guardan los almacenes, más o menos un punto
+por cada 25 nombres; y el fichero de estado se lee y nunca se escribe, así que
+sale con 0 encuentre lo que encuentre. Sin token funciona igual y dice lo que no pudo comparar.
 [Migraciones](/ghchronicle/es/install/upgrading/#migraciones) explica cómo se
 decide cada almacén y qué significa cada línea. Cuando hay algo pendiente, el
 plan termina con la orden que lo aplica y con lo que hace un arranque con el
@@ -162,7 +165,16 @@ el proceso, y no cambia nada, así que para antes el servicio, y pausa un cron
 que ejecute `-once`. Con el destino SQL en la salida estándar, el plan y el
 informe van a la salida de errores, así que la salida estándar es solo el
 SQL. Lo que aplica se registra sobre la marcha, así que
-volver a ejecutarlo tras un fallo sigue sin hacer nada dos veces.
+volver a ejecutarlo tras un fallo sigue sin hacer nada dos veces. Un
+movimiento, una poda y un cambio de nombre no vuelven a leer nada, y solo
+`-migrate -yes` aplica cualquiera de ellos: un arranque nunca lo hace, diga lo
+que diga [`migrate`](/ghchronicle/es/configuration/#migrate). De un repositorio
+renombrado quita solo las filas del nombre antiguo que también tiene el nuevo,
+tras preguntar otra vez a GitHub si el nombre antiguo sigue llevando a él: [lo
+que deja un repositorio
+renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado). Bajo una poda el plan
+muestra hasta cinco de las filas que quita cada parte, cada una con la fila que
+la sustituye, y las filas que conserva.
 
 | Salida | Cuándo                                                                                                                                           |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
