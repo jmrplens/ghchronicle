@@ -406,8 +406,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   run in the range, Not successful every one that did not conclude success,
   the canceled, skipped, waiting and jobless ones included, which the success
   rate leaves out of both halves, so the two do not add up to each other, and
-  Duration the median from start to end without the failures that ran no job;
-  in Elasticsearch the thirty file names with the most runs across every
+  Duration the median from start to end without the failures that ran no job,
+  which in Prometheus, whose exporter keeps a mean per series, is the mean of
+  the row's conclusions' means, each weighing the same; in Elasticsearch the thirty file names with the most runs across every
   repository, each split by repository, with a success rate over every run of
   the row; in Graphite Runs as the runs that carry a duration. The Events by type legend writes each share
   to one decimal: Grafana writes it with the field's decimals, none unless
