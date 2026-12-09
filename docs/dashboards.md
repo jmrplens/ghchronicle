@@ -775,7 +775,9 @@ skipped, concluded neutral or stale, stored while they waited for approval or
 failed without running a job, which the success rate leaves out of both its
 halves. So Not successful over Runs is every run that did not pass, not what
 the success rate leaves. Duration is the median time from a run's start to its
-end, without the failures that ran no job, whose time was a wait. Elasticsearch
+end, without the failures that ran no job, whose time was a wait; in Prometheus,
+whose exporter keeps a mean per series and no single run's time, it is the mean
+of the row's conclusions' means, each weighing the same. Elasticsearch
 takes the thirty workflow file names with the most runs across every
 repository and splits each by the repositories that have it, so a name many
 repositories share is as many rows, and draws a success rate in place of Not

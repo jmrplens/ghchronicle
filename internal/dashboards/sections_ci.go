@@ -511,7 +511,7 @@ func whereTheTimeGoes(b *builder) []Panel {
 			// all five share stated in those two what their tables do not do.
 			Desc:     "One row per workflow file of each repository.",
 			SQLDesc:  wfTop + " " + wfRuns + " " + wfNotSuccessful + " " + wfDuration,
-			PromDesc: wfTop + " " + wfRuns + " " + sinceStart + " " + wfNotSuccessful + " " + wfDuration + " " + lastSweep,
+			PromDesc: wfTop + " " + wfRuns + " " + sinceStart + " " + wfNotSuccessful + " " + wfDurationMean + " " + lastSweep,
 			Overrides: []any{
 				repoColumn(),
 				barCell("Runs", "short", 110), width("Not successful", 130),
@@ -605,6 +605,14 @@ const (
 		"that rate leaves: it is every run that did not pass."
 	wfDuration = "Duration is the median time from a run's start to its end, without the " +
 		"failures that ran no job, whose time was a wait."
+	// wfDurationMean is Duration where the exporter keeps a mean per series
+	// and not the durations themselves: the panel averages the means of the
+	// row's conclusions, so it is no median and a conclusion of few runs
+	// weighs as much as one of many.
+	wfDurationMean = "Duration is the mean time from a run's start to its end, averaged over the " +
+		"row's conclusions, each weighing the same whatever its count, without the failures " +
+		"that ran no job, which carry no duration: a mean, not a median, since the exporter " +
+		"keeps no single run's time."
 )
 
 // failedRun is the conclusions the success rate counts as a failure, in every

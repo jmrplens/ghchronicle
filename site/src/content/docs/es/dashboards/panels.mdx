@@ -471,7 +471,9 @@ sin ejecutar ningún job, que la tasa de éxito deja fuera de sus dos mitades. A
 que Not successful sobre Runs es toda ejecución que no pasó, no lo que deja la
 tasa de éxito. Duration es la mediana del tiempo desde el inicio de una
 ejecución hasta su final, sin los fallos que no ejecutaron ningún job, cuyo
-tiempo fue una espera. Elasticsearch toma los treinta nombres de fichero de
+tiempo fue una espera; en Prometheus, cuyo exportador guarda una media por serie
+y ningún tiempo de una sola ejecución, es la media de las medias de las
+conclusiones de la fila, cada una con el mismo peso. Elasticsearch toma los treinta nombres de fichero de
 workflow con más ejecuciones entre todos los repositorios y divide cada uno por
 los repositorios que lo tienen, así que un nombre que comparten muchos
 repositorios es otras tantas filas, y dibuja una tasa de éxito en lugar de Not

@@ -86,7 +86,7 @@ func TestTheWorkflowsTableSaysWhatEachColumnCounts(t *testing.T) {
 	for store, says := range map[string][]string{
 		"influxdb":      {top, runs, notSuccessful, "failed without running a job", duration},
 		"postgres":      {top, runs, notSuccessful, "failed without running a job", duration},
-		"prometheus":    {top, runs, notSuccessful, duration, lastSweep},
+		"prometheus":    {top, runs, notSuccessful, "Duration is the mean time from a run's start to its end", lastSweep},
 		"graphite":      {"It lists the thirty with the highest Runs in the range.", grWorkflowRuns},
 		"elasticsearch": {"the thirty workflow file names with the most runs in the range across every repository, each split by the repositories that have it", runs, "A success rate takes the place of Not successful: the share of every run of the row that concluded success", duration},
 	} {
@@ -99,6 +99,7 @@ func TestTheWorkflowsTableSaysWhatEachColumnCounts(t *testing.T) {
 		saysNot := map[string][]string{
 			"graphite":      {top, runs, "Not successful is", duration},
 			"elasticsearch": {top, "Not successful is", "one less"},
+			"prometheus":    {duration},
 		}[store]
 		for _, wrong := range saysNot {
 			if strings.Contains(d, wrong) {
