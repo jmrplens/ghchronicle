@@ -378,6 +378,22 @@ func (i *influx) Unpurged(ctx context.Context, measurements []string) ([]Aside, 
 // database: measured on 3.11.5, the query answers each deleted table with its
 // hard_deletion_time, which a table an earlier release deleted lacks.
 func (i *influx) unscheduled(ctx context.Context) (map[string]bool, error) {
+	deleted, err := i.deletedTables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for name, until := range deleted {
+		if until == nil {
+			out[name] = true
+		}
+	}
+	return out, nil
+}
+
+// deletedTables is every table of the database the server deleted, with the
+// hard deletion time its system table lists, nil where it lists none.
+func (i *influx) deletedTables(ctx context.Context) (map[string]*string, error) {
 	var rows []struct {
 		Name  string  `json:"table_name"`
 		Until *string `json:"hard_deletion_time"`
@@ -386,13 +402,46 @@ func (i *influx) unscheduled(ctx context.Context) (map[string]bool, error) {
 		"WHERE database_name = "+sqlString(i.sink.Bucket)+" AND deleted", &rows); err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
+	out := make(map[string]*string, len(rows))
 	for _, r := range rows {
-		if r.Until == nil {
-			out[r.Name] = true
-		}
+		out[r.Name] = r.Until
 	}
 	return out, nil
+}
+
+// Asides is every copy of the measurements named that this InfluxDB 3 holds,
+// with when the server purges each where its system table says, for the
+// copies -migrate lists: a rename's removal or a prune that set a table aside
+// under a state file that does not name it is as much the server's to purge
+// as a migration's. Never purged from here (see Aside.ByServer), so InfluxDB
+// is no Purger. A server that does not say when leaves Until zero, and one
+// before 3.2 is said by Unpurged; InfluxDB 2 keeps no copy.
+func (i *influx) Asides(ctx context.Context, measurements []string) ([]Aside, error) {
+	if _, err := i.Describe(ctx); err != nil || i.v2 {
+		return nil, err
+	}
+	names, err := i.tables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var copies []Aside
+	for _, name := range names {
+		if a, ok := asideOf(name, measurements); ok {
+			a.ByServer = true
+			copies = append(copies, a)
+		}
+	}
+	if len(copies) == 0 || KeepsForGood(i.described) {
+		return copies, nil
+	}
+	if deleted, askErr := i.deletedTables(ctx); askErr == nil {
+		for k := range copies {
+			if until := deleted[copies[k].Name]; until != nil {
+				copies[k].Until = hardDeletion(*until)
+			}
+		}
+	}
+	return copies, nil
 }
 
 // purgedFrom is when InfluxDB 3 has scheduled the hard deletion of a table it
@@ -407,11 +456,16 @@ func (i *influx) purgedFrom(ctx context.Context, table string) time.Time {
 		sqlString(i.sink.Bucket)+" AND table_name = "+sqlString(table), &rows); err != nil || len(rows) != 1 {
 		return time.Time{}
 	}
-	until, err := time.Parse(time.RFC3339Nano, rows[0].Until)
+	return hardDeletion(rows[0].Until)
+}
+
+// hardDeletion reads a hard_deletion_time, zero when it is not one.
+func hardDeletion(s string) time.Time {
+	until, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
 		// The JSON format writes a timestamp without a zone, in UTC, on the
 		// columns of a table; the system table was measured with one.
-		until, _ = time.Parse("2006-01-02T15:04:05.999999999", rows[0].Until)
+		until, _ = time.Parse("2006-01-02T15:04:05.999999999", s)
 	}
 	return until.UTC()
 }

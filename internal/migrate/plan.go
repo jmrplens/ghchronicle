@@ -126,13 +126,15 @@ type StorePlan struct {
 	// Renames is every rename found, anywhere, and what this store holds of
 	// each, after the registry's items.
 	Renames []RenameItem
-	// Kept is the copies of old rows a migration set aside here that the
-	// state file names and nobody has purged yet: what undoing it needs.
-	// Where the store keeps a copy for good, which -migrate asks it, the
-	// copy is here whether the state file names it or not, and Stays says
-	// why and what removes it, by the copy's name.
-	Kept  []run.Aside
-	Stays map[string]string
+	// Kept is the copies of old rows a migration, a prune or a rename's
+	// removal set aside here that nobody has purged yet: what undoing it
+	// needs. -migrate asks the store, so a copy is here whether the state
+	// file names it or not, and Unrecorded says, by the copy's name, which
+	// it does not. Where the store keeps a copy for good, Stays says why and
+	// what removes it.
+	Kept       []run.Aside
+	Unrecorded map[string]bool
+	Stays      map[string]string
 	// Owed is the history a migration cleared here and has not read back,
 	// nil when there is none.
 	Owed *run.Refill
@@ -336,7 +338,7 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 	if st.name == "influxdb" && st.reach == asked {
 		sp.Unwritten = in.unwritten()
 	}
-	in.keptForGood(ctx, &sp, asker)
+	in.keptInStore(ctx, &sp, asker)
 	return sp
 }
 
@@ -382,33 +384,61 @@ type unpurger interface {
 	Unpurged(ctx context.Context, measurements []string) ([]teardown.Aside, error)
 }
 
-// keptForGood adds to what the plan says is kept aside every copy the store
-// keeps for good, which the state file forgets after three days and a new
-// state file never knew, and says of each why it stays. A store that does not
-// answer leaves the list as the state file has it: the plan's own questions
-// already say whether the store answers, and this one only adds to them.
-// Only -migrate asks it, since only -migrate prints the list.
-func (in *Input) keptForGood(ctx context.Context, sp *StorePlan, asker teardown.Inspector) {
+// lister is a store that can list the copies it holds of the measurements
+// named, whatever set them aside: PostgreSQL, Elasticsearch and InfluxDB 3.
+type lister interface {
+	Asides(ctx context.Context, measurements []string) ([]teardown.Aside, error)
+}
+
+// keptInStore adds to what the plan says is kept aside every copy the store
+// holds that the state file does not name, and says of each copy the store
+// keeps for good why it stays. A rename's removal and a prune set aside
+// tables of measurements no migration names, which a new state file never
+// knew and the record of InfluxDB 3 forgets once the server's day is past.
+// A store that does not answer leaves the list as the state file has it: the
+// plan's own questions already say whether the store answers, and these only
+// add to them. Only -migrate asks them, since only -migrate prints the list.
+func (in *Input) keptInStore(ctx context.Context, sp *StorePlan, asker teardown.Inspector) {
+	if asker == nil || sp.Server == "" || in.TrustRecord {
+		return
+	}
+	kept := slices.Clone(sp.Kept)
+	unrecorded := map[string]bool{}
+	add := func(a run.Aside) int {
+		k := slices.IndexFunc(kept, func(r run.Aside) bool { return r.Name == a.Name })
+		if k < 0 {
+			kept = append(kept, a)
+			unrecorded[a.Name] = true
+			k = len(kept) - 1
+		}
+		return k
+	}
+	if l, ok := asker.(lister); ok {
+		if found, err := l.Asides(ctx, copied()); err == nil {
+			for _, a := range found {
+				add(run.Aside{
+					Name: a.Name, Measurement: a.Measurement, At: a.At, ByServer: a.ByServer, Until: a.Until,
+					Found: true,
+				})
+			}
+		}
+	}
+	sp.Kept, sp.Unrecorded = kept, unrecorded
 	u, ok := asker.(unpurger)
-	if !ok || sp.Server == "" || in.TrustRecord {
+	if !ok {
 		return
 	}
 	found, err := u.Unpurged(ctx, copied())
 	if err != nil {
 		return
 	}
-	kept := slices.Clone(sp.Kept)
 	stays := map[string]string{}
 	for k := range kept {
 		kept[k].ForGood = false
 	}
 	for _, a := range found {
 		stays[a.Name] = a.Stays
-		k := slices.IndexFunc(kept, func(r run.Aside) bool { return r.Name == a.Name })
-		if k < 0 {
-			kept = append(kept, run.Aside{Name: a.Name, Measurement: a.Measurement, At: a.At, ByServer: true})
-			k = len(kept) - 1
-		}
+		k := add(run.Aside{Name: a.Name, Measurement: a.Measurement, At: a.At, ByServer: true, Found: true})
 		kept[k].ForGood = true
 	}
 	sp.Kept, sp.Stays = kept, stays

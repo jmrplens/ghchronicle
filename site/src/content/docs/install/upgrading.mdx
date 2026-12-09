@@ -208,9 +208,15 @@ store, with a `kept aside` line saying when it was set aside and when it goes,
 and the state file keeps it until then. ghchronicle purges its own copies once
 they have been kept 24 hours: the service after a sweep, any run at its next
 start, and `-migrate -yes` whenever it runs. A run on a new state file, every
-run of the Action that does not restore one among them, asks PostgreSQL and
-Elasticsearch for copies named the way a migration names them, since its state
-file cannot name them. InfluxDB 3 purges its own on a schedule of its own, which
+run of the Action that does not restore one among them, and `-migrate -yes`
+ask PostgreSQL and Elasticsearch for copies named the way a migration names
+them, of every measurement a migration, a prune or the removal of a renamed
+repository's doubles sets aside, since the state file may not name them; a
+copy found before its 24 hours are over is recorded, and the service purges it
+after a later sweep. A store that does not answer then is recorded as such, and
+asked again after every sweep and at every start until it does. `-migrate` asks every store the same, InfluxDB 3 too, and
+lists each copy the state file does not name with what purges it. InfluxDB 3
+purges its own on a schedule of its own, which
 is read back from the system table of its `_internal` database: 72 hours after
 the delete by default (measured on 3.2.1 to 3.11.5), and it keeps the name in
 its catalog for its delete grace period after that, 24 hours by default. A
