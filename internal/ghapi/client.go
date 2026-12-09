@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/textproto"
 	neturl "net/url"
@@ -165,17 +166,22 @@ func (c *Client) SetRetryPause(d time.Duration) {
 // production proxy's log from 2026-09-11 to 2026-09-29, 66,821 queries:
 // GitHub answered 42 with a 502 after 10.45 to 11.20 seconds and 9 with a 504
 // after 11.03 to 11.23, and no other failure came that late: its three 503s
-// took 0.70 to 1.08. This client times an answer from before the query is
-// sent to when its headers arrive, which is never shorter than GitHub's own
-// count, so a 502 or a 504 that arrives before the window cannot be that
-// timeout.
+// took 0.70 to 1.08. The whole log to 2026-12-09, 205,250 queries, still holds
+// it: 160 502s after 10.38 to 11.75 seconds, 41 504s after 11.03 to 11.54, six
+// 503s after 0.16 to 1.75, and the ten answers GitHub cut short instead after
+// 11.13 to 11.19 (see cutAtTimeout). The proxy's own 502s, which carry no
+// header of GitHub's, are not counted. This client times an answer from
+// before the query is sent to when its headers arrive, or to where its body
+// ran out, which is never shorter than GitHub's own count, so an answer that
+// arrives or runs out before the window cannot be that timeout.
 const GraphQLTimeoutWindow = 10 * time.Second
 
 // SetTimeoutWindow changes how long a query must have run before a 502 or a
-// 504 is read as GitHub's timeout, a query too large, rather than as a
-// failure to ask once more. Zero reads every 502 and 504 as the timeout,
-// which is what a test whose fake answers one at once to stand for it wants;
-// nothing in the binary changes it.
+// 504, or an answer that runs out, is read as GitHub's timeout, a query too
+// large, rather than as a failure. Zero reads every 502 and 504, and every
+// answer whose body stops arriving, as the timeout, which is what a test whose
+// fake answers one at once to stand for it wants; nothing in the binary
+// changes it.
 func (c *Client) SetTimeoutWindow(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -585,10 +591,21 @@ func (e *UnavailableError) Error() string {
 //
 // Only a 502 or a 504 that took GitHub's timeout window to arrive is one (see
 // GraphQLTimeoutWindow). A quicker failure is not the query running out of
-// time, and graphql asks it once more instead.
-type TooLargeError struct{ Status int }
+// time, and graphql asks it once more instead. So is an answer of any status
+// whose body stops arriving, empty or broken off, once the window has passed,
+// which is how ten of the queries GitHub gave up on reached this client
+// through the recording proxy (see cutAtTimeout).
+type TooLargeError struct {
+	Status int
+	// Cut says the answer ran out rather than carrying the 502 or 504, which
+	// is what a status of 200 here would otherwise leave a reader to guess.
+	Cut bool
+}
 
 func (e *TooLargeError) Error() string {
+	if e.Cut {
+		return fmt.Sprintf("graphql: the gateway gave up (%d, the answer cut short); the query is too large for one request", e.Status)
+	}
 	return fmt.Sprintf("graphql: the gateway gave up (%d); the query is too large for one request", e.Status)
 }
 
@@ -625,7 +642,8 @@ func (e *RateLimitedError) Error() string {
 // already asked once more. So is one from a GraphQL query, other than the
 // 502 or 504 of GitHub's timeout, which is a TooLargeError; and so is a
 // query's answer that is not JSON and is not that timeout, whatever its
-// status, since it is no GraphQL answer.
+// status, since it is no GraphQL answer. A body that breaks off once the
+// timeout window has passed is that timeout, not one of these.
 type StatusError struct {
 	// Path is the request, relative to the REST base.
 	Path string
@@ -1398,6 +1416,13 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	if err != nil {
 		return err
 	}
+	// When the attempt answered was sent, so that an answer whose body runs
+	// out is timed to where it ran out, not to its headers: an answer whose
+	// headers come at once and whose body stops at the timeout would
+	// otherwise be timed short of the window. The recording proxy holds the
+	// headers back until the body ends, so production cannot show which
+	// GitHub does.
+	sent := time.Now().Add(-took)
 	defer resp.Body.Close()
 
 	var envelope struct {
@@ -1405,23 +1430,12 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 		Errors []GraphQLError  `json:"errors"`
 	}
 	if resp.StatusCode >= 500 || !strings.Contains(resp.Header.Get("Content-Type"), "json") {
-		// The gateway answers a query it cannot finish in ten seconds with
-		// an HTML 502 or a 504, whatever the point cost. That is a request
-		// too large, not a server down, and the caller should shrink it, or
-		// report it where it has nothing smaller to ask.
-		if c.timedOut(resp.StatusCode, took) {
-			return &TooLargeError{Status: resp.StatusCode}
-		}
-		// Anything else here has been asked twice, or is an answer asking
-		// again would not change, and is not a GraphQL answer either. It is
-		// a failure the collector reports, not the end of what it can read.
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &StatusError{
-			Path: graphqlPath, Code: resp.StatusCode, Status: resp.Status,
-			Body: string(bytes.TrimSpace(b)),
-		}
+		return c.noAnswer(ctx, resp, took, sent)
 	}
 	if err = json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		if c.cutAtTimeout(ctx, err, sent) {
+			return &TooLargeError{Status: resp.StatusCode, Cut: true}
+		}
 		return fmt.Errorf("graphql: %w", err)
 	}
 	// Before the errors below, because a query that half worked was charged
@@ -1458,6 +1472,38 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	return json.Unmarshal(envelope.Data, out)
 }
 
+// noAnswer is what a query's answer means when it is a 5xx or not JSON, which
+// is no GraphQL answer: GitHub's timeout or a failure. took is how long its
+// headers took, sent when the query that drew it was sent.
+func (c *Client) noAnswer(ctx context.Context, resp *http.Response, took time.Duration, sent time.Time) error {
+	// The gateway answers a query it cannot finish in ten seconds with
+	// an HTML 502 or a 504, whatever the point cost. That is a request
+	// too large, not a server down, and the caller should shrink it, or
+	// report it where it has nothing smaller to ask.
+	if c.timedOut(resp.StatusCode, took) {
+		return &TooLargeError{Status: resp.StatusCode}
+	}
+	// So is a body that breaks off at the window, whatever its status.
+	// An empty one is not a cut here: the status says what happened with
+	// or without a page to go with it.
+	b, readErr := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if readErr == nil {
+		// Read to its end, so a page that breaks off past what is kept is
+		// seen to break off; bounded, since what follows is thrown away.
+		_, readErr = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	}
+	if c.cutAtTimeout(ctx, readErr, sent) {
+		return &TooLargeError{Status: resp.StatusCode, Cut: true}
+	}
+	// Anything else here has been asked twice, or is an answer asking
+	// again would not change, and is not a GraphQL answer either. It is
+	// a failure the collector reports, not the end of what it can read.
+	return &StatusError{
+		Path: graphqlPath, Code: resp.StatusCode, Status: resp.Status,
+		Body: string(bytes.TrimSpace(b)),
+	}
+}
+
 // timedOut reports whether a query's answer is GitHub's timeout: a 502 or a
 // 504 that took the timeout window to arrive (see GraphQLTimeoutWindow).
 func (c *Client) timedOut(code int, took time.Duration) bool {
@@ -1465,6 +1511,60 @@ func (c *Client) timedOut(code int, took time.Duration) bool {
 	window := c.timeoutWindow
 	c.mu.Unlock()
 	return (code == http.StatusBadGateway || code == http.StatusGatewayTimeout) && took >= window
+}
+
+// cutAtTimeout reports whether a body that would not read or decode is
+// GitHub's timeout in another shape: an answer that stopped arriving, empty
+// or broken off, once the query had run for the timeout window.
+//
+// GitHub does not always end a query it gave up on with the 502 or 504 it
+// documents. The production proxy's log from 2026-09-11 to 2026-12-09 holds
+// ten answers of status 200 to queries that came after 11.13 to 11.19
+// seconds, with a body that was empty or, once, broken off after 438,528
+// bytes of the commit history of jmrplens/kleidos at fifty a page, beside 160
+// 502s after 10.38 to 11.75 seconds and 41 504s after 11.03 to 11.54. The
+// service logged each as "graphql: EOF" or "graphql: unexpected EOF", a
+// failure, so the walk did not halve its page and lost the repository, or the
+// family the pass. That is the shape the recording proxy hands on, though:
+// it drops the error of its own read from GitHub and ends a 200 cleanly with
+// whatever bytes it got, so whether GitHub ended the stream or reset it is not
+// known, and a client talking to GitHub directly would read a reset as a
+// stream error. So any way a body stops arriving counts (see ranOut), not the
+// two the proxy renders. No empty or broken-off answer came under the window:
+// the only two other 200s without a rateLimit block were 177 and 178 bytes in
+// 0.95 and 1.42 seconds, the size of a whole answer that carries errors
+// alone. One that does run out sooner is not GitHub's timeout, so it stays the
+// failure it is, and it is not asked again either: nothing measured says what
+// it is.
+func (c *Client) cutAtTimeout(ctx context.Context, err error, sent time.Time) bool {
+	if !ranOut(ctx, err) {
+		return false
+	}
+	c.mu.Lock()
+	window := c.timeoutWindow
+	c.mu.Unlock()
+	return time.Since(sent) >= window
+}
+
+// ranOut reports whether err is a body that stopped arriving: ended before
+// its JSON did, or its stream or connection failed under it. A body that
+// arrived and is not the JSON it should be is not one, and neither is this
+// client giving up on it, at its own deadline or because its caller went
+// away, which did not happen at GitHub's end and must read as the stop it is.
+func ranOut(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	var syntax *json.SyntaxError
+	var mistyped *json.UnmarshalTypeError
+	if errors.As(err, &syntax) || errors.As(err, &mistyped) {
+		return false
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return false
+	}
+	return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
 // queryAgain is GraphQL's rule for what sendTwice asks once more: REST's four

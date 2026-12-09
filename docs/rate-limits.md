@@ -213,8 +213,18 @@ What is not asked again:
   again by Go's HTTP client itself.
 - **GitHub's GraphQL timeout.** A `502` or a `504` to a query that ran for
   ten seconds means a query too large to answer in them, which the same query
-  would meet again. The pull request, commit and co-authored pull request walks
-  ask again on the same cursor at half the page while it is larger than ten, so
+  would meet again. So does an answer of any status whose body stops arriving,
+  empty or broken off, once ten seconds have passed. The production proxy's
+  log to 2026-12-09 holds ten such answers, each a `200` after 11.13 to 11.19
+  seconds, beside 201 `502`s and `504`s after 10.38 to 11.75, and no body that
+  ran out sooner, which stays a failure. That `200` is how the recording proxy
+  the log was taken through hands on an answer whose body stopped, ended or
+  reset alike, so a body that stops arriving in any way counts, a reset stream
+  included, but not one this client stopped reading at its own deadline. Up to
+  2.10.0 each of the ten was a failure, so its walk did not halve its page and
+  lost the repository for that sweep. The pull request, commit and co-authored
+  pull request walks ask again on the same cursor at half the page while it is
+  larger than ten, so
   a page of fifty is asked again at twenty-five, twelve and six, and a query
   about several repositories at once is asked again with half of them, down to
   one. What still times out at the smallest, and every other walk or single
