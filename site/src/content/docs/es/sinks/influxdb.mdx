@@ -51,16 +51,46 @@ primero; los otros cuatro conjuntos de consultas son traducciones de él.
 
 ## Reescribir sale gratis en filas y no en ficheros
 
-InfluxDB 3 Core escribe un fichero Parquet por partición y por petición de
-escritura, no los compacta nunca, y rechaza cualquier consulta que abriría más
-ficheros que su límite. Así que la fila que se sobrescribe sin daño cuesta de
-todos modos un fichero, y una pasada que ofrece la misma historia cada seis
-horas compra un "Query would scan 10000 Parquet files, exceeding the file
-limit" unas semanas después.
+InfluxDB 3 Core no compacta nunca, y rechaza cualquier consulta que abriría más
+ficheros Parquet que su `--query-file-limit`, 432 por omisión. Archiva cada
+tabla por particiones de diez minutos y deja un fichero más en una partición
+por cada instantánea que la reescribe, cambien o no las filas: medido en 3.12.3
+el 2026-12-09, tres escrituras dentro de una instantánea dejaron un fichero, y
+una reescritura idéntica de todas las filas añadió un fichero a cada partición,
+igual que una con cambios. Así que una tabla escrita en orden de tiempo tiene un
+fichero por partición con filas y crece por sus reescrituras, no por sus filas,
+y la fila que se sobrescribe sin daño cuesta de todos modos un fichero: una
+pasada que ofrece la misma historia cada seis horas compra un "Query would scan
+10000 Parquet files, exceeding the file limit" unas semanas después.
 
 Por eso existe el registro de escrituras, por eso `dedupe` viene encendido aquí,
 y por eso apagarlo es una decisión y no una limpieza:
 [solo se escribe lo que ha cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
+Un `-once` lo mantiene igual que el servicio desde 2.11.0. Hasta 2.10.0 no
+guardaba ninguno, y un `-once` cada hora añadía unos 366 ficheros por ejecución
+a `gh_contribution_day`, el último año del calendario, 147 a
+`gh_dependabot_alert_item` y 67 a `gh_code_scanning_alert_item`, más de 40.000
+en unos cuatro días y medio, once y veinticinco. Con el registro la tabla que
+más crece es `gh_contribution_year`, cuya fila del año en curso se reescribe
+unas quince veces al día, y llega a 40.000 ficheros en más de 4,6 años.
+
+Lo que Core necesita aun así es un límite más alto. Un panel abre todos los
+ficheros del rango que lee, y Core cuenta el límite por cada lectura de tabla,
+no por consulta. Medido con las filas de producción cargadas en 3.12.3: los
+paneles que leen la historia entera de una tabla abrieron de 2 a 249 ficheros
+cada uno, el calendario 365, el selector de repositorios 169, y los seis paneles
+de commits 4.258 en sus noventa días, que el valor por omisión de 432 ya
+rechaza; el calendario lo pasa unos tres días después de que un almacén
+arranca. Arranca Core con `--query-file-limit 10000`, o
+`INFLUXDB3_QUERY_FILE_LIMIT=10000`, por debajo del cual quedan todos los paneles
+medidos: la mayor lectura sola fue de 9.356 ficheros. Un almacén llenado con un
+[relleno histórico](/ghchronicle/es/how/backfill/) tiene más que uno escrito en
+orden de tiempo, porque un recorrido con punto de control escribe un
+repositorio cada vez: `gh_commit` llegó a 13.604 ficheros en vez de 11.950.
+InfluxDB 3 Enterprise compacta por su cuenta y no tiene el mismo límite. Mira
+también [el límite de ficheros por
+consulta](/ghchronicle/es/install/upgrading/#el-límite-de-ficheros-por-consulta-de-influxdb-3-core)
+durante una migración.
 
 ## `exclude`
 

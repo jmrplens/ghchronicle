@@ -115,12 +115,12 @@ log:
 Debug adds these lines, and no more:
 
 - `loaded the written-points ledger`, with how many points it came back with,
-  when the service starts;
+  when the service or a `-once` starts;
 - `no cache file yet, the first pass of each family pays in full`, at the
   first start with a state file;
 - `not every store keeps a write ledger`, when the runs the cache file
-  remembers are listed again because a store keeps no ledger or the run ends
-  with its sweep;
+  remembers are listed again because a store keeps no ledger or the run keeps
+  none, a backfill or a `-once` beside the service;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, with how many a sink left out for being older
   than its horizon, the only way to see that a push was trimmed rather than

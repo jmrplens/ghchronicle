@@ -654,8 +654,34 @@ refused; the How it works page lists which families do.
 
 **The ledger keeps a sweep's own instant for that sweep only.** A row stamped
 now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
-`Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
+`Runner.OnSweep`, forgets the last sweep's, within one process, and
+`Ledger.Save` never writes the sweep in hand's to the file, since the next
+process dates its sweep by another instant. A row meant to be rewritten is
 dated, never stamped now.
+
+**A -once keeps the write ledger as the service does.** Since 2.11.0 the
+service, a `-once` and a card that writes to the stores load it, and a `-once`
+saves it on its way out (`Ledger.Flush`, once per run whatever the number of
+sinks behind it), so a scheduled `-once` sends only what changed. Up to 2.10.0
+it kept none and sent every row every run, and InfluxDB 3 Core, which does not
+compact, keeps each snapshot that rewrites a partition as one more Parquet file
+whether the rows changed or not: measured on 3.12.3 on 2026-12-09, an hourly
+`-once` added about 366 files a run to `gh_contribution_day` (40,000 in about
+four and a half days), 147 to `gh_dependabot_alert_item` and 67 to
+`gh_code_scanning_alert_item`. A backfill, a card-only run and `-migrate -yes`
+open none (`options.keepsLedger`): a backfill is how a store that lacks rows
+is filled and runs beside the service, which keeps the file, and the salt
+`-migrate -yes` records makes every later ledger forget what it cleared. One
+process at a time keeps a ledger file, through the lock beside it
+(`Config.LedgerLockFile`, `holdLedger`), taken before the state file is read:
+two that each load it and save the whole of it on the way out can leave it
+saying a row went out at a value the store does not hold, a stale write
+landing after a newer one, and the row of a past day is then held back for
+ever. A `-once` waits for a `-once` and the service waits for one; a `-once`
+beside the service keeps none and writes every row, as before. A store wiped
+under a kept ledger gets back only what changes until the ledger file is
+deleted or a run is made with `dedupe_file: off`, the service's rule since the
+ledger existed and a `-once`'s from 2.11.0.
 
 **A `url` field is absolute or it is absent.** 75 of the 104 measurements
 carry one (the measurements page says which), and a table listing the rows of

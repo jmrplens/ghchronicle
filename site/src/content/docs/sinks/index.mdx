@@ -84,7 +84,8 @@ sinks:
 The ledger stores two 64 bit hashes and a day per point, 20 bytes in the file.
 The author's account had 3.38 million points in it, a file of 67 MB, on
 2026-12-02. It is saved every five minutes for the first hour after a start,
-hourly from then on, and once more at a clean stop, so a process killed outright
+hourly from then on, and once more at a clean stop or at the end of a `-once`,
+so a process killed outright
 offers again about the last hour's rows at most. A row already known whose value
 changes is added to the file at once. It is keyed by sink and records a point
 only once that sink took it, so a store that was unreachable is sent every
@@ -106,12 +107,21 @@ file](/ghchronicle/configuration/#the-cache-beside-it) remembers come with it: a
 start that finds no ledger lists them again. It is the second file worth putting
 on a persistent path, next to the [state file](/ghchronicle/configuration/).
 
-A run that ends when its sweep does never opens the ledger at all. `-once`,
-`-backfill` and a card render write once and exit, so there is nothing to save
-and nothing to prune, and each of them offers the whole history again. That is
-what a backfill is for; it is also why a scheduled `-once` job, which is the
-shape [the Action](/ghchronicle/install/actions/) runs in, writes every point
-every time. Where that matters, run the loop instead.
+A `-once` keeps the ledger as the service does, from 2.11.0 on, and saves it
+on its way out, so a scheduled `-once` sends only what changed since the last
+run; up to 2.10.0 it kept none and wrote every point every time, which on
+InfluxDB 3 Core [is a file per rewrite](/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files).
+One process keeps a ledger file at a time, through `state-written.bin.lock`
+beside it: two that each saved the whole file over the other could leave it
+saying a row went out at a value the store does not hold, a stale write landing
+after a newer one, and the row of a past day would be held back for ever. So a
+`-once` that meets the one before it, still sweeping when cron starts the next,
+waits for it, and a `-once` beside the service on the same files keeps none and
+writes every point, the ledger being the service's. A backfill never opens it,
+since it offers the whole history again, which is what it is for, and neither
+does a card render that writes to no store, nor `-migrate -yes`, which writes
+whole what it reads back. [The Action](/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
+keeps one between runs only where its state directory is cached.
 
 The sweep log says what this saved:
 

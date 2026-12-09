@@ -494,6 +494,46 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   A body that stops sooner stays a failure; none did in the log, where the
   only other two 200s without a rateLimit block were 177 and 178 bytes in
   under a second and a half, the size of a whole answer carrying errors alone.
+- **A `-once` keeps the write ledger as the service does, so a scheduled one
+  sends only what changed.** Up to 2.10.0 a one-shot run opened no ledger, on
+  the grounds that it writes once and exits, so a `-once` from cron or a timer
+  sent every row every family offered, every run. InfluxDB 3 Core, which does
+  not compact, keeps each snapshot that rewrites a ten minute partition as one
+  more Parquet file whether the rows changed or not, and the account family
+  offers the calendar's trailing year at every pass: measured on 3.12.3 on
+  2026-12-09, an hourly `-once` added about 366 files a run to
+  `gh_contribution_day`, 147 to `gh_dependabot_alert_item` and 67 to
+  `gh_code_scanning_alert_item`, past 40,000 files in about 4.5, 11 and 25
+  days, where the service, keeping its ledger, brings no whole-history table
+  there in under 4.6 years. A `-once`, and a card that writes to the stores,
+  now load `state-written.bin` (`sinks.dedupe_file`), record what each store
+  took, and save it on the way out, once however many sinks are behind it and
+  without the rows the run stamped with its own instant, which no later run
+  can offer. Measured against two throwaway 3.12.3 Core servers and the
+  end-to-end suite's fake GitHub, two `-once` runs of the release build two and
+  a half minutes apart with every family due: the second added 210 files to
+  the 221 the first left without the ledger, and 33 with it, one in each of 31
+  tables dated by the run or changed with it and two of stars the first had not
+  read, and none to `gh_commits_week`, `gh_star_day`, `gh_contribution_day` or
+  either alert table, which took 52, 18, 6, 3 and 1 without it. A backfill
+  still writes everything it walks, which is how a store missing rows is
+  filled, and keeps no ledger, nor does a card-only run or `-migrate -yes`.
+  One process keeps a ledger file at a time, through `state-written.bin.lock`
+  beside it, taken before the state file is read: two that each load the file
+  and save the whole of it can leave it saying a row went out at a value the
+  store does not hold, a stale write landing after a newer one, and that row of
+  a past day would be held back for good. So a `-once` that meets one still
+  running waits for it and starts from the marks, the cache and the ledger it
+  left, the service waits for a `-once` too, and a `-once` beside the service
+  on the same files keeps none and writes every row, as before. What a kept
+  ledger asks of a `-once` it has always asked of the service: a store emptied
+  between runs gets back only what changes until `state-written.bin` is
+  deleted or one run is made with `dedupe_file: off`. The Action keeps one
+  only where its state directory is cached, and [its
+  page](https://jmrp.io/docs/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
+  now restores and saves that directory in two steps, the save whatever the
+  job came to, since a ledger older than the store's last write would hold
+  back a row whose value moved and moved back in between.
 - **Not measured.** Whether a run that a later push left waiting can still be
   approved once it is past 35 days, which only approving one would tell, and
   production and GitHub are read and never written to measure; the exact file

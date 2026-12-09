@@ -1073,6 +1073,19 @@ with a warning to update the configuration. A rename before the upgrade is not
 found by the listing, which has no id on record yet, but `-migrate` finds it in
 the stores or on GitHub.
 
+### A `-once` keeps the write ledger
+
+A `-once`, from cron, a timer, a Docker scheduler or the Action with its state
+cached, loads `state-written.bin` beside the state file and saves it on its way
+out, as the service does, so each run sends the stores only what changed since
+the last. The first run after the upgrade finds no ledger and sends everything
+once more, as before. Two things follow. A store emptied between runs gets back
+only what changes after, until `state-written.bin` is deleted or one run is made
+with `dedupe_file: off`. And a `-once` that meets one still running waits for
+it, saying `waiting for the run holding the write ledger to finish`, where up to
+2.10.0 the two ran side by side. See [only what changed is
+written](/ghchronicle/sinks/#only-what-changed-is-written).
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).

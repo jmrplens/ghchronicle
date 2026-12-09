@@ -588,6 +588,32 @@ then refuses to run at all, since nothing would keep the service from starting
 under it half way. Run it as the service's user: [after an
 upgrade](https://docs.jmrp.io/ghchronicle/install/systemd/#after-an-upgrade).
 
+**`waiting for the run holding the write ledger to finish`.** A `-once` started
+while another `-once` on the same [write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) was still sweeping, a
+cron job that ran past the next start most often, or the service started while
+one was. It waits for it to end, and then starts from the marks, the cache and
+the ledger it left, running only what is still due. The line names the process
+it waits for.
+
+**`a ghchronicle service keeps this write ledger, so this run keeps none and
+writes every row it offers`.** A `-once` was run beside the service on the same
+files. The ledger is the service's, which saves it for as long as it runs, so
+the `-once` writes every row it offers, as every `-once` did up to 2.10.0, and
+leaves the ledger alone.
+
+**`written ... points=0 unchanged=...` from a `-once`.** The ledger held back
+what the store already has: from 2.11.0 a `-once` sends only what changed since
+the last run, as the service does. A store that was emptied since gets back
+only what changes after; delete `state-written.bin` beside the state file, or
+run once with `dedupe_file: off`, to send everything again.
+
+**`the write ledger cannot be locked`.** The run could not create or open
+`state-written.bin.lock` beside the ledger, for the same reasons as the state
+file's lock. It keeps the ledger anyway, and nothing stops a `-once` started
+beside it from saving the ledger over this one's: run it as the user that owns
+the directory.
+
 ## The PostgreSQL that connects
 
 **`could not reach its database`.** The sink connects on the first write rather

@@ -82,12 +82,14 @@ casi nada: un socket TCP saliente y un directorio escribible.
 dueño correcto al arrancar, así que el fichero de estado tiene dónde vivir sin
 un `mkdir` manual y un `chown` que alguien olvidará tras una reinstalación.
 
-Ahí viven cuatro ficheros, no uno. Junto a `state.json` la pasada guarda su
+Ahí viven cinco ficheros, no uno. Junto a `state.json` la pasada guarda su
 registro de escrituras, `state-written.bin` por omisión, que es lo que evita
 volver a escribir un punto que no ha cambiado, y su caché, `state-cache.bin`,
 que es lo que permite a un reinicio preguntar a GitHub solo por lo que cambió;
 y el servicio mantiene `state-lock` mientras corre, que es como `-migrate -yes`
-sabe que no debe cambiar los almacenes por debajo de él. Un relleno, o la
+sabe que no debe cambiar los almacenes por debajo de él, y
+`state-written.bin.lock`, que es como un `-once` sabe que el registro es del
+servicio. Un relleno, o la
 relectura de una [migración](/ghchronicle/es/install/upgrading/#migraciones),
 que se detiene a medias deja también ahí su punto de control. `ReadWritePaths`
 cubre el directorio, así que todos están ya permitidos. Si
@@ -121,6 +123,7 @@ perder la caché, una pasada a precio completo:
       - state-written.bin el registro de escrituras, al lado
       - state-cache.bin la caché, también al lado
       - state-lock lo mantiene el servicio mientras corre
+      - state-written.bin.lock lo mantiene quien guarda el registro
 
     </FileTree>
 
@@ -229,8 +232,9 @@ de empezar con uno nuevo, que olvidaría una relectura aún debida: devuélvesel
 con `chown ghchronicle:ghchronicle`.
 
 Con `-once` lanzado desde cron en vez de un servicio, comenta la línea mientras
-duran las dos órdenes: un `-once` no tiene ningún bloqueo mientras hace su
-pasada, así que nada le impide correr a la vez que `-migrate -yes`.
+duran las dos órdenes: un `-once` solo tiene el bloqueo del registro de
+escrituras mientras hace su pasada, que `-migrate -yes` no toma, así que nada le
+impide correr a la vez que `-migrate -yes`.
 
 ## cron en vez de un servicio
 
@@ -252,3 +256,22 @@ las cinco que corren cada quince minutos, `actions`, `events`, `notifs`,
 ejecución de workflow se lee cuando ya ha terminado, y un hilo de
 notificaciones que se movió dos veces dentro de la hora muestra solo su segundo
 movimiento.
+
+Un `-once` guarda [el registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) igual que
+el servicio, desde 2.11.0: carga `state-written.bin` al empezar y lo guarda al
+terminar, así que cada ejecución manda a un almacén solo lo que cambió desde la
+anterior. Hasta 2.10.0 no guardaba ninguno y mandaba cada fila que ofrecía, en
+cada ejecución, y en InfluxDB 3 Core, que nunca compacta, cada una de esas
+reescrituras es un fichero: medido en 3.12.3, un `-once` cada hora añadía unos
+366 ficheros Parquet por ejecución solo al calendario de contribuciones, más de
+40.000 en unos cuatro días y medio, frente a [un límite de ficheros por
+consulta](/ghchronicle/es/sinks/influxdb/#reescribir-sale-gratis-en-filas-y-no-en-ficheros)
+de 432. Dos ejecuciones que coinciden, una que sigue en su pasada cuando cron
+lanza la siguiente, se turnan: la segunda dice que espera a la primera, y luego
+empieza con las marcas, la caché y el registro que dejó la primera, así que solo
+corre lo que sigue pendiente. Un `-once` lanzado a mano junto al servicio sobre
+los mismos ficheros no espera a nadie: el registro es del servicio, así que no
+guarda ninguno y escribe cada fila que ofrece. Y un almacén vaciado entre dos
+ejecuciones solo recibe lo que cambie después, como con el servicio, hasta que
+se borra `state-written.bin` o se hace una ejecución con `dedupe_file: off`.

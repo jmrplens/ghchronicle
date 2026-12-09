@@ -387,12 +387,12 @@ func execute(args []string, stdout, stderr io.Writer) {
 		return
 	}
 	defer func() { _ = lock.Release() }()
-	state, err := openState(cfg, &o)
-	if err != nil {
-		fatal(stderr, err)
+	ledgerLock, keep, state, goOn := holdLedgerAndOpenState(ctx, cfg, &o, logger, stderr)
+	if !goOn {
 		return
 	}
-	sinks, ledger, err := buildSinks(cfg, logger, o.oneShot())
+	defer func() { _ = ledgerLock.Release() }()
+	sinks, ledger, err := buildSinks(cfg, logger, o.oneShot(), keep)
 	if err != nil {
 		fatal(stderr, err)
 		return
@@ -551,6 +551,31 @@ func askAgain(cfg *config.Config) func(store string) func(context.Context) (func
 	}
 }
 
+// holdLedgerAndOpenState takes the write ledger for the run, when it keeps
+// one, and then reads the state file: in that order, so that a -once that
+// waited for the one before it starts from the marks, the cache file and the
+// ledger that one left, and runs only what is still due. It reports whether
+// the run goes on; when it does not, any exit it needed has been taken.
+func holdLedgerAndOpenState(ctx context.Context, cfg *config.Config, o *options, logger *slog.Logger,
+	stderr io.Writer,
+) (ledgerLock *run.Lock, keep bool, state *run.State, goOn bool) {
+	ledgerLock, keep, err := holdLedger(ctx, cfg, o.keepsLedger(), !o.oneShot(), logger)
+	if err != nil {
+		// A stop asked for while it waited is a clean exit, as for the
+		// service waiting for the state file.
+		if ctx.Err() == nil {
+			fatal(stderr, err)
+		}
+		return nil, false, nil, false
+	}
+	if state, err = openState(cfg, o); err != nil {
+		_ = ledgerLock.Release()
+		fatal(stderr, err)
+		return nil, false, nil, false
+	}
+	return ledgerLock, keep, state, true
+}
+
 // openState is the state file this run reads, once the command line is held
 // to the configuration, which is what a run needs before it builds a sink.
 //
@@ -577,6 +602,19 @@ func openState(cfg *config.Config, o *options) (*run.State, error) {
 // hold the state file: the push sinks still all run.
 func (o *options) oneShot() bool {
 	return o.once || o.backfill || o.card != "" || o.migrate
+}
+
+// keepsLedger says whether the run keeps the write ledger: the service and a
+// sweep that writes to the stores, a -once or a card with sinks, which saves
+// it on its way out so that the next run sends only what changed.
+//
+// A backfill writes everything it walks, since it is how a store that lacks
+// rows is filled, and runs for hours beside the service, which keeps the file;
+// a card-only run writes to no store; and -migrate -yes reads again what it
+// cleared and writes it whole, the salt it records making every later run's
+// ledger forget that measurement in that store.
+func (o *options) keepsLedger() bool {
+	return !o.backfill && !o.cardOnly && !o.migrate
 }
 
 // needsNoToken says whether the run asked for can do without a GitHub token:
@@ -1275,11 +1313,11 @@ func cardOptions(o *options, theme string) *render.Options {
 }
 
 // ledgerForgot reports whether no write ledger remembers what the stores hold
-// at this start, so that every point is offered to them again: a run that ends
-// with its sweep opens none, `dedupe_file: off` and a store's own `dedupe:
-// false` keep none for it, and a ledger file that was deleted, which is how a
-// wiped store is filled again, reads empty. See run.Runner's Refill for what
-// the runner does with it.
+// at this start, so that every point is offered to them again: a backfill, and
+// a -once beside the service, open none, `dedupe_file: off` and a store's own
+// `dedupe: false` keep none for it, and a ledger file that was deleted, which
+// is how a wiped store is filled again, reads empty. See run.Runner's Refill
+// for what the runner does with it.
 //
 // everyStart says the answer is the configuration's and not this start's: a
 // run that opens no ledger, a store that keeps none, and sinks none of which
@@ -1287,7 +1325,8 @@ func cardOptions(o *options, theme string) *render.Options {
 // start alike. Only a ledger this configuration keeps that reads empty is
 // news, the deleted file above among it, and the runner says so at Info for
 // that one alone: said at every start, it was the one line a cron job, the
-// Action and a Docker one-shot printed about a ledger they never keep.
+// Action and a Docker one-shot printed about a ledger they kept none of up to
+// 2.10.0, and a backfill still keeps none.
 func ledgerForgot(cfg *config.Config, ledger *sink.Ledger) (forgot, everyStart bool) {
 	s := cfg.Sinks
 	var own []*bool
@@ -1346,19 +1385,77 @@ func lokiLookbacks(cfg *config.Config, maxAge time.Duration) map[string]time.Dur
 	return out
 }
 
+// holdLedger takes the write ledger for this run when it keeps one, and says
+// whether it does.
+//
+// One process at a time keeps a ledger file. Each loads it when it starts and
+// saves the whole of it when it ends, so two beside each other would each put
+// back what it loaded, which only costs rewrites, and the order they wrote in
+// could leave the file saying a row went out at one value where the store holds
+// the other: a -once that read an alert open wrote it after one that read it
+// fixed, the ledger recording fixed, and every later run offering fixed and
+// holding it back, for a row of a past day for ever. So a -once waits for a
+// -once before it, which on a schedule is one that ran past the next start,
+// and a service waits for one too. Beside a service, which keeps its ledger
+// for as long as it runs, a -once keeps none and writes every row it offers,
+// as every -once did up to 2.10.0.
+//
+// A lock file that cannot be made at all is said, and the ledger kept, as
+// holdStateFile does for the service: refused, a directory that takes no lock
+// would have cost the service its ledger.
+func holdLedger(ctx context.Context, cfg *config.Config, wanted, serving bool, logger *slog.Logger,
+) (*run.Lock, bool, error) {
+	path := cfg.LedgerLockFile()
+	if !wanted || path == "" {
+		return nil, false, nil
+	}
+	kind := run.HeldByOneShot
+	if serving {
+		kind = run.HeldByService
+	}
+	waiting := false
+	for {
+		lock, err := run.TakeLock(path, kind, version, time.Now())
+		if err == nil {
+			return lock, true, nil
+		}
+		held, isHeld := run.IsHeld(err)
+		switch {
+		case !isHeld:
+			logger.Warn("the write ledger cannot be locked, so a -once beside this run could save it over this one's",
+				"lock", path, "err", err)
+			return nil, true, nil
+		case held.Holder.Run == run.HeldByService:
+			logger.Warn("a ghchronicle service keeps this write ledger, so this run keeps none and writes every row "+
+				"it offers", "holder", held.Holder.String(), "lock", held.Path)
+			return nil, false, nil
+		case !waiting:
+			logger.Info("waiting for the run holding the write ledger to finish", "holder", held.Holder.String(),
+				"lock", held.Path)
+			waiting = true
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(lockPoll):
+		}
+	}
+}
+
 // buildSinks builds the configured sinks, and hands back the write ledger they
-// share, nil when this run opens none.
-func buildSinks(cfg *config.Config, log *slog.Logger, oneShot bool) ([]sink.Sink, *sink.Ledger, error) {
+// share, nil when this run opens none. keep is holdLedger's answer.
+func buildSinks(cfg *config.Config, log *slog.Logger, oneShot, keep bool) ([]sink.Sink, *sink.Ledger, error) {
 	var out []sink.Sink
 
 	// One ledger, shared by the stores that keep history. It answers per sink
 	// and records only what its sink took, so a destination that was down is
 	// sent whatever a later pass offers again, which is what a family whose
 	// rows it refused reads again: see run.Runner.taken.
-	// A one-shot run never opens it: it writes once and exits, so there is
-	// nothing to save, and a card render must not be able to prune it.
+	// A -once keeps it as the service does, and saves it on its way out: on a
+	// schedule it offers the same history every run. A backfill, a card-only
+	// run and -migrate -yes open none: see options.keepsLedger.
 	var ledger *sink.Ledger
-	if !oneShot && cfg.Sinks.DedupeFile != "off" {
+	if keep && cfg.Sinks.DedupeFile != "off" {
 		ledger = sink.LoadLedger(cfg.Sinks.DedupeFile, cfg.Sinks.DedupeAge(), 0)
 		log.Debug("loaded the written-points ledger",
 			"file", cfg.Sinks.DedupeFile, "points", ledger.Len())

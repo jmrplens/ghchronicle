@@ -1337,12 +1337,13 @@ almost nothing: an outbound TCP socket and one writable directory.
 the right ownership on start, so the state file has somewhere to live without a
 manual `mkdir` and a `chown` that someone will forget after a reinstall.
 
-Four files live there, not one. Beside `state.json` the sweep keeps its write
+Five files live there, not one. Beside `state.json` the sweep keeps its write
 ledger, `state-written.bin` by default, which is what stops an unchanged point
 being written again, and its cache, `state-cache.bin`, which is what lets a
 restart ask GitHub only for what changed; and the service holds `state-lock`
 for as long as it runs, which is how `-migrate -yes` knows not to change the
-stores under it. A backfill, or the reading back of a
+stores under it, and `state-written.bin.lock`, which is how a `-once` knows the
+ledger is the service's. A backfill, or the reading back of a
 [migration](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations), that stops half way
 leaves its checkpoint there too. `ReadWritePaths` covers the directory, so all
 of them are already allowed. Put the state file or the ledger
@@ -1371,6 +1372,7 @@ losing the cache, one sweep at full price:
       - state-written.bin the write ledger, beside it
       - state-cache.bin the cache, beside it too
       - state-lock held by the service while it runs
+      - state-written.bin.lock held by whatever keeps the ledger
 
 3. Write the environment file, and nothing else in it.
 
@@ -1472,8 +1474,9 @@ stops at its start and names the file rather than start from a new one, which
 would forget a refill still owed: `chown ghchronicle:ghchronicle` it back.
 
 With `-once` run from cron rather than a service, comment the line out for the
-length of the two commands: a `-once` holds no lock while it sweeps, so nothing
-stops it running beside `-migrate -yes`.
+length of the two commands: a `-once` holds only the write ledger's lock while
+it sweeps, which `-migrate -yes` does not take, so nothing stops it running
+beside `-migrate -yes`.
 
 ### cron instead of a service
 
@@ -1492,6 +1495,24 @@ every fifteen minutes, `actions`, `events`, `notifs`, `activity` and
 `ratelimit`, run four times less often: a workflow run's queue time is read
 after it is over, and a notification thread moved twice inside the hour shows
 only its second move.
+
+A `-once` keeps [the write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) as the service does,
+from 2.11.0 on: it loads `state-written.bin` when it starts and saves it when it
+ends, so each run sends a store only what changed since the last one. Up to
+2.10.0 it kept none and sent every row it offered, every run, and on InfluxDB 3
+Core, which never compacts, each of those rewrites is a file: measured on 3.12.3,
+an hourly `-once` added about 366 Parquet files a run to the contribution
+calendar alone, past 40,000 in about four and a half days, against [a query file
+limit](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
+of 432. Two runs that meet, one still sweeping when cron starts the next, take
+turns: the second says it is waiting for the first, and then starts from the
+marks, the cache and the ledger the first left, so it runs only what is still
+due. A `-once` run by hand beside the service on the same files waits for
+nobody: the ledger is the service's, so it keeps none and writes every row it
+offers. And a store wiped between two runs gets back only what changes after,
+as under the service, until `state-written.bin` is deleted or one run is made
+with `dedupe_file: off`.
 
 ## Docker
 
@@ -1993,7 +2014,7 @@ The config file is mounted read-only. Six things are not:
 | ------------------- | --------------------------------------------------------------------------------- |
 | `state_file`        | Always. Without a persistent path the stargazer walk repeats on every restart     |
 | `<name>-cache.bin`  | Always. The cache, which sits beside the state file and has no setting of its own |
-| `sinks.dedupe_file` | The long-running service, with a sink that keeps it. A `-once` run opens none     |
+| `sinks.dedupe_file` | The service and a `-once`, with a sink that keeps it, and the `.lock` beside it   |
 | `<name>-lock`       | The long-running service, which holds it while it runs, and `-migrate -yes`       |
 | `sinks.file.path`   | Only with the file sink                                                           |
 | `log.file`          | Only with a log file configured                                                   |
@@ -2136,7 +2157,8 @@ find the lock it holds beside the state file: with the service still running,
 container gives it, and changes nothing. Measured with two containers on one
 named volume: a `flock` one of them held was refused to the other, and granted
 once the first had gone. A one-shot container a scheduler runs, below, holds
-no lock while it sweeps, so pause the scheduler for the length of the two runs.
+only the write ledger's lock while it sweeps, which `-migrate -yes` does not
+take, so pause the scheduler for the length of the two runs.
 
 ### From PostgreSQL 18 to 19
 
@@ -2185,7 +2207,11 @@ docker run --rm \
 
 Mount the state volume in this mode too. It is what makes the second run
 cheap, and what keeps each family to its own cadence: without it every run
-collects every family.
+collects every family. From 2.11.0 it also keeps the [write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) a `-once` saves on its
+way out, so each run sends the stores only what changed since the last; two
+containers that meet on one volume take turns, the second waiting for the
+first.
 
 ## GitHub Actions
 
@@ -2381,9 +2407,11 @@ Naming a release in `version`, such as `2.11.0`, skips the lookup.
   SQL file, a Graphite or whatever is behind a Telegraf, has no history here
   and is never taken to need a change; with one restored, those follow its
   record as they would on a host. A job that timed out while reading the
-  history again leaves nothing the next job can resume from, since
-  `actions/cache` saves nothing for a job that did not succeed: run
-  `mode: backfill` for the same configuration after it.
+  history again leaves nothing the next job can resume from unless the state
+  directory is [saved whatever the job came
+  to](https://docs.jmrp.io/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep), since `actions/cache` alone
+  saves nothing for a job that did not succeed: run `mode: backfill` for the
+  same configuration after it.
 
 In `once` and `backfill`, a start checks the stores the same way and warns
 about what is pending. On a new state file, which is every run without one
@@ -2522,15 +2550,29 @@ home directory:
 state_file: ~/.ghchronicle/state.json
 ```
 
-and restore and save that directory with a step before the ghchronicle one:
+and restore that directory before the ghchronicle step and save it after,
+whatever the job came to:
 
 ```yaml
-- uses: actions/cache@v6
+- uses: actions/cache/restore@v6
   with:
     path: ~/.ghchronicle
-    key: ghchronicle-state-${{ github.run_id }}
+    key: ghchronicle-state-${{ github.run_id }}-${{ github.run_attempt }}
     restore-keys: ghchronicle-state-
+- uses: jmrplens/ghchronicle@v2
+  with:
+    token: ${{ secrets.GHCHRONICLE_TOKEN }}
+    config: .github/ghchronicle.yaml
+- uses: actions/cache/save@v6
+  if: always()
+  with:
+    path: ~/.ghchronicle
+    key: ghchronicle-state-${{ github.run_id }}-${{ github.run_attempt }}
 ```
+
+The save is a step of its own because `actions/cache` in one step saves
+nothing for a job that did not succeed, and the run attempt is in the key
+because a key that is already saved is not saved again.
 
 A `~` in `state_file` is the home directory from 2.6.1 on. An older release
 reads it as written, a directory called `~` in the checkout that the cache step
@@ -2543,9 +2585,23 @@ the validators the last one stored, and pays only for what changed. A `card` mod
 is what lets it skip both walks, and never writes one back, nor the cache file
 beside it: it delivers its points to the card and to no store, so nothing it
 learned may tell the next collection that a family is already done. What fills
-the `actions/cache` entry is a `once` step, with both files, or a `backfill`
-step, with the state file alone. No step keeps a write ledger there: a run that
-ends with its sweep opens none.
+the `actions/cache` entry is a `once` step, with the state file, the cache file
+and the write ledger, or a `backfill` step, with the state file alone.
+
+From 2.11.0 a `once` step keeps [the write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written), `state-written.bin`
+beside the state file, as a host does: with the directory restored it sends the
+stores only what changed since the last run, and without it every run starts a
+new ledger and sends every row it offers, as every run did before. A `backfill`
+and a `card` mode run keep none. A ledger restored from an older save than the
+store's last write costs rewrites, and one thing more: a row whose value moved
+and moved back in between is taken as already sent at the value it came back
+to, and the store keeps the other until it moves again. That is what the save
+whatever the job came to above prevents, since a job that wrote to a store and
+then failed would otherwise hand the next run the ledger from before it. And a
+store emptied while its ledger is cached gets back only what changes after: for
+one run, add a step after the restore that removes
+`~/.ghchronicle/state-written.bin`.
 
 ### Without the Action
 
@@ -3632,6 +3688,19 @@ that GitHub now serves under another is collected once, under GitHub's name,
 with a warning to update the configuration. A rename before the upgrade is not
 found by the listing, which has no id on record yet, but `-migrate` finds it in
 the stores or on GitHub.
+
+#### A `-once` keeps the write ledger
+
+A `-once`, from cron, a timer, a Docker scheduler or the Action with its state
+cached, loads `state-written.bin` beside the state file and saves it on its way
+out, as the service does, so each run sends the stores only what changed since
+the last. The first run after the upgrade finds no ledger and sends everything
+once more, as before. Two things follow. A store emptied between runs gets back
+only what changes after, until `state-written.bin` is deleted or one run is made
+with `dedupe_file: off`. And a `-once` that meets one still running waits for
+it, saying `waiting for the run holding the write ledger to finish`, where up to
+2.10.0 the two ran side by side. See [only what changed is
+written](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written).
 
 > **What else changed**
 >

@@ -625,6 +625,32 @@ servicio arrancara por debajo de él a medias. Ejecútalo con el usuario del
 servicio: [tras una
 actualización](/ghchronicle/es/install/systemd/#tras-una-actualización).
 
+**`waiting for the run holding the write ledger to finish`.** Un `-once` arrancó
+mientras otro `-once` sobre el mismo [registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) seguía
+en su pasada, casi siempre un trabajo de cron que se alargó hasta el siguiente
+arranque, o el servicio arrancó mientras corría uno. Espera a que termine, y
+luego empieza con las marcas, la caché y el registro que dejó, y corre solo lo
+que sigue pendiente. La línea nombra el proceso al que espera.
+
+**`a ghchronicle service keeps this write ledger, so this run keeps none and
+writes every row it offers`.** Se lanzó un `-once` junto al servicio sobre los
+mismos ficheros. El registro es del servicio, que lo guarda mientras corre, así
+que el `-once` escribe cada fila que ofrece, como hacía todo `-once` hasta
+2.10.0, y no toca el registro.
+
+**`written ... points=0 unchanged=...` en un `-once`.** El registro retuvo lo
+que el almacén ya tiene: desde 2.11.0 un `-once` manda solo lo que cambió desde
+la ejecución anterior, igual que el servicio. Un almacén vaciado desde entonces
+solo recibe lo que cambie después; borra `state-written.bin` junto al fichero de
+estado, o haz una ejecución con `dedupe_file: off`, para mandarlo todo otra vez.
+
+**`the write ledger cannot be locked`.** La ejecución no pudo crear ni abrir
+`state-written.bin.lock` junto al registro, por las mismas razones que el
+candado del fichero de estado. Guarda el registro de todos modos, y nada impide
+que un `-once` lanzado a la vez guarde el suyo encima: ejecútalo con el usuario
+dueño del directorio.
+
 ## El PostgreSQL que conecta
 
 **`could not reach its database`.** El sink conecta en la primera escritura y

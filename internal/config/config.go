@@ -1085,6 +1085,17 @@ func (c *Config) LockFile() string {
 	return strings.TrimSuffix(c.StateFile, ".json") + "-lock"
 }
 
+// LedgerLockFile is what a process holds while it keeps the write ledger:
+// the service for its whole life, and a -once from before it reads the state
+// file until it has saved the ledger. Beside the ledger, because the ledger is
+// the file two such processes would both save, and empty when there is none.
+func (c *Config) LedgerLockFile() string {
+	if c.Sinks.DedupeFile == "" || c.Sinks.DedupeFile == "off" {
+		return ""
+	}
+	return c.Sinks.DedupeFile + ".lock"
+}
+
 // resolveSinks expands the environment in every configured sink, fills its
 // defaults and reports the first that cannot work.
 //

@@ -1141,6 +1141,20 @@ Un cambio de nombre anterior a la actualización no lo encuentra el listado, que
 aún no tiene ningún id anotado, pero `-migrate` lo encuentra en los almacenes o
 en GitHub.
 
+### Un `-once` guarda el registro de escrituras
+
+Un `-once`, desde cron, un temporizador, un planificador de Docker o la Action
+con su estado en caché, carga `state-written.bin` junto al fichero de estado y
+lo guarda al salir, igual que el servicio, así que cada ejecución manda a los
+almacenes solo lo que cambió desde la anterior. La primera ejecución tras la
+actualización no encuentra registro y lo manda todo una vez más, como antes. De
+ahí salen dos cosas. Un almacén vaciado entre ejecuciones solo recibe lo que
+cambie después, hasta que se borra `state-written.bin` o se hace una ejecución
+con `dedupe_file: off`. Y un `-once` que coincide con otro aún en marcha lo
+espera, diciendo `waiting for the run holding the write ledger to finish`, donde
+hasta 2.10.0 los dos corrían a la vez. Mira [solo se escribe lo que ha
+cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

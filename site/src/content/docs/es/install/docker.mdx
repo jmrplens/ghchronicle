@@ -120,7 +120,7 @@ El fichero de configuración se monta de solo lectura. Seis cosas no:
 | -------------------- | -------------------------------------------------------------------------------------- |
 | `state_file`         | Siempre. Sin una ruta persistente el recorrido de estrellas se repite en cada reinicio |
 | `<nombre>-cache.bin` | Siempre. La caché, que vive junto al fichero de estado y no tiene ajuste propio        |
-| `sinks.dedupe_file`  | El servicio permanente, con un destino que lo lleve. Una ejecución `-once` no abre ninguno |
+| `sinks.dedupe_file`  | El servicio y un `-once`, con un destino que lo lleve, y el `.lock` a su lado          |
 | `<nombre>-lock`      | El servicio permanente, que lo mantiene mientras corre, y `-migrate -yes`              |
 | `sinks.file.path`    | Solo con el destino de fichero                                                         |
 | `log.file`           | Solo con un fichero de log configurado                                                 |
@@ -271,9 +271,9 @@ servicio aún en marcha, `-migrate -yes` se niega, nombra el proceso con el
 número que le da el contenedor del propio servicio, y no cambia nada. Medido con
 dos contenedores sobre un mismo volumen con nombre: un `flock` que tenía uno se
 le negó al otro, y se le concedió en cuanto el primero se fue. Un contenedor de
-una sola pasada que lanza un planificador, más abajo, no tiene ningún bloqueo
-mientras hace su pasada, así que pausa el planificador mientras duran las dos
-ejecuciones.
+una sola pasada que lanza un planificador, más abajo, solo tiene el bloqueo del
+registro de escrituras mientras hace su pasada, que `-migrate -yes` no toma, así
+que pausa el planificador mientras duran las dos ejecuciones.
 
 ## De PostgreSQL 18 a 19
 
@@ -323,4 +323,8 @@ docker run --rm \
 
 Monta el volumen de estado también en este modo. Es lo que hace barata la
 segunda ejecución, y lo que mantiene cada familia en su cadencia: sin él cada
-ejecución recoge todas las familias.
+ejecución recoge todas las familias. Desde 2.11.0 guarda también el [registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) que un
+`-once` guarda al salir, así que cada ejecución manda a los almacenes solo lo
+que cambió desde la anterior; dos contenedores que coinciden sobre un mismo
+volumen se turnan, y el segundo espera al primero.

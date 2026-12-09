@@ -781,3 +781,76 @@ func TestARowOfTheSweepsOwnInstantIsForgottenByTheNextSweep(t *testing.T) {
 	var none *Ledger
 	none.BeginSweep(first)
 }
+
+// TestTheFileKeepsNoRowOfTheSweepsOwnInstant: a -once saves the ledger at
+// every exit, and the next process dates its sweep by another instant, so a
+// row stamped with this sweep's own would never be offered again and would
+// sit in the file for the whole horizon. The process that wrote it still
+// answers for it until its next sweep begins.
+func TestTheFileKeepsNoRowOfTheSweepsOwnInstant(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "written.bin")
+	l := LoadLedger(path, 0, 0)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	l.BeginSweep(now)
+	batch := []Point{point("gh_repo", "r", 1, now), point("gh_star_day", "r", 2, now.Truncate(24*time.Hour))}
+	rec := &recorder{name: "influxdb"}
+	u := OnlyChanged(rec, l)
+	if _, err := u.Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if l.Len() != 2 {
+		t.Errorf("%d entries in memory, want both until the next sweep begins", l.Len())
+	}
+	if again, _ := l.Reserve("influxdb", batch[:1]); len(again) != 0 {
+		t.Error("the process forgot its own sweep's row before the sweep ended")
+	}
+	next := LoadLedger(path, 0, 0)
+	if next.Len() != 1 {
+		t.Fatalf("the file holds %d entries, want the dated row alone", next.Len())
+	}
+	if keep, _ := next.Reserve("influxdb", batch[1:]); len(keep) != 0 {
+		t.Error("the dated row was left out of the file with the sweep's")
+	}
+}
+
+// TestFlushSavesOnlyWhatWasRecorded: every sink behind the ledger closes it,
+// and a -once closes them all on its way out, so a ledger that recorded
+// nothing since its last save is not written again, and one that did is.
+func TestFlushSavesOnlyWhatWasRecorded(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "written.bin")
+	l := LoadLedger(path, 0, 0)
+	if err := l.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a ledger that recorded nothing was written: %v", err)
+	}
+	at := time.Date(2026, 4, 4, 0, 0, 0, 0, time.UTC)
+	_, commit := l.Reserve("influxdb", []Point{point("gh_star", "a", 1, at)})
+	commit()
+	if err := l.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("a ledger that recorded a row was not written: %v", err)
+	}
+	if err = os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if err = l.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.Stat(path); !again.ModTime().Equal(at) || again.Size() != st.Size() {
+		t.Error("a second flush with nothing new wrote the file again")
+	}
+	var none *Ledger
+	if err = none.Flush(); err != nil {
+		t.Errorf("a nil ledger's flush: %v", err)
+	}
+}

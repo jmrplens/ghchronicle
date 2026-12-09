@@ -142,7 +142,7 @@ func TestAFrozenBuildHandsEveryRunnerItsInstant(t *testing.T) {
 }
 
 // wantLedgerToldTheInstant runs one sweep through the runner execute wires,
-// in service mode's shape since a one-shot run opens no ledger, and fails
+// with the write ledger the service and a -once both keep, and fails
 // unless the ledger was told the frozen instant. The ledger forgets, at the
 // next sweep, exactly what it recorded at the instant it was last told; so if
 // it was told another one, the rows the sweep stamped at the frozen instant
@@ -160,7 +160,7 @@ func wantLedgerToldTheInstant(t *testing.T, github string, at time.Time) {
 		t.Fatal(err)
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	sinks, ledger, err := buildSinks(cfg, quiet, false)
+	sinks, ledger, err := buildSinks(cfg, quiet, false, true)
 	if err != nil || ledger == nil {
 		t.Fatalf("no ledger to ask: %v", err)
 	}

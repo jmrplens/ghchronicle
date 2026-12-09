@@ -235,11 +235,11 @@ func (r *Runner) loadCache(now time.Time) {
 			r.expanded[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = time.Unix(run.Listed, 0)
 		}
 	}
-	// The logs keep a rule of their own where the configuration never keeps a
-	// ledger, a run that ends with its sweep or a store kept without one:
-	// there Refill says nothing about this start, and forgetting them there
-	// was the double fetch itself for a -once on a schedule, whose window
-	// overlaps the last one's. Loki, which keeps the logs, has no ledger to
+	// The logs keep a rule of their own where no ledger is kept, a -once
+	// beside the service or a store kept without one: there Refill says
+	// nothing about this start, and forgetting them there was the double
+	// fetch itself for a -once on a schedule up to 2.10.0, which kept none and
+	// whose window overlaps the last one's. Loki, which keeps the logs, has no ledger to
 	// delete. A ledger this configuration keeps that reads empty does say a
 	// wiped store is being filled again, and a store added has had none.
 	if !added && (!r.Refill || r.RefillEveryStart) {

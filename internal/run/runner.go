@@ -1064,8 +1064,8 @@ const (
 // price of the strict rule is what the retries cost the sinks that took the
 // rows: one behind the write ledger is not sent them again, since the ledger
 // answers per sink and records only what its sink took; one with none, stdout,
-// the file, Loki, OTLP, the exporter, and every sink of a -once run, which
-// opens no ledger, is sent the same rows again. What they keep of that
+// the file, Loki, OTLP, the exporter, and every sink of a -once beside the
+// service, which keeps none, is sent the same rows again. What they keep of that
 // converges: Loki keeps a line sent twice at the same instant once (see its
 // page) and drops what is older than its max_age, the Reducer behind the
 // exporter and OTLP counts an item by its identity, and a dump replayed into a

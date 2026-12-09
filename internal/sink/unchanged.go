@@ -24,13 +24,17 @@ import (
 // makes re-collection converge instead of accumulating and lets a sweep
 // rewrite GitHub's fourteen-day traffic window in full.
 //
-// It is not free either. InfluxDB 3 Core writes one Parquet file per partition
-// per write request and never compacts them, so a sweep that offers a year of
-// dated history every hour leaves one file per day per sweep. Measured on the
-// account this was developed against: gh_notification held 27,131 rows in
-// 17,270 files, and a query over fourteen days was refused outright with
-// "Query would scan 10000 Parquet files, exceeding the file limit". The rows
-// were right; the number of files they arrived in was not.
+// It is not free either. InfluxDB 3 Core never compacts, and every snapshot
+// that rewrites a partition, a ten-minute window of time, leaves one more
+// Parquet file in it, whether the rows changed or not: measured on 3.12.3 on
+// 2026-12-09, three writes in one snapshot left one file, and an identical
+// rewrite of every row added a file to every partition as a changed one did.
+// So a sweep that offers a year of dated history every hour leaves a file per
+// day per sweep. Measured on the account this was developed against:
+// gh_notification held 27,131 rows in 17,270 files, and a query over fourteen
+// days was refused outright with "Query would scan 10000 Parquet files,
+// exceeding the file limit". The rows were right; the number of files they
+// arrived in was not.
 //
 // Aggregating harder in the query does not help, because the limit counts the
 // files the planner has to open, before any aggregation happens. The fix has
@@ -40,6 +44,13 @@ import (
 // The ledger keys on measurement, tags, timestamp and sink name, and stores a
 // hash of the fields. A changed field is a different hash, so it goes out. Two
 // sinks each get their own answer, because one of them may have been down.
+//
+// The service and every -once keep it, a -once in the file it saves on its way
+// out, since a -once on a schedule offers the same history at every run. Up to
+// 2.10.0 it kept none, and on Core an hourly -once added about 366 files a run
+// to gh_contribution_day alone, the trailing year the account family offers
+// each pass, which passes 40,000 files in about four and a half days. One
+// process at a time keeps a file: see the command's holdLedger.
 type Ledger struct {
 	mu   sync.Mutex
 	seen map[uint64]entry
@@ -439,10 +450,21 @@ func (l *Ledger) Save() error {
 	if len(l.seen) > l.maxEntries {
 		l.trimLocked()
 	}
+	// What this sweep stamped with its own instant stays in memory, where a
+	// family that offers it twice is still answered, and out of the file: the
+	// next process dates its sweep by another instant, so it can never offer
+	// them, and a -once on a schedule, which saves at every exit, would keep
+	// each run's for the whole horizon.
+	passing := make(map[uint64]bool, len(l.passing))
+	for _, id := range l.passing {
+		passing[id] = true
+	}
 	out := make([]byte, 0, len(ledgerMagic)+len(l.seen)*ledgerRecord)
 	out = append(out, ledgerMagic...)
 	for id, e := range l.seen {
-		out = appendRecord(out, id, e)
+		if !passing[id] {
+			out = appendRecord(out, id, e)
+		}
 	}
 	// Before the file is written, so that what is recorded meanwhile counts
 	// as not saved.
@@ -455,6 +477,23 @@ func (l *Ledger) Save() error {
 	l.failed = err != nil
 	l.dirty = l.dirty || l.failed
 	return err
+}
+
+// Flush saves the ledger when something was recorded since the last save, or
+// the last save failed. Every sink behind the ledger closes it, so a run with
+// three such stores would otherwise write the whole file three times on its
+// way out, which for a -once on a schedule is at every exit.
+func (l *Ledger) Flush() error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	due := l.dirty || l.failed
+	l.mu.Unlock()
+	if !due {
+		return nil
+	}
+	return l.Save()
 }
 
 // replace puts a whole ledger in the place of the one there.
@@ -633,5 +672,5 @@ func (u *Unchanged) Dropped() uint64 {
 }
 
 func (u *Unchanged) Close() error {
-	return errors.Join(u.ledger.Save(), u.inner.Close())
+	return errors.Join(u.ledger.Flush(), u.inner.Close())
 }

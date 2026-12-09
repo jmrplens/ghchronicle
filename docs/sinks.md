@@ -84,7 +84,8 @@ sinks:
 The ledger stores two 64 bit hashes and a day per point, 20 bytes in the file.
 The author's account had 3.38 million points in it, a file of 67 MB, on
 2026-12-02. It is saved every five minutes for the first hour after a start,
-hourly from then on, and once more at a clean stop, so a process killed outright
+hourly from then on, and once more at a clean stop or at the end of a `-once`,
+so a process killed outright
 offers again about the last hour's rows at most. A row already known whose value
 changes is added to the file at once. It is keyed by sink and records a point
 only once that sink took it, so a store that was unreachable is sent every
@@ -106,12 +107,21 @@ file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remem
 start that finds no ledger lists them again. It is the second file worth putting
 on a persistent path, next to the [state file](https://docs.jmrp.io/ghchronicle/configuration/).
 
-A run that ends when its sweep does never opens the ledger at all. `-once`,
-`-backfill` and a card render write once and exit, so there is nothing to save
-and nothing to prune, and each of them offers the whole history again. That is
-what a backfill is for; it is also why a scheduled `-once` job, which is the
-shape [the Action](https://docs.jmrp.io/ghchronicle/install/actions/) runs in, writes every point
-every time. Where that matters, run the loop instead.
+A `-once` keeps the ledger as the service does, from 2.11.0 on, and saves it
+on its way out, so a scheduled `-once` sends only what changed since the last
+run; up to 2.10.0 it kept none and wrote every point every time, which on
+InfluxDB 3 Core [is a file per rewrite](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files).
+One process keeps a ledger file at a time, through `state-written.bin.lock`
+beside it: two that each saved the whole file over the other could leave it
+saying a row went out at a value the store does not hold, a stale write landing
+after a newer one, and the row of a past day would be held back for ever. So a
+`-once` that meets the one before it, still sweeping when cron starts the next,
+waits for it, and a `-once` beside the service on the same files keeps none and
+writes every point, the ledger being the service's. A backfill never opens it,
+since it offers the whole history again, which is what it is for, and neither
+does a card render that writes to no store, nor `-migrate -yes`, which writes
+whole what it reads back. [The Action](https://docs.jmrp.io/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
+keeps one between runs only where its state directory is cached.
 
 The sweep log says what this saved:
 
@@ -244,15 +254,45 @@ first; the other four query sets are translations of it.
 
 ### Rewriting is free in rows and not in files
 
-InfluxDB 3 Core writes one Parquet file per partition per write request and
-never compacts them, and it refuses any query that would open more than its
-file limit. So the row that overwrites harmlessly still costs a file, and a
-sweep that offers the same history every six hours buys "Query would scan
-10000 Parquet files, exceeding the file limit" a few weeks later.
+InfluxDB 3 Core never compacts, and it refuses any query that would open more
+Parquet files than its `--query-file-limit`, 432 by default. It files a table
+by ten minute partition and leaves one more file in a partition for each
+snapshot that rewrites it, whether the rows changed or not: measured on 3.12.3
+on 2026-12-09, three writes inside one snapshot left one file, and an
+identical rewrite of every row added a file to every partition, as a changed
+one did. So a table written in time order holds one file per partition with
+rows and grows by its rewrites, not by its rows, and the row that overwrites
+harmlessly still costs a file: a sweep that offers the same history every six
+hours buys "Query would scan 10000 Parquet files, exceeding the file limit" a
+few weeks later.
 
 That is why the write ledger exists, why `dedupe` is on by default here, and
 why turning it off is a decision rather than a tidy-up:
 [only what changed is written](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written).
+A `-once` keeps it as the service does from 2.11.0 on. Up to 2.10.0 it kept
+none, and an hourly `-once` added about 366 files a run to
+`gh_contribution_day`, the calendar's trailing year, 147 to
+`gh_dependabot_alert_item` and 67 to `gh_code_scanning_alert_item`, past 40,000
+in about four and a half, eleven and twenty-five days. With the ledger the
+table that grows fastest is `gh_contribution_year`, whose row of the year in
+progress is rewritten about fifteen times a day, and it reaches 40,000 files
+in more than 4.6 years.
+
+What Core needs even so is a higher limit. A panel opens every file of the
+range it reads, and Core counts the limit per table scan, not per query.
+Measured with production's rows loaded into 3.12.3: the panels that read a
+table's whole history opened 2 to 249 files each, the calendar 365, the
+repository picker 169, and the six commit panels 4,258 at their ninety days,
+which the default of 432 refuses already; the calendar passes it about three
+days after a store starts. Start Core with `--query-file-limit 10000`, or
+`INFLUXDB3_QUERY_FILE_LIMIT=10000`, which every panel measured there stays
+under: the largest single scan was 9,356 files. A store filled by a
+[backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) holds more than one written in time
+order, since a checkpointed walk writes a repository at a time: `gh_commit`
+came to 13,604 files instead of 11,950. InfluxDB 3 Enterprise compacts on its
+own and is not bound the same way. See also [the query file
+limit](https://docs.jmrp.io/ghchronicle/install/upgrading/#influxdb-3-cores-query-file-limit)
+during a migration.
 
 ### `exclude`
 

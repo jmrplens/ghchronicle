@@ -325,15 +325,18 @@ The runs are a claim that every store holds their jobs, so a start does not
 recall them where that is not known: where no write ledger remembers what the
 stores hold, which is the case once the ledger is deleted to fill a wiped store
 again, with `dedupe_file: off` or a store's own `dedupe: false`, and in a run
-that ends with its sweep; and where a destination has been added since the file
+that keeps none, a backfill or a `-once` beside the service; and where a
+destination has been added since the file
 was written. Their jobs are then listed and offered again with every other
 point. The failed jobs are a claim that every store holds their log, and are
 not recalled in two of those cases alone: a ledger the configuration keeps that
 reads empty, and a destination added since, such as a Loki that has never been
-given a log. A run that ends with its sweep and a store kept without a ledger
-recall them, since that is how such a configuration starts every time, and
-forgetting them there fetched the logs of the last window again at every run of
-a `-once` on a schedule; Loki, which keeps the logs, has no ledger to delete.
+given a log. A run that keeps no ledger and a store kept without one recall
+them, since that is how such a run starts every time, and forgetting them there
+fetched the logs of the last window again at every run of a `-once` on a
+schedule up to 2.10.0, which kept none; Loki, which keeps the logs, has no
+ledger to delete. A `-once` keeps the ledger since 2.11.0, so its first run
+after the upgrade, which finds none, is the one that lists them again.
 Those two cases are news, and start-up says them:
 
 ```text
@@ -342,7 +345,7 @@ level=INFO msg="a store was added since the cache file was written, listing the 
 ```
 
 The others are how the configuration always runs, a store kept without a
-ledger or a run that ends with its sweep, and are said only at `debug`, as
+ledger or a run that keeps none, and are said only at `debug`, as
 `not every store keeps a write ledger`. Since 2.11.0 the two lines above say
 how many logs as `logs`, beside `runs`.
 
