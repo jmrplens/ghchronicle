@@ -1599,18 +1599,25 @@ first timestamp is removed, so a search for a word does not fail because the
 word happened to be coloured.
 
 A line printed without a timestamp of its own, such as the second and later
-lines of a JSON summary, is dated a microsecond after the line before it, so the
-lines of a summary keep their order and each its own row. The last such line of
-the tail is the exception: it keeps the job's completion, so it sorts after
-every line the job printed, as it always did. Up to 2.10.0 every such line was
-dated when the job completed: Loki keeps one entry of an instant and a text and
-dropped the repeated `}` and `},`, and a store keeps one row of an instant,
-which held the last of them. A microsecond because PostgreSQL keeps no finer
-instant. GitHub stamps to a tenth of a microsecond, so a line it stamped less
-than a microsecond after an unstamped one can sort before it, and its
-completion is a whole second, which can fall a fraction of a second before the
-last stamped line. Lines before the first timestamp the tail holds count back
-from it, and a tail with none counts back from the job's completion.
+lines of a JSON summary, is dated at the first whole microsecond after the line
+before it that no other line of the tail holds, so the lines of a summary keep
+their order and each its own row. The last such line of the tail is the
+exception: it keeps the job's completion, so it sorts after every line the job
+printed, as it always did. Up to 2.10.0 every such line was dated when the job
+completed: Loki keeps one entry of an instant and a text and dropped the
+repeated `}` and `},`, and a store keeps one row of an instant, which held the
+last of them. Whole microseconds because PostgreSQL keeps no finer instant, and
+the microsecond a stamped line truncates or rounds to is left to it. GitHub
+stamps to a tenth of a microsecond, so a line it stamped within a few
+microseconds of the line an unstamped one follows can sort before that
+unstamped line, which keeps its row all the same. Two stamped lines inside one
+microsecond still share one row in PostgreSQL and the SQL file, 4 of the
+176,256 stamped lines production's Loki held, since moving one would leave its
+earlier row in every store that keeps nanoseconds. The job's completion is a
+whole second, and in 5 of the 645 jobs with such lines it fell up to 0.2 s
+before the last stamped line. Lines before the first timestamp the tail holds
+count back from it, and a tail with none counts back from the job's
+completion.
 
 Loki is sent every line without a timestamp at the job's completion, as up to
 2.10.0, and a text that repeats there a nanosecond after the one before it, so

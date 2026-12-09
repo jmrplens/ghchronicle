@@ -2,6 +2,7 @@ package collect
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -548,6 +549,7 @@ func TestLineInstants(t *testing.T) {
 	stamped := stamp.Format(time.RFC3339Nano) + " a"
 	const us = time.Microsecond
 	later := stamp.Add(time.Second).Format(time.RFC3339Nano) + " c"
+	near := time.Date(2026, 9, 6, 14, 5, 50, 123455600, time.UTC)
 	for _, tc := range []struct {
 		name  string
 		lines []string
@@ -557,7 +559,7 @@ func TestLineInstants(t *testing.T) {
 		{
 			"cut before the first stamp",
 			[]string{"x", "y", stamped, later},
-			[]time.Time{stamp.Add(-2 * us), completed, stamp, stamp.Add(time.Second)},
+			[]time.Time{stamp.Add(-us), completed, stamp, stamp.Add(time.Second)},
 		},
 		{
 			"cut before the first stamp, and a summary after it",
@@ -568,6 +570,26 @@ func TestLineInstants(t *testing.T) {
 			},
 		},
 		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2 * us), completed.Add(-us), completed}},
+		{
+			// A stamped line less than a microsecond after the one the
+			// unstamped lines follow holds the microsecond after it, and the
+			// one it rounds to, so the line printed ahead of it goes past both.
+			"a stamped line inside the microseconds after the line before",
+			[]string{near.Format(time.RFC3339Nano) + " one", "two", "three", near.Add(1100).Format(time.RFC3339Nano) + " four"},
+			[]time.Time{near, near.Truncate(us).Add(3 * us), completed, near.Add(1100)},
+		},
+		{
+			// Only a stamped line inside completed_at's microsecond moves the
+			// last unstamped line, to the first microsecond it does not hold.
+			"a stamped line inside completed_at's microsecond",
+			[]string{completed.Add(300).Format(time.RFC3339Nano) + " a", "x"},
+			[]time.Time{completed.Add(300), completed.Add(us)},
+		},
+		{
+			"a stamped line that rounds up to completed_at",
+			[]string{completed.Add(-400).Format(time.RFC3339Nano) + " a", "x"},
+			[]time.Time{completed.Add(-400), completed.Add(us)},
+		},
 		{"nothing", nil, []time.Time{}},
 	} {
 		got := lineInstants(tc.lines, completed)
@@ -581,6 +603,90 @@ func TestLineInstants(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestEveryLineWithoutATimestampHasAMicrosecondOfItsOwn: whatever the tail,
+// no line without a timestamp shares a microsecond, truncated as pgx sends it
+// or rounded as PostgreSQL reads the SQL file's text, with any other line, so
+// each is a row of its own in every store; and the last of them keeps
+// completed_at unless a stamped line holds that microsecond.
+func TestEveryLineWithoutATimestampHasAMicrosecondOfItsOwn(t *testing.T) {
+	t.Parallel()
+	// Seeded, so that a failure is the same tail on every run.
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a reproducible fixture, not a secret
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	for range 20000 {
+		lines, stamped := randomTail(random, completed)
+		got := lineInstants(lines, completed)
+		if i, j, ok := sharedMicrosecond(got, stamped); ok {
+			t.Fatalf("lines %d and %d of %q share a microsecond (%s, %s)", i, j, lines, got[i], got[j])
+		}
+		last := -1
+		for i := range stamped {
+			if !stamped[i] {
+				last = i
+			}
+		}
+		if last >= 0 && !completedHeld(got, stamped, completed) && !got[last].Equal(completed) {
+			t.Fatalf("the last line without a timestamp of %q is at %s, want completed_at %s", lines, got[last], completed)
+		}
+	}
+}
+
+// randomTail is a burst of lines up to fifty microseconds before completed,
+// stamped to a tenth of a microsecond as GitHub stamps them, a few tenths
+// apart, about half of them without a timestamp.
+func randomTail(random *rand.Rand, completed time.Time) (lines []string, stamped []bool) {
+	at := completed.Add(-time.Duration(random.IntN(50)) * time.Microsecond)
+	for range 1 + random.IntN(12) {
+		at = at.Add(time.Duration(random.IntN(25)) * 100)
+		if random.IntN(2) == 0 {
+			lines = append(lines, at.Format(time.RFC3339Nano)+" s")
+			stamped = append(stamped, true)
+			continue
+		}
+		lines = append(lines, "u")
+		stamped = append(stamped, false)
+	}
+	return lines, stamped
+}
+
+// microsecondsKept is the microsecond a store keeps of an instant: truncated,
+// as pgx sends it, and rounded, as PostgreSQL reads the SQL file's text.
+var microsecondsKept = []func(time.Time) time.Time{
+	func(at time.Time) time.Time { return at.Truncate(time.Microsecond) },
+	func(at time.Time) time.Time { return at.Round(time.Microsecond) },
+}
+
+// sharedMicrosecond is two lines, one of them without a timestamp, that a
+// store keeping microseconds would keep as one row.
+func sharedMicrosecond(instants []time.Time, stamped []bool) (i, j int, shared bool) {
+	for i = range instants {
+		for j = range instants {
+			if i == j || stamped[i] && stamped[j] {
+				continue
+			}
+			for _, keep := range microsecondsKept {
+				if keep(instants[i]).Equal(keep(instants[j])) {
+					return i, j, true
+				}
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// completedHeld says whether a stamped line holds completed_at's microsecond,
+// the one case its last unstamped line moves.
+func completedHeld(instants []time.Time, stamped []bool, completed time.Time) bool {
+	for i := range instants {
+		for _, keep := range microsecondsKept {
+			if stamped[i] && keep(instants[i]).Equal(completed) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TestLokiInstants: every line without a stamp is sent to Loki at

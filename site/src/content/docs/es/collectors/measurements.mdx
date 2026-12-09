@@ -1687,20 +1687,27 @@ GitHub escribe antes de la primera marca de tiempo, para que buscar una palabra
 no falle porque la palabra estuviera coloreada.
 
 Una línea impresa sin marca de tiempo propia, como la segunda y siguientes de un
-resumen JSON, se fecha un microsegundo después de la línea anterior, así que las
-líneas de un resumen conservan su orden y cada una su propia fila. La última de
-esas líneas en la cola es la excepción: conserva el instante en que terminó el
-job, así que queda después de cada línea que imprimió el job, como siempre.
-Hasta 2.10.0 cada una se fechaba cuando terminó el job: Loki guarda una entrada
-por instante y texto y descartaba los `}` y `},` repetidos, y un almacén guarda
-una fila por instante, que tenía la última de ellas. Un microsegundo porque
-PostgreSQL no guarda un instante más fino. GitHub marca el tiempo con una
-décima de microsegundo, así que una línea que marcó menos de un microsegundo
-después de una sin marca puede quedar antes que ella, y el instante en que
-termina el job es un segundo entero, que puede caer una fracción de segundo
-antes de la última línea con marca. Las líneas anteriores a la primera marca de
-tiempo que tiene la cola cuentan hacia atrás desde ella, y una cola sin ninguna
-cuenta hacia atrás desde que terminó el job.
+resumen JSON, se fecha en el primer microsegundo entero después de la línea
+anterior que no ocupa ninguna otra línea de la cola, así que las líneas de un
+resumen conservan su orden y cada una su propia fila. La última de esas líneas
+en la cola es la excepción: conserva el instante en que terminó el job, así que
+queda después de cada línea que imprimió el job, como siempre. Hasta 2.10.0
+cada una se fechaba cuando terminó el job: Loki guarda una entrada por instante
+y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una fila por
+instante, que tenía la última de ellas. Microsegundos enteros porque PostgreSQL
+no guarda un instante más fino, y el microsegundo al que trunca o redondea una
+línea con marca se le deja a ella. GitHub marca el tiempo con una décima de
+microsegundo, así que una línea que marcó a pocos microsegundos de la línea a la
+que sigue una sin marca puede quedar antes que esa línea sin marca, que
+conserva su fila igualmente. Dos líneas con marca dentro de un mismo
+microsegundo siguen compartiendo una fila en PostgreSQL y en el fichero SQL, 4
+de las 176.256 líneas con marca que tenía el Loki de producción, porque mover
+una dejaría su fila anterior en cada almacén que guarda nanosegundos. El
+instante en que termina el job es un segundo entero, y en 5 de los 645 jobs con
+esas líneas cayó hasta 0,2 s antes de la última línea con marca. Las líneas
+anteriores a la primera marca de tiempo que tiene la cola cuentan hacia atrás
+desde ella, y una cola sin ninguna cuenta hacia atrás desde que terminó el
+job.
 
 A Loki se envía cada línea sin marca de tiempo en el instante en que terminó el
 job, como hasta 2.10.0, y un texto que se repite allí un nanosegundo después del

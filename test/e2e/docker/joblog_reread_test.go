@@ -8,6 +8,8 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,9 +25,13 @@ import (
 // to, and drops when it ends.
 const rereadNamespace = "joblogreread"
 
+// rereadSQLFileSchema is the schema PostgreSQL reads this test's SQL file into.
+const rereadSQLFileSchema = "joblogreread_sqlfile"
+
 // rereadJobLog is a failed job's tail: two lines the tail cut the stamp of, a
-// stamped line, a summary without timestamps whose closing lines repeat, and
-// stamped lines after it.
+// stamped line, a summary without timestamps whose closing lines repeat, with
+// a line stamped a microsecond and a tenth after the one the summary follows
+// in the middle of it, and stamped lines after it.
 func rereadJobLog(printed time.Time) (text string, unstamped []bool) {
 	var b strings.Builder
 	for _, l := range []struct {
@@ -37,6 +43,10 @@ func rereadJobLog(printed time.Time) (text string, unstamped []bool) {
 		{0, "Run ./scripts/check.sh"},
 		{-1, `{`},
 		{-1, `  "result": "failure",`},
+		// Printed after the two lines above, and stamped 1.1 microseconds
+		// after the line they follow, inside the microseconds a line each
+		// after it would have taken.
+		{1100 * time.Nanosecond, "  partial output"},
 		{-1, `},`},
 		{-1, `}`},
 		{-1, `}`},
@@ -54,6 +64,13 @@ func rereadJobLog(printed time.Time) (text string, unstamped []bool) {
 
 // rereadRead is the job's log as this release reads it from GitHub, and which
 // of its lines carry no timestamp.
+//
+// GitHub here is a server of its own rather than newSuiteGitHub's: the log is
+// read in this process, by the collector's package, and no other process ever
+// reads this server, so there is no second clock for the suite's instant to
+// agree with; and the test compares two writes of its own, of a log the
+// fixtures of the shared fake do not have. The job is still dated from
+// suiteNow, so the package keeps one instant.
 func rereadRead(ctx context.Context, t *testing.T, finished time.Time) ([]sink.Point, []bool) {
 	t.Helper()
 	text, unstamped := rereadJobLog(finished.Add(-30*time.Second + 123456700*time.Nanosecond))
@@ -118,7 +135,9 @@ func asBefore2_11(points []sink.Point, unstamped []bool, completed time.Time) []
 func TestAJobLogReadAgainLeavesWhatOneReadLeaves(t *testing.T) {
 	ctx := t.Context()
 	s := Start(t)
-	finished := time.Now().UTC().Truncate(time.Second).Add(-10 * time.Minute)
+	// Ten minutes before the suite's instant: Loki takes no entry older than
+	// its horizon.
+	finished := suiteNow().Add(-10 * time.Minute)
 	points, unstamped := rereadRead(ctx, t, finished)
 	stamp := strconv.FormatInt(time.Now().UnixNano(), 10)
 	once, again := "1"+stamp, "2"+stamp
@@ -129,10 +148,16 @@ func TestAJobLogReadAgainLeavesWhatOneReadLeaves(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.WithoutCancel(ctx)
 		_, _ = s.Psql(bg, "DROP SCHEMA IF EXISTS "+rereadNamespace+" CASCADE;")
+		_, _ = s.Psql(bg, "DROP SCHEMA IF EXISTS "+rereadSQLFileSchema+" CASCADE;")
 		storeCall(bg, t, "DELETE", s.InfluxURL+"/api/v3/configure/database?db="+rereadNamespace, "", "")
 		storeCall(bg, t, "DELETE", s.ElasticsearchURL+"/"+rereadNamespace+"-gh_job_log", "", "")
 	})
+	// The SQL file is written here and read by PostgreSQL below, into a schema
+	// of its own: it is the one store that receives a line's time as text,
+	// which PostgreSQL rounds to the microsecond where pgx truncates.
+	sqlFile := filepath.Join(t.TempDir(), "gh_job_log.sql")
 	stores := []sink.Sink{
+		sink.Settle(sink.NewSQL("postgres", sqlFile, 0, 0), nil),
 		sink.Settle(sink.NewPostgres(pgSinkDSN(s)+"&search_path="+rereadNamespace, 100), nil),
 		sink.Settle(sink.NewElasticsearch(s.ElasticsearchURL, rereadNamespace, "", "", "", 100, 30*time.Second), nil),
 		// Unless its exclude is changed InfluxDB leaves gh_job_log out; a
@@ -155,13 +180,25 @@ func TestAJobLogReadAgainLeavesWhatOneReadLeaves(t *testing.T) {
 		_ = w.Close()
 	}
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+rereadNamespace+"-gh_job_log/_refresh", "", "")
+	statements, err := os.ReadFile(sqlFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, loadErr := s.LoadSQL(ctx, strings.NewReader("DROP SCHEMA IF EXISTS "+rereadSQLFileSchema+" CASCADE; CREATE SCHEMA "+
+		rereadSQLFileSchema+"; SET search_path TO "+rereadSQLFileSchema+";\n"+string(statements))); loadErr != nil {
+		t.Fatalf("%v\n%s", loadErr, out)
+	}
 
-	held := map[string]func(run string) []string{
-		"postgres": func(run string) []string {
+	postgresIn := func(schema string) func(run string) []string {
+		return func(run string) []string {
 			return strings.Split(strings.TrimSpace(asidePsqlRaw(ctx, t, s, `SELECT to_char("time" AT TIME ZONE 'UTC', `+
-				`'YYYY-MM-DD"T"HH24:MI:SS.US') || ' ' || line FROM `+rereadNamespace+`.gh_job_log WHERE run = '`+run+
+				`'YYYY-MM-DD"T"HH24:MI:SS.US') || ' ' || line FROM `+schema+`.gh_job_log WHERE run = '`+run+
 				`' ORDER BY 1`)), "\n")
-		},
+		}
+	}
+	held := map[string]func(run string) []string{
+		"postgres":     postgresIn(rereadNamespace),
+		"the SQL file": postgresIn(rereadSQLFileSchema),
 		"influxdb": func(run string) []string {
 			var rows []struct {
 				Time string `json:"time"`

@@ -7,6 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +21,9 @@ import (
 
 // rereadLog is a failed job's tail as GitHub serves it: two lines whose stamp
 // the tail cut off, a stamped line, a summary printed without timestamps whose
-// closing lines repeat, and two stamped lines after it. Its last line without
+// closing lines repeat, with a line stamped a microsecond and a tenth after
+// the one the summary follows in the middle of it, and two stamped lines after
+// it. Its last line without
 // a timestamp is followed by stamped ones, so the line that keeps
 // completed_at is not the tail's last.
 func rereadLog(printed time.Time) (text string, unstamped []bool) {
@@ -31,6 +36,10 @@ func rereadLog(printed time.Time) (text string, unstamped []bool) {
 		{0, "Run ./scripts/check.sh"},
 		{-1, `{`},
 		{-1, `  "result": "failure",`},
+		// Printed after the two lines above, and stamped 1.1 microseconds
+		// after the line they follow, inside the microseconds a line each
+		// after it would have taken.
+		{1100 * time.Nanosecond, "  partial output"},
 		{-1, `},`},
 		{-1, `}`},
 		{-1, `}`},
@@ -90,20 +99,102 @@ func asAnEarlierReleaseRead(points []sink.Point, unstamped []bool, completed tim
 }
 
 // rowStore is what a store that keeps rows holds: one line per identity, the
-// last written, with time kept to the precision the store keeps.
+// last written, with time kept as the store keeps it.
 type rowStore struct {
-	precision time.Duration
-	rows      map[string]string
+	keep func(time.Time) time.Time
+	rows map[string]string
 }
 
 func (r *rowStore) Name() string { return "rows" }
 func (r *rowStore) Close() error { return nil }
 func (r *rowStore) Write(_ context.Context, points []sink.Point) (int, error) {
 	for _, p := range points {
-		p.Time = p.Time.Truncate(r.precision)
+		p.Time = r.keep(p.Time)
 		r.rows[sink.Identity(p)], _ = p.Fields["line"].(string)
 	}
 	return len(points), nil
+}
+
+// rowStores is how each store that keeps rows keeps a line's time: pgx sends
+// PostgreSQL the microsecond it truncates to, PostgreSQL reads the SQL file's
+// text to the microsecond it rounds to, and Elasticsearch's id and InfluxDB
+// keep the nanosecond.
+var rowStores = []struct {
+	name string
+	keep func(time.Time) time.Time
+}{
+	{"postgres", func(at time.Time) time.Time { return at.Truncate(time.Microsecond) }},
+	{"the SQL file", func(at time.Time) time.Time { return at.Round(time.Microsecond) }},
+	{"elasticsearch and influxdb", func(at time.Time) time.Time { return at }},
+}
+
+// sqlFileRows is the rows PostgreSQL holds once it has read the statements
+// the SQL file sink wrote at path: one line per value of the conflict key,
+// the last, with the time rounded to a microsecond as PostgreSQL reads it.
+func sqlFileRows(t *testing.T, path string) map[string]string {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := regexp.MustCompile(`^INSERT INTO "gh_job_log" \((.*?)\) VALUES \((.*)\) ON CONFLICT \((.*?)\) DO UPDATE`)
+	rows := map[string]string{}
+	for stmt := range strings.SplitSeq(string(text), "\n") {
+		m := insert.FindStringSubmatch(stmt)
+		if m == nil {
+			continue
+		}
+		cols, vals := strings.Split(m[1], ", "), sqlValues(m[2])
+		if len(cols) != len(vals) {
+			t.Fatalf("%d columns and %d values in %s", len(cols), len(vals), stmt)
+		}
+		value := map[string]string{}
+		for i, c := range cols {
+			value[c] = vals[i]
+		}
+		var key []string
+		for c := range strings.SplitSeq(m[3], ", ") {
+			v := value[c]
+			if c == `"time"` {
+				at, bad := time.Parse(time.RFC3339Nano, v)
+				if bad != nil {
+					t.Fatal(bad)
+				}
+				v = at.Round(time.Microsecond).Format(time.RFC3339Nano)
+			}
+			key = append(key, v)
+		}
+		rows[strings.Join(key, "\x00")] = value[`"line"`]
+	}
+	return rows
+}
+
+// sqlValues splits the literals of a VALUES list, each string unquoted and
+// any cast dropped.
+func sqlValues(list string) []string {
+	var out []string
+	var b strings.Builder
+	quoted := false
+	for i := 0; i < len(list); i++ {
+		switch c := list[i]; {
+		case c == '\'' && quoted && i+1 < len(list) && list[i+1] == '\'':
+			b.WriteByte('\'')
+			i++
+		case c == '\'':
+			quoted = !quoted
+		case c == ',' && !quoted:
+			out = append(out, b.String())
+			b.Reset()
+			i++ // the space after it
+		case !quoted && c == ':':
+			for i+1 < len(list) && list[i+1] != ',' {
+				i++
+			}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return append(out, b.String())
 }
 
 // lokiStore is what Loki holds: an entry per stream, instant and text, one
@@ -162,28 +253,34 @@ func TestALogReadAgainLeavesWhatOneReadLeaves(t *testing.T) {
 
 	t.Run("rows", func(t *testing.T) {
 		t.Parallel()
-		// A microsecond is what PostgreSQL and the SQL file keep, and a
-		// nanosecond what Elasticsearch's id and InfluxDB keep.
-		for _, precision := range []time.Duration{time.Microsecond, time.Nanosecond} {
-			once := &rowStore{precision: precision, rows: map[string]string{}}
-			twice := &rowStore{precision: precision, rows: map[string]string{}}
+		for _, store := range rowStores {
+			once := &rowStore{keep: store.keep, rows: map[string]string{}}
+			twice := &rowStore{keep: store.keep, rows: map[string]string{}}
 			handTo(t, sink.Settle(once, nil), points)
 			handTo(t, sink.Settle(twice, nil), earlier)
 			handTo(t, sink.Settle(twice, nil), points)
-			if len(once.rows) != len(points) {
-				t.Errorf("to %s, one read leaves %d rows of %d lines: each line wants its own",
-					precision, len(once.rows), len(points))
-			}
-			for id, line := range twice.rows {
-				if got, ok := once.rows[id]; !ok || got != line {
-					t.Errorf("to %s, read again the store holds %s %q, which one read leaves as %q (held %v)",
-						precision, id, line, got, ok)
-				}
-			}
-			if len(twice.rows) != len(once.rows) {
-				t.Errorf("to %s, read again the store holds %d rows, one read %d", precision, len(twice.rows), len(once.rows))
-			}
+			sameRows(t, store.name, len(points), once.rows, twice.rows)
 		}
+	})
+
+	t.Run("sql file", func(t *testing.T) {
+		t.Parallel()
+		// The sink's own statements, so that what reaches PostgreSQL is the
+		// time the file writes and the key it declares.
+		dir := t.TempDir()
+		rows := map[string]map[string]string{}
+		for name, batches := range map[string][][]sink.Point{"once": {points}, "twice": {earlier, points}} {
+			path := filepath.Join(dir, name+".sql")
+			file := sink.Settle(sink.NewSQL("postgres", path, 0, 0), nil)
+			for _, batch := range batches {
+				handTo(t, file, batch)
+			}
+			if err := file.Close(); err != nil {
+				t.Fatal(err)
+			}
+			rows[name] = sqlFileRows(t, path)
+		}
+		sameRows(t, "the SQL file read by PostgreSQL", len(points), rows["once"], rows["twice"])
 	})
 
 	t.Run("loki", func(t *testing.T) {
@@ -209,6 +306,24 @@ func TestALogReadAgainLeavesWhatOneReadLeaves(t *testing.T) {
 				len(b), len(a), strings.Join(b, "\n"), strings.Join(a, "\n"))
 		}
 	})
+}
+
+// sameRows fails unless one read left a row per line and a read again left
+// exactly the rows one read left.
+func sameRows(t *testing.T, store string, lines int, once, twice map[string]string) {
+	t.Helper()
+	if len(once) != lines {
+		t.Errorf("in %s, one read leaves %d rows of %d lines: each line wants its own", store, len(once), lines)
+	}
+	for id, line := range twice {
+		if got, ok := once[id]; !ok || got != line {
+			t.Errorf("in %s, read again the store holds %q at %q, which one read leaves as %q (held %v)",
+				store, line, id, got, ok)
+		}
+	}
+	if len(twice) != len(once) {
+		t.Errorf("in %s, read again the store holds %d rows, one read %d", store, len(twice), len(once))
+	}
 }
 
 func handTo(t *testing.T, s sink.Sink, points []sink.Point) {

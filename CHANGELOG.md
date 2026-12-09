@@ -386,11 +386,17 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   387 of the 631 jobs production's Loki held more than one such line of
   between 2026-09-10 and 2026-12-09 were short of the tail's forty, 1,905
   lines in all), and a store keeps one row of an instant, so it held one of
-  each job's. Each such line is now dated a microsecond after the line before
-  it, the finest instant PostgreSQL keeps (a nanosecond, the first version of
-  this change, put a stamped line and the unstamped ones after it on one row
-  there), but the last of the tail, which keeps the job's completion and so
-  sorts after everything the job printed, as it always did. Loki is still sent
+  each job's. Each such line is now dated at the first whole microsecond after
+  the line before it that no other line of the tail holds, truncated or
+  rounded, since a microsecond is the finest instant PostgreSQL keeps (a
+  nanosecond, the first version of this change, put a stamped line and the
+  unstamped ones after it on one row there, and so did a microsecond after
+  the line before whenever a stamped line followed within that many
+  microseconds, as two stamped lines did in 173 of those jobs). The last such
+  line of the tail is the exception: it keeps the job's completion and so sorts
+  after everything the job printed, as it always did, but for 5 of the 645
+  jobs with such lines, whose completion, a whole second, fell up to 0.2 s
+  before their last stamped line. Loki is still sent
   every such line at the job's completion, a repeated text a nanosecond after
   the one before it. So a log an earlier release stored that 2.11.0 reads
   again, in the first pass's window after the upgrade or in a backfill, leaves

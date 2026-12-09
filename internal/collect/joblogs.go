@@ -297,8 +297,9 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 
 // lineInstants is the instant each line of a tail is stored at: its own
 // timestamp, and for a line without one, such as the second and later lines
-// of a JSON summary a step printed, a microsecond after the line before it,
-// except the last such line of the tail, which is stored at completed_at.
+// of a JSON summary a step printed, the first microsecond after the line
+// before it that no other line of the tail holds, except the last such line
+// of the tail, which is stored at completed_at.
 //
 // Up to 2.10.0 every line without a timestamp was stored at the job's
 // completed_at, so the lines of one summary fell on one instant, after
@@ -315,48 +316,97 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 // after every line the job printed, as it did, where the others now sort
 // where they were printed. GitHub's completed_at is a whole second, and in 5
 // of those 645 jobs it fell up to 0.2 s before the last stamped line, which
-// then sorts after it.
+// then sorts after it. Only a stamped line inside completed_at's microsecond
+// moves it, to the first free one after, since the two would otherwise be one
+// row in PostgreSQL and the SQL file; a store that keeps nanoseconds then
+// keeps the row an earlier release left at completed_at beside it. None of
+// those 645 jobs had such a line.
 //
-// A microsecond, not less, because it is the finest instant PostgreSQL keeps:
-// pgx truncates to it and the SQL file's text is rounded to it, and the lines
-// of a job share every tag, so a smaller step put a stamped line and the
-// unstamped ones after it on one key, the last overwriting the rest. Lines a
-// microsecond apart stay apart under either. GitHub stamps to a tenth of a
-// microsecond, so a line it stamped less than a microsecond after the one
-// before can sort before an unstamped line that preceded it; it keeps its own
-// row unless it falls on that line's instant exactly.
+// Whole microseconds, because a microsecond is the finest instant PostgreSQL
+// keeps: pgx truncates to it and the SQL file's text is rounded to it, and the
+// lines of a job share every tag, so two lines in one microsecond are one row
+// there, the last overwriting the other. GitHub stamps to a tenth of a
+// microsecond, so a stamped line holds the microsecond it truncates to and the
+// one it rounds to, and a line without a timestamp takes neither: a
+// microsecond after the line before it, whatever was there, put it in the
+// microsecond of a stamped line printed less than that after it (173 of those
+// 645 jobs had two stamped lines under 40 microseconds apart). Such a stamped
+// line sorts before the unstamped lines printed ahead of it, and every line
+// keeps its row. Two stamped lines in one microsecond still share one in
+// PostgreSQL and the SQL file, 4 of the 176,256 stamped lines Loki held: they
+// stay at their own instants, since moving one would leave the row an earlier
+// release stored at its own instant beside the moved one in every store that
+// keeps nanoseconds.
 //
 // The lines before the first one with a timestamp, the end of output whose
-// stamped first line the tail cut off, count back a microsecond each from that
-// one; a tail with no timestamp at all counts back from completed_at, the only
-// date the job gives it, which its last line keeps.
+// stamped first line the tail cut off, count back from that one; a tail with
+// no timestamp at all counts back from completed_at, the only date the job
+// gives it, which its last line keeps.
 func lineInstants(lines []string, completed time.Time) []time.Time {
 	instants := make([]time.Time, len(lines))
+	stamped := make([]bool, len(lines))
+	// taken is every microsecond, since the epoch, a line of the tail holds in
+	// a store that keeps microseconds: the one it truncates to, and the next
+	// when it rounds up to that, a tie included, whichever way a tie goes.
+	taken := map[int64]bool{}
+	roundsUp := func(at time.Time) bool { return at.Nanosecond()%int(time.Microsecond) >= int(time.Microsecond)/2 }
+	take := func(at time.Time) {
+		us := at.UnixMicro()
+		taken[us] = true
+		if roundsUp(at) {
+			taken[us+1] = true
+		}
+	}
+	free := func(us, step int64) int64 {
+		for taken[us] {
+			us += step
+		}
+		taken[us] = true
+		return us
+	}
 	first, last := -1, -1
 	for i, line := range lines {
 		at, _ := splitLogLine(line)
-		switch {
-		case !at.IsZero():
-			instants[i] = at
-			if first < 0 {
-				first = i
-			}
-		case first >= 0:
-			instants[i] = instants[i-1].Add(time.Microsecond)
-		}
 		if at.IsZero() {
 			last = i
+			continue
+		}
+		instants[i], stamped[i] = at, true
+		take(at)
+		if first < 0 {
+			first = i
 		}
 	}
-	anchor, end := completed, len(lines)-1
-	if first >= 0 {
-		anchor, end = instants[first], first
+	if last < 0 {
+		return instants
 	}
-	for i := 0; i < len(lines) && instants[i].IsZero(); i++ {
-		instants[i] = anchor.Add(-time.Duration(end-i) * time.Microsecond)
-	}
-	if last >= 0 {
+	if us := completed.UnixMicro(); taken[us] || roundsUp(completed) && taken[us+1] {
+		instants[last] = time.UnixMicro(free(us+1, 1)).UTC()
+	} else {
 		instants[last] = completed
+		take(completed)
+	}
+	var cursor int64
+	for i := range lines {
+		switch {
+		case stamped[i]:
+			cursor = instants[i].UnixMicro()
+		case i != last && i > first && first >= 0:
+			cursor = free(cursor+1, 1)
+			instants[i] = time.UnixMicro(cursor).UTC()
+		}
+	}
+	end, anchor := len(lines), instants[last]
+	if first >= 0 {
+		end, anchor = first, instants[first]
+	}
+	cursor = anchor.UnixMicro()
+	for i := end - 1; i >= 0; i-- {
+		if i == last {
+			continue
+		}
+		cursor = free(cursor-1, -1)
+		instants[i] = time.UnixMicro(cursor).UTC()
 	}
 	return instants
 }
