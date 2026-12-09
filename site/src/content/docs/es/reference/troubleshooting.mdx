@@ -484,8 +484,9 @@ Prometheus se raspaba en vez de recibir escrituras, y el fichero del sink SQL
 se va pero las filas que ya cargaste de ahí a una base de verdad las cargaste
 tú.
 
-**Tablas o índices llamados `gh_...-20261001T091004`.** Una migración apartó
-las filas antiguas de la medida con ese nombre, la medida, un guion y el
+**Tablas o índices llamados `gh_...-20261001T091004`.** Una migración, una poda
+o la retirada de los duplicados de un repositorio renombrado apartó las filas
+de la tabla con ese nombre, la medida, un guion y el
 instante en UTC: la tabla renombrada de PostgreSQL, el clon de Elasticsearch,
 allí en minúsculas, y el nombre que InfluxDB 3 da a una tabla que borró.
 Ninguno de los paneles que se distribuyen lee ninguna. ghchronicle purga las de
@@ -494,7 +495,9 @@ las suyas con su propio calendario, 72 horas después del borrado por omisión,
 salvo una que borró una versión anterior a la 3.2, que no se purga nunca, ni
 siquiera después de actualizar (ver [antes de la 3.2 la copia se
 queda](/ghchronicle/es/sinks/influxdb/#antes-de-la-32-la-copia-se-queda));
-`-migrate` las lista bajo su almacén como `kept aside`. `-uninstall data` quita
+`-migrate` las lista bajo su almacén como `kept aside`, preguntándole al
+almacén, así que también lista una copia que el fichero de estado no nombra.
+`-uninstall data` quita
 las de PostgreSQL y Elasticsearch con todo lo demás, y deja fuera las de
 InfluxDB 3 con una nota que dice cuáles se quedan, porque el servidor rechaza el
 borrado de una tabla que ya ha borrado, o, antes de la 3.2, la renombra otra

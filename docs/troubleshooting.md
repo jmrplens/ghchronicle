@@ -457,8 +457,9 @@ cannot be emptied from here and say so: Graphite has no delete, the Prometheus
 sink was scraped rather than written to, and the SQL sink's file goes but rows
 already loaded from it into a real database were loaded by you.
 
-**Tables or indices named `gh_...-20261001T091004`.** A migration set the
-measurement's old rows aside under that name, the measurement, a dash and the
+**Tables or indices named `gh_...-20261001T091004`.** A migration, a prune or
+the removal of a renamed repository's doubles set the table's rows aside under
+that name, the measurement, a dash and the
 instant in UTC: PostgreSQL's renamed table, Elasticsearch's clone, lower case
 there, and the name InfluxDB 3 gives a table it deleted. None of the shipped
 panels reads one. ghchronicle purges PostgreSQL's and Elasticsearch's once they
@@ -466,7 +467,8 @@ have been kept 24 hours, and InfluxDB 3 purges its own on its own schedule, 72
 hours after the delete by default, except one a release before 3.2 deleted,
 which is never purged, not even after an upgrade (see [before 3.2 the copy
 stays](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#before-32-the-copy-stays)); `-migrate` lists
-them under their store as `kept aside`. `-uninstall data` removes PostgreSQL's
+them under their store as `kept aside`, asked of the store, so a copy the state
+file does not name is listed too. `-uninstall data` removes PostgreSQL's
 and Elasticsearch's with everything else, and leaves out InfluxDB 3's with a
 note saying which of them stay, since the server refuses a delete of a table it
 has already deleted, or, before 3.2, renames it once more.

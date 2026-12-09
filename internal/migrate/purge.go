@@ -100,18 +100,8 @@ func (p Purging) Run(ctx context.Context) time.Time {
 			// A record of another store: its copies are not in this one.
 			rec = nil
 		}
-		held := p.candidates(ctx, rec, byName[st.name])
-		for _, a := range held {
-			due := PurgedFrom(a)
-			if p.Now.Before(due) {
-				if next.IsZero() || due.Before(next) {
-					next = due
-				}
-				continue
-			}
-			if p.purge(ctx, st.name, rec, byName[st.name], a) {
-				changed = true
-			}
+		if p.store(ctx, st.name, rec, byName[st.name], &next) {
+			changed = true
 		}
 	}
 	if changed && p.Save != nil {
@@ -122,8 +112,35 @@ func (p Purging) Run(ctx context.Context) time.Time {
 	return next
 }
 
+// store purges every copy one store holds that has been kept its day, moves
+// next to the earliest that has not, and reports whether the record changed.
+func (p Purging) store(ctx context.Context, name string, rec *run.StoreRecord, s teardown.Purger,
+	next *time.Time,
+) bool {
+	changed := false
+	for _, a := range p.candidates(ctx, rec, s) {
+		due := PurgedFrom(a)
+		if recordFound(rec, a) {
+			changed = true
+			p.Log.Info("set-aside copy found in the store, which the state file did not name, and recorded",
+				"sink", name, "aside", a.Name, "due", due.UTC().Format(time.RFC3339))
+		}
+		if p.Now.Before(due) {
+			if next.IsZero() || due.Before(*next) {
+				*next = due
+			}
+			continue
+		}
+		if p.purge(ctx, name, rec, s, a) {
+			changed = true
+		}
+	}
+	return changed
+}
+
 // candidates is every copy one store holds: the ones the record names, and,
-// when Ask says so, the ones the store itself lists.
+// when Ask says so, the ones the store itself lists, marked Found where the
+// record does not name them.
 func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardown.Purger) []run.Aside {
 	var out []run.Aside
 	if rec != nil {
@@ -140,10 +157,23 @@ func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardow
 	}
 	for _, a := range listed {
 		if !slices.ContainsFunc(out, func(r run.Aside) bool { return r.Name == a.Name }) {
-			out = append(out, run.Aside{Name: a.Name, Measurement: a.Measurement, At: a.At})
+			out = append(out, run.Aside{Name: a.Name, Measurement: a.Measurement, At: a.At, Found: true})
 		}
 	}
 	return out
+}
+
+// recordFound records a copy the store listed that the record does not name,
+// and says whether it did. Unrecorded, the purges between sweeps, which ask
+// the store nothing, would never purge a copy found before its day was over:
+// one a service started on a new state file found, or -migrate -yes within a
+// day of the rewrite that made it.
+func recordFound(rec *run.StoreRecord, a run.Aside) bool {
+	if !a.Found || rec == nil || slices.ContainsFunc(rec.SetAside, func(r run.Aside) bool { return r.Name == a.Name }) {
+		return false
+	}
+	rec.KeepAside(a)
+	return true
 }
 
 // purge removes one copy that has fallen due, and reports whether the record
@@ -178,7 +208,10 @@ func (p Purging) purge(ctx context.Context, store string, rec *run.StoreRecord, 
 	return true
 }
 
-// backs says a copy is of what a store is still owed a refill of.
+// backs says a copy is of what a store is still owed a refill of. A copy
+// found in the store names no change, so it is held to its measurement, as a
+// record older than the change's ID is: nothing says it is not the copy the
+// refill's change made.
 func backs(rec *run.StoreRecord, a run.Aside) bool {
 	if rec == nil || rec.Refill == nil {
 		return false

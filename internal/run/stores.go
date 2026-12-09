@@ -146,6 +146,11 @@ type Aside struct {
 	// The record still forgets it when a copy the server purges would fall
 	// due: -migrate asks the server for the copies it keeps for good.
 	ForGood bool `json:"for_good,omitempty"`
+	// Found says the store listed the copy when asked and the state file
+	// held no record of what made it: a new state file, or one a copy was
+	// made beside. Nothing says which change made it, so no refill reads
+	// from it, and its day alone says when it is purged.
+	Found bool `json:"found,omitempty"`
 }
 
 // KeepAside records a copy, replacing a record of the same name.

@@ -3,12 +3,14 @@ package teardown
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 )
@@ -173,6 +175,56 @@ func TestUnpurgedIsWhatNothingWillPurge(t *testing.T) {
 			}
 			if got := q.changes(); len(got) != 0 {
 				t.Errorf("listing what stays changed %v", got)
+			}
+		})
+	}
+}
+
+// TestInfluxDBListsEveryCopyWithWhenItGoes: -migrate lists every copy an
+// InfluxDB 3 holds of the measurements named, whatever set it aside, each the
+// server's to purge, at the hard deletion time its system table lists, or
+// none where it lists none or has no such table before 3.2. A table that only
+// starts like a measurement, one that is not a copy and a measurement not
+// named are never listed, and listing sends the server nothing but reads.
+func TestInfluxDBListsEveryCopyWithWhenItGoes(t *testing.T) {
+	t.Parallel()
+	const (
+		legacy    = "gh_commit-20260901T000000"
+		scheduled = "gh_commit-20261209T111911"
+		other     = "gh_traffic-20261209T111940"
+	)
+	deleted := map[string]string{legacy: "", scheduled: "2026-12-12T11:19:11Z", other: "2026-12-12T11:19:40Z"}
+	tables := []string{"gh_commit", legacy, scheduled, other, "gh_commit_check-20261209T111911", "gh_commit-x", "payments"}
+	for _, c := range []struct {
+		release string
+		until   map[string]string
+	}{
+		{"3.11.2", map[string]string{legacy: "", scheduled: "2026-12-12T11:19:11Z"}},
+		{"3.1.0", map[string]string{legacy: "", scheduled: ""}},
+	} {
+		t.Run(c.release, func(t *testing.T) {
+			t.Parallel()
+			q := &requests{}
+			sink := influx3Release(t, q, c.release, deleted, slices.Clone(tables)...)
+			found, err := (&influx{sink: sink}).Asides(t.Context(), []string{"gh_commit"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, a := range found {
+				if !a.ByServer || a.ForGood || a.Measurement != "gh_commit" || a.At.IsZero() {
+					t.Errorf("%s listed as %+v", a.Name, a)
+				}
+				got[a.Name] = ""
+				if !a.Until.IsZero() {
+					got[a.Name] = a.Until.Format(time.RFC3339)
+				}
+			}
+			if !maps.Equal(got, c.until) {
+				t.Errorf("listed %v, want %v", got, c.until)
+			}
+			if changed := q.changes(); len(changed) != 0 {
+				t.Errorf("listing the copies changed %v", changed)
 			}
 		})
 	}

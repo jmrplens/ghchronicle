@@ -271,13 +271,21 @@ func (a Applying) carryStore(ctx context.Context, o Owed, rec *run.StoreRecord) 
 func uncarried(rec *run.StoreRecord, m Migration) []run.Aside {
 	var out []run.Aside
 	for _, a := range rec.SetAside {
-		if (a.Migration == m.ID || a.Migration == "" && a.Measurement == m.Measurement) &&
-			!slices.Contains(rec.Refill.Carried, a.Name) {
+		if madeBy(a, m) && !slices.Contains(rec.Refill.Carried, a.Name) {
 			out = append(out, a)
 		}
 	}
 	slices.SortStableFunc(out, func(x, y run.Aside) int { return x.At.Compare(y.At) })
 	return out
+}
+
+// madeBy says a copy is one a migration's clear kept: named by its ID, or of
+// its measurement by a record older than the ID. A copy a store listed with
+// no record of what made it is no migration's: a rename's removal and a prune
+// set aside tables of the same names, holding rows a carry must not write
+// back.
+func madeBy(a run.Aside, m Migration) bool {
+	return !a.Found && (a.Migration == m.ID || a.Migration == "" && a.Measurement == m.Measurement)
 }
 
 // carryCopy writes back every row of one copy, and says how many rows and
@@ -463,7 +471,7 @@ func registered(id string) (Migration, bool) {
 func newestAside(rec *run.StoreRecord, m Migration) (run.Aside, bool) {
 	var found run.Aside
 	for _, a := range rec.SetAside {
-		if (a.Migration == m.ID || a.Migration == "" && a.Measurement == m.Measurement) && a.At.After(found.At) {
+		if madeBy(a, m) && a.At.After(found.At) {
 			found = a
 		}
 	}
