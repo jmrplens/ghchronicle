@@ -247,8 +247,8 @@ waiting for approval or a second end, and keeps 46, 42 of them of runs GitHub
 has deleted.
 
 Like a move, a prune is never applied by a start, whatever `migrate` says, nor
-by the Action: a start says at every run that it is pending, and `-migrate -yes`
-applies it. A store it was applied to is asked again by `-migrate`, and is
+by the Action's ordinary runs: a start says at every run that it is pending, and
+`-migrate -yes` applies it, which the Action runs in `mode: migrate`. A store it was applied to is asked again by `-migrate`, and is
 pending again once it holds such rows again: a row kept because its run was
 still waiting for approval is replaced as soon as the run ends and this release
 writes the end, and an instance of an earlier release writing to the store does
@@ -270,9 +270,13 @@ Every reason one `-migrate -yes` has to remove rows of one measurement in one
 store is one pass, after any move of the same table, so a table is set aside
 once. The rows are read from the store again when the prune is applied, not
 taken from the plan, and a store holding none of them is not touched. A
-`-migrate -yes` stopped after InfluxDB 3's table was set aside leaves the prune
-pending there, whatever the table holds, until the next one writes the file
-back.
+`-migrate -yes` stopped after InfluxDB 3's table was set aside, for a prune or
+a rename, leaves the table short of what its file holds. The next one writes
+every such table back first, whether or not anything pending still names it,
+and the plan lists each as `the rewrite of <measurement> left unfinished`;
+every start warns of it until then. The prune stays pending there, a rename
+stays pending, and a move or any other change of that table stays undecided,
+whatever the table holds, until the file is written back.
 
 ### What a renamed repository leaves
 
@@ -313,11 +317,16 @@ into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
 `gh_rule_suite` and `gh_rule_failure`) a pair whose old row counts more is
 left and listed: a smaller count does not replace it. Each store removes the
 rows as it removes a prune's, in the same pass over each table, and the rename
-is recorded once every table was done; Graphite and InfluxDB 2 are a note, and
-Loki, OTLP and the Prometheus exporter keep nothing to remove. The SQL file is
-written one `DO` block per measurement that carries `full_name`, each a single
-`DELETE` that compares the same columns and does nothing where the table is not
-there, and Telegraf's operator is printed the same blocks.
+is recorded once every table was done. In a store that owes a refill which
+writes a copy of the old rows back, the old name's among them, the rows are
+removed after the refill, the tables it wrote read as well, and while that
+refill is still owed the rename waits for the `-migrate -yes` that pays it.
+Graphite and InfluxDB 2 are a note, and Loki, OTLP and the Prometheus exporter
+keep nothing to remove. The SQL file is written one `DO` block per measurement
+that carries `full_name`, each a single `DELETE` that compares the same columns
+and does nothing where the table is not there; a tag column the table lacks is
+read as empty on both rows, as the stores that are asked compare a tag a row
+lacks. Telegraf's operator is printed the same blocks.
 
 A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
 nothing: it reads the last thirty days of each store for an id under two names,
@@ -900,9 +909,9 @@ the rows already stored is applied by a start. Two things are owed there: [the
 prune](#what-a-prune-does-in-each-store) of the run rows a later row of the
 same run replaces, `2.11.0/gh_workflow_run/superseded`, and [the rows a renamed
 repository left under both names](#what-a-renamed-repository-leaves). Neither
-is applied on its own under any `migrate` setting, nor by the Action, so the
-upgrade is the four steps of [applying it by hand](#applying-it-by-hand) with
-the plan read in between:
+is applied on its own under any `migrate` setting, nor by the Action's ordinary
+runs, so the upgrade is the four steps of [applying it by
+hand](#applying-it-by-hand) with the plan read in between:
 
 ```sh
 systemctl stop ghchronicle
@@ -910,6 +919,14 @@ ghchronicle -config /etc/ghchronicle/config.yaml -migrate
 ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes
 systemctl start ghchronicle
 ```
+
+With the Action, dispatch one run with `mode: migrate`, which runs
+`-migrate -yes`, with the state file [restored from its
+cache](/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep),
+and let it finish. InfluxDB 3 writes each table it rewrites to a file beside
+the state file before it sets the table aside, and writes it back from that
+file: a job cancelled in between takes the file with its runner, and the rows
+not yet written back are then only in the copy InfluxDB keeps for 72 hours.
 
 Until then every start says what is owed, at `WARN`, once per migration and
 store and once per rename and store, with both commands; one line each in the
@@ -928,7 +945,7 @@ level=WARN msg="repository renamed: rows of the old name are doubled" sink=influ
 ```
 
 A start asks each store only bounded questions: the prune's candidate rows,
-which took 0.42 seconds on production's InfluxDB 3 on 2026-12-09 and are asked
+which took 0.42 to 0.48 seconds on production's InfluxDB 3 on 2026-12-09 and are asked
 at every start until the prune is applied, or of Elasticsearch only the runs
 with a row waiting for approval; and the last thirty days of ids under two
 names, 0.035 seconds there. It asks GitHub nothing. Neither change alters what

@@ -13,7 +13,7 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
-## 2.11.0 - 2026-12-08
+## 2.11.0 - 2026-12-09
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again; nothing in 2.11.0 rewrites a store on its own.** What
@@ -22,9 +22,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   first start and needs nothing done. What changes rows already stored, the
   prune of superseded runs and the rows a renamed repository left under both
   names, both below, is applied only by `-migrate -yes`: never by a start,
-  under any `migrate` setting, and never by the Action. Every start says what
-  is owed, once per migration and once per rename and store, with the command
-  that plans it and the one that applies it; it asks no store more than a
+  under any `migrate` setting, nor by the Action's ordinary runs. The Action
+  applies them in `mode: migrate`, which runs `-migrate -yes`, and should run
+  it with its state file restored from a cache and not be cancelled: InfluxDB 3
+  writes back each table it sets aside from a file beside the state file,
+  which a cancelled job takes with its runner. Every start says what is owed,
+  once per migration and once per rename and store, with the command that
+  plans it and the one that applies it; it asks no store more than a
   bounded question (the prune's candidate rows, or Elasticsearch's runs with a
   row waiting for approval, and each store's last thirty days of ids under two
   names) and GitHub nothing. Stop the service first: `-migrate -yes` holds the
@@ -114,17 +118,21 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   which is why `-migrate` asks again in a store the prune was applied to. The
   plan counts each part and shows up to five rows of each beside the row that
   replaces it. Like a move, a prune is never applied by a start, under any
-  `migrate` setting, nor by the Action. InfluxDB 3 writes every other row to a
-  file beside the state file, sets the table aside (the server keeps the copy
-  72 hours) and writes it back, and a `-migrate -yes` stopped after the table
-  was set aside keeps the prune pending until the next one writes the file
-  back, rather than reading the short table as having nothing to remove;
+  `migrate` setting, nor by the Action's ordinary runs, only by
+  `-migrate -yes`, which the Action runs in `mode: migrate`. InfluxDB 3 writes
+  every other row to a file beside the state file, sets the table aside (the
+  server keeps the copy 72 hours) and writes it back. A `-migrate -yes`
+  stopped after a table was set aside, for a prune or a rename, leaves it to
+  the next one, which writes every such table back first whether or not
+  anything pending still names it, and every start warns of it; until then
+  the prune, the renames, the move and any other change of that table are
+  kept pending or undecided rather than read from the short table as done;
   PostgreSQL deletes in one transaction after a copy; Elasticsearch after a
   clone, by the `_id` each document was read with; the SQL file gets one `DO`
   block and Telegraf the statement; InfluxDB 2 and Graphite keep the rows, and
   the plan says so. Measured read-only against production on 2026-12-09: the
-  candidate read took 0.42 s on InfluxDB 3 and the rule named the same 44 rows
-  as the day before.
+  candidate read took 0.42 to 0.48 s on InfluxDB 3 (0.6 s the day before) and
+  the rule named the same 44 rows as the day before.
 - **`-migrate -yes` removes the rows a renamed repository left under both
   names.** A repository renamed or transferred keeps its id, but every row is
   keyed by its name, so a store that read it before and after the rename holds
@@ -142,10 +150,15 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   in the same pass over each table as a prune, and the plan counts what stays.
   Every other row of the old name stays, since it is history GitHub may no
   longer serve. A row that carries another repository's id is never removed,
-  nor is a folded row that counts more than the new one. Graphite and InfluxDB
-  2 are noted. The SQL file and Telegraf's operator get one guarded block per
-  measurement with a `full_name` tag, which does nothing where a table or a
-  tag column is missing. Measured against production on 2026-12-09:
+  nor is a folded row that counts more than the new one. In a store that owes
+  a refill which writes a copy of the old rows back, the old name's rows among
+  them, the rows are removed after the refill, the tables it wrote read as
+  well, and while that refill is still owed the rename waits for the
+  `-migrate -yes` that pays it. Graphite and InfluxDB 2 are noted. The SQL file
+  and Telegraf's operator get one guarded block per measurement with a
+  `full_name` tag, which does nothing where the table is missing and reads a
+  tag column the table lacks as empty on both rows, as the stores that are
+  asked compare a tag a row lacks. Measured against production on 2026-12-09:
   jmrplens/cxxward, renamed jmrplens/safekeel, holds 1,262 rows under both
   names in ten measurements (499 artifacts, 294 commits, 159 runs), and 59,717
   other rows stay under the old name; two transferred repositories hold a star

@@ -257,8 +257,9 @@ como el de un movimiento, y se vuelven a pedir las filas nombradas, de las que
 no puede quedar ninguna. Todas las razones que un `-migrate -yes` tiene para
 quitar filas de una medida van en una sola pasada, así que una tabla se aparta
 una vez. El registro del fichero nombra lo que aplica y las filas que quita, así
-que una poda cortada la reescribe primero el siguiente `-migrate -yes`, que
-vuelve a pedir esas filas: si no queda ninguna, la registra como exactamente lo
+que una reescritura cortada, de una poda o de un cambio de nombre, la reescribe
+primero el siguiente `-migrate -yes`, la nombre o no algo pendiente, que vuelve
+a pedir esas filas: si no queda ninguna, la registra como exactamente lo
 que aplicó; si siguen ahí, porque la ejecución se cortó antes de apartar la
 tabla, no registra nada. Lo que quede pendiente entonces se vuelve a leer, de la
 tabla entera, en la ejecución siguiente. Un movimiento y una poda de una misma tabla
@@ -267,7 +268,8 @@ que la tabla aún guarda y que esta versión no escribe podría hacer que una
 identidad nombre dos filas, y rechaza la poda antes de cambiar nada. **Medido
 contra el InfluxDB 3 Enterprise 3.12.3 de producción el 2026-12-08**, solo
 leyendo: las ejecuciones que comparar, 90 en 135 filas, se leyeron un mes cada
-vez en 0,6 s, las filas que un renombrado dejó bajo los dos nombres en 0,1 a
+vez en 0,6 s (de 0,42 a 0,48 s el 2026-12-09, la cifra que da la página de
+actualización), las filas que un renombrado dejó bajo los dos nombres en 0,1 a
 0,6 s por tabla, y las 499, 159 y 294 filas así de `gh_artifact`,
 `gh_workflow_run` y `gh_commit` se volvieron a nombrar sobre los 3, 7 y 8 días
 en que están fechadas. No se usan los borrados de filas propios de InfluxDB 3

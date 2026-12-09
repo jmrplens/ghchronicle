@@ -259,15 +259,28 @@ removed are asked for again. A prune's spool is `<state>-rewrite-<measurement>.l
 (`config.RewriteFile`), its state records the steps it applies, so a resumed
 rewrite records exactly those whatever is pending now, and a table holding none
 of the rows named is never spooled. A move and a prune of one table refuse
-each other while the other's spool waits (`teardown.Unfinished`), and the plan
-keeps a prune pending while either waits, since the table is short until it is
-written back.
+each other while the other's spool waits (`teardown.Unfinished`). The table is
+short until it is written back, so nothing is decided on what it answers, and
+the next `-migrate -yes` writes back every table a rewrite left set aside,
+whether or not anything pending still names it (`StorePlan.Unwritten`, chosen
+as `Chosen.Rewrite`, a pass naming nothing), since a rename found by a table
+short of its rows is found no more; every start warns of each. Until then the
+plan keeps a prune pending while either spool waits, a rename while a rewrite
+of any table with `full_name` waits (`RenameItem.Waiting`, which puts the rename
+in that table's pass, so it fails with the write-back and is counted again from
+the whole table), and a move while the rewrite of its table waits, applied
+after the pass that writes it back and never recorded not needed by a start; a
+change of the tag key there is unreachable until then.
 
 A renamed repository's rows are not a registry entry: a rename changes a tag
 value, not a key, and happens to any repository at any time, so
 `identity.json` and the registry's tests are not involved. Each rename is a
-`run.Rename` in the state file's `renames`, and each store's record keeps
-`Renames[key]`, which moves with the sink's destination as every record does.
+`run.Rename`. The state file's `renames` keeps the ones the listing found, which
+carry the per-repository marks to the new name; one `-migrate` finds in a store
+or on GitHub lives only in that plan. Each store's record keeps
+`Renames[key]` once it is applied there, or `-migrate` found nothing doubled
+there (`SettleRenames`), which moves with the sink's destination as every
+record does.
 `-migrate` finds them in the state file, in each store that can be asked
 (`Finder.Renamed`: one id under two names in `gh_repo_total` or in the
 `repo_id` of the five account-wide measurements, the newest name the new one,
@@ -278,10 +291,14 @@ one GitHub still serves exactly as itself are refused. Of the old name's rows
 it removes only those whose instant and every other tag the new name holds,
 never one carrying another `repo_id` and never a folded row that counts more
 than the new one, through the same drop set and Pruner as a prune, and records
-the rename once every table carrying it is done. A start reads each store's
-last thirty days, asks GitHub nothing, applies nothing and warns. The duties of
-every destructive step hold here too, and `migrate_rename_test.go` is its run
-against the real stores.
+the rename once every table carrying it is done. In a store whose refill
+carries a copy of a table with `full_name` back, which writes the old name's
+rows with the rest, its prunes and renames follow the refill, the carried
+tables read too, and while that refill is still owed the renames there remove
+nothing (`afterCarry`). A start reads each
+store's last thirty days, asks GitHub nothing, applies nothing and warns. The
+duties of every destructive step hold here too, and `migrate_rename_test.go` is
+its run against the real stores.
 
 **Unavailable is not a failure.** `ghapi.UnavailableError` (403/404: the
 feature is switched off) and `ghapi.NotReadyError` (202: GitHub is still
@@ -379,8 +396,11 @@ only a 502 or 504 that took GitHub's documented ten seconds
 query would only time out on again, so `Pulls`, `Commits`, the co-authored walk
 and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
-at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own and the
-co-authored commits) halves the batch down to one. A query that pages nothing
+at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
+co-authored commits and `collect.FollowNames`) halves the batch down to one.
+`FollowNames` halves on an alias's NOT_FOUND as well, since most of its names
+are somebody else's and a few of each batch can be gone, where `aliasBatch`
+asks such a batch again one name at a time. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,
@@ -650,6 +670,10 @@ stores let the first through with `RFA`, under All and only when it has a row
 inside the picker's seven days (`setAsideCollected`), and Elasticsearch and
 Graphite hold the same seven days (`esCollectedWindow`, `grCollected`), so a
 store's leftovers from a repository nobody collects any more count nowhere.
+And InfluxDB 3 Enterprise 3.12.3 answers `col NOT IN (...) OR col = x` wrong,
+with no error: measured on 2026-12-08 over three months of runs, it kept the
+4,861 canceled ones and none of the 3,335 others. Such a filter is a `CASE`,
+as `failedRunsPerCommit` writes it.
 
 **A PostgreSQL table is declared in two steps.** `CREATE TABLE IF NOT EXISTS`
 declares `time` and the tags, which are the primary key and the one thing a

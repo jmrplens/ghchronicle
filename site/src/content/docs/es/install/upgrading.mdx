@@ -260,8 +260,9 @@ aprobación o un segundo final, y conserva 46, 42 de ellas de ejecuciones que
 GitHub ha borrado.
 
 Como un movimiento, una poda no la aplica nunca un arranque, diga lo que diga
-`migrate`, ni la Action: un arranque dice en cada ejecución que está pendiente,
-y `-migrate -yes` la aplica. Un almacén en el que se aplicó vuelve a ser
+`migrate`, ni las ejecuciones ordinarias de la Action: un arranque dice en cada
+ejecución que está pendiente, y `-migrate -yes` la aplica, que es lo que ejecuta
+la Action en `mode: migrate`. Un almacén en el que se aplicó vuelve a ser
 preguntado por `-migrate`, y queda pendiente de nuevo en cuanto vuelve a guardar
 filas así: una fila conservada porque su ejecución aún esperaba aprobación
 queda sustituida en cuanto la ejecución termina y esta versión escribe el
@@ -284,9 +285,14 @@ Cada motivo que un `-migrate -yes` tiene para quitar filas de una medida en un
 almacén es una sola pasada, después de cualquier movimiento de la misma tabla,
 así que una tabla se aparta una vez. Las filas se vuelven a leer del almacén al
 aplicar la poda, no se toman del plan, y un almacén que no guarda ninguna no se
-toca. Un `-migrate -yes` detenido después de apartar la tabla de InfluxDB 3 deja
-la poda pendiente allí, guarde lo que guarde la tabla, hasta que el siguiente
-reescribe el fichero.
+toca. Un `-migrate -yes` detenido después de apartar la tabla de InfluxDB 3,
+para una poda o para un cambio de nombre, deja la tabla sin lo que guarda su
+fichero. El siguiente reescribe primero cada tabla así, la nombre o no algo
+pendiente, y el plan lista cada una como `the rewrite of <measurement> left
+unfinished`; hasta entonces cada arranque avisa de ello. La poda sigue
+pendiente allí, un cambio de nombre sigue pendiente, y un movimiento o cualquier
+otro cambio de esa tabla queda sin decidir, guarde lo que guarde la tabla, hasta
+que el fichero se reescribe.
 
 ### Lo que deja un repositorio renombrado
 
@@ -331,11 +337,17 @@ repositorio, y de las cinco medidas que cuentan elementos en una fila
 y `gh_rule_failure`) un par cuya fila antigua cuenta más se deja y se lista: una
 cuenta menor no la sustituye. Cada almacén quita las filas igual que las de una
 poda, en la misma pasada por cada tabla, y el cambio se anota cuando todas las
-tablas están hechas; Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el
-exportador de Prometheus no guardan nada que quitar. En el fichero SQL se escribe
-un bloque `DO` por cada medida que lleva `full_name`, cada uno un único `DELETE`
-que compara las mismas columnas y no hace nada donde la tabla no está, y a quien
-opera Telegraf se le imprimen los mismos bloques.
+tablas están hechas. En un almacén que debe una relectura que reescribe una
+copia de las filas antiguas, las del nombre antiguo entre ellas, las filas se
+quitan después de la relectura, leyendo también las tablas que escribió, y
+mientras esa relectura se siga debiendo el cambio espera al `-migrate -yes` que
+la paga. Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el exportador de
+Prometheus no guardan nada que quitar. En el fichero SQL se escribe un bloque
+`DO` por cada medida que lleva `full_name`, cada uno un único `DELETE` que
+compara las mismas columnas y no hace nada donde la tabla no está; una columna
+de etiqueta que la tabla no tiene se lee vacía en las dos filas, como comparan
+los almacenes a los que se pregunta una etiqueta que a una fila le falta. A
+quien opera Telegraf se le imprimen los mismos bloques.
 
 Un arranque nunca quita las filas de un cambio de nombre, diga lo que diga
 `migrate`, y no pregunta nada a GitHub: lee los últimos treinta días de cada
@@ -952,9 +964,9 @@ cambia en las filas ya guardadas lo aplica un arranque. Ahí se deben dos cosas:
 sustituye una fila posterior de la misma ejecución,
 `2.11.0/gh_workflow_run/superseded`, y [las filas que un repositorio renombrado
 dejó bajo los dos nombres](#lo-que-deja-un-repositorio-renombrado). Ninguna se
-aplica sola con ningún valor de `migrate`, ni desde la Action, así que la
-actualización son los pasos de [aplicarlo a mano](#aplicarlo-a-mano) con el
-plan leído en medio:
+aplica sola con ningún valor de `migrate`, ni en las ejecuciones ordinarias de
+la Action, así que la actualización son los pasos de [aplicarlo a
+mano](#aplicarlo-a-mano) con el plan leído en medio:
 
 ```sh
 systemctl stop ghchronicle
@@ -962,6 +974,15 @@ ghchronicle -config /etc/ghchronicle/config.yaml -migrate
 ghchronicle -config /etc/ghchronicle/config.yaml -migrate -yes
 systemctl start ghchronicle
 ```
+
+Con la Action, lanza una ejecución con `mode: migrate`, que ejecuta
+`-migrate -yes`, con el fichero de estado [restaurado de su
+caché](/ghchronicle/es/install/actions/#dos-cosas-que-un-runner-alojado-no-conserva),
+y déjala terminar. InfluxDB 3 escribe cada tabla que reescribe en un fichero
+junto al fichero de estado antes de apartarla, y la vuelve a escribir desde ese
+fichero: un job cancelado entre medias se lleva el fichero con su runner, y las
+filas que aún no se habían vuelto a escribir quedan solo en la copia que
+InfluxDB guarda 72 horas.
 
 Hasta entonces cada arranque dice lo que se debe, en `WARN`, una vez por
 migración y almacén y una vez por cambio de nombre y almacén, con las dos
@@ -980,7 +1001,7 @@ level=WARN msg="repository renamed: rows of the old name are doubled" sink=influ
 ```
 
 Un arranque solo hace a cada almacén preguntas acotadas: las filas candidatas
-de la poda, que tardaron 0,42 segundos en el InfluxDB 3 de producción el
+de la poda, que tardaron de 0,42 a 0,48 segundos en el InfluxDB 3 de producción el
 2026-12-09 y se preguntan en cada arranque hasta que la poda se aplica, o a
 Elasticsearch solo las ejecuciones con una fila esperando aprobación; y los
 últimos treinta días de ids bajo dos nombres, 0,035 segundos allí. A GitHub no
