@@ -1687,28 +1687,43 @@ GitHub escribe antes de la primera marca de tiempo, para que buscar una palabra
 no falle porque la palabra estuviera coloreada.
 
 Una línea impresa sin marca de tiempo propia, como la segunda y siguientes de un
-resumen JSON, se fecha un microsegundo después de la línea anterior, así que las
-líneas de un resumen conservan su orden y cada una su propia fila. Hasta 2.10.0
-cada una se fechaba cuando terminó el job: Loki guarda una línea por marca de
-tiempo y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una
-fila por instante. Un microsegundo porque PostgreSQL no guarda un instante más
-fino. GitHub marca el tiempo con una décima de microsegundo, así que una línea
-que marcó menos de un microsegundo después de una sin marca puede quedar antes
-que ella. Las líneas anteriores a la primera marca de tiempo que tiene la cola
-cuentan hacia atrás desde ella, y una cola sin ninguna cuenta hacia atrás desde
-que terminó el job.
+resumen JSON, se fecha en el primer microsegundo entero después de la línea
+anterior que no ocupa ninguna otra línea de la cola, así que las líneas de un
+resumen conservan su orden y cada una su propia fila. La última de esas líneas
+en la cola es la excepción: conserva el instante en que terminó el job, así que
+queda después de cada línea que imprimió el job, como siempre. Hasta 2.10.0
+cada una se fechaba cuando terminó el job: Loki guarda una entrada por instante
+y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una fila por
+instante, que tenía la última de ellas. Microsegundos enteros porque PostgreSQL
+no guarda un instante más fino, y el microsegundo al que trunca o redondea una
+línea con marca se le deja a ella. GitHub marca el tiempo con una décima de
+microsegundo, así que una línea que marcó a pocos microsegundos de la línea a la
+que sigue una sin marca puede quedar antes que esa línea sin marca, que
+conserva su fila igualmente. Dos líneas con marca dentro de un mismo
+microsegundo siguen compartiendo una fila en PostgreSQL y en el fichero SQL, 4
+de las 176.256 líneas con marca que tenía el Loki de producción, porque mover
+una dejaría su fila anterior en cada almacén que guarda nanosegundos. El
+instante en que termina el job es un segundo entero, y en 5 de los 645 jobs con
+esas líneas cayó hasta 0,2 s antes de la última línea con marca. Las líneas
+anteriores a la primera marca de tiempo que tiene la cola cuentan hacia atrás
+desde ella, y una cola sin ninguna cuenta hacia atrás desde que terminó el
+job.
 
-Un log que guardó una versión anterior y que 2.11.0 vuelve a leer conserva sus
-líneas sin marca en el instante en que terminó el job junto a las mismas líneas
-en sus instantes nuevos, en cada almacén que guarda `gh_job_log` (todos menos
-InfluxDB, que lo deja fuera salvo que se cambie su `exclude`) y en Loki: una
-línea suelta al final de cada uno de esos jobs en PostgreSQL, el fichero SQL y
-Elasticsearch, que guardaban una fila en ese instante, y cada línea sin marca
-distinta en Loki. Dos lecturas llegan
-a esos logs: la primera pasada de `joblogs` tras actualizar, cuya ventana de dos
-cadencias aún no cubre el fichero de caché, y un backfill, que lee cada log que
-GitHub conserva todavía, noventa días por defecto. Nada quita esas filas, porque
-lo que se guarda es solo la cola de un job fallido.
+A Loki se envía cada línea sin marca de tiempo en el instante en que terminó el
+job, como hasta 2.10.0, y un texto que se repite allí un nanosegundo después del
+anterior, así que conserva las líneas repetidas que antes descartaba. Se envían
+en el orden en que el job las imprimió, las repetidas después del resto, y Loki
+no documenta ningún orden para las entradas de un mismo instante salvo que
+`increment_duplicate_timestamp` esté activado.
+
+Un log que guardó una versión anterior y que 2.11.0 vuelve a leer, en la primera
+pasada de `joblogs` tras actualizar, cuya ventana de dos cadencias aún no cubre
+el fichero de caché, o en un backfill, no deja nada junto a lo que guardó. En
+cada almacén que guarda `gh_job_log` (todos menos InfluxDB, que lo deja fuera
+salvo que se cambie su `exclude`) la fila del instante en que terminó el job se
+escribe de nuevo con la misma línea, y las demás líneas ocupan filas propias. A
+Loki se le envían las líneas que tiene en los instantes en que las tiene, que
+guarda una vez, y solo gana las líneas repetidas que descartó.
 
 El log de cada job fallido se lee una vez. La ventana abarca dos cadencias, así
 que un fallo de la última cadencia está también en la pasada siguiente, y cada

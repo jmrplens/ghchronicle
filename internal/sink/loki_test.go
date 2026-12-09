@@ -82,6 +82,62 @@ func TestLokiOrdersEntriesInEachStream(t *testing.T) {
 	}
 }
 
+// TestLokiPushesAPointAtItsEvent: a point with an Event is sent at it rather
+// than at its row's instant, and the entries of one instant keep the order
+// they were handed in, which is the order a job printed the lines without a
+// timestamp that share its completed_at.
+func TestLokiPushesAPointAtItsEvent(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	completed := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	var points []Point
+	var want []string
+	// Enough lines, between stamped ones handed newest first, that a sort
+	// that is not stable reorders them.
+	for i := range 200 {
+		line := fmt.Sprintf("line %03d", i)
+		points = append(points, Point{
+			Measurement: "gh_job_log", Tags: map[string]string{"run": "1"},
+			Fields: map[string]any{"line": line},
+			Time:   completed.Add(-time.Duration(200-i) * time.Microsecond), Event: completed,
+		}, Point{
+			Measurement: "gh_job_log", Tags: map[string]string{"run": "1"},
+			Fields: map[string]any{"line": "stamped"}, Time: completed.Add(-time.Duration(i+1) * time.Second),
+		})
+		want = append(want, line)
+	}
+	if _, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), points); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	v := got.Streams[0].Values
+	if len(v) != len(points) {
+		t.Fatalf("pushed %d entries, want %d", len(v), len(points))
+	}
+	for i, e := range v[:200] {
+		if want := strconv.FormatInt(completed.Add(-time.Duration(200-i)*time.Second).UnixNano(), 10); e[0] != want ||
+			!strings.HasPrefix(e[1], "stamped") {
+			t.Fatalf("entry %d is %s %q, want a point without an Event at its own instant, %s", i, e[0], e[1], want)
+		}
+	}
+	at := strconv.FormatInt(completed.UnixNano(), 10)
+	var order []string
+	for _, e := range v[200:] {
+		if e[0] != at {
+			t.Fatalf("an entry is at %s, want its Event %s", e[0], at)
+		}
+		order = append(order, strings.SplitN(e[1], " run=", 2)[0])
+	}
+	if !slices.Equal(order, want) {
+		t.Errorf("the entries of one instant are pushed in another order than they were handed in")
+	}
+}
+
 func TestLokiDropsEntriesLokiWouldReject(t *testing.T) {
 	var got lokiPush
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
