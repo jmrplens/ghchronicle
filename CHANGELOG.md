@@ -13,7 +13,7 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
-## 2.11.0 - 2026-12-09
+## 2.11.0 - 2026-12-10
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again; nothing in 2.11.0 rewrites a store on its own.** What
