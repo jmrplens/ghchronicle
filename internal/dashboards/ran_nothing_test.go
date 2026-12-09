@@ -19,7 +19,7 @@ import (
 // which an earlier release wrote lasting its whole wait and a backfill of
 // 2.11.0 rewrote saying it ran nothing, a store that merges the fields of a
 // row keeping the duration, a failure an earlier release wrote with no
-// jobless column value, and a startup_failure.
+// jobless column value, a startup_failure and a run that timed out.
 const ranNothingRows = `
 CREATE TABLE gh_workflow_run (repo, time, conclusion, jobless, duration_seconds);
 INSERT INTO gh_workflow_run VALUES
@@ -27,14 +27,15 @@ INSERT INTO gh_workflow_run VALUES
  ('site', 2, 'failure', 0, 60),
  ('site', 3, 'failure', 1, 2592008),
  ('site', 4, 'failure', NULL, 60),
- ('site', 5, 'startup_failure', 0, 60);
+ ('site', 5, 'startup_failure', 0, 60),
+ ('site', 6, 'timed_out', 0, 60);
 `
 
 // TestTheSQLTilesCountAFailureThatRanNothingAsUndecided runs the success rate
 // and the undecided count of the InfluxDB dashboard over those rows in
-// SQLite: two failures decided against one success, and the failure that ran
-// nothing undecided, the startup_failure being its workflow file's failure
-// whatever it listed.
+// SQLite: four failures decided against one success, the startup_failure
+// being its workflow file's failure whatever it listed and the timeout a
+// failure as GitHub shows it, and the failure that ran nothing undecided.
 func TestTheSQLTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("sqlite3"); err != nil {
@@ -55,7 +56,7 @@ func TestTheSQLTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
 	// SQLite has no median, and a mean of the rows it keeps says as well
 	// which rows those are: the 30 days of the run that ran nothing are not
 	// among them.
-	for name, want := range map[string]string{ciSuccessRate: "33.3333333333333", ciUndecidedRuns: "1", ciRunTime: "60.0"} {
+	for name, want := range map[string]string{ciSuccessRate: "20.0", ciUndecidedRuns: "1", ciRunTime: "60.0"} {
 		sql, found := byName[name]
 		if !found {
 			t.Fatalf("no query of %s among %v", name, byName)
@@ -82,6 +83,8 @@ var increaseOver = regexp.MustCompile(`increase\(([a-z_]+\{[^}]*\})\[\$__range\]
 // TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided evaluates the
 // undecided count and the success rate's denominator over the series the
 // exporter serves for the same runs: the jobless label only where it is true.
+// A startup_failure is a failure whatever that label says: the collector never
+// sets it there, and a series that carried it would still be a failure.
 func TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) {
 	t.Parallel()
 	run := func(conclusion string, jobless bool, n float64) promSample {
@@ -94,6 +97,7 @@ func TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) 
 	series := []promSample{
 		run("success", false, 5), run("failure", false, 3), run("failure", true, 7),
 		run(cancelledRun, false, 2), run(cancelledRun, true, 1), run("startup_failure", true, 4),
+		run("timed_out", false, 6),
 	}
 	raw := asJSON(t, mustPanel(t, rendered(t, "prometheus"), ciStats)["targets"])
 	exprs := map[string]string{}
@@ -110,7 +114,7 @@ func TestThePrometheusTilesCountAFailureThatRanNothingAsUndecided(t *testing.T) 
 			exprs[ciSuccessRate] = denominator
 		}
 	}
-	for name, want := range map[string]float64{ciUndecidedRuns: 2 + 1 + 7, ciSuccessRate: 5 + 3} {
+	for name, want := range map[string]float64{ciUndecidedRuns: 2 + 1 + 7, ciSuccessRate: 5 + 3 + 4 + 6} {
 		expr, found := exprs[name]
 		if !found {
 			t.Fatalf("no query of %s in %s", name, raw)

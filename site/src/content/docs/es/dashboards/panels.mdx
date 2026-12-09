@@ -428,7 +428,8 @@ Lee `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 ## Continuous integration
 
 Quince paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
-acabaron bien o mal, las canceladas y omitidas al lado con las que una versión
+acabaron bien o mal, siendo un fallo, como lo muestra GitHub, una ejecución que
+agotó su tiempo o que GitHub no pudo arrancar, un `startup_failure`, las canceladas y omitidas al lado con las que una versión
 anterior guardó mientras esperaban aprobación y todo fallo que no ejecutó
 ningún job, duración, espera en
 cola, almacenamiento de artefactos y tamaño de la caché, las siete como un solo
@@ -440,6 +441,29 @@ declarados sin ejecuciones en el rango, los artefactos creados en el tiempo y
 cuánto del almacenamiento de artefactos se llegó a contar.
 
 ![La sección Continuous integration: un grupo de tarjetas con 1,43 mil ejecuciones, un 89,0 por ciento de éxito, 71 ejecuciones sin resolver, 15,3 minutos por ejecución, 35 segundos de espera en cola, 141 mebibytes de artefactos recorridos y 3,08 gibibytes de caché; ejecuciones por día según su resultado; duración y espera en cola en el tiempo; almacenamiento de artefactos en el tiempo con una línea por repositorio; las tablas de workflows, jobs más lentos y pasos más lentos; el tiempo en ejecuciones sin éxito por repositorio junto a los workflows que fallan una y otra vez, cada uno con el nombre de su fichero; los jobs que pasaron al reintentarse, encabezados por Benchmark en edge-cache con 4; los pasos que fallan junto a los dos workflows inactivos en el rango, uno de ellos desactivado; artefactos creados por día y el recuento de artefactos](../../../../assets/dashboards/continuous-integration.png)
+
+Un `startup_failure` es un fichero de workflow que GitHub no pudo arrancar, que
+no ejecuta ningún job y falla en el acto: producción tenía 350 en los treinta
+días hasta el 2026-12-09, 307 de ellos del labeler de un mismo repositorio, y hasta
+2.11.0 la tasa de éxito los dejaba fuera de sus dos mitades, y marcaba 94,3 %
+donde con ellos marca 92,1 (92,9 frente a 92,1 en noventa días). Todo panel que
+distingue los fallos lo cuenta como uno, y también una ejecución que agotó su
+tiempo: "Workflows that keep failing", "Time on unsuccessful runs" y "Commits
+behind a red branch" ya lo hacían. Nunca es un fallo que no ejecutó ningún job,
+que es cosa solo de la conclusión `failure`: ninguna de esas 350 filas lleva
+`jobless` a true. "Runs by outcome over time" conserva la palabra de GitHub
+para cada conclusión y dibuja los tres fallos en tonos de rojo.
+
+La tabla Workflows cuenta en Runs toda ejecución del rango, sea cual sea su
+conclusión, y en Not successful cada una de ellas que no concluyó success: los
+fallos, y también las ejecuciones que no decidieron nada, canceladas, omitidas,
+guardadas mientras esperaban aprobación o falladas sin ejecutar ningún job, que
+la tasa de éxito deja fuera de sus dos mitades. Así que Not successful sobre
+Runs es toda ejecución que no pasó, no lo que deja la tasa de éxito.
+Elasticsearch dibuja en su lugar una tasa de éxito, la parte de todas las
+ejecuciones que acabaron bien. Duration es la mediana del tiempo desde el
+inicio de una ejecución hasta su final, sin los fallos que no ejecutaron ningún
+job, cuyo tiempo fue una espera.
 
 La espera en cola es una cifra de job. La de la ejecución mete la espera dentro
 de la duración, así que una ejecución que tardó veinte minutos porque un job
@@ -456,7 +480,8 @@ Dos de ellos son los primeros que hay que mirar. "Workflows that keep failing"
 no va de flakiness: medido, dos workflows habían fallado en todas y cada una de
 sus ejecuciones, decenas de ejecuciones cada uno, y nadie los había apagado.
 Lista un workflow en cuanto ha fallado más de tres veces en el rango, siendo un
-fallo cualquier conclusión que no sea success, y los cinco almacenes hacen esa
+fallo cualquier conclusión que no sea success, entre ellas una que agotó su
+tiempo y un fallo de arranque, y los cinco almacenes hacen esa
 misma pregunta. Una ejecución cancelada por concurrencia o saltada por su propia
 condición no decidió nada y queda fuera de las dos cuentas: hasta 2.8.1 era un
 fallo, y un workflow saltado 349 veces de 350 y que nunca falló marcaba 99,7 %.
@@ -914,7 +939,12 @@ la altura que tiene el pastel los once tipos de un mes caben enteros a 360
 píxeles. Cada tipo es un sector con un color propio y con su propio nombre en
 todos los almacenes: la consulta responde una fila por tipo, y el panel hace de
 cada fila un campo, porque Grafana colorea un pastel por campo y una columna de
-cuentas es un solo campo, que pintaba todos los sectores del mismo verde.
+cuentas es un solo campo, que pintaba todos los sectores del mismo verde. La
+leyenda escribe cada parte con un decimal: Grafana la escribe con los decimales
+del campo, ninguno si no se fijan, y el sector `other` de producción, 22
+eventos de 7.329 en treinta días, se leía "other 0%" el 2026-12-09, como si
+estuviera vacío, donde es un 0,3 %. Un tipo de un evento entre varios miles,
+que Elasticsearch dibuja como sector propio, sigue leyéndose 0,0 %.
 
 Los dos últimos paneles son el espejo de la sección de estrellas: las estrellas
 que dio esta cuenta, no las que recibió, por lenguaje y por proyecto, fechadas

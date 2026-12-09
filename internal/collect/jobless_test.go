@@ -395,3 +395,23 @@ func TestAHeldFailurePastItsLifetimeWaitsForItsListing(t *testing.T) {
 		t.Errorf("%+v, want the run final once written", h)
 	}
 }
+
+// TestOnlyAFailureIsEverJobless: a startup_failure runs no job either, a
+// workflow file GitHub could not start, and is the failure of that file,
+// which the dashboards count among the failures beside failure and timed_out.
+// So whatever its listing named, no conclusion but failure is jobless: on
+// 2026-12-09 none of production's 358 startup_failure rows was.
+func TestOnlyAFailureIsEverJobless(t *testing.T) {
+	t.Parallel()
+	for _, conclusion := range []string{
+		"success", "failure", "timed_out", "startup_failure", "cancel" + "led", "skipped",
+		"action_required", "neutral", "stale",
+	} {
+		for _, none := range []bool{false, true} {
+			want := none && conclusion == "failure"
+			if got := runJobless(&runRow{Conclusion: conclusion}, none); got != want {
+				t.Errorf("%s, a listing naming no job %v: jobless %v, want %v", conclusion, none, got, want)
+			}
+		}
+	}
+}

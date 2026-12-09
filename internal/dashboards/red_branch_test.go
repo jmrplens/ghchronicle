@@ -77,11 +77,14 @@ INSERT INTO gh_commit VALUES
  ('acme/site', 'site', 'alice', 6, 'two', 'two', '', 'FAILURE'),
  ('alice/site', 'site', 'alice', 7, 'rerun', 'rerun', '', 'FAILURE'),
  ('alice/site', 'site', 'alice', 8, 'slow', 'slow', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 9, 'unapproved', 'unapproved', '', 'FAILURE');
+ ('alice/site', 'site', 'alice', 9, 'unapproved', 'unapproved', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', 10, 'unread', 'unread', '', 'FAILURE');
 INSERT INTO gh_workflow_run VALUES
  -- a fork's pull request nobody approved, which GitHub failed without
  -- running a job: no run failed
  ('alice/site', 'site', 9, 'failure', 91, 91, 'unapproved', 'run/91', 1),
+ -- a workflow file GitHub could not start, which ran no job and failed
+ ('alice/site', 'site', 10, 'startup_failure', 92, 92, 'unread', 'run/92', 0),
  -- canceled with nothing failed in it, skipped, and stored while it waited
  -- for approval: no run failed
  ('alice/site', 'site', 1, 'CANCELED', 11, 11, 'undecided', 'run/11', NULL),
@@ -143,7 +146,7 @@ func TestRedBranchListsOnlyCommitsWithAFailedRun(t *testing.T) {
 		t.Fatalf("sqlite3: %v\n%s", err, out)
 	}
 	got := strings.ReplaceAll(strings.TrimSpace(string(out)), "\r", "")
-	want := "slow,1,81,run/81\nrerun,2,61,run/61\ntwo,1,71,run/71\n" +
+	want := "unread,1,92,run/92\nslow,1,81,run/81\nrerun,2,61,run/61\ntwo,1,71,run/71\n" +
 		"timeout,1,41,run/41\ntwo,2,6,run/100\nhalfway,1,21,run/21"
 	if got != want {
 		t.Errorf("the table lists\n%s\nwant\n%s", got, want)

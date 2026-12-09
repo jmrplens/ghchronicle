@@ -409,6 +409,13 @@ func piechart(a panelArgs, o Opts) map[string]any {
 	p["fieldConfig"] = map[string]any{
 		"defaults": map[string]any{
 			"unit": optString(o, "unit", "short"), "color": map[string]any{"mode": panelClassicPalette},
+			// The legend writes each share with the field's decimals, none
+			// unless set (Grafana's PieChartPanel, percentOfTotal.toFixed), so
+			// production's `other` of 22 events in 7,329 over thirty days, 0.3
+			// per cent, read "other 0%" on 2026-12-09, a slice the reader took
+			// for an empty one. One decimal draws it as 0.3%, at the cost of a
+			// tooltip writing a count as 22.0.
+			"decimals": 1,
 			"custom": map[string]any{"hideFrom": map[string]any{
 				"legend": false, "tooltip": false, "viz": false,
 			}},

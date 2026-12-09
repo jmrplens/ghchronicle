@@ -392,7 +392,8 @@ Reads `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 ## Continuous integration
 
 Fifteen panels: run count, success rate over the runs that succeeded or
-failed, the canceled and skipped runs beside it with any an earlier release
+failed, a run that timed out or that GitHub could not start, a
+`startup_failure`, being a failure as GitHub shows it, the canceled and skipped runs beside it with any an earlier release
 stored while it waited for approval and every failure that ran no job, run
 duration, queue wait,
 artifact storage and cache size, all seven as one group; then the same figures
@@ -404,6 +405,28 @@ the range, the artifacts created over time, and how much of the artifact
 storage was actually counted.
 
 ![The Continuous integration section: a tile group reading 1.43 thousand runs, an 89.0 percent success rate, 71 undecided runs, 15.3 minutes per run, 35 seconds of queue wait, 141 mebibytes of artifacts walked and 3.08 gibibytes of cache, runs per day by outcome, run duration and queue wait over time, artifact storage over time with a line per repository, the workflows, slowest jobs and slowest steps tables, the time on unsuccessful runs per repository beside the workflows that keep failing, each named by its file, the jobs that passed on a re-run led by Benchmark in edge-cache with 4, the failing steps beside the two workflows idle in the range, one of them disabled, artifacts created per day and the artifact counts](../../../assets/dashboards/continuous-integration.png)
+
+A `startup_failure` is a workflow file GitHub could not start, which runs no
+job and fails at once: production held 350 of them over the thirty days to
+2026-12-09, 307 of them one repository's labeler, and up to 2.11.0 the success rate
+left them out of both its halves, reading 94.3 % where it reads 92.1 with them
+(92.9 against 92.1 over ninety days). Every panel that tells the failures apart
+counts it, and a run that timed out, as one: "Workflows that keep failing",
+"Time on unsuccessful runs" and "Commits behind a red branch" already did. It
+is never a failure that ran no job, which is the `failure` conclusion's alone:
+none of those 350 rows carries `jobless` true. "Runs by outcome over time"
+keeps GitHub's word for each conclusion and draws the three failures in shades
+of red.
+
+The Workflows table counts every run in the range under Runs, whatever its
+conclusion, and under Not successful every one of those that did not conclude
+success: the failures, and as well the runs that decided nothing, canceled,
+skipped, stored while they waited for approval or failed without running a job,
+which the success rate leaves out of both its halves. So Not successful over
+Runs is every run that did not pass, not what the success rate leaves.
+Elasticsearch draws a success rate in its place, the share of every run that
+succeeded. Duration is the median time from a run's start to its end, without
+the failures that ran no job, whose time was a wait.
 
 Queue wait is a job-level number. The run-level figure folds the wait into the
 duration, so a run that took twenty minutes because one job waited eighteen for
@@ -419,7 +442,8 @@ Two of these are the ones worth looking at first. "Workflows that keep failing"
 is not about flakiness: measured, two workflows had failed on every single run
 they ever had, dozens of runs apiece, and nobody had switched them off. It
 lists a workflow once it has failed more than three times in the range, a
-failure being any conclusion but success, and all five stores ask that same
+failure being any conclusion but success, a timeout and a startup failure
+among them, and all five stores ask that same
 question. A run canceled by concurrency or skipped by its own condition decided
 nothing and is left out of both counts: until 2.8.1 it was a failure, and a
 workflow skipped 349 times in 350 and never failed read 99.7 %. So is a run an
@@ -847,7 +871,12 @@ placed under the chart wraps, and at the height the pie has, the eleven types
 of a month all fit at 360 pixels. Each type is a slice in a color of its own
 and under its own name in every store: the query answers a row per type, and
 the panel makes each row a field, because Grafana colors a pie by field and a
-column of counts is one field, which drew every slice the same green.
+column of counts is one field, which drew every slice the same green. The
+legend writes each share to one decimal: Grafana writes it with the field's
+decimals, none unless set, and production's `other` slice of 22 events in
+7,329 over thirty days read "other 0%" on 2026-12-09, as though it were empty,
+where it is 0.3 %. A type of one event in several thousand, which
+Elasticsearch draws as a slice of its own, still reads 0.0 %.
 
 The last two panels are the mirror of the stars section: what this account
 starred rather than what was starred, by language and by project, dated when

@@ -379,6 +379,33 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   published say what they count. The Continuous integration and Security
   screenshots are retaken from the demonstration account on this release's
   dashboard.
+- **Dashboards: a run that timed out or that GitHub could not start is a
+  failure in the success rate, as GitHub shows it.** The success rate was the
+  runs that succeeded over those that succeeded or concluded `failure`, so a
+  `startup_failure`, a workflow file GitHub could not start, and a `timed_out`
+  were in neither half: production's 350 startup failures of the thirty days
+  to 2026-12-09, 307 of them one repository's labeler, read 94.3 % where with
+  them it reads 92.1, with 1,160 failures decided against 810; over ninety
+  days 92.9 against 92.1, 3,221 failures against 2,867 (no run timed out in
+  either). The tile counts both now in all five stores. "Workflows that keep
+  failing", "Time on unsuccessful runs" and "Commits behind a red branch"
+  already counted them, and the tests now say so with a startup failure in
+  their fixtures. A `startup_failure` lists no job and is never `jobless`,
+  which only a `failure` is: none of production's 358 such rows carries it
+  true, and the collector already wrote it false, as its test holds. "Runs by
+  outcome over time" draws `startup_failure` in red beside `failure` and
+  `timed_out`, where it took a color of the palette's. The Workflows table
+  says what each column counts: Runs every run in the range, Not successful
+  every one that did not conclude success, the canceled, skipped, waiting and
+  jobless ones included, which the success rate leaves out of both halves, so
+  the two do not add up to each other, and Duration the median from start to
+  end without the failures that ran no job; Elasticsearch says its success
+  rate there is over every run. The Events by type legend writes each share
+  to one decimal: Grafana writes it with the field's decimals, none unless
+  set, and production's `other` slice, 22 events of 7,329 over thirty days,
+  read "other 0%" as though it were empty, where it is 0.3 %. A type of one
+  event in several thousand, which Elasticsearch draws as a slice of its own,
+  still reads 0.0 %, and the tooltip writes a count as 22.0.
 - **Dashboards: the InfluxDB dashboard answers on InfluxDB 3 Core or
   Enterprise 3.4 and later, every panel of it.** 3.4.0 reads a bare `user` as
   SQL's `USER`, a function it does not have, and refused the three star panels

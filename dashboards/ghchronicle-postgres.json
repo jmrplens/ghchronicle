@@ -5020,7 +5020,7 @@
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed, a run that timed out or that GitHub could not start, a startup_failure, being a failure as GitHub shows it: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5283,7 +5283,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure') AND NOT (conclusion = 'failure' AND (to_jsonb(gh_workflow_run) -\u003e\u003e 'jobless')::boolean IS TRUE) THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM gh_workflow_run AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
+              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure', 'timed_out', 'startup_failure') AND NOT (conclusion = 'failure' AND (to_jsonb(gh_workflow_run) -\u003e\u003e 'jobless')::boolean IS TRUE) THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM gh_workflow_run AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
               "refId": "B"
             },
             {
@@ -5332,7 +5332,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
+          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. Each conclusion is GitHub's own word, and the three that are failures, failure, timed_out and startup_failure, a workflow file GitHub could not start, are shades of red. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5441,6 +5441,21 @@
                     "id": "color",
                     "value": {
                       "fixedColor": "dark-red",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "startup_failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "semi-dark-red",
                       "mode": "fixed"
                     }
                   }
@@ -5683,7 +5698,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "",
+          "description": "One row per workflow file of each repository, the thirty with the most runs in the range. Runs is every run of it in the range, whatever its conclusion. Not successful is the runs among those that did not conclude success: the failures, the runs that timed out and those GitHub could not start, a startup_failure, and beside them the runs that decided nothing, canceled by a newer push, skipped by their own condition, stored while they waited for approval or failed without running a job, which the success rate above leaves out of both its halves. So Not successful over Runs is not what that rate leaves: it is every run that did not pass. Duration is the median time from a run's start to its end, without the failures that ran no job, whose time was a wait.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -15650,6 +15665,7 @@
                   "viz": false
                 }
               },
+              "decimals": 1,
               "unit": "short"
             },
             "overrides": []
