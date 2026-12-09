@@ -18,8 +18,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again; nothing in 2.11.0 rewrites a store on its own.** What
   changes what is written (a run waiting for approval held, a repository known
-  by its id, `repo_id` on five account-wide measurements) takes effect at the
-  first start and needs nothing done. What changes rows already stored, the
+  by its id, `repo_id` on five account-wide measurements, `jobless` on a
+  workflow run) takes effect at the
+  first start and needs nothing done, but for the runs an earlier release
+  stored that ran nothing, which only a backfill of `actions` reads again
+  (below). What changes rows already stored, the
   prune of superseded runs and the rows a renamed repository left under both
   names, both below, is applied only by `-migrate -yes`: never by a start,
   under any `migrate` setting, nor by the Action's ordinary runs. The Action
@@ -55,8 +58,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   deleted (a 404 or 410: no row, it ran nothing), or is 35 days old, when it is
   asked one last time and let go: a run that still waits then has run nothing
   and gets no row. A run closed without approval, or expired, is written as
-  `failure` at the close or the expiry with the wait as its duration, and an
-  approved one as its new attempt with its jobs. Once a
+  the `failure` GitHub reports at the close or the expiry, with `jobless`
+  true and no duration (below), and an approved one as its new attempt with
+  its jobs. Once a
   day per repository the listing `status=action_required` holds what no page
   showed, which also re-seeds the held set after an upgrade, a stop or a
   backfill. A hold is kept at once; a release only once every sink took the
@@ -80,9 +84,56 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   Runs started by Copilot waited back to 2026-03-08. Such a run is held its 35
   days and let go without a row. The four runs held in production are of their
   pull request's current head and should fail at about 13:15 UTC on
-  2027-01-03. An expired run is a `failure` lasting 30 days, as GitHub reports
-  it, so a repository that gets fork pull requests nobody approves shows them
-  in "Workflows that keep failing".
+  2027-01-03.
+- **A run nobody approved is neither a success nor a failure, and lasts no
+  time.** GitHub concludes it `failure`, at the expiry or at the close, having
+  run nothing, and nothing else in its answers says so: on 2026-12-09
+  microsoft/vscode run 42569215048, expired 30 days and 8 s after it was
+  created, answered attempt 1, a job listing of `total_count` 0, a check suite
+  of no check run and a timing of 2,592,008,000 ms, so it was a failure lasting
+  30 days, in "Workflows that keep failing", below every success rate and in
+  every mean of a run's duration. Every run's row now carries `jobless`, a
+  field, true when the run concluded `failure` and the job listing every pass
+  already asks named no job of its attempt, false otherwise; on every row, so
+  that the column the panels name exists from the first pass on, which writes
+  the newest runs of every repository. A failure's row is written only once
+  its listing has answered, now or in a pass the cache file remembers, which
+  keeps that answer beside the runs whose jobs were written: a failure is
+  listed past the twenty runs a repository a sweep lists the jobs of, which an
+  expired run, created 30 days before, is always behind on the first sweep and
+  on every run of the Action, and by a backfill told not to read jobs, which
+  writes none of them (one request a failure: 894 of production's 18,046 runs
+  of the 30 days to 2026-12-09); a failure whose listing fails waits for the
+  next pass, as a run whose end is not known does; and a failed run a cache
+  file of an earlier release remembers is listed once more. Written before its
+  listing answered, it was counted as a failure by the exporter for good, kept
+  the whole wait as its duration in the stores that merge a later row's
+  fields, and became a failure again in Elasticsearch, which replaces a
+  document whole. A `failure` with `jobless` true carries no
+  `duration_seconds`, and every dashboard counts it beside the runs that
+  decided nothing: the success rate leaves it out, "Undecided runs" counts it,
+  "Workflows that keep failing", "Time on unsuccessful runs" and "Commits
+  behind a red branch" leave it out, "Runs by outcome over time" draws it as
+  its own series, `ran no job`, in all five stores (the exporter labels its
+  runs `jobless="true"`, and no other), and "Run duration", "Run duration over
+  time" and the Workflows table leave its duration out in InfluxDB and
+  PostgreSQL, where one an earlier release wrote keeps the wait after a
+  backfill rewrites it. The job listing cannot tell
+  a run nobody approved from one GitHub could not start: production's store
+  held 155 failed runs with no job row on 2026-12-09, of which 54 listed no job
+  on GitHub, 23 the fork pull requests of jmrplens/gitlab-mcp-server closed
+  without approval and 31 a burst GitHub failed in 50 to 62 s on 2026-11-09,
+  on push, schedule, workflow_dispatch and Dependabot, whose check suites
+  answer as the expired run's does. Those ran nothing either and count the
+  same; a `startup_failure` keeps its meaning, a workflow file GitHub could not
+  read. A row written before 2.11.0 has no `jobless` and is the failure GitHub
+  reported until it is read again, which an ordinary pass, reading its two
+  hours, does not do: a backfill of `actions` with `backfill.jobs: false` over
+  the range the store holds lists the job listing of each failure alone, and
+  production's 54 such runs, from 2026-10-16 to 2026-11-09, take a `since` of
+  60 days, where the whole store, back to 2025-10-30, holds 5,960 failures. Rewritten, such a
+  row keeps its old duration in Graphite, which no panel there can leave out,
+  and Loki holds the new line, "without running a job", beside the old one.
 - **A renamed or transferred repository is read on under its new name
   without reading its history whole again.** The state file now keeps each
   repository's GitHub id (`repo_ids`) at every discovery, archived ones set
@@ -290,7 +341,7 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   so. Languages starred leaves out the stars of a repository GitHub detects no
   language in, the fourth bar of production's 98 stars, in the four stores
   that draw it. A run stored while it waited for approval counts as undecided,
-  no longer as a failure in "Workflows that keep failing", its twins and
+  as does one nobody approved (above), no longer as a failure in "Workflows that keep failing", its twins and
   "Commits behind a red branch", whose filter became a `CASE`: InfluxDB 3
   Enterprise 3.12.3 answers `NOT IN` (three values)
   `OR conclusion = 'cancelled'` with the canceled runs alone, and the table

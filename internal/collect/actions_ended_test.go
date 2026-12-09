@@ -46,7 +46,7 @@ func TestARunGitHubMovedIsDatedWhereItFinished(t *testing.T) {
 		_, _ = w.Write([]byte(`{"billable":{"UBUNTU":{"total_ms":0,"jobs":1}},"run_duration_ms":58000}`))
 	})
 	all := []runRow{movedRun()}
-	points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, all, nil)
+	points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, all, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestOnlyARunThatLastedLongerThanARunCanIsAskedItsTiming(t *testing.T) {
 	for _, lasted := range []time.Duration{74202 * time.Second, runLifetime} {
 		r := movedRun()
 		r.UpdatedAt = r.RunStartedAt.Add(lasted)
-		points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{r}, nil)
+		points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{r}, nil, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestAMovedRunWhoseTimingIsRefusedKeepsItsRowWithoutADuration(t *testing.T) 
 		f.status(movedTiming, code, "gone")
 		a := Actions{Refusals: &Refusals{}}
 		for range 2 {
-			points, _, err := a.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun()}, nil)
+			points, _, err := a.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun()}, nil, true)
 			if err != nil {
 				t.Fatalf("%d: %v, want no failure", code, err)
 			}
@@ -127,7 +127,7 @@ func TestAMovedRunWhoseTimingFailedIsAFailure(t *testing.T) {
 	f.handle(secondTiming, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"run_duration_ms":58000}`))
 	})
-	points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil)
+	points, _, err := Actions{}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil, true)
 	if status, ok := errors.AsType[*ghapi.StatusError](err); !ok || status.Code != http.StatusBadGateway {
 		t.Fatalf("err = %v, want the 502", err)
 	}
@@ -141,7 +141,7 @@ func TestAMovedRunWhoseTimingFailedIsAFailure(t *testing.T) {
 	for _, code := range []int{http.StatusUnauthorized, http.StatusAccepted} {
 		f = newFixtureServer(t)
 		f.status(movedTiming, code, "no")
-		points, _, err = Actions{Refusals: &Refusals{}}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil)
+		points, _, err = Actions{Refusals: &Refusals{}}.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun(), second}, nil, true)
 		if err == nil {
 			t.Errorf("a %d at the timing was not said", code)
 		}
@@ -172,7 +172,7 @@ func TestAMovedRunIsStoredOnceWhateverItsTimingFirstAnswered(t *testing.T) {
 	a := Actions{Refusals: &Refusals{}}
 	instants := map[time.Time]bool{}
 	for pass := range 2 {
-		points, _, err := a.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun()}, nil)
+		points, _, err := a.runPoints(ctx(t), f.Client, testRepo, []runRow{movedRun()}, nil, true)
 		if (err != nil) != (pass == 0) {
 			t.Fatalf("pass %d: err = %v", pass, err)
 		}

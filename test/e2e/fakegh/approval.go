@@ -65,6 +65,15 @@ func (s *Server) waiting(r *http.Request) (answer, bool) {
 		return answer{}, false
 	}
 	switch r.URL.Path {
+	case repoPath + "/actions/runs/" + strconv.Itoa(WaitingRun) + "/jobs":
+		// Closed without an approval, the run ran nothing, and its listing
+		// names no job, as the 23 of jmrplens/gitlab-mcp-server closed so
+		// answered on 2026-12-09. Every other stage lists the approved
+		// attempt's.
+		if stage != Closed {
+			return answer{}, false
+		}
+		return s.render("actions_jobs_none.json"), true
 	case repoPath + "/actions/runs/" + strconv.Itoa(WaitingRun):
 		name, ok := waitingFixtures[stage]
 		if !ok {

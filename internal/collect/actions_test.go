@@ -145,7 +145,7 @@ func TestActionsDoesNotListTheJobsOfARunAlreadyWritten(t *testing.T) {
 		return n
 	}
 	expanded := map[RunKey]time.Time{}
-	sweep := Actions{Jobs: true, Expanded: expanded, Walk: Walk{Pages: 1}}
+	sweep := Actions{Jobs: true, Expanded: expanded, Jobless: map[RunKey]bool{}, Walk: Walk{Pages: 1}}
 
 	points, err := sweep.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
@@ -240,7 +240,7 @@ func TestASweepThatFailedKeepsTheJobsItHadAlreadyCollected(t *testing.T) {
 	f.status("/repos/octocat/hello-world/actions/runs/1000163134/jobs", http.StatusBadGateway, "boom")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163132/jobs", "actions_jobs.json")
 	expanded := map[RunKey]time.Time{}
-	sweep := Actions{Jobs: true, Expanded: expanded, Walk: Walk{Pages: 1}}
+	sweep := Actions{Jobs: true, Expanded: expanded, Jobless: map[RunKey]bool{}, Walk: Walk{Pages: 1}}
 
 	points, err := sweep.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err == nil {
@@ -253,9 +253,15 @@ func TestASweepThatFailedKeepsTheJobsItHadAlreadyCollected(t *testing.T) {
 		t.Errorf("remembered %v, want the two runs whose jobs were written and not the one that answered 502", expanded)
 	}
 	// One run that cannot list its jobs loses its jobs and nothing else: every
-	// run keeps its row, and so does the repository's total.
-	if n := len(only(t, points, "gh_workflow_run")); n != 3 {
-		t.Errorf("%d runs written beside the one whose jobs answered 502, want all 3", n)
+	// run keeps its row, and so does the repository's total. The one that
+	// failed is the exception: whether it ran anything only its listing says
+	// (see runPoints), so its row waits for the next pass, as a run whose end
+	// is not known does.
+	if n := len(only(t, points, "gh_workflow_run")); n != 2 {
+		t.Errorf("%d runs written beside the failure whose jobs answered 502, want the other 2", n)
+	}
+	if rows := runRows(points, 1000163134); len(rows) != 0 {
+		t.Errorf("the failure whose listing answered 502 was written as %v, before anything said whether it ran", rows)
 	}
 	if n := len(only(t, points, "gh_workflow_run_total")); n != 1 {
 		t.Errorf("%d totals, want the repository's one", n)
@@ -310,7 +316,7 @@ func TestActionsStopsAskingForJobsThatKeepBeingRefused(t *testing.T) {
 				}
 				f.status(fmt.Sprintf("/repos/octocat/hello-world/actions/runs/%d/jobs", all[i].ID), tc.status, "no")
 			}
-			points, expanded, err := Actions{Jobs: true}.runPoints(ctx(t), f.Client, testRepo, all, nil)
+			points, expanded, err := Actions{Jobs: true}.runPoints(ctx(t), f.Client, testRepo, all, nil, true)
 			if err == nil {
 				t.Error("every job listing was refused and nothing failed")
 			}
@@ -360,7 +366,7 @@ func TestActionsSkippedRunsDoNotCountAgainstTheCap(t *testing.T) {
 	f.file("/repos/octocat/hello-world/actions/runs/1000163135/jobs", "actions_jobs.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163134/jobs", "actions_jobs.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163132/jobs", "actions_jobs.json")
-	sweep := Actions{Jobs: true, MaxJobRuns: 1, Expanded: map[RunKey]time.Time{}, Walk: Walk{Pages: 1}}
+	sweep := Actions{Jobs: true, MaxJobRuns: 1, Expanded: map[RunKey]time.Time{}, Jobless: map[RunKey]bool{}, Walk: Walk{Pages: 1}}
 	for _, want := range []string{"1000163135", "1000163134", "1000163132"} {
 		if _, err := sweep.Collect(ctx(t), f.Client, testRepo, testNow); err != nil {
 			t.Fatal(err)
@@ -729,15 +735,21 @@ func TestActionsMaxJobRunsCapsTheExpansion(t *testing.T) {
 	f.file("/repos/octocat/hello-world/actions/runs", "actions_runs.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163135/jobs", "actions_jobs.json")
 	f.file("/repos/octocat/hello-world/actions/runs/1000163134/jobs", "actions_jobs.json")
+	f.file("/repos/octocat/hello-world/actions/runs/1000163132/jobs", "actions_jobs.json")
 	points, err := Actions{Jobs: true, MaxJobRuns: 1, Walk: Walk{Pages: 1}}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/1000163134/jobs")); n != 0 {
-		t.Errorf("second run's jobs fetched %d times with MaxJobRuns 1", n)
+	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/1000163132/jobs")); n != 0 {
+		t.Errorf("the third run's jobs fetched %d times with MaxJobRuns 1", n)
 	}
-	if len(only(t, points, "gh_workflow_job")) != 2 {
-		t.Error("only the first run's jobs should be present")
+	// The second is a failure, which is listed past the cap, since only its
+	// listing says whether it ran anything: see jobsOf.
+	if n := len(f.calls("/repos/octocat/hello-world/actions/runs/1000163134/jobs")); n != 1 {
+		t.Errorf("the failure's jobs fetched %d times past the cap, want once", n)
+	}
+	if n := len(only(t, points, "gh_workflow_run")); n != 3 {
+		t.Errorf("%d runs written, want the 3 completed ones", n)
 	}
 }
 
@@ -1305,7 +1317,7 @@ func TestActionsSaysWhenItNeverAskedForSomeJobs(t *testing.T) {
 			}
 		}
 		a := Actions{Jobs: true, Since: testNow.Add(-tc.since)}
-		_, _, err := a.runPoints(ctx(t), f.Client, testRepo, all, nil)
+		_, _, err := a.runPoints(ctx(t), f.Client, testRepo, all, nil, true)
 		unasked, got := errors.AsType[*JobsUnaskedError](err)
 		if got != tc.want {
 			t.Errorf("%s: %t, want %t (%v)", tc.name, got, tc.want, err)

@@ -480,7 +480,8 @@ changes it.
 
 **The cache file only makes a pass cheaper.** `<state>-cache.bin`, beside the
 state file, keeps the client's conditional answers, the workflow runs whose
-jobs were written, the standing refusals and the page sizes `totals` set.
+jobs were written and whether each listing named a job (`jobless`, which a
+lost file lists again), the standing refusals and the page sizes `totals` set.
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
@@ -847,6 +848,22 @@ Verified, so nobody spends an afternoon on it again:
 - The run listing's order: newest created first, so a run created long before
   it finished sits deep in it. A sweep reads it to its window, not to a page
   count: seven pages of thirty lost 26 runs of a burst of 235 on 2026-11-14.
+- Whether a failed run waited for approval. GitHub concludes a run nobody
+  approved `failure`, at 30 days or when its pull request closes, and from
+  then on the run, its job listing (`total_count` 0), its check suite (no
+  check run) and its timing answer exactly as a run GitHub failed to start
+  does: 31 of those on 2026-11-09, push and schedule among them (2026-12-09).
+  The annotation the documentation promises hangs on no check run the API
+  serves. So a `failure` whose listing named no job of its attempt is written
+  with `jobless` true and no duration, and every dashboard counts it as
+  decided nothing (`ranNothing`), the run nobody approved and the run GitHub
+  could not start alike; the cache file keeps what each listing answered, for
+  Elasticsearch replaces a document whole. A failure's row waits for its
+  listing (`jobsOf`), which is asked past `MaxJobRuns` and by a backfill told
+  not to read jobs: written before, it stayed a failure in the exporter, which
+  cannot take a count back, and kept the wait as its duration in the stores
+  that merge a later row's fields. Every run's row carries the field, false
+  on all but those, so the column the panels name exists from the first pass.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month

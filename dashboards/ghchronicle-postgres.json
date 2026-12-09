@@ -5020,7 +5020,7 @@
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5283,7 +5283,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure') THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
+              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure') AND NOT (conclusion = 'failure' AND jobless IS TRUE) THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
               "refId": "B"
             },
             {
@@ -5291,7 +5291,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT COUNT(*) AS \"Undecided runs\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('cancelled', 'skipped', 'action_required')",
+              "rawSql": "SELECT COUNT(*) AS \"Undecided runs\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND (conclusion IN ('cancelled', 'skipped', 'action_required') OR (conclusion = 'failure' AND jobless IS TRUE))",
               "refId": "C"
             },
             {
@@ -5299,7 +5299,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})",
+              "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
               "refId": "D"
             },
             {
@@ -5332,7 +5332,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5445,6 +5445,21 @@
                     }
                   }
                 ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "ran no job"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "light-purple",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -5475,7 +5490,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), conclusion AS metric, COUNT(*) AS runs FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), CASE WHEN (conclusion = 'failure' AND jobless IS TRUE) THEN 'ran no job' ELSE conclusion END AS metric, COUNT(*) AS runs FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5537,7 +5552,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Median\", percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_seconds) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Median\", percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_seconds) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND NOT (conclusion = 'failure' AND jobless IS TRUE) GROUP BY 1 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5823,7 +5838,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_seconds) AS \"Duration\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name COLLATE \"C\" LIMIT 30",
+              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", percentile_cont(0.5) WITHIN GROUP (ORDER BY CASE WHEN NOT (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN duration_seconds END) AS \"Duration\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name COLLATE \"C\" LIMIT 30",
               "refId": "A"
             }
           ],
@@ -6169,7 +6184,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing, nor a failure that ran no job, which is what GitHub makes of a run nobody approved.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6300,7 +6315,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND conclusion NOT IN ('cancelled', 'skipped', 'action_required') GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name COLLATE \"C\", 3 LIMIT 20",
+              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", REPLACE(workflow, '.github/workflows/', '') COLLATE \"C\" AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url COLLATE \"C\") AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url COLLATE \"C\") AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND conclusion NOT IN ('cancelled', 'skipped', 'action_required') AND NOT (conclusion = 'failure' AND jobless IS TRUE) GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name COLLATE \"C\", 3 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -7711,7 +7726,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled, skipped or waiting for approval, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
+          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled, skipped or waiting for approval, and not as a failure that ran no job, which is what GitHub makes of a run nobody approved, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7887,7 +7902,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required') THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required') OR (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],

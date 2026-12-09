@@ -15,8 +15,10 @@ import (
 // with a success rate beside it. Each store is held here to the same
 // question: a failure is any conclusion but success and the three that decided
 // nothing, and a workflow is listed past keepsFailing of them. The third, a run
-// waiting for approval, joined in 2.11.0; the conclusions are written out here
-// rather than built from decidedNothing, which would pass whatever it said.
+// waiting for approval, joined in 2.11.0, and so did a failure that ran no job,
+// which is what GitHub makes of a run nobody approved; the conclusions are
+// written out here rather than built from decidedNothing, which would pass
+// whatever it said.
 func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, store := range AllStores() {
@@ -26,21 +28,27 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 		switch store.Name {
 		case "influxdb", "postgres":
 			want = []string{
-				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required')",
+				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required')" +
+					" AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
 				"REPLACE(workflow, '.github/workflows/', '')",
 				fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing),
 			}
 		case "prometheus":
 			want = []string{
-				`conclusion!~"success|` + cancelledRun + `|skipped|action_required"`,
-				`conclusion!~"` + cancelledRun + `|skipped|action_required"`, fmt.Sprintf("> %d", keepsFailing),
+				`conclusion!~"success|failure|` + cancelledRun + `|skipped|action_required"`,
+				`conclusion!~"failure|` + cancelledRun + `|skipped|action_required"`,
+				`or increase(github_workflow_runs_total{conclusion="failure",jobless!="true",`,
+				fmt.Sprintf("> %d", keepsFailing),
 			}
 		case "graphite":
 			want = []string{
 				fmt.Sprintf(`exclude(%s, "%s")`, runCounted, didNotFail()),
+				fmt.Sprintf(`scale(isNonNull(removeEmptySeries(%s)), -1)`, grRanNothing),
 				fmt.Sprintf(`"sum", ">", %d)`, keepsFailing),
 			}
-			if strings.Contains(text, ".failure.") {
+			// The failure conclusion is named once, by the failures that ran
+			// nothing, which are taken off the count.
+			if strings.Count(text, ".failure.") != 1 || !strings.Contains(grRanNothing, ".failure.") {
 				t.Errorf("graphite counts the failure conclusion alone, not every one that failed:\n%s", text)
 			}
 		case "elasticsearch":
@@ -74,8 +82,9 @@ func queriesOf(p map[string]any) string {
 // Elasticsearch twin over the runs of three workflows: one that failed four
 // times in five and was canceled once besides, one that failed once in two,
 // and one skipped every time, beside a run of the first stored while it waited
-// for approval. The first is the only row, with the failures and the share the
-// SQL stores select.
+// for approval and two GitHub failed without running a job, as it does a run
+// nobody approved. The first is the only row, with the failures and the share
+// the SQL stores select.
 func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 	t.Parallel()
 	var docs []esDoc
@@ -87,6 +96,10 @@ func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 	}
 	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success", "action_required"} {
 		run("ci.yml", c)
+	}
+	for range 2 {
+		run("ci.yml", "failure")
+		docs[len(docs)-1]["jobless"] = true
 	}
 	run("pages.yml", "failure")
 	run("pages.yml", "success")

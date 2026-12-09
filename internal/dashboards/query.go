@@ -248,8 +248,11 @@ var (
 	// percentile_cont is refused by InfluxDB 3 Core before 3.9.0; and a median
 	// over an integer column is an integer, 47. Measured against 3.0.3, 3.9.0
 	// and 3.11.2: the median over the double reads 47.5 in all three.
-	pgMedian   = regexp.MustCompile(`median\(CAST\(([a-z_.]+) AS DOUBLE\)\)`)
-	pgReserved = []string{"user", "by", "key", "limit", "check"}
+	pgMedian = regexp.MustCompile(`median\(CAST\(([a-z_.]+) AS DOUBLE\)\)`)
+	// The same over a CASE, a median of the rows its condition keeps, the
+	// others being NULL, which both medians skip.
+	pgMedianCase = regexp.MustCompile(`median\(CAST\((CASE WHEN .+? END) AS DOUBLE\)\)`)
+	pgReserved   = []string{"user", "by", "key", "limit", "check"}
 	// The InfluxDB plugin's bucket macro and the PostgreSQL plugin's, which
 	// takes the interval as an argument and reads $__interval for it.
 	pgDateBinAlias = regexp.MustCompile(`\$__dateBin\(([a-z.]+)\) AS time`)
@@ -353,6 +356,7 @@ func toPG(q string) string {
 	}
 	s = pgPercentile.ReplaceAllString(s, "percentile_cont($2) WITHIN GROUP (ORDER BY $1)")
 	s = pgMedian.ReplaceAllString(s, "percentile_cont(0.5) WITHIN GROUP (ORDER BY $1)")
+	s = pgMedianCase.ReplaceAllString(s, "percentile_cont(0.5) WITHIN GROUP (ORDER BY $1)")
 	s = strings.ReplaceAll(s, "${repo:singlequote}", "${repo:sqlstring}")
 	s = strings.ReplaceAll(s, identified, `number <> ''`)
 	// Both of these rewrite bare identifiers, so both run outside the quoted

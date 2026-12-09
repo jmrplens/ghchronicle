@@ -138,6 +138,13 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 		}
 	})
 
+	// The fixture's fork pull request nobody approved, which GitHub expired
+	// after 30 days as a failure that ran no job. The panels ask
+	// `jobless IS TRUE`, so the column has to be a boolean.
+	t.Run("a run nobody approved says it ran no job", func(t *testing.T) {
+		influxWantRanNothing(ctx, t, s, sweep.Database)
+	})
+
 	t.Run("a day of the star history keeps its own day", func(t *testing.T) {
 		influxWantStarDays(ctx, t, s, sweep)
 	})
@@ -185,6 +192,23 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 			}
 		}
 	})
+}
+
+// influxWantRanNothing holds the store to the fixture's run nobody approved:
+// a failure whose jobless column is a boolean the panels' `jobless IS TRUE`
+// reads, with no duration, which no job ran for.
+func influxWantRanNothing(ctx context.Context, t *testing.T, s *Stack, database string) {
+	t.Helper()
+	rows, err := influxAwaitRow(ctx, s, database,
+		`SELECT * FROM gh_workflow_run WHERE conclusion = 'failure' AND jobless IS TRUE`)
+	if err != nil {
+		t.Fatalf("no run that ran nothing arrived: %v", err)
+	}
+	row := rows[0]
+	wantNumber(t, row, "run_id", 1000163137)
+	if d, lasted := row["duration_seconds"]; lasted && d != nil {
+		t.Errorf("the run that ran nothing lasted %v s", d)
+	}
 }
 
 // influxWantStarDays holds the store to the sweep's own days of the star

@@ -432,9 +432,11 @@ func TestTheCacheFileKeepsWhatWasAskedForLately(t *testing.T) {
 		{ID: 2, Attempt: 1}: now,
 		{ID: 1, Attempt: 2}: now.Add(-time.Hour),
 		{ID: 1, Attempt: 1}: now.Add(-72 * time.Hour),
-	}, now.Add(-48*time.Hour))
-	if len(runs) != 2 || runs[0] != (expandedRun{ID: 1, Attempt: 2, Listed: now.Add(-time.Hour).Unix()}) || runs[1].ID != 2 {
-		t.Errorf("kept the runs %+v, want the two listed in the last 48 hours in order", runs)
+	}, map[collect.RunKey]bool{{ID: 1, Attempt: 2}: true, {ID: 1, Attempt: 1}: false}, now.Add(-48*time.Hour))
+	if len(runs) != 2 || runs[0] != (expandedRun{ID: 1, Attempt: 2, Listed: now.Add(-time.Hour).Unix(), Jobs: jobsNone}) ||
+		runs[1] != (expandedRun{ID: 2, Attempt: 1, Listed: now.Unix()}) {
+		t.Errorf("kept the runs %+v, want the two listed in the last 48 hours in order, the first "+
+			"saying its listing named no job and the second, never told, saying nothing", runs)
 	}
 }
 

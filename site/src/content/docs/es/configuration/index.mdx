@@ -324,8 +324,12 @@ del fichero de estado. Guarda cinco cosas:
   configuración, y nunca menos de un día, 48 horas con las cadencias por
   omisión, con el ETag con que llegó, así que un reinicio pregunta con
   `If-None-Match` y recibe un 304 gratis;
-- las ejecuciones de workflow cuyos jobs ya se escribieron, para que un
-  reinicio no los vuelva a listar;
+- las ejecuciones de workflow cuyos jobs ya se escribieron, y si cada listado
+  nombró algún job, para que un reinicio no los vuelva a listar y siga
+  escribiendo una ejecución que nadie aprobó como una que
+  [no ejecutó ningún job](/ghchronicle/es/collectors/measurements/#integración-continua);
+  una ejecución fallida que recordaba una versión anterior se lista una vez
+  más, porque solo su listado dice si no corrió nada;
 - los jobs fallidos cuyo log ya se escribió, para que ni un reinicio ni la
   pasada siguiente, cuya ventana se solapa con la de esta, lo vuelvan a
   descargar;
@@ -442,6 +446,10 @@ Desactivado, lee solo las ejecuciones, una página de cien por petición: así s
 vuelven a leer las ejecuciones de un mismo segundo de las que una versión
 anterior a la 2.10.0 guardó una fila, sin volver a listar cada job (ver [volver a
 leer las ejecuciones](/ghchronicle/es/install/upgrading/#volver-a-leer-las-ejecuciones)).
+Desactivado, sigue listando los jobs de cada ejecución fallida, sin escribir
+ninguno, porque solo ese listado dice si la ejecución
+[ejecutó algún job](/ghchronicle/es/collectors/measurements/#integración-continua)
+(ver [una ejecución que nadie aprobó](/ghchronicle/es/install/upgrading/#una-ejecución-que-nadie-aprobó)).
 
 Un relleno lleva un fichero más junto a `state_file`,
 `<nombre>-progress.json`, donde anota lo que ya ha escrito para que una parada
