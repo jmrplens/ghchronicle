@@ -86,6 +86,14 @@ línea que ya está en Loki conserva el texto con el que se envió:
   Antes decía `release TAG of OWNER/REPO, N downloads`, así que una consulta
   que filtre por `downloads` solo encuentra las líneas antiguas.
 
+En 2.11.0 una ejecución de workflow que no ejecutó nada, que es en lo que
+GitHub convierte una ejecución que nadie aprobó, dice
+`WORKFLOW on OWNER/REPO: failure without running a job`, sin duración. Desde
+esa versión la fila de cada ejecución lleva el campo `jobless`, y su línea solo
+lo dice cuando es true: una línea que ganara `jobless=false` sería otro texto
+en el mismo instante, que Loki guarda junto a la línea que una versión anterior
+envió de cada ejecución que se vuelve a leer.
+
 `batch` es cuántas entradas van en un envío, 1000 salvo que se baje.
 
 La etiqueta de stream es `kind`, que es por lo que se filtra primero.

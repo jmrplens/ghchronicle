@@ -82,6 +82,62 @@ func TestLokiOrdersEntriesInEachStream(t *testing.T) {
 	}
 }
 
+// TestLokiPushesAPointAtItsEvent: a point with an Event is sent at it rather
+// than at its row's instant, and the entries of one instant keep the order
+// they were handed in, which is the order a job printed the lines without a
+// timestamp that share its completed_at.
+func TestLokiPushesAPointAtItsEvent(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	completed := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	var points []Point
+	var want []string
+	// Enough lines, between stamped ones handed newest first, that a sort
+	// that is not stable reorders them.
+	for i := range 200 {
+		line := fmt.Sprintf("line %03d", i)
+		points = append(points, Point{
+			Measurement: "gh_job_log", Tags: map[string]string{"run": "1"},
+			Fields: map[string]any{"line": line},
+			Time:   completed.Add(-time.Duration(200-i) * time.Microsecond), Event: completed,
+		}, Point{
+			Measurement: "gh_job_log", Tags: map[string]string{"run": "1"},
+			Fields: map[string]any{"line": "stamped"}, Time: completed.Add(-time.Duration(i+1) * time.Second),
+		})
+		want = append(want, line)
+	}
+	if _, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), points); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	v := got.Streams[0].Values
+	if len(v) != len(points) {
+		t.Fatalf("pushed %d entries, want %d", len(v), len(points))
+	}
+	for i, e := range v[:200] {
+		if want := strconv.FormatInt(completed.Add(-time.Duration(200-i)*time.Second).UnixNano(), 10); e[0] != want ||
+			!strings.HasPrefix(e[1], "stamped") {
+			t.Fatalf("entry %d is %s %q, want a point without an Event at its own instant, %s", i, e[0], e[1], want)
+		}
+	}
+	at := strconv.FormatInt(completed.UnixNano(), 10)
+	var order []string
+	for _, e := range v[200:] {
+		if e[0] != at {
+			t.Fatalf("an entry is at %s, want its Event %s", e[0], at)
+		}
+		order = append(order, strings.SplitN(e[1], " run=", 2)[0])
+	}
+	if !slices.Equal(order, want) {
+		t.Errorf("the entries of one instant are pushed in another order than they were handed in")
+	}
+}
+
 func TestLokiDropsEntriesLokiWouldReject(t *testing.T) {
 	var got lokiPush
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -254,6 +310,59 @@ func TestLokiSaysNoDurationOfARunWithoutOne(t *testing.T) {
 	})
 	if msg != "ci.yml on o/r: success" {
 		t.Errorf("message = %q, want it to end at the conclusion", msg)
+	}
+}
+
+// TestLokiSaysARunNobodyApprovedRanNothing: GitHub concludes failure a run
+// that waited 30 days for approval, and it ran nothing. The sentence says so
+// in place of a duration, and a skipped run that listed no job says only
+// what it always said.
+func TestLokiSaysARunNobodyApprovedRanNothing(t *testing.T) {
+	say := func(conclusion string) string {
+		return lokiEvents["gh_workflow_run"].message(Point{
+			Measurement: "gh_workflow_run",
+			Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": conclusion},
+			Fields:      map[string]any{"run_id": 1, "jobless": true},
+		})
+	}
+	if msg := say("failure"); msg != "ci.yml on o/r: failure without running a job" {
+		t.Errorf("message = %q", msg)
+	}
+	if msg := say("skipped"); msg != "ci.yml on o/r: skipped" {
+		t.Errorf("message = %q", msg)
+	}
+}
+
+// TestLokiSendsARunReadAgainAsTheLineAnEarlierReleaseSent: 2.11.0 writes
+// jobless on every run, and Loki keeps a line of another text at the same
+// instant beside the one it holds, so a run 2.10.0 sent and the first pass
+// after the upgrade reads again would be two lines. While false the field is
+// not said; true, the line says it twice, in the sentence and in the field.
+func TestLokiSendsARunReadAgainAsTheLineAnEarlierReleaseSent(t *testing.T) {
+	at := time.Now().Add(-10 * time.Minute).Truncate(time.Second)
+	run := func(fields map[string]any) Point {
+		return Point{
+			Measurement: "gh_workflow_run",
+			Tags:        map[string]string{"workflow": "ci.yml", "full_name": "o/r", "conclusion": "failure"},
+			Fields:      fields,
+			Time:        at,
+		}
+	}
+	before := run(map[string]any{"run_id": 1, "duration_seconds": 42})
+	after := run(map[string]any{"run_id": 1, "duration_seconds": 42, "jobless": false})
+	l := NewLoki("http://loki.invalid", "", nil, 0, 0, 0)
+	lines, _ := l.eventsByStream([]Point{before, after})
+	got := lines["workflow_run"]
+	if len(got) != 2 || got[0].line != got[1].line {
+		t.Fatalf("lines = %+v, want one text twice", got)
+	}
+	if _, ok := after.Fields["jobless"]; !ok {
+		t.Error("the point handed to Loki lost its field: said must work on a copy")
+	}
+	lines, _ = l.eventsByStream([]Point{run(map[string]any{"run_id": 2, "jobless": true})})
+	if line := lines["workflow_run"][0].line; !strings.Contains(line, "without running a job") ||
+		!strings.Contains(line, "jobless=true") {
+		t.Errorf("line = %q, want a run that ran nothing to say so", line)
 	}
 }
 

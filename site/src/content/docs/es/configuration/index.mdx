@@ -239,7 +239,11 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   cuanto una pasada la encuentra esperando, y se suelta cuando todos los
   destinos aceptaron la fila de cómo concluyó y sus jobs, cuando GitHub responde
   que ya no está o a los 35 días que puede durar una ejecución, acepten lo que
-  acepten los destinos para entonces. Sin él una ejecución aprobada o cerrada
+  acepten los destinos para entonces, salvo que haya concluido y aún no tenga
+  fila. Una ejecución que concluyó y que una pasada no pudo escribir, un fallo
+  cuyo listado de jobs GitHub rechazó o una ejecución cuyo final GitHub no
+  quiso decir, se retiene igual hasta que una pasada la escribe, como mucho 70
+  días después de crearse. Sin él una ejecución aprobada o cerrada
   mientras el fichero no está, una vez fuera de la página más nueva de su
   listado, no se vuelve a preguntar y no recibe fila: el listado diario de las
   ejecuciones que esperan vuelve a retener solo las que siguen esperando.
@@ -265,7 +269,8 @@ nunca. Y
 `open_alerts`: una alerta que GitHub retira mientras el fichero no está sale
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
 dice abierta para siempre. También `held_runs`: una ejecución que dejó de
-esperar mientras el fichero no estaba no tiene fila. `repo_ids` y `renames`
+esperar mientras el fichero no estaba, o un fallo que aún esperaba su listado
+de jobs, no tiene fila una vez fuera de la página más nueva. `repo_ids` y `renames`
 cuestan lo que costaba un renombrado antes de guardarse: un repositorio
 renombrado mientras el fichero no está se lee como uno nuevo con su nombre
 nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
@@ -317,21 +322,29 @@ una ruta persistente:
 
 Junto a `state_file`, como `<nombre>-cache.bin`, está lo que una pasada aprendió
 de GitHub y que abarata la siguiente. No hay nada que configurar: su sitio es el
-del fichero de estado. Guarda cuatro cosas:
+del fichero de estado. Guarda cinco cosas:
 
 - la [caché condicional](/ghchronicle/es/api/#los-etags-y-por-qué-un-304-es-gratis):
   cada respuesta pedida dentro del doble de la cadencia más larga que corre la
   configuración, y nunca menos de un día, 48 horas con las cadencias por
   omisión, con el ETag con que llegó, así que un reinicio pregunta con
   `If-None-Match` y recibe un 304 gratis;
-- las ejecuciones de workflow cuyos jobs ya se escribieron, para que un
-  reinicio no los vuelva a listar;
+- las ejecuciones de workflow cuyos jobs ya se escribieron, y si cada listado
+  nombró algún job, para que un reinicio no los vuelva a listar y siga
+  escribiendo una ejecución que nadie aprobó como una que
+  [no ejecutó ningún job](/ghchronicle/es/collectors/measurements/#integración-continua);
+  una ejecución fallida que recordaba una versión anterior se lista una vez
+  más, porque solo su listado dice si no corrió nada;
+- los jobs fallidos cuyo log ya se escribió, para que ni un reinicio ni la
+  pasada siguiente, cuya ventana se solapa con la de esta, lo vuelvan a
+  descargar;
 - los [rechazos](/ghchronicle/es/api/#un-rechazo-también-se-recuerda), cada uno
   hasta el final de su propio día;
 - los tamaños de página que la familia `totals` dio a la consulta de pull
   requests.
 
-Las cuatro vivían antes en el proceso, y cada reinicio las volvía a pagar.
+Las cuatro primeras vivían antes en el proceso, y cada reinicio las volvía a
+pagar.
 Medido en el servicio del autor el 2026-09-26, los primeros 38 minutos tras un
 reinicio gastaron 1.092 peticiones core cobradas en pasadas que costaban unas 66
 con la caché caliente.
@@ -340,23 +353,37 @@ Las ejecuciones son la afirmación de que cada almacén tiene sus jobs, así que
 arranque no las recupera donde eso no se sabe: donde ningún registro de
 escrituras recuerda lo que tienen los almacenes, que es lo que pasa al borrar el
 registro para volver a llenar un almacén vaciado, con `dedupe_file: off` o con
-el `dedupe: false` de un almacén, y en una ejecución que termina con su pasada;
-y donde se ha añadido un destino desde que se escribió el fichero. Sus jobs se
-vuelven a listar entonces y se ofrecen otra vez con todos los demás puntos. Dos
-de esos casos son noticia, un registro que la configuración mantiene y que se
-lee vacío y un destino añadido, y el arranque los dice:
+el `dedupe: false` de un almacén, y en una ejecución cuyo registro no retiene
+nada, un relleno histórico, o que no guarda ninguno, un `-once` junto al
+servicio; y donde se ha añadido un destino, o se ha apuntado un destino a otro
+almacén, desde que se escribió el fichero. Sus jobs se
+vuelven a listar entonces y se ofrecen otra vez con todos los demás puntos. Los
+jobs fallidos son la afirmación de que cada almacén tiene su log, y solo no se
+recuperan en tres de esos casos: un registro que la configuración mantiene y que
+se lee vacío, un destino añadido desde entonces, como un Loki al que nunca se
+le ha dado un log, y un destino apuntado a otro almacén desde entonces, como un
+Loki llevado a un servidor nuevo. Una ejecución que no guarda registro y un almacén sin él sí
+los recuperan, porque así arranca esa ejecución cada vez, y olvidarlos ahí
+volvía a descargar los logs de la última ventana en cada ejecución de un
+`-once` programado hasta 2.10.0, que no guardaba ninguno; Loki, que guarda los
+logs, no tiene registro que borrar. Un `-once` guarda el registro desde 2.11.0,
+así que su primera ejecución tras la actualización, que no encuentra ninguno,
+es la que los vuelve a listar. Esos tres casos son noticia, y el arranque los dice:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
 level=INFO msg="a store was added since the cache file was written, listing the jobs of the runs it remembers again" stores=influxdb,loki,postgres written_to=influxdb,loki runs=666
+level=INFO msg="a store was pointed elsewhere since the cache file was written, listing the jobs of the runs it remembers again" stores=loki runs=666
 ```
 
 Los demás son como corre siempre la configuración, un almacén sin registro o
-una ejecución que termina con su pasada, y solo se dicen en `debug`, como
-`not every store keeps a write ledger`.
+una ejecución que no guarda ninguno, y solo se dicen en `debug`, como
+`not every store keeps a write ledger`. Desde 2.11.0 las tres líneas de arriba
+dicen cuántos logs como `logs`, junto a `runs`.
 
 Cada arranque que encuentra el fichero dice lo que ha leído, en su primera
-pasada, y uno que no encuentra ninguno lo dice en `debug`:
+pasada, y uno que no encuentra ninguno lo dice en `debug`, y desde 2.11.0 dice
+`logs` después de `runs`:
 
 ```text
 level=INFO msg="cache file read" file=/var/lib/ghchronicle/state-cache.bin written=2026-09-27T15:27:41+02:00 answers=1170 runs=672 refusals=100 page_sizes=54 age=1s
@@ -430,6 +457,10 @@ Desactivado, lee solo las ejecuciones, una página de cien por petición: así s
 vuelven a leer las ejecuciones de un mismo segundo de las que una versión
 anterior a la 2.10.0 guardó una fila, sin volver a listar cada job (ver [volver a
 leer las ejecuciones](/ghchronicle/es/install/upgrading/#volver-a-leer-las-ejecuciones)).
+Desactivado, sigue listando los jobs de cada ejecución fallida, sin escribir
+ninguno, porque solo ese listado dice si la ejecución
+[ejecutó algún job](/ghchronicle/es/collectors/measurements/#integración-continua)
+(ver [una ejecución que nadie aprobó](/ghchronicle/es/install/upgrading/#una-ejecución-que-nadie-aprobó)).
 
 Un relleno lleva un fichero más junto a `state_file`,
 `<nombre>-progress.json`, donde anota lo que ya ha escrito para que una parada

@@ -218,10 +218,14 @@ Fifteen things, and deleting the file costs a different one for each:
   repository, each with when it was created. A run is held as soon as a pass
   finds it waiting, and let go once every sink took the row of how it
   concluded and its jobs, once GitHub answers that it is gone, or at the 35
-  days a run can last, whatever the sinks took by then. Without it a run
-  approved or closed while the file is gone, once it has left the newest page
-  of its listing, is never asked about again and gets no row: the day's listing
-  of the runs waiting holds again only the ones still waiting.
+  days a run can last, whatever the sinks took by then, unless it concluded
+  and has no row yet. A run that concluded and that a pass could not write, a
+  failure whose job listing GitHub refused or a run whose end GitHub would not
+  tell, is held the same way until a pass writes it, at most 70 days after it
+  was created. Without it a run approved or closed while the file is gone,
+  once it has left the newest page of its listing, is never asked about again
+  and gets no row: the day's listing of the runs waiting holds again only the
+  ones still waiting.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -241,7 +245,8 @@ gone, is found again only when one of its advisories moves, and a fix whose fork
 has gone is never settled. And
 `open_alerts`: an alert GitHub withdraws while the file is gone leaves every
 list before a read keeps it again, and its row says open for good. So does
-`held_runs`: a run that stopped waiting while the file was gone has no row.
+`held_runs`: a run that stopped waiting while the file was gone, or a failure
+still waiting for its job listing, has no row once it has left the newest page.
 `repo_ids` and `renames` cost what a rename cost before they were kept: a
 repository renamed while the file is gone is read as a new one under its new
 name, its marks left under the old, and an `exclude` entry naming the old name
@@ -291,43 +296,62 @@ persistent path:
 
 Beside `state_file`, as `<name>-cache.bin`, is what a sweep learned about GitHub
 that makes the next one cheap. There is nothing to configure: its place is the
-state file's. It holds four things:
+state file's. It holds five things:
 
 - the [conditional cache](https://docs.jmrp.io/ghchronicle/api/#etags-and-why-a-304-is-free): every
   answer asked for within twice the longest cadence the configuration runs, and
   never less than a day, 48 hours at the default cadences, with the ETag it came
   with, so a restart asks with `If-None-Match` and is answered a free 304;
-- the workflow runs whose jobs were written, so a restart does not list them
-  again;
+- the workflow runs whose jobs were written, and whether each listing named any
+  job, so a restart does not list them again and still writes a run nobody
+  approved as one that
+  [ran no job](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration); a
+  failed run an earlier release remembered is listed once more, since only its
+  listing says whether it ran nothing;
+- the failed jobs whose log was written, so neither a restart nor the next
+  pass, whose window overlaps this one's, fetches it again;
 - the [refusals](https://docs.jmrp.io/ghchronicle/api/#a-refusal-is-remembered-too), each until the
   end of its own day;
 - the page sizes the `totals` family gave the pull request query.
 
-All four used to live in the process, and every restart paid for them again.
-Measured on the author's service on 2026-09-26, the first 38 minutes after a
-restart spent 1,092 charged core requests on passes that cost about 66 with the
-cache warm.
+The first four used to live in the process, and every restart paid for them
+again. Measured on the author's service on 2026-09-26, the first 38 minutes
+after a restart spent 1,092 charged core requests on passes that cost about 66
+with the cache warm.
 
 The runs are a claim that every store holds their jobs, so a start does not
 recall them where that is not known: where no write ledger remembers what the
 stores hold, which is the case once the ledger is deleted to fill a wiped store
 again, with `dedupe_file: off` or a store's own `dedupe: false`, and in a run
-that ends with its sweep; and where a destination has been added since the file
-was written. Their jobs are then listed and offered again with every other
-point. Two of those cases are news, a ledger the configuration keeps that reads
-empty and a destination added, and start-up says them:
+whose ledger holds nothing back, a backfill, or that keeps none, a `-once`
+beside the service; and where a destination has been added, or a sink pointed
+at another store, since the file was written. Their jobs are then listed and offered again with every other
+point. The failed jobs are a claim that every store holds their log, and are
+not recalled in three of those cases alone: a ledger the configuration keeps
+that reads empty, a destination added since, such as a Loki that has never been
+given a log, and a sink pointed at another store since, such as a Loki moved to
+a new server. A run that keeps no ledger and a store kept without one recall
+them, since that is how such a run starts every time, and forgetting them there
+fetched the logs of the last window again at every run of a `-once` on a
+schedule up to 2.10.0, which kept none; Loki, which keeps the logs, has no
+ledger to delete. A `-once` keeps the ledger since 2.11.0, so its first run
+after the upgrade, which finds none, is the one that lists them again.
+Those three cases are news, and start-up says them:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
 level=INFO msg="a store was added since the cache file was written, listing the jobs of the runs it remembers again" stores=influxdb,loki,postgres written_to=influxdb,loki runs=666
+level=INFO msg="a store was pointed elsewhere since the cache file was written, listing the jobs of the runs it remembers again" stores=loki runs=666
 ```
 
 The others are how the configuration always runs, a store kept without a
-ledger or a run that ends with its sweep, and are said only at `debug`, as
-`not every store keeps a write ledger`.
+ledger or a run that keeps none, and are said only at `debug`, as
+`not every store keeps a write ledger`. Since 2.11.0 the three lines above say
+how many logs as `logs`, beside `runs`.
 
 Every start that finds the file says what it read, at its first sweep, and
-one that finds none says so at `debug`:
+one that finds none says so at `debug`, and since 2.11.0 says `logs` after
+`runs`:
 
 ```text
 level=INFO msg="cache file read" file=/var/lib/ghchronicle/state-cache.bin written=2026-09-27T15:27:41+02:00 answers=1170 runs=672 refusals=100 page_sizes=54 age=1s
@@ -398,6 +422,10 @@ every run's jobs as well as the runs, one request a run. Off, it reads the runs
 alone, a page of a hundred a request: how the runs of one second that a release
 before 2.10.0 kept one row of are read back without listing every job again
 (see [reading the runs back](https://docs.jmrp.io/ghchronicle/install/upgrading/#reading-the-runs-back)).
+Off, it still lists the jobs of each failed run, and writes none of them, since
+only that listing says whether the run
+[ran a job](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) at
+all (see [a run nobody approved](https://docs.jmrp.io/ghchronicle/install/upgrading/#a-run-nobody-approved)).
 
 A backfill keeps one more file beside `state_file`, `<name>-progress.json`,
 which is where it records what it has already written so a stop costs one
@@ -1441,19 +1469,19 @@ log:
 Debug adds these lines, and no more:
 
 - `loaded the written-points ledger`, with how many points it came back with,
-  when the service starts;
+  when the service, a `-once` or a backfill starts;
 - `no cache file yet, the first pass of each family pays in full`, at the
   first start with a state file;
 - `not every store keeps a write ledger`, when the runs the cache file
-  remembers are listed again because a store keeps no ledger or the run ends
-  with its sweep;
+  remembers are listed again because a store keeps no ledger, or the run holds
+  nothing back, a backfill, or keeps none, a `-once` beside the service;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, with how many a sink left out for being older
   than its horizon, the only way to see that a push was trimmed rather than
   rejected;
 - `card-only sweep, the state file is left as it was`;
-- `cache file saved`, with how many answers and runs it holds and how long it
-  took;
+- `cache file saved`, with how many answers, runs and logs it holds and how
+  long it took;
 - `migration not needed` and `migration applied before`, at every start, for
   each change a store never needed or has had applied already;
 - `migration noted: nothing is changed` and `migration frozen`, at every start

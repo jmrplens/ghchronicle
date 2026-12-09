@@ -117,7 +117,9 @@ func TestARunApprovedAfterItWasListed(t *testing.T) {
 
 // TestARunClosedWithoutApproval: the pull request is closed while its run
 // waits, which concludes that attempt failure at the close. Two sweeps write
-// one row of it, there, lasting the whole wait, and let it go.
+// one row of it, there, and let it go. It ran nothing, so the row says it ran
+// no job and carries no duration, where earlier releases wrote a failure
+// lasting the whole wait.
 func TestARunClosedWithoutApproval(t *testing.T) {
 	t.Parallel()
 	points, states := heldSweeps(t, fakegh.Waiting, fakegh.Closed)
@@ -130,9 +132,9 @@ func TestARunClosedWithoutApproval(t *testing.T) {
 		t.Fatalf("%d rows of the run closed, want one: %v", len(rows), rows)
 	}
 	closed := fakegh.DaysAgo(1).Add(12 * time.Hour)
-	waited := closed.Sub(fakegh.DaysAgo(2).Add(9 * time.Hour))
 	if row := rows[0]; row.Tags["conclusion"] != "failure" || !second(row).Equal(closed) ||
-		fmt.Sprint(row.Fields["duration_seconds"]) != strconv.Itoa(int(waited.Seconds())) {
-		t.Errorf("the run closed was written as %v %v at %s, want failure lasting %s at %s", row.Tags, row.Fields, second(row), waited, closed)
+		fmt.Sprint(row.Fields["jobless"]) != "true" || row.Fields["duration_seconds"] != nil {
+		t.Errorf("the run closed was written as %v %v at %s, want a failure that ran no job, with no duration, at %s",
+			row.Tags, row.Fields, second(row), closed)
 	}
 }

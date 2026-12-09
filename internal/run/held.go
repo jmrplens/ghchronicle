@@ -48,9 +48,10 @@ func (r *Runner) seedDue(repo collect.Repo, now time.Time) bool {
 // keepHolding records what a pass of actions did with the runs of repo that
 // wait for approval.
 //
-// A run newly held is kept at once: it claims nothing about a store, only that
-// the run is to be asked about, and a sink that refused the pass's rows does
-// not make it less true. So is one GitHub no longer has, or one past the
+// A run newly held is kept at once, and so is one that concluded and could not
+// be written yet (Holding.Unwritten): it claims nothing about a store, only
+// that the run is to be asked about, and a sink that refused the pass's rows
+// does not make it less true. So is one GitHub no longer has, or one past the
 // lifetime of a run, which is let go whatever the sinks say: that is what ends
 // every hold. A run whose row the pass wrote, with its jobs, is let go only
 // once every sink took them (settleHeld), and no day overrides that, unlike the family's own
@@ -62,6 +63,12 @@ func (r *Runner) keepHolding(repo collect.Repo, h *collect.Holding, now time.Tim
 	if n := len(h.Held); n > 0 {
 		r.Log.Info("actions: runs waiting for approval held, each written once it concludes",
 			"repo", repo.FullName, "runs", n)
+	}
+	r.holdRuns(key, h.Unwritten)
+	for _, run := range h.Unwritten {
+		r.Log.Info("actions: a run that concluded could not be written yet, its job listing or its timing did not answer, "+
+			"so it is held and asked about until a pass writes it",
+			"repo", repo.FullName, "run", run.ID, "created", run.Created.Format(time.RFC3339))
 	}
 	for _, run := range h.Gone {
 		r.Log.Info("actions: a run held for approval is gone, deleted while it waited, so it ran nothing and has no row",

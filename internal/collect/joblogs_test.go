@@ -2,8 +2,10 @@ package collect
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -406,5 +408,301 @@ func TestASweepReadsFiftyFailedJobsAndSaysWhenItStopsThere(t *testing.T) {
 	f := failedJobsServer(t, 2, 1)
 	if points, err := (JobLogs{MaxJobs: 1}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil || len(points) != 1 {
 		t.Errorf("without Warn: %d points, %v", len(points), err)
+	}
+}
+
+// TestJobLogsSkipTheJobsAlreadyLogged: the window is two cadences wide, so
+// the failures of the last cadence are in the next pass too, and each of
+// their logs was asked for again, a charged redirect and a download of the
+// whole log every time. A job a pass already read is not asked for, does not
+// take one of the pass's slots, and is kept for as long as a pass sees it; a
+// job whose log GitHub has not got is asked for again.
+func TestJobLogsSkipTheJobsAlreadyLogged(t *testing.T) {
+	t.Parallel()
+	const logs = "/repos/octocat/hello-world/actions/jobs/%d/logs"
+	earlier := testNow.Add(-30 * time.Minute)
+
+	f := failedJobsServer(t, 1, 2)
+	logged := map[int64]time.Time{1001: earlier}
+	points, err := JobLogs{Since: testNow.Add(-2 * time.Hour), Logged: logged}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1001))); n != 0 {
+		t.Errorf("the log of a job already read was asked for %d times", n)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1002))); n != 1 || len(points) != 1 {
+		t.Errorf("the other job's log was asked for %d times and gave %d lines, want once and one", n, len(points))
+	}
+	if !logged[1001].Equal(testNow) || !logged[1002].Equal(testNow) {
+		t.Errorf("logged = %v, want both jobs seen at this pass", logged)
+	}
+
+	// One slot, and the job already read does not take it.
+	f = failedJobsServer(t, 1, 2)
+	points, err = JobLogs{
+		Since: testNow.Add(-2 * time.Hour), MaxJobs: 1, Logged: map[int64]time.Time{1001: earlier},
+	}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1002))); n != 1 || len(points) != 1 {
+		t.Errorf("with one slot, the job not yet read was asked for %d times and gave %d lines", n, len(points))
+	}
+
+	// A log GitHub answers 404 for is not one this pass read.
+	f = failedJobsServer(t, 1, 1)
+	f.status(fmt.Sprintf(logs, 1001), http.StatusNotFound, "Not Found")
+	logged = map[int64]time.Time{}
+	if _, err = (JobLogs{Since: testNow.Add(-2 * time.Hour), Logged: logged}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if len(logged) != 0 {
+		t.Errorf("logged = %v after a 404, want nothing, so the log is asked for again", logged)
+	}
+
+	// Nil, which is a backfill's, asks for every log.
+	f = failedJobsServer(t, 1, 2)
+	if points, err = (JobLogs{Since: testNow.Add(-2 * time.Hour)}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil || len(points) != 2 {
+		t.Errorf("without Logged: %d lines, %v, want both jobs", len(points), err)
+	}
+}
+
+// TestJobLogsLinesWithoutATimestampFollowThePreviousLine: a JSON summary a
+// step prints is one timestamp and many lines without one. They were all
+// stored at completed_at, where Loki kept one of each identical text and a
+// store kept one row of the instant; each now follows the line before it, far
+// enough after it that PostgreSQL, which keeps a microsecond, keeps both, but
+// the last, which keeps completed_at so that a log read again overwrites the
+// row an earlier release left there. Loki is sent every one of them at
+// completed_at, where it already holds them, a repeated text a nanosecond
+// after the one before it.
+func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	finished := testNow.Add(-time.Hour)
+	f.handle("/repos/octocat/hello-world/actions/runs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"workflow_runs":[{"id":1,"path":".github/workflows/ci.yml","status":"completed",`+
+			`"conclusion":"failure","updated_at":%q}]}`, finished.Format(time.RFC3339))
+	})
+	f.handle("/repos/octocat/hello-world/actions/runs/1/jobs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"jobs":[{"id":7,"name":"CI","conclusion":"failure","completed_at":%q}]}`,
+			finished.Format(time.RFC3339))
+	})
+	printed := time.Date(2026, 9, 6, 14, 5, 50, 123456700, time.UTC)
+	f.handle("/repos/octocat/hello-world/actions/jobs/7/logs", func(w http.ResponseWriter, _ *http.Request) {
+		// A stamped line, then three identical lines without a stamp.
+		_, _ = w.Write([]byte(printed.Format(time.RFC3339Nano) + " {\n},\n},\n},\n"))
+	})
+	points, err := JobLogs{Since: testNow.Add(-2 * time.Hour)}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 4 {
+		t.Fatalf("got %d lines, want 4", len(points))
+	}
+	if !points[0].Time.Equal(printed) {
+		t.Errorf("the stamped line is at %s, want %s", points[0].Time, printed)
+	}
+	for i := 1; i < len(points); i++ {
+		if !points[i].Time.After(points[i-1].Time) || points[i].Fields["line"] != "}," {
+			t.Errorf("line %d %q is at %s, after %s: want its own instant after the line before it",
+				i, points[i].Fields["line"], points[i].Time, points[i-1].Time)
+		}
+		if want := finished.Add(time.Duration(i - 1)); !points[i].Event.Equal(want) {
+			t.Errorf("line %d is sent to Loki at %s, want %s", i, points[i].Event, want)
+		}
+	}
+	if !points[0].Event.IsZero() {
+		t.Errorf("the stamped line is sent to Loki at %s, want its own instant", points[0].Event)
+	}
+	if last := points[len(points)-1]; !last.Time.Equal(finished) {
+		t.Errorf("the last line without a timestamp is at %s, want completed_at %s", last.Time, finished)
+	}
+	// PostgreSQL keeps a microsecond: pgx truncates to it, and the SQL file's
+	// text is rounded to it. The lines share every tag, so two that land on
+	// one microsecond are one row there, the last overwriting the other.
+	for _, reduce := range []struct {
+		name string
+		to   func(time.Time) time.Time
+	}{
+		{"truncated", func(at time.Time) time.Time { return at.Truncate(time.Microsecond) }},
+		{"rounded", func(at time.Time) time.Time { return at.Round(time.Microsecond) }},
+	} {
+		for i := 1; i < len(points); i++ {
+			if a, b := reduce.to(points[i-1].Time), reduce.to(points[i].Time); !b.After(a) {
+				t.Errorf("%s to a microsecond, line %d is at %s and the line before it at %s: want each its own row",
+					reduce.name, i, b, a)
+			}
+		}
+	}
+}
+
+// TestLineInstants: lines before the first stamp count back from it, a tail
+// with no stamp counts back from completed_at, the last line without a stamp
+// is at completed_at, and every instant is distinct and, but for that line,
+// in the order the lines were printed.
+func TestLineInstants(t *testing.T) {
+	t.Parallel()
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	stamp := time.Date(2026, 9, 6, 14, 5, 50, 0, time.UTC)
+	stamped := stamp.Format(time.RFC3339Nano) + " a"
+	const us = time.Microsecond
+	later := stamp.Add(time.Second).Format(time.RFC3339Nano) + " c"
+	near := time.Date(2026, 9, 6, 14, 5, 50, 123455600, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  []time.Time
+	}{
+		{"all stamped", []string{stamped, later}, []time.Time{stamp, stamp.Add(time.Second)}},
+		{
+			"cut before the first stamp",
+			[]string{"x", "y", stamped, later},
+			[]time.Time{stamp.Add(-us), completed, stamp, stamp.Add(time.Second)},
+		},
+		{
+			"cut before the first stamp, and a summary after it",
+			[]string{"x", "y", stamped, "b", "}", "}", later},
+			[]time.Time{
+				stamp.Add(-2 * us), stamp.Add(-us), stamp, stamp.Add(us), stamp.Add(2 * us), completed,
+				stamp.Add(time.Second),
+			},
+		},
+		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2 * us), completed.Add(-us), completed}},
+		{
+			// A stamped line less than a microsecond after the one the
+			// unstamped lines follow holds the microsecond after it, and the
+			// one it rounds to, so the line printed ahead of it goes past both.
+			"a stamped line inside the microseconds after the line before",
+			[]string{near.Format(time.RFC3339Nano) + " one", "two", "three", near.Add(1100).Format(time.RFC3339Nano) + " four"},
+			[]time.Time{near, near.Truncate(us).Add(3 * us), completed, near.Add(1100)},
+		},
+		{
+			// Only a stamped line inside completed_at's microsecond moves the
+			// last unstamped line, to the first microsecond it does not hold.
+			"a stamped line inside completed_at's microsecond",
+			[]string{completed.Add(300).Format(time.RFC3339Nano) + " a", "x"},
+			[]time.Time{completed.Add(300), completed.Add(us)},
+		},
+		{
+			"a stamped line that rounds up to completed_at",
+			[]string{completed.Add(-400).Format(time.RFC3339Nano) + " a", "x"},
+			[]time.Time{completed.Add(-400), completed.Add(us)},
+		},
+		{"nothing", nil, []time.Time{}},
+	} {
+		got := lineInstants(tc.lines, completed)
+		if len(got) != len(tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if !got[i].Equal(tc.want[i]) {
+				t.Errorf("%s: line %d at %s, want %s", tc.name, i, got[i], tc.want[i])
+			}
+		}
+	}
+}
+
+// TestEveryLineWithoutATimestampHasAMicrosecondOfItsOwn: whatever the tail,
+// no line without a timestamp shares a microsecond, truncated as pgx sends it
+// or rounded as PostgreSQL reads the SQL file's text, with any other line, so
+// each is a row of its own in every store; and the last of them keeps
+// completed_at unless a stamped line holds that microsecond.
+func TestEveryLineWithoutATimestampHasAMicrosecondOfItsOwn(t *testing.T) {
+	t.Parallel()
+	// Seeded, so that a failure is the same tail on every run.
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a reproducible fixture, not a secret
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	for range 20000 {
+		lines, stamped := randomTail(random, completed)
+		got := lineInstants(lines, completed)
+		if i, j, ok := sharedMicrosecond(got, stamped); ok {
+			t.Fatalf("lines %d and %d of %q share a microsecond (%s, %s)", i, j, lines, got[i], got[j])
+		}
+		last := -1
+		for i := range stamped {
+			if !stamped[i] {
+				last = i
+			}
+		}
+		if last >= 0 && !completedHeld(got, stamped, completed) && !got[last].Equal(completed) {
+			t.Fatalf("the last line without a timestamp of %q is at %s, want completed_at %s", lines, got[last], completed)
+		}
+	}
+}
+
+// randomTail is a burst of lines up to fifty microseconds before completed,
+// stamped to a tenth of a microsecond as GitHub stamps them, a few tenths
+// apart, about half of them without a timestamp.
+func randomTail(random *rand.Rand, completed time.Time) (lines []string, stamped []bool) {
+	at := completed.Add(-time.Duration(random.IntN(50)) * time.Microsecond)
+	for range 1 + random.IntN(12) {
+		at = at.Add(time.Duration(random.IntN(25)) * 100)
+		if random.IntN(2) == 0 {
+			lines = append(lines, at.Format(time.RFC3339Nano)+" s")
+			stamped = append(stamped, true)
+			continue
+		}
+		lines = append(lines, "u")
+		stamped = append(stamped, false)
+	}
+	return lines, stamped
+}
+
+// microsecondsKept is the microsecond a store keeps of an instant: truncated,
+// as pgx sends it, and rounded, as PostgreSQL reads the SQL file's text.
+var microsecondsKept = []func(time.Time) time.Time{
+	func(at time.Time) time.Time { return at.Truncate(time.Microsecond) },
+	func(at time.Time) time.Time { return at.Round(time.Microsecond) },
+}
+
+// sharedMicrosecond is two lines, one of them without a timestamp, that a
+// store keeping microseconds would keep as one row.
+func sharedMicrosecond(instants []time.Time, stamped []bool) (i, j int, shared bool) {
+	for i = range instants {
+		for j = range instants {
+			if i == j || stamped[i] && stamped[j] {
+				continue
+			}
+			for _, keep := range microsecondsKept {
+				if keep(instants[i]).Equal(keep(instants[j])) {
+					return i, j, true
+				}
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// completedHeld says whether a stamped line holds completed_at's microsecond,
+// the one case its last unstamped line moves.
+func completedHeld(instants []time.Time, stamped []bool, completed time.Time) bool {
+	for i := range instants {
+		for _, keep := range microsecondsKept {
+			if stamped[i] && keep(instants[i]).Equal(completed) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestLokiInstants: every line without a stamp is sent to Loki at
+// completed_at, where every release before 2.11.0 sent it, a text that
+// repeats a nanosecond after the one before it, and a stamped line at its
+// own instant.
+func TestLokiInstants(t *testing.T) {
+	t.Parallel()
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	stamped := time.Date(2026, 9, 6, 14, 5, 50, 0, time.UTC).Format(time.RFC3339Nano) + " a"
+	got := lokiInstants([]string{"}", stamped, "{", "}", "},", "}"}, completed)
+	want := []time.Time{completed, {}, completed, completed.Add(1), completed, completed.Add(2)}
+	if !slices.EqualFunc(got, want, time.Time.Equal) {
+		t.Errorf("sent at %v, want %v", got, want)
+	}
+	if zero := lokiInstants([]string{"}"}, time.Time{}); !zero[0].IsZero() {
+		t.Errorf("a job with no completed_at is sent at %s, want the row's own instant", zero[0])
 	}
 }

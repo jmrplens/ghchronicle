@@ -22,8 +22,13 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 	t.Parallel()
 	for _, store := range []string{"influxdb", "postgres"} {
 		sql := withoutCollation(sqlOf(t, mustPanel(t, rendered(t, store), redBranch)))
+		jobless := "r.jobless IS TRUE"
+		if store == "postgres" {
+			jobless = "(to_jsonb(r) ->> 'jobless')::boolean IS TRUE"
+		}
 		for _, want := range []string{
-			"CASE WHEN r.conclusion IN ('success', '" + strings.Join(decidedNothing, "', '") + "')",
+			"CASE WHEN r.conclusion IN ('success', '" + strings.Join(decidedNothing, "', '") + "')" +
+				" OR (r.conclusion = 'failure' AND " + jobless + ")",
 			"THEN r.conclusion = '" + cancelledRun + "' AND j.run_id IS NOT NULL ELSE true END",
 			"FROM gh_workflow_job WHERE $__timeFilter(time)",
 			"j.full_name = r.full_name AND j.run_id = r.run_id",
@@ -39,7 +44,8 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 		// waited for approval, which ran nothing, is not, so the description
 		// says what is and is not a failure.
 		desc, _ := mustPanel(t, rendered(t, store), redBranch)["description"].(string)
-		if !strings.Contains(desc, "any conclusion but success, canceled, skipped or waiting for approval") {
+		if !strings.Contains(desc, "any conclusion but success, canceled, skipped or waiting for approval, "+
+			"and not as a failure that ran no job") {
 			t.Errorf("%s: the description does not say which runs count as failed: %q", store, desc)
 		}
 		// InfluxDB 3 Enterprise answers an inequality of the conclusion ORed
@@ -60,7 +66,7 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 // FAILURE, as GitHub says of a canceled check too, and its message is its hash.
 const redBranchRows = `
 CREATE TABLE gh_commit (full_name, repo, author, time, oid, headline, url, gate);
-CREATE TABLE gh_workflow_run (full_name, repo, time, conclusion, run_id, run_number, head_sha, url);
+CREATE TABLE gh_workflow_run (full_name, repo, time, conclusion, run_id, run_number, head_sha, url, jobless);
 CREATE TABLE gh_workflow_job (full_name, repo, time, conclusion, run_id);
 INSERT INTO gh_commit VALUES
  ('alice/site', 'site', 'alice', 1, 'undecided', 'undecided', '', 'FAILURE'),
@@ -70,33 +76,37 @@ INSERT INTO gh_commit VALUES
  ('alice/site', 'site', 'alice', 5, 'green', 'green', '', 'SUCCESS'),
  ('acme/site', 'site', 'alice', 6, 'two', 'two', '', 'FAILURE'),
  ('alice/site', 'site', 'alice', 7, 'rerun', 'rerun', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 8, 'slow', 'slow', '', 'FAILURE');
+ ('alice/site', 'site', 'alice', 8, 'slow', 'slow', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', 9, 'unapproved', 'unapproved', '', 'FAILURE');
 INSERT INTO gh_workflow_run VALUES
+ -- a fork's pull request nobody approved, which GitHub failed without
+ -- running a job: no run failed
+ ('alice/site', 'site', 9, 'failure', 91, 91, 'unapproved', 'run/91', 1),
  -- canceled with nothing failed in it, skipped, and stored while it waited
  -- for approval: no run failed
- ('alice/site', 'site', 1, 'CANCELED', 11, 11, 'undecided', 'run/11'),
- ('alice/site', 'site', 1, 'skipped', 12, 12, 'undecided', 'run/12'),
- ('alice/site', 'site', 1, 'action_required', 13, 13, 'undecided', 'run/13'),
+ ('alice/site', 'site', 1, 'CANCELED', 11, 11, 'undecided', 'run/11', NULL),
+ ('alice/site', 'site', 1, 'skipped', 12, 12, 'undecided', 'run/12', NULL),
+ ('alice/site', 'site', 1, 'action_required', 13, 13, 'undecided', 'run/13', NULL),
  -- canceled once one of its jobs had failed, beside one that was only canceled
- ('alice/site', 'site', 2, 'CANCELED', 21, 21, 'halfway', 'run/21'),
- ('alice/site', 'site', 3, 'CANCELED', 22, 22, 'halfway', 'run/22'),
+ ('alice/site', 'site', 2, 'CANCELED', 21, 21, 'halfway', 'run/21', NULL),
+ ('alice/site', 'site', 3, 'CANCELED', 22, 22, 'halfway', 'run/22', NULL),
  -- two failed runs: the older has the greater url and the smaller number,
  -- and the newest of all the commit's runs passed
- ('alice/site', 'site', 3, 'failure', 99, 5, 'two', 'run/99'),
- ('alice/site', 'site', 4, 'failure', 100, 6, 'two', 'run/100'),
- ('alice/site', 'site', 5, 'success', 101, 7, 'two', 'run/101'),
- ('alice/site', 'site', 4, 'timed_out', 41, 41, 'timeout', 'run/41'),
- ('alice/site', 'site', 5, 'failure', 51, 51, 'green', 'run/51'),
+ ('alice/site', 'site', 3, 'failure', 99, 5, 'two', 'run/99', NULL),
+ ('alice/site', 'site', 4, 'failure', 100, 6, 'two', 'run/100', NULL),
+ ('alice/site', 'site', 5, 'success', 101, 7, 'two', 'run/101', NULL),
+ ('alice/site', 'site', 4, 'timed_out', 41, 41, 'timeout', 'run/41', NULL),
+ ('alice/site', 'site', 5, 'failure', 51, 51, 'green', 'run/51', NULL),
  -- the fork's own run of the commit both hold
- ('acme/site', 'site', 6, 'failure', 71, 71, 'two', 'run/71'),
+ ('acme/site', 'site', 6, 'failure', 71, 71, 'two', 'run/71', NULL),
  -- one run, a row per attempt: failed, failed again, then canceled with
  -- nothing failed in that attempt. It is one failed run, beside another
- ('alice/site', 'site', 6, 'failure', 61, 61, 'rerun', 'run/61'),
- ('alice/site', 'site', 8, 'failure', 61, 61, 'rerun', 'run/61'),
- ('alice/site', 'site', 9, 'CANCELED', 61, 61, 'rerun', 'run/61'),
- ('alice/site', 'site', 7, 'failure', 62, 62, 'rerun', 'run/62'),
+ ('alice/site', 'site', 6, 'failure', 61, 61, 'rerun', 'run/61', NULL),
+ ('alice/site', 'site', 8, 'failure', 61, 61, 'rerun', 'run/61', NULL),
+ ('alice/site', 'site', 9, 'CANCELED', 61, 61, 'rerun', 'run/61', NULL),
+ ('alice/site', 'site', 7, 'failure', 62, 62, 'rerun', 'run/62', NULL),
  -- canceled once one of its jobs had timed out
- ('alice/site', 'site', 8, 'CANCELED', 81, 81, 'slow', 'run/81');
+ ('alice/site', 'site', 8, 'CANCELED', 81, 81, 'slow', 'run/81', NULL);
 INSERT INTO gh_workflow_job VALUES
  ('alice/site', 'site', 1, 'CANCELED', 11),
  ('alice/site', 'site', 2, 'failure', 21),
@@ -121,8 +131,9 @@ func TestRedBranchListsOnlyCommitsWithAFailedRun(t *testing.T) {
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 is not on PATH")
 	}
+	// SQLite has no union by name, and the fixture's table has the column.
 	sql := strings.NewReplacer(
-		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'",
+		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'", runsRead, ciRun,
 	).Replace(sqlOf(t, mustPanel(t, rendered(t, "influxdb"), redBranch)))
 	cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
 	cmd.Stdin = strings.NewReader(strings.ReplaceAll(redBranchRows, "CANCELED", cancelledRun) +

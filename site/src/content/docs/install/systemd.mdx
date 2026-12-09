@@ -81,12 +81,13 @@ almost nothing: an outbound TCP socket and one writable directory.
 the right ownership on start, so the state file has somewhere to live without a
 manual `mkdir` and a `chown` that someone will forget after a reinstall.
 
-Four files live there, not one. Beside `state.json` the sweep keeps its write
+Five files live there, not one. Beside `state.json` the sweep keeps its write
 ledger, `state-written.bin` by default, which is what stops an unchanged point
 being written again, and its cache, `state-cache.bin`, which is what lets a
 restart ask GitHub only for what changed; and the service holds `state-lock`
 for as long as it runs, which is how `-migrate -yes` knows not to change the
-stores under it. A backfill, or the reading back of a
+stores under it, and `state-written.bin.lock`, which is how a `-once` or a
+backfill knows the ledger is the service's, or another's. A backfill, or the reading back of a
 [migration](/ghchronicle/install/upgrading/#migrations), that stops half way
 leaves its checkpoint there too. `ReadWritePaths` covers the directory, so all
 of them are already allowed. Put the state file or the ledger
@@ -119,6 +120,7 @@ losing the cache, one sweep at full price:
       - state-written.bin the write ledger, beside it
       - state-cache.bin the cache, beside it too
       - state-lock held by the service while it runs
+      - state-written.bin.lock held by whatever keeps the ledger
 
     </FileTree>
 
@@ -224,8 +226,9 @@ stops at its start and names the file rather than start from a new one, which
 would forget a refill still owed: `chown ghchronicle:ghchronicle` it back.
 
 With `-once` run from cron rather than a service, comment the line out for the
-length of the two commands: a `-once` holds no lock while it sweeps, so nothing
-stops it running beside `-migrate -yes`.
+length of the two commands: a `-once` holds only the write ledger's lock while
+it sweeps, which `-migrate -yes` does not take, so nothing stops it running
+beside `-migrate -yes`.
 
 ## cron instead of a service
 
@@ -244,3 +247,26 @@ every fifteen minutes, `actions`, `events`, `notifs`, `activity` and
 `ratelimit`, run four times less often: a workflow run's queue time is read
 after it is over, and a notification thread moved twice inside the hour shows
 only its second move.
+
+A `-once` keeps [the write
+ledger](/ghchronicle/sinks/#only-what-changed-is-written) as the service does,
+from 2.11.0 on: it loads `state-written.bin` when it starts and saves it when it
+ends, so each run sends a store only what changed since the last one. Up to
+2.10.0 it kept none and sent every row it offered, every run, and on InfluxDB 3
+Core, which never compacts, each of those rewrites is a file: measured on 3.12.3,
+an hourly `-once` added about 366 Parquet files a run to the contribution
+calendar alone, past 40,000 in about four and a half days, against [a query file
+limit](/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
+of 432. Two runs that meet, one still sweeping when cron starts the next, take
+turns: the second says it is waiting for the first, and then starts from the
+marks, the cache and the ledger the first left, so it runs only what is still
+due. It waits for as long as the shortest cadence the configuration runs,
+fifteen minutes at the built-in ones, and then ends without sweeping and exits
+0, saying who holds the ledger, so a run that hung keeps the schedule's next
+starts from piling up behind it. While a backfill runs on the same files a
+`-once` ends at once in the same way, and the first start after the backfill
+runs what is due. A `-once` run by hand beside the service on the same files
+waits for nobody: the ledger is the service's, so it keeps none and writes every
+row it offers. And a store wiped between two runs gets back only what changes
+after, as under the service, until `state-written.bin` is deleted or one run is
+made with `dedupe_file: off`.

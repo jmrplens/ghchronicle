@@ -933,7 +933,7 @@ absent when GitHub answers none. Graphite writes no path for it on these five.
 
 | Measurement              | Dated                   | Tags                                                                      | Fields                                                                                                                                                                                                                          |
 | ------------------------ | ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
+| `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | now                     |                                                                           | `runs`                                                                                                                                                                                                                          |
 | `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
 | `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
@@ -984,8 +984,10 @@ changed. On 2026-12-08 the newest hundred runs of forty repositories held seven
 whose `updated_at` was in December and their start in June, and up to 2.9.0
 such a run was written a second time at the new instant with a
 `duration_seconds` of the months between, 15,568,722 for a run of 58 seconds.
-No run lasts longer than the 35 days GitHub allows one, waits and approvals
-included, so since 2.10.0 a run that seems to is asked its timing, whose
+No run that ran lasts longer than the 35 days GitHub allows one, waits and
+approvals included (one still waiting for approval can be listed for much
+longer, but it ran nothing and gets no row, below), so since 2.10.0 a run that
+seems to is asked its timing, whose
 `run_duration_ms` GitHub fixed when the run ended, and is written where it
 finished, on the row it already had. GitHub announced in February 2025 that
 the timing endpoint is closing down; where it refuses, the run is written at
@@ -997,19 +999,51 @@ finished.
 A run waiting for approval, which is what a fork's pull request runs as on a
 repository that asks first, is written once it concludes and not while it
 waits. GitHub lists it completed with the conclusion `action_required` until
-somebody approves it, which starts a new attempt, or the pull request is
-closed, which concludes the same attempt `failure` at the close. Up to 2.10.0
+somebody approves it, which starts a new attempt, the pull request is
+closed, which concludes the same attempt `failure` at the close, or it has
+waited 30 days, when GitHub concludes it `failure` as documented: of
+microsoft/vscode's fork runs created from 2026-11-08 to midday 2026-11-09, 87
+had turned `failure` 30 days and 8 s to 5 min 17 s after they were created, on
+2026-12-09, and the 6 created 40 minutes later still waited. Up to 2.10.0
 the waiting row was written and stayed beside the row of how the run ended,
 since `conclusion` is a tag: 42 runs in production held both on 2026-12-08.
 Since 2.11.0 such a run is held in the [state
 file](https://docs.jmrp.io/ghchronicle/configuration/#state_file) and asked about by id every
 pass until it concludes. Approved, it is written at its new attempt, where that
 attempt finished, with that attempt's jobs, which are the only ones it has.
-Closed without an approval, it is written `failure` at the close, lasting the
-whole wait. Deleted while it waited, it ran nothing and gets no row. One that
-reaches the 35 days a run can last without concluding is let go with no row. An
+Closed without an approval, or expired, it is written `failure` at the close
+or the expiry, with `jobless` true and no `duration_seconds`, since it ran
+nothing, where the wait would read as the time its jobs took.
+Deleted while it waited, it ran nothing
+and gets no row. One that reaches the 35 days a run can last without concluding
+is let go with no row: GitHub does not expire every waiting run, nor cancel
+one at 35 days. A run of a head that a later push to its pull request replaced stays
+waiting while the new head's runs expire, closed pull requests included, and
+so do runs started by Copilot: on 2026-12-09 two open pull requests of
+microsoft/vscode had runs waiting 93 and 99 days, and pytorch/pytorch had runs
+waiting since 2026-03-08. Such a run ran nothing. An
 earlier attempt is stored only when a sweep saw it finish: the listing and the
 run answer only the newest.
+
+`jobless` is true on a run that concluded `failure` whose job listing named no
+job of its attempt, and false on every other run, those that named one, that
+GitHub refused to list or that did not fail. Every row since 2.11.0 carries
+it, and no row written before. A failure's row is written only once its
+listing has answered, in the pass that writes it or in one the [cache
+file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it) remembers: a failure is
+listed past the twenty runs a repository a sweep lists the jobs of, and by a
+backfill told not to read jobs, which writes none of them, and one whose
+listing fails is held in the [state
+file](https://docs.jmrp.io/ghchronicle/configuration/#state_file)'s `held_runs` and asked about
+until a pass writes it. A run that concluded `failure` with
+`jobless` true carries no `duration_seconds`, since no job ran, and the
+dashboards count it as neither a success nor a failure. GitHub's API
+says nothing else about such a run: on 2026-12-09 the expired run 42569215048
+of microsoft/vscode answered completed, `failure`, attempt 1, a job listing of
+`total_count` 0, a check suite of no check run and a timing of 2,592,008,000
+ms, and 31 runs GitHub failed in about 50 seconds on 2026-11-09, on push,
+schedule, workflow_dispatch and Dependabot, answered all of that the same way. Those ran nothing
+either, and count the same.
 
 `queued_seconds` on a run is written on first attempts only. GitHub keeps the
 run's `created_at` across re-runs, so on a second attempt the gap to
@@ -1931,6 +1965,50 @@ this family is off by default.
 Colour codes are stripped and the byte order mark GitHub writes before the
 first timestamp is removed, so a search for a word does not fail because the
 word happened to be coloured.
+
+A line printed without a timestamp of its own, such as the second and later
+lines of a JSON summary, is dated at the first whole microsecond after the line
+before it that no other line of the tail holds, so the lines of a summary keep
+their order and each its own row. The last such line of the tail is the
+exception: it keeps the job's completion, so it sorts after every line the job
+printed, as it always did. Up to 2.10.0 every such line was dated when the job
+completed: Loki keeps one entry of an instant and a text and dropped the
+repeated `}` and `},`, and a store keeps one row of an instant, which held the
+last of them. Whole microseconds because PostgreSQL keeps no finer instant, and
+the microsecond a stamped line truncates or rounds to is left to it. GitHub
+stamps to a tenth of a microsecond, so a line it stamped within a few
+microseconds of the line an unstamped one follows can sort before that
+unstamped line, which keeps its row all the same. Two stamped lines inside one
+microsecond still share one row in PostgreSQL and the SQL file, 4 of the
+176,256 stamped lines production's Loki held, since moving one would leave its
+earlier row in every store that keeps nanoseconds. The job's completion is a
+whole second, and in 5 of the 645 jobs with such lines it fell up to 0.2 s
+before the last stamped line. Lines before the first timestamp the tail holds
+count back from it, and a tail with none counts back from the job's
+completion.
+
+Loki is sent every line without a timestamp at the job's completion, as up to
+2.10.0, and a text that repeats there a nanosecond after the one before it, so
+it keeps the repeated lines it used to drop. They are pushed in the order the
+job printed them, the repeats after the rest, and Loki documents no order for
+the entries of one instant unless `increment_duplicate_timestamp` is on.
+
+A log an earlier release stored and 2.11.0 reads again, in the first `joblogs`
+pass after the upgrade, whose window of two cadences the cache file does not
+yet cover, or in a backfill, leaves nothing beside what it stored. In every
+store that keeps `gh_job_log` (all but InfluxDB, which leaves it out unless its
+`exclude` is changed) the row at the job's completion is written again with the
+same line, and the other lines take rows of their own. Loki is sent the lines
+it holds at the instants it holds them, which it keeps once, and gains only the
+repeated lines it dropped.
+
+Each failed job's log is read once. The window is two cadences wide, so a
+failure of the last cadence is in the next pass too, and each pass fetched its
+log again: a charged request with no ETag to make it a 304, then a download of
+the whole log. Between 2026-11-22 and 2026-12-09, 1,152 logs were fetched 2,345
+times. A pass now skips the jobs whose log every sink took, kept in [the cache
+file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it); a job of a re-run is a
+new job and is read, and a backfill reads them all.
 
 The failure list is asked only for the runs created in the thirty one days
 before the window opened, rounded down to the day. Thirty one days because a

@@ -25,6 +25,15 @@ o, con `path: "-"`, a la salida estándar.
 ghchronicle -config config.yaml -once | psql "$DATABASE_URL"
 ```
 
+Un `-once` imprime todas las filas que ofrece en cada ejecución, diga lo que
+diga el [registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) para los
+demás almacenes: nada le dice a este destino qué cargó psql, y psql sigue
+adelante tras una sentencia que rechazó, así que una fila anotada como enviada
+se le negaría a la siguiente ejecución después de una carga que falló. El
+upsert de abajo hace que las filas impresas otra vez sean las mismas filas.
+Solo `dedupe: true`, puesto tal cual, le guarda un registro ahí.
+
 Esta es una de las dos maneras de llegar a PostgreSQL, y la otra se conecta:
 
 ```yaml

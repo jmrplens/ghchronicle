@@ -280,6 +280,7 @@ type P struct {
 // panel builds one panel for every store. PostgreSQL defaults to the InfluxDB
 // SQL translated, since both hold the same rows.
 func panel(kind, title string, at box, sql []Target, p *P) Panel {
+	sql = sqlQuoted(sql)
 	pg, pgOpts := p.PG, p.PGOpts
 	if pg == nil && sql != nil {
 		pg = pgOf(sql)

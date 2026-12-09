@@ -94,6 +94,33 @@ const panels = countPanels(
 		.panels,
 );
 
+// The measurements a rename is looked for in, which the upgrading page states
+// in prose: every one identity.json, the tag keys each measurement is written
+// with, gives a full_name tag (migrate.Named).
+const identity = JSON.parse(
+	fs.readFileSync(path.join(repo, "internal/migrate/identity.json"), "utf8"),
+);
+const renamedIn = Object.values(identity).filter((tags) =>
+	tags.includes("full_name"),
+).length;
+
+// And the account-wide measurements whose names of repositories -migrate asks
+// GitHub about. The list is typed in renames.go and held there by a test to
+// what the collectors write, so the page's count is read from the same list.
+const renamesSource = fs.readFileSync(
+	path.join(repo, "internal/migrate/renames.go"),
+	"utf8",
+);
+const accountWideStart = renamesSource.indexOf("var accountWide = []string{");
+if (accountWideStart < 0) {
+	throw new Error("internal/migrate/renames.go no longer declares accountWide");
+}
+const accountWide = [
+	...renamesSource
+		.slice(accountWideStart, renamesSource.indexOf("\n}", accountWideStart))
+		.matchAll(/"([a-z_]+)"/g),
+].length;
+
 const stats = {
 	measurements: measurements.size,
 	families: families.size,
@@ -101,6 +128,8 @@ const stats = {
 	sinks: sinks.size,
 	dashboards: dashboards.length,
 	panels,
+	renamedIn,
+	accountWide,
 };
 const out = path.join(site, "src/data/stats.json");
 // Two spaces, which is what prettier asks of a JSON file here: a generator

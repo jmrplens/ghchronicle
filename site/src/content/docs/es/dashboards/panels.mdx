@@ -429,7 +429,8 @@ Lee `gh_pull_request`, `gh_pull_request_review`, `gh_review_thread`,
 
 Quince paneles: número de ejecuciones, tasa de éxito sobre las ejecuciones que
 acabaron bien o mal, las canceladas y omitidas al lado con las que una versión
-anterior guardó mientras esperaban aprobación, duración, espera en
+anterior guardó mientras esperaban aprobación y todo fallo que no ejecutó
+ningún job, duración, espera en
 cola, almacenamiento de artefactos y tamaño de la caché, las siete como un solo
 grupo; luego las mismas cifras en el tiempo, los workflows, los jobs y los pasos
 más lentos, y luego los siete que dicen qué hacer al respecto: el tiempo gastado
@@ -460,7 +461,35 @@ misma pregunta. Una ejecución cancelada por concurrencia o saltada por su propi
 condición no decidió nada y queda fuera de las dos cuentas: hasta 2.8.1 era un
 fallo, y un workflow saltado 349 veces de 350 y que nunca falló marcaba 99,7 %.
 También queda fuera una ejecución que una versión anterior guardó mientras
-esperaba aprobación, que no ejecutó nada, y que hasta 2.11.0 era un fallo. La
+esperaba aprobación, que no ejecutó nada, y que hasta 2.11.0 era un fallo, y
+también un fallo que no ejecutó ningún job. Es lo que GitHub hace de la
+ejecución de un pull request desde un fork que nadie aprobó: la caduca tras 30
+días de espera, o la concluye al cerrarse el pull request, como un fallo que no
+ejecutó nada, que las versiones anteriores a 2.11.0 escribían como un fallo de
+toda la espera. Cada almacén lo distingue por el campo `jobless` de la
+ejecución, a true en un fallo cuyo listado de jobs no nombró ninguno, y "Runs
+by outcome over time" lo dibuja como su propia serie, "ran no job". Su duración
+queda fuera de "Run duration", "Run duration over time" y la tabla Workflows en
+InfluxDB y PostgreSQL, donde una fila que escribió una versión anterior
+conserva la espera cuando un backfill la reescribe; en Graphite se queda. Un
+fallo escrito antes de 2.11.0 no tiene `jobless` y cuenta como el fallo que
+GitHub informa hasta que un backfill de `actions` lo vuelve a leer. Una tabla
+que solo escribieron versiones anteriores no tiene columna `jobless`, e
+InfluxDB y PostgreSQL rechazan una consulta que nombra una columna que la tabla
+no tiene, así que los paneles la leen donde puede faltar: InfluxDB mediante una
+unión por nombre que da a la columna un NULL donde la tabla no la tiene,
+PostgreSQL mediante la fila como JSON. Esa unión necesita InfluxDB 3 Core o
+Enterprise 3.4 o posterior: de 3.0.3 a 3.3.0 la rechazan tenga lo que tenga el
+almacén, "UNION ALL BY NAME not implemented", así que allí se rechazan los
+recuadros de tasa de éxito, "Undecided runs" y "Run duration", "Runs by outcome
+over time", "Run duration over time", las dos tablas de workflows y "Commits
+behind a red branch" (medido el 2026-12-09; 3.4.0, 3.8.3 y 3.12.3 los
+responden). 3.4 es la versión más antigua en la que responden todos los paneles
+del dashboard de InfluxDB. La tabla Workflows de Graphite cuenta las
+ejecuciones que llevan una duración, y una ejecución que 2.11.0 escribió y que
+no ejecutó ningún job no la lleva; una que escribió una versión anterior
+conserva allí la espera después de que un backfill la reescriba, porque
+Graphite nunca borra una serie, y se cuenta con ella. La
 columna Workflow es el nombre del fichero, sin el `.github/workflows/` que
 comparten todos, en los dos almacenes SQL.
 "Workflows idle in the range" es la otra cara de lo mismo. Sigue el rango del
@@ -538,7 +567,8 @@ une los commits y las ejecuciones por el hash del commit, que es el único panel
 que justifica guardar `oid` y `head_sha`. GitHub marca un commit en rojo cuando
 un check solo se canceló, así que esa tabla lista un commit únicamente si una
 ejecución falló: acabó con cualquier conclusión que no sea correcta, cancelada,
-omitida o a la espera de aprobación, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
+omitida o a la espera de aprobación, y no como un fallo que no ejecutó ningún
+job, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
 por muchas veces que se relance. Cada fila abre el commit, y su enlace Run y su
 número de ejecución son los de la ejecución fallida más reciente.
 
@@ -670,7 +700,7 @@ seguridad en las dos direcciones: los de estos repositorios, reportes recibidos
 y los de los propios mantenedores, y los que esta cuenta reportó en repositorios
 ajenos.
 
-![La sección Security: la tarjeta de alertas abiertas con 25 de Dependabot y 29 de code scanning, alertas por severidad y por ecosistema, alertas abiertas por severidad en el tiempo, la tabla de funciones de seguridad con on y off por repositorio, ejecuciones de code scanning por día y herramienta, la tabla de tiempo hasta resolver, con la resolución más reciente primero, cuándo se abrió cada alerta, su aviso y su CVSS, las alertas de escaneo resueltas, los resultados por herramienta, las alertas abiertas más antiguas, las tablas de ajustes de seguridad y de configuración por defecto de code scanning, los permisos del token de los workflows, la tabla de rotación de secretos, las dos tablas de advisories, cinco recibidos en estados desde borrador hasta publicado y cuatro reportados en otros repositorios, con los no publicados diciendo (not published), las correcciones enviadas para cuatro de los avisos reportados, dos fusionadas, una cerrada y una abierta, la cerrada y la abierta con (not published), y las reglas sorteadas o incumplidas al hacer push, cada una con su regla, su ruleset y su ref](../../../../assets/dashboards/security.png)
+![La sección Security: la tarjeta de alertas abiertas con 25 de Dependabot y 29 de code scanning, alertas por severidad y por ecosistema, alertas abiertas por severidad en el tiempo, la tabla de funciones de seguridad con on y off por repositorio, ejecuciones de code scanning por día y herramienta, la tabla de tiempo hasta resolver, con la resolución más reciente primero, cuándo se abrió cada alerta, su aviso y su CVSS, las alertas de escaneo resueltas, los resultados por herramienta, las alertas abiertas más antiguas, las tablas de ajustes de seguridad y de configuración por defecto de code scanning, los permisos del token de los workflows, la tabla de rotación de secretos, las dos tablas de advisories, cinco recibidos en estados desde borrador hasta publicado y catorce reportados en otros repositorios, con los no publicados diciendo (not published), las correcciones enviadas para cuatro de los avisos reportados, dos fusionadas, una cerrada y una abierta, la cerrada y la abierta con (not published), y las reglas sorteadas o incumplidas al hacer push, cada una con su regla, su ruleset y su ref](../../../../assets/dashboards/security.png)
 
 La tabla de funciones es lo que distingue "no hay alertas" de "la función está
 apagada". Sin `gh_security_feature`, un repositorio con Dependabot desactivado

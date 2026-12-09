@@ -43,7 +43,10 @@ type Distinct struct {
 	Tag string
 	// ExceptTag and Except leave out the rows whose ExceptTag holds Except,
 	// compared without case, the way GitHub compares logins. Empty asks
-	// about every row.
+	// about every row. InfluxDB 3, PostgreSQL and Elasticsearch read a
+	// string field here as well as a tag, since each keeps both as columns
+	// of the row; InfluxDB 2 reads a tag alone, as Flux holds a field's
+	// value in a row of its own.
 	ExceptTag, Except string
 }
 

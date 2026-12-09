@@ -73,6 +73,10 @@ Naming a release in `version`, such as `__VERSION__`, skips the lookup.
         - cron: "*/30 * * * *"
       workflow_dispatch:
 
+    concurrency:
+      group: ghchronicle-collect
+      cancel-in-progress: false
+
     jobs:
       collect:
         runs-on: ubuntu-latest
@@ -88,7 +92,12 @@ Naming a release in `version`, such as `__VERSION__`, skips the lookup.
     ```
 
     The config file refers to the database credentials as `${VAR}`, so they go
-    in as secrets and never into the repository.
+    in as secrets and never into the repository. The `concurrency` group keeps
+    one run of the workflow at a time, a later one waiting for the one before
+    it: a first run that reads whole histories takes longer than thirty
+    minutes, and two at once would write side by side and, with [the state
+    directory cached](#two-things-a-hosted-runner-does-not-keep), each save
+    a write ledger of its own.
 
   </TabItem>
   <TabItem label="card">
@@ -197,9 +206,11 @@ Naming a release in `version`, such as `__VERSION__`, skips the lookup.
     SQL file, a Graphite or whatever is behind a Telegraf, has no history here
     and is never taken to need a change; with one restored, those follow its
     record as they would on a host. A job that timed out while reading the
-    history again leaves nothing the next job can resume from, since
-    `actions/cache` saves nothing for a job that did not succeed: run
-    `mode: backfill` for the same configuration after it.
+    history again leaves nothing the next job can resume from unless the state
+    directory is [saved whatever the job came
+    to](#two-things-a-hosted-runner-does-not-keep), since `actions/cache` alone
+    saves nothing for a job that did not succeed: run `mode: backfill` for the
+    same configuration after it.
 
   </TabItem>
 </Tabs>
@@ -341,15 +352,38 @@ home directory:
 state_file: ~/.ghchronicle/state.json
 ```
 
-and restore and save that directory with a step before the ghchronicle one:
+and restore that directory before the ghchronicle step and save it after,
+whatever the job came to:
 
 ```yaml
-- uses: actions/cache@v6
+- uses: actions/cache/restore@v6
   with:
     path: ~/.ghchronicle
-    key: ghchronicle-state-${{ github.run_id }}
+    key: ghchronicle-state-${{ github.run_id }}-${{ github.run_attempt }}
     restore-keys: ghchronicle-state-
+- uses: jmrplens/ghchronicle@v2
+  with:
+    token: ${{ secrets.GHCHRONICLE_TOKEN }}
+    config: .github/ghchronicle.yaml
+- uses: actions/cache/save@v6
+  if: always()
+  with:
+    path: ~/.ghchronicle
+    key: ghchronicle-state-${{ github.run_id }}-${{ github.run_attempt }}
 ```
+
+The save is a step of its own because `actions/cache` in one step saves
+nothing for a job that did not succeed, and the run attempt is in the key
+because a key that is already saved is not saved again.
+
+Give the workflow the `concurrency` group of [the `once`
+example](#the-four-modes). On a host one process at a time keeps the write
+ledger, through a lock beside it, but that lock is on each runner's own disk:
+two jobs that overlap restore the same directory, write to the stores with
+nothing ordering them, and save two ledgers, and the next run restores whichever
+was saved last. A value one of them wrote after the other's newer one would be
+in the store while the ledger restored says the newer went out, and a row of a
+past day would be held back from every later run.
 
 A `~` in `state_file` is the home directory from 2.6.1 on. An older release
 reads it as written, a directory called `~` in the checkout that the cache step
@@ -362,9 +396,25 @@ the validators the last one stored, and pays only for what changed. A `card` mod
 is what lets it skip both walks, and never writes one back, nor the cache file
 beside it: it delivers its points to the card and to no store, so nothing it
 learned may tell the next collection that a family is already done. What fills
-the `actions/cache` entry is a `once` step, with both files, or a `backfill`
-step, with the state file alone. No step keeps a write ledger there: a run that
-ends with its sweep opens none.
+the `actions/cache` entry is a `once` step, with the state file, the cache file
+and the write ledger, or a `backfill` step, with the state file and the ledger
+it wrote through.
+
+From 2.11.0 a `once` step keeps [the write
+ledger](/ghchronicle/sinks/#only-what-changed-is-written), `state-written.bin`
+beside the state file, as a host does: with the directory restored it sends the
+stores only what changed since the last run, and without it every run starts a
+new ledger and sends every row it offers, as every run did before. A `backfill`
+writes every row it walks, and where it writes over a row the ledger remembers,
+records the value it sent; a `card` mode run keeps none. A ledger restored from an older save than the
+store's last write costs rewrites, and one thing more: a row whose value moved
+and moved back in between is taken as already sent at the value it came back
+to, and the store keeps the other until it moves again. That is what the save
+whatever the job came to above prevents, since a job that wrote to a store and
+then failed would otherwise hand the next run the ledger from before it. And a
+store emptied while its ledger is cached gets back only what changes after: for
+one run, add a step after the restore that removes
+`~/.ghchronicle/state-written.bin`.
 
 ## Without the Action
 

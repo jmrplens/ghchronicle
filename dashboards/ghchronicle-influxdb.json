@@ -2250,7 +2250,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT user AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, user LIMIT 50",
+              "rawSql": "SELECT \"user\" AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, \"user\" LIMIT 50",
               "refId": "A"
             }
           ],
@@ -4584,7 +4584,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.title AS \"Title\", x.author AS \"Author\", x.label_names AS \"Labels\", x.comments AS \"Comments\", x.reviews AS \"Reviews\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
+              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.title AS \"Title\", x.author AS \"Author\", x.label_names AS \"Labels\", x.comments AS \"Comments\", x.reviews AS \"Reviews\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -4732,7 +4732,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.author AS \"Author\", x.comments AS \"Comments\", x.label_names AS \"Labels\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM gh_issue WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
+              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.author AS \"Author\", x.comments AS \"Comments\", x.label_names AS \"Labels\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM gh_issue WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -4968,7 +4968,7 @@
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5229,21 +5229,21 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure') THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})",
+              "rawSql": "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN conclusion IN ('success', 'failure') AND NOT (conclusion = 'failure' AND jobless IS TRUE) THEN 1 ELSE 0 END), 0) AS \"Success rate\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})",
               "refId": "B"
             },
             {
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT COUNT(*) AS \"Undecided runs\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion IN ('cancelled', 'skipped', 'action_required')",
+              "rawSql": "SELECT COUNT(*) AS \"Undecided runs\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND (conclusion IN ('cancelled', 'skipped', 'action_required') OR (conclusion = 'failure' AND jobless IS TRUE))",
               "refId": "C"
             },
             {
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT median(CAST(duration_seconds AS DOUBLE)) AS \"Run duration\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})",
+              "rawSql": "SELECT median(CAST(duration_seconds AS DOUBLE)) AS \"Run duration\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND NOT (conclusion = 'failure' AND jobless IS TRUE)",
               "refId": "D"
             },
             {
@@ -5273,7 +5273,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. A failure that ran no job, which is what GitHub makes of a run nobody approved, is drawn apart as ran no job.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5386,6 +5386,21 @@
                     }
                   }
                 ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "ran no job"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "light-purple",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -5415,7 +5430,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, conclusion AS series, COUNT(*) AS runs FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, CASE WHEN (conclusion = 'failure' AND jobless IS TRUE) THEN 'ran no job' ELSE conclusion END AS series, COUNT(*) AS runs FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5476,7 +5491,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, median(CAST(duration_seconds AS DOUBLE)) AS \"Median\", approx_percentile_cont(duration_seconds, 0.95) AS \"95th percentile\" FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, median(CAST(duration_seconds AS DOUBLE)) AS \"Median\", approx_percentile_cont(duration_seconds, 0.95) AS \"95th percentile\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) AS gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND NOT (conclusion = 'failure' AND jobless IS TRUE) GROUP BY 1 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -5759,7 +5774,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", median(CAST(duration_seconds AS DOUBLE)) AS \"Duration\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30",
+              "rawSql": "SELECT REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Not successful\", median(CAST(CASE WHEN NOT (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN duration_seconds END AS DOUBLE)) AS \"Duration\", MAX(w.url) AS \"Link\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30",
               "refId": "A"
             }
           ],
@@ -6102,7 +6117,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing.",
+          "description": "Not the ones that fail sometimes: the ones nobody has switched off, which read as many failures as runs. A run canceled by concurrency or skipped by its own condition did not fail, and is in neither column, nor is one an earlier release stored while it waited for approval, which ran nothing, nor a failure that ran no job, which is what GitHub makes of a run nobody approved.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6232,7 +6247,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url) AS \"Link\" FROM gh_workflow_run r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND conclusion NOT IN ('cancelled', 'skipped', 'action_required') GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
+              "rawSql": "SELECT r.repo AS \"Repository\", SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) AS \"Failures\", REPLACE(workflow, '.github/workflows/', '') AS \"Workflow\", COUNT(*) AS \"Runs\", 100.0 * SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) / COUNT(*) AS \"Failure rate\", MAX(w.url) AS \"Link\" FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) r LEFT JOIN (SELECT full_name, path, MAX(url) AS url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2) w ON w.full_name = r.full_name AND w.path = r.workflow WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND conclusion NOT IN ('cancelled', 'skipped', 'action_required') AND NOT (r.conclusion = 'failure' AND r.jobless IS TRUE) GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion \u003c\u003e 'success' THEN 1 ELSE 0 END) \u003e 3 ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -6627,7 +6642,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT w.repo AS \"Repository\", w.workflow AS \"Workflow\", w.state AS \"State\", f.fork AS \"Fork\", w.url AS \"Link\" FROM (SELECT DISTINCT full_name, repo, workflow, path, state, url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) w LEFT JOIN (SELECT DISTINCT full_name, workflow FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) r ON w.full_name = r.full_name AND w.path = r.workflow LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = w.full_name WHERE r.workflow IS NULL AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 1, 2, w.full_name, w.path, 3",
+              "rawSql": "SELECT w.repo AS \"Repository\", w.workflow AS \"Workflow\", w.state AS \"State\", f.fork AS \"Fork\", w.url AS \"Link\" FROM (SELECT DISTINCT full_name, repo, workflow, path, state, url FROM gh_workflow WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) w LEFT JOIN (SELECT DISTINCT full_name, workflow FROM gh_workflow_run WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) r ON w.full_name = r.full_name AND w.path = r.workflow LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = w.full_name WHERE r.workflow IS NULL AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 1, 2, w.full_name, w.path, 3",
               "refId": "A"
             }
           ],
@@ -7630,7 +7645,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled, skipped or waiting for approval, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
+          "description": "This is the panel that `oid`, `head_sha` and the gate state were stored for. Each of the three on its own says nothing; together they answer the question a red branch actually raises, which is which commit did it. GitHub marks a commit red when a check was only canceled, so a commit is listed only where a run failed: it ended in any conclusion but success, canceled, skipped or waiting for approval, and not as a failure that ran no job, which is what GitHub makes of a run nobody approved, or it was canceled with a failed job in it. Failed runs counts a run once however often it was re-run, and Run and Run number are the newest of those runs. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7805,7 +7820,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required') THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name, c.oid LIMIT 25",
+              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM (SELECT * FROM gh_workflow_run UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false) r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:singlequote}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required') OR (r.conclusion = 'failure' AND r.jobless IS TRUE) THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name, c.oid LIMIT 25",
               "refId": "A"
             }
           ],
@@ -9961,7 +9976,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT b.branch AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn, MAX(time) OVER (PARTITION BY full_name) AS newest FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND b.time = b.newest AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name, 1",
+              "rawSql": "SELECT b.branch AS \"Branch\", b.days_since_commit AS \"Idle\", b.repo AS \"Repository\", b.is_default AS \"Default\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, branch ORDER BY time DESC) AS rn, MAX(time) OVER (PARTITION BY full_name) AS newest FROM gh_branch WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) b LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = b.full_name WHERE b.rn = 1 AND b.time = b.newest AND COALESCE(f.fork, 'false') \u003c\u003e 'true' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY 2 DESC, b.full_name, 1",
               "refId": "A"
             }
           ],
@@ -13103,7 +13118,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 170
+                    "value": 185
                   }
                 ]
               },
@@ -13274,7 +13289,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 170
+                    "value": 185
                   }
                 ]
               },
@@ -13379,7 +13394,7 @@
             ]
           },
           "gridPos": {
-            "h": 9,
+            "h": 20,
             "w": 24,
             "x": 0,
             "y": 524
@@ -13445,7 +13460,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 170
+                    "value": 185
                   }
                 ]
               },
@@ -13538,10 +13553,10 @@
             ]
           },
           "gridPos": {
-            "h": 7,
+            "h": 9,
             "w": 24,
             "x": 0,
-            "y": 533
+            "y": 544
           },
           "id": 126,
           "options": {
@@ -13684,7 +13699,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 540
+            "y": 553
           },
           "id": 127,
           "options": {
@@ -13721,7 +13736,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 549
+        "y": 562
       },
       "id": 136,
       "panels": [
@@ -13861,7 +13876,7 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 550
+            "y": 563
           },
           "id": 129,
           "options": {
@@ -13920,7 +13935,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 554
+            "y": 567
           },
           "id": 130,
           "interval": "1d",
@@ -13980,7 +13995,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 554
+            "y": 567
           },
           "id": 131,
           "interval": "1d",
@@ -14142,7 +14157,7 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 562
+            "y": 575
           },
           "id": 132,
           "links": [
@@ -14211,7 +14226,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 571
+            "y": 584
           },
           "id": 133,
           "interval": "1d",
@@ -14317,7 +14332,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 579
+            "y": 592
           },
           "id": 134,
           "options": {
@@ -14430,7 +14445,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 587
+            "y": 600
           },
           "id": 135,
           "options": {
@@ -14472,7 +14487,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 596
+        "y": 609
       },
       "id": 143,
       "panels": [
@@ -14672,7 +14687,7 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 597
+            "y": 610
           },
           "id": 137,
           "options": {
@@ -14880,7 +14895,7 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 602
+            "y": 615
           },
           "id": 138,
           "options": {
@@ -15048,7 +15063,7 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 607
+            "y": 620
           },
           "id": 139,
           "options": {
@@ -15107,7 +15122,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 611
+            "y": 624
           },
           "id": 140,
           "interval": "1d",
@@ -15167,7 +15182,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 611
+            "y": 624
           },
           "id": 141,
           "interval": "1d",
@@ -15371,7 +15386,7 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 619
+            "y": 632
           },
           "id": 142,
           "options": {
@@ -15413,7 +15428,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 629
+        "y": 642
       },
       "id": 153,
       "panels": [
@@ -15448,7 +15463,7 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 630
+            "y": 643
           },
           "id": 144,
           "interval": "1h",
@@ -15500,7 +15515,7 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 630
+            "y": 643
           },
           "id": 145,
           "options": {
@@ -15578,7 +15593,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 638
+            "y": 651
           },
           "id": 146,
           "options": {
@@ -15671,7 +15686,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 638
+            "y": 651
           },
           "id": 147,
           "options": {
@@ -15734,7 +15749,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 646
+            "y": 659
           },
           "id": 148,
           "interval": "1d",
@@ -15891,7 +15906,7 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 654
+            "y": 667
           },
           "id": 149,
           "options": {
@@ -16066,7 +16081,7 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 661
+            "y": 674
           },
           "id": 150,
           "options": {
@@ -16116,7 +16131,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 670
+            "y": 683
           },
           "id": 151,
           "options": {
@@ -16141,7 +16156,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '(none)' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+              "rawSql": "SELECT repo_language AS \"Language\", COUNT(*) AS \"Stars given\" FROM (SELECT repo_language, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 AND repo_language \u003c\u003e '(none)' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
               "refId": "A"
             }
           ],
@@ -16279,7 +16294,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 670
+            "y": 683
           },
           "id": 152,
           "options": {
@@ -16299,7 +16314,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user, full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, user LIMIT 25",
+              "rawSql": "SELECT full_name AS \"Repository\", time AS \"When\", repo_language AS \"Language\", repo_stars AS \"Its stars\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY \"user\", full_name, time ORDER BY CASE WHEN repo_language IS NULL THEN 1 ELSE 0 END) AS rn FROM gh_star_given WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY time DESC, full_name, \"user\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -16316,7 +16331,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 679
+        "y": 692
       },
       "id": 170,
       "panels": [
@@ -16342,7 +16357,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 680
+            "y": 693
           },
           "id": 154,
           "options": {
@@ -16765,7 +16780,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 680
+            "y": 693
           },
           "id": 155,
           "options": {
@@ -17033,7 +17048,7 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 688
+            "y": 701
           },
           "id": 156,
           "options": {
@@ -17129,7 +17144,7 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 699
+            "y": 712
           },
           "id": 157,
           "options": {
@@ -17279,7 +17294,7 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 699
+            "y": 712
           },
           "id": 158,
           "options": {
@@ -17457,7 +17472,7 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 699
+            "y": 712
           },
           "id": 159,
           "options": {
@@ -17564,7 +17579,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 707
+            "y": 720
           },
           "id": 160,
           "options": {
@@ -17787,7 +17802,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 715
+            "y": 728
           },
           "id": 161,
           "options": {
@@ -17866,7 +17881,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 723
+            "y": 736
           },
           "id": 162,
           "options": {
@@ -17916,7 +17931,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 723
+            "y": 736
           },
           "id": 163,
           "options": {
@@ -18000,7 +18015,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 730
+            "y": 743
           },
           "id": 164,
           "options": {
@@ -18091,7 +18106,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 730
+            "y": 743
           },
           "id": 165,
           "options": {
@@ -18266,7 +18281,7 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 737
+            "y": 750
           },
           "id": 166,
           "options": {
@@ -18390,7 +18405,7 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 737
+            "y": 750
           },
           "id": 167,
           "options": {
@@ -18445,7 +18460,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 749
+            "y": 762
           },
           "id": 168,
           "options": {
@@ -18536,7 +18551,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 749
+            "y": 762
           },
           "id": 169,
           "interval": "1d",
@@ -18575,7 +18590,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 757
+        "y": 770
       },
       "id": 179,
       "panels": [
@@ -18703,7 +18718,7 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 758
+            "y": 771
           },
           "id": 171,
           "options": {
@@ -18912,7 +18927,7 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 775
           },
           "id": 172,
           "options": {
@@ -19133,7 +19148,7 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 775
           },
           "id": 173,
           "options": {
@@ -19283,7 +19298,7 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 772
+            "y": 785
           },
           "id": 174,
           "options": {
@@ -19422,7 +19437,7 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 772
+            "y": 785
           },
           "id": 175,
           "options": {
@@ -19621,7 +19636,7 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 782
+            "y": 795
           },
           "id": 176,
           "options": {
@@ -19729,7 +19744,7 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 789
+            "y": 802
           },
           "id": 177,
           "options": {
@@ -20036,7 +20051,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 799
+            "y": 812
           },
           "id": 178,
           "options": {
@@ -20073,7 +20088,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 808
+        "y": 821
       },
       "id": 184,
       "panels": [
@@ -20107,7 +20122,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 809
+            "y": 822
           },
           "id": 180,
           "interval": "5m",
@@ -20157,7 +20172,7 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 809
+            "y": 822
           },
           "id": 181,
           "options": {
@@ -20286,7 +20301,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 820
+            "y": 833
           },
           "id": 182,
           "options": {
@@ -20380,7 +20395,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 820
+            "y": 833
           },
           "id": 183,
           "options": {

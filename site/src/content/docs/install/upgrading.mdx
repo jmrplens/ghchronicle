@@ -5,6 +5,7 @@ searchTitle: Upgrade ghchronicle from 2.5 to 2.6
 ---
 
 import { Aside } from "@astrojs/starlight/components";
+import stats from "../../../data/stats.json";
 
 Install the new release the way the old one was installed, over it, and start
 the collector again. The configuration, the state file and the write ledger
@@ -207,9 +208,15 @@ store, with a `kept aside` line saying when it was set aside and when it goes,
 and the state file keeps it until then. ghchronicle purges its own copies once
 they have been kept 24 hours: the service after a sweep, any run at its next
 start, and `-migrate -yes` whenever it runs. A run on a new state file, every
-run of the Action that does not restore one among them, asks PostgreSQL and
-Elasticsearch for copies named the way a migration names them, since its state
-file cannot name them. InfluxDB 3 purges its own on a schedule of its own, which
+run of the Action that does not restore one among them, and `-migrate -yes`
+ask PostgreSQL and Elasticsearch for copies named the way a migration names
+them, of every measurement a migration, a prune or the removal of a renamed
+repository's doubles sets aside, since the state file may not name them; a
+copy found before its 24 hours are over is recorded, and the service purges it
+after a later sweep. A store that does not answer then is recorded as such, and
+asked again after every sweep and at every start until it does. `-migrate` asks every store the same, InfluxDB 3 too, and
+lists each copy the state file does not name with what purges it. InfluxDB 3
+purges its own on a schedule of its own, which
 is read back from the system table of its `_internal` database: 72 hours after
 the delete by default (measured on 3.2.1 to 3.11.5), and it keeps the name in
 its catalog for its delete grace period after that, 24 hours by default. A
@@ -297,18 +304,35 @@ the one renamed to, and GitHub saying which when the newest rows of both are at
 one instant, as a star read again under the new name is; and GitHub, which it
 asks with `followRenames` about every
 name the account-wide measurements hold of a repository the configuration does
-not collect (a star given, an outbound contribution), about 25 names to a
-point. A chain of renames is one rename from each older name to the newest.
+not collect (a star given, an outbound contribution, a contribution day, an
+event of the feed, a line of the billing report: each of the {stats.accountWide} measurements
+an account-wide family names a repository in), about 25 names to a point. A
+chain of renames is one rename from each older name to the newest.
 Before anything is removed it asks GitHub again whether the old name still
 leads to the same id: a name another repository holds since is refused, and
-one GitHub knows nothing at is left alone. In production on 2026-12-09 it found
+one GitHub knows nothing at is left alone. GitHub gives a rename's redirect no
+lifetime and names the old name's reuse as the one thing that ends it, so an
+old name is asked however long ago it was left: on 2026-12-09
+`twitter/bootstrap`, renamed in 2013, still led to `twbs/bootstrap` with the
+same id, `6to5/6to5` (2015) to `babel/babel` and `Homebrew/homebrew` (2016) to
+`Homebrew/legacy-homebrew`, while `ry/deno`, whose name was taken again,
+answered another repository's id. In production on 2026-12-09 it found
 three, `jmrplens/cxxward` renamed `jmrplens/safekeel` with 1,262 rows under
 both names in ten measurements (499 artifacts, 294 commits, 159 runs), and two
 repositories somebody else transferred, a star given and a discussion comment
-each, for 30 points in 16.7 seconds.
+each, for 30 points in 16.7 seconds. Builds of 2.11.0 before its release
+asked about the names of 5 of the 20 measurements alone, and a rename of a
+repository only the others name was never found; asked about all 20 on the
+same day, production named no
+rename but `jmrplens/cxxward` again, and 21 repositories that lead nowhere
+where there had been 4: the 17 more are 10 deleted repositories the billing
+report still names, 2 temporary private forks of security advisories and 5
+other repositories deleted since. The whole plan took 59 seconds where it had
+taken 36, and 27 once a batch holding a name that leads nowhere was read whole
+rather than asked again in halves.
 
 A rename is looked for in every measurement a collector writes with a
-`full_name` tag, 85, and each store's record in the state file names the ones it
+`full_name` tag, {stats.renamedIn}, and each store's record in the state file names the ones it
 was settled in there. Builds of 2.11.0 before its release looked in 81: the list
 lacked `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` and
 `gh_issue_event`, since the sweep it is made from never wrote them, and in
@@ -323,7 +347,7 @@ can ask, whatever the record says, and finds those 9 rows pending; and the SQL
 file and Telegraf, whose earlier blocks replay with the file, are handed a block
 for each of the four their record does not name. Once `-migrate -yes` has
 removed what it found of a rename its plan lists, or found nothing of it, the
-record names all 85 and a start is quiet about it. A rename the plan no longer
+record names all {stats.renamedIn} and a start is quiet about it. A rename the plan no longer
 lists, one whose old name no store holds a row under and the state file never
 recorded, keeps its record as it was, which nothing reads unless it is found
 again. A measurement a later release adds reopens no rename already removed:
@@ -817,8 +841,10 @@ sent each run and job at its second.
 
 The runs a store never held come back only from GitHub, and only for as long as
 GitHub holds them, 90 days by default. After the move, a backfill of `actions`
-with `backfill.jobs: false` reads the runs alone, a page of a hundred a request,
-without listing every run's jobs again:
+with `backfill.jobs: false` reads the runs, a page of a hundred a request,
+without listing every run's jobs again; it still lists the jobs of each failed
+run whose listing's answer the cache file does not hold, one request a failure,
+since only that answer says whether the run ran a job:
 
 ```yaml
 backfill:
@@ -1003,6 +1029,41 @@ cached](/ghchronicle/install/actions/): without it, a run closed without
 approval between two runs of the Action, once behind the pages one reads, gets
 no row.
 
+### A run nobody approved
+
+GitHub concludes a run nobody approved `failure`, at 30 days or when its pull
+request closes, having run nothing. From the first start every run's row
+carries `jobless`, true on such a run, which then has no duration, and the
+dashboards count it as neither a success nor a failure. The runs an earlier
+release stored that way stay failures, with the whole wait as their duration,
+until they are read again, which an ordinary pass, reading its two hours,
+does not do. A backfill of `actions` with `backfill.jobs: false` reads them:
+it lists the runs a hundred a request and the jobs of each failed run alone,
+one request a failure, writing none of the jobs. A `since` that reaches the
+oldest failure the store should correct is enough:
+
+```yaml
+backfill:
+  since: 60d
+  jobs: false
+```
+
+```sh
+ghchronicle -config config.yaml -backfill -families actions
+```
+
+Production's store held 54 such runs on 2026-12-09, from 2026-10-16 to
+2026-11-09, among 5,960 failures back to 2025-10-30. A row rewritten this way
+keeps its old duration in InfluxDB and PostgreSQL, which merge a later write's
+fields into a row, and every panel there that reads a run's duration leaves it
+out; Graphite keeps it too, and no panel there can leave it out. Loki takes
+no line older than its stream looks back, the actions cadence and `max_age`,
+so a backfill sends it none of these runs and its old lines stay as they were.
+A run read again within that reach, and the first pass after the upgrade reads
+its two hours again, is sent the line it was sent before, since a line leaves
+`jobless` out while it is false; only a failure that ran nothing gains a
+second line, "without running a job", beside the old one.
+
 ### A repository is known by its id
 
 The first start records each repository's GitHub id in `repo_ids`. From then
@@ -1013,6 +1074,27 @@ that GitHub now serves under another is collected once, under GitHub's name,
 with a warning to update the configuration. A rename before the upgrade is not
 found by the listing, which has no id on record yet, but `-migrate` finds it in
 the stores or on GitHub.
+
+### A `-once` keeps the write ledger
+
+A `-once`, from cron, a timer, a Docker scheduler or the Action with its state
+cached, loads `state-written.bin` beside the state file and saves it on its way
+out, as the service does, so each run sends the stores only what changed since
+the last. The first run after the upgrade finds no ledger and sends everything
+once more, as before. Several things follow. A store emptied between runs gets
+back only what changes after, until `state-written.bin` is deleted or one run is
+made with `dedupe_file: off`. A `-once` that meets one still running waits for
+it, saying `waiting for the run holding the write ledger to finish`, where up to
+2.10.0 the two ran side by side, for as long as the configuration's shortest
+cadence, and then ends without sweeping and exits 0. A backfill holds the ledger
+too, writing every row it walks and recording what it wrote over, and a
+`-once` that finds one running ends at once the same way. The SQL sink keeps no
+ledger in a `-once` unless its `dedupe: true` is set, since nothing tells it
+what psql loaded, so a `-once | psql` prints every row at every run, as before.
+And a sink pointed at another store is sent everything there, under the ledger's
+new salt for it, the service's too, where up to 2.10.0 the service sent the new
+store only what changed. See [only what changed is
+written](/ghchronicle/sinks/#only-what-changed-is-written).
 
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in

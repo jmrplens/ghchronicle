@@ -57,7 +57,29 @@ const declaredWorkflows = "SELECT full_name, path, MAX(url) AS url FROM gh_workf
 const (
 	ciInRange  = " WHERE $__timeFilter(time) AND "
 	ciFromRuns = ciFrom + ciRun + ciInRange
+	// ciFromRunsRead is ciFromRuns for a query that names jobless.
+	ciFromRunsRead = ciFrom + runsRead + " AS " + ciRun + ciInRange
 )
+
+// runsRead is gh_workflow_run as a query that names jobless reads it: with
+// the column whether or not the table has one. InfluxDB 3 and PostgreSQL
+// refuse a whole query that names a column the table lacks, and a table
+// holds jobless only once 2.11.0 has written a run to it, so a store that
+// held only rows from before was refused the success rate, Runs by outcome,
+// the Workflows tables and Commits behind a red branch: between -migrate -yes
+// and the first actions pass after the upgrade, and for good in a store
+// 2.11.0 no longer writes to. A union by name gives the column a typed NULL
+// where the table has none and takes the table's where it has one (measured
+// against InfluxDB 3.12.3 Core, DataFusion 52.5.0, whose plan keeps the
+// time filter on the scan and drops the empty side). A union by name is what
+// sets the oldest InfluxDB 3 these panels answer on at 3.4.0: 3.0.3 to 3.3.0
+// refuse one at planning, "UNION ALL BY NAME not implemented", whatever the
+// table holds (measured 2026-12-09), so the documentation names 3.4 as the
+// dashboard's one floor and the containerised suite holds every panel to it
+// (influxdb_floor_test.go).
+// PostgreSQL has no union by name: toPG reads the table itself and the column through to_jsonb of the
+// row, which is NULL for a key the row lacks.
+const runsRead = "(SELECT * FROM " + ciRun + " UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS jobless WHERE false)"
 
 // ciOnWorkflowPath is how a run meets its declaration: the run carries the file
 // under `workflow` and declaredWorkflows carries it under `path`, in the
@@ -120,26 +142,29 @@ func runOutcomes(b *builder) []Panel {
 	// skipped by its own condition did not fail, and on this account those
 	// were sixteen per cent of a week: counted as failures the rate read 76.7
 	// in red where the runs that ran passed 91 times in a hundred.
-	decided := "conclusion IN ('success', 'failure')"
+	decided := "conclusion IN ('success', 'failure') AND NOT " + ranNothing("")
 	success := "SELECT 100.0 * SUM(CASE WHEN conclusion = 'success' THEN 1 ELSE 0 END)" +
 		" / NULLIF(SUM(CASE WHEN " + decided + " THEN 1 ELSE 0 END), 0) AS value" +
-		ciFromRuns + RF
-	// The runs of decidedNothing, the list every panel that leaves runs out
-	// of the failures reads, so a run stored while it waited for approval is
-	// undecided here rather than in no count but Runs.
-	undecided := "SELECT COUNT(*) AS value FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
-		" AND conclusion IN ('" + strings.Join(decidedNothing, "', '") + "')"
-	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value FROM gh_workflow_run" +
-		ciInRange + RF
+		ciFromRunsRead + RF
+	// The runs of decidedNothing and the failures that ran nothing, which
+	// every panel that leaves runs out of the failures reads, so a run stored
+	// while it waited for approval, or one nobody approved, is undecided here
+	// rather than in no count but Runs.
+	undecided := "SELECT COUNT(*) AS value" + ciFromRunsRead + RF +
+		" AND (conclusion IN ('" + strings.Join(decidedNothing, "', '") + "') OR " + ranNothing("") + ")"
+	// A failure that ran nothing has no duration since 2.11.0, and one an
+	// earlier release wrote keeps the one of its whole wait in the stores that
+	// merge a later write's fields into a row: rewritten saying it ran
+	// nothing, it is left out here.
+	ranSome := " AND NOT " + ranNothing("")
+	dur := "SELECT median(CAST(duration_seconds AS DOUBLE)) AS value" +
+		ciFromRunsRead + RF + ranSome
 	queue := "SELECT median(CAST(queued_seconds AS DOUBLE)) AS value FROM gh_workflow_job" +
 		ciInRange + RF
-	perDay := flowSelect + timeBin + ", conclusion AS series," +
-		" COUNT(*) AS runs FROM gh_workflow_run WHERE $__timeFilter(time) AND " + RF +
-		" GROUP BY 1, 2 ORDER BY 1"
 	durTS := flowSelect + timeBin + "," +
 		` median(CAST(duration_seconds AS DOUBLE)) AS "Median",` +
 		` approx_percentile_cont(duration_seconds, 0.95) AS "95th percentile"` +
-		ciFromRuns + RF + " GROUP BY 1 ORDER BY 1"
+		ciFromRunsRead + RF + ranSome + " GROUP BY 1 ORDER BY 1"
 	queueTS := flowSelect + timeBin + "," +
 		` median(CAST(queued_seconds AS DOUBLE)) AS "Median queue",` +
 		` MAX(queued_seconds) AS "Worst queue" FROM gh_workflow_job` +
@@ -182,11 +207,13 @@ func runOutcomes(b *builder) []Panel {
 				promCounted("A", ciRunCount, fmt.Sprintf("sum(increase(%s[$__range]))", promRuns)),
 				promAggregated("B", ciSuccessRate, promShare(
 					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion="success",%s}[$__range]))`, PF),
-					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion=~"success|failure",%s}[$__range]))`, PF),
+					fmt.Sprintf(`sum(increase(github_workflow_runs_total{conclusion="success",%s}[$__range])`+
+						` or increase(github_workflow_runs_total{%s,%s}[$__range]))`, PF, promRanSome, PF),
 				)),
 				promCounted("C", ciUndecidedRuns, fmt.Sprintf(
-					`sum(increase(github_workflow_runs_total{conclusion=~%q,%s}[$__range]))`,
-					strings.Join(decidedNothing, "|"), PF,
+					`sum(increase(github_workflow_runs_total{conclusion=~%q,%s}[$__range])`+
+						` or increase(github_workflow_runs_total{%s,%s}[$__range]))`,
+					strings.Join(decidedNothing, "|"), PF, promRanNothing, PF,
 				)),
 				promAggregated("D", ciRunTime, fmt.Sprintf(
 					"avg(github_workflow_runs_duration_seconds_mean{%s})", PF,
@@ -206,7 +233,9 @@ func runOutcomes(b *builder) []Panel {
 				"a run canceled by a newer push under a concurrency group, or skipped by " +
 				"its own condition, decided nothing and is counted beside it as undecided " +
 				"rather than as a failure, and so is a run stored while it waited for " +
-				"approval, which ran nothing. The run duration is the median over the range " +
+				"approval, which ran nothing, and a failure that ran no job, which is what " +
+				"GitHub makes of a run nobody approved, after 30 days or when its pull request " +
+				"is closed. The run duration is the median over the range " +
 				"and the queue wait is the time a job spent waiting for a runner, which " +
 				"only exists at job level, the run-level number folding the wait into the " +
 				"duration. " + expanded + " Last come the bytes the runs left behind, which " +
@@ -220,16 +249,16 @@ func runOutcomes(b *builder) []Panel {
 				grNamed("A", ciRunCount, countTotal(runCounted)),
 				grNamed("B", ciSuccessRate, fmt.Sprintf("asPercent(%s, %s)",
 					countTotal(rp(ciRun, "attempt", "conclusion", "success")),
-					countTotal(rp(ciRun, "attempt", "conclusion", "{success,failure}")))),
-				grNamed("C", ciUndecidedRuns, countTotal(
-					rp(ciRun, "attempt", "conclusion", "{"+strings.Join(decidedNothing, ",")+"}"),
-				)),
+					grLess(rp(ciRun, "attempt", "conclusion", "{success,failure}"), grRanNothing))),
+				grNamed("C", ciUndecidedRuns, countTotal(fmt.Sprintf("group(%s, %s)",
+					rp(ciRun, "attempt", "conclusion", "{"+strings.Join(decidedNothing, ",")+"}"), grRanNothing,
+				))),
 				grNamed("D", ciRunTime, medianTotal(runSeconds)),
 				grNamed("E", ciQueueWait, medianTotal(jobQueued)),
 				grNamed("F", ciArtifactStorage, latestSum(artifactBytes)),
 				grNamed("G", ciCacheSize, latestSum(rp("gh_actions_cache", "size_bytes"))),
 			},
-			GRDesc: grSlot,
+			GRDesc: grSlot + " " + grKeptWait,
 			// Each value a series named by its tile, and the panel adds up the
 			// rows of each name, since a stat has one calculation for every
 			// value: the byte totals are the newest document of each
@@ -239,8 +268,10 @@ func runOutcomes(b *builder) []Panel {
 			ES: func() []Target {
 				out := []Target{
 					b.esNamedTotal("A", ciRunCount, ciRun, b.mCount(), ESF),
-					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR failure)"),
-					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF, "conclusion:("+strings.Join(decidedNothing, " OR ")+")"),
+					b.esNamedTotal("B", ciSuccessRate, ciRun, b.mAvg("success"), ESF, "conclusion:(success OR failure)",
+						"NOT "+esRanNothing),
+					b.esNamedTotal("C", ciUndecidedRuns, ciRun, b.mCount(), ESF,
+						"(conclusion:("+strings.Join(decidedNothing, " OR ")+") OR "+esRanNothing+")"),
 					b.esNamedTotal("D", ciRunTime, ciRun, b.mPct("duration_seconds", 50), ESF),
 					b.esNamedTotal("E", ciQueueWait, ciJob, b.mPct("queued_seconds", 50), ESF),
 				}
@@ -265,21 +296,7 @@ func runOutcomes(b *builder) []Panel {
 				noValueOf(ciArtifactStorage, notRead), noValueOf(ciCacheSize, notRead),
 			},
 		}),
-		panel("timeseries", "Runs by outcome over time", box{W: 12, H: 8, X: 0, Y: 5}, []Target{sqlTS(perDay)}, &P{
-			Prom:     []Target{daily(fmt.Sprintf("sum by (conclusion) (increase(%s[1d]))", promRuns), "{{conclusion}}")},
-			PromDesc: sinceStart,
-			Opts:     mergeOpts(Opts{"bars": true, "stack": true}, dayBins),
-			SQLOpts:  seriesOpts,
-			// The words are the tag's own, so the colors hold in every store.
-			Overrides: []any{
-				colorOf("success", "green"), colorOf("failure", "red"),
-				colorOf(cancelledRun, "orange"), colorOf("skipped", "blue"),
-				colorOf("action_required", "purple"), colorOf("timed_out", "dark-red"),
-			},
-			GR:   []Target{grq(perBucket(nonNull(runCounted), gn(ciRun, "conclusion")))},
-			ES:   []Target{b.esDaily(ciRun, b.mCount(), "conclusion", "", []string{ESF}, "")},
-			Desc: bucketFollowsRange,
-		}),
+		runsByOutcome(b),
 		panel("timeseries", "Run duration over time", box{W: 12, H: 8, X: 12, Y: 5}, []Target{sqlTS(durTS)}, &P{
 			Prom: []Target{promq(fmt.Sprintf("avg(github_workflow_runs_duration_seconds_mean{%s})", PF),
 				legend("Mean of the sweep"))},
@@ -289,7 +306,7 @@ func runOutcomes(b *builder) []Panel {
 				grq(fmt.Sprintf(`alias(%s, "Median")`, medianBucket(runSeconds)), "A"),
 				grq(fmt.Sprintf(`alias(%s, "Worst")`, worstBucket(runSeconds)), "B"),
 			},
-			GRDesc: grWorst + " " + grSlot,
+			GRDesc: grWorst + " " + grSlot + " " + grKeptWait,
 			ES: []Target{
 				esq(ciRun, []any{b.mPct("duration_seconds", 50)}, []any{b.dh()}, "A", []string{ESF}, "Median"),
 				esq(ciRun, []any{b.mPct("duration_seconds", 95)}, []any{b.dh()}, "B", []string{ESF}, "95th percentile"),
@@ -346,6 +363,45 @@ func runOutcomes(b *builder) []Panel {
 	}
 }
 
+// runsByOutcome is the runs of each day by how they ended, in GitHub's words,
+// and a failure that ran no job as a series of its own, ranNothingSeries, and
+// not part of failure, in every store.
+func runsByOutcome(b *builder) Panel {
+	perDay := flowSelect + timeBin + ", CASE WHEN " + ranNothing("") + " THEN '" + ranNothingSeries +
+		"' ELSE conclusion END AS series," +
+		" COUNT(*) AS runs" + ciFromRunsRead + RF +
+		" GROUP BY 1, 2 ORDER BY 1"
+	return panel("timeseries", "Runs by outcome over time", box{W: 12, H: 8, X: 0, Y: 5}, []Target{sqlTS(perDay)}, &P{
+		Prom: []Target{daily(fmt.Sprintf(
+			`sum by (conclusion) (increase(github_workflow_runs_total{conclusion!="failure",%s}[1d])`+
+				` or increase(github_workflow_runs_total{%s,%s}[1d]))`+
+				` or label_replace(sum(increase(github_workflow_runs_total{%s,%s}[1d])), "conclusion", %q, "", "")`,
+			PF, promRanSome, PF, promRanNothing, PF, ranNothingSeries,
+		), "{{conclusion}}")},
+		PromDesc: sinceStart,
+		Opts:     mergeOpts(Opts{"bars": true, "stack": true}, dayBins),
+		SQLOpts:  seriesOpts,
+		// The words are the tag's own, so the colors hold in every store.
+		Overrides: []any{
+			colorOf("success", "green"), colorOf("failure", "red"),
+			colorOf(cancelledRun, "orange"), colorOf("skipped", "blue"),
+			colorOf("action_required", "purple"), colorOf("timed_out", "dark-red"),
+			colorOf(ranNothingSeries, "light-purple"),
+		},
+		GR: []Target{
+			grq(perBucket(fmt.Sprintf("group(%s, scale(%s, -1))", nonNull(runCounted), nonNull(grRanNothing)),
+				gn(ciRun, "conclusion")), "A"),
+			grq(fmt.Sprintf("alias(%s, %q)", perBucket(nonNull(grRanNothing), gn(ciRun, "conclusion")), ranNothingSeries), "B"),
+		},
+		ES: []Target{
+			b.esDaily(ciRun, b.mCount(), "conclusion", "", []string{ESF, "NOT " + esRanNothing}, ""),
+			esq(ciRun, []any{b.mCount()}, []any{b.dh("1d")}, "B", []string{ESF, esRanNothing}, ranNothingSeries),
+		},
+		Desc: bucketFollowsRange + " A failure that ran no job, which is what GitHub makes of a " +
+			"run nobody approved, is drawn apart as " + ranNothingSeries + ".",
+	})
+}
+
 // whereTheTimeGoes ranks the work itself: which workflows run most and take
 // longest, and which jobs and steps inside them are the slow ones.
 func whereTheTimeGoes(b *builder) []Panel {
@@ -359,8 +415,11 @@ func whereTheTimeGoes(b *builder) []Panel {
 	byWF := `SELECT REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 		` r.repo AS "Repository",` +
 		` SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) AS "Not successful",` +
-		` median(CAST(duration_seconds AS DOUBLE)) AS "Duration", MAX(w.url) AS "Link"` +
-		" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
+		// The duration of a failure that ran nothing left out, as in Run
+		// duration, and the run still counted.
+		` median(CAST(CASE WHEN NOT ` + ranNothing("r.") + ` THEN duration_seconds END AS DOUBLE)) AS "Duration",` +
+		` MAX(w.url) AS "Link"` +
+		ciFrom + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 		ciOnWorkflowPath +
 		" WHERE $__timeFilter(time) AND r." + RF +
 		" GROUP BY 1, r.full_name, 3 ORDER BY 2 DESC, 1, r.full_name LIMIT 30"
@@ -445,8 +504,11 @@ func whereTheTimeGoes(b *builder) []Panel {
 				unitOf("Duration", "s", 130), linkOn("Workflow"),
 			},
 			GR: wfGR, GRTF: wfGRtf,
-			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " + grRows,
-			ES:     wfES, ESTF: wfEStf,
+			// One series a row cannot be counted by attempt and take its median
+			// by duration_seconds, so Runs counts the slots that hold a duration.
+			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " +
+				grWorkflowRuns + " " + grRows,
+			ES: wfES, ESTF: wfEStf,
 			ESDesc: "In Elasticsearch the failures are a success rate in place of Not successful, " +
 				"the mean of the boolean `success` field.",
 			ESOver: []any{unitOf(ciSuccessRate, "percentunit", 110)},
@@ -520,6 +582,62 @@ const keepsFailing = 3
 // here and on its commit.
 var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
 
+// A run GitHub concluded failure without running a job decided nothing either,
+// and is counted beside decidedNothing in every panel that reads it. It is
+// what a run nobody approved becomes: GitHub expires one after 30 days of
+// waiting, or the pull request is closed, and either way concludes it
+// failure. Before 2.11.0 it was a failure lasting 30 days, in "Workflows that
+// keep failing" and below every success rate. Only the conclusion and
+// `jobless` tell it (see collect's runJobless), so each store asks the pair: a
+// startup_failure that listed no job is its workflow file's failure, and a row
+// written before 2.11.0 has no `jobless` and is the failure GitHub reports
+// until a backfill reads it again.
+
+// grWorkflowRuns is what the Workflows table counts in Graphite.
+const grWorkflowRuns = "Runs counts the runs that carry a duration: a run 2.11.0 wrote that ran no job, " +
+	"and one GitHub moved whose timing it no longer serves, carry none. " + grKeptWait
+
+// grKeptWait is what Graphite keeps of a run that ran no job an earlier
+// release wrote: that release wrote its whole wait as duration_seconds, and
+// a backfill that rewrites it in 2.11.0 adds jobless beside that path, since
+// Graphite drops no path it was sent. The SQL stores leave such a duration
+// out by jobless and Elasticsearch replaces the document whole, so only here
+// does the wait stay in a duration.
+const grKeptWait = "A run that ran no job written by a release before 2.11.0 keeps the wait it was " +
+	"written with as its duration here, a backfill notwithstanding, and is counted with it."
+
+// ranNothing is it in SQL, for the table prefix given. IS TRUE and not a bare
+// column, because under NOT a missing value would drop the row rather than
+// keep it.
+func ranNothing(prefix string) string {
+	return "(" + prefix + "conclusion = 'failure' AND " + prefix + "jobless IS TRUE)"
+}
+
+const (
+	// ranNothingSeries names such runs where a chart draws runs by outcome.
+	ranNothingSeries = "ran no job"
+	// promRanNothing is it as Prometheus matchers. The exporter adds the
+	// jobless label only when it is true (sink's flags), so jobless!="true"
+	// is every other run, those an earlier release wrote included.
+	promRanNothing = `conclusion="failure",jobless="true"`
+	promRanSome    = `conclusion="failure",jobless!="true"`
+	// esRanNothing is it as an Elasticsearch query.
+	esRanNothing = "(conclusion:failure AND jobless:true)"
+)
+
+// grRanNothing is it in Graphite: the jobless path of a failed run, a 1 or a
+// 0, with the 0s dropped. Each such run has a point here in the slot its
+// attempt path has one, so a count of these taken from a count by
+// runCounted leaves out the runs that ran nothing.
+var grRanNothing = "removeBelowValue(" + rp(ciRun, "jobless", "conclusion", "failure") + ", 1)"
+
+// grLess is a Graphite count of what path holds less what less holds, slot by
+// slot, as countTotal counts one path.
+func grLess(path, less string) string {
+	return fmt.Sprintf("fallbackSeries(%s, constantLine(0))",
+		total(fmt.Sprintf("sumSeries(group(%s, scale(%s, -1)))", nonNull(path), nonNull(less))))
+}
+
 // didNotFail is the regular expression Graphite's exclude() drops the runs of
 // gh_workflow_run by that did not fail: a path whose conclusion node, counted
 // the way gn counts it, reads success or one of decidedNothing.
@@ -527,6 +645,29 @@ func didNotFail() string {
 	before := gn(ciRun, "conclusion") - 2 // the prefix and the measurement
 	return `^github\.` + strings.TrimPrefix(ciRun, "gh_") + `\.` +
 		strings.Repeat(`[^.]+\.`, before) + `(success|` + strings.Join(decidedNothing, "|") + `)\.`
+}
+
+// keepsFailingProm is "Workflows that keep failing" in Prometheus. The
+// failures that ran a job are read apart from the other conclusions, since
+// one selector cannot leave out a pair of values.
+func keepsFailingProm() []Target {
+	rank := fmt.Sprintf(
+		`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~"success|failure|%s",%s}[$__range])`+
+			` or increase(github_workflow_runs_total{%s,%s}[$__range])) > %d`,
+		strings.Join(decidedNothing, "|"), PF, promRanSome, PF, keepsFailing,
+	)
+	failures, runs := promTop(20, rank), promWithin(20, fmt.Sprintf(
+		`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~"failure|%s",%s}[$__range])`+
+			` or increase(github_workflow_runs_total{%s,%s}[$__range]))`,
+		strings.Join(decidedNothing, "|"), PF, promRanSome, PF,
+	), rank, "full_name", "repo", "workflow")
+	return []Target{
+		promTbl(failures, "A"),
+		promTbl(runs, "B"),
+		// The rate as the SQL takes it, which the exporter holds both halves
+		// of.
+		promTbl(fmt.Sprintf("sum by (full_name, repo, workflow) (100 * (%s) / (%s))", failures, runs), "C"),
+	}
 }
 
 // ciSucceeded is the column the Elasticsearch twin adds up the `success` flag
@@ -578,7 +719,9 @@ func wastedESTable(b *builder) (targets []Target, tf []any) {
 	failedMean, failedRuns := b.mAvg("duration_seconds"), b.mCount()
 	targets = []Target{
 		esq(ciRun, []any{total}, b.tmRepo(50), "A", []string{ESF}, ""),
-		esq(ciRun, []any{failedMean, failedRuns}, b.tmRepo(50), "B", []string{ESF, "success:false"}, ""),
+		// A failure that ran no job has no duration for the mean, and spent
+		// nothing for the count to multiply.
+		esq(ciRun, []any{failedMean, failedRuns}, b.tmRepo(50), "B", []string{ESF, "success:false", "NOT " + esRanNothing}, ""),
 	}
 	const mean, runs = "Failed mean", "Failed runs"
 	return targets, []any{
@@ -705,7 +848,10 @@ func whatKeepsFailing(b *builder) []Panel {
 	failingGR, failingGRtf := gTbl(fmt.Sprintf(`limit(sortBy(filterSeries(%s, "sum", ">", %d), "sum", true), 20)`,
 		// Concatenated rather than quoted with %q, which would double every
 		// backslash of the expression and leave it matching nothing.
-		grGroupBy(counted(`exclude(`+runCounted+`, "`+didNotFail()+`")`),
+		// The failures that ran nothing are taken back off, slot by slot,
+		// on the same nodes.
+		grGroupBy(`group(`+counted(`exclude(`+runCounted+`, "`+didNotFail()+`")`)+
+			`, scale(`+counted(grRanNothing)+`, -1))`,
 			ciRun, "sum", "repo", "workflow"),
 		keepsFailing,
 	), "Repository, workflow", []col{{"sum", "Failures"}})
@@ -716,20 +862,25 @@ func whatKeepsFailing(b *builder) []Panel {
 			{"workflow.keyword", "Workflow"},
 			{"n", "Runs"},
 			{"s", ciSucceeded},
-		}, []string{ESF, "NOT conclusion:" + strings.Join(decidedNothing, " AND NOT conclusion:")}, failingESRows()...)
+		}, []string{ESF, "NOT conclusion:" + strings.Join(decidedNothing, " AND NOT conclusion:"), "NOT " + esRanNothing},
+		failingESRows()...)
 
 	// Minutes as a count of runs times their mean duration, which is what the
-	// exporter keeps of them.
-	totalProm := fmt.Sprintf(`sum by (full_name, repo) (increase(github_workflow_runs_total{%s}[$__range]))`+
-		` * on (full_name, repo) group_left avg by (full_name, repo) (github_workflow_runs_duration_seconds_mean{%s})`, PF, PF)
+	// exporter keeps of them. A failure that ran no job has no duration to
+	// take a mean of and spent none, so it is not counted either.
+	totalProm := fmt.Sprintf(`sum by (full_name, repo) (increase(github_workflow_runs_total{conclusion!="failure",%s}[$__range])`+
+		` or increase(github_workflow_runs_total{%s,%s}[$__range]))`+
+		` * on (full_name, repo) group_left avg by (full_name, repo) (github_workflow_runs_duration_seconds_mean{%s})`,
+		PF, promRanSome, PF, PF)
 	// A repository none of whose runs has failed since the exporter started
 	// has no series of a conclusion other than success, and the product of
 	// nothing is no row: its Wasted and its Share were empty where the SQL
 	// stores read 0 s and 0%. It wasted nothing of the total it spent, which
 	// is the total times 0.
-	wastedProm := fmt.Sprintf(`sum by (full_name, repo) (sum by (full_name, repo) (increase(github_workflow_runs_total{conclusion!="success",%s}[$__range]))`+
+	wastedProm := fmt.Sprintf(`sum by (full_name, repo) (sum by (full_name, repo) (increase(github_workflow_runs_total{conclusion!~"success|failure",%s}[$__range])`+
+		` or increase(github_workflow_runs_total{%s,%s}[$__range]))`+
 		` * on (full_name, repo) group_left avg by (full_name, repo) (github_workflow_runs_duration_seconds_mean{%s}))`+
-		` or sum by (full_name, repo) (0 * %s)`, PF, PF, totalProm)
+		` or sum by (full_name, repo) (0 * %s)`, PF, promRanSome, PF, PF, totalProm)
 
 	failStepsGR, failStepsGRtf := gTbl(fmt.Sprintf(`limit(sortBy(%s, "sum", true), 20)`,
 		grGroupBy(counted(rp(ciStep, "duration_seconds", "conclusion", "failure")),
@@ -788,7 +939,7 @@ func whatKeepsFailing(b *builder) []Panel {
 			},
 			GR: wastedGR, GRTF: wastedGRtf,
 			GRDesc: ciElapsedHere + " Graphite has no conclusion to filter a sum by here, so " +
-				"this is the whole time rather than the wasted part. " + grRows,
+				"this is the whole time rather than the wasted part. " + grKeptWait + " " + grRows,
 			ES: wastedES, ESTF: wastedEStf,
 			ESDesc: ciElapsedHere + " Elasticsearch aggregates one index at a time, and the " +
 				"jobs are another.",
@@ -800,30 +951,14 @@ func whatKeepsFailing(b *builder) []Panel {
 				` REPLACE(workflow, '.github/workflows/', '') AS "Workflow", COUNT(*) AS "Runs",` +
 				` 100.0 * SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END)` +
 				` / COUNT(*) AS "` + ciFailureRate + `", MAX(w.url) AS "Link"` +
-				" FROM gh_workflow_run r LEFT JOIN (" + declaredWorkflows + ") w" +
+				ciFrom + runsRead + " r LEFT JOIN (" + declaredWorkflows + ") w" +
 				ciOnWorkflowPath +
 				" WHERE $__timeFilter(time) AND r." + RF +
-				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "')" +
+				" AND conclusion NOT IN ('" + strings.Join(decidedNothing, "', '") + "') AND NOT " + ranNothing("r.") +
 				" GROUP BY 1, r.full_name, 3 HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > " +
 				strconv.Itoa(keepsFailing) + " ORDER BY 5 DESC, 2 DESC, r.full_name, 3 LIMIT 20",
 		)}, &P{
-			Prom: func() []Target {
-				rank := fmt.Sprintf(
-					`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~"success|%s",%s}[$__range])) > %d`,
-					strings.Join(decidedNothing, "|"), PF, keepsFailing,
-				)
-				failures, runs := promTop(20, rank), promWithin(20, fmt.Sprintf(
-					`sum by (full_name, repo, workflow) (increase(github_workflow_runs_total{conclusion!~%q,%s}[$__range]))`,
-					strings.Join(decidedNothing, "|"), PF,
-				), rank, "full_name", "repo", "workflow")
-				return []Target{
-					promTbl(failures, "A"),
-					promTbl(runs, "B"),
-					// The rate as the SQL takes it, which the exporter holds
-					// both halves of.
-					promTbl(fmt.Sprintf("sum by (full_name, repo, workflow) (100 * (%s) / (%s))", failures, runs), "C"),
-				}
-			}(),
+			Prom: keepsFailingProm(),
 			PromTF: merged(map[string]string{
 				"repo": "Repository", "workflow": "Workflow",
 				inventoryValueCol + "A": "Failures", inventoryValueCol + "B": "Runs",
@@ -835,7 +970,8 @@ func whatKeepsFailing(b *builder) []Panel {
 				"read as many failures as runs. A run " +
 				"canceled by concurrency or skipped by its own condition did not fail, and " +
 				"is in neither column, nor is one an earlier release stored while it waited " +
-				"for approval, which ran nothing.",
+				"for approval, which ran nothing, nor a failure that ran no job, which is what " +
+				"GitHub makes of a run nobody approved.",
 			PromDesc: sinceStart,
 			Overrides: []any{
 				unitOf(ciFailureRate, "percent", 120), barCell("Failures", "short", 110),

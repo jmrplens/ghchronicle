@@ -308,7 +308,12 @@ registry's, since a rename's removal sets aside tables of no migration.
 `-migrate` finds them in the state file, in each store that can be asked
 (`Finder.Renamed`: one id under two names in `gh_repo_total` or in the
 `repo_id` of the five account-wide measurements, the newest name the new one,
-GitHub deciding when the newest rows tie) and on GitHub (`collect.FollowNames`),
+GitHub deciding when the newest rows tie) and on GitHub (`collect.FollowNames`,
+asked about every name the measurements of `accountWide` in
+`internal/migrate/renames.go` hold of a repository the configuration does not
+collect, since an account family names whatever GitHub answered it with; a row
+whose `full_name` names no repository, the billing report's sentinel or a
+pinned gist, left out by its `kind`, is never one of them),
 and checks with GitHub, again at `-migrate -yes`, that the old name still leads
 to the same id: a name another id holds now, one GitHub knows nothing at, and
 one GitHub still serves exactly as itself are refused. Of the old name's rows
@@ -419,16 +424,22 @@ storage's is a credential and an error's text reaches every store:
 of an answer it could not parse, and `GetReport` drops the body of a refusal by
 storage. In GraphQL
 only a 502 or 504 that took GitHub's documented ten seconds
-(`ghapi.GraphQLTimeoutWindow`; all 51 in the production proxy's log came after
-10.45 to 11.23 s) is the query being too large (`TooLargeError`), which the same
+(`ghapi.GraphQLTimeoutWindow`; all 201 in the production proxy's log to
+2026-12-09 came after 10.38 to 11.75 s), or an answer of any status whose body
+stops arriving, empty or broken off, once that window has passed
+(`cutAtTimeout`: ten 200s after 11.13 to 11.19 s, which the service had logged
+as `graphql: EOF` and `graphql: unexpected EOF` failures), is the query being
+too large (`TooLargeError`, `Cut` for the second), which the same
 query would only time out on again, so `Pulls`, `Commits`, the co-authored walk
 and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
 co-authored commits and `collect.FollowNames`) halves the batch down to one.
-`FollowNames` halves on an alias's NOT_FOUND as well, since most of its names
-are somebody else's and a few of each batch can be gone, where `aliasBatch`
-asks such a batch again one name at a time. A query that pages nothing
+`FollowNames` reads an alias's NOT_FOUND or FORBIDDEN beside the others' data
+(`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
+most of its names are somebody else's and a few of each batch can be gone, and
+halves only on an error that names no alias, where `aliasBatch` asks such a
+batch again one name at a time. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,
@@ -443,8 +454,18 @@ FORBIDDEN, 403, 404 and 202 alone. Any other 500, 502, 503 or 504 to a query is
 asked once more like a GET, on the same page: the log's three 503s came after
 0.70 to 1.08 s, and each, read as too large, ended a commit walk as though the
 history had run out and reported success. A query that fails twice, or an answer
-that is not JSON and not that timeout, is a `StatusError`, a failure. Do not
-port either remedy to the other.
+that is not JSON and not that timeout, is a `StatusError`, a failure. That
+shape is what the recording proxy hands on, not necessarily what GitHub sends:
+the proxy drops the error of its own read and ends a 200 cleanly with whatever
+bytes came, so a reset stream reaches it as the same EOF, and a client talking
+to GitHub directly would read a stream error. So `ranOut` takes any way a body
+stops arriving, a reset or a broken connection as well, and not a body that
+arrived whole as bad JSON, nor this client's own deadline or its caller gone,
+which did not happen at GitHub's end. A body that runs out under the window
+stays the decoder's error, a failure asked once: none did in the log. The
+window is timed from the attempt's send to where its body ran out, not to its
+headers, since an answer whose headers come at once would otherwise be timed
+short of it. Do not port either remedy to the other.
 
 **Three families read only what moved, and the gate is exact, not a guess.**
 `commits`, `issueevents` and the incremental pass of `issues` leave unread a
@@ -473,7 +494,10 @@ changes it.
 
 **The cache file only makes a pass cheaper.** `<state>-cache.bin`, beside the
 state file, keeps the client's conditional answers, the workflow runs whose
-jobs were written, the standing refusals and the page sizes `totals` set.
+jobs were written and whether each listing named a job (`jobless`, which a
+lost file lists again), the failed jobs whose log every sink took (`Logged`,
+which a lost file fetches again), the standing refusals and the page sizes
+`totals` set.
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
@@ -483,8 +507,10 @@ asks again unconditionally rather than replaying a body stored without it. Three
 versions are raised by hand, since nothing derives them: `cacheMagic` for the
 file's layout, `ledgerMagic` for the write ledger's record, and `coauthoredRule`
 for what the Pair Extraordinaire tally counts, raised with any change to its
-search, its trailer or the commits it reads. A file or tally of another version
-is ignored and rebuilt once. A card-only run and a backfill read the file and
+search, its trailer or the commits it reads. A field gob decodes as absent
+from a file an older release wrote, as `Logged` and a run's `Jobs` were, keeps
+`cacheMagic`; only a change an older file would be misread by raises it. A file
+or tally of another version is ignored and rebuilt once. A card-only run and a backfill read the file and
 never write it: the card delivered no jobs to a store, and a backfill's pages
 would push the sweeps' own out.
 
@@ -632,8 +658,46 @@ refused; the How it works page lists which families do.
 
 **The ledger keeps a sweep's own instant for that sweep only.** A row stamped
 now has an identity no later sweep offers; `Ledger.BeginSweep`, told by
-`Runner.OnSweep`, forgets the last sweep's, within one process. A row meant to be rewritten is
+`Runner.OnSweep`, forgets the last sweep's, within one process, and
+`Ledger.Save` never writes the sweep in hand's to the file, since the next
+process dates its sweep by another instant. A row meant to be rewritten is
 dated, never stamped now.
+
+**A -once keeps the write ledger as the service does.** Since 2.11.0 the
+service, a `-once` and a card that writes to the stores load it, and a `-once`
+saves it on its way out (`Ledger.Flush`, once per run whatever the number of
+sinks behind it), so a scheduled `-once` sends only what changed. Up to 2.10.0
+it kept none and sent every row every run, and InfluxDB 3 Core, which does not
+compact, keeps each snapshot that rewrites a partition as one more Parquet file
+whether the rows changed or not: measured on 3.12.3 on 2026-12-09, an hourly
+`-once` added about 366 files a run to `gh_contribution_day` (40,000 in about
+four and a half days), 147 to `gh_dependabot_alert_item` and 67 to
+`gh_code_scanning_alert_item`. A backfill holds the ledger too and writes
+through it (`Ledger.WriteThrough`): every row it walks goes out, since a
+backfill is how a store that lacks rows is filled, and a row the ledger already
+remembers is recorded at the value sent, never one it did not hold. A card-only
+run and `-migrate -yes` open none (`options.ledgerHolder`): the salt `-migrate
+-yes` records makes every later ledger forget what it cleared. One process at a
+time keeps a ledger file, through the lock beside it (`Config.LedgerLockFile`,
+`holdLedger`), taken before the state file is read: two that each load it and
+save the whole of it on the way out, or a writer without it beside one that
+keeps it, can leave it saying a row went out at a value the store does not
+hold, a stale write landing after a newer one, and the row of a past day is
+then held back for ever. A `-once` waits for a `-once` up to the
+configuration's shortest cadence and then ends without sweeping, exit 0
+(`onceWait`, `ledgerBusy`), and ends at once beside a backfill; a backfill
+waits for a `-once`, and the service for either. Beside the service a `-once`
+or a backfill keeps none and writes every row, as before, the one case left
+(documented). Closing the sinks is what saves the ledger, so a run that ends in
+an error closes them before `fatal`. The SQL sink keeps none in a one-shot run
+unless its `dedupe: true` is explicit (`sqlDedupe`): nothing tells it what psql
+or a loader took. A sink pointed at another store keeps its name, which the
+ledger keys by, so the record `migrate.Stamp` makes for the new destination
+carries `StoreRecord.Ledger`, a salt `saltLedger` gives `Ledger.SaltStore`,
+and `Runner.Retargeted` lists the runs' jobs again. A store wiped under a kept
+ledger gets back only what changes until the ledger file is deleted or a run is
+made with `dedupe_file: off`, the service's rule since the ledger existed and a
+`-once`'s from 2.11.0.
 
 **A `url` field is absolute or it is absent.** 75 of the 104 measurements
 carry one (the measurements page says which), and a table listing the rows of
@@ -801,6 +865,22 @@ Verified, so nobody spends an afternoon on it again:
   movement aliases took up to 7.8 s on busy repositories, and fifty archived
   lifetime rows met the 502 twice at 10.7 and 11.1 s. Both batch 25
   (2026-09-26 and 27).
+- GitHub's GraphQL timeout is not always the 502 or 504 it documents. The
+  production proxy's log from 2026-09-11 to 2026-12-09, 205,250 queries, holds
+  ten answers of status 200 after 11.13 to 11.19 seconds, nine with an empty
+  body and one broken off after 438,528 bytes (the commits of jmrplens/kleidos
+  at fifty a page, 2026-12-09); the walks they ended were the pull request and
+  issue walk, the totals batch, the outbound search and the commit walk. Their
+  body carried no rateLimit block, so the log's cost is 0, but each answer's
+  own `x-ratelimit-used` was above the answer before it, by the query's usual
+  cost where nothing came between, so they were charged. Whether GitHub ended
+  each stream or reset it is not known: the proxy drops the error of its read
+  and hands on a 200 that ends cleanly. Beside them, 160 502s after 10.38 to
+  11.75 s and 41 504s after 11.03 to 11.54, and nothing empty or broken off
+  under ten seconds: the only other 200s without a rateLimit block were 177
+  and 178 bytes in 0.95 and 1.42 s (2026-10-22), the size of a whole answer
+  carrying errors alone. The proxy's own 17 502s, which carry no header of
+  GitHub's, are not counted.
 - A commit history page is bounded the same way, by the check contexts each
   commit carries. The production proxy's log from 2026-09-11 to 2026-09-29
   holds twelve pages of fifty answered with GitHub's timeout, in six
@@ -840,6 +920,22 @@ Verified, so nobody spends an afternoon on it again:
 - The run listing's order: newest created first, so a run created long before
   it finished sits deep in it. A sweep reads it to its window, not to a page
   count: seven pages of thirty lost 26 runs of a burst of 235 on 2026-11-14.
+- Whether a failed run waited for approval. GitHub concludes a run nobody
+  approved `failure`, at 30 days or when its pull request closes, and from
+  then on the run, its job listing (`total_count` 0), its check suite (no
+  check run) and its timing answer exactly as a run GitHub failed to start
+  does: 31 of those on 2026-11-09, push and schedule among them (2026-12-09).
+  The annotation the documentation promises hangs on no check run the API
+  serves. So a `failure` whose listing named no job of its attempt is written
+  with `jobless` true and no duration, and every dashboard counts it as
+  decided nothing (`ranNothing`), the run nobody approved and the run GitHub
+  could not start alike; the cache file keeps what each listing answered, for
+  Elasticsearch replaces a document whole. A failure's row waits for its
+  listing (`jobsOf`), which is asked past `MaxJobRuns` and by a backfill told
+  not to read jobs: written before, it stayed a failure in the exporter, which
+  cannot take a count back, and kept the wait as its duration in the stores
+  that merge a later row's fields. Every run's row carries the field, false
+  on all but those, so the column the panels name exists from the first pass.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month
@@ -1006,7 +1102,12 @@ each measurement it writes in `internal/migrate/identity.json`, written by
 `go test ./internal/migrate -run TestEveryChangeOfIdentityIsRegistered -update`
 once the fake answers it, in `fakegh.EveryMeasurement` when the suites' own
 account has none of it, which `TestIdentityHoldsEveryMeasurementACollectorWrites`
-fails without.
+fails without. An account family's measurement that names a repository in
+`full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
+`-migrate` never finds a rename only it names:
+`TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn` fails on
+one the list lacks, and on one whose fixture names no repository unless
+`nameless` says why.
 
 It also means an end-to-end fixture, a route for it in `test/e2e/fakegh`, and
 an entry in that package's `Measurements`. The family list both suites schedule

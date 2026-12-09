@@ -145,6 +145,11 @@ type lokiEvent struct {
 	// writes rows of both kinds; nil is every row. A row it turns away is not
 	// counted as dropped, since no horizon kept it out: it was never a line.
 	only func(p Point) bool
+	// unsaid names the fields the line leaves out while they are false: a
+	// field a release adds to every row of a measurement would otherwise
+	// make every line of an item read again a new text at the same instant,
+	// which Loki keeps beside the line an earlier release sent.
+	unsaid []string
 }
 
 // LokiStream is the stream a measurement's events go to, and the family
@@ -241,8 +246,13 @@ var lokiEvents = map[string]lokiEvent{
 		if d := fieldOf(p, "duration_seconds"); d != "" {
 			msg += " after " + d + "s"
 		}
+		// A failure that ran no job is what a run nobody approved becomes,
+		// and it has no duration to say instead.
+		if tagOf(p, "conclusion") == "failure" && fieldOf(p, "jobless") == "true" {
+			msg += " without running a job"
+		}
 		return msg
-	}},
+	}, unsaid: []string{"jobless"}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),
 			tagOf(p, "full_name"), tagOf(p, "actor"))
@@ -513,14 +523,23 @@ func (l *Loki) eventsByStream(points []Point) (grouped map[string][]lokiEntry, d
 		if !ok || (ev.only != nil && !ev.only(p)) {
 			continue
 		}
-		stamp := stampOf(p)
+		stamp := lokiStampOf(p)
 		if stamp.Before(now.Add(-l.horizon(ev.kind))) {
 			dropped++
 			continue
 		}
-		grouped[ev.kind] = append(grouped[ev.kind], lokiEntry{stamp, logLine(ev.message(p), p)})
+		grouped[ev.kind] = append(grouped[ev.kind], lokiEntry{stamp, logLine(ev.message(p), ev.said(p))})
 	}
 	return grouped, dropped
+}
+
+// lokiStampOf is the instant a point's line is pushed at: its Event when it
+// has one, and otherwise the instant every sink dates it by.
+func lokiStampOf(p Point) time.Time {
+	if !p.Event.IsZero() {
+		return p.Event
+	}
+	return stampOf(p)
 }
 
 // admit drops what Loki would refuse for being too far behind the newest entry
@@ -584,7 +603,12 @@ func (l *Loki) push(ctx context.Context, values map[string][][2]string) (ignored
 	for _, kind := range kinds {
 		entries := values[kind]
 		// Loki rejects a stream whose entries are not in ascending time order.
-		sort.Slice(entries, func(i, j int) bool { return entries[i][0] < entries[j][0] })
+		// Stable, so the entries of one instant, which a job's lines without
+		// a timestamp are at its completed_at, are pushed in the order they
+		// were printed. Loki promises no order for them on a query, only that
+		// its increment_duplicate_timestamp keeps the received one, so the
+		// push is what can give them one to keep.
+		sort.SliceStable(entries, func(i, j int) bool { return entries[i][0] < entries[j][0] })
 		labels := map[string]string{"kind": kind}
 		maps.Copy(labels, l.Labels)
 		streams = append(streams, lokiStream{Stream: labels, Values: entries})
@@ -653,6 +677,25 @@ type DroppedError struct {
 
 func (d *DroppedError) Error() string {
 	return fmt.Sprintf("%d entries older than %s were not sent, which Loki would have rejected outright", d.N, d.Older)
+}
+
+// said is the point as its line tells it: without the unsaid fields that
+// hold false.
+func (ev lokiEvent) said(p Point) Point {
+	var quiet []string
+	for _, k := range ev.unsaid {
+		if v, ok := p.Fields[k].(bool); ok && !v {
+			quiet = append(quiet, k)
+		}
+	}
+	if len(quiet) == 0 {
+		return p
+	}
+	p.Fields = maps.Clone(p.Fields)
+	for _, k := range quiet {
+		delete(p.Fields, k)
+	}
+	return p
 }
 
 // logLine puts the human sentence first and the structured data after it, in

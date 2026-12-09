@@ -117,8 +117,13 @@ func forgetCleared(m migration) func(migrate.Chosen) {
 
 // saltLedger mixes into the ledger every migration the state file records as
 // applied, so that a store cleared by an earlier run, -migrate -yes among
-// them, is written again by this one rather than held back.
+// them, is written again by this one rather than held back, and the salt of
+// each store whose sink was pointed elsewhere, which has been sent nothing the
+// ledger remembers.
 func saltLedger(ledger *sink.Ledger, state *run.State) {
+	for store, rec := range state.Stores {
+		ledger.SaltStore(store, rec.Ledger)
+	}
 	for store, measurements := range migrate.Salts(state) {
 		for measurement, salt := range measurements {
 			ledger.Salt(store, measurement, salt)

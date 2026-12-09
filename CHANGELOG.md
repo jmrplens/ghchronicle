@@ -18,8 +18,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again; nothing in 2.11.0 rewrites a store on its own.** What
   changes what is written (a run waiting for approval held, a repository known
-  by its id, `repo_id` on five account-wide measurements) takes effect at the
-  first start and needs nothing done. What changes rows already stored, the
+  by its id, `repo_id` on five account-wide measurements, `jobless` on a
+  workflow run) takes effect at the
+  first start and needs nothing done, but for the runs an earlier release
+  stored that ran nothing, which only a backfill of `actions` reads again
+  (below). What changes rows already stored, the
   prune of superseded runs and the rows a renamed repository left under both
   names, both below, is applied only by `-migrate -yes`: never by a start,
   under any `migrate` setting, nor by the Action's ordinary runs. The Action
@@ -42,16 +45,22 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   while it waits.** A fork's pull request run is listed completed with the
   conclusion `action_required` until somebody approves it, which starts a new
   attempt, or the pull request is closed, which concludes the same attempt
-  `failure` at the close. Each was written at the waiting state and again at
+  `failure` at the close, or it waits 30 days and GitHub expires it as
+  `failure`. Each was written at the waiting state and again at
   its end, `conclusion` being a tag: 42 runs in production held both on
   2026-12-08, and "Workflows that keep failing" counted the waiting row as a
   failure. Such a run is now held in the state file, `held_runs`, keyed by its
   repository's id so a rename does not orphan it, and asked about by id each
-  pass, conditionally (a repeat answered 304 and was not charged, measured),
-  until it concludes, is deleted (a 404 or 410: no row, it ran nothing), or
-  reaches the 35 days a run can last, when it is asked one last time. A run
-  closed without approval is written as `failure` at the close with the wait as
-  its duration, and an approved one as its new attempt with its jobs. Once a
+  pass, conditionally (on 2026-12-09 each of the four held runs answered 200
+  with an ETag and two repeats with that `If-None-Match` 304, and the listing
+  `status=action_required` the same twice: `X-Ratelimit-Used` stayed put
+  across all twelve 304s and rose by one for each 200), until it concludes, is
+  deleted (a 404 or 410: no row, it ran nothing), or is 35 days old, when it is
+  asked one last time and let go: a run that still waits then has run nothing
+  and gets no row. A run closed without approval, or expired, is written as
+  the `failure` GitHub reports at the close or the expiry, with `jobless`
+  true and no duration (below), and an approved one as its new attempt with
+  its jobs. Once a
   day per repository the listing `status=action_required` holds what no page
   showed, which also re-seeds the held set after an upgrade, a stop or a
   backfill. A hold is kept at once; a release only once every sink took the
@@ -62,9 +71,97 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   is new at every run unless cached, so a run closed without approval between
   two runs of the Action, once behind the pages one reads, gets no row, where
   2.10.0 kept its waiting row. The rows already stored are the prune
-  `2.11.0/gh_workflow_run/superseded` below. Not measured: GitHub's
-  documented expiry of a waiting run after 30 days, which four runs in
-  production will show around 2027-01-03.
+  `2.11.0/gh_workflow_run/superseded` below. GitHub expires a run that waited
+  30 days, as documented: of microsoft/vscode's fork pull request runs created
+  from 2026-11-08 to midday 2026-11-09, 87 had turned `failure` 30 days and
+  8 s to 5 min 17 s after they were created. Each was attempt 1, with no job
+  and no check run, and the 6 created 40 minutes later still waited
+  (2026-12-09). Not every waiting run ends that way, nor does GitHub cancel one
+  at 35 days. A run whose pull request was pushed to again stays waiting while
+  the new head's runs expire: 11 runs of two open vscode pull requests had
+  waited 93 and 99 days, and 22 of five pull requests of pytorch/pytorch and
+  vercel/next.js waited back to 2026-07-16, two of those pull requests closed.
+  Runs started by Copilot waited back to 2026-03-08. Such a run is held its 35
+  days and let go without a row. The four runs held in production are of their
+  pull request's current head and should fail at about 13:15 UTC on
+  2027-01-03.
+- **A run nobody approved is neither a success nor a failure, and lasts no
+  time.** GitHub concludes it `failure`, at the expiry or at the close, having
+  run nothing, and nothing else in its answers says so: on 2026-12-09
+  microsoft/vscode run 42569215048, expired 30 days and 8 s after it was
+  created, answered attempt 1, a job listing of `total_count` 0, a check suite
+  of no check run and a timing of 2,592,008,000 ms, so it was a failure lasting
+  30 days, in "Workflows that keep failing", below every success rate and in
+  every mean of a run's duration. Every run's row now carries `jobless`, a
+  field, true when the run concluded `failure` and the job listing every pass
+  already asks named no job of its attempt, false otherwise; on every row, so
+  that the column the panels name exists from the first pass on, which writes
+  the newest runs of every repository. A failure's row is written only once
+  its listing has answered, now or in a pass the cache file remembers, which
+  keeps that answer beside the runs whose jobs were written: a failure is
+  listed past the twenty runs a repository a sweep lists the jobs of, which an
+  expired run, created 30 days before, is always behind on the first sweep and
+  on every run of the Action, and by a backfill told not to read jobs, which
+  writes none of them (one request a failure: 894 of production's 18,046 runs
+  of the 30 days to 2026-12-09); a failure whose listing fails, like a run
+  whose end is not known, is held in the state file's `held_runs` and asked
+  about on its own once the pages no longer show it, until a pass writes it,
+  since the next pass reads only back to its window and a busy repository's
+  failure leaves it within the hour, and one held past the 35 days a run can
+  last is let go only once written; and a failed run a cache
+  file of an earlier release remembers is listed once more. Written before its
+  listing answered, it was counted as a failure by the exporter for good, kept
+  the whole wait as its duration in the stores that merge a later row's
+  fields, and became a failure again in Elasticsearch, which replaces a
+  document whole. A `failure` with `jobless` true carries no
+  `duration_seconds`, and every dashboard counts it beside the runs that
+  decided nothing: the success rate leaves it out, "Undecided runs" counts it,
+  "Workflows that keep failing", "Time on unsuccessful runs" and "Commits
+  behind a red branch" leave it out, "Runs by outcome over time" draws it as
+  its own series, `ran no job`, in all five stores (the exporter labels its
+  runs `jobless="true"`, and no other), and "Run duration", "Run duration over
+  time" and the Workflows table leave its duration out in InfluxDB and
+  PostgreSQL, where one an earlier release wrote keeps the wait after a
+  backfill rewrites it. A table only earlier releases wrote has no `jobless`
+  column, and InfluxDB 3 and PostgreSQL refuse a whole query that names one:
+  the containerised suite found "Runs in range" refused over such a store
+  after `-migrate -yes`, which is production's state until the first actions
+  pass, and for good in a store 2.11.0 no longer writes to. So those panels
+  read the runs through a union by name in InfluxDB 3, which gives the column
+  a NULL where the table has none and is planned away (DataFusion 52.5.0, the
+  time filter still on the scan), and the column through `to_jsonb` of the row
+  in PostgreSQL. A union by name needs InfluxDB 3 Core or Enterprise 3.4 or
+  later: 3.0.3, 3.1.0, 3.2.0 and 3.3.0 refuse it at planning, "UNION ALL BY
+  NAME not implemented", whatever the store holds, so on those servers the
+  eight run targets that name `jobless` (the success rate, "Undecided runs"
+  and "Run duration" tiles, "Runs by outcome over time", "Run duration over
+  time", the two Workflows tables and "Commits behind a red branch"), which
+  answered there before, are refused; 3.4.0, 3.8.3 and 3.12.3 answer them
+  (measured 2026-12-09). 3.4 is the floor of the whole dashboard (below).
+  Graphite's Workflows table
+  counts the runs that carry a duration, which a run 2.11.0 wrote that ran no
+  job does not; one an earlier release wrote keeps the wait there after a
+  backfill rewrites it, and is counted, as the panel says. The job listing cannot tell
+  a run nobody approved from one GitHub could not start: production's store
+  held 155 failed runs with no job row on 2026-12-09, of which 54 listed no job
+  on GitHub, 23 the fork pull requests of jmrplens/gitlab-mcp-server closed
+  without approval and 31 a burst GitHub failed in 50 to 62 s on 2026-11-09,
+  on push, schedule, workflow_dispatch and Dependabot, whose check suites
+  answer as the expired run's does. Those ran nothing either and count the
+  same; a `startup_failure` keeps its meaning, a workflow file GitHub could not
+  read. A row written before 2.11.0 has no `jobless` and is the failure GitHub
+  reported until it is read again, which an ordinary pass, reading its two
+  hours, does not do: a backfill of `actions` with `backfill.jobs: false` over
+  the range the store holds lists the job listing of each failure alone, and
+  production's 54 such runs, from 2026-10-16 to 2026-11-09, take a `since` of
+  60 days, where the whole store, back to 2025-10-30, holds 5,960 failures. Rewritten, such a
+  row keeps its old duration in Graphite, which no panel there can leave out.
+  Loki takes no line older than its stream looks back, so a backfill sends it
+  none of those runs; a run its reach does hold, which the first pass after
+  the upgrade reads again, is sent the line it was sent before, since Loki's
+  line leaves `jobless` out while it is false and keeps a line of another text
+  at the same instant beside the old one, and only a failure that ran nothing
+  gains its line, "without running a job", beside the old one.
 - **A renamed or transferred repository is read on under its new name
   without reading its history whole again.** The state file now keeps each
   repository's GitHub id (`repo_ids`) at every discovery, archived ones set
@@ -140,12 +237,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   panels that add up every repository count those rows twice. `-migrate` now
   finds each rename in three places: the state file, each store holding one id
   under two names, and GitHub, which it asks with `followRenames` about every
-  old name and every name of somebody else's repository the account-wide
-  measurements hold. Where a store's newest rows under both names tie, as a
-  star read again does, GitHub decides which name is the new one. Before
-  anything is removed it asks GitHub again whether the old name still leads to
-  the same id; a name another repository holds since is refused, and a rename
-  that only changed the letter case counts as one. It then removes only the
+  old name and every name the account-wide measurements hold of a repository
+  the configuration does not collect, somebody else's or one of the account's
+  own that the filter sets aside. Where a store's newest rows under both names
+  tie, as a star read again does, GitHub decides which name is the new one.
+  Before anything is removed it asks GitHub again whether the old name still
+  leads to the same id; a name another repository holds since is refused, and
+  a rename that only changed the letter case counts as one. It then removes only the
   old name's rows whose instant and every other tag the new name also holds,
   in the same pass over each table as a prune, and the plan counts what stays.
   Every other row of the old name stays, since it is history GitHub may no
@@ -197,6 +295,69 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   stay as that build left them, which nothing reads unless one is found again.
   A copy a removal sets aside is found by asking the store, as a migration's
   is, where the state file does not name it.
+- **`-migrate` asks GitHub about every repository an account-wide measurement
+  names, not only stars, outbound work, discussion comments and the inbox.**
+  The list of measurements whose names of repositories the configuration does
+  not collect are looked up with `followRenames` was typed by hand and held 5
+  of the 20 an account-wide family names a repository in, so a rename of a
+  repository named only by a contribution day, an event of the feed, a line of
+  the billing report, a package, a pinned item or the account's own
+  repositories the filter sets aside was never found. It now holds all 20, and
+  a test fails the day a collector writes a measurement that names a
+  repository and the list lacks it. A row about no repository, which the
+  billing report writes with the empty tag's sentinel in `full_name`, and a
+  pinned gist, whose `full_name` is the login and the gist's hash, are no
+  longer listed as repositories that lead nowhere. Measured in production on
+  2026-12-09, with `-migrate` and no `-yes`: no rename but `jmrplens/cxxward`
+  again, 21 names that lead nowhere where there were 4 (10 deleted
+  repositories the billing report still names, 2 temporary private forks of
+  security advisories, 5 other repositories deleted since), and the plan took
+  59 seconds where it took 36. Production pins no gist, so leaving one out is
+  held by the tests alone, on the fake and against each store of the
+  containerised suite.
+- **Every copy a store holds is listed by `-migrate` and purged by its day.**
+  A copy a migration, a prune or the removal of a renamed repository's
+  doubles set aside in PostgreSQL or Elasticsearch, found by a start on a new
+  state file or by `-migrate -yes` before its 24 hours were over, was never
+  recorded, so the service's purges between sweeps, which ask the stores
+  nothing, left it for good. It is now recorded as found (`found` in the
+  store's record) and purged once its day is over, and no refill ever reads
+  from it, since a rename's or a prune's copy holds rows a carry must not write
+  back. `-migrate` now asks PostgreSQL, Elasticsearch and InfluxDB 3 for every
+  copy they hold of any measurement a copy can be of, InfluxDB 3's with the
+  time its system table says the server purges it, and lists the ones the
+  state file does not name, with what purges each. A store that did not answer
+  when a start on a new state file asked which copies it holds was never asked
+  again, although the log said it would be; the state file now records that it
+  did not answer (`unlisted`), and every purge asks it again, between sweeps
+  too, until it does. Production's state file names all 18 copies its
+  InfluxDB 3 holds, each with the migration or rename that made it, on
+  2026-12-09.
+- **A rename's redirect has no end but the old name's reuse, and `-migrate`
+  reads a batch of names whole around one that leads nowhere.** GitHub's
+  documentation gives the redirect no lifetime and names reuse as what ends
+  it: "If you create a new repository under your account in the future, do
+  not reuse the original name of the renamed repository. If you do, redirects
+  to the renamed repository will no longer work." On 2026-12-09 REST answered
+  301 to `/repositories/{id}`, and `followRenames` the new name with the same
+  id, for twitter/bootstrap (twbs/bootstrap since 2013), 6to5/6to5
+  (babel/babel since 2015) and Homebrew/homebrew (Homebrew/legacy-homebrew
+  since 2016), and for seven other old names; ry/deno, whose name was taken
+  again, answers another repository's id, which is what makes `-migrate`
+  refuse a rename. In production the five measurements that carry `repo_id`
+  hold 271 repository names, `gh_notification` 136 of them, and of those
+  `-migrate` asked GitHub about the 223 it does not collect: 29 queries of a
+  point each in 22 s, since a batch of 25 holding a name GitHub serves nowhere
+  was asked again in halves down to that name, two such names in one batch
+  costing 13. Four of the 223 lead nowhere and none is a rename. GitHub's
+  answer to such a batch already holds every other name, with `null` and a
+  `NOT_FOUND` whose path is the alias for the one it does not serve, and the
+  client threw that data away with the first error; `FollowNames` now reads
+  both (`ghapi.GraphQLPartial`), so those 223 names are 9 queries, one a
+  batch, and only an error that names no alias halves a batch. The whole
+  `-migrate` plan against production, which asks about the names of all 20
+  account-wide measurements, took 27 s with it on 2026-12-09 where it took 59
+  s without, and named the same 21 names leading nowhere and the same rename.
 - **Dashboards: every advisory whatever the range, alerts by when they were
   resolved, no "(none)" bar, and a run that waited for approval is no
   failure.** The three advisory tables read their whole history, as their
@@ -208,7 +369,7 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   so. Languages starred leaves out the stars of a repository GitHub detects no
   language in, the fourth bar of production's 98 stars, in the four stores
   that draw it. A run stored while it waited for approval counts as undecided,
-  no longer as a failure in "Workflows that keep failing", its twins and
+  as does one nobody approved (above), no longer as a failure in "Workflows that keep failing", its twins and
   "Commits behind a red branch", whose filter became a `CASE`: InfluxDB 3
   Enterprise 3.12.3 answers `NOT IN` (three values)
   `OR conclusion = 'cancelled'` with the canceled runs alone, and the table
@@ -218,6 +379,57 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   published say what they count. The Continuous integration and Security
   screenshots are retaken from the demonstration account on this release's
   dashboard.
+- **Dashboards: the InfluxDB dashboard answers on InfluxDB 3 Core or
+  Enterprise 3.4 and later, every panel of it.** 3.4.0 reads a bare `user` as
+  SQL's `USER`, a function it does not have, and refused the three star panels
+  that name a star's `user` ("Invalid function 'user'"), Recent stars,
+  Languages starred and Recently starred, as it had since those panels named
+  the column; 3.5.0 and later read it as the column. The query builder now
+  quotes the column wherever a SQL panel names it bare, which the PostgreSQL
+  translation already did, since PostgreSQL reserves the word too; nothing
+  else of the five dashboards changes. Every InfluxDB target of the generated
+  dashboard was asked of 3.4.0 over a database holding every table and column
+  they read: those three were the only ones refused, and none is now
+  (2026-12-09). The containerised suite runs 3.4.0 beside the store it loads
+  and asks it every panel of the dashboard over what a sweep wrote there, then
+  again over a database holding every table and column the panels read, from a
+  sweep of every measurement and the few fields its fixtures leave out, since a
+  panel over a table a sweep never wrote is refused before a column or a
+  function of it is planned; and the run panels over a table with `jobless`
+  and one without.
+- **Dashboards: the advisory tables are as tall as the advisories they hold,
+  and every GHSA id is whole.** "Advisories reported" was nine units tall and
+  showed 6 of production's 14 advisories whole on 2026-12-09, the oldest,
+  GHSA-fq4c-jvch-7jr8, under the scroll. Measured in Grafana 13.3.2, a table
+  of H units shows (38H - 94) / 36 rows whole: that table is now 20 units, 18
+  rows, for a list that was 7 at its first read on 2026-11-16 and 14 three
+  weeks later. At that pace it scrolls again within weeks, which is accepted:
+  no height holds a whole history for good. "Fixes sent for advisories" is 9
+  units like "Security advisories", 6 rows each against 4 and 3. The GHSA
+  column is 185 px wide: at 170 it left 157 px of text, and 6 of production's
+  17 ids took 158 to 165 and lost their last letter. The Security screenshot
+  is taken with fourteen reported advisories in the demonstration account, as
+  production has.
+- **Dashboards: the four lists of what to do next read the repositories'
+  flags over the picker's seven days, and what every whole-history panel
+  reads is measured.** "Open the longest", "Open issues the longest",
+  "Workflows idle in the range" and "Stale branches" join `gh_repo` for its
+  `fork` and `archived` tags, and read it over thirty years, which was one
+  parquet file of 59 rows when it was measured on 2026-09-17. `gh_repo` is
+  written at every sweep: on 2026-12-09 production held 89,599 rows in 1,954
+  ten minute partitions, twenty-four more a day, which InfluxDB 3 Core files
+  one each, past its
+  default `--query-file-limit` of 432 at eighteen days and at its 40,000 in
+  about four years, when the four lists would have failed whole. They read the
+  picker's seven days now, which hold a row of every repository the lists can
+  show, since each filters on the picker. The fourteen panels that read their
+  measurement whole read thirteen tables holding 961 ten minute partitions,
+  the floor of the files Core would open, the most `gh_policy_file`'s 249; the
+  three advisory tables this release reads whole hold 36, and the two alert
+  tables 183 and 87, which "Oldest open alerts" already read whole. Production
+  runs InfluxDB 3 Enterprise, which keeps files per day across tables and
+  lists none in `system.parquet_files`, so the partitions were counted from the
+  rows, and each of those panels answered there in 0.40 to 0.57 s.
 - **InfluxDB 3's move became one rewrite that a prune shares, and each store
   that keeps rows has a Pruner.** Every kept row of a table is spooled beside
   the state file, `<state>-rewrite-<measurement>.lp.gz` for a prune and the
@@ -250,14 +462,163 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   Elasticsearch 9.5.7 and in the SQL file replayed into PostgreSQL, holds every
   store to its seed less exactly the rows named, row by row and value by
   value, and draws "Runs in range" and "Usage by repository" alike in each of
-  them after it, Graphite unchanged; its run on this release, 77 tests in
-  457 s, passed after the first found that last test asking InfluxDB 3 for a
-  table its fixture never made.
-- **Not measured.** GitHub's 30-day expiry of a run awaiting approval; how
-  long GitHub keeps a rename's redirect when the name is not reused; the
-  GraphQL cost of `gh_notification`'s distinct names; the file counts of
-  the advisory and resolved-alert tables on an InfluxDB 3 Core store, which now
-  read their whole history.
+  them after it, Graphite unchanged; its last run on this release, 80 tests
+  in 545 s, passed. An earlier one found that last test asking InfluxDB 3 for
+  a table its fixture never made, and another "Runs in range" refused for a
+  `jobless` column the store did not hold yet (above).
+- **Each failed job's log is read once, and its lines keep their order.** The
+  `joblogs` window is two cadences wide on purpose, so a failure of the last
+  cadence is in the next pass too, and nothing recorded which logs a pass had
+  read, so each was fetched again: a charged request with no ETag, then a
+  download of the whole log. The production proxy saw 2,345 fetches of 1,152
+  jobs between 2026-11-22 and 2026-12-09, 943 of them fetched twice and 125
+  three times, in every release since the first. A pass now skips the jobs
+  whose log every sink took, kept in the cache file as `Logged`, so a restart
+  and a `-once` on a schedule skip them too; a ledger the configuration keeps
+  that reads empty, a store added since the file was written, a sink pointed
+  at another store since, and a migration that names `joblogs` get them again, and a backfill reads every log. A job
+  of a re-run is a new job and is read. A line printed without a timestamp of
+  its own, such as the rest of a JSON summary, was dated at the job's
+  completion, so the lines of a summary shared one instant: Loki dropped the
+  repeated `}` and `},` (job "CI" of run 48288480268 kept 36 of its 40 lines;
+  387 of the 631 jobs production's Loki held more than one such line of
+  between 2026-09-10 and 2026-12-09 were short of the tail's forty, 1,905
+  lines in all), and a store keeps one row of an instant, so it held one of
+  each job's. Each such line is now dated at the first whole microsecond after
+  the line before it that no other line of the tail holds, truncated or
+  rounded, since a microsecond is the finest instant PostgreSQL keeps (a
+  nanosecond, the first version of this change, put a stamped line and the
+  unstamped ones after it on one row there, and so did a microsecond after
+  the line before whenever a stamped line followed within that many
+  microseconds, as two stamped lines did in 173 of those jobs). The last such
+  line of the tail is the exception: it keeps the job's completion and so sorts
+  after everything the job printed, as it always did, but for 5 of the 645
+  jobs with such lines, whose completion, a whole second, fell up to 0.2 s
+  before their last stamped line. Loki is still sent
+  every such line at the job's completion, a repeated text a nanosecond after
+  the one before it. So a log an earlier release stored that 2.11.0 reads
+  again, in the first pass's window after the upgrade or in a backfill, leaves
+  nothing beside it: a store writes the row at the job's completion again with
+  the same line, and Loki is sent the entries it holds, which it keeps once,
+  and gains only the repeated lines it dropped. InfluxDB leaves `gh_job_log`
+  out unless its `exclude` is changed.
+  The write ledger no longer keeps an entry for each line InfluxDB leaves out,
+  so they count as `filtered` on every pass instead of `unchanged` on the
+  second.
+- **A GraphQL answer whose body stops arriving at GitHub's timeout is that
+  timeout.** GitHub's gateway does not always end a query it gives up on with
+  the 502 or 504 it documents. The production proxy's log from 2026-09-11 to
+  2026-12-09, 205,250 queries, holds ten answers of status 200 after 11.13 to
+  11.19 seconds whose body was empty, or once broken off after 438,528 bytes
+  of a commit page of fifty, beside 160 502s after 10.38 to 11.75 seconds and
+  41 504s after 11.03 to 11.54. The service logged each as a failure,
+  "graphql: EOF" or "graphql: unexpected EOF", so the walk did not halve its
+  page and the pull request walk, the totals batch, the outbound search or the
+  commit walk lost that repository or that pass. Such an answer of any status,
+  once the ten-second window has passed, timed to where its body stopped and
+  not to its headers, is now a query too large: every paged walk halves its
+  page on the same cursor and every batch or parted query splits, as for the
+  502 or 504. The empty or broken-off 200 is how the recording proxy hands on
+  an answer whose body stopped, ended cleanly or reset alike, so any way a
+  body stops arriving counts, a reset stream or a broken connection as well as
+  an early end, and not a body that arrived whole as bad JSON, nor one this
+  client stopped reading at its own deadline or because its caller went away.
+  A body that stops sooner stays a failure; none did in the log, where the
+  only other two 200s without a rateLimit block were 177 and 178 bytes in
+  under a second and a half, the size of a whole answer carrying errors alone.
+- **A `-once` keeps the write ledger as the service does, so a scheduled one
+  sends only what changed.** Up to 2.10.0 a one-shot run opened no ledger, on
+  the grounds that it writes once and exits, so a `-once` from cron or a timer
+  sent every row every family offered, every run. InfluxDB 3 Core, which does
+  not compact, keeps each snapshot that rewrites a ten minute partition as one
+  more Parquet file whether the rows changed or not, and the account family
+  offers the calendar's trailing year at every pass: measured on 3.12.3 on
+  2026-12-09, an hourly `-once` added about 366 files a run to
+  `gh_contribution_day`, 147 to `gh_dependabot_alert_item` and 67 to
+  `gh_code_scanning_alert_item`, past 40,000 files in about 4.5, 11 and 25
+  days, where the service, keeping its ledger, brings no whole-history table
+  there in under 4.6 years. A `-once`, and a card that writes to the stores,
+  now load `state-written.bin` (`sinks.dedupe_file`), record what each store
+  took, and save it on the way out, once however many sinks are behind it and
+  without the rows the run stamped with its own instant, which no later run
+  can offer. Measured against two throwaway 3.12.3 Core servers and the
+  end-to-end suite's fake GitHub, two `-once` runs of the release build two and
+  a half minutes apart with every family due: the second added 210 files to
+  the 221 the first left without the ledger, and 33 with it, one in each of 31
+  tables dated by the run or changed with it and two of stars the first had not
+  read, and none to `gh_commits_week`, `gh_star_day`, `gh_contribution_day` or
+  either alert table, which took 52, 18, 6, 3 and 1 without it. The ledger is
+  saved however the `-once` ends: one stopped by a timer or Ctrl-C, or ended by
+  a failure, left by an exit that skipped closing the sinks, which is where it
+  is saved. A backfill still writes everything it walks, which is how a store
+  missing rows is filled, and now holds the ledger while it does, recording
+  the value it sent for a row the ledger already remembered; a card-only run
+  and `-migrate -yes` keep none. One process keeps a ledger file at a time,
+  through `state-written.bin.lock` beside it, taken before the state file is
+  read: two that each load the file and save the whole of it, or a writer
+  without the ledger beside one that keeps it, can leave it saying a row went
+  out at a value the store does not hold, a stale write landing after a newer
+  one, and that row of a past day would be held back for good. So a `-once`
+  that meets one still running waits for it, for as long as the
+  configuration's shortest cadence, and starts from the marks, the cache and
+  the ledger it left, or past that ends without sweeping and exits 0, since
+  the next start runs what is due and a run that hung would otherwise have
+  every later start wait behind it; one that meets a backfill ends at once; a
+  backfill waits for a `-once` and the service for either; and a `-once` or a
+  backfill beside the service on the same files keeps none and writes every
+  row, as before, which is the one case left, said on the page. The SQL sink
+  keeps no ledger in a `-once`, a card or a backfill unless its `dedupe: true`
+  is set in so many words: its statements are done once they reach a pipe or a
+  file, psql goes on past one it refused, and a row recorded as sent would have
+  been held back from the next run after a failed load, where up to 2.10.0 the
+  next run printed it again. A sink pointed at another store keeps its name,
+  which the ledger keys by, so the new store was sent only what changed since
+  the last run, by the service as well; the state file's record of the store
+  now carries a salt for the new destination, and the ledger forgets that sink
+  and the cache file's runs are listed again for it. What a kept ledger asks
+  of a `-once` it has always asked of the service: a store emptied between
+  runs gets back only what changes until `state-written.bin` is deleted or one
+  run is made with `dedupe_file: off`. The Action keeps one only where its
+  state directory is cached, and [its
+  page](https://jmrp.io/docs/ghchronicle/install/actions/#two-things-a-hosted-runner-does-not-keep)
+  now restores and saves that directory in two steps, the save whatever the
+  job came to, since a ledger older than the store's last write would hold
+  back a row whose value moved and moved back in between, and gives the
+  workflow a `concurrency` group, since the lock is on each runner's disk and
+  two overlapping jobs would save two ledgers.
+- **What InfluxDB 3 Core holds, measured.** On 2026-12-09 production's rows
+  were loaded into InfluxDB 3.12.3 Core. Each table held one Parquet file per
+  ten minute partition with rows when written in time order, which is the
+  floor: ninety days of jobs came to 10,007 to 10,036 files, and `gh_commit`
+  to 11,948. Loaded a repository at a time, as a checkpointed backfill writes,
+  the commit panels opened 4,270 files at ninety days against 4,258; the jobs
+  and runs tables were not loaded that way, and production's pairs of
+  partition and repository over ninety days bound them (jobs 21,222 against
+  9,444, runs 16,284 against 8,175). Each panel's own query under EXPLAIN
+  ANALYZE opened what its table holds: 2 to 249 files for the whole-history
+  tables (`gh_policy_file` 249, Oldest open alerts 183 and 87 in two scans),
+  answering in 0.37 s at most, and 365 for the calendar. Core counts its limit
+  per table scan, not per query: Commits behind a red branch read 4,258, 9,356
+  and 8,096 files under a limit of 10,000. A table grows by its rewrites, not
+  its rows: three writes in one snapshot left one file, an identical rewrite of
+  every row added a file per partition as a changed one did, and a set-aside
+  copy or a refill resets the live table to its floor. The service, with its
+  ledger, rewrites `gh_contribution_year`'s row of the year in progress when the
+  account family runs and it changed, at most once an hour, so at that ceiling
+  of 24 a day the table reaches 40,000 in 4.6 years and no other sooner.
+  Against Core's default `--query-file-limit` of 432 the six `gh_commit` panels
+  are refused at ninety days now (4,258 files), and the calendar's row of today,
+  at the same ceiling, passes it in about three days after a store starts: [the
+  InfluxDB
+  page](https://jmrp.io/docs/ghchronicle/sinks/influxdb/#rewriting-is-free-in-rows-and-not-in-files)
+  says what to raise it to, 10,000 for a store written in time order and
+  25,000, above that bound, for one a backfill filled.
+- **Not measured.** Whether a run that a later push left waiting can still be
+  approved once it is past 35 days, which only approving one would tell, and
+  production and GitHub are read and never written to measure; and whether
+  GitHub ends the stream of a query it gives up on or resets it, since the
+  recording proxy drops the error of its own read and the log keeps no
+  bodies.
 
 ## 2.10.0 - 2026-12-08
 

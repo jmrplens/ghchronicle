@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
@@ -21,6 +22,9 @@ var writersOnTheFake = struct {
 	// shapes is, per measurement and then per family that writes it, the
 	// tag keys that family alone wrote.
 	shapes map[string]map[string][]string
+	// namers is, per measurement, the families that wrote a repository's
+	// name in it, sorted.
+	namers map[string][]string
 }{}
 
 func familyWriters(t *testing.T) map[string][]string {
@@ -37,20 +41,33 @@ func familyShapes(t *testing.T) map[string]map[string][]string {
 	return writersOnTheFake.shapes
 }
 
+// familyNamers is, per measurement, the families that wrote a repository's
+// name in it on the fake.
+func familyNamers(t *testing.T) map[string][]string {
+	t.Helper()
+	sweepEachFamily(t)
+	return writersOnTheFake.namers
+}
+
 // sweepEachFamily sweeps the fake one family at a time, once for every test.
 func sweepEachFamily(t *testing.T) {
 	t.Helper()
 	writersOnTheFake.once.Do(func() {
 		var mu sync.Mutex
 		writers := map[string][]string{}
+		namers := map[string][]string{}
 		byFamily := map[string]map[string][]string{}
 		t.Run("sweep", func(t *testing.T) {
 			for _, family := range sweptFamilies() {
 				t.Run(family, func(t *testing.T) {
 					t.Parallel()
-					shapes := sweepFake(t, []string{family})
+					kept := sweepInto(t, []string{family}, &tagSink{tags: map[string]map[string]bool{}})
+					shapes := kept.shapes()
 					mu.Lock()
 					defer mu.Unlock()
+					for _, m := range kept.namedIn() {
+						namers[m] = append(namers[m], family)
+					}
 					for m, tags := range shapes {
 						writers[m] = append(writers[m], family)
 						if byFamily[m] == nil {
@@ -64,7 +81,11 @@ func sweepEachFamily(t *testing.T) {
 		for m := range writers {
 			slices.Sort(writers[m])
 		}
+		for m := range namers {
+			slices.Sort(namers[m])
+		}
 		writersOnTheFake.writers, writersOnTheFake.shapes = writers, byFamily
+		writersOnTheFake.namers = namers
 	})
 	if writersOnTheFake.writers == nil {
 		t.Fatal("the per-family sweep of the fake did not complete")
@@ -179,3 +200,61 @@ func TestEveryLokiStreamLooksBackTheFamilyThatWritesIt(t *testing.T) {
 		}
 	}
 }
+
+// nameless is the measurements an account family writes with a full_name tag
+// that never names a repository in its rows, and why.
+var nameless = map[string]string{
+	"gh_collector_family": "an account family's row is about the family; a row that names a repository is a " +
+		"per-repository family's failure on one the configuration covers",
+}
+
+// TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn holds
+// accountWide, the measurements whose names -migrate asks GitHub about, to
+// what each family writes on the fake, the way identity.json is held to the
+// collectors. A per-repository family names only the repositories the
+// configuration covers, which the listing knows by id; an account family
+// names whatever GitHub answered it with. Up to 2.11.0's release the list was
+// typed by hand and held five of the twenty, so a rename of a repository only
+// a contribution day, an event or a billing line named was never found.
+func TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn(t *testing.T) {
+	namers, writers := familyNamers(t), familyWriters(t)
+	var want []string
+	for _, m := range slices.Sorted(maps.Keys(namers)) {
+		if slices.ContainsFunc(namers[m], isAccountFamily) {
+			want = append(want, m)
+		}
+	}
+	for _, m := range want {
+		if !slices.Contains(accountWide, m) {
+			t.Errorf("%s is written by %v with a repository's name, and accountWide leaves it out: a rename of a "+
+				"repository only it names is never found", m,
+				slices.DeleteFunc(slices.Clone(namers[m]), func(f string) bool { return !isAccountFamily(f) }))
+		}
+	}
+	for _, m := range accountWide {
+		if !slices.Contains(want, m) {
+			t.Errorf("accountWide holds %s, which no account family names a repository in on the fake", m)
+		}
+	}
+	if !slices.Contains(want, "gh_contribution_day_repo") {
+		t.Errorf("the gate does not see gh_contribution_day_repo, which the review of 2.11.0 found missing: %v", want)
+	}
+	// A fixture that names no repository leaves a measurement out of want
+	// without failing anything above.
+	for _, m := range Named() {
+		account := slices.ContainsFunc(writers[m], isAccountFamily)
+		_, explained := nameless[m]
+		switch {
+		case account && !slices.Contains(want, m) && !explained:
+			t.Errorf("%s has a full_name tag and is written by %v, and no row of it on the fake names a "+
+				"repository, so nothing here says whether a rename hides in it: give its fixture one", m,
+				writers[m])
+		case explained && (!account || slices.Contains(want, m)):
+			t.Errorf("nameless explains %s, which no longer needs it", m)
+		}
+	}
+}
+
+// isAccountFamily says whether a family asks about the account rather than
+// one repository at a time.
+func isAccountFamily(family string) bool { return !run.PerRepository(family) }

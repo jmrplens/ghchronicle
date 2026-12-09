@@ -114,19 +114,20 @@ log:
 Debug añade estas líneas, y ninguna más:
 
 - `loaded the written-points ledger`, con cuántos puntos volvió el libro de
-  escrituras, cuando arranca el servicio;
+  escrituras, cuando arranca el servicio, un `-once` o un relleno histórico;
 - `no cache file yet, the first pass of each family pays in full`, en el
   primer arranque con fichero de estado;
 - `not every store keeps a write ledger`, cuando las ejecuciones que recuerda
-  el fichero de caché se vuelven a listar porque un almacén no lleva registro
-  o la ejecución termina con su pasada;
+  el fichero de caché se vuelven a listar porque un almacén no lleva registro, o
+  la ejecución no retiene nada, un relleno histórico, o no guarda ninguno, un
+  `-once` junto al servicio;
 - `no targets.user, account-wide families skipped`;
 - `sink dropped old entries`, con cuántas entradas dejó fuera un destino por
   ser más antiguas que su horizonte, la única forma de ver que un envío se
   recortó en lugar de rechazarse;
 - `card-only sweep, the state file is left as it was`;
-- `cache file saved`, con cuántas respuestas y ejecuciones guarda y cuánto
-  tardó;
+- `cache file saved`, con cuántas respuestas, ejecuciones y logs guarda y
+  cuánto tardó;
 - `migration not needed` y `migration applied before`, en cada arranque, por
   cada cambio que un almacén nunca necesitó o que ya tiene aplicado;
 - `migration noted: nothing is changed` y `migration frozen`, en cada arranque

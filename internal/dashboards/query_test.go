@@ -267,3 +267,50 @@ func TestALostLinkColumnIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestAReservedColumnIsQuotedOnceWhereItStandsBare: `user` bare is quoted
+// wherever a statement names it as a column, qualified or not, and nothing
+// that only contains the word changes: a longer name, an alias, a literal, a
+// name already quoted, a Grafana variable.
+func TestAReservedColumnIsQuotedOnceWhereItStandsBare(t *testing.T) {
+	t.Parallel()
+	got := quoteReserved(`SELECT user AS "User", user_url, x.user, "user" FROM t ` +
+		`WHERE a = 'user' AND b = '${user}' AND c = $user ORDER BY time, user`)
+	want := `SELECT "user" AS "User", user_url, x."user", "user" FROM t ` +
+		`WHERE a = 'user' AND b = '${user}' AND c = $user ORDER BY time, "user"`
+	if got != want {
+		t.Errorf("quoteReserved =\n%s\nwant\n%s", got, want)
+	}
+	if again := quoteReserved(got); again != got {
+		t.Errorf("quoteReserved is not idempotent:\n%s", again)
+	}
+	if pg := toPG(got); !strings.Contains(pg, `SELECT "user" AS "User"`) || strings.Contains(pg, `""user""`) {
+		t.Errorf("toPG of the quoted statement = %s, want user quoted once", pg)
+	}
+}
+
+// TestNoSQLTargetNamesAReservedColumnBare holds both SQL dashboards to the
+// quoting: InfluxDB 3 Core 3.4.0 refused the star panels that read `user`
+// bare, and the PostgreSQL translation reads the same statement.
+func TestNoSQLTargetNamesAReservedColumnBare(t *testing.T) {
+	t.Parallel()
+	quoted := 0
+	for _, store := range []string{"influxdb", "postgres"} {
+		for _, p := range renderedPanels(t, store) {
+			for _, target := range panelTargets(p) {
+				sql, _ := target["rawSql"].(string)
+				if again := quoteReserved(sql); again != sql {
+					t.Errorf("%s %q %v names a reserved column bare:\n%s", store, p["title"], target["refId"], sql)
+				}
+				if strings.Contains(sql, `"user"`) {
+					quoted++
+				}
+			}
+		}
+	}
+	// Three star panels in each store read the column, so a quoting that
+	// stopped reaching them would leave the loop above nothing to hold.
+	if quoted < 6 {
+		t.Errorf("%d SQL targets read \"user\", want the six star targets at least", quoted)
+	}
+}

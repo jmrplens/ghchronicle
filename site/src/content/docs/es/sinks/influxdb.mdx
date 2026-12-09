@@ -51,16 +51,56 @@ primero; los otros cuatro conjuntos de consultas son traducciones de él.
 
 ## Reescribir sale gratis en filas y no en ficheros
 
-InfluxDB 3 Core escribe un fichero Parquet por partición y por petición de
-escritura, no los compacta nunca, y rechaza cualquier consulta que abriría más
-ficheros que su límite. Así que la fila que se sobrescribe sin daño cuesta de
-todos modos un fichero, y una pasada que ofrece la misma historia cada seis
-horas compra un "Query would scan 10000 Parquet files, exceeding the file
-limit" unas semanas después.
+InfluxDB 3 Core no compacta nunca, y rechaza cualquier consulta que abriría más
+ficheros Parquet que su `--query-file-limit`, 432 por omisión. Archiva cada
+tabla por particiones de diez minutos y deja un fichero más en una partición
+por cada instantánea que la reescribe, cambien o no las filas: medido en 3.12.3
+el 2026-12-09, tres escrituras dentro de una instantánea dejaron un fichero, y
+una reescritura idéntica de todas las filas añadió un fichero a cada partición,
+igual que una con cambios. Así que una tabla escrita en orden de tiempo tiene un
+fichero por partición con filas y crece por sus reescrituras, no por sus filas,
+y la fila que se sobrescribe sin daño cuesta de todos modos un fichero: una
+pasada que ofrece la misma historia cada seis horas compra un "Query would scan
+10000 Parquet files, exceeding the file limit" unas semanas después.
 
 Por eso existe el registro de escrituras, por eso `dedupe` viene encendido aquí,
 y por eso apagarlo es una decisión y no una limpieza:
 [solo se escribe lo que ha cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
+Un `-once` lo mantiene igual que el servicio desde 2.11.0. Hasta 2.10.0 no
+guardaba ninguno, y un `-once` cada hora añadía unos 366 ficheros por ejecución
+a `gh_contribution_day`, el último año del calendario, 147 a
+`gh_dependabot_alert_item` y 67 a `gh_code_scanning_alert_item`, más de 40.000
+en unos cuatro días y medio, once y veinticinco. Con el registro la tabla que
+más crece es `gh_contribution_year`, cuya fila del año en curso se reescribe
+cuando corre la familia de la cuenta y ha cambiado, como mucho una vez por
+hora: a ese techo de 24 al día llega a 40.000 ficheros en 4,6 años.
+
+Lo que Core necesita aun así es un límite más alto. Un panel abre todos los
+ficheros del rango que lee, y Core cuenta el límite por cada lectura de tabla,
+no por consulta. Medido con las filas de producción cargadas en 3.12.3: los
+paneles que leen la historia entera de una tabla abrieron de 2 a 249 ficheros
+cada uno y respondieron en 0,37 s como mucho, el calendario 365, y los seis
+paneles de commits 4.258 en sus noventa días, que el valor por omisión de 432
+ya rechaza; la fila de hoy del calendario, escrita de nuevo como mucho una vez
+por hora, lo pasa en unos tres días después de que un almacén arranca.
+
+Cuánto subirlo depende de cómo se escribió el almacén. Escrito en orden de
+tiempo, como escriben desde el principio el servicio y un `-once` programado, la
+mayor lectura sola fue de 9.356 ficheros, la tabla de jobs bajo Commits behind
+a red branch: arranca Core con `--query-file-limit 10000`, o
+`INFLUXDB3_QUERY_FILE_LIMIT=10000`. Un almacén que llenó un [relleno
+histórico](/ghchronicle/es/how/backfill/) puede tener más, porque un recorrido
+con punto de control escribe un repositorio cada vez, y una partición escrita
+una vez por cada repositorio tiene un fichero por cada uno. Los paneles de
+commits abrieron 4.270 ficheros en noventa días en un almacén cargado así,
+frente a 4.258; la tabla de jobs no se cargó así, y los noventa días de jobs de
+producción abarcan 21.222 pares de partición y repositorio frente a 9.444
+particiones, que es lo más que puede tener. Dale a ese almacén
+`--query-file-limit 25000`. InfluxDB 3 Enterprise compacta por su cuenta y no
+tiene el mismo límite. Mira
+también [el límite de ficheros por
+consulta](/ghchronicle/es/install/upgrading/#el-límite-de-ficheros-por-consulta-de-influxdb-3-core)
+durante una migración.
 
 ## `exclude`
 
@@ -71,7 +111,8 @@ almacenamiento para algo que nadie va a consultar como número.
 
 Una medida excluida se recoge igual y se le ofrece igual a este destino, así que
 el log de la pasada dice lo que aceptó la base de datos y no lo que se le
-entregó:
+entregó. El registro de escrituras tampoco la recuerda, así que cuenta como
+filtrada en cada pasada y nunca como sin cambios:
 
 ```text
 level=INFO msg=written sink=influxdb family=joblogs points=0 unchanged=0 filtered=440
@@ -125,6 +166,15 @@ Usa el **datasource de InfluxDB 3 en modo SQL** para el dashboard incluido, y
 apúntalo a la base de datos en la que escribe el destino. El fichero del dashboard
 declara `DS_INFLUXDB` como entrada, así que al importarlo te pide elegir tu
 propio datasource en vez de arrastrar el uid de otra persona.
+
+Todos los paneles del dashboard responden en InfluxDB 3 Core o Enterprise 3.4.0
+y posteriores. Los paneles de ejecuciones que distinguen una ejecución que no
+ejecutó ningún job leen las ejecuciones mediante una unión por nombre, que de
+3.0.3 a 3.3.0 se rechaza ("UNION ALL BY NAME not implemented"); medido el
+2026-12-09, y la [página de los
+paneles](/ghchronicle/es/dashboards/panels/) dice cuáles. El destino en sí, y
+lo que hace una migración, funcionan desde 3.0.0, como dice la sección
+siguiente.
 
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'

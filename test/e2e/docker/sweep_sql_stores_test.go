@@ -94,6 +94,9 @@ type sqlStoresSweep struct {
 	// wrote carry: every process starts a fake of its own, so a comparison
 	// of two sweeps replaces it first.
 	GitHub string
+	// Families is what the sweep switches on, sqlStoresFamilies unless a
+	// caller needs a family the suite leaves out.
+	Families []string
 }
 
 var (
@@ -134,6 +137,14 @@ func sqlStoresSweepWith(ctx context.Context, tb testing.TB, s *Stack, name, data
 	gh *fakegh.Server, at time.Time,
 ) (*sqlStoresSweep, error) {
 	tb.Helper()
+	return sqlStoresSweepOf(ctx, tb, s, name, database, gh, at, sqlStoresFamilies)
+}
+
+// sqlStoresSweepOf is sqlStoresSweepWith over the families given.
+func sqlStoresSweepOf(ctx context.Context, tb testing.TB, s *Stack, name, database string,
+	gh *fakegh.Server, at time.Time, families []string,
+) (*sqlStoresSweep, error) {
+	tb.Helper()
 	dir, err := sqlStoresWorkDir(name)
 	if err != nil {
 		return nil, err
@@ -148,6 +159,7 @@ func sqlStoresSweepWith(ctx context.Context, tb testing.TB, s *Stack, name, data
 		Points:   filepath.Join(dir, "points.jsonl"),
 		Database: database,
 		Now:      at.UTC(),
+		Families: families,
 	}
 	sweep.GitHub = strings.TrimPrefix(gh.URL(), "http://")
 	cfg, err := sqlStoresConfig(sweep, s, gh.URL())
@@ -232,7 +244,7 @@ func sqlStoresBuild(ctx context.Context, dir string) (string, error) {
 // still the columns it wants.
 func sqlStoresConfig(sweep *sqlStoresSweep, s *Stack, githubURL string) (string, error) {
 	var every strings.Builder
-	for _, f := range sqlStoresFamilies {
+	for _, f := range sweep.Families {
 		fmt.Fprintf(&every, "    %s: 1m\n", f)
 	}
 	body := fmt.Sprintf(`github:

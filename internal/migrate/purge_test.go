@@ -19,7 +19,10 @@ type fakePurger struct {
 	name   string
 	listed []teardown.Aside
 	refuse bool
-	calls  []string
+	// down is what the listing answers instead of the copies, nil when the
+	// store answers.
+	down  error
+	calls []string
 }
 
 func (f *fakePurger) Name() string { return f.name }
@@ -28,6 +31,9 @@ func (f *fakePurger) Name() string { return f.name }
 // is asked about.
 func (f *fakePurger) Asides(_ context.Context, ms []string) ([]teardown.Aside, error) {
 	f.calls = append(f.calls, "list "+strings.Join(ms, ","))
+	if f.down != nil {
+		return nil, f.down
+	}
 	return slices.DeleteFunc(slices.Clone(f.listed), func(a teardown.Aside) bool {
 		return !slices.Contains(ms, a.Measurement)
 	}), nil

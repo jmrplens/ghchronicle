@@ -25,6 +25,15 @@ const (
 	// HeldByUninstall is -uninstall -yes removing the stores' tables or the
 	// state file, which the process holding it would go on writing.
 	HeldByUninstall = "-uninstall -yes"
+	// HeldByOneShot is a -once, or a card that writes to the stores, holding
+	// the write ledger from before it reads the state file until it has
+	// saved both. Another one waits for it rather than keep the same ledger
+	// beside it: see the command's holdLedger.
+	HeldByOneShot = "a one-shot run"
+	// HeldByBackfill is a backfill holding the write ledger, which it writes
+	// through for hours: a -once that finds it ends rather than waits, and
+	// the service waits for it.
+	HeldByBackfill = "a backfill"
 )
 
 // Holder is who holds the lock, as the holder wrote it into the file.

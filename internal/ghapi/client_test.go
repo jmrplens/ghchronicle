@@ -711,6 +711,38 @@ func TestGraphQLTreatsA200WithAnErrorsArrayAsAnError(t *testing.T) {
 	}
 }
 
+// TestGraphQLPartialKeepsTheDataBesideTheErrors: GitHub answers an aliased
+// batch with a repository it serves nowhere with the other aliases' data and
+// an error whose path is the alias. GraphQLPartial hands both up; GraphQL, for
+// every caller that reads any error as the whole answer failing, decodes
+// nothing.
+func TestGraphQLPartialKeepsTheDataBesideTheErrors(t *testing.T) {
+	t.Parallel()
+	c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"r0":{"name":"a"},"r1":null},"errors":[{"type":"NOT_FOUND",` +
+			`"path":["r1"],"message":"Could not resolve to a Repository with the name 'o/b'."}]}`))
+	})
+	var out map[string]any
+	err := c.GraphQLPartial(context.Background(), "{}", nil, &out)
+	partial, ok := errors.AsType[*PartialError](err)
+	if !ok || len(partial.Errors) != 1 || partial.Errors[0].Type != "NOT_FOUND" ||
+		len(partial.Errors[0].Path) != 1 || partial.Errors[0].Path[0] != "r1" {
+		t.Fatalf("err = %#v", err)
+	}
+	if !strings.HasPrefix(err.Error(), "graphql: NOT_FOUND: Could not resolve") {
+		t.Errorf("the partial answer reads %q, not as GraphQL's error does", err)
+	}
+	if r0, _ := out["r0"].(map[string]any); r0["name"] != "a" {
+		t.Errorf("the data beside the error was dropped: %v", out)
+	}
+	var whole map[string]any
+	err = c.GraphQL(context.Background(), "{}", nil, &whole)
+	if _, isPartial := errors.AsType[*PartialError](err); err == nil || isPartial || whole != nil {
+		t.Errorf("GraphQL answered %v and decoded %v", err, whole)
+	}
+}
+
 func TestGraphQLWithNilOutSkipsDecoding(t *testing.T) {
 	t.Parallel()
 	c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {

@@ -21,7 +21,7 @@ import (
 // the migration plan to say it holds none.
 func TestBuildSinksSettlesEveryStoreThatKeepsRows(t *testing.T) {
 	logger, _ := newLogger(config.Log{Level: "error"}, io.Discard)
-	built, _, err := buildSinks(everySinkConfig(t, t.TempDir(), "json"), logger, false)
+	built, _, err := buildSinks(everySinkConfig(t, t.TempDir(), "json"), logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestBuildSinksSettlesEveryStoreThatKeepsRows(t *testing.T) {
 // leaves every other store as moveStores left it.
 func TestAStoreThatDidNotAnswerIsHeldBack(t *testing.T) {
 	logger, _ := newLogger(config.Log{Level: "error"}, io.Discard)
-	built, _, err := buildSinks(everySinkConfig(t, t.TempDir(), "json"), logger, false)
+	built, _, err := buildSinks(everySinkConfig(t, t.TempDir(), "json"), logger, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}

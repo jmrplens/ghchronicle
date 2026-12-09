@@ -70,6 +70,20 @@ type StoreRecord struct {
 	// store it was about was then never read back; a URL written with a
 	// trailing slash was enough. Taken back if the sink points there again.
 	Former []*StoreRecord `json:"former,omitempty"`
+	// Unlisted says the store did not answer when it was last asked which
+	// copies it holds. Only a start on a new state file and -migrate -yes
+	// ask on their own, so without it a store down at that one start had
+	// the copies the state file does not name left in it for good: every
+	// purge asks it again, between sweeps too, until it answers.
+	Unlisted bool `json:"unlisted,omitempty"`
+	// Ledger is what the write ledger mixes into the identity of every row
+	// it remembers sending this store, empty for a store whose sink has not
+	// pointed elsewhere since 2.11.0. A sink keeps its name when it is
+	// pointed at another store, and the ledger keys by that name, so without
+	// it every row the old store took was held back from the new one: a
+	// record made for a new destination gives that destination here, and a
+	// record taken back keeps its own. See sink.Ledger.SaltStore.
+	Ledger string `json:"ledger,omitempty"`
 }
 
 // Owes says whether the record names something still to do in its store: a
@@ -146,6 +160,11 @@ type Aside struct {
 	// The record still forgets it when a copy the server purges would fall
 	// due: -migrate asks the server for the copies it keeps for good.
 	ForGood bool `json:"for_good,omitempty"`
+	// Found says the store listed the copy when asked and the state file
+	// held no record of what made it: a new state file, or one a copy was
+	// made beside. Nothing says which change made it, so no refill reads
+	// from it, and its day alone says when it is purged.
+	Found bool `json:"found,omitempty"`
 }
 
 // KeepAside records a copy, replacing a record of the same name.

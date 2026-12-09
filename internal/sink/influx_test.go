@@ -404,16 +404,29 @@ func TestTheLedgerReportsWhatTheSinkBehindItTook(t *testing.T) {
 	_, url := newInfluxServer(t, 0)
 	i := NewInflux(url, "tok", "acme", "gh", 0, time.Second)
 	i.Exclude = map[string]bool{"gh_job_log": true}
-	wrapped := OnlyChanged(i, LoadLedger(filepath.Join(t.TempDir(), "ledger.bin"), 0, 0))
-	accepted, err := wrapped.Write(t.Context(), []Point{
+	ledger := LoadLedger(filepath.Join(t.TempDir(), "ledger.bin"), 0, 0)
+	wrapped := OnlyChanged(i, ledger)
+	batch := []Point{
 		star("a"),
 		{Measurement: "gh_job_log", Tags: map[string]string{"repo": "a"}, Fields: map[string]any{"line": "x"}},
-	})
+	}
+	accepted, err := wrapped.Write(t.Context(), batch)
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	if accepted != 1 {
 		t.Errorf("the ledger reported %d accepted of two points, one of them excluded", accepted)
+	}
+	// Nor does the ledger remember the row no store behind it keeps, and the
+	// batch every other sink is handed keeps it.
+	if n := ledger.Len(); n != 1 {
+		t.Errorf("the ledger remembers %d rows, want the star alone", n)
+	}
+	if batch[1].Measurement != "gh_job_log" {
+		t.Errorf("the caller's batch was changed: %v", batch)
+	}
+	if _, err = wrapped.Write(t.Context(), batch[1:]); err != nil || ledger.Len() != 1 {
+		t.Errorf("a batch of excluded rows alone: %v, the ledger remembers %d", err, ledger.Len())
 	}
 	// And a second write of the same points is entirely the ledger's doing:
 	// nothing reaches the sink, so nothing is accepted here either, and the

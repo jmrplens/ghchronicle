@@ -255,7 +255,8 @@ collector keeps running. It cannot be backfilled: GitHub never stored anything
 older.
 
 **A panel says "Query would scan 10000 Parquet files".** InfluxDB 3 Core
-writes one file per partition per write request and never compacts them, so a
+leaves one more file in a partition for each snapshot that rewrites it and
+never compacts them, so a
 store fed by a version of this tool older than the write ledger holds its rows
 in far more files than it needs. Widening the panel's interval does not help:
 the limit counts the files the planner opens, before any aggregation. What helps
@@ -320,7 +321,8 @@ A family that is not due yet simply does not appear.
 > repository's id and the renames found: a repository renamed while the file
 > is gone is read as a new one under its new name, and an `exclude` entry
 > naming its old name no longer excludes it. `held_runs` are the runs waiting
-> for approval: one approved or closed while the file is gone gets no row. See
+> for approval and the failures waiting for their job listing: one approved or
+> closed while the file is gone gets no row. See
 > [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
@@ -457,8 +459,9 @@ cannot be emptied from here and say so: Graphite has no delete, the Prometheus
 sink was scraped rather than written to, and the SQL sink's file goes but rows
 already loaded from it into a real database were loaded by you.
 
-**Tables or indices named `gh_...-20261001T091004`.** A migration set the
-measurement's old rows aside under that name, the measurement, a dash and the
+**Tables or indices named `gh_...-20261001T091004`.** A migration, a prune or
+the removal of a renamed repository's doubles set the table's rows aside under
+that name, the measurement, a dash and the
 instant in UTC: PostgreSQL's renamed table, Elasticsearch's clone, lower case
 there, and the name InfluxDB 3 gives a table it deleted. None of the shipped
 panels reads one. ghchronicle purges PostgreSQL's and Elasticsearch's once they
@@ -466,7 +469,8 @@ have been kept 24 hours, and InfluxDB 3 purges its own on its own schedule, 72
 hours after the delete by default, except one a release before 3.2 deleted,
 which is never purged, not even after an upgrade (see [before 3.2 the copy
 stays](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#before-32-the-copy-stays)); `-migrate` lists
-them under their store as `kept aside`. `-uninstall data` removes PostgreSQL's
+them under their store as `kept aside`, asked of the store, so a copy the state
+file does not name is listed too. `-uninstall data` removes PostgreSQL's
 and Elasticsearch's with everything else, and leaves out InfluxDB 3's with a
 note saying which of them stay, since the server refuses a delete of a table it
 has already deleted, or, before 3.2, renames it once more.
@@ -552,7 +556,8 @@ refill stays owed and the copy is kept, past its day, so the next start or
 **`set-aside copy not purged` or `set-aside copies not listed`.** A day after a
 migration set it aside, ghchronicle could not drop PostgreSQL's copy or delete
 Elasticsearch's clone, or could not ask the store which copies it holds. It
-tries again after every sweep and at every start; `aside` names the copy, which
+tries again after every sweep and at every start, a store that did not answer
+too, since the state file records that it did not; `aside` names the copy, which
 can also be removed by hand. InfluxDB 3 purges its own on its own schedule,
 or, before 3.2, never.
 
@@ -584,6 +589,59 @@ often, made the file. The service runs without the lock, and `-migrate -yes`
 then refuses to run at all, since nothing would keep the service from starting
 under it half way. Run it as the service's user: [after an
 upgrade](https://docs.jmrp.io/ghchronicle/install/systemd/#after-an-upgrade).
+
+**`waiting for the run holding the write ledger to finish`.** A `-once` started
+while another `-once` on the same [write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) was still sweeping, a
+cron job that ran past the next start most often, a backfill started while one
+was, or the service started while one or a backfill was. It waits for it to
+end, and then starts from the marks, the cache and the ledger it left, running
+only what is still due. The line names the process it waits for. A `-once`
+waits no longer than the shortest cadence the configuration runs: see the next
+line.
+
+**`another run still holds the write ledger, so this run sweeps nothing: the
+next start runs what is due`.** A `-once` waited that long, the shortest cadence
+the configuration runs, fifteen minutes at the built-in ones, and the run before
+it still held the ledger. It ends without sweeping and exits 0, since what is
+due now is still due at the next start, and the line names the holder. Once is a
+run that took longer than its schedule; at every start, a run that hung, which
+is the process to look at.
+
+**`a backfill holds the write ledger, so this run sweeps nothing: the first
+start after it ends runs what is due`.** A `-once` started while a backfill on
+the same files was running. The backfill writes through the ledger for hours,
+so the `-once` ends at once and exits 0 rather than write beside it, which
+could leave a row it wrote at the newer value under the backfill's older one.
+Nothing is lost: the first start after the backfill reads what is due.
+
+**`a ghchronicle service keeps this write ledger, so this run keeps none and
+writes every row it offers`.** A `-once` or a backfill was run beside the
+service on the same files. The ledger is the service's, which saves it for as
+long as it runs, so the run writes every row it offers, as both did up to
+2.10.0, and leaves the ledger alone. A value it read just before the service
+wrote a newer one can still land after it and stay until it changes again:
+[only what changed is
+written](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) says when that
+matters.
+
+**`this store's sink points somewhere other than the state file recorded`.** A
+sink's address, bucket, database or prefix changed since the last start. The
+new store has been sent nothing the ledger remembers sending the old one under
+the same sink name, so it is sent everything, and the jobs of the runs the cache
+file remembers are listed again. Said once, at the start that sees it.
+
+**`written ... points=0 unchanged=...` from a `-once`.** The ledger held back
+what the store already has: from 2.11.0 a `-once` sends only what changed since
+the last run, as the service does. A store that was emptied since gets back
+only what changes after; delete `state-written.bin` beside the state file, or
+run once with `dedupe_file: off`, to send everything again.
+
+**`the write ledger cannot be locked`.** The run could not create or open
+`state-written.bin.lock` beside the ledger, for the same reasons as the state
+file's lock. It keeps the ledger anyway, and nothing stops a `-once` started
+beside it from saving the ledger over this one's: run it as the user that owns
+the directory.
 
 ## The PostgreSQL that connects
 

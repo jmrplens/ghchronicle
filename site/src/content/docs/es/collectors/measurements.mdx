@@ -613,7 +613,7 @@ ninguno. Graphite no escribe ninguna ruta para él en estas cinco.
 
 | Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                                                                                          |
 | ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
+| `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
 | `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
 | `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
 | `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
@@ -667,9 +667,10 @@ nada de ella cambie. El 2026-12-08 las cien ejecuciones más nuevas de cuarenta
 repositorios tenían siete con el `updated_at` en diciembre y el inicio en
 junio, y hasta 2.9.0 una ejecución así se escribía una segunda vez en el
 instante nuevo con un `duration_seconds` de los meses que había en medio,
-15.568.722 para una ejecución de 58 segundos. Ninguna ejecución dura más de
-los 35 días que GitHub le permite, esperas y aprobaciones incluidas, así que
-desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
+15.568.722 para una ejecución de 58 segundos. Ninguna ejecución que corrió
+dura más de los 35 días que GitHub le permite, esperas y aprobaciones incluidas
+(una que sigue esperando aprobación puede listarse mucho más tiempo, pero no
+corrió nada y no recibe fila, más abajo), así que desde 2.10.0 a una ejecución que lo parece se le pide su timing, cuyo
 `run_duration_ms` GitHub fijó al terminar la ejecución, y se escribe donde
 terminó, en la fila que ya tenía. GitHub anunció en febrero de 2025 que el
 endpoint de timing se va a retirar; donde lo rechace, la ejecución se escribe
@@ -681,19 +682,55 @@ terminó.
 Una ejecución que espera aprobación, que es como corre el pull request de un
 fork en un repositorio que pregunta antes, se escribe cuando concluye y no
 mientras espera. GitHub la lista terminada con la conclusión `action_required`
-hasta que alguien la aprueba, lo que empieza un intento nuevo, o se cierra el
-pull request, lo que concluye el mismo intento `failure` al cerrarse. Hasta
+hasta que alguien la aprueba, lo que empieza un intento nuevo, se cierra el
+pull request, lo que concluye el mismo intento `failure` al cerrarse, o lleva
+30 días esperando, cuando GitHub la concluye `failure` como documenta: de las
+ejecuciones de forks de microsoft/vscode creadas del 2026-11-08 a mediodía del
+2026-11-09, 87 habían pasado a `failure` 30 días y de 8 s a 5 min 17 s después
+de crearse, el 2026-12-09, y las 6 creadas 40 minutos más tarde seguían
+esperando. Hasta
 2.10.0 la fila de la espera se escribía y quedaba junto a la de cómo terminó la
 ejecución, porque `conclusion` es una etiqueta: 42 ejecuciones de producción
 tenían las dos el 2026-12-08. Desde 2.11.0 una ejecución así se retiene en el
 [fichero de estado](/ghchronicle/es/configuration/#state_file) y se pregunta por
 su id en cada pasada hasta que concluye. Aprobada, se escribe en su intento
 nuevo, donde terminó ese intento, con los jobs de ese intento, que son los
-únicos que tiene. Cerrada sin aprobación, se escribe `failure` al cerrarse,
-con la espera entera como duración. Borrada mientras esperaba, no corrió nada y
-no recibe fila. Una que llega a los 35 días que puede durar una ejecución sin
-concluir se suelta sin fila. Un intento anterior solo se guarda si un barrido
+únicos que tiene. Cerrada sin aprobación, o caducada, se escribe `failure` al
+cerrarse o al caducar, con `jobless` a true y sin `duration_seconds`, porque no
+corrió nada, donde la espera se leería como el tiempo que tardaron sus jobs.
+Borrada mientras
+esperaba, no corrió nada y no recibe fila. Una que llega a los 35 días que
+puede durar una ejecución sin concluir se suelta sin fila: GitHub no caduca
+toda ejecución que espera, ni cancela una a los 35 días. Una ejecución de un
+head que un push posterior a su pull request reemplazó sigue esperando mientras
+caducan las del head nuevo, también con el pull request cerrado, y lo mismo las
+que inicia Copilot: el 2026-12-09 dos pull requests abiertos de
+microsoft/vscode tenían ejecuciones esperando 93 y 99 días, y pytorch/pytorch
+las tenía esperando desde el 2026-03-08. Una ejecución así no corrió nada. Un
+intento anterior solo se guarda si un barrido
 lo vio terminar: el listado y la ejecución responden solo el más nuevo.
+
+`jobless` es true en una ejecución que concluyó `failure` cuyo listado de jobs
+no nombró ningún job de su intento, y false en todas las demás, las que
+nombraron alguno, las que GitHub se negó a listar y las que no fallaron. Lo
+lleva toda fila desde 2.11.0, y ninguna escrita antes. La fila de un fallo se
+escribe solo cuando su listado ha respondido, en la pasada que la escribe o en
+una que recuerda el [fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado): un fallo se
+lista más allá de las veinte ejecuciones por repositorio de las que un barrido
+lista los jobs, y también en un backfill al que se le dijo que no leyera jobs,
+que no escribe ninguno, y uno cuyo listado falla se retiene en `held_runs` del
+[fichero de estado](/ghchronicle/es/configuration/#state_file) y se pregunta
+hasta que una pasada lo escribe.
+Una ejecución que concluyó `failure` con `jobless` a true no lleva
+`duration_seconds`, porque no corrió ningún job, y los dashboards no la cuentan
+ni como éxito ni como fallo. La API de GitHub no dice nada más de una ejecución
+así: el 2026-12-09 la ejecución caducada 42569215048 de microsoft/vscode
+respondió completed, `failure`, intento 1, un listado de jobs de `total_count`
+0, un check suite sin ningún check run y un timing de 2.592.008.000 ms, y 31
+ejecuciones que GitHub hizo fallar en unos 50 segundos el 2026-11-09, de push,
+schedule, workflow_dispatch y Dependabot, respondieron todo eso igual. Tampoco
+corrieron nada, y cuentan igual.
 
 `queued_seconds` en una ejecución se escribe solo en los primeros intentos.
 GitHub conserva el `created_at` de la ejecución entre reintentos, así que en un
@@ -1672,6 +1709,54 @@ de log, y solo sale a cuenta porque esta familia está apagada por omisión.
 Los códigos de color se eliminan y se quita la marca de orden de bytes que
 GitHub escribe antes de la primera marca de tiempo, para que buscar una palabra
 no falle porque la palabra estuviera coloreada.
+
+Una línea impresa sin marca de tiempo propia, como la segunda y siguientes de un
+resumen JSON, se fecha en el primer microsegundo entero después de la línea
+anterior que no ocupa ninguna otra línea de la cola, así que las líneas de un
+resumen conservan su orden y cada una su propia fila. La última de esas líneas
+en la cola es la excepción: conserva el instante en que terminó el job, así que
+queda después de cada línea que imprimió el job, como siempre. Hasta 2.10.0
+cada una se fechaba cuando terminó el job: Loki guarda una entrada por instante
+y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una fila por
+instante, que tenía la última de ellas. Microsegundos enteros porque PostgreSQL
+no guarda un instante más fino, y el microsegundo al que trunca o redondea una
+línea con marca se le deja a ella. GitHub marca el tiempo con una décima de
+microsegundo, así que una línea que marcó a pocos microsegundos de la línea a la
+que sigue una sin marca puede quedar antes que esa línea sin marca, que
+conserva su fila igualmente. Dos líneas con marca dentro de un mismo
+microsegundo siguen compartiendo una fila en PostgreSQL y en el fichero SQL, 4
+de las 176.256 líneas con marca que tenía el Loki de producción, porque mover
+una dejaría su fila anterior en cada almacén que guarda nanosegundos. El
+instante en que termina el job es un segundo entero, y en 5 de los 645 jobs con
+esas líneas cayó hasta 0,2 s antes de la última línea con marca. Las líneas
+anteriores a la primera marca de tiempo que tiene la cola cuentan hacia atrás
+desde ella, y una cola sin ninguna cuenta hacia atrás desde que terminó el
+job.
+
+A Loki se envía cada línea sin marca de tiempo en el instante en que terminó el
+job, como hasta 2.10.0, y un texto que se repite allí un nanosegundo después del
+anterior, así que conserva las líneas repetidas que antes descartaba. Se envían
+en el orden en que el job las imprimió, las repetidas después del resto, y Loki
+no documenta ningún orden para las entradas de un mismo instante salvo que
+`increment_duplicate_timestamp` esté activado.
+
+Un log que guardó una versión anterior y que 2.11.0 vuelve a leer, en la primera
+pasada de `joblogs` tras actualizar, cuya ventana de dos cadencias aún no cubre
+el fichero de caché, o en un backfill, no deja nada junto a lo que guardó. En
+cada almacén que guarda `gh_job_log` (todos menos InfluxDB, que lo deja fuera
+salvo que se cambie su `exclude`) la fila del instante en que terminó el job se
+escribe de nuevo con la misma línea, y las demás líneas ocupan filas propias. A
+Loki se le envían las líneas que tiene en los instantes en que las tiene, que
+guarda una vez, y solo gana las líneas repetidas que descartó.
+
+El log de cada job fallido se lee una vez. La ventana abarca dos cadencias, así
+que un fallo de la última cadencia está también en la pasada siguiente, y cada
+pasada volvía a descargar su log: una petición cobrada sin ETag que la convierta
+en un 304, y después la descarga del log entero. Entre el 2026-11-22 y el
+2026-12-09 se descargaron 1.152 logs 2.345 veces. Ahora una pasada se salta los
+jobs cuyo log aceptaron todos los destinos, que guarda [el fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado); un job de una
+reejecución es un job nuevo y se lee, y un backfill los lee todos.
 
 La lista de fallos se pide solo para las ejecuciones creadas en los treinta y
 un días anteriores a que se abriera la ventana, redondeado al día hacia abajo.

@@ -251,6 +251,11 @@ func printStore(w io.Writer, st StorePlan) {
 			until = "for good: the server has no hard deletion, so it never purges the copy"
 		case a.ByServer:
 			until = "purged by the store itself after " + PurgedFrom(a).UTC().Format(timeLayout)
+		case st.Unrecorded[a.Name]:
+			// Only a run that asks the store records it, and the purges
+			// between sweeps ask nothing.
+			until = "purged by ghchronicle after " + PurgedFrom(a).UTC().Format(timeLayout) + " once recorded: " +
+				"the state file does not name it, and -migrate -yes or a start on a new state file records it"
 		default:
 			until = "purged by ghchronicle after " + PurgedFrom(a).UTC().Format(timeLayout)
 		}

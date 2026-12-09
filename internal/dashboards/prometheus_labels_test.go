@@ -118,7 +118,9 @@ func exporterLabels(named map[string]bool) map[string]map[string]bool {
 		}
 		for l := range named {
 			if _, isTag := p.Tags[l]; !isTag {
-				p.Fields[l] = "v"
+				// true, which a rule reading the field as a label of its
+				// value and one reading it as a flag both keep.
+				p.Fields[l] = true
 			}
 		}
 		points = append(points, p)

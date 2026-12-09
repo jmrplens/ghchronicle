@@ -107,7 +107,9 @@ type Backfill struct {
 	// Jobs says whether a backfill of actions lists every run's jobs as well
 	// as the runs, one request a run. Off, a backfill reads the runs alone, a
 	// page of a hundred a request: what recovers the runs 2.9.0 kept one row
-	// of a second for, without listing their jobs again. On unless refused.
+	// of a second for, without listing their jobs again. Off, the jobs of each
+	// failed run are still listed and none written, since only the listing
+	// says whether it ran anything (collect's jobsOf). On unless refused.
 	Jobs *bool `yaml:"jobs" ghc:"example=true"`
 }
 
@@ -392,7 +394,9 @@ type SQLSink struct {
 	// last time this sink was given it. A store that keys a row by series and
 	// timestamp overwrites, so rewriting unchanged history changes nothing it
 	// holds and costs a file per partition per write in a store that never
-	// compacts. Nil means on. See sinks.dedupe_file.
+	// compacts. Nil means on for the service and off for a -once, a card or a
+	// backfill, whose statements go to a pipe or a file that nothing tells this
+	// sink was loaded: true keeps it there too. See sinks.dedupe_file.
 	Dedupe *bool `yaml:"dedupe" ghc:"example=true"`
 }
 
@@ -1081,6 +1085,17 @@ func (c *Config) LockFile() string {
 		return ""
 	}
 	return strings.TrimSuffix(c.StateFile, ".json") + "-lock"
+}
+
+// LedgerLockFile is what a process holds while it keeps the write ledger:
+// the service for its whole life, and a -once from before it reads the state
+// file until it has saved the ledger. Beside the ledger, because the ledger is
+// the file two such processes would both save, and empty when there is none.
+func (c *Config) LedgerLockFile() string {
+	if c.Sinks.DedupeFile == "" || c.Sinks.DedupeFile == "off" {
+		return ""
+	}
+	return c.Sinks.DedupeFile + ".lock"
 }
 
 // resolveSinks expands the environment in every configured sink, fills its

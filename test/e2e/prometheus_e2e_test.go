@@ -106,6 +106,7 @@ func assertWorkflowRunsWereReduced(t *testing.T, byName map[string][]promSample)
 	if len(runs) > 4 {
 		t.Errorf("github_workflow_runs_count has %d series, so the reduction did not happen", len(runs))
 	}
+	flagged := 0
 	for _, s := range runs {
 		// The tags the rule keeps became labels, and the ones it drops are
 		// what stops the series count exploding. The repository is the three
@@ -114,13 +115,24 @@ func assertWorkflowRunsWereReduced(t *testing.T, byName map[string][]promSample)
 		if s.Labels["repo"] != "hello-world" || s.Labels["full_name"] != "octocat/hello-world" {
 			t.Errorf("github_workflow_runs_count labels = %v, want the repository's tags", s.Labels)
 		}
-		for k := range s.Labels {
+		for k, v := range s.Labels {
 			switch k {
 			case "owner", "repo", "full_name", "workflow", "conclusion":
+			case "jobless":
+				// A flag, served only where it is true: the fixture's failure
+				// nobody approved, which ran no job.
+				if v != "true" || s.Labels["conclusion"] != "failure" {
+					t.Errorf("jobless is served as %q on %v, want only true, on the failure that ran nothing", v, s.Labels)
+				}
+				flagged++
 			default:
 				t.Errorf("label %q survived the reduction: %v", k, s.Labels)
 			}
 		}
+	}
+	if flagged != 1 {
+		t.Errorf("%d series of github_workflow_runs_count say they ran no job, want the one of the "+
+			"failure nobody approved", flagged)
 	}
 }
 

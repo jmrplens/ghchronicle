@@ -31,7 +31,11 @@ const (
 	// commitWindow is the range every gh_commit panel is pinned to. Ninety
 	// days opens 14,485 files, a third of the limit, so the section still
 	// answers after another full backfill roughly doubles the count; a
-	// hundred and eighty days would be 28,627 and would not.
+	// hundred and eighty days would be 28,627 and would not. Loaded into
+	// 3.12.3 Core on 2026-12-09 in time order, production's ninety days were
+	// 4,258 files, and 4,270 written a repository at a time as a checkpointed
+	// backfill writes them: past Core's default limit of 432, so the six
+	// gh_commit panels need it raised there.
 	commitWindow = "90d"
 )
 
@@ -47,19 +51,33 @@ const (
 // this window is refused while the same count over ninety days answers, so
 // now() minus an interval is folded before the files are counted. What it
 // bounds is everything, so the protection is in the size of the tables behind
-// it, and that is measured: the largest of the nine, gh_star, opens 991 files
-// against a limit of 40,000, and the whole set together opens 2,969. Each
-// panel is on the list in bounds_test.go with the reason a narrower window
-// would change its answer. Five joined in 2.11.0, the three advisory tables and
-// the two of resolved alerts, whose files production could not count (its
-// InfluxDB 3 Enterprise answers system.parquet_files with no row): together
-// they read 2,218 rows there on 2026-12-08, 1,641 of them code scanning alerts.
+// it. Each panel is on the list in bounds_test.go with the reason a narrower
+// window would change its answer and the size of what it reads.
 //
-// A tenth reader is not a panel: repoFlagsJoin reads gh_repo on this window so
-// that the four lists of what to do next can leave out what nobody can act on
-// whatever the page's range is set to. It is the cheapest of the ten, one
-// parquet file and 59 rows measured the same way on 2026-09-17, and it is
-// counted here because the budget is over readers and not over panels.
+// Production has run InfluxDB 3 Enterprise since, whose storage keeps files
+// per day across tables and answers system.parquet_files with no row, so on
+// 2026-12-09 production's rows were loaded into an InfluxDB 3.12.3 Core and
+// its files counted there. Core files a table by ten minute partition and
+// leaves one file in a partition for each snapshot that rewrites it, whatever
+// the rows: three writes inside one snapshot left one file, and an identical
+// rewrite of every row added a file to every partition, as a changed one did.
+// So a table written in time order holds one file per partition with rows,
+// its floor, and grows by its rewrites and not by its rows, which is why the
+// ledger sends a row again only when a field changed. Each panel's own query
+// under EXPLAIN ANALYZE opened what its table holds: 961 files across the
+// thirteen tables behind the fourteen panels, 2 to 249 a table, the most
+// gh_policy_file's 249 and the two alert tables' 183 and 87, which Oldest open
+// alerts reads in two scans, and 36 between the three advisory tables 2.11.0
+// added; every one answered in 0.37 s at most, and on Enterprise in 0.40 to
+// 0.57 s. Core counts its limit per table scan, not per query: Commits behind
+// a red branch read 4,258, 9,356 and 8,096 files under a limit of 10,000.
+//
+// repoFlagsJoin read gh_repo on this window too until 2.11.0, and it was the
+// largest reader, not a panel: gh_repo is stamped at every sweep, so it grows
+// with the clock and not with the account, 89,599 rows in 1,954 partitions on
+// 2026-12-09, twenty-four a day since 2026-09-17, which would have reached the
+// 40,000 in about four years and was past Core's default of 432 at eighteen
+// days. It reads the picker's seven days now: see there.
 const wholeHistory = "time > now() - INTERVAL '30 years'"
 
 // esWholeHistory is the same window for Elasticsearch, whose every query the
@@ -182,9 +200,10 @@ func bucketSentence(title string, o Opts) string {
 
 // estimatedInInfluxDB is what a chart that draws a percentile other than the
 // median says of it. Every median is exact in both SQL stores (see pgMedian).
-// No other percentile can be in InfluxDB without leaving InfluxDB 3 Core
-// before 3.9.0 behind, since those versions refuse DataFusion's exact
-// percentile_cont, so the InfluxDB SQL keeps the estimate and the panel says
+// No other percentile can be in InfluxDB without leaving InfluxDB 3 Core 3.4
+// to 3.8 behind, the releases before 3.9.0 the dashboard answers on (3.4 is
+// its oldest: see runsRead and sqlReserved), since those versions refuse
+// DataFusion's exact percentile_cont, so the InfluxDB SQL keeps the estimate and the panel says
 // that it is one: the same estimate read 52 s for a median whose exact value
 // was 47.5 s.
 func estimatedInInfluxDB(which string) string {

@@ -272,8 +272,8 @@ extiende conforme el colector sigue corriendo. No se puede rellenar: GitHub
 nunca guardó nada más viejo.
 
 **Un panel dice "Query would scan 10000 Parquet files".** InfluxDB 3 Core
-escribe un fichero por partición y por petición de escritura, y no los compacta
-nunca, así que un almacén alimentado por una versión de esta herramienta
+deja un fichero más en una partición por cada instantánea que la reescribe, y
+no los compacta nunca, así que un almacén alimentado por una versión de esta herramienta
 anterior al registro de escrituras guarda sus filas en muchos más ficheros de
 los que necesita. Ensanchar el intervalo del panel no ayuda: el límite cuenta
 los ficheros que abre el planificador, antes de cualquier agregación. Lo que
@@ -342,8 +342,8 @@ Una familia a la que aún no le toca sencillamente no aparece.
   repositorio y los renombrados encontrados: un repositorio renombrado mientras
   falta el fichero se lee como uno nuevo con su nombre nuevo, y una entrada de
   `exclude` que nombra su nombre antiguo deja de excluirlo. `held_runs` son las
-  ejecuciones que esperan aprobación: una aprobada o cerrada mientras falta el
-  fichero no recibe fila. Ver
+  ejecuciones que esperan aprobación y los fallos que esperan su listado de
+  jobs: una aprobada o cerrada mientras falta el fichero no recibe fila. Ver
   [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
   fichero de caché que hay a su lado cuesta cuota y nada más: ver [la caché que
   hay a su lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
@@ -484,8 +484,9 @@ Prometheus se raspaba en vez de recibir escrituras, y el fichero del sink SQL
 se va pero las filas que ya cargaste de ahí a una base de verdad las cargaste
 tú.
 
-**Tablas o índices llamados `gh_...-20261001T091004`.** Una migración apartó
-las filas antiguas de la medida con ese nombre, la medida, un guion y el
+**Tablas o índices llamados `gh_...-20261001T091004`.** Una migración, una poda
+o la retirada de los duplicados de un repositorio renombrado apartó las filas
+de la tabla con ese nombre, la medida, un guion y el
 instante en UTC: la tabla renombrada de PostgreSQL, el clon de Elasticsearch,
 allí en minúsculas, y el nombre que InfluxDB 3 da a una tabla que borró.
 Ninguno de los paneles que se distribuyen lee ninguna. ghchronicle purga las de
@@ -494,7 +495,9 @@ las suyas con su propio calendario, 72 horas después del borrado por omisión,
 salvo una que borró una versión anterior a la 3.2, que no se purga nunca, ni
 siquiera después de actualizar (ver [antes de la 3.2 la copia se
 queda](/ghchronicle/es/sinks/influxdb/#antes-de-la-32-la-copia-se-queda));
-`-migrate` las lista bajo su almacén como `kept aside`. `-uninstall data` quita
+`-migrate` las lista bajo su almacén como `kept aside`, preguntándole al
+almacén, así que también lista una copia que el fichero de estado no nombra.
+`-uninstall data` quita
 las de PostgreSQL y Elasticsearch con todo lo demás, y deja fuera las de
 InfluxDB 3 con una nota que dice cuáles se quedan, porque el servidor rechaza el
 borrado de una tabla que ya ha borrado, o, antes de la 3.2, la renombra otra
@@ -585,7 +588,8 @@ de las dos cosas falló.
 **`set-aside copy not purged` o `set-aside copies not listed`.** Un día después
 de que una migración la apartara, ghchronicle no pudo quitar la copia de
 PostgreSQL ni borrar el clon de Elasticsearch, o no pudo preguntar al almacén
-qué copias guarda. Lo vuelve a intentar tras cada pasada y en cada arranque;
+qué copias guarda. Lo vuelve a intentar tras cada pasada y en cada arranque, también con un
+almacén que no respondió, porque el fichero de estado registra que no lo hizo;
 `aside` nombra la copia, que también se puede quitar a mano. InfluxDB 3 purga
 las suyas con su propio calendario, o, antes de la 3.2, nunca.
 
@@ -620,6 +624,61 @@ entonces `-migrate -yes` se niega a correr, porque nada impediría que el
 servicio arrancara por debajo de él a medias. Ejecútalo con el usuario del
 servicio: [tras una
 actualización](/ghchronicle/es/install/systemd/#tras-una-actualización).
+
+**`waiting for the run holding the write ledger to finish`.** Un `-once` arrancó
+mientras otro `-once` sobre el mismo [registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) seguía
+en su pasada, casi siempre un trabajo de cron que se alargó hasta el siguiente
+arranque, un relleno histórico arrancó mientras corría uno, o el servicio
+arrancó mientras corría uno o un relleno. Espera a que termine, y luego empieza
+con las marcas, la caché y el registro que dejó, y corre solo lo que sigue
+pendiente. La línea nombra el proceso al que espera. Un `-once` no espera más
+que la cadencia más corta que corre la configuración: mira la línea siguiente.
+
+**`another run still holds the write ledger, so this run sweeps nothing: the
+next start runs what is due`.** Un `-once` esperó eso, la cadencia más corta
+que corre la configuración, quince minutos con las de serie, y la ejecución
+anterior seguía con el registro. Termina sin hacer la pasada y sale con 0,
+porque lo que toca ahora sigue tocando en el siguiente arranque, y la línea
+nombra a quien lo tiene. Una vez es una ejecución que tardó más que su horario;
+en cada arranque, una ejecución colgada, que es el proceso que hay que mirar.
+
+**`a backfill holds the write ledger, so this run sweeps nothing: the first
+start after it ends runs what is due`.** Un `-once` arrancó mientras corría un
+relleno histórico sobre los mismos ficheros. El relleno escribe a través del
+registro durante horas, así que el `-once` termina en el acto y sale con 0 en
+vez de escribir a su lado, que podría dejar una fila que escribió con el valor
+más nuevo bajo el más viejo del relleno. No se pierde nada: el primer arranque
+tras el relleno lee lo que toque.
+
+**`a ghchronicle service keeps this write ledger, so this run keeps none and
+writes every row it offers`.** Se lanzó un `-once` o un relleno histórico junto
+al servicio sobre los mismos ficheros. El registro es del servicio, que lo
+guarda mientras corre, así que la ejecución escribe cada fila que ofrece, como
+hacían los dos hasta 2.10.0, y no toca el registro. Un valor que leyó justo
+antes de que el servicio escribiera uno más nuevo aún puede llegar después y
+quedarse hasta que vuelva a cambiar: [solo se escribe lo que ha
+cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) dice
+cuándo importa.
+
+**`this store's sink points somewhere other than the state file recorded`.** La
+dirección, el bucket, la base de datos o el prefijo de un destino cambió desde
+el último arranque. Al almacén nuevo no se le ha mandado nada de lo que el
+registro recuerda haber mandado al viejo con el mismo nombre de destino, así que
+se le manda todo, y los jobs de las ejecuciones que recuerda la caché se vuelven
+a listar. Se dice una vez, en el arranque que lo ve.
+
+**`written ... points=0 unchanged=...` en un `-once`.** El registro retuvo lo
+que el almacén ya tiene: desde 2.11.0 un `-once` manda solo lo que cambió desde
+la ejecución anterior, igual que el servicio. Un almacén vaciado desde entonces
+solo recibe lo que cambie después; borra `state-written.bin` junto al fichero de
+estado, o haz una ejecución con `dedupe_file: off`, para mandarlo todo otra vez.
+
+**`the write ledger cannot be locked`.** La ejecución no pudo crear ni abrir
+`state-written.bin.lock` junto al registro, por las mismas razones que el
+candado del fichero de estado. Guarda el registro de todos modos, y nada impide
+que un `-once` lanzado a la vez guarde el suyo encima: ejecútalo con el usuario
+dueño del directorio.
 
 ## El PostgreSQL que conecta
 

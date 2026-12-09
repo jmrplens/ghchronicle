@@ -247,9 +247,14 @@ var (
 	// PostgreSQL read 47.5 s from the same four jobs; DataFusion's exact
 	// percentile_cont is refused by InfluxDB 3 Core before 3.9.0; and a median
 	// over an integer column is an integer, 47. Measured against 3.0.3, 3.9.0
-	// and 3.11.2: the median over the double reads 47.5 in all three.
-	pgMedian   = regexp.MustCompile(`median\(CAST\(([a-z_.]+) AS DOUBLE\)\)`)
-	pgReserved = []string{"user", "by", "key", "limit", "check"}
+	// and 3.11.2: the median over the double reads 47.5 in all three. The
+	// dashboard needs 3.4 since 2.11.0 (see runsRead and sqlReserved), and the
+	// median is still what keeps 3.4 to 3.8 answering.
+	pgMedian = regexp.MustCompile(`median\(CAST\(([a-z_.]+) AS DOUBLE\)\)`)
+	// The same over a CASE, a median of the rows its condition keeps, the
+	// others being NULL, which both medians skip.
+	pgMedianCase = regexp.MustCompile(`median\(CAST\((CASE WHEN .+? END) AS DOUBLE\)\)`)
+	pgReserved   = []string{"user", "by", "key", "limit", "check"}
 	// The InfluxDB plugin's bucket macro and the PostgreSQL plugin's, which
 	// takes the interval as an argument and reads $__interval for it.
 	pgDateBinAlias = regexp.MustCompile(`\$__dateBin\(([a-z.]+)\) AS time`)
@@ -314,6 +319,75 @@ func outsideQuotes(s string, f func(string) string) string {
 	return out.String()
 }
 
+// sqlReserved is every column name a panel's SQL has to quote for DataFusion,
+// found by asking InfluxDB 3 Core 3.4.0, the oldest release the dashboard
+// answers on, every InfluxDB target of the generated dashboard over a
+// database holding every table and column those targets read (2026-12-09).
+// Only `user` was refused: 3.4.0 parses it bare as SQL's USER, the session
+// user, and plans no such function ("Invalid function 'user'"), where 3.5.0
+// and later fall back to the column. `key`, `check`, `limit` and every other
+// bare name the targets read planned. PostgreSQL reserves `user` too, as the
+// same function, so the statement toPG translates arrives with it quoted and
+// the word stays on pgReserved only as the list of what PostgreSQL reserves.
+var sqlReserved = []string{"user"}
+
+// sqlReservedRe finds a name of sqlReserved standing as an identifier of its
+// own: not inside a longer one (user_url), and not a Grafana variable that
+// happens to share the name, which a `$` or `{` before it would make.
+var sqlReservedRe = func() map[string]*regexp.Regexp {
+	out := make(map[string]*regexp.Regexp, len(sqlReserved))
+	for _, word := range sqlReserved {
+		out[word] = regexp.MustCompile(`(^|[^\w${])` + word + `\b`)
+	}
+	return out
+}()
+
+// quoteReserved quotes every name of sqlReserved a statement names bare. It
+// works outside the quoted spans, so an alias such as "User" and a literal
+// are left as they are, and an identifier already quoted is not quoted twice.
+func quoteReserved(s string) string {
+	return outsideQuotes(s, func(run string) string {
+		for _, word := range sqlReserved {
+			run = sqlReservedRe[word].ReplaceAllString(run, `${1}"`+word+`"`)
+		}
+		return run
+	})
+}
+
+// sqlQuoted is the SQL targets of a panel with quoteReserved applied, which
+// panel() hands to InfluxDB and, through toPG, to PostgreSQL: the source
+// spells a column bare, and the one place that quotes it is here.
+func sqlQuoted(qs []Target) []Target {
+	if qs == nil {
+		return nil
+	}
+	out := make([]Target, len(qs))
+	copy(out, qs)
+	for i := range out {
+		out[i].SQL = quoteReserved(out[i].SQL)
+	}
+	return out
+}
+
+// pgJobless is how ranNothing reads jobless, with the row it is read from
+// when the query names one.
+var pgJobless = regexp.MustCompile(`\b(?:(\w+)\.)?jobless IS TRUE`)
+
+// pgRunsRead reads the run table as runsRead does, for PostgreSQL: the table
+// itself, and jobless through to_jsonb of the row, NULL where the table has no
+// such column. IS TRUE stays, so that under NOT a run without the column is
+// kept rather than dropped.
+func pgRunsRead(s string) string {
+	s = strings.ReplaceAll(s, runsRead, ciRun)
+	return pgJobless.ReplaceAllStringFunc(s, func(m string) string {
+		row := pgJobless.FindStringSubmatch(m)[1]
+		if row == "" {
+			row = ciRun
+		}
+		return "(to_jsonb(" + row + ") ->> 'jobless')::boolean IS TRUE"
+	})
+}
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -324,7 +398,7 @@ func outsideQuotes(s string, f func(string) string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := q
+	s := pgRunsRead(q)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")
@@ -353,6 +427,7 @@ func toPG(q string) string {
 	}
 	s = pgPercentile.ReplaceAllString(s, "percentile_cont($2) WITHIN GROUP (ORDER BY $1)")
 	s = pgMedian.ReplaceAllString(s, "percentile_cont(0.5) WITHIN GROUP (ORDER BY $1)")
+	s = pgMedianCase.ReplaceAllString(s, "percentile_cont(0.5) WITHIN GROUP (ORDER BY $1)")
 	s = strings.ReplaceAll(s, "${repo:singlequote}", "${repo:sqlstring}")
 	s = strings.ReplaceAll(s, identified, `number <> ''`)
 	// Both of these rewrite bare identifiers, so both run outside the quoted
@@ -369,7 +444,8 @@ func toPG(q string) string {
 	// PostgreSQL has a date_bin of its own, which the Sunday week above is
 	// written with; the DataFusion spelling is the one with INTERVAL.
 	if strings.Contains(s, "date_bin(INTERVAL") || strings.Contains(s, "approx_percentile") ||
-		strings.Contains(s, "median(") || strings.Contains(s, "$__dateBin") || strings.Contains(s, "arrow_cast") {
+		strings.Contains(s, "median(") || strings.Contains(s, "$__dateBin") || strings.Contains(s, "arrow_cast") ||
+		strings.Contains(s, "BY NAME") {
 		panic("untranslated SQL for PostgreSQL: " + s)
 	}
 	return s

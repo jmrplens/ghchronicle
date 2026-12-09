@@ -129,6 +129,11 @@ type Runner struct {
 	// every run of the window without its jobs. The command sets it: see its
 	// ledgerForgot.
 	Refill bool
+	// Retargeted is the stores whose sink this start found pointed somewhere
+	// other than the state file recorded, which the cache file's runs and
+	// logs say nothing about: their jobs and logs are listed again, as for a
+	// store added. The command sets it from migrate.Retargeted.
+	Retargeted []string
 	// RefillEveryStart says Refill is how this configuration always starts,
 	// a run that opens no ledger or stores that keep none, so the refill is
 	// said at Debug; otherwise a ledger that is kept read empty, and that is
@@ -193,6 +198,19 @@ type Runner struct {
 	// CacheFile: see settleExpanded.
 	expanded     map[collect.RunKey]time.Time
 	expandedKept map[collect.RunKey]time.Time
+	// jobless is what the job listing of each run of expanded answered (see
+	// collect.Actions.Jobless). It has no kept twin: an entry only says what
+	// GitHub answered, which a sink that refused the rows does not change,
+	// and the file keeps it for the runs of expandedKept alone.
+	jobless map[collect.RunKey]bool
+
+	// logged is every failed job whose log a joblogs pass already read, and
+	// when a pass last saw it, so the next pass, whose window overlaps this
+	// one's, does not fetch it again. loggedKept is the same as of the end of
+	// the last joblogs pass every sink took, and is the one kept in
+	// CacheFile: see settleLogged.
+	logged     map[int64]time.Time
+	loggedKept map[int64]time.Time
 
 	// refusals is, per family, the endpoints that answered 403 or 404 and
 	// when to ask them again, kept in CacheFile with that instant: see
@@ -900,6 +918,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.settleHeads(delivered, now)
 	case "security":
 		r.settleAlerts("", delivered)
+	case "joblogs":
+		r.settleLogged(delivered)
 	}
 }
 
@@ -943,8 +963,10 @@ const actionsUnfinished = "actions/unfinished"
 // listing that failed, the jobs never asked for behind a failure that ended the
 // job listings of a repository, every row when a sink refused them, and, in the
 // loop, the jobs it left for the next tick to ask for (see latePass). A run that
-// was asked for its jobs and alone refused them has its row and is not one of
-// these, since one such run was refused for 41 hours. Unmarked, the next pass
+// was asked for its jobs and alone refused them is not one of these, since one
+// such run was refused for 41 hours: it has its row, or, a failure, whose row
+// waits for its listing, is held in held_runs and asked about on its own until
+// a pass writes it (collect.Holding.Unwritten). Unmarked, the next pass
 // reads back to the same run, past the runs whose jobs this one wrote.
 //
 // For a day and no longer, so that a sink that refuses every old row, or a
@@ -1049,8 +1071,8 @@ const (
 // price of the strict rule is what the retries cost the sinks that took the
 // rows: one behind the write ledger is not sent them again, since the ledger
 // answers per sink and records only what its sink took; one with none, stdout,
-// the file, Loki, OTLP, the exporter, and every sink of a -once run, which
-// opens no ledger, is sent the same rows again. What they keep of that
+// the file, Loki, OTLP, the exporter, and every sink of a -once beside the
+// service, which keeps none, is sent the same rows again. What they keep of that
 // converges: Loki keeps a line sent twice at the same instant once (see its
 // page) and drops what is older than its max_age, the Reducer behind the
 // exporter and OTLP counts an item by its identity, and a dump replayed into a
@@ -1825,8 +1847,16 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		// its times and runner, and every run created before 12 April,
 		// about five and a half months back, listed them with no steps.
 		//
-		// backfill.jobs: false reads the runs alone, a hundred a request.
-		return collect.Actions{Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk()}
+		// backfill.jobs: false reads the runs alone, a hundred a request,
+		// and the job listing of each failure the cache file does not
+		// remember the answer of, writing none of its jobs: only the
+		// listing says which failed runs ran nothing, and without it each
+		// would be written back as a failure, which Elasticsearch, replacing
+		// the document whole, would keep (see collect's jobsOf).
+		return collect.Actions{
+			Since: r.BackfillSince, Jobs: r.Cfg.Backfill.ListsJobs(), MaxJobRuns: 0, Walk: r.walk(),
+			Jobless: r.joblessMemory(),
+		}
 	}
 	every, since := r.actionsWindow(now)
 	perPage, jobRuns, older := 30, 20, 0
@@ -1845,10 +1875,19 @@ func (r *Runner) actions(now time.Time) collect.Actions {
 		r.expanded = map[collect.RunKey]time.Time{}
 	}
 	return collect.Actions{
-		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded,
+		Since: since, Jobs: true, MaxJobRuns: jobRuns, Expanded: r.expanded, Jobless: r.joblessMemory(),
 		PerPage: perPage, Older: older, Walk: collect.Walk{Pages: (passRuns + perPage - 1) / perPage},
 		Refusals: r.refusalsFor("actions"),
 	}
+}
+
+// joblessMemory is jobless, made on first use, for a collector to read and
+// add to.
+func (r *Runner) joblessMemory() map[collect.RunKey]bool {
+	if r.jobless == nil {
+		r.jobless = map[collect.RunKey]bool{}
+	}
+	return r.jobless
 }
 
 // passRuns is the most runs of one repository a pass other than a backfill
@@ -2440,17 +2479,23 @@ func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
 	// repository kept longer loses the rest, since the setting is not read.
 	kept := now.AddDate(0, 0, -90)
 	if !r.Backfill {
+		// A sweep skips the jobs an earlier pass read, which the overlap of
+		// two windows would otherwise fetch again; a backfill asks for every
+		// log, as it lists the jobs of every run.
+		if r.logged == nil {
+			r.logged = map[int64]time.Time{}
+		}
 		every, _ := r.Cfg.Interval("joblogs")
 		since := now.Add(-2 * every)
 		last, ran := r.State.LastRun["joblogs"]
 		if !ran || !last.Before(since) {
-			return collect.JobLogs{Since: since, Warn: r.Log.Warn}
+			return collect.JobLogs{Since: since, Warn: r.Log.Warn, Logged: r.logged}
 		}
 		since = last.Add(-every)
 		if since.Before(kept) {
 			since = kept
 		}
-		return collect.JobLogs{Since: since, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn}
+		return collect.JobLogs{Since: since, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn, Logged: r.logged}
 	}
 	since := kept
 	if r.BackfillSince.After(since) {

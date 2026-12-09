@@ -52,7 +52,7 @@ func rulesBypassed(b *builder) Panel {
 		{"url", "Link"},
 	}, []string{ESF})
 
-	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 85}, []Target{sqlT(rows)}, &P{
+	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 98}, []Target{sqlT(rows)}, &P{
 		// The count of the last sweep, as Ruleset changes reads it: every
 		// sweep re-reads GitHub's month, so increase() over the running total
 		// would read 0 once the month had been seen.
