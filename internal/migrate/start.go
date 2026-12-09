@@ -113,6 +113,13 @@ func (s Start) rename(ctx context.Context, c Chosen) {
 		if s.Service {
 			args = append(args, "first", stopTheService)
 		}
+		if len(ri.Unsettled) > 0 {
+			// Recorded removed, but in a list that lacked these: whether
+			// they hold doubles is -migrate's to count.
+			s.Log.Warn("repository renamed: the old name's rows were not looked for in every measurement",
+				append(args, "unchecked", sample(ri.Unsettled))...)
+			return
+		}
 		s.Log.Warn("repository renamed: rows of the old name are doubled", args...)
 	case Unreachable:
 		s.Log.Warn("rename check failed: the store did not answer", append(args, "err", oneLine(ri.Evidence),

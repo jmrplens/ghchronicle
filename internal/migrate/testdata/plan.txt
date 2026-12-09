@@ -116,7 +116,7 @@ telegraf  url=http://telegraf:8186/telegraf
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
               kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
-              would: nothing is sent: in the store behind Telegraf, delete the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds; -migrate -yes prints, for each of the 81 measurements with a full_name tag, the PostgreSQL block that does it and does nothing where the table is not there, and records your word that they were run
+              would: nothing is sent: in the store behind Telegraf, delete the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds; -migrate -yes prints, for each of the 85 measurements with a full_name tag, the PostgreSQL block that does it and does nothing where the table is not there, and records your word that they were run
               needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 
 graphite  addr=graphite:2003 prefix=github
@@ -249,7 +249,7 @@ sql  path=<dir>/points.sql
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
               kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
-              would: write into the file, for each of the 81 measurements with a full_name tag, a DO block that deletes the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds wherever the file is replayed
+              would: write into the file, for each of the 85 measurements with a full_name tag, a DO block that deletes the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds wherever the file is replayed
               needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 
 postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)

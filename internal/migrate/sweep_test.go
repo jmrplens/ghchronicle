@@ -69,6 +69,12 @@ func sweptFamilies() []string {
 // from, in this process, with the named families on and every other family
 // off, and returns the tag keys of every measurement the sweep wrote.
 //
+// Under fakegh.EveryMeasurement, which adds to the account what the suites'
+// own account lacks, so that every measurement a collector writes is written
+// once: identity.json is what a rename is looked for in, and a measurement it
+// lacks is one no rename is ever looked for in.
+// TestIdentityHoldsEveryMeasurementACollectorWrites holds it to that.
+//
 // In process rather than through the binary: the per-family gate is one sweep
 // per family, and a sweep here is a fraction of a second where a process is
 // a build and a start.
@@ -80,7 +86,8 @@ func sweepFake(t *testing.T, families []string) map[string][]string {
 // sweepInto runs the sweep sweepFake runs, into the sink given.
 func sweepInto[S sink.Sink](t *testing.T, families []string, kept S) S {
 	t.Helper()
-	fake := fakegh.New(t, "../../test/e2e/testdata")
+	const fixtures = "../../test/e2e/testdata"
+	fake := fakegh.New(t, fixtures, fakegh.EveryMeasurement(t, fixtures)...)
 	api := ghapi.New("test-token", 10*time.Second)
 	api.SetBaseURL(fake.URL())
 	api.SetRetryPause(0)

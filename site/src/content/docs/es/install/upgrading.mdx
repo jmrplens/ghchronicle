@@ -325,6 +325,31 @@ nombres en diez medidas (499 artefactos, 294 commits, 159 ejecuciones), y dos
 repositorios que otra persona transfirió, una estrella dada y un comentario de
 discusión cada uno, por 30 puntos en 16,7 segundos.
 
+Un cambio de nombre se busca en cada medida que un recolector escribe con una
+etiqueta `full_name`, 85, y el registro de cada almacén en el fichero de estado
+nombra aquellas en las que quedó resuelto allí. Las compilaciones de 2.11.0
+anteriores a su publicación buscaban en 81: a la lista le faltaban
+`gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` y
+`gh_issue_event`, porque el barrido del que sale nunca las escribía, y en
+producción esa compilación anotó `jmrplens/cxxward` como quitado mientras 9 de
+sus filas seguían bajo los dos nombres, 8 días de commits en
+`gh_contribution_day_repo` y su creación en `gh_repo_created` (medido el
+2026-12-09; los otros dos cambios no guardan nada ahí). Un registro que no
+nombra esas cuatro, como ninguno de los que hicieron esas compilaciones, no está
+resuelto en ellas: un arranque avisa con `repository renamed: the old name's
+rows were not looked for in every measurement`, nombrándolas; `-migrate` cuenta
+todas las medidas en un almacén al que puede preguntar, diga lo que diga el
+registro, y encuentra pendientes esas 9 filas; y al fichero SQL y a Telegraf,
+cuyos bloques anteriores se reproducen con el fichero, se les da un bloque por
+cada una de las cuatro que su registro no nombra. Cuando `-migrate -yes` ha
+quitado lo que encontró de un cambio que su plan lista, o no encontró nada de
+él, el registro nombra las 85 y un arranque ya no avisa de él. Un cambio que el
+plan ya no lista, uno bajo cuyo nombre antiguo ningún almacén guarda ya filas y
+que el fichero de estado nunca anotó, conserva su registro como estaba, que nada
+lee salvo que se vuelva a encontrar. Una medida que añada una versión posterior
+no reabre ningún cambio ya quitado: sus filas llevan el nombre con el que
+responde GitHub cuando se leen.
+
 De las filas del nombre antiguo, `-migrate -yes` quita solo aquellas cuyo
 instante y cada una de cuyas otras etiquetas también tiene el nombre nuevo, que
 son el mismo elemento leído dos veces. Cualquier otra fila del nombre antiguo se
@@ -345,7 +370,8 @@ la relectura, leyendo también las tablas que escribió, y mientras esa relectur
 se siga debiendo, o el cambio no esté aplicado, el cambio de nombre espera al
 `-migrate -yes` que la paga. Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el exportador de
 Prometheus no guardan nada que quitar. En el fichero SQL se escribe un bloque
-`DO` por cada medida que lleva `full_name`, cada uno un único `DELETE` que
+`DO` por cada medida que lleva `full_name` y en la que su registro no dice que
+el cambio quedó resuelto, cada uno un único `DELETE` que
 compara las mismas columnas y no hace nada donde la tabla no está; una columna
 de etiqueta que la tabla no tiene se lee vacía en las dos filas, como comparan
 los almacenes a los que se pregunta una etiqueta que a una fila le falta. A
@@ -1015,9 +1041,10 @@ producción, 30 puntos de GraphQL en 16,7 segundos de ellos para encontrar y
 comprobar los cambios de nombre. `-migrate -yes` vuelve a hacer el plan, vuelve
 a preguntar a GitHub antes de quitar las filas de un cambio de nombre, y
 reescribe cada tabla una vez, tenga las razones que tenga para quitarle filas.
-En producción son doce tablas de 332.400 filas de las que quita 1.308, lo que,
-por el movimiento de la 2.10.0, debería llevar de dos a cuatro minutos, sin
-medir; InfluxDB 3 guarda 72 horas cada tabla que aparta, y las copias de
+En producción son doce tablas de 332.400 filas de las que quita 1.308, lo que
+el 2026-12-09 llevó tres minutos y veinte segundos desde que se paró el servicio
+hasta que se anotó el borrado, con el plan, y las doce tablas se apartaron en 82
+segundos; InfluxDB 3 guarda 72 horas cada tabla que aparta, y las copias de
 PostgreSQL y los clones de Elasticsearch se quitan 24 horas después. El
 fichero junto al de estado guarda cada fila que se conserva de la tabla que se
 está reescribiendo, así que ese disco necesita sitio para la mayor de ellas

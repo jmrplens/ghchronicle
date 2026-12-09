@@ -102,6 +102,12 @@ func renamedRows(at time.Time) (points []sink.Point, gone []bool) {
 // release.
 func renameConfig(t *testing.T, s *Stack, dir, github string) string {
 	t.Helper()
+	return renameConfigIn(t, s, dir, github, renameNamespace)
+}
+
+// renameConfigIn is renameConfig with the stores in the namespace given.
+func renameConfigIn(t *testing.T, s *Stack, dir, github, ns string) string {
+	t.Helper()
 	state := filepath.Join(dir, "state.json")
 	if err := os.WriteFile(state, []byte(`{"last_run":{"repo":"2026-09-27T10:00:00Z"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -128,8 +134,8 @@ sinks:
 state_file: %s
 log:
   level: debug
-`, github, sqlStoresLogin, s.InfluxURL, s.InfluxToken, renameNamespace,
-		pgSinkDSN(s)+"&search_path="+renameNamespace, s.ElasticsearchURL, renameNamespace,
+`, github, sqlStoresLogin, s.InfluxURL, s.InfluxToken, ns,
+		pgSinkDSN(s)+"&search_path="+ns, s.ElasticsearchURL, ns,
 		filepath.Join(dir, "points.sql"), state)
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

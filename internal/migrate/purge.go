@@ -12,7 +12,7 @@ import (
 )
 
 // clearable is every measurement a migration can clear, which is every one
-// whose history GitHub serves whole: the only ones a copy can be of.
+// whose history GitHub serves whole.
 func clearable() []string {
 	var out []string
 	for _, m := range Registry {
@@ -20,6 +20,23 @@ func clearable() []string {
 			out = append(out, m.Measurement)
 		}
 	}
+	return out
+}
+
+// copied is every measurement a copy can be of, sorted: each a migration
+// clears or moves, and each a rewrite sets aside before it writes back what
+// it keeps, which is every one with a full_name tag, since removing a
+// rename's doubles is such a rewrite. A store asked for its copies is asked
+// about all of them, or a copy of gh_commit that a rename set aside and a
+// new state file does not name would be neither purged nor listed as kept.
+func copied() []string {
+	out := clearable()
+	for _, m := range rewritten() {
+		if !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -62,9 +79,9 @@ func (p Purging) Owed() bool {
 // when a copy it holds has fallen due, or when Ask says to look, so a start or
 // a sweep with nothing set aside costs the stores nothing.
 //
-// Only a copy made the way Clear makes one is ever purged: its name is the
-// measurement of a registered migration, a dash and the instant it was made,
-// and the instant has to be a day old. A copy InfluxDB 3 keeps is the
+// Only a copy made the way Clear makes one is ever purged: its name is a
+// measurement a migration or a rewrite sets aside (copied), a dash and the
+// instant it was made, and the instant has to be a day old. A copy InfluxDB 3 keeps is the
 // server's to purge, and its record is dropped once it is due.
 func (p Purging) Run(ctx context.Context) time.Time {
 	purgers := p.Purgers
@@ -115,7 +132,7 @@ func (p Purging) candidates(ctx context.Context, rec *run.StoreRecord, s teardow
 	if !p.Ask || s == nil {
 		return out
 	}
-	listed, err := s.Asides(ctx, clearable())
+	listed, err := s.Asides(ctx, copied())
 	if err != nil {
 		p.Log.Warn("set-aside copies not listed: the store did not answer", "sink", s.Name(), "err", err,
 			"next", "asked again at the next start")

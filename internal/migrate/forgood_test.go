@@ -17,10 +17,16 @@ import (
 type unpurgingStore struct {
 	*fakeStore
 	found []teardown.Aside
+	asked []string
 }
 
-func (u *unpurgingStore) Unpurged(context.Context, []string) ([]teardown.Aside, error) {
-	return u.found, nil
+// Unpurged answers, as the store does, only the copies of the measurements
+// it is asked about.
+func (u *unpurgingStore) Unpurged(_ context.Context, ms []string) ([]teardown.Aside, error) {
+	u.asked = ms
+	return slices.DeleteFunc(slices.Clone(u.found), func(a teardown.Aside) bool {
+		return !slices.Contains(ms, a.Measurement)
+	}), nil
 }
 
 // TestThePlanSaysWhichInfluxDBKeepsTheCopyForGood: 3.0 and 3.1 have no hard

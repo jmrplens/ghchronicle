@@ -476,6 +476,42 @@ func TestASaveKeepsTheRenamesAnotherProcessApplied(t *testing.T) {
 	}
 }
 
+// TestASaveKeepsEveryMeasurementARenameWasSettledIn: two processes that each
+// settled a rename in some measurements leave it settled in all of them,
+// since each list says only where that process looked.
+func TestASaveKeepsEveryMeasurementARenameWasSettledIn(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state.json")
+	first := LoadState(path)
+	first.Stores["influxdb"] = &StoreRecord{Destination: "url=http://i database=github"}
+	if err := first.Save(); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2026, 12, 9, 11, 20, 5, 0, time.UTC)
+	key := Rename{RepoID: 1475026730, From: "jmrplens/cxxward"}.Key()
+	a, b := LoadState(path), LoadState(path)
+	b.Stores["influxdb"].MarkRenamed(key, []string{"gh_commit", "gh_traffic"}, when)
+	if err := b.Save(); err != nil {
+		t.Fatal(err)
+	}
+	a.Stores["influxdb"].MarkRenamed(key, []string{"gh_repo_created", "gh_commit"}, when.Add(time.Hour))
+	if err := a.Save(); err != nil {
+		t.Fatal(err)
+	}
+	rec := LoadState(path).Stores["influxdb"]
+	if got := rec.RenamedIn[key]; !slices.Equal(got, []string{"gh_commit", "gh_repo_created", "gh_traffic"}) {
+		t.Errorf("the measurements two processes settled the rename in merged as %v", got)
+	}
+	if left, recorded := rec.RenameUnsettled(key, []string{"gh_commit", "gh_issue_event"}); !recorded ||
+		!slices.Equal(left, []string{"gh_issue_event"}) {
+		t.Errorf("unsettled %v (recorded %v), want gh_issue_event alone", left, recorded)
+	}
+	if left, recorded := (*StoreRecord)(nil).RenameUnsettled(key, []string{"gh_commit"}); recorded ||
+		!slices.Equal(left, []string{"gh_commit"}) {
+		t.Errorf("no record leaves %v unsettled (recorded %v)", left, recorded)
+	}
+}
+
 // TestARenameIsKeyedByItsIDAndItsOldName: the key a store's record keeps
 // must not change when a later rename rewrites To, or the record would stop
 // naming the rows it removed.

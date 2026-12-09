@@ -485,13 +485,14 @@ func (a Applying) dropSets(ctx context.Context, p pruning, chosen []Chosen) (map
 // nothing, when a store could not say which rows they are. A store that can
 // be asked is asked again now, about the measurements the plan found doubled
 // there; one that cannot is handed the rule as SQL for every measurement
-// with a full_name tag, since nothing says which of them it holds.
+// with a full_name tag its record does not say the rename was settled in,
+// since nothing says which of them it holds.
 func (a Applying) renameDrops(ctx context.Context, p pruning, c Chosen, sets map[string]*dropSet) *Result {
 	rn := c.Rename.Rename
 	key := rn.Key()
 	f := p.finder()
 	if f == nil {
-		for _, m := range Named() {
+		for _, m := range renamedIn(c) {
 			set := a.setFor(sets, m)
 			set.deletes = append(set.deletes, renameSQL(m, rn))
 			set.spec.Steps = append(set.spec.Steps, key)
@@ -666,10 +667,7 @@ func (a Applying) renamed(store string, items []Chosen, sets map[string]*dropSet
 			a.State.Stores[store] = rec
 		}
 		r.Outcome = renameOutcome(c, removed, asides, sets)
-		if rec.Renames == nil {
-			rec.Renames = map[string]time.Time{}
-		}
-		rec.Renames[key] = a.now().UTC()
+		rec.MarkRenamed(key, settledWith(rec, key, renamedIn(c)), a.now())
 		if err = a.Save(); err != nil {
 			a.Log.Error("rename not recorded: the state file was not saved", "sink", store, "rename", key, "err", err)
 		}
@@ -678,6 +676,30 @@ func (a Applying) renamed(store string, items []Chosen, sets map[string]*dropSet
 		out = append(out, r)
 	}
 	return out
+}
+
+// renamedIn is the measurements a chosen rename is looked for in, and settled
+// in once applied: what the plan named, which a plan always does, and every
+// one with a full_name tag for a choice made without one.
+func renamedIn(c Chosen) []string {
+	if len(c.Rename.In) > 0 {
+		return c.Rename.In
+	}
+	return Named()
+}
+
+// settledWith is what applying a rename settles it in: the measurements it
+// was looked for in, and for a rename the record already held removed, every
+// one outside relisted as well, which that earlier removal settled whatever
+// its record names. A store that cannot be asked is handed relisted alone,
+// and its record still names every measurement after.
+func settledWith(rec *run.StoreRecord, key string, in []string) []string {
+	if _, before := rec.Renames[key]; !before {
+		return in
+	}
+	return append(slices.Clone(in), slices.DeleteFunc(Named(), func(m string) bool {
+		return slices.Contains(relisted, m)
+	})...)
 }
 
 // carryOwed is the measurements with a full_name tag that a refill still owed
@@ -790,7 +812,7 @@ func renameOutcome(c Chosen, removed map[string]int, asides []string, sets map[s
 	if c.Store == "sql" {
 		return Outcome{Did: fmt.Sprintf("wrote into the file a DO block for each of the %d measurements with a "+
 			"full_name tag, which removes the rows of %s that %s also holds wherever the file is replayed",
-			len(Named()), rn.From, rn.To)}
+			len(renamedIn(c)), rn.From, rn.To)}
 	}
 	if len(removed) == 0 {
 		return Outcome{Did: "no row of " + rn.From + " was also stored under " + rn.To + " any more, so nothing " +

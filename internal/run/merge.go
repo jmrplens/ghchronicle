@@ -120,6 +120,7 @@ func mergeRecord(base, mine, theirs *StoreRecord) *StoreRecord {
 	}
 	out.Noted = laterOf(mine.Noted, theirs.Noted)
 	out.Renames = laterOf(mine.Renames, theirs.Renames)
+	out.RenamedIn = unionOf(mine.RenamedIn, theirs.RenamedIn)
 	out.SetAside = mergeAsides(b.SetAside, mine.SetAside, theirs.SetAside)
 	switch {
 	case sameJSON(mine.Refill, b.Refill):
@@ -147,6 +148,22 @@ func changed(base, mine, theirs string) string {
 		return theirs
 	}
 	return mine
+}
+
+// unionOf is, key by key, every name either list holds: each process that
+// recorded a rename settled it in its own list, and both are true.
+func unionOf(a, b map[string][]string) map[string][]string {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	out := map[string][]string{}
+	for k, v := range a {
+		out[k] = sortedUnion(nil, v...)
+	}
+	for k, v := range b {
+		out[k] = sortedUnion(out[k], v...)
+	}
+	return out
 }
 
 // laterOf is both maps together, the later instant where both hold an ID.

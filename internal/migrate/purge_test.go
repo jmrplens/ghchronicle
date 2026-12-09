@@ -24,9 +24,13 @@ type fakePurger struct {
 
 func (f *fakePurger) Name() string { return f.name }
 
+// Asides answers, as a store does, only the copies of the measurements it
+// is asked about.
 func (f *fakePurger) Asides(_ context.Context, ms []string) ([]teardown.Aside, error) {
 	f.calls = append(f.calls, "list "+strings.Join(ms, ","))
-	return f.listed, nil
+	return slices.DeleteFunc(slices.Clone(f.listed), func(a teardown.Aside) bool {
+		return !slices.Contains(ms, a.Measurement)
+	}), nil
 }
 
 func (f *fakePurger) Purge(_ context.Context, name string) error {
@@ -133,11 +137,56 @@ func TestANewStateFileAsksTheStoresForTheirCopies(t *testing.T) {
 	}
 	p.Run(t.Context())
 	want := []string{
-		// A move sets the table of runs and jobs aside too.
-		"list gh_code_scanning_alert_item,gh_dependabot_alert_item,gh_discussion_comment,gh_star_given,gh_workflow_job,gh_workflow_run",
+		// A move sets the table of runs and jobs aside too, and a rewrite
+		// every table with a full_name tag.
+		"list " + strings.Join(copied(), ","),
 		"purge ghchronicle-gh_discussion_comment-20261001t091004",
 	}
 	if !slices.Equal(es.calls, want) {
 		t.Errorf("sent %v, want %v", es.calls, want)
+	}
+}
+
+// TestACopyARenameSetAsideIsFoundWithoutTheStateFile: removing a rename's
+// doubles sets aside every table it rewrites, most of them of no registered
+// migration. A state file that does not name such a copy, a new one or one
+// that lost it, still finds it by asking the store, purges it once due, and
+// -migrate lists it among what the store keeps for good.
+func TestACopyARenameSetAsideIsFoundWithoutTheStateFile(t *testing.T) {
+	t.Parallel()
+	for _, m := range []string{"gh_commit", "gh_contribution_day_repo", "gh_workflow_run", "gh_discussion_comment"} {
+		if !slices.Contains(copied(), m) {
+			t.Errorf("a store is not asked about copies of %s", m)
+		}
+	}
+	cfg := planConfig(t, t.TempDir(), nil)
+	state := run.LoadState("")
+	Stamp(state, cfg, "2.11.0")
+	es := &fakePurger{name: "elasticsearch", listed: []teardown.Aside{{
+		Name: "ghchronicle-gh_commit-20261209t111911", Measurement: "gh_commit",
+		At: time.Date(2026, 12, 9, 11, 19, 11, 0, time.UTC),
+	}}}
+	Purging{
+		Config: cfg, State: state, Purgers: []teardown.Purger{es}, Ask: true,
+		Now: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}.Run(t.Context())
+	if !slices.Contains(es.calls, "purge ghchronicle-gh_commit-20261209t111911") {
+		t.Errorf("the copy of gh_commit a rename set aside was not purged: %v", es.calls)
+	}
+
+	in := upgradeInput(t, nil, nil, nil)
+	Stamp(in.State, in.Config, in.Release)
+	at := time.Date(2026, 12, 9, 11, 19, 11, 0, time.UTC)
+	store := &unpurgingStore{fakeStore: in.Inspectors[0].(*fakeStore), found: []teardown.Aside{
+		{Name: "gh_commit-20261209T111911", Measurement: "gh_commit", At: at, Stays: "it stays"},
+	}}
+	in.Inspectors[0] = store
+	var out bytes.Buffer
+	Make(t.Context(), in).Print(&out)
+	if !slices.Contains(store.asked, "gh_commit") {
+		t.Errorf("-migrate asked the store about copies of %v, not gh_commit", store.asked)
+	}
+	if want := "  kept aside  gh_commit-20261209T111911, set aside 2026-12-09 11:19 UTC, for good: it stays\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("the plan does not say %q:\n%s", want, out.String())
 	}
 }

@@ -487,7 +487,7 @@ func TestAStartNeverAppliesARename(t *testing.T) {
 	if got := linesOf(log.String(), "level=INFO", "sink=graphite", `msg="repository renamed: nothing is changed"`); len(got) != 1 {
 		t.Errorf("the start does not say once that Graphite keeps both:\n%s", log.String())
 	}
-	in.State.Stores["influxdb"].Renames = map[string]time.Time{run.Rename{RepoID: renameID, From: oldName}.Key(): in.Now}
+	in.State.Stores["influxdb"].MarkRenamed(run.Rename{RepoID: renameID, From: oldName}.Key(), Named(), in.Now)
 	log.Reset()
 	start.Plan = Make(t.Context(), in)
 	start.Decide(t.Context())

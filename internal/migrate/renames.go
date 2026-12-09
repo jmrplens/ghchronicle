@@ -23,10 +23,12 @@ const asNumeric = "::numeric"
 // name, and every read after the rename writes its window again under the new
 // one: the same run, commit or traffic day is then a row under each name. A
 // rename is not a registry entry: it changes a tag's value, not its key, and
-// happens at run time to any repository, so identity.json, the Registry and
-// its tests know nothing of it. Each is a run.Rename, found in the state
+// happens at run time to any repository, so the Registry and its tests know
+// nothing of it. identity.json does: what it gives a full_name tag is where a
+// rename is looked for (Named). Each is a run.Rename, found in the state
 // file, in a store or on GitHub, and each store keeps, by its Key, when the
-// old name's copy of what the new name holds was removed there.
+// old name's copy of what the new name holds was removed there and in which
+// measurements, since a removal is settled only where it was looked for.
 //
 // Only that copy goes. What only the old name holds stays under it: much of
 // it is history GitHub no longer serves, and moving it under the new name
@@ -78,6 +80,18 @@ type RenameItem struct {
 	// From and To are in the order of the names, and a start says both
 	// names without calling either the old one.
 	Undirected bool
+	// In is the measurements the rename is looked for in here: every one
+	// with a full_name tag where -migrate counts the store, and where it
+	// cannot be asked, those its record does not say it was settled in.
+	// What a removal is recorded as settled in.
+	In []string
+	// Unsettled is the measurements of relisted that a rename the store's
+	// record says was removed was never looked for in: the list it was
+	// looked for in then lacked them.
+	Unsettled []string
+	// listed is how many measurements with a full_name tag the record of a
+	// removal names, none for a record made before it named any.
+	listed int
 }
 
 // Label names the rename the way every line about it does.
@@ -110,6 +124,17 @@ const renamedOnlyByYes = "a rename's doubles are removed only by -migrate -yes, 
 var accountWide = []string{
 	"gh_star_given", "gh_external_contribution", "gh_upstream_repo", "gh_discussion_comment", "gh_notification",
 }
+
+// relisted is the measurements with a full_name tag that the list a rename
+// is looked for in lacked when builds of 2.11.0 before its release recorded
+// removals, since the sweep identity.json is made from wrote none of them. A
+// removal on record is looked for again in these alone, where the record does
+// not name them. A measurement a later release adds reopens nothing: its
+// collector writes the name GitHub answers with when it reads, so it holds no
+// row of a name given up before it was first written, and a record that lacks
+// it is settled. One found missing from the list after a removal was recorded
+// belongs here.
+var relisted = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_repo_archived", "gh_repo_created"}
 
 // followTheName is the tags a rename changes with the full name: what two
 // rows of one item under the two names differ by.
@@ -439,16 +464,14 @@ func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker te
 	if rec != nil && rec.Destination != st.destination {
 		rec = nil
 	}
-	appliedAt, applied := time.Time{}, false
-	if rec != nil {
-		appliedAt, applied = rec.Renames[key]
-	}
+	r := recordedRename(rec, key, &ri)
+	appliedAt, applied := r.at, r.applied
 	if in.TrustRecord && rec != nil {
-		if applied {
+		if r.settled {
 			ri.Status, ri.Evidence, ri.Recorded = Applied, appliedEvidence+appliedAt.UTC().Format(time.DateOnly), true
 			return ri
 		}
-		if when, ok := rec.Noted[key]; ok {
+		if when, ok := rec.Noted[key]; ok && !applied {
 			ri.Status, ri.Evidence, ri.Recorded = Noted, "noted on "+when.UTC().Format(time.DateOnly), true
 			return ri
 		}
@@ -468,14 +491,7 @@ func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker te
 			"only it holds"
 		return ri
 	case st.reach != asked:
-		if applied {
-			ri.Status, ri.Evidence = Applied, appliedEvidence+appliedAt.UTC().Format(time.DateOnly)
-			return ri
-		}
-		ri.Status, ri.Evidence = Pending, "this store cannot be asked, and what it is replayed into or feeds may "+
-			"hold rows under both names: only the removal recorded as done says otherwise"
-		ri.Action = renameAction(st, sp.Server, f.Rename, nil)
-		return ri
+		return renameUnasked(st, sp, ri, r)
 	case isInfluxDB2(sp.Server):
 		ri.Status, ri.Evidence = Noted, "InfluxDB 2's delete takes a tag predicate but not the existence of "+
 			"another row, so it cannot remove only the rows the new name also holds"
@@ -487,9 +503,62 @@ func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker te
 	case in.TrustRecord:
 		// A start counts nothing: the join is -migrate's, at tens of seconds.
 		ri.Status, ri.Evidence = Pending, "-migrate counts the rows both names hold"
+		if applied {
+			ri.Evidence = unsettledSaid(appliedAt, ri.listed, ri.Unsettled) + "; -migrate counts the rows " +
+				"both names hold there"
+		}
 		return ri
 	}
 	return in.renameCounted(ctx, st, sp, asker, ri, applied, appliedAt)
+}
+
+// renameRecord is what a store's record says of one rename.
+type renameRecord struct {
+	at time.Time
+	// applied says the record holds the rename removed, and settled that it
+	// names every measurement with a full_name tag as looked at.
+	applied, settled bool
+}
+
+// recordedRename reads a store's record of a rename, nil for none, and sets
+// on the item where it is still to be looked for: every measurement with a
+// full_name tag for a rename not removed, and for one removed, those of
+// relisted its record does not name, which is where a store that cannot be
+// asked is handed the rule again.
+func recordedRename(rec *run.StoreRecord, key string, ri *RenameItem) renameRecord {
+	var r renameRecord
+	if rec != nil {
+		r.at, r.applied = rec.Renames[key]
+	}
+	if !r.applied {
+		ri.In = Named()
+		return r
+	}
+	ri.Unsettled, _ = rec.RenameUnsettled(key, relisted)
+	ri.In = ri.Unsettled
+	for _, m := range rec.RenamedIn[key] {
+		if slices.Contains(Named(), m) {
+			ri.listed++
+		}
+	}
+	r.settled = len(ri.Unsettled) == 0
+	return r
+}
+
+// renameUnasked is a rename in a store that cannot be asked, the SQL file or
+// Telegraf: settled only by its record.
+func renameUnasked(st store, sp *StorePlan, ri RenameItem, r renameRecord) RenameItem {
+	if r.settled {
+		ri.Status, ri.Evidence = Applied, appliedEvidence+r.at.UTC().Format(time.DateOnly)
+		return ri
+	}
+	ri.Status, ri.Evidence = Pending, "this store cannot be asked, and what it is replayed into or feeds may "+
+		"hold rows under both names: only the removal recorded as done says otherwise"
+	if r.applied {
+		ri.Evidence = unsettledSaid(r.at, ri.listed, ri.Unsettled) + "; " + ri.Evidence
+	}
+	ri.Action = renameAction(st, sp.Server, ri.Rename, nil, len(ri.In))
+	return ri
 }
 
 // renameCounted is a rename in a store -migrate asks which rows both names
@@ -507,7 +576,10 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 		ctx, cancel = context.WithTimeout(ctx, in.StoreTimeout)
 		defer cancel()
 	}
-	d, err := doubledIn(ctx, finder, ri.Rename, Named())
+	// Every measurement, whatever the record settled: a row written under
+	// the old name after the removal is a double again.
+	ri.In = Named()
+	d, err := doubledIn(ctx, finder, ri.Rename, ri.In)
 	if err != nil {
 		ri.Status, ri.Evidence = Unreachable, oneLine(err.Error())
 		return ri
@@ -544,13 +616,20 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 			" again with the rest and remove the rows both names hold; held back while the change is not applied"
 	case ri.Total() > 0:
 		ri.Status, ri.Evidence = Pending, doubledSaid(ri.Rename, ri.Doubled)
-		if applied {
+		switch {
+		case applied && len(ri.Unsettled) > 0:
+			ri.Evidence += "; " + unsettledSaid(appliedAt, ri.listed, ri.Unsettled)
+		case applied:
 			ri.Evidence += fmt.Sprintf("; the state file records them removed on %s, and rows both names hold "+
 				"are there again", appliedAt.UTC().Format(time.DateOnly))
 		}
-		ri.Action = renameAction(st, sp.Server, ri.Rename, ri.Doubled)
+		ri.Action = renameAction(st, sp.Server, ri.Rename, ri.Doubled, len(ri.In))
 	case applied:
 		ri.Status, ri.Evidence = Applied, appliedEvidence+appliedAt.UTC().Format(time.DateOnly)
+		if len(ri.Unsettled) > 0 {
+			ri.Evidence += fmt.Sprintf("; no row both names hold is left in %s either, which the record did not "+
+				"name and -migrate -yes adds to it", sample(ri.Unsettled))
+		}
 	default:
 		ri.Status, ri.Evidence = NotNeeded, "no row of "+ri.Rename.From+" is also stored under "+ri.Rename.To
 	}
@@ -632,9 +711,27 @@ func byMeasurement(counts map[string]int) (total int, clause string) {
 	return total, clause
 }
 
+// unsettledSaid is the clause of a removal recorded before the measurements
+// unsettled were in the list a rename is looked for in: listed is how many
+// the record names, none for a record that names no measurement.
+func unsettledSaid(at time.Time, listed int, unsettled []string) string {
+	when := at.UTC().Format(time.DateOnly)
+	if listed == 0 {
+		return fmt.Sprintf("the state file records the rows both names hold removed on %s without the "+
+			"measurements they were looked for in, as only builds of 2.11.0 before its release recorded it, whose "+
+			"list lacked %s, which %s looked at now", when, sample(unsettled),
+			plural(len(unsettled), "is", "are"))
+	}
+	return fmt.Sprintf("the state file records the rows both names hold removed on %s in %d %s with a full_name "+
+		"tag, and %s %s not among them", when, listed, plural(listed, "measurement", "measurements"),
+		sample(unsettled), plural(len(unsettled), "was", "were"))
+}
+
 // renameAction is what -migrate -yes does about a rename in one store, and
-// what somebody else has to run where ghchronicle cannot.
-func renameAction(st store, server string, rn run.Rename, counts map[string]int) string {
+// what somebody else has to run where ghchronicle cannot: in the file and
+// behind Telegraf, a block for each of the named measurements with a
+// full_name tag the rename is looked for in.
+func renameAction(st store, server string, rn run.Rename, counts map[string]int, named int) string {
 	what := "the rows of " + rn.From + " whose every other tag and instant " + rn.To + " also holds"
 	n := len(counts)
 	switch st.name {
@@ -650,11 +747,11 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int)
 			"was read with", what, theOrEach(n, "the index is", "indices is"))
 	case "sql":
 		return fmt.Sprintf("write into the file, for each of the %d measurements with a full_name tag, a DO block "+
-			"that deletes %s wherever the file is replayed", len(Named()), what)
+			"that deletes %s wherever the file is replayed", named, what)
 	case "telegraf":
 		return fmt.Sprintf("nothing is sent: in the store behind Telegraf, delete %s; -migrate -yes prints, for "+
 			"each of the %d measurements with a full_name tag, the PostgreSQL block that does it and does nothing "+
-			"where the table is not there, and records your word that they were run", what, len(Named()))
+			"where the table is not there, and records your word that they were run", what, named)
 	}
 	return ""
 }
@@ -827,11 +924,14 @@ func sqlLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''")
 // SettleRenames records, at -migrate -yes, what the plan found of each rename
 // that nothing is applied to, so that a start, which counts nothing, stops
 // warning about it: a store found to hold no row under both names as done
-// there, and a rename that is only spoken about as noted.
+// there, in every measurement it was counted in, and a rename that is only
+// spoken about as noted. A removal recorded before a measurement was in the
+// list, counted clean now, is settled in it too, keeping its date.
 func (p Plan) SettleRenames(state *run.State, now time.Time) {
 	for _, st := range p.Stores {
 		for _, ri := range st.Renames {
-			if ri.Recorded || ri.Status != NotNeeded && ri.Status != Noted {
+			counted := ri.Status == Applied && ri.Counted
+			if ri.Recorded || ri.Status != NotNeeded && ri.Status != Noted && !counted {
 				continue
 			}
 			rec := state.Stores[st.Name]
@@ -840,14 +940,16 @@ func (p Plan) SettleRenames(state *run.State, now time.Time) {
 				state.Stores[st.Name] = rec
 			}
 			key := ri.Rename.Key()
-			if ri.Status == Noted {
+			switch {
+			case ri.Status == Noted:
 				rec.MarkNoted(key, now)
-				continue
+			case counted:
+				if when, ok := rec.Renames[key]; ok {
+					rec.MarkRenamed(key, ri.In, when)
+				}
+			default:
+				rec.MarkRenamed(key, ri.In, now)
 			}
-			if rec.Renames == nil {
-				rec.Renames = map[string]time.Time{}
-			}
-			rec.Renames[key] = now.UTC()
 		}
 	}
 }

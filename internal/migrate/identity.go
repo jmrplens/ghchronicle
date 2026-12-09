@@ -10,7 +10,9 @@ import (
 )
 
 // identityFile is the tag keys of every measurement one sweep of the fake
-// GitHub writes, measurement by measurement. It is the gate that makes an
+// GitHub writes, measurement by measurement, under the overlay that makes the
+// sweep write every measurement a collector writes (fakegh.EveryMeasurement).
+// It is the gate that makes an
 // identity change impossible to ship unregistered: the test beside it sweeps
 // the fake again, fails on any difference, and rewrites this file with
 // -update only when Registry explains every tag that went away. The planner
@@ -40,6 +42,8 @@ func Tags(measurement string) ([]string, bool) {
 
 // Named is every measurement this release writes with a full_name tag,
 // sorted: the ones a renamed repository leaves rows of under its old name.
+// Complete only because the file is: up to 2.11.0's release it lacked four,
+// and a rename recorded removed kept its rows under both names in them.
 func Named() []string {
 	var out []string
 	for m, tags := range identity() {
