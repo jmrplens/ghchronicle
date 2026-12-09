@@ -2849,7 +2849,9 @@ rows twice.
 soon as the repository listing answers a known id under a new name; each store
 that can be asked, which holds one id under two names in `gh_repo_total` or in
 the five account-wide measurements that carry `repo_id`, the newest name being
-the one renamed to; and GitHub, which it asks with `followRenames` about every
+the one renamed to, and GitHub saying which when the newest rows of both are at
+one instant, as a star read again under the new name is; and GitHub, which it
+asks with `followRenames` about every
 name the account-wide measurements hold of a repository the configuration does
 not collect (a star given, an outbound contribution), about 25 names to a
 point. A chain of renames is one rename from each older name to the newest.
@@ -2864,7 +2866,8 @@ each, for 30 points in 16.7 seconds.
 Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
 every other tag the new name also holds, which are the same item read twice.
 Every other row of the old name stays under that name: it is history GitHub may
-no longer serve. Two rows are never compared when either carries a `repo_id`
+no longer serve, and the plan counts it (59,717 rows of `jmrplens/cxxward` in
+production, among them jobs, steps and artifacts). Two rows are never compared when either carries a `repo_id`
 that is not the repository's, and of the five measurements that count items
 into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
 `gh_rule_suite` and `gh_rule_failure`) a pair whose old row counts more is
@@ -2873,13 +2876,15 @@ rows as it removes a prune's, in the same pass over each table, and the rename
 is recorded once every table was done; Graphite and InfluxDB 2 are a note, and
 Loki, OTLP and the Prometheus exporter keep nothing to remove. The SQL file is
 written one `DO` block per measurement that carries `full_name`, each a single
-`DELETE` that compares the same columns, and Telegraf's operator is printed the
-same statements.
+`DELETE` that compares the same columns and does nothing where the table is not
+there, and Telegraf's operator is printed the same blocks.
 
 A start never removes a rename's rows, whatever `migrate` says, and asks GitHub
 nothing: it reads the last thirty days of each store for an id under two names,
 warns once per rename and store with `repository renamed: rows of the old name
-are doubled`, and says the command that plans it and the one that applies it.
+are doubled`, naming both names without calling either the old one when the
+store's newest rows under them tie, and says the command that plans it and the
+one that applies it.
 
 #### Reading the history back
 

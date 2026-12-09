@@ -1881,9 +1881,10 @@ each rule for the store behind Telegraf, the same statements the SQL file is
 given, and records your word that they were run.
 
 A renamed repository's doubles, the rows of an old name whose instant and
-every other tag the new name also holds, are said the same way: one `DELETE` a
-measurement with a `full_name` tag, printed for the store behind Telegraf once
-GitHub says the old name still leads to the same repository: [what a renamed
+every other tag the new name also holds, are said the same way: one block a
+measurement with a `full_name` tag, which does nothing where the table is not
+there, printed for the store behind Telegraf once GitHub says the old name
+still leads to the same repository: [what a renamed
 repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
 ### Where to go next
