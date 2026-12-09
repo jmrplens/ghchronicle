@@ -65,7 +65,7 @@ func TestTheContributionMixReadsTheNewestSnapshot(t *testing.T) {
 		n := seedPanels(ctx, t, s, tc.ns, tc.points, dir)
 		for _, store := range n.stores(false) {
 			drawn := WaitUntil(ctx, store+" drawing the mix of "+tc.ns, 2*time.Minute, func(ctx context.Context) error {
-				pic := n.drawnPanels(ctx, t, store, []string{contributionMixTitle}, "contributions_total")[contributionMixTitle]
+				pic := n.drawnPanels(ctx, t, store, []string{contributionMixTitle}, "contributions_total", nil)[contributionMixTitle]
 				return mixDrawn(store, pic, tc.want)
 			})
 			if drawn != nil {
