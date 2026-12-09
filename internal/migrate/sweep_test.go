@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
@@ -25,9 +27,11 @@ type tagSink struct {
 	mu   sync.Mutex
 	tags map[string]map[string]bool
 	// named is the measurements a point of which named a repository: a
-	// full_name of an owner and a name. A row about no repository, an
-	// account family's own row in gh_collector_family or a pinned gist,
-	// holds the sentinel of an empty tag there, which no rename changes.
+	// full_name of an owner and a name, on a row the question -migrate asks
+	// the stores (namesIn) does not leave out. A row about no repository, an
+	// account family's own row in gh_collector_family, holds the sentinel of
+	// an empty tag there, and a pinned gist is left out by its kind, so a
+	// fixture whose only pin is a gist names no repository here either.
 	named map[string]bool
 }
 
@@ -46,7 +50,7 @@ func (s *tagSink) Write(_ context.Context, points []sink.Point) (int, error) {
 		for k := range p.Tags {
 			keys[k] = true
 		}
-		if isRepoName(p.Tags["full_name"]) {
+		if isRepoName(p.Tags["full_name"]) && !leftOut(p, namesIn(p.Measurement)) {
 			if s.named == nil {
 				s.named = map[string]bool{}
 			}
@@ -54,6 +58,20 @@ func (s *tagSink) Write(_ context.Context, points []sink.Point) (int, error) {
 		}
 	}
 	return len(points), nil
+}
+
+// leftOut says whether a store asked the question d leaves the point's row
+// out, reading ExceptTag as a tag or as a string field, the way the stores
+// othersHeld asks read it.
+func leftOut(p sink.Point, d teardown.Distinct) bool {
+	if d.ExceptTag == "" || d.Except == "" {
+		return false
+	}
+	v, ok := p.Tags[d.ExceptTag]
+	if !ok {
+		v, _ = p.Fields[d.ExceptTag].(string)
+	}
+	return strings.EqualFold(v, d.Except)
 }
 
 // namedIn is the measurements the sink kept a repository's name in, sorted.

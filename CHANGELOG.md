@@ -140,12 +140,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   panels that add up every repository count those rows twice. `-migrate` now
   finds each rename in three places: the state file, each store holding one id
   under two names, and GitHub, which it asks with `followRenames` about every
-  old name and every name of somebody else's repository the account-wide
-  measurements hold. Where a store's newest rows under both names tie, as a
-  star read again does, GitHub decides which name is the new one. Before
-  anything is removed it asks GitHub again whether the old name still leads to
-  the same id; a name another repository holds since is refused, and a rename
-  that only changed the letter case counts as one. It then removes only the
+  old name and every name the account-wide measurements hold of a repository
+  the configuration does not collect, somebody else's or one of the account's
+  own that the filter sets aside. Where a store's newest rows under both names
+  tie, as a star read again does, GitHub decides which name is the new one.
+  Before anything is removed it asks GitHub again whether the old name still
+  leads to the same id; a name another repository holds since is refused, and
+  a rename that only changed the letter case counts as one. It then removes only the
   old name's rows whose instant and every other tag the new name also holds,
   in the same pass over each table as a prune, and the plan counts what stays.
   Every other row of the old name stays, since it is history GitHub may no
@@ -197,6 +198,26 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   stay as that build left them, which nothing reads unless one is found again.
   A copy a removal sets aside is found by asking the store, as a migration's
   is, where the state file does not name it.
+- **`-migrate` asks GitHub about every repository an account-wide measurement
+  names, not only stars, outbound work, discussion comments and the inbox.**
+  The list of measurements whose names of repositories the configuration does
+  not collect are looked up with `followRenames` was typed by hand and held 5
+  of the 20 an account-wide family names a repository in, so a rename of a
+  repository named only by a contribution day, an event of the feed, a line of
+  the billing report, a package, a pinned item or the account's own
+  repositories the filter sets aside was never found. It now holds all 20, and
+  a test fails the day a collector writes a measurement that names a
+  repository and the list lacks it. A row about no repository, which the
+  billing report writes with the empty tag's sentinel in `full_name`, and a
+  pinned gist, whose `full_name` is the login and the gist's hash, are no
+  longer listed as repositories that lead nowhere. Measured in production on
+  2026-12-09, with `-migrate` and no `-yes`: no rename but `jmrplens/cxxward`
+  again, 21 names that lead nowhere where there were 4 (10 deleted
+  repositories the billing report still names, 2 temporary private forks of
+  security advisories, 5 other repositories deleted since), and the plan took
+  59 seconds where it took 36. Production pins no gist, so leaving one out is
+  held by the tests alone, on the fake and against each store of the
+  containerised suite.
 - **Dashboards: every advisory whatever the range, alerts by when they were
   resolved, no "(none)" bar, and a run that waited for approval is no
   failure.** The three advisory tables read their whole history, as their

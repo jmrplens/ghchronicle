@@ -308,7 +308,12 @@ registry's, since a rename's removal sets aside tables of no migration.
 `-migrate` finds them in the state file, in each store that can be asked
 (`Finder.Renamed`: one id under two names in `gh_repo_total` or in the
 `repo_id` of the five account-wide measurements, the newest name the new one,
-GitHub deciding when the newest rows tie) and on GitHub (`collect.FollowNames`),
+GitHub deciding when the newest rows tie) and on GitHub (`collect.FollowNames`,
+asked about every name the measurements of `accountWide` in
+`internal/migrate/renames.go` hold of a repository the configuration does not
+collect, since an account family names whatever GitHub answered it with; a row
+whose `full_name` names no repository, the billing report's sentinel or a
+pinned gist, left out by its `kind`, is never one of them),
 and checks with GitHub, again at `-migrate -yes`, that the old name still leads
 to the same id: a name another id holds now, one GitHub knows nothing at, and
 one GitHub still serves exactly as itself are refused. Of the old name's rows
@@ -1006,7 +1011,12 @@ each measurement it writes in `internal/migrate/identity.json`, written by
 `go test ./internal/migrate -run TestEveryChangeOfIdentityIsRegistered -update`
 once the fake answers it, in `fakegh.EveryMeasurement` when the suites' own
 account has none of it, which `TestIdentityHoldsEveryMeasurementACollectorWrites`
-fails without.
+fails without. An account family's measurement that names a repository in
+`full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
+`-migrate` never finds a rename only it names:
+`TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn` fails on
+one the list lacks, and on one whose fixture names no repository unless
+`nameless` says why.
 
 It also means an end-to-end fixture, a route for it in `test/e2e/fakegh`, and
 an entry in that package's `Measurements`. The family list both suites schedule

@@ -357,7 +357,7 @@ func (in *Input) othersHeld(ctx context.Context, p *Plan, stores []store,
 			continue
 		}
 		for _, m := range accountWide {
-			spread, err := byName[st.name].Spread(ctx, m, []teardown.Distinct{{Tag: "full_name"}})
+			spread, err := byName[st.name].Spread(ctx, m, []teardown.Distinct{namesIn(m)})
 			if err != nil {
 				continue
 			}
@@ -377,10 +377,27 @@ func (in *Input) othersHeld(ctx context.Context, p *Plan, stores []store,
 	return held
 }
 
+// namesIn is the question that reads the names of repositories one
+// account-wide measurement holds. A pinned gist is a row of gh_pinned_item
+// whose full_name is the account's login and the gist's hash, the shape of a
+// repository's name that no repository answers to, so asked about it would be
+// listed as a repository that leads nowhere at every -migrate; its kind field
+// is what says it is a gist, and every store othersHeld asks reads a field as
+// a column beside the tags (measured on InfluxDB 3 Enterprise 3.12.3, where
+// kind is a Utf8 column of the catalog).
+func namesIn(measurement string) teardown.Distinct {
+	d := teardown.Distinct{Tag: "full_name"}
+	if measurement == "gh_pinned_item" {
+		d.ExceptTag, d.Except = "kind", "gist"
+	}
+	return d
+}
+
 // isRepoName says whether a full_name tag names a repository, an owner and a
-// name. A row about no repository holds the empty tag's sentinel there, a
-// pinned gist its name alone, and GitHub cannot be asked where either leads:
-// counted as names, each would be listed as a repository that leads nowhere.
+// name. A row about no repository, a line of the billing report of none,
+// holds the empty tag's sentinel there, which is no name GitHub can be asked
+// about: collect.FollowNames drops it unasked, and counted here it would be
+// listed as a repository that leads nowhere.
 func isRepoName(name string) bool {
 	owner, repo, ok := strings.Cut(name, "/")
 	return ok && owner != "" && repo != "" && !strings.Contains(repo, "/")

@@ -61,6 +61,20 @@ func reviewComments() []sink.Point {
 	}
 }
 
+// reviewPins are two pinned items, a repository and a gist, whose full_name
+// is the login and the gist's hash: only the kind field tells them apart.
+func reviewPins() []sink.Point {
+	pin := func(full, kind string) sink.Point {
+		owner, repo, _ := strings.Cut(full, "/")
+		return sink.Point{
+			Measurement: "gh_pinned_item",
+			Tags:        map[string]string{"full_name": full, "owner": owner, "repo": repo, "user": "octocat"},
+			Fields:      map[string]any{"kind": kind, "pinned": 1}, Time: time.Unix(1700000000, 0).UTC(),
+		}
+	}
+	return []sink.Point{pin("octocat/hello-world", "repository"), pin("octocat/aa5a315d61ae9438b18d", "gist")}
+}
+
 // reviewQuestions is what the planner asks of the comments' store, for
 // octocat's configuration.
 var reviewQuestions = []teardown.Distinct{
@@ -77,10 +91,13 @@ var reviewQuestions = []teardown.Distinct{
 // Before, the last answered no values at all and no error, measured here
 // with the query the planner sent, and the planner read that as an index
 // holding nobody else's rows.
+//
+// Every store also leaves rows out by a string field, kind, which is how
+// -migrate keeps a pinned gist out of the names it asks GitHub about.
 func TestEveryStoreSaysWhoseRowsItHolds(t *testing.T) {
 	ctx := t.Context()
 	s := Start(t)
-	points := reviewComments()
+	points := append(reviewComments(), reviewPins()...)
 
 	influx := sink.NewInflux(s.InfluxURL, s.InfluxToken, "", reviewNamespace, 10, 10*time.Second)
 	if _, err := influx.Write(ctx, points); err != nil {
@@ -109,11 +126,13 @@ func TestEveryStoreSaysWhoseRowsItHolds(t *testing.T) {
 		if _, err := es.Write(ctx, points); err != nil {
 			t.Fatal(err)
 		}
-		storeCall(ctx, t, http.MethodPost, s.ElasticsearchURL+"/"+prefix+"-gh_discussion_comment/_refresh", "", "")
+		storeCall(ctx, t, http.MethodPost, s.ElasticsearchURL+"/"+prefix+"-gh_discussion_comment,"+prefix+
+			"-gh_pinned_item/_refresh", "", "")
 	}
 	t.Cleanup(func() {
 		for _, prefix := range []string{reviewNamespace, reviewKeyword} {
-			storeCall(context.WithoutCancel(ctx), t, http.MethodDelete, s.ElasticsearchURL+"/"+prefix+"-gh_discussion_comment", "", "")
+			storeCall(context.WithoutCancel(ctx), t, http.MethodDelete, s.ElasticsearchURL+"/"+prefix+
+				"-gh_discussion_comment,"+prefix+"-gh_pinned_item", "", "")
 		}
 		storeCall(context.WithoutCancel(ctx), t, http.MethodDelete, s.ElasticsearchURL+"/_index_template/"+reviewKeyword, "", "")
 	})
@@ -153,6 +172,21 @@ func TestEveryStoreSaysWhoseRowsItHolds(t *testing.T) {
 				t.Errorf("%s: items %q, %v", name, items, readErr)
 			}
 		}
+		assertGistsLeftOut(ctx, t, name, in)
+	}
+}
+
+// assertGistsLeftOut asks a store for the names of the pinned items whose
+// kind field is not a gist, compared without case as a tag is.
+func assertGistsLeftOut(ctx context.Context, t *testing.T, name string, in teardown.Inspector) {
+	t.Helper()
+	pins, err := in.Spread(ctx, "gh_pinned_item", []teardown.Distinct{
+		{Tag: "full_name", ExceptTag: "kind", Except: "Gist"},
+	})
+	if got := pins.Values["full_name"]; err != nil || !slices.Equal(got, []string{"octocat/hello-world"}) ||
+		len(pins.Unread) > 0 {
+		t.Errorf("%s: the pinned repositories are %q, unread %v, %v, want the gist left out by its kind",
+			name, got, pins.Unread, err)
 	}
 }
 

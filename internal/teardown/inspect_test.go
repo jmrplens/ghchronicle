@@ -69,6 +69,14 @@ func influx3Catalog(t *testing.T, a *asked) *config.InfluxSink {
 				`{"column_name":"is_answer","data_type":"Dictionary(Int32, Utf8)"},`+
 				`{"column_name":"reason","data_type":"Utf8"},`+
 				`{"column_name":"user","data_type":"Dictionary(Int32, Utf8)"}]`)
+		case strings.Contains(q, "information_schema.columns") && strings.Contains(q, "'gh_pinned_item'"):
+			// What production's InfluxDB 3 Enterprise 3.12.3 lists (measured
+			// on 2026-12-09): kind is a string field, Utf8 and no tag.
+			_, _ = io.WriteString(w, `[{"column_name":"full_name","data_type":"Dictionary(Int32, Utf8)"},`+
+				`{"column_name":"kind","data_type":"Utf8"},{"column_name":"pinned","data_type":"Int64"}]`)
+		case strings.HasPrefix(q, `SELECT DISTINCT "full_name"`) && strings.Contains(q, `FROM "gh_pinned_item"`) &&
+			strings.Contains(q, `WHERE "kind" IS NULL OR lower("kind") <> lower('gist')`):
+			_, _ = io.WriteString(w, `[{"v":"octocat/hello-world"}]`)
 		case strings.Contains(q, "information_schema.columns") && strings.Contains(q, "'gh_actions_cache_entry'"):
 			_, _ = io.WriteString(w, `[{"column_name":"caches","data_type":"Int64"}]`)
 		case strings.Contains(q, "information_schema.columns"):
@@ -130,6 +138,26 @@ func TestInfluxDB3IsAskedItsCatalogForATagColumn(t *testing.T) {
 	absent, err := store.Shape(t.Context(), "gh_dependabot_alert_item", []string{"state"})
 	if err != nil || absent.Exists || len(absent.Old) > 0 {
 		t.Errorf("a table that is not there reads as %+v, %v", absent, err)
+	}
+	a.onlyRead(t)
+}
+
+// TestInfluxDB3LeavesOutRowsByAStringField: the rows a question leaves out
+// can be named by a string field, which the catalog lists beside the tags,
+// the way -migrate leaves the pinned gists out of the names it asks GitHub
+// about.
+func TestInfluxDB3LeavesOutRowsByAStringField(t *testing.T) {
+	t.Parallel()
+	a := &asked{}
+	store := &influx{sink: influx3Catalog(t, a)}
+	spread, err := store.Spread(t.Context(), "gh_pinned_item", []Distinct{
+		{Tag: "full_name", ExceptTag: "kind", Except: "gist"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spread.Values["full_name"]; !slices.Equal(got, []string{"octocat/hello-world"}) || len(spread.Unread) > 0 {
+		t.Errorf("the pinned repositories are %v, unread %v", got, spread.Unread)
 	}
 	a.onlyRead(t)
 }
