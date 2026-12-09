@@ -236,7 +236,8 @@ func runOutcomes(b *builder) []Panel {
 				"being a failure as GitHub shows it: " +
 				"a run canceled by a newer push under a concurrency group, or skipped by " +
 				"its own condition, decided nothing and is counted beside it as undecided " +
-				"rather than as a failure, and so is a run stored while it waited for " +
+				"rather than as a failure, and so is a run GitHub concluded neutral or " +
+				"stale, which it does not fail either, a run stored while it waited for " +
 				"approval, which ran nothing, and a failure that ran no job, which is what " +
 				"GitHub makes of a run nobody approved, after 30 days or when its pull request " +
 				"is closed. The run duration is the median over the range " +
@@ -504,18 +505,13 @@ func whereTheTimeGoes(b *builder) []Panel {
 			}, nil),
 
 			Opts: Opts{"sort": "Runs"},
-			Desc: "One row per workflow file of each repository, the thirty with the most runs " +
-				"in the range. Runs is every run of it in the range, whatever its conclusion. " +
-				"Not successful is the runs among those that did not conclude success: the " +
-				"failures, the runs that timed out and those GitHub could not start, a " +
-				"startup_failure, and beside them the runs that decided nothing, canceled by a " +
-				"newer push, skipped by their own condition, stored while they waited for " +
-				"approval or failed without running a job, which the success rate above leaves " +
-				"out of both its halves. So Not successful over Runs is not what that rate " +
-				"leaves: it is every run that did not pass. Duration is the median time from a " +
-				"run's start to its end, without the failures that ran no job, whose time was " +
-				"a wait.",
-			PromDesc: sinceStart + " " + lastSweep,
+			// Each store says how it picks its rows and what its columns
+			// count: Elasticsearch ranks file names across repositories and
+			// Graphite counts only the runs that carry a duration, so a Desc
+			// all five share stated in those two what their tables do not do.
+			Desc:     "One row per workflow file of each repository.",
+			SQLDesc:  wfTop + " " + wfRuns + " " + wfNotSuccessful + " " + wfDuration,
+			PromDesc: wfTop + " " + wfRuns + " " + sinceStart + " " + wfNotSuccessful + " " + wfDuration + " " + lastSweep,
 			Overrides: []any{
 				repoColumn(),
 				barCell("Runs", "short", 110), width("Not successful", 130),
@@ -524,12 +520,16 @@ func whereTheTimeGoes(b *builder) []Panel {
 			GR: wfGR, GRTF: wfGRtf,
 			// One series a row cannot be counted by attempt and take its median
 			// by duration_seconds, so Runs counts the slots that hold a duration.
-			GRDesc: "Graphite names each row workflow and repository from the path; the failures are in the chart above. " +
+			GRDesc: "It lists the thirty with the highest Runs in the range. Graphite names each row " +
+				"workflow and repository from the path; the failures are in the chart above. " +
 				grWorkflowRuns + " " + grRows,
 			ES: wfES, ESTF: wfEStf,
-			ESDesc: "In Elasticsearch a success rate takes the place of Not successful: the share " +
-				"of Runs that concluded success, the mean of the boolean `success` field over every " +
-				"run, so it is one less Not successful over Runs and not the rate of the tile above.",
+			ESDesc: "In Elasticsearch the rows are the thirty workflow file names with the most runs " +
+				"in the range across every repository, each split by the repositories that have it, " +
+				"so a name many repositories share is as many rows. " + wfRuns + " A success rate " +
+				"takes the place of Not successful: the share of every run of the row that concluded " +
+				"success, the mean of the boolean `success` field, and not the rate of the tile above, " +
+				"which leaves out of both its halves the runs that decided nothing. " + wfDuration,
 			ESOver: []any{unitOf(ciSuccessRate, "percentunit", 110)},
 		}),
 		panel("table", "Slowest jobs", box{W: 12, H: 9, X: 12, Y: 21}, []Target{sqlT(jobs)}, &P{
@@ -589,6 +589,24 @@ func whereTheTimeGoes(b *builder) []Panel {
 // that ran in Elasticsearch.
 const keepsFailing = 3
 
+// The Workflows table's sentences, each said only by the stores whose query
+// does what it says.
+const (
+	wfTop  = "It lists the thirty with the most runs in the range."
+	wfRuns = "Runs is every run of it in the range, whatever its conclusion."
+	// wfNotSuccessful is the column the SQL stores and Prometheus count as
+	// conclusion <> 'success', which is not the failures of the success rate.
+	wfNotSuccessful = "Not successful is the runs among those that did not conclude success: " +
+		"the failures, the runs that timed out and those GitHub could not start, a " +
+		"startup_failure, and beside them the runs that decided nothing, canceled by a " +
+		"newer push, skipped by their own condition, concluded neutral or stale, stored " +
+		"while they waited for approval or failed without running a job, which the success " +
+		"rate above leaves out of both its halves. So Not successful over Runs is not what " +
+		"that rate leaves: it is every run that did not pass."
+	wfDuration = "Duration is the median time from a run's start to its end, without the " +
+		"failures that ran no job, whose time was a wait."
+)
+
 // failedRun is the conclusions the success rate counts as a failure, in every
 // store, as GitHub shows them: as failed runs. The other panels that tell the
 // failures apart take any conclusion but success and decidedNothing, these
@@ -611,7 +629,17 @@ var failedRun = []string{"failure", "timed_out", "startup_failure"}
 // 2.11.0 it was stored in that state: production held 88 such rows on
 // 2026-12-08, 46 of them the only row of their run, each counted as a failure
 // here and on its commit.
-var decidedNothing = []string{cancelledRun, "skipped", "action_required"}
+//
+// neutral and stale are the two conclusions GitHub documents for a run that
+// are neither success nor failedRun, and GitHub fails neither: a neutral
+// check passes a required status check as a success does, and stale is what
+// GitHub concludes of a check left incomplete for 14 days. Until 2.11.0 they
+// were in neither half of the success rate and not undecided, while every
+// panel that tells the failures apart counted them as failures; production
+// held no run of either on 2026-12-09, so no number it draws moves. Every
+// conclusion GitHub documents is success, one of failedRun or one of these,
+// which TestEveryConclusionIsCountedOnce holds.
+var decidedNothing = []string{cancelledRun, "skipped", "action_required", "neutral", "stale"}
 
 // A run GitHub concluded failure without running a job decided nothing either,
 // and is counted beside decidedNothing in every panel that reads it. It is

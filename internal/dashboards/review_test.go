@@ -439,7 +439,7 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 	// the tile read canceled and skipped alone, and a run stored while it
 	// waited for approval was in no count but Runs, and a failure that ran no
 	// job, a run nobody approved, was a failure.
-	if !strings.Contains(sql, "(conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required')"+
+	if !strings.Contains(sql, "(conclusion IN ('"+cancelledRun+"', 'skipped', 'action_required', 'neutral', 'stale')"+
 		" OR (conclusion = 'failure' AND jobless IS TRUE))") {
 		t.Errorf("the undecided runs are not the ones that decided nothing: %s", sql)
 	}
@@ -450,11 +450,11 @@ func TestSuccessRateExcludesTheUndecided(t *testing.T) {
 		t.Errorf("the Prometheus denominator is every run, or counts a failure that ran no job: %s", raw)
 	}
 	for store, want := range map[string]string{
-		"prometheus": `conclusion=~\"` + cancelledRun + `|skipped|action_required\",repo=~\"$repo\"}[$__range])` +
+		"prometheus": `conclusion=~\"` + cancelledRun + `|skipped|action_required|neutral|stale\",repo=~\"$repo\"}[$__range])` +
 			` or increase(github_workflow_runs_total{conclusion=\"failure\",jobless=\"true\"`,
-		"graphite": `.{` + cancelledRun + `,skipped,action_required}.*.*.*.$repo.*.attempt, ` +
+		"graphite": `.{` + cancelledRun + `,skipped,action_required,neutral,stale}.*.*.*.$repo.*.attempt, ` +
 			`removeBelowValue(github.workflow_run.*.failure.*.*.*.$repo.*.jobless, 1))`,
-		"elasticsearch": `(conclusion:(` + cancelledRun + ` OR skipped OR action_required) OR (conclusion:failure AND jobless:true))`,
+		"elasticsearch": `(conclusion:(` + cancelledRun + ` OR skipped OR action_required OR neutral OR stale) OR (conclusion:failure AND jobless:true))`,
 	} {
 		if got := asJSON(t, mustPanel(t, rendered(t, store), ciStats)["targets"]); !strings.Contains(got, want) {
 			t.Errorf("%s does not count the runs that decided nothing as undecided, want %s in %s", store, want, got)

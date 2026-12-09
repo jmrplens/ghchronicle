@@ -103,7 +103,10 @@ func assertWorkflowRunsWereReduced(t *testing.T, byName map[string][]promSample)
 	if len(byName["github_workflow_runs_total"]) == 0 {
 		t.Errorf("the counter github_workflow_runs_total was not served")
 	}
-	if len(runs) > 4 {
+	// One series per conclusion of the fixture's runs, the failure that ran
+	// nothing apart: success, failure, that failure, startup_failure and
+	// timed_out.
+	if len(runs) > 5 {
 		t.Errorf("github_workflow_runs_count has %d series, so the reduction did not happen", len(runs))
 	}
 	flagged := 0

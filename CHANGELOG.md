@@ -389,18 +389,27 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   days 92.9 against 92.1, 3,221 failures against 2,867 (no run timed out in
   either). The tile counts both now in all five stores. "Workflows that keep
   failing", "Time on unsuccessful runs" and "Commits behind a red branch"
-  already counted them, and the tests now say so with a startup failure in
-  their fixtures. A `startup_failure` lists no job and is never `jobless`,
+  already counted them, and the tests of all three now say so with a startup
+  failure and a timeout in their fixtures, as the containerised suite's fake
+  now lists one of each for the five stores to agree on. `neutral` and
+  `stale`, the two other conclusions GitHub documents for a run, which it
+  fails nothing by, were in the same split, outside both halves of the rate
+  while those panels counted them as failures: they are undecided now in
+  every panel, beside the canceled and skipped runs, and production has never
+  held either. A `startup_failure` lists no job and is never `jobless`,
   which only a `failure` is: none of production's 358 such rows carries it
   true, and the collector already wrote it false, as its test holds. "Runs by
   outcome over time" draws `startup_failure` in red beside `failure` and
   `timed_out`, where it took a color of the palette's. The Workflows table
-  says what each column counts: Runs every run in the range, Not successful
-  every one that did not conclude success, the canceled, skipped, waiting and
-  jobless ones included, which the success rate leaves out of both halves, so
-  the two do not add up to each other, and Duration the median from start to
-  end without the failures that ran no job; Elasticsearch says its success
-  rate there is over every run. The Events by type legend writes each share
+  says in each store what its columns count and how it picks its rows: in the
+  SQL stores and Prometheus the thirty files with the most runs, Runs every
+  run in the range, Not successful every one that did not conclude success,
+  the canceled, skipped, waiting and jobless ones included, which the success
+  rate leaves out of both halves, so the two do not add up to each other, and
+  Duration the median from start to end without the failures that ran no job;
+  in Elasticsearch the thirty file names with the most runs across every
+  repository, each split by repository, with a success rate over every run of
+  the row; in Graphite Runs as the runs that carry a duration. The Events by type legend writes each share
   to one decimal: Grafana writes it with the field's decimals, none unless
   set, and production's `other` slice, 22 events of 7,329 over thirty days,
   read "other 0%" as though it were empty, where it is 0.3 %. A type of one

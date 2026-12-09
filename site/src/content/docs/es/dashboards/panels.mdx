@@ -452,18 +452,32 @@ tiempo: "Workflows that keep failing", "Time on unsuccessful runs" y "Commits
 behind a red branch" ya lo hacían. Nunca es un fallo que no ejecutó ningún job,
 que es cosa solo de la conclusión `failure`: ninguna de esas 350 filas lleva
 `jobless` a true. "Runs by outcome over time" conserva la palabra de GitHub
-para cada conclusión y dibuja los tres fallos en tonos de rojo.
+para cada conclusión y dibuja los tres fallos en tonos de rojo. Las otras dos
+conclusiones que GitHub documenta para una ejecución, `neutral` y `stale`, no
+hacen fallar nada: un check neutral satisface un status check obligatorio, y
+stale es lo que GitHub concluye de un check que lleva 14 días sin terminar.
+Tampoco estaban en ninguna mitad de la tasa de éxito mientras los demás paneles
+las contaban como fallos, y ahora son sin resolver en todos los paneles, junto a
+las canceladas y las omitidas. Producción nunca ha tenido una ejecución de
+ninguna de las dos.
 
-La tabla Workflows cuenta en Runs toda ejecución del rango, sea cual sea su
+La tabla Workflows lista en los dos almacenes SQL y en Prometheus los treinta
+ficheros de workflow con más ejecuciones en el rango, una fila por fichero de
+cada repositorio. Cuenta en Runs toda ejecución del rango, sea cual sea su
 conclusión, y en Not successful cada una de ellas que no concluyó success: los
 fallos, y también las ejecuciones que no decidieron nada, canceladas, omitidas,
-guardadas mientras esperaban aprobación o falladas sin ejecutar ningún job, que
-la tasa de éxito deja fuera de sus dos mitades. Así que Not successful sobre
-Runs es toda ejecución que no pasó, no lo que deja la tasa de éxito.
-Elasticsearch dibuja en su lugar una tasa de éxito, la parte de todas las
-ejecuciones que acabaron bien. Duration es la mediana del tiempo desde el
-inicio de una ejecución hasta su final, sin los fallos que no ejecutaron ningún
-job, cuyo tiempo fue una espera.
+concluidas neutral o stale, guardadas mientras esperaban aprobación o falladas
+sin ejecutar ningún job, que la tasa de éxito deja fuera de sus dos mitades. Así
+que Not successful sobre Runs es toda ejecución que no pasó, no lo que deja la
+tasa de éxito. Duration es la mediana del tiempo desde el inicio de una
+ejecución hasta su final, sin los fallos que no ejecutaron ningún job, cuyo
+tiempo fue una espera. Elasticsearch toma los treinta nombres de fichero de
+workflow con más ejecuciones entre todos los repositorios y divide cada uno por
+los repositorios que lo tienen, así que un nombre que comparten muchos
+repositorios es otras tantas filas, y dibuja una tasa de éxito en lugar de Not
+successful, la parte de todas las ejecuciones de la fila que acabaron bien.
+Graphite cuenta en Runs solo las ejecuciones que llevan una duración y no tiene
+columna Not successful.
 
 La espera en cola es una cifra de job. La de la ejecución mete la espera dentro
 de la duración, así que una ejecución que tardó veinte minutos porque un job
@@ -485,6 +499,8 @@ tiempo y un fallo de arranque, y los cinco almacenes hacen esa
 misma pregunta. Una ejecución cancelada por concurrencia o saltada por su propia
 condición no decidió nada y queda fuera de las dos cuentas: hasta 2.8.1 era un
 fallo, y un workflow saltado 349 veces de 350 y que nunca falló marcaba 99,7 %.
+También queda fuera una ejecución que GitHub concluyó neutral o stale, un fallo
+aquí hasta 2.11.0.
 También queda fuera una ejecución que una versión anterior guardó mientras
 esperaba aprobación, que no ejecutó nada, y que hasta 2.11.0 era un fallo, y
 también un fallo que no ejecutó ningún job. Es lo que GitHub hace de la

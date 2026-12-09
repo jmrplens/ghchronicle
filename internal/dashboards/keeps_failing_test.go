@@ -13,10 +13,11 @@ import (
 // suite's runs; Graphite listed a workflow with one failure, counting the
 // `failure` conclusion alone; Elasticsearch listed every workflow that ran,
 // with a success rate beside it. Each store is held here to the same
-// question: a failure is any conclusion but success and the three that decided
+// question: a failure is any conclusion but success and the five that decided
 // nothing, and a workflow is listed past keepsFailing of them. The third, a run
 // waiting for approval, joined in 2.11.0, and so did a failure that ran no job,
-// which is what GitHub makes of a run nobody approved; the conclusions are
+// which is what GitHub makes of a run nobody approved, and a run concluded
+// neutral or stale, which GitHub does not fail either; the conclusions are
 // written out here rather than built from decidedNothing, which would pass
 // whatever it said.
 func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
@@ -34,15 +35,15 @@ func TestWorkflowsThatKeepFailingAskTheSameThresholdEverywhere(t *testing.T) {
 				jobless = "(to_jsonb(r) ->> 'jobless')::boolean IS TRUE"
 			}
 			want = []string{
-				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required')" +
+				"conclusion NOT IN ('" + cancelledRun + "', 'skipped', 'action_required', 'neutral', 'stale')" +
 					" AND NOT (r.conclusion = 'failure' AND " + jobless + ")",
 				"REPLACE(workflow, '.github/workflows/', '')",
 				fmt.Sprintf("HAVING SUM(CASE WHEN conclusion <> 'success' THEN 1 ELSE 0 END) > %d", keepsFailing),
 			}
 		case "prometheus":
 			want = []string{
-				`conclusion!~"success|failure|` + cancelledRun + `|skipped|action_required"`,
-				`conclusion!~"failure|` + cancelledRun + `|skipped|action_required"`,
+				`conclusion!~"success|failure|` + cancelledRun + `|skipped|action_required|neutral|stale"`,
+				`conclusion!~"failure|` + cancelledRun + `|skipped|action_required|neutral|stale"`,
 				`or increase(github_workflow_runs_total{conclusion="failure",jobless!="true",`,
 				fmt.Sprintf("> %d", keepsFailing),
 			}
@@ -100,7 +101,7 @@ func TestElasticsearchKeepsOnlyTheWorkflowsThatKeepFailing(t *testing.T) {
 			"conclusion": conclusion, "success": conclusion == "success",
 		})
 	}
-	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success", "action_required"} {
+	for _, c := range []string{"failure", "failure", cancelledRun, "timed_out", "startup_failure", "success", "action_required", "neutral", "stale"} {
 		run("ci.yml", c)
 	}
 	for range 2 {
@@ -145,7 +146,7 @@ func TestGraphiteDropsTheRunsThatDidNotFail(t *testing.T) {
 	}
 	for conclusion, dropped := range map[string]bool{
 		"success": true, "failure": false, cancelledRun: true, "timed_out": false, "skipped": true,
-		"action_required": true, "startup_failure": false,
+		"action_required": true, "startup_failure": false, "neutral": true, "stale": true,
 	} {
 		if p := path(conclusion, "ci"); re.MatchString(p) != dropped {
 			t.Errorf("%s: dropped %v, want %v", p, !dropped, dropped)

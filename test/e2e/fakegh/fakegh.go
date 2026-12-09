@@ -110,6 +110,15 @@ var rest = map[string]string{
 	// days of waiting as a failure that ran no job: microsoft/vscode run
 	// 42569215048 answered this listing with total_count 0 (2026-12-09).
 	repoPath + "/actions/runs/1000163137/jobs": "actions_jobs_none.json",
+	// A workflow file GitHub could not start lists no job, and it is a
+	// failure, never jobless, which only a failure is: the suite holds the
+	// success rate of every store to counting it and the timeout below. The
+	// timeout's one job waited 35 seconds for a runner, the median of the
+	// other waits: a wait of 15 left an even count whose two middle values
+	// were 30 and 35, which the SQL stores' Queue wait read as 32.5 and
+	// Graphite's as 30.
+	repoPath + "/actions/runs/1000163138/jobs": "actions_jobs_none.json",
+	repoPath + "/actions/runs/1000163139/jobs": "actions_jobs_timed_out.json",
 	// The jobs of WaitingRun once approved: GitHub lists only the attempt
 	// that ran, the second.
 	repoPath + "/actions/runs/1000163140/jobs": "actions_jobs_approved.json",

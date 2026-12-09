@@ -85,11 +85,14 @@ INSERT INTO gh_workflow_run VALUES
  ('alice/site', 'site', 9, 'failure', 91, 91, 'unapproved', 'run/91', 1),
  -- a workflow file GitHub could not start, which ran no job and failed
  ('alice/site', 'site', 10, 'startup_failure', 92, 92, 'unread', 'run/92', 0),
- -- canceled with nothing failed in it, skipped, and stored while it waited
- -- for approval: no run failed
+ -- canceled with nothing failed in it, skipped, stored while it waited for
+ -- approval, and concluded neutral or stale, which GitHub fails neither of:
+ -- no run failed
  ('alice/site', 'site', 1, 'CANCELED', 11, 11, 'undecided', 'run/11', NULL),
  ('alice/site', 'site', 1, 'skipped', 12, 12, 'undecided', 'run/12', NULL),
  ('alice/site', 'site', 1, 'action_required', 13, 13, 'undecided', 'run/13', NULL),
+ ('alice/site', 'site', 1, 'neutral', 14, 14, 'undecided', 'run/14', NULL),
+ ('alice/site', 'site', 1, 'stale', 15, 15, 'undecided', 'run/15', NULL),
  -- canceled once one of its jobs had failed, beside one that was only canceled
  ('alice/site', 'site', 2, 'CANCELED', 21, 21, 'halfway', 'run/21', NULL),
  ('alice/site', 'site', 3, 'CANCELED', 22, 22, 'halfway', 'run/22', NULL),

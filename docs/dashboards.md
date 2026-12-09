@@ -759,17 +759,29 @@ counts it, and a run that timed out, as one: "Workflows that keep failing",
 is never a failure that ran no job, which is the `failure` conclusion's alone:
 none of those 350 rows carries `jobless` true. "Runs by outcome over time"
 keeps GitHub's word for each conclusion and draws the three failures in shades
-of red.
+of red. The two other conclusions GitHub documents for a run, `neutral` and
+`stale`, fail nothing: a neutral check passes a required status check, and
+stale is what GitHub concludes of a check left incomplete for 14 days. They
+were in neither half of the success rate either while the other panels counted
+them as failures, and they are undecided now in every panel, beside the
+canceled and skipped runs. Production has never held a run of either.
 
-The Workflows table counts every run in the range under Runs, whatever its
+The Workflows table lists in the two SQL stores and Prometheus the thirty
+workflow files with the most runs in the range, one row per file of each
+repository. It counts every run in the range under Runs, whatever its
 conclusion, and under Not successful every one of those that did not conclude
 success: the failures, and as well the runs that decided nothing, canceled,
-skipped, stored while they waited for approval or failed without running a job,
-which the success rate leaves out of both its halves. So Not successful over
-Runs is every run that did not pass, not what the success rate leaves.
-Elasticsearch draws a success rate in its place, the share of every run that
-succeeded. Duration is the median time from a run's start to its end, without
-the failures that ran no job, whose time was a wait.
+skipped, concluded neutral or stale, stored while they waited for approval or
+failed without running a job, which the success rate leaves out of both its
+halves. So Not successful over Runs is every run that did not pass, not what
+the success rate leaves. Duration is the median time from a run's start to its
+end, without the failures that ran no job, whose time was a wait. Elasticsearch
+takes the thirty workflow file names with the most runs across every
+repository and splits each by the repositories that have it, so a name many
+repositories share is as many rows, and draws a success rate in place of Not
+successful, the share of every run of the row that succeeded. Graphite counts
+under Runs only the runs that carry a duration and has no Not successful
+column.
 
 Queue wait is a job-level number. The run-level figure folds the wait into the
 duration, so a run that took twenty minutes because one job waited eighteen for
@@ -789,7 +801,8 @@ failure being any conclusion but success, a timeout and a startup failure
 among them, and all five stores ask that same
 question. A run canceled by concurrency or skipped by its own condition decided
 nothing and is left out of both counts: until 2.8.1 it was a failure, and a
-workflow skipped 349 times in 350 and never failed read 99.7 %. So is a run an
+workflow skipped 349 times in 350 and never failed read 99.7 %. So is a run
+GitHub concluded neutral or stale, a failure here until 2.11.0. So is a run an
 earlier release stored while it waited for approval, which ran nothing, and was
 a failure until 2.11.0, and so is a failure that ran no job. That is what GitHub
 makes of a fork's pull request run nobody approved: it expires the run after 30

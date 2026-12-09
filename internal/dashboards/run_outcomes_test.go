@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -70,27 +71,96 @@ func TestWorkflowsThatKeepFailingCountATimeoutAndAStartupFailureInPrometheus(t *
 
 // TestTheWorkflowsTableSaysWhatEachColumnCounts: Not successful counted every
 // run that did not pass, the canceled and skipped ones too, under no
-// description, beside a success rate that leaves those out of both halves. The
-// table says what Runs, Not successful and Duration count in every store, and
-// Elasticsearch says what its success rate is, which is not the tile's.
+// description, beside a success rate that leaves those out of both halves. Each
+// store says what its own columns count and how it picks its rows, and no
+// store says what only another's query does: Elasticsearch ranks file names
+// across every repository and splits each by repository, so it is not thirty
+// rows, and Graphite's Runs is the runs that carry a duration.
 func TestTheWorkflowsTableSaysWhatEachColumnCounts(t *testing.T) {
 	t.Parallel()
-	for _, store := range AllStores() {
-		d := descriptionOf(mustPanel(t, rendered(t, store.Name), "Workflows"))
-		for _, want := range []string{
-			"Runs is every run of it in the range, whatever its conclusion.",
-			"Not successful is the runs among those that did not conclude success: the failures, " +
-				"the runs that timed out and those GitHub could not start",
-			"failed without running a job",
-			"Duration is the median time from a run's start to its end",
-		} {
+	runs := "Runs is every run of it in the range, whatever its conclusion."
+	notSuccessful := "Not successful is the runs among those that did not conclude success: the failures, " +
+		"the runs that timed out and those GitHub could not start"
+	duration := "Duration is the median time from a run's start to its end"
+	top := "It lists the thirty with the most runs in the range."
+	for store, says := range map[string][]string{
+		"influxdb":      {top, runs, notSuccessful, "failed without running a job", duration},
+		"postgres":      {top, runs, notSuccessful, "failed without running a job", duration},
+		"prometheus":    {top, runs, notSuccessful, duration, lastSweep},
+		"graphite":      {"It lists the thirty with the highest Runs in the range.", grWorkflowRuns},
+		"elasticsearch": {"the thirty workflow file names with the most runs in the range across every repository, each split by the repositories that have it", runs, "A success rate takes the place of Not successful: the share of every run of the row that concluded success", duration},
+	} {
+		d := descriptionOf(mustPanel(t, rendered(t, store), "Workflows"))
+		for _, want := range says {
 			if !strings.Contains(d, want) {
-				t.Errorf("%s: the Workflows table does not say %q: %s", store.Name, want, d)
+				t.Errorf("%s: the Workflows table does not say %q: %s", store, want, d)
 			}
 		}
-		if store.Name == "elasticsearch" && !strings.Contains(d, "a success rate takes the place of Not successful: "+
-			"the share of Runs that concluded success") {
-			t.Errorf("elasticsearch does not say what its success rate is: %s", d)
+		saysNot := map[string][]string{
+			"graphite":      {top, runs, "Not successful is", duration},
+			"elasticsearch": {top, "Not successful is", "one less"},
+		}[store]
+		for _, wrong := range saysNot {
+			if strings.Contains(d, wrong) {
+				t.Errorf("%s: the Workflows table says %q, which its query does not do: %s", store, wrong, d)
+			}
 		}
+	}
+}
+
+// TestEveryConclusionIsCountedOnce: every conclusion GitHub documents for a
+// workflow run is a success, a failure or undecided, never two and never none.
+// neutral and stale were none until 2.11.0, outside both halves of the success
+// rate and the undecided count while every panel that tells the failures apart
+// counted them as failures, the split timed_out and startup_failure had too.
+// The Prometheus tile is evaluated over one series of each: what is neither in
+// the success rate's denominator nor undecided is counted nowhere.
+func TestEveryConclusionIsCountedOnce(t *testing.T) {
+	t.Parallel()
+	documented := []string{
+		"success", "failure", "neutral", cancelledRun, "skipped", "timed_out",
+		"action_required", "startup_failure", "stale",
+	}
+	lists := map[string][]string{"success": {"success"}, "failedRun": failedRun, "decidedNothing": decidedNothing}
+	for _, conclusion := range documented {
+		var in []string
+		for name, list := range lists {
+			for _, c := range list {
+				if c == conclusion {
+					in = append(in, name)
+				}
+			}
+		}
+		if len(in) != 1 {
+			t.Errorf("%s is in %v, want exactly one of success, failedRun and decidedNothing", conclusion, in)
+		}
+	}
+	if n := 1 + len(failedRun) + len(decidedNothing); n != len(documented) {
+		t.Errorf("the lists hold %d conclusions, GitHub documents %d", n, len(documented))
+	}
+
+	var series []promSample
+	for _, conclusion := range documented {
+		series = append(series, promSample{value: 1, labels: map[string]string{
+			"__name__": "github_workflow_runs_total", "conclusion": conclusion, "repo": "site",
+		}})
+	}
+	raw := asJSON(t, mustPanel(t, rendered(t, "prometheus"), ciStats)["targets"])
+	var counted float64
+	for _, m := range regexp.MustCompile(`"expr":"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(raw, -1) {
+		expr := strings.NewReplacer(`\"`, `"`, `\u003e`, ">").Replace(m[1])
+		expr = increaseOver.ReplaceAllString(strings.ReplaceAll(expr, `=~"$repo"`, `=~".*"`), "$1")
+		switch {
+		case strings.Contains(expr, "skipped"):
+			counted += evalProm(t, expr, series)
+		case strings.Contains(expr, `conclusion="success"`):
+			_, after, _ := strings.Cut(expr, " / (")
+			denominator, _, _ := strings.Cut(after, " > 0)")
+			counted += evalProm(t, denominator, series)
+		}
+	}
+	if counted != float64(len(documented)) {
+		t.Errorf("the Prometheus tile counts %v of %d runs, one of each conclusion, as decided or undecided",
+			counted, len(documented))
 	}
 }
