@@ -24,6 +24,11 @@ import (
 type tagSink struct {
 	mu   sync.Mutex
 	tags map[string]map[string]bool
+	// named is the measurements a point of which named a repository: a
+	// full_name of an owner and a name. A row about no repository, an
+	// account family's own row in gh_collector_family or a pinned gist,
+	// holds the sentinel of an empty tag there, which no rename changes.
+	named map[string]bool
 }
 
 func (s *tagSink) Name() string { return "tags" }
@@ -41,8 +46,21 @@ func (s *tagSink) Write(_ context.Context, points []sink.Point) (int, error) {
 		for k := range p.Tags {
 			keys[k] = true
 		}
+		if isRepoName(p.Tags["full_name"]) {
+			if s.named == nil {
+				s.named = map[string]bool{}
+			}
+			s.named[p.Measurement] = true
+		}
 	}
 	return len(points), nil
+}
+
+// namedIn is the measurements the sink kept a repository's name in, sorted.
+func (s *tagSink) namedIn() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(maps.Keys(s.named))
 }
 
 // shapes is what the sink kept, as the golden file spells it: each

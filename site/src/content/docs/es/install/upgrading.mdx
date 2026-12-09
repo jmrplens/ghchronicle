@@ -313,9 +313,11 @@ mismo id bajo dos nombres en `gh_repo_total` o en las cinco medidas de toda la
 cuenta que llevan `repo_id`, y el nombre más reciente es el nuevo, salvo cuando
 las filas más recientes de los dos están en un mismo instante, como una estrella
 leída otra vez bajo el nombre nuevo, y entonces lo dice GitHub; y GitHub, al
-que pregunta con `followRenames` por cada nombre que esas cinco medidas guardan
-de un repositorio que la configuración no recoge (una estrella dada, una
-contribución fuera), unos 25 nombres por punto. Una cadena de cambios es un
+que pregunta con `followRenames` por cada nombre que las medidas de toda la
+cuenta guardan de un repositorio que la configuración no recoge (una estrella
+dada, una contribución fuera, un día de contribuciones, un evento del feed, una
+línea del informe de facturación: cada una de las 20 medidas en las que una
+familia de toda la cuenta nombra un repositorio), unos 25 nombres por punto. Una cadena de cambios es un
 cambio de cada nombre anterior al más reciente. Antes de quitar nada vuelve a
 preguntar a GitHub si el nombre antiguo sigue llevando al mismo id: un nombre
 que ahora tiene otro repositorio se rechaza, y uno en el que GitHub no conoce
@@ -323,7 +325,15 @@ nada se deja como está. En producción, el 2026-12-09, encontró tres:
 `jmrplens/cxxward`, renombrado `jmrplens/safekeel`, con 1.262 filas bajo los dos
 nombres en diez medidas (499 artefactos, 294 commits, 159 ejecuciones), y dos
 repositorios que otra persona transfirió, una estrella dada y un comentario de
-discusión cada uno, por 30 puntos en 16,7 segundos.
+discusión cada uno, por 30 puntos en 16,7 segundos. Las compilaciones de
+2.11.0 anteriores a su publicación solo preguntaban por los nombres de 5 de las 20 medidas, y un cambio de nombre de un
+repositorio que solo nombran las otras no se encontraba nunca; preguntando por
+las 20 ese mismo día, producción no nombró más cambio que el de
+`jmrplens/cxxward` otra vez, y 21 repositorios que no llevan a ninguna parte
+donde antes había 4: los 17 de más son 10 repositorios borrados que el informe
+de facturación sigue nombrando, 2 forks privados temporales de avisos de
+seguridad y 5 repositorios más borrados después. El plan entero tardó 59
+segundos donde antes tardaba 36.
 
 Un cambio de nombre se busca en cada medida que un recolector escribe con una
 etiqueta `full_name`, 85, y el registro de cada almacén en el fichero de estado

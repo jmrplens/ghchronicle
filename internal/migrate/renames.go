@@ -118,11 +118,23 @@ const renameWindow = 30 * 24 * time.Hour
 const renamedOnlyByYes = "a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old " +
 	"name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves"
 
-// accountWide is the measurements that name other people's repositories,
-// which no listing of the account's own follows across a rename: their names
-// are asked of GitHub at -migrate.
+// accountWide is every measurement an account-wide family names a repository
+// in. A per-repository family names only the repositories the configuration
+// covers (run.PerRepository), which the listing knows by id across a rename;
+// an account family names whatever GitHub answered it with, somebody else's
+// repository, one the filter sets aside or one deleted since, and only GitHub
+// says where such a name leads now, so -migrate asks it about every one the
+// configuration does not collect. Up to 2.11.0's release it held the first
+// five alone, and a rename of a repository named only by the others, a
+// contribution day, an event of the feed, a line of the billing report, was
+// never found. TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn
+// holds it to what each family writes on the fake.
 var accountWide = []string{
 	"gh_star_given", "gh_external_contribution", "gh_upstream_repo", "gh_discussion_comment", "gh_notification",
+	"gh_advisory_fix", "gh_advisory_reported", "gh_billing_usage", "gh_contribution_day_repo",
+	"gh_contribution_repo", "gh_event", "gh_issue_comment", "gh_org_billing_usage", "gh_package",
+	"gh_package_version", "gh_pinned_item", "gh_repo_archived", "gh_repo_created", "gh_repo_policy",
+	"gh_repo_total",
 }
 
 // relisted is the measurements with a full_name tag that the list a rename
@@ -284,7 +296,8 @@ func (in *Input) renamedIn(ctx context.Context, st store, sp *StorePlan, asker t
 // followed asks GitHub, in one question, what every old name found so far is
 // now, and every name the account-wide measurements hold that the
 // configuration does not collect, which is how a rename of somebody else's
-// repository is found: a name answered with another is one.
+// repository, or of one of the account's own the filter sets aside, is found:
+// a name answered with another is one.
 func (in *Input) followed(ctx context.Context, p *Plan, stores []store, byName map[string]teardown.Inspector,
 	found map[string]*renameFound, add func(run.Rename, string, bool),
 ) (map[string]collect.Followed, error) {
@@ -317,13 +330,15 @@ func (in *Input) followed(ctx context.Context, p *Plan, stores []store, byName m
 	}
 	if len(nowhere) > 0 {
 		slices.Sort(nowhere)
-		p.Notes = append(p.Notes, fmt.Sprintf("%d %s that stars, outbound work, discussion comments or the inbox "+
-			"name lead to no repository on GitHub, so nothing says whose they are now, and their rows are left "+
-			"as they are: %s", len(nowhere), plural(len(nowhere), "repository", "repositories"), sample(nowhere)))
+		p.Notes = append(p.Notes, fmt.Sprintf("%d %s that the account-wide measurements name (stars given, work "+
+			"elsewhere, the event feed, the inbox, the billing report and the rest) and the configuration does "+
+			"not collect lead to no repository on GitHub, deleted or never shown to this token, so nothing says "+
+			"whose they are now, and their rows are left as they are: %s", len(nowhere),
+			plural(len(nowhere), "repository", "repositories"), sample(nowhere)))
 	}
 	if err != nil {
 		p.Notes = append(p.Notes, "GitHub did not answer for every repository name it was asked about, so a rename "+
-			"of somebody else's repository may not be listed: "+oneLine(err.Error()))
+			"of a repository the configuration does not collect may not be listed: "+oneLine(err.Error()))
 	}
 	return answers, err
 }
@@ -347,7 +362,7 @@ func (in *Input) othersHeld(ctx context.Context, p *Plan, stores []store,
 				continue
 			}
 			for _, name := range spread.Values["full_name"] {
-				if name != "" {
+				if isRepoName(name) {
 					held[name] = true
 				}
 			}
@@ -360,6 +375,15 @@ func (in *Input) othersHeld(ctx context.Context, p *Plan, stores []store,
 		}
 	}
 	return held
+}
+
+// isRepoName says whether a full_name tag names a repository, an owner and a
+// name. A row about no repository holds the empty tag's sentinel there, a
+// pinned gist its name alone, and GitHub cannot be asked where either leads:
+// counted as names, each would be listed as a repository that leads nowhere.
+func isRepoName(name string) bool {
+	owner, repo, ok := strings.Cut(name, "/")
+	return ok && owner != "" && repo != "" && !strings.Contains(repo, "/")
 }
 
 // orient puts each tied rename the right way round, or drops it for the same
