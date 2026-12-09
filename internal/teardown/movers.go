@@ -95,6 +95,9 @@ func moveRow(spec MoveSpec, r Row) (Row, bool) {
 
 // ── PostgreSQL ──────────────────────────────────────────────────────────────
 
+// sqlWhere joins a statement's table to the condition that names its rows.
+const sqlWhere = " WHERE "
+
 // Move copies the table to <measurement>-<instant>, which ghchronicle purges
 // a day later as it does every copy, and moves the rows in place, all in one
 // transaction: a failure before the commit leaves the table as it was and no
@@ -125,7 +128,7 @@ func (p *postgres) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside
 	// Moved already, or by a run whose answer did not arrive: no copy is
 	// made of a table with nothing left to move.
 	var movable bool
-	if err = conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM "+table+" WHERE "+onTheSecond+" AND (("+
+	if err = conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM "+table+sqlWhere+onTheSecond+" AND (("+
 		strings.Join(alts, ") OR (")+")))").Scan(&movable); err != nil || !movable {
 		return Aside{}, untouched(err)
 	}
@@ -279,7 +282,7 @@ func pgNamed(ctx context.Context, conn *pgx.Conn, table string, drops []pgDrop, 
 	}
 	b := &pgx.Batch{}
 	for _, d := range drops {
-		b.Queue("SELECT count(*) FROM "+table+" WHERE "+d.where, d.args...)
+		b.Queue("SELECT count(*) FROM "+table+sqlWhere+d.where, d.args...)
 	}
 	results := conn.SendBatch(ctx, b)
 	var held int64
@@ -304,7 +307,7 @@ func pgNamed(ctx context.Context, conn *pgx.Conn, table string, drops []pgDrop, 
 func pgDelete(ctx context.Context, tx pgx.Tx, table string, drops []pgDrop, measurement string) error {
 	b := &pgx.Batch{}
 	for _, d := range drops {
-		b.Queue("DELETE FROM "+table+" WHERE "+d.where, d.args...)
+		b.Queue("DELETE FROM "+table+sqlWhere+d.where, d.args...)
 	}
 	results := tx.SendBatch(ctx, b)
 	for range drops {

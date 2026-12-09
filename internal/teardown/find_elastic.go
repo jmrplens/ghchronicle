@@ -16,6 +16,10 @@ import (
 // Every document a Finder hands back carries the _id it was read with, which
 // is what a prune deletes it by.
 
+// esTime is the date field the sink gives every document, which every
+// question of a Finder ranges, sorts and aggregates on.
+const esTime = "@timestamp"
+
 // esBucketsPage is how many buckets one page of a composite aggregation of a
 // Finder answers.
 const esBucketsPage = 1000
@@ -154,8 +158,8 @@ func (e *elastic) Superseded(ctx context.Context, measurement string) ([]Row, er
 		return nil, err
 	}
 	aggs := map[string]any{
-		"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
-		"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+		"lo": map[string]any{"min": map[string]string{"field": esTime}},
+		"hi": map[string]any{"max": map[string]string{"field": esTime}},
 	}
 	if field, ok := fields["conclusion"]; ok {
 		aggs["waiting"] = map[string]any{"filter": map[string]any{"term": map[string]string{field: waitingForApproval}}}
@@ -257,7 +261,7 @@ func (e *elastic) asked(ctx context.Context, index, measurement string, query ma
 			"-migrate reads them all", measurement, n, esStartWindow)
 	}
 	payload, err := json.Marshal(map[string]any{
-		"size": n, "query": query, "sort": []any{map[string]string{"@timestamp": "asc"}},
+		"size": n, "query": query, "sort": []any{map[string]string{esTime: "asc"}},
 	})
 	if err != nil {
 		return nil, err
@@ -317,7 +321,7 @@ func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string
 	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(instants)), esMovePage) {
 		rows, readErr := e.rowsOf(ctx, measurement, types, map[string]any{"bool": map[string]any{"filter": []any{
 			map[string]any{"term": map[string]string{name: from}},
-			map[string]any{"terms": map[string]any{"@timestamp": chunk}},
+			map[string]any{"terms": map[string]any{esTime: chunk}},
 		}}})
 		if readErr != nil {
 			return nil, nil, 0, readErr
@@ -343,14 +347,14 @@ func (e *elastic) Renamed(ctx context.Context, since time.Time) ([]RenamedID, er
 		}
 		filter := []any{map[string]any{"exists": map[string]string{"field": "repo_id"}}}
 		if !since.IsZero() {
-			filter = append(filter, map[string]any{"range": map[string]any{"@timestamp": map[string]string{
+			filter = append(filter, map[string]any{"range": map[string]any{esTime: map[string]string{
 				"gte": since.UTC().Format(time.RFC3339Nano),
 			}}})
 		}
 		err = e.buckets(ctx, index, map[string]any{"bool": map[string]any{"filter": filter}},
 			[][2]string{{"id", "repo_id"}, {"name", name}}, map[string]any{
-				"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
-				"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+				"lo": map[string]any{"min": map[string]string{"field": esTime}},
+				"hi": map[string]any{"max": map[string]string{"field": esTime}},
 			}, func(b esBucket) {
 				id, _ := numberOf(b.Key["id"])
 				full, _ := b.Key["name"].(string)
@@ -386,7 +390,7 @@ func (e *elastic) RenamedLately(ctx context.Context, since time.Time) ([]Renamed
 	for _, m := range renameSources {
 		filter := []any{map[string]any{"exists": map[string]string{"field": "repo_id"}}}
 		if !since.IsZero() {
-			filter = append(filter, map[string]any{"range": map[string]any{"@timestamp": map[string]string{
+			filter = append(filter, map[string]any{"range": map[string]any{esTime: map[string]string{
 				"gte": since.UTC().Format(time.RFC3339Nano),
 			}}})
 		}
@@ -394,8 +398,8 @@ func (e *elastic) RenamedLately(ctx context.Context, since time.Time) ([]Renamed
 			named, nameless := 0, 0
 			err := e.buckets(ctx, e.indexURL(m), map[string]any{"bool": map[string]any{"filter": filter}},
 				[][2]string{{"id", "repo_id"}, {"name", field}}, map[string]any{
-					"lo": map[string]any{"min": map[string]string{"field": "@timestamp"}},
-					"hi": map[string]any{"max": map[string]string{"field": "@timestamp"}},
+					"lo": map[string]any{"min": map[string]string{"field": esTime}},
+					"hi": map[string]any{"max": map[string]string{"field": esTime}},
 				}, func(b esBucket) {
 					full, _ := b.Key["name"].(string)
 					if full == "" {
