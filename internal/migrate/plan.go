@@ -297,7 +297,10 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 	switch {
 	case open == 0:
 		// Every change is settled by the record, so the store is not asked
-		// even which server it is: a steady start costs it nothing.
+		// about any of them. The rename search after the registry's items
+		// still asks it, at a start too, which server it is (one /ping or
+		// version read, since InfluxDB 2 cannot be searched) and which ids
+		// it holds under two names lately, both within one StoreTimeout.
 	case st.reach == asked && asker == nil:
 		sp.Err = fmt.Errorf("no way to ask %s was built", st.name)
 		return sp
