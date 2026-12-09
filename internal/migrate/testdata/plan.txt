@@ -45,7 +45,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               3 rows of jmrplens/cxxward are also stored under jmrplens/safekeel, in 2 measurements: gh_commit 2, gh_traffic 1
-              kept: every other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
+              kept: 1 other row of jmrplens/cxxward stays under that name, history GitHub may no longer serve
               would: remove the rows of jmrplens/cxxward whose every other tag and instant jmrplens/safekeel also holds: for each of the 2 tables, every other row is first written to a file beside the state file, then the table is set aside, which InfluxDB keeps 72 hours by default, and the file is written back, with any prune of the same table in the same pass
               needs your word: a rename's doubles are removed only by -migrate -yes, which asks GitHub again whether the old name still leads to the same repository: the store's own rows are the only copy of what GitHub no longer serves
 

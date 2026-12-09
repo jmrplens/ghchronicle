@@ -49,6 +49,11 @@ type RenameItem struct {
 	Doubled map[string]int
 	// Left is the rows both names hold that are left, one sentence each.
 	Left []string
+	// Kept is how many rows of the old name stay under it once applying
+	// has removed what Doubled counts, and Counted whether -migrate counted
+	// them: a start counts nothing.
+	Kept    int
+	Counted bool
 	// Evidence is what decided the status, and Action what applying does.
 	// Commands is what somebody else has to run where ghchronicle cannot.
 	Evidence string
@@ -495,6 +500,7 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 		return ri
 	}
 	ri.Doubled, ri.Left = d.counts(), d.left
+	ri.Kept, ri.Counted = d.held-ri.Total(), true
 	switch {
 	case ri.Total() > 0:
 		ri.Status, ri.Evidence = Pending, doubledSaid(ri.Rename, ri.Doubled)
@@ -576,10 +582,12 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int)
 }
 
 // doubles is what a store holds of one rename: by measurement, the old
-// name's rows the new name holds too that go, and the pairs left.
+// name's rows the new name holds too that go, the pairs left, and how many
+// rows the old name holds in all.
 type doubles struct {
 	drop map[string][]teardown.Row
 	left []string
+	held int
 }
 
 // counts is how many rows go, by measurement, only where some do.
@@ -599,10 +607,11 @@ func doubledIn(ctx context.Context, finder teardown.Finder, rn run.Rename, measu
 	d := doubles{drop: map[string][]teardown.Row{}}
 	for _, m := range measurements {
 		tags, _ := Tags(m)
-		fromRows, toRows, err := finder.Doubled(ctx, m, tags, rn.From, rn.To)
+		fromRows, toRows, held, err := finder.Doubled(ctx, m, tags, rn.From, rn.To)
 		if err != nil {
 			return doubles{}, fmt.Errorf("reading the rows of %s under %s and %s: %w", m, rn.From, rn.To, err)
 		}
+		d.held += held
 		drop, left := renameRule(m, tags, rn, fromRows, toRows)
 		if len(drop) > 0 {
 			d.drop[m] = drop

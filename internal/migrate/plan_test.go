@@ -62,12 +62,15 @@ func (f *fakeStore) Superseded(_ context.Context, m string) ([]teardown.Row, err
 	return f.superseded[m], f.supersededErr
 }
 
-func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, from, to string) (fromRows, toRows []teardown.Row, err error) {
+func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, from, to string) (fromRows, toRows []teardown.Row,
+	held int, err error,
+) {
 	f.doubledAsked = append(f.doubledAsked, m)
 	if f.doubledErr != nil {
-		return nil, nil, f.doubledErr
+		return nil, nil, 0, f.doubledErr
 	}
-	return doubledOf(f.doubled[m][from], f.doubled[m][to], tags)
+	fromRows, toRows, err = doubledOf(f.doubled[m][from], f.doubled[m][to], tags)
+	return fromRows, toRows, len(f.doubled[m][from]), err
 }
 
 func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.RenamedID, error) {

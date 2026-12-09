@@ -211,21 +211,27 @@ func (p *postgres) Superseded(ctx context.Context, measurement string) ([]Row, e
 }
 
 // Doubled joins the table to itself on the instant and every tag named but
-// the ones that follow the name, read as the empty string where NULL.
-func (p *postgres) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row, err error) {
+// the ones that follow the name, read as the empty string where NULL, and
+// counts the rows under from.
+func (p *postgres) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+	held int, err error,
+) {
 	if clearErr := clearable(measurement); clearErr != nil {
-		return nil, nil, clearErr
+		return nil, nil, 0, clearErr
 	}
 	conn, schema, err := p.open(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	defer func() { _ = conn.Close(ctx) }()
 	cols, err := p.columns(ctx, conn, measurement)
 	if err != nil || !cols["full_name"] {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	table := quoteIdent(schema) + "." + quoteIdent(measurement)
+	if countErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE full_name = $1", from).Scan(&held); countErr != nil {
+		return nil, nil, 0, countErr
+	}
 	same := []string{`b."time" = a."time"`}
 	for _, t := range tags {
 		if cols[t] && !slices.Contains(followTheName, t) {
@@ -237,11 +243,11 @@ func (p *postgres) Doubled(ctx context.Context, measurement string, tags []strin
 	for _, pair := range [][2]string{{from, to}, {to, from}} {
 		rows, queryErr := conn.Query(ctx, q, pair[0], pair[1])
 		if queryErr != nil {
-			return nil, nil, queryErr
+			return nil, nil, 0, queryErr
 		}
 		read, readErr := postgresRows(rows)
 		if readErr != nil {
-			return nil, nil, readErr
+			return nil, nil, 0, readErr
 		}
 		if pair[0] == from {
 			fromRows = read
@@ -249,7 +255,7 @@ func (p *postgres) Doubled(ctx context.Context, measurement string, tags []strin
 			toRows = read
 		}
 	}
-	return fromRows, toRows, nil
+	return fromRows, toRows, held, nil
 }
 
 // Renamed asks each table that holds a repository's id beside its name for

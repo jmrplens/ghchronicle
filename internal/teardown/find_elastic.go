@@ -287,20 +287,27 @@ func (e *elastic) asked(ctx context.Context, index, measurement string, query ma
 }
 
 // Doubled reads every document under to, then the documents under from
-// dated at one of their instants, and compares them in Go.
-func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row, err error) {
+// dated at one of their instants, and compares them in Go; from's documents
+// are counted, not read.
+func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+	held int, err error,
+) {
 	index, types, fields, err := e.findable(ctx, measurement, []string{"full_name"})
 	if err != nil || index == "" {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	name, ok := fields["full_name"]
 	if !ok {
-		return nil, nil, fmt.Errorf("%s: full_name is mapped as neither a keyword nor text with a keyword sub-field",
-			measurement)
+		return nil, nil, 0, fmt.Errorf("%s: full_name is mapped as neither a keyword nor text with a keyword "+
+			"sub-field", measurement)
+	}
+	under, _, err := e.count(ctx, index, map[string]any{"term": map[string]string{name: from}})
+	if err != nil {
+		return nil, nil, 0, err
 	}
 	toAll, err := e.rowsOf(ctx, measurement, types, map[string]any{"term": map[string]string{name: to}})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	instants := map[string]bool{}
 	for _, r := range toAll {
@@ -313,12 +320,12 @@ func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string
 			map[string]any{"terms": map[string]any{"@timestamp": chunk}},
 		}}})
 		if readErr != nil {
-			return nil, nil, readErr
+			return nil, nil, 0, readErr
 		}
 		fromAll = append(fromAll, rows...)
 	}
 	fromRows, toRows = doubled(fromAll, toAll, tags)
-	return fromRows, toRows, nil
+	return fromRows, toRows, int(under), nil
 }
 
 // Renamed walks, in each index that holds a repository's id beside its name,

@@ -45,6 +45,7 @@ func (s *influx3Store) found(q string, rows []fakeRow) []map[string]any {
 		key     []any
 		lo, hi  time.Time
 		waiting int
+		n       int
 	}
 	groups := map[string]*group{}
 	var order []string
@@ -62,6 +63,7 @@ func (s *influx3Store) found(q string, rows []fakeRow) []map[string]any {
 		if at.After(g.hi) {
 			g.hi = at
 		}
+		g.n++
 		if waiting {
 			g.waiting = 1
 		}
@@ -93,7 +95,7 @@ func (s *influx3Store) found(q string, rows []fakeRow) []map[string]any {
 				"lo": g.lo.Format(stamp), "hi": g.hi.Format(stamp), "waiting": g.waiting,
 			})
 		case strings.HasPrefix(q, "SELECT full_name, date_trunc"):
-			out = append(out, map[string]any{"full_name": g.key[0], "d": g.key[1]})
+			out = append(out, map[string]any{"full_name": g.key[0], "d": g.key[1], "n": g.n})
 		default:
 			out = append(out, map[string]any{
 				"repo_id": json.Number(fmt.Sprint(g.key[0])), "full_name": g.key[1],
@@ -461,11 +463,12 @@ func TestAPruneDryRunChangesNothing(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Columns["run_id"] != int64(101) || rows[1].Columns["run_id"] != int64(101) {
 		t.Errorf("Superseded = %v, %v, want the two rows of run 101", rows, err)
 	}
-	fromRows, toRows, err := store.Doubled(t.Context(), "gh_artifact", []string{"artifact", "full_name", "owner", "repo"},
-		"o/old", "o/new")
+	fromRows, toRows, held, err := store.Doubled(t.Context(), "gh_artifact",
+		[]string{"artifact", "full_name", "owner", "repo"}, "o/old", "o/new")
 	if err != nil || len(fromRows) != 1 || len(toRows) != 1 || fromRows[0].Columns["artifact"] != "logs" ||
-		toRows[0].Columns["full_name"] != "o/new" {
-		t.Errorf("Doubled = %v, %v, %v, want the logs of each name", fromRows, toRows, err)
+		toRows[0].Columns["full_name"] != "o/new" || held != 2 {
+		t.Errorf("Doubled = %v, %v, %d, %v, want the logs of each name and the 2 rows of o/old", fromRows, toRows,
+			held, err)
 	}
 	renamed, err := store.Renamed(t.Context(), time.Time{})
 	if err != nil || len(renamed) != 1 || renamed[0].RepoID != 7 || len(renamed[0].Names) != 2 ||

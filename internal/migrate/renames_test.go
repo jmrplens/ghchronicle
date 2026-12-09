@@ -131,6 +131,10 @@ func TestTheRenameDropsOnlyIdentitiesUnderBothNames(t *testing.T) {
 		"gh_traffic 1"; ri.Evidence != want {
 		t.Errorf("the evidence reads %q, want %q", ri.Evidence, want)
 	}
+	// Of the old name's four rows, the commit it alone holds stays.
+	if !ri.Counted || ri.Kept != 1 {
+		t.Errorf("the rename in influxdb keeps %d rows of the old name (counted %v), want 1", ri.Kept, ri.Counted)
+	}
 	if got := renameOf(t, p, "postgres"); got.Status != NotNeeded {
 		t.Errorf("a store holding no row under both names is %s: %s", got.Status, got.Evidence)
 	}

@@ -356,8 +356,7 @@ func printRename(w io.Writer, ri RenameItem) {
 		detail("left: ", l)
 	}
 	if ri.Status == Pending {
-		detail("kept: ", "every other row of "+ri.Rename.From+" stays under that name, history GitHub may no "+
-			"longer serve")
+		detail("kept: ", keptSaid(ri))
 		detail("would: ", ri.Action)
 	} else {
 		detail("", ri.Action)
@@ -368,6 +367,21 @@ func printRename(w io.Writer, ri RenameItem) {
 	if ri.Status == Pending {
 		detail("needs your word: ", renamedOnlyByYes)
 	}
+}
+
+// keptSaid is what stays of the old name's rows once a rename's doubles are
+// removed: counted where -migrate asked the store, and said where it could
+// not be.
+func keptSaid(ri RenameItem) string {
+	const history = " under that name, history GitHub may no longer serve"
+	switch {
+	case !ri.Counted:
+		return "every other row of " + ri.Rename.From + " stays" + history
+	case ri.Kept == 0:
+		return "nothing: every row of " + ri.Rename.From + " is one " + ri.Rename.To + " also holds"
+	}
+	return fmt.Sprintf("%s other %s of %s %s", thousands(int64(ri.Kept)), plural(ri.Kept, "row", "rows"),
+		ri.Rename.From, plural(ri.Kept, "stays", "stay")) + history
 }
 
 // bound says how far back a refill reads.

@@ -145,28 +145,31 @@ func (i *influx) candidateRuns(ctx context.Context, table string, types map[stri
 
 // Doubled counts each day's rows under the two names, a window at a time,
 // and reads both names' rows of each day that holds rows of both, which are
-// then compared in Go.
-func (i *influx) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row, err error) {
+// then compared in Go. The same counts say how many rows from holds in all.
+func (i *influx) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+	held int, err error,
+) {
 	types, err := i.asked(ctx, measurement)
 	if err != nil || !strings.HasPrefix(types["full_name"], "Dictionary(") {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	table := quoteIdent(measurement)
 	oldest, found, err := i.oldest(ctx, table)
 	if err != nil || !found {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	names := "full_name IN (" + sqlString(from) + ", " + sqlString(to) + ")"
 	var fromAll, toAll []Row
 	for _, win := range influxWindows(oldest, time.Now()) {
-		days, daysErr := i.daysOfBoth(ctx, table, win, names, from, to)
+		days, under, daysErr := i.daysOfBoth(ctx, table, win, names, from, to)
 		if daysErr != nil {
-			return nil, nil, fmt.Errorf("reading the days of %s under %s and %s: %w", measurement, from, to, daysErr)
+			return nil, nil, 0, fmt.Errorf("reading the days of %s under %s and %s: %w", measurement, from, to, daysErr)
 		}
+		held += under
 		for _, at := range days {
 			rows, readErr := i.window(ctx, table, types, timeWindow{from: at, to: at.Add(24 * time.Hour)}, names)
 			if readErr != nil {
-				return nil, nil, readErr
+				return nil, nil, 0, readErr
 			}
 			for _, r := range rows {
 				if r.Columns["full_name"] == from {
@@ -178,40 +181,46 @@ func (i *influx) Doubled(ctx context.Context, measurement string, tags []string,
 		}
 	}
 	fromRows, toRows = doubled(fromAll, toAll, tags)
-	return fromRows, toRows, nil
+	return fromRows, toRows, held, nil
 }
 
-// daysOfBoth is each day of a window that holds rows under both names.
-func (i *influx) daysOfBoth(ctx context.Context, table string, win timeWindow, names, from, to string) ([]time.Time, error) {
+// daysOfBoth is each day of a window that holds rows under both names, and
+// how many rows the window holds under from.
+func (i *influx) daysOfBoth(ctx context.Context, table string, win timeWindow, names, from, to string) (
+	days []time.Time, under int, err error,
+) {
 	var counted []struct {
 		Name string `json:"full_name"`
 		D    string `json:"d"`
+		N    int    `json:"n"`
 	}
-	q := fmt.Sprintf(`SELECT full_name, date_trunc('day', "time") AS d FROM %s WHERE %s AND %s `+
+	q := fmt.Sprintf(`SELECT full_name, date_trunc('day', "time") AS d, count(*) AS n FROM %s WHERE %s AND %s `+
 		`GROUP BY full_name, date_trunc('day', "time")`, table, win.where(), names)
-	if err := i.sql(ctx, q, &counted); err != nil {
-		return nil, err
+	if sqlErr := i.sql(ctx, q, &counted); sqlErr != nil {
+		return nil, 0, sqlErr
 	}
 	held := map[string]map[string]bool{}
 	for _, c := range counted {
+		if c.Name == from {
+			under += c.N
+		}
 		day, _, _ := strings.Cut(c.D, "T")
 		if held[day] == nil {
 			held[day] = map[string]bool{}
 		}
 		held[day][c.Name] = true
 	}
-	var out []time.Time
 	for _, day := range slices.Sorted(maps.Keys(held)) {
 		if !held[day][from] || !held[day][to] {
 			continue
 		}
-		at, err := time.Parse(time.DateOnly, day)
-		if err != nil {
-			return nil, fmt.Errorf("a day read as %q: %w", day, err)
+		at, parseErr := time.Parse(time.DateOnly, day)
+		if parseErr != nil {
+			return nil, 0, fmt.Errorf("a day read as %q: %w", day, parseErr)
 		}
-		out = append(out, at)
+		days = append(days, at)
 	}
-	return out, nil
+	return days, under, nil
 }
 
 // Renamed asks each table that holds a repository's id beside its name, a

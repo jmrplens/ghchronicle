@@ -417,8 +417,10 @@ func (f *fakePruner) Superseded(context.Context, string) ([]teardown.Row, error)
 	return f.rows, nil
 }
 
-func (f *fakePruner) Doubled(context.Context, string, []string, string, string) (fromRows, toRows []teardown.Row, err error) {
-	return nil, nil, nil
+func (f *fakePruner) Doubled(context.Context, string, []string, string, string) (fromRows, toRows []teardown.Row,
+	held int, err error,
+) {
+	return nil, nil, 0, nil
 }
 
 func (f *fakePruner) Renamed(context.Context, time.Time) ([]teardown.RenamedID, error) {

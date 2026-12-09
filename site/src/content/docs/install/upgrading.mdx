@@ -305,7 +305,8 @@ each, for 30 points in 16.7 seconds.
 Of the old name's rows, `-migrate -yes` removes only the ones whose instant and
 every other tag the new name also holds, which are the same item read twice.
 Every other row of the old name stays under that name: it is history GitHub may
-no longer serve. Two rows are never compared when either carries a `repo_id`
+no longer serve, and the plan counts it (59,717 rows of `jmrplens/cxxward` in
+production, among them jobs, steps and artifacts). Two rows are never compared when either carries a `repo_id`
 that is not the repository's, and of the five measurements that count items
 into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
 `gh_rule_suite` and `gh_rule_failure`) a pair whose old row counts more is
