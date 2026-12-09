@@ -112,12 +112,18 @@ func TestARenameRecordedBeforeEveryMeasurementWasListedIsLookedForAgain(t *testi
 		t.Fatalf("the first -migrate -yes: %v\n%s\n%s", err, stdout, stderr)
 	}
 	renameRecordedIn(t, dir, append(slices.Clone(stores), "sql"), migrate.Named())
-	firstBlocks := sqlBlocks(t, dir)
 
-	// The record as the build before the fix left it: the rename removed,
-	// and nothing said of where it was looked for. Then the rows that build
-	// never looked at.
+	// The record and the file as the build before the fix left them: the
+	// rename removed, nothing said of where it was looked for, and no block
+	// for the four measurements that build never looked in. Left in the file,
+	// those blocks would remove the doubles at replay whatever the repair
+	// wrote, and the SQL file's half of this test would hold of nothing.
 	forgetWhereRenamesWereLooked(t, filepath.Join(dir, "state.json"))
+	if n := dropBlocksOf(t, dir, firstMissed); n != len(firstMissed) {
+		t.Fatalf("the first -migrate -yes wrote %d blocks for the %d measurements the first builds never "+
+			"looked in, want one each", n, len(firstMissed))
+	}
+	firstBlocks := sqlBlocks(t, dir)
 	more, gone := unlistedRows(at)
 	writeToStores(ctx, t, s, renameSettledNamespace, more)
 	refresh()
@@ -190,6 +196,46 @@ func renameRecordedIn(t *testing.T, dir string, stores, measurements []string) {
 			t.Errorf("the state file records the rename in %s, and not in %v", store, left)
 		}
 	}
+}
+
+// dropBlocksOf takes out of the SQL file every prune block of the
+// measurements named, and says how many it took.
+func dropBlocksOf(t *testing.T, dir string, measurements []string) int {
+	t.Helper()
+	path := filepath.Join(dir, "points.sql")
+	file, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const open, closing = "DO $ghchronicle_prune$", "$ghchronicle_prune$;"
+	var out strings.Builder
+	rest, dropped := string(file), 0
+	for {
+		at := strings.Index(rest, open)
+		if at < 0 {
+			out.WriteString(rest)
+			break
+		}
+		end := strings.Index(rest[at:], closing)
+		if end < 0 {
+			t.Fatalf("a prune block of %s never closes", path)
+		}
+		end += at + len(closing)
+		block := rest[at:end]
+		out.WriteString(rest[:at])
+		if slices.ContainsFunc(measurements, func(m string) bool {
+			return strings.Contains(block, "to_regclass('\""+m+"\"')")
+		}) {
+			dropped++
+		} else {
+			out.WriteString(block)
+		}
+		rest = rest[end:]
+	}
+	if err = os.WriteFile(path, []byte(out.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dropped
 }
 
 // forgetWhereRenamesWereLooked takes renamed_in out of every store's record,
