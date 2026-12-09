@@ -218,6 +218,19 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   published say what they count. The Continuous integration and Security
   screenshots are retaken from the demonstration account on this release's
   dashboard.
+- **Dashboards: the advisory tables are as tall as the advisories they hold,
+  and every GHSA id is whole.** "Advisories reported" was nine units tall and
+  showed 6 of production's 14 advisories whole on 2026-12-09, the oldest,
+  GHSA-fq4c-jvch-7jr8, under the scroll. Measured in Grafana 13.3.2, a table
+  of H units shows (38H - 94) / 36 rows whole: that table is now 20 units, 18
+  rows, for a list that was 7 at its first read on 2026-11-16 and 14 three
+  weeks later. At that pace it scrolls again within weeks, which is accepted:
+  no height holds a whole history for good. "Fixes sent for advisories" is 9
+  units like "Security advisories", 6 rows each against 4 and 3. The GHSA
+  column is 185 px wide: at 170 it left 157 px of text, and 6 of production's
+  17 ids took 158 to 165 and lost their last letter. The Security screenshot
+  is taken with fourteen reported advisories in the demonstration account, as
+  production has.
 - **InfluxDB 3's move became one rewrite that a prune shares, and each store
   that keeps rows has a Pruner.** Every kept row of a table is spooled beside
   the state file, `<state>-rewrite-<measurement>.lp.gz` for a prune and the

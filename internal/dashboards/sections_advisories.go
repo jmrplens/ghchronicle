@@ -30,8 +30,14 @@ package dashboards
 // advisories whole and a seventh cut on 2026-12-09, GHSA-fq4c-jvch-7jr8 below
 // the scroll. Measured in Grafana 13.3.2, a table of H units shows
 // (38H - 94) / 36 rows whole, so about one more row per unit. The reported
-// ones went from 1 to 14 in the six weeks before, so that table is 20 units
-// and shows 18; the received ones, 3 then, and the fixes, 4, show 6 at nine.
+// ones were 7 at their first read, on 2026-11-16, and 14 on 2026-12-09, seven
+// opened in those three weeks, so that table is 20 units and shows 18; the
+// received ones, 3 then, and the fixes, 4, show 6 at nine. At that pace the
+// reported table scrolls again within weeks, and that is accepted: it lists
+// a whole history, newest first, and no height holds one for good, as
+// "Every repository, ever" scrolls at twelve units, while one tall enough for
+// a year would leave a screen of empty rows on every account that reported
+// less.
 func advisories(b *builder) []Panel {
 	return []Panel{
 		advisoryTable(b, "Security advisories", "gh_repo_advisory", box{W: 24, H: 9, X: 0, Y: 60}, true),
