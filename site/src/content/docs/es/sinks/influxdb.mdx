@@ -71,7 +71,8 @@ almacenamiento para algo que nadie va a consultar como número.
 
 Una medida excluida se recoge igual y se le ofrece igual a este destino, así que
 el log de la pasada dice lo que aceptó la base de datos y no lo que se le
-entregó:
+entregó. El registro de escrituras tampoco la recuerda, así que cuenta como
+filtrada en cada pasada y nunca como sin cambios:
 
 ```text
 level=INFO msg=written sink=influxdb family=joblogs points=0 unchanged=0 filtered=440

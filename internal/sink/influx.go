@@ -50,6 +50,10 @@ func NewInflux(url, token, org, bucket string, batch int, timeout time.Duration)
 func (i *Influx) Name() string { return "influxdb" }
 func (i *Influx) Close() error { return nil }
 
+// Excludes says whether Write drops measurement, so a ledger in front of this
+// sink does not remember it.
+func (i *Influx) Excludes(measurement string) bool { return i.Exclude[measurement] }
+
 // Write posts the points as line protocol. Two kinds never reach the database
 // and neither is counted as written: a measurement named by Exclude, and a
 // point carrying no field the line protocol can render. A line the server

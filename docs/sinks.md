@@ -262,7 +262,9 @@ into a metrics database is a lot of storage for something nobody will query as
 a number.
 
 An excluded measurement is still collected and still offered to this sink, so
-the sweep log says what the database took rather than what it was handed:
+the sweep log says what the database took rather than what it was handed. The
+write ledger does not remember it either, so it is counted as filtered on every
+pass and never as unchanged:
 
 ```text
 level=INFO msg=written sink=influxdb family=joblogs points=0 unchanged=0 filtered=440

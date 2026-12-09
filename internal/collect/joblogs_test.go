@@ -408,3 +408,154 @@ func TestASweepReadsFiftyFailedJobsAndSaysWhenItStopsThere(t *testing.T) {
 		t.Errorf("without Warn: %d points, %v", len(points), err)
 	}
 }
+
+// TestJobLogsSkipTheJobsAlreadyLogged: the window is two cadences wide, so
+// the failures of the last cadence are in the next pass too, and each of
+// their logs was asked for again, a charged redirect and a download of the
+// whole log every time. A job a pass already read is not asked for, does not
+// take one of the pass's slots, and is kept for as long as a pass sees it; a
+// job whose log GitHub has not got is asked for again.
+func TestJobLogsSkipTheJobsAlreadyLogged(t *testing.T) {
+	t.Parallel()
+	const logs = "/repos/octocat/hello-world/actions/jobs/%d/logs"
+	earlier := testNow.Add(-30 * time.Minute)
+
+	f := failedJobsServer(t, 1, 2)
+	logged := map[int64]time.Time{1001: earlier}
+	points, err := JobLogs{Since: testNow.Add(-2 * time.Hour), Logged: logged}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1001))); n != 0 {
+		t.Errorf("the log of a job already read was asked for %d times", n)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1002))); n != 1 || len(points) != 1 {
+		t.Errorf("the other job's log was asked for %d times and gave %d lines, want once and one", n, len(points))
+	}
+	if !logged[1001].Equal(testNow) || !logged[1002].Equal(testNow) {
+		t.Errorf("logged = %v, want both jobs seen at this pass", logged)
+	}
+
+	// One slot, and the job already read does not take it.
+	f = failedJobsServer(t, 1, 2)
+	points, err = JobLogs{
+		Since: testNow.Add(-2 * time.Hour), MaxJobs: 1, Logged: map[int64]time.Time{1001: earlier},
+	}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.calls(fmt.Sprintf(logs, 1002))); n != 1 || len(points) != 1 {
+		t.Errorf("with one slot, the job not yet read was asked for %d times and gave %d lines", n, len(points))
+	}
+
+	// A log GitHub answers 404 for is not one this pass read.
+	f = failedJobsServer(t, 1, 1)
+	f.status(fmt.Sprintf(logs, 1001), http.StatusNotFound, "Not Found")
+	logged = map[int64]time.Time{}
+	if _, err = (JobLogs{Since: testNow.Add(-2 * time.Hour), Logged: logged}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if len(logged) != 0 {
+		t.Errorf("logged = %v after a 404, want nothing, so the log is asked for again", logged)
+	}
+
+	// Nil, which is a backfill's, asks for every log.
+	f = failedJobsServer(t, 1, 2)
+	if points, err = (JobLogs{Since: testNow.Add(-2 * time.Hour)}).Collect(ctx(t), f.Client, testRepo, testNow); err != nil || len(points) != 2 {
+		t.Errorf("without Logged: %d lines, %v, want both jobs", len(points), err)
+	}
+}
+
+// TestJobLogsLinesWithoutATimestampFollowThePreviousLine: a JSON summary a
+// step prints is one timestamp and many lines without one. They were all
+// stored at completed_at, where Loki kept one of each identical text and a
+// store kept one row of the instant; each now follows the line before it, far
+// enough after it that PostgreSQL, which keeps a microsecond, keeps both.
+func TestJobLogsLinesWithoutATimestampFollowThePreviousLine(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	finished := testNow.Add(-time.Hour)
+	f.handle("/repos/octocat/hello-world/actions/runs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"workflow_runs":[{"id":1,"path":".github/workflows/ci.yml","status":"completed",`+
+			`"conclusion":"failure","updated_at":%q}]}`, finished.Format(time.RFC3339))
+	})
+	f.handle("/repos/octocat/hello-world/actions/runs/1/jobs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"jobs":[{"id":7,"name":"CI","conclusion":"failure","completed_at":%q}]}`,
+			finished.Format(time.RFC3339))
+	})
+	printed := time.Date(2026, 9, 6, 14, 5, 50, 123456700, time.UTC)
+	f.handle("/repos/octocat/hello-world/actions/jobs/7/logs", func(w http.ResponseWriter, _ *http.Request) {
+		// A stamped line, then three identical lines without a stamp.
+		_, _ = w.Write([]byte(printed.Format(time.RFC3339Nano) + " {\n},\n},\n},\n"))
+	})
+	points, err := JobLogs{Since: testNow.Add(-2 * time.Hour)}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 4 {
+		t.Fatalf("got %d lines, want 4", len(points))
+	}
+	if !points[0].Time.Equal(printed) {
+		t.Errorf("the stamped line is at %s, want %s", points[0].Time, printed)
+	}
+	for i := 1; i < len(points); i++ {
+		if !points[i].Time.After(points[i-1].Time) || points[i].Fields["line"] != "}," {
+			t.Errorf("line %d %q is at %s, after %s: want its own instant after the line before it",
+				i, points[i].Fields["line"], points[i].Time, points[i-1].Time)
+		}
+	}
+	// PostgreSQL keeps a microsecond: pgx truncates to it, and the SQL file's
+	// text is rounded to it. The lines share every tag, so two that land on
+	// one microsecond are one row there, the last overwriting the other.
+	for _, reduce := range []struct {
+		name string
+		to   func(time.Time) time.Time
+	}{
+		{"truncated", func(at time.Time) time.Time { return at.Truncate(time.Microsecond) }},
+		{"rounded", func(at time.Time) time.Time { return at.Round(time.Microsecond) }},
+	} {
+		for i := 1; i < len(points); i++ {
+			if a, b := reduce.to(points[i-1].Time), reduce.to(points[i].Time); !b.After(a) {
+				t.Errorf("%s to a microsecond, line %d is at %s and the line before it at %s: want each its own row",
+					reduce.name, i, b, a)
+			}
+		}
+	}
+}
+
+// TestLineInstants: lines before the first stamp count back from it, a tail
+// with no stamp counts back from completed_at, and every instant is distinct
+// and in the order the lines were printed.
+func TestLineInstants(t *testing.T) {
+	t.Parallel()
+	completed := time.Date(2026, 9, 6, 14, 6, 0, 0, time.UTC)
+	stamp := time.Date(2026, 9, 6, 14, 5, 50, 0, time.UTC)
+	stamped := stamp.Format(time.RFC3339Nano) + " a"
+	const us = time.Microsecond
+	later := stamp.Add(time.Second).Format(time.RFC3339Nano) + " c"
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  []time.Time
+	}{
+		{"all stamped", []string{stamped, later}, []time.Time{stamp, stamp.Add(time.Second)}},
+		{
+			"cut before the first stamp",
+			[]string{"x", "y", stamped, "b", later},
+			[]time.Time{stamp.Add(-2 * us), stamp.Add(-us), stamp, stamp.Add(us), stamp.Add(time.Second)},
+		},
+		{"no stamp at all", []string{"x", "x", "x"}, []time.Time{completed.Add(-2 * us), completed.Add(-us), completed}},
+		{"nothing", nil, []time.Time{}},
+	} {
+		got := lineInstants(tc.lines, completed)
+		if len(got) != len(tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if !got[i].Equal(tc.want[i]) {
+				t.Errorf("%s: line %d at %s, want %s", tc.name, i, got[i], tc.want[i])
+			}
+		}
+	}
+}

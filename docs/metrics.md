@@ -1932,6 +1932,35 @@ Colour codes are stripped and the byte order mark GitHub writes before the
 first timestamp is removed, so a search for a word does not fail because the
 word happened to be coloured.
 
+A line printed without a timestamp of its own, such as the second and later
+lines of a JSON summary, is dated a microsecond after the line before it, so the
+lines of a summary keep their order and each its own row. Up to 2.10.0 each was
+dated when the job completed: Loki keeps one line of a timestamp and a text and
+dropped the repeated `}` and `},`, and a store keeps one row of an instant. A
+microsecond because PostgreSQL keeps no finer instant. GitHub stamps to a tenth
+of a microsecond, so a line it stamped less than a microsecond after an
+unstamped one can sort before it. Lines before the first timestamp the tail
+holds count back from it, and a tail with none counts back from the job's
+completion.
+
+A log an earlier release stored and 2.11.0 reads again keeps its unstamped lines
+at the job's completion beside the same lines at their new instants, in every
+store that keeps `gh_job_log` (all but InfluxDB, which leaves it out unless its
+`exclude` is changed) and in Loki: one stray line at the end of each such job in
+PostgreSQL, the SQL file and Elasticsearch, which kept one row at that instant,
+and each distinct unstamped line in Loki. Two reads reach such logs: the first `joblogs` pass after the upgrade,
+whose window of two cadences the cache file does not yet cover, and a backfill,
+which reads every log GitHub still keeps, ninety days by default. Nothing
+removes those rows, since what is stored is only the tail of a failed job.
+
+Each failed job's log is read once. The window is two cadences wide, so a
+failure of the last cadence is in the next pass too, and each pass fetched its
+log again: a charged request with no ETag to make it a 304, then a download of
+the whole log. Between 2026-11-22 and 2026-12-09, 1,152 logs were fetched 2,345
+times. A pass now skips the jobs whose log every sink took, kept in [the cache
+file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it); a job of a re-run is a
+new job and is read, and a backfill reads them all.
+
 The failure list is asked only for the runs created in the thirty one days
 before the window opened, rounded down to the day. Thirty one days because a
 re-run keeps the created_at of its first attempt and GitHub allows one for

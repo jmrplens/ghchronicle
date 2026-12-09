@@ -194,6 +194,14 @@ type Runner struct {
 	expanded     map[collect.RunKey]time.Time
 	expandedKept map[collect.RunKey]time.Time
 
+	// logged is every failed job whose log a joblogs pass already read, and
+	// when a pass last saw it, so the next pass, whose window overlaps this
+	// one's, does not fetch it again. loggedKept is the same as of the end of
+	// the last joblogs pass every sink took, and is the one kept in
+	// CacheFile: see settleLogged.
+	logged     map[int64]time.Time
+	loggedKept map[int64]time.Time
+
 	// refusals is, per family, the endpoints that answered 403 or 404 and
 	// when to ask them again, kept in CacheFile with that instant: see
 	// refusalsFor.
@@ -900,6 +908,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.settleHeads(delivered, now)
 	case "security":
 		r.settleAlerts("", delivered)
+	case "joblogs":
+		r.settleLogged(delivered)
 	}
 }
 
@@ -2440,17 +2450,23 @@ func (r *Runner) jobLogs(now time.Time) collect.JobLogs {
 	// repository kept longer loses the rest, since the setting is not read.
 	kept := now.AddDate(0, 0, -90)
 	if !r.Backfill {
+		// A sweep skips the jobs an earlier pass read, which the overlap of
+		// two windows would otherwise fetch again; a backfill asks for every
+		// log, as it lists the jobs of every run.
+		if r.logged == nil {
+			r.logged = map[int64]time.Time{}
+		}
 		every, _ := r.Cfg.Interval("joblogs")
 		since := now.Add(-2 * every)
 		last, ran := r.State.LastRun["joblogs"]
 		if !ran || !last.Before(since) {
-			return collect.JobLogs{Since: since, Warn: r.Log.Warn}
+			return collect.JobLogs{Since: since, Warn: r.Log.Warn, Logged: r.logged}
 		}
 		since = last.Add(-every)
 		if since.Before(kept) {
 			since = kept
 		}
-		return collect.JobLogs{Since: since, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn}
+		return collect.JobLogs{Since: since, Walk: collect.Walk{Pages: -1, Since: since}, Warn: r.Log.Warn, Logged: r.logged}
 	}
 	since := kept
 	if r.BackfillSince.After(since) {

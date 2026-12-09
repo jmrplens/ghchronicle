@@ -1673,6 +1673,39 @@ Los códigos de color se eliminan y se quita la marca de orden de bytes que
 GitHub escribe antes de la primera marca de tiempo, para que buscar una palabra
 no falle porque la palabra estuviera coloreada.
 
+Una línea impresa sin marca de tiempo propia, como la segunda y siguientes de un
+resumen JSON, se fecha un microsegundo después de la línea anterior, así que las
+líneas de un resumen conservan su orden y cada una su propia fila. Hasta 2.10.0
+cada una se fechaba cuando terminó el job: Loki guarda una línea por marca de
+tiempo y texto y descartaba los `}` y `},` repetidos, y un almacén guarda una
+fila por instante. Un microsegundo porque PostgreSQL no guarda un instante más
+fino. GitHub marca el tiempo con una décima de microsegundo, así que una línea
+que marcó menos de un microsegundo después de una sin marca puede quedar antes
+que ella. Las líneas anteriores a la primera marca de tiempo que tiene la cola
+cuentan hacia atrás desde ella, y una cola sin ninguna cuenta hacia atrás desde
+que terminó el job.
+
+Un log que guardó una versión anterior y que 2.11.0 vuelve a leer conserva sus
+líneas sin marca en el instante en que terminó el job junto a las mismas líneas
+en sus instantes nuevos, en cada almacén que guarda `gh_job_log` (todos menos
+InfluxDB, que lo deja fuera salvo que se cambie su `exclude`) y en Loki: una
+línea suelta al final de cada uno de esos jobs en PostgreSQL, el fichero SQL y
+Elasticsearch, que guardaban una fila en ese instante, y cada línea sin marca
+distinta en Loki. Dos lecturas llegan
+a esos logs: la primera pasada de `joblogs` tras actualizar, cuya ventana de dos
+cadencias aún no cubre el fichero de caché, y un backfill, que lee cada log que
+GitHub conserva todavía, noventa días por defecto. Nada quita esas filas, porque
+lo que se guarda es solo la cola de un job fallido.
+
+El log de cada job fallido se lee una vez. La ventana abarca dos cadencias, así
+que un fallo de la última cadencia está también en la pasada siguiente, y cada
+pasada volvía a descargar su log: una petición cobrada sin ETag que la convierta
+en un 304, y después la descarga del log entero. Entre el 2026-11-22 y el
+2026-12-09 se descargaron 1.152 logs 2.345 veces. Ahora una pasada se salta los
+jobs cuyo log aceptaron todos los destinos, que guarda [el fichero de
+caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado); un job de una
+reejecución es un job nuevo y se lee, y un backfill los lee todos.
+
 La lista de fallos se pide solo para las ejecuciones creadas en los treinta y
 un días anteriores a que se abriera la ventana, redondeado al día hacia abajo.
 Treinta y un días porque una reejecución conserva el created_at de su primer

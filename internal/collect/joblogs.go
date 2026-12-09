@@ -42,6 +42,17 @@ type JobLogs struct {
 	// again from the newest, and they are out of its window soon after. A
 	// backfill does.
 	Warn func(msg string, args ...any)
+	// Logged is the failed jobs whose log an earlier pass already read, by
+	// job id, with when a pass last saw each in its window, and Collect adds
+	// to it. Their log is not asked for again. The window is two cadences
+	// wide on purpose, so a run that failed in the last cadence is in the
+	// next pass as well, and each log answers with a redirect that carries no
+	// ETag, charged in full and followed by a download of the whole log:
+	// between 2026-11-22 and 2026-12-09 the production proxy saw 2,345
+	// fetches of 1,152 jobs, 943 of them fetched twice and 125 three times. A
+	// job id is one attempt's, so the jobs of a re-run are read. Nil asks for
+	// every log, which is what a backfill does.
+	Logged map[int64]time.Time
 }
 
 // sweepJobs is how many failed jobs a sweep reads per repository.
@@ -52,8 +63,8 @@ type JobLogs struct {
 const sweepJobs = 50
 
 // jobRef is the part of a run's job listing this collector needs: which job it
-// was, and when it finished, which is the date a log line falls back to when
-// its own timestamp will not parse.
+// was, and when it finished, which is the date a tail with no timestamp at all
+// falls back to (see lineInstants).
 type jobRef struct {
 	ID          int64     `json:"id"`
 	Name        string    `json:"name"`
@@ -61,7 +72,7 @@ type jobRef struct {
 	CompletedAt time.Time `json:"completed_at"`
 }
 
-func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) ([]sink.Point, error) {
+func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
 	tail := j.Tail
 	if tail <= 0 {
 		tail = 40
@@ -92,19 +103,47 @@ func (j JobLogs) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time
 			return points, listErr
 		}
 		for k := range jobs {
+			job := &jobs[k]
+			// Not counted against maxJobs, which bounds what a pass asks for.
+			if j.readBefore(job.ID, now) {
+				continue
+			}
 			if fetched >= maxJobs {
 				j.limitReached(repo, maxJobs)
 				return points, nil
 			}
 			fetched++
-			pts, logErr := logTailPoints(ctx, c, repo, run, &jobs[k], base, tail)
+			pts, read, logErr := logTailPoints(ctx, c, repo, run, job, base, tail)
 			if logErr != nil {
 				return points, logErr
 			}
+			// Remembered beside the points that carry it, as Actions
+			// remembers a run, since the runner keeps what a collector that
+			// failed later returned.
+			j.remember(job.ID, read, now)
 			points = append(points, pts...)
 		}
 	}
 	return points, nil
+}
+
+// readBefore reports whether an earlier pass read the log of the job, and
+// marks it seen at now: seen again, it is still inside a window, and is kept
+// for as long as a pass reaches it.
+func (j JobLogs) readBefore(id int64, now time.Time) bool {
+	if _, read := j.Logged[id]; !read {
+		return false
+	}
+	j.Logged[id] = now
+	return true
+}
+
+// remember keeps the job whose log a pass read. A log GitHub answered 404 or
+// 410 for was not read, so one it had not finished storing is asked for again.
+func (j JobLogs) remember(id int64, read bool, now time.Time) {
+	if read && j.Logged != nil {
+		j.Logged[id] = now
+	}
 }
 
 // limitReached says that the rest of the window was not looked at. Whether it
@@ -203,23 +242,22 @@ func failedJobs(ctx context.Context, c *ghapi.Client, repo Repo, runID int64) ([
 }
 
 // logTailPoints turns the tail of one failed job's log into one point per
-// line. A log GitHub has already deleted yields none.
+// line, and says whether GitHub still had the log: one it has deleted yields
+// none and was not read.
 func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow, job *jobRef,
 	base map[string]string, tail int,
-) ([]sink.Point, error) {
+) (points []sink.Point, read bool, err error) {
 	text, err := c.GetText(ctx, fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", repo.FullName, job.ID))
 	if err != nil {
 		if isSkippable(err) {
-			return nil, nil // GitHub deletes logs after the retention period
+			return nil, false, nil // GitHub deletes logs after the retention period
 		}
-		return nil, err
+		return nil, false, err
 	}
-	var points []sink.Point
-	for _, line := range lastLines(text, tail) {
-		at, msg := splitLogLine(line)
-		if at.IsZero() {
-			at = job.CompletedAt
-		}
+	lines := lastLines(text, tail)
+	instants := lineInstants(lines, job.CompletedAt)
+	for i, line := range lines {
+		_, msg := splitLogLine(line)
 		points = append(points, sink.Point{
 			Measurement: "gh_job_log",
 			Tags: merge(base, map[string]string{
@@ -248,10 +286,59 @@ func logTailPoints(ctx context.Context, c *ghapi.Client, repo Repo, run *runRow,
 				// table (docs/sinks.md).
 				"head_branch": run.Branch,
 			},
-			Time: at,
+			Time: instants[i],
 		})
 	}
-	return points, nil
+	return points, true, nil
+}
+
+// lineInstants is the instant each line of a tail is stored at: its own
+// timestamp, and for a line without one, such as the second and later lines
+// of a JSON summary a step printed, a microsecond after the line before it.
+//
+// Up to 2.10.0 such a line was stored at the job's completed_at, so the lines
+// of one summary fell on one instant, after everything else the job printed.
+// Loki keeps one line of a stream per timestamp and text, and dropped the
+// repeated ones: job "CI" of run 48288480268 kept 36 of its 40 lines, the "}"
+// and "}," of its summary. A store behind sink.Settle keeps one row per
+// identity, which here is one line per instant.
+//
+// A microsecond, not less, because it is the finest instant PostgreSQL keeps:
+// pgx truncates to it and the SQL file's text is rounded to it, and the lines
+// of a job share every tag, so a smaller step put a stamped line and the
+// unstamped ones after it on one key, the last overwriting the rest. Lines a
+// microsecond apart stay apart under either. GitHub stamps to a tenth of a
+// microsecond, so a line it stamped less than a microsecond after the one
+// before can sort before an unstamped line that preceded it; it keeps its own
+// row unless it falls on that line's instant exactly.
+//
+// The lines before the first one with a timestamp, the end of output whose
+// stamped first line the tail cut off, count back a microsecond each from that
+// one; a tail with no timestamp at all counts back from completed_at, the only
+// date the job gives it, which its last line keeps.
+func lineInstants(lines []string, completed time.Time) []time.Time {
+	instants := make([]time.Time, len(lines))
+	first := -1
+	for i, line := range lines {
+		at, _ := splitLogLine(line)
+		switch {
+		case !at.IsZero():
+			instants[i] = at
+			if first < 0 {
+				first = i
+			}
+		case first >= 0:
+			instants[i] = instants[i-1].Add(time.Microsecond)
+		}
+	}
+	anchor, end := completed, len(lines)-1
+	if first >= 0 {
+		anchor, end = instants[first], first
+	}
+	for i := 0; i < len(lines) && instants[i].IsZero(); i++ {
+		instants[i] = anchor.Add(-time.Duration(end-i) * time.Microsecond)
+	}
+	return instants
 }
 
 // lastLines keeps the tail, which is where a failure explains itself.

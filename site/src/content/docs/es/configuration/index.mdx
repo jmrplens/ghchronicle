@@ -317,7 +317,7 @@ una ruta persistente:
 
 Junto a `state_file`, como `<nombre>-cache.bin`, está lo que una pasada aprendió
 de GitHub y que abarata la siguiente. No hay nada que configurar: su sitio es el
-del fichero de estado. Guarda cuatro cosas:
+del fichero de estado. Guarda cinco cosas:
 
 - la [caché condicional](/ghchronicle/es/api/#los-etags-y-por-qué-un-304-es-gratis):
   cada respuesta pedida dentro del doble de la cadencia más larga que corre la
@@ -326,12 +326,16 @@ del fichero de estado. Guarda cuatro cosas:
   `If-None-Match` y recibe un 304 gratis;
 - las ejecuciones de workflow cuyos jobs ya se escribieron, para que un
   reinicio no los vuelva a listar;
+- los jobs fallidos cuyo log ya se escribió, para que ni un reinicio ni la
+  pasada siguiente, cuya ventana se solapa con la de esta, lo vuelvan a
+  descargar;
 - los [rechazos](/ghchronicle/es/api/#un-rechazo-también-se-recuerda), cada uno
   hasta el final de su propio día;
 - los tamaños de página que la familia `totals` dio a la consulta de pull
   requests.
 
-Las cuatro vivían antes en el proceso, y cada reinicio las volvía a pagar.
+Las cuatro primeras vivían antes en el proceso, y cada reinicio las volvía a
+pagar.
 Medido en el servicio del autor el 2026-09-26, los primeros 38 minutos tras un
 reinicio gastaron 1.092 peticiones core cobradas en pasadas que costaban unas 66
 con la caché caliente.
@@ -342,9 +346,15 @@ escrituras recuerda lo que tienen los almacenes, que es lo que pasa al borrar el
 registro para volver a llenar un almacén vaciado, con `dedupe_file: off` o con
 el `dedupe: false` de un almacén, y en una ejecución que termina con su pasada;
 y donde se ha añadido un destino desde que se escribió el fichero. Sus jobs se
-vuelven a listar entonces y se ofrecen otra vez con todos los demás puntos. Dos
-de esos casos son noticia, un registro que la configuración mantiene y que se
-lee vacío y un destino añadido, y el arranque los dice:
+vuelven a listar entonces y se ofrecen otra vez con todos los demás puntos. Los
+jobs fallidos son la afirmación de que cada almacén tiene su log, y solo no se
+recuperan en dos de esos casos: un registro que la configuración mantiene y que
+se lee vacío, y un destino añadido desde entonces, como un Loki al que nunca se
+le ha dado un log. Una ejecución que termina con su pasada y un almacén sin
+registro sí los recuperan, porque así arranca esa configuración cada vez, y
+olvidarlos ahí volvía a descargar los logs de la última ventana en cada
+ejecución de un `-once` programado; Loki, que guarda los logs, no tiene registro
+que borrar. Esos dos casos son noticia, y el arranque los dice:
 
 ```text
 level=INFO msg="the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again" runs=666
@@ -353,10 +363,12 @@ level=INFO msg="a store was added since the cache file was written, listing the 
 
 Los demás son como corre siempre la configuración, un almacén sin registro o
 una ejecución que termina con su pasada, y solo se dicen en `debug`, como
-`not every store keeps a write ledger`.
+`not every store keeps a write ledger`. Desde 2.11.0 las dos líneas de arriba
+dicen cuántos logs como `logs`, junto a `runs`.
 
 Cada arranque que encuentra el fichero dice lo que ha leído, en su primera
-pasada, y uno que no encuentra ninguno lo dice en `debug`:
+pasada, y uno que no encuentra ninguno lo dice en `debug`, y desde 2.11.0 dice
+`logs` después de `runs`:
 
 ```text
 level=INFO msg="cache file read" file=/var/lib/ghchronicle/state-cache.bin written=2026-09-27T15:27:41+02:00 answers=1170 runs=672 refusals=100 page_sizes=54 age=1s

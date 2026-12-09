@@ -105,7 +105,12 @@ type cacheHeader struct {
 	Counts   map[string]collect.ItemCounts
 	Refusals map[string][]collect.Refused
 	Expanded []expandedRun
-	// Stores is the sinks the jobs of Expanded were offered to, by name.
+	// Logged is the failed jobs whose log was written. A file an earlier
+	// release wrote has none, which costs one more fetch of the logs of the
+	// window, and Loki keeps one line of a timestamp and text.
+	Logged []loggedJob
+	// Stores is the sinks the jobs of Expanded and the logs of Logged were
+	// offered to, by name.
 	Stores  []string
 	Answers int
 }
@@ -116,6 +121,13 @@ type expandedRun struct {
 	ID      int64
 	Attempt int
 	Listed  int64
+}
+
+// loggedJob is one failed job whose log was written, and when a joblogs pass
+// last saw it, in Unix seconds.
+type loggedJob struct {
+	ID     int64
+	Listed int64
 }
 
 // cacheHorizon is how long the file keeps what nothing has asked for: twice
@@ -175,29 +187,48 @@ func (r *Runner) loadCache(now time.Time) {
 		m.Recall(list)
 		refused += len(m.Standing())
 	}
-	// The runs are a claim that every store holds their jobs. A store being
-	// filled again does not (see Refill), and nor does one added since the
-	// file was written, which the ledger, keyed by sink, offers everything.
+	// The runs are a claim that every store holds their jobs, and the jobs
+	// that every store holds their log. A store being filled again does not
+	// (see Refill), and nor does one added since the file was written, which
+	// the ledger, keyed by sink, offers everything: a Loki added to the
+	// configuration has never been given the logs of the window.
 	r.expanded = make(map[collect.RunKey]time.Time, len(head.Expanded))
-	switch stores := r.storeNames(); {
+	r.logged = make(map[int64]time.Time, len(head.Logged))
+	stores := r.storeNames()
+	added := !subset(stores, head.Stores)
+	switch {
 	case len(head.Expanded) == 0:
 	case r.Refill && r.RefillEveryStart:
 		r.Log.Debug("not every store keeps a write ledger, listing the jobs of the runs the cache file remembers again",
 			"runs", len(head.Expanded))
 	case r.Refill:
 		r.Log.Info("the write ledger remembers nothing, listing the jobs of the runs the cache file remembers again",
-			"runs", len(head.Expanded))
-	case !subset(stores, head.Stores):
+			"runs", len(head.Expanded), "logs", len(head.Logged))
+	case added:
 		r.Log.Info("a store was added since the cache file was written, listing the jobs of the runs it remembers again",
-			"stores", strings.Join(stores, ","), "written_to", strings.Join(head.Stores, ","), "runs", len(head.Expanded))
+			"stores", strings.Join(stores, ","), "written_to", strings.Join(head.Stores, ","),
+			"runs", len(head.Expanded), "logs", len(head.Logged))
 	default:
 		for _, run := range head.Expanded {
 			r.expanded[collect.RunKey{ID: run.ID, Attempt: run.Attempt}] = time.Unix(run.Listed, 0)
 		}
 	}
+	// The logs keep a rule of their own where the configuration never keeps a
+	// ledger, a run that ends with its sweep or a store kept without one:
+	// there Refill says nothing about this start, and forgetting them there
+	// was the double fetch itself for a -once on a schedule, whose window
+	// overlaps the last one's. Loki, which keeps the logs, has no ledger to
+	// delete. A ledger this configuration keeps that reads empty does say a
+	// wiped store is being filled again, and a store added has had none.
+	if !added && (!r.Refill || r.RefillEveryStart) {
+		for _, job := range head.Logged {
+			r.logged[job.ID] = time.Unix(job.Listed, 0)
+		}
+	}
 	r.expandedKept = maps.Clone(r.expanded)
+	r.loggedKept = maps.Clone(r.logged)
 	r.Log.Info("cache file read", "file", r.CacheFile, "written", head.Written.Format(time.RFC3339),
-		"answers", taken, "runs", len(r.expanded), "refusals", refused, "page_sizes", len(r.counts),
+		"answers", taken, "runs", len(r.expanded), "logs", len(r.logged), "refusals", refused, "page_sizes", len(r.counts),
 		"age", now.Sub(head.Written).Round(time.Second).String())
 }
 
@@ -219,6 +250,18 @@ func (r *Runner) settleExpanded(delivered bool) {
 		return
 	}
 	r.expanded = maps.Clone(r.expandedKept)
+}
+
+// settleLogged ends a joblogs pass the way settleExpanded ends an actions
+// pass: the jobs whose log it read become the ones the cache file keeps when
+// every sink took the lines, and are forgotten when one did not, so a log
+// Loki refused is fetched and offered again by the next pass that reaches it.
+func (r *Runner) settleLogged(delivered bool) {
+	if delivered {
+		r.loggedKept = maps.Clone(r.logged)
+		return
+	}
+	r.logged = maps.Clone(r.loggedKept)
 }
 
 // saveCacheSoon saves the cache file if a family has run since the last save
@@ -274,6 +317,7 @@ func (r *Runner) saveCache() error {
 		Counts:   r.counts,
 		Refusals: r.standingRefusals(),
 		Expanded: listedSince(r.expandedKept, now.Add(-horizon)),
+		Logged:   loggedSince(r.loggedKept, now.Add(-horizon)),
 		Stores:   r.storeNames(),
 	}
 	if err := writeCache(r.CacheFile, &head, answers); err != nil {
@@ -281,14 +325,15 @@ func (r *Runner) saveCache() error {
 	}
 	r.cacheSaved, r.cacheDirty = wall, false
 	r.Log.Debug("cache file saved", "file", r.CacheFile, "answers", len(answers),
-		"runs", len(head.Expanded), "took", time.Since(wall).Round(time.Millisecond).String())
+		"runs", len(head.Expanded), "logs", len(head.Logged), "took", time.Since(wall).Round(time.Millisecond).String())
 	return nil
 }
 
 // ForgetInCache takes out of the cache file at path what it claims about
 // the families named on behalf of a store that a migration has just cleared:
 // the workflow runs whose jobs every store holds, when actions is among
-// them, and each family's refusals. The conditional answers stay, since a
+// them, the failed jobs whose log every store holds, when joblogs is, and
+// each family's refusals. The conditional answers stay, since a
 // 304 is answered with the body kept beside it and still yields every point.
 //
 // A backfill recalls neither, so the refill a migration runs is not held
@@ -312,6 +357,9 @@ func ForgetInCache(path string, families []string) error {
 		}
 		if f == "actions" && len(head.Expanded) > 0 {
 			head.Expanded, changed = nil, true
+		}
+		if f == "joblogs" && len(head.Logged) > 0 {
+			head.Logged, changed = nil, true
 		}
 	}
 	if !changed {
@@ -407,6 +455,20 @@ func listedSince(expanded map[collect.RunKey]time.Time, since time.Time) []expan
 		}
 		return cmp.Compare(a.Attempt, b.Attempt)
 	})
+	return out
+}
+
+// loggedSince is the jobs whose log was written that a pass saw at or after
+// since, sorted for the reason listedSince is.
+func loggedSince(logged map[int64]time.Time, since time.Time) []loggedJob {
+	out := make([]loggedJob, 0, len(logged))
+	for id, listed := range logged {
+		if listed.Before(since) {
+			continue
+		}
+		out = append(out, loggedJob{ID: id, Listed: listed.Unix()})
+	}
+	slices.SortFunc(out, func(a, b loggedJob) int { return cmp.Compare(a.ID, b.ID) })
 	return out
 }
 

@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -551,6 +552,32 @@ type Unchanged struct {
 	mu      sync.Mutex
 }
 
+// Excluder is a sink that drops some measurements whatever it is handed, as
+// InfluxDB does gh_job_log by default.
+type Excluder interface {
+	// Excludes reports whether the sink drops every point of measurement.
+	Excludes(measurement string) bool
+}
+
+// withoutExcluded is points less those inner drops, so the ledger does not
+// remember rows no store behind it keeps: up to 2.10.0 every gh_job_log line
+// offered to InfluxDB took an entry, and a pass that offered the same lines
+// again counted them as unchanged. The caller's slice is shared with every
+// other sink, so a batch with something to drop is copied.
+func withoutExcluded(inner Sink, points []Point) []Point {
+	x, ok := inner.(Excluder)
+	if !ok || !slices.ContainsFunc(points, func(p Point) bool { return x.Excludes(p.Measurement) }) {
+		return points
+	}
+	kept := make([]Point, 0, len(points))
+	for i := range points {
+		if !x.Excludes(points[i].Measurement) {
+			kept = append(kept, points[i])
+		}
+	}
+	return kept
+}
+
 // OnlyChanged wraps a sink with a ledger. A nil ledger returns the sink
 // untouched, so a caller can decide per sink without branching.
 func OnlyChanged(s Sink, l *Ledger) Sink {
@@ -567,6 +594,10 @@ func (u *Unchanged) Name() string { return u.inner.Name() }
 // they were accepted by an earlier write, and the caller counts them
 // separately as unchanged.
 func (u *Unchanged) Write(ctx context.Context, points []Point) (int, error) {
+	points = withoutExcluded(u.inner, points)
+	if len(points) == 0 {
+		return 0, nil
+	}
 	keep, commit := u.ledger.Reserve(u.inner.Name(), points)
 	if spared := len(points) - len(keep); spared > 0 {
 		u.mu.Lock()
