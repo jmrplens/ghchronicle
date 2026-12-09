@@ -152,9 +152,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   longer serve. A row that carries another repository's id is never removed,
   nor is a folded row that counts more than the new one. In a store that owes
   a refill which writes a copy of the old rows back, the old name's rows among
-  them, the rows are removed after the refill, the tables it wrote read as
-  well, and while that refill is still owed the rename waits for the
-  `-migrate -yes` that pays it. Graphite and InfluxDB 2 are noted. The SQL file
+  them, or where a change pending in the same plan leaves one, the rename is
+  pending even when nothing is held twice yet, the rows are removed after the
+  refill, the tables it wrote read as well, and while that refill is still
+  owed, or the change is not applied, the rename waits for the `-migrate -yes`
+  that pays it. Graphite and InfluxDB 2 are noted. The SQL file
   and Telegraf's operator get one guarded block per measurement with a
   `full_name` tag, which does nothing where the table is missing and reads a
   tag column the table lacks as empty on both rows, as the stores that are

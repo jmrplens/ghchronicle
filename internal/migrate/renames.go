@@ -58,6 +58,12 @@ type RenameItem struct {
 	// aside and has not written back: they answered the count short, and
 	// applying writes them back before anything is counted there again.
 	Waiting []string
+	// Carries is the changes whose refill writes a copy of a table with a
+	// full_name tag back in the store, owed by its record or pending in its
+	// plan. The copy holds the old name's rows as they were, so the rename
+	// waits for that refill and counts those tables again after it, whatever
+	// the store holds before.
+	Carries []string
 	// Evidence is what decided the status, and Action what applying does.
 	// Commands is what somebody else has to run where ghchronicle cannot.
 	Evidence string
@@ -516,15 +522,23 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 			return ri
 		}
 	}
+	ri.Carries = in.carries(st, sp)
 	switch {
 	case len(ri.Waiting) > 0:
 		ri.Status, ri.Evidence = Pending, strings.Join(waits, "; ")
 		if ri.Total() > 0 {
 			ri.Evidence = doubledSaid(ri.Rename, ri.Doubled) + "; " + ri.Evidence
 		}
-		ri.Action = "write back what " + plural(len(ri.Waiting), "the rewrite of ", "the rewrites of ") +
-			quoted(ri.Waiting) + " left set aside, and remove the rows both names hold everywhere else; the " +
-			"rename is counted again from the whole table, and finished, by the -migrate -yes after it"
+		ri.Action = "write back what was set aside of " + quoted(ri.Waiting) + " and remove the rows both names " +
+			"hold everywhere else; a table the move of it writes back is counted again from the whole table " +
+			"once the move is applied, and one a rewrite left by the -migrate -yes after it"
+	case len(ri.Carries) > 0:
+		ri.Status, ri.Evidence = Pending, carriesSaid(ri.Rename, ri.Carries)
+		if ri.Total() > 0 {
+			ri.Evidence = doubledSaid(ri.Rename, ri.Doubled) + "; " + ri.Evidence
+		}
+		ri.Action = "once the refill has written the copy back, count " + quoted(carriedBy(ri.Carries)) +
+			" again with the rest and remove the rows both names hold; held back while the change is not applied"
 	case ri.Total() > 0:
 		ri.Status, ri.Evidence = Pending, doubledSaid(ri.Rename, ri.Doubled)
 		if applied {
@@ -538,6 +552,46 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 		ri.Status, ri.Evidence = NotNeeded, "no row of "+ri.Rename.From+" is also stored under "+ri.Rename.To
 	}
 	return ri
+}
+
+// carries is every change whose refill writes a copy of a table with a
+// full_name tag back in the store: one its record owes the refill of, and
+// one pending in its plan, which -migrate -yes applies before any rename.
+func (in *Input) carries(st store, sp *StorePlan) []string {
+	var out []string
+	if rec := in.State.Stores[st.name]; rec != nil && rec.Destination == st.destination && rec.Refill != nil {
+		for _, id := range rec.Refill.Migrations {
+			if _, ok := carriesNamed(id); ok && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	for _, it := range sp.Items {
+		if _, ok := carriesNamed(it.Migration.ID); ok && it.Status == Pending && !slices.Contains(out, it.Migration.ID) {
+			out = append(out, it.Migration.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// carriedBy is the measurements the changes named write back from a copy.
+func carriedBy(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if m, ok := carriesNamed(id); ok && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// carriesSaid is the clause of the refill a rename waits for.
+func carriesSaid(rn run.Rename, ids []string) string {
+	return fmt.Sprintf("the refill of %s this store owes, or that applying the change pending here leaves, "+
+		"writes back a copy of the old rows, %s's among them, beside what GitHub serves under %s",
+		quoted(carriedBy(ids)), rn.From, rn.To)
 }
 
 // doubledSaid is the sentence of the rows a rename leaves under both names.

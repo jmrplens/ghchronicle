@@ -960,3 +960,155 @@ func TestEveryTableARewriteLeftIsWrittenBack(t *testing.T) {
 		t.Errorf("the report says:\n%s", report.String())
 	}
 }
+
+// movingRenameStore is a renameStore whose move finishes the move's spool
+// an earlier run left, which writes back the rows only the spool held: a run
+// stored under both names among them.
+type movingRenameStore struct {
+	*renameStore
+	spool string
+	back  map[string][]teardown.Row
+	moved []string
+}
+
+func (m *movingRenameStore) Move(_ context.Context, spec teardown.MoveSpec, _ time.Time) (teardown.Aside, error) {
+	m.moved = append(m.moved, spec.Measurement)
+	for _, f := range []string{m.spool, m.spool + ".json"} {
+		if err := os.Remove(f); err != nil {
+			return teardown.Aside{}, err
+		}
+	}
+	m.doubled[spec.Measurement] = m.back
+	return teardown.Aside{}, nil
+}
+
+// TestARenameWaitingOnAMoveCountsTheTableOnceItIsWhole: a 2.10.0 move of
+// InfluxDB 3 stopped after the table was set aside leaves it short of the
+// rows its spool holds, the old name's doubles among them, so the plan keeps
+// the rename waiting on that table. -migrate -yes applies the move before the
+// rename, which writes the table back, and the rename then asks the whole
+// table which rows both names hold and removes them there too, rather than
+// handing it a pass naming nothing and recording the rename done on the
+// count of the short table.
+func TestARenameWaitingOnAMoveCountsTheTableOnceItIsWhole(t *testing.T) {
+	t.Parallel()
+	const runs = "gh_workflow_run"
+	in, stores, _ := renameInput(t, nil)
+	stores["influxdb"].doubled = map[string]map[string][]teardown.Row{"gh_commit": bothNames()["gh_commit"]}
+	spool := in.Config.MoveFile(runs)
+	unfinishedSpool(t, spool, runs)
+	ri := renameOf(t, Make(t.Context(), in), "influxdb")
+	if ri.Status != Pending || !slices.Equal(ri.Waiting, []string{runs}) || ri.Doubled[runs] != 0 {
+		t.Fatalf("a rename with a table a move set aside is %s, waiting on %v, doubled %v", ri.Status, ri.Waiting,
+			ri.Doubled)
+	}
+
+	run1 := func(name string) teardown.Row {
+		return namedRow(renamedAt.Add(-time.Hour), name, map[string]any{"workflow": "ci", "event": "push"})
+	}
+	store := &movingRenameStore{
+		renameStore: &renameStore{fakeStore: stores["influxdb"]}, spool: spool,
+		back: map[string][]teardown.Row{oldName: {run1(oldName)}, newName: {run1(newName)}},
+	}
+	when := time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	a := Applying{
+		Config: in.Config, State: in.State, Save: func() error { return nil },
+		Appliers: map[string]Applier{"influxdb": Clearing{Store: store, Config: in.Config, Now: func() time.Time { return when }}},
+		Now:      func() time.Time { return when }, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	move := Chosen{
+		Store: "influxdb", Destination: in.State.Stores["influxdb"].Destination,
+		Item: Item{
+			Migration: Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == runsMoved })],
+			Status:    Pending,
+		},
+	}
+	rename := Chosen{Store: "influxdb", Destination: move.Destination, Rename: &ri}
+	done, err := a.Apply(t.Context(), []Chosen{rename, move})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(store.moved, []string{runs}) {
+		t.Fatalf("the move was not applied: %v", store.moved)
+	}
+	var handed []string
+	for _, s := range store.specs {
+		handed = append(handed, fmt.Sprintf("%s %d", s.Measurement, len(s.Drop)))
+	}
+	if want := []string{"gh_commit 2", runs + " 1"}; !slices.Equal(handed, want) {
+		t.Errorf("the store was handed %v, want %v", handed, want)
+	}
+	for _, r := range done.Results {
+		if r.Rename != nil && (r.Err != nil || !strings.Contains(r.Outcome.Did, runs+" 1")) {
+			t.Errorf("the rename ended %v: %q", r.Err, r.Outcome.Did)
+		}
+	}
+}
+
+// TestARenameFoundCleanWaitsForACarry: a store owing the refill of a change
+// that carries its copy back is found holding no row under both names, but
+// the carry writes the old name's rows of the copy back beside the new name's
+// the refill reads. So the rename is pending there rather than recorded not
+// needed by -migrate -yes, and is applied after the refill, reading the
+// carried table. A rename whose carrying change was pending and not applied
+// in the same run, held back or refused, is held back with it, and goes on
+// once the change is applied.
+func TestARenameFoundCleanWaitsForACarry(t *testing.T) {
+	t.Parallel()
+	const table = "gh_dependabot_alert_item"
+	in, stores, _ := renameInput(t, nil)
+	stores["influxdb"].doubled = nil
+	in.State.Stores["influxdb"].OweRefill(alerts, table, []string{"security"}, time.Time{})
+	p := Make(t.Context(), in)
+	ri := renameOf(t, p, "influxdb")
+	if ri.Status != Pending || ri.Total() != 0 || !slices.Equal(ri.Carries, []string{alerts}) ||
+		!strings.Contains(ri.Evidence, "the refill of "+table+" this store owes") {
+		t.Errorf("a rename found clean in a store owing a carry is %s, carries %v: %s", ri.Status, ri.Carries,
+			ri.Evidence)
+	}
+	if got := renameOf(t, p, "postgres"); got.Status != NotNeeded || len(got.Carries) > 0 {
+		t.Errorf("PostgreSQL, which owes nothing, is %s carrying %v", got.Status, got.Carries)
+	}
+	key := run.Rename{RepoID: renameID, From: oldName}.Key()
+	p.SettleRenames(in.State, in.Now)
+	if _, ok := in.State.Stores["influxdb"].Renames[key]; ok {
+		t.Error("-migrate -yes recorded not needed a rename the carry it owes writes back")
+	}
+
+	paid := applyOwingACarry(t, nil, true)
+	if !paid.recorded || paid.result.Err != nil || !slices.Contains(paid.tables, table) {
+		t.Errorf("after the carry: handed %v, recorded %v, %+v", paid.tables, paid.recorded, paid.result)
+	}
+
+	// The change pending in the same plan and not applied: no refill owed.
+	store := &renameStore{fakeStore: stores["influxdb"]}
+	when := time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	var log bytes.Buffer
+	in.State.Stores["influxdb"].Refill = nil
+	a := Applying{
+		Config: in.Config, State: in.State, Save: func() error { return nil },
+		Appliers: map[string]Applier{"influxdb": Clearing{Store: store, Config: in.Config, Now: func() time.Time { return when }}},
+		Rows:     map[string]teardown.RowReader{"influxdb": &fakeRows{name: "influxdb"}},
+		Now:      func() time.Time { return when }, Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}
+	rename := Chosen{Store: "influxdb", Destination: in.State.Stores["influxdb"].Destination, Rename: &ri}
+	done, _ := a.Apply(t.Context(), []Chosen{rename})
+	if len(store.specs) != 0 || len(done.Results) != 1 || !errors.Is(done.Results[0].Err, teardown.ErrUntouched) ||
+		!strings.Contains(done.Results[0].Err.Error(), "the change of "+table+" is pending in influxdb") {
+		t.Errorf("a rename whose carrying change was not applied: handed %v, ended %+v", store.specs, done.Results)
+	}
+	if _, ok := in.State.Stores["influxdb"].Renames[key]; ok {
+		t.Error("a rename held back for its carrying change is recorded")
+	}
+	if said := linesOf(log.String(), "level=ERROR", `msg="rename failed"`, "is pending"); len(said) != 1 {
+		t.Errorf("the rename held back is not said:\n%s", log.String())
+	}
+
+	in.State.Stores["influxdb"].MarkApplied(alerts, when)
+	if done, _ = a.Apply(t.Context(), []Chosen{rename}); len(done.Results) != 1 || done.Results[0].Err != nil {
+		t.Errorf("once the change is applied the rename ended %+v", done.Results)
+	}
+	if _, ok := in.State.Stores["influxdb"].Renames[key]; !ok {
+		t.Error("once the change is applied the rename is not recorded")
+	}
+}

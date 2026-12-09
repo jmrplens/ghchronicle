@@ -226,7 +226,8 @@ in Go (`pruneRules`, `internal/migrate/prune.go`) and once as the SQL the file
 and Telegraf are handed, the two held to agree part by part. No tag changes and
 nothing is read again, so its `Reach` is `Current`, and `decide` and
 `Start.decideOne` take the kind before `Reach`, which would make it a note. It
-is never applied on its own, whatever `migrate: auto` says, nor by the Action.
+is never applied on its own, whatever `migrate: auto` says, nor by the Action's
+ordinary runs; only `-migrate -yes`, which the Action runs in `mode: migrate`.
 A start asks only bounded questions (the candidate read, and of Elasticsearch
 `teardown.Waiter`, GET alone), records it not needed only when the answer kept
 nothing that can become removable, and `-migrate` asks again in a store it was
@@ -265,10 +266,12 @@ the next `-migrate -yes` writes back every table a rewrite left set aside,
 whether or not anything pending still names it (`StorePlan.Unwritten`, chosen
 as `Chosen.Rewrite`, a pass naming nothing), since a rename found by a table
 short of its rows is found no more; every start warns of each. Until then the
-plan keeps a prune pending while either spool waits, a rename while a rewrite
-of any table with `full_name` waits (`RenameItem.Waiting`, which puts the rename
-in that table's pass, so it fails with the write-back and is counted again from
-the whole table), and a move while the rewrite of its table waits, applied
+plan keeps a prune pending while either spool waits, a rename while either
+spool of any table with `full_name` waits (`RenameItem.Waiting`, which puts the
+rename in that table's pass and asks the table again at apply: after a move's
+spool, written back by the move applied before it, it is counted from the whole
+table; with a rewrite's it fails with the write-back and is counted again by the
+next `-migrate -yes`), and a move while the rewrite of its table waits, applied
 after the pass that writes it back and never recorded not needed by a start; a
 change of the tag key there is unreachable until then.
 
@@ -295,7 +298,11 @@ the rename once every table carrying it is done. In a store whose refill
 carries a copy of a table with `full_name` back, which writes the old name's
 rows with the rest, its prunes and renames follow the refill, the carried
 tables read too, and while that refill is still owed the renames there remove
-nothing (`afterCarry`). A start reads each
+nothing (`afterCarry`). Such a rename is pending even with nothing doubled, and
+so never recorded not needed by `SettleRenames` (`RenameItem.Carries`, the
+carrying changes owed there or pending in the same plan), and one whose
+carrying change was not applied, held back or refused, is held back with it
+(`carryToCome`). A start reads each
 store's last thirty days, asks GitHub nothing, applies nothing and warns. The
 duties of every destructive step hold here too, and `migrate_rename_test.go` is
 its run against the real stores.

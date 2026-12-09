@@ -2879,9 +2879,11 @@ into one row (`gh_notification`, `gh_artifact`, `gh_code_scanning_analysis`,
 left and listed: a smaller count does not replace it. Each store removes the
 rows as it removes a prune's, in the same pass over each table, and the rename
 is recorded once every table was done. In a store that owes a refill which
-writes a copy of the old rows back, the old name's among them, the rows are
-removed after the refill, the tables it wrote read as well, and while that
-refill is still owed the rename waits for the `-migrate -yes` that pays it.
+writes a copy of the old rows back, the old name's among them, or where a
+change pending in the same plan leaves one, the rename is pending even when
+nothing is held twice yet, the rows are removed after the refill, the tables it
+wrote read as well, and while that refill is still owed, or the change is not
+applied, the rename waits for the `-migrate -yes` that pays it.
 Graphite and InfluxDB 2 are a note, and Loki, OTLP and the Prometheus exporter
 keep nothing to remove. The SQL file is written one `DO` block per measurement
 that carries `full_name`, each a single `DELETE` that compares the same columns

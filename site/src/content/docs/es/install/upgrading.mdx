@@ -338,10 +338,12 @@ y `gh_rule_failure`) un par cuya fila antigua cuenta más se deja y se lista: un
 cuenta menor no la sustituye. Cada almacén quita las filas igual que las de una
 poda, en la misma pasada por cada tabla, y el cambio se anota cuando todas las
 tablas están hechas. En un almacén que debe una relectura que reescribe una
-copia de las filas antiguas, las del nombre antiguo entre ellas, las filas se
-quitan después de la relectura, leyendo también las tablas que escribió, y
-mientras esa relectura se siga debiendo el cambio espera al `-migrate -yes` que
-la paga. Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el exportador de
+copia de las filas antiguas, las del nombre antiguo entre ellas, o donde la
+deja un cambio pendiente en el mismo plan, el cambio de nombre queda pendiente
+aunque todavía no haya nada guardado dos veces, las filas se quitan después de
+la relectura, leyendo también las tablas que escribió, y mientras esa relectura
+se siga debiendo, o el cambio no esté aplicado, el cambio de nombre espera al
+`-migrate -yes` que la paga. Graphite e InfluxDB 2 son una nota, y Loki, OTLP y el exportador de
 Prometheus no guardan nada que quitar. En el fichero SQL se escribe un bloque
 `DO` por cada medida que lleva `full_name`, cada uno un único `DELETE` que
 compara las mismas columnas y no hace nada donde la tabla no está; una columna

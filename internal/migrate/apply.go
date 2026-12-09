@@ -150,7 +150,8 @@ var ErrNoRefill = errors.New("this build cannot read the history again: run a ba
 // The prunes and the renames follow every other item, and the moves that wait
 // for a rewrite of their table follow them; in a store whose refill carries a
 // copy of a table with full_name back, all of those follow the refill (see
-// afterCarry).
+// afterCarry), and a rename whose carrying change is still not applied there
+// is held back (see carryToCome).
 func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) {
 	done := Outcomes{Results: make([]Result, 0, len(chosen))}
 	var prunes, waiting []Chosen
@@ -175,17 +176,28 @@ func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) 
 	// A store whose refill writes back a copy of a table with full_name
 	// removes a rename's rows after it: the copy holds the old name's rows
 	// as they were, and removed first they would be written back.
+	// A rename whose carrying change was not applied waits for it whatever
+	// it was found to hold.
 	carried := map[string][]string{}
-	for _, c := range prunes {
-		if c.Rename != nil {
-			if owed := a.carryOwed(c.Store, a.State.Stores[c.Store]); len(owed) > 0 {
-				carried[c.Store] = owed
-			}
+	var heldBack []Result
+	prunes = slices.DeleteFunc(prunes, func(c Chosen) bool {
+		if c.Rename == nil {
+			return false
 		}
-	}
+		if owed := a.carryOwed(c.Store, a.State.Stores[c.Store]); len(owed) > 0 {
+			carried[c.Store] = owed
+			return false
+		}
+		if r := a.carryToCome(c); r != nil {
+			heldBack = append(heldBack, *r)
+			return true
+		}
+		return false
+	})
 	prunes, laterPrunes := split(prunes, carried)
 	waiting, laterWaiting := split(waiting, carried)
 	done.Results = append(done.Results, a.prune(ctx, prunes)...)
+	done.Results = append(done.Results, heldBack...)
 	done.Results = append(done.Results, a.moved(ctx, waiting)...)
 	done.Refill = a.refill(ctx)
 	if len(carried) > 0 {
@@ -477,13 +489,25 @@ func (a Applying) renameDrops(ctx context.Context, p pruning, c Chosen, sets map
 		}
 		return nil
 	}
-	d, err := doubledIn(ctx, f, rn, slices.Sorted(maps.Keys(c.Rename.Doubled)))
+	// A table the plan counted short, set aside by a rewrite or by a move,
+	// is asked again with the rest: a move's spool was written back by the
+	// move, applied before this, so the table answers whole now, and a
+	// table it answered short of is only ever read again here.
+	asked := slices.Sorted(maps.Keys(c.Rename.Doubled))
+	for _, m := range c.Rename.Waiting {
+		if !slices.Contains(asked, m) {
+			asked = append(asked, m)
+		}
+	}
+	d, err := doubledIn(ctx, f, rn, asked)
 	if err != nil {
 		return &Result{Chosen: c, Err: fmt.Errorf("%w: %w", teardown.ErrUntouched, err)}
 	}
-	// A table a rewrite left set aside gets a set whatever it was found to
-	// hold, so that its pass writes the spool back and the rename, failed
-	// with it, is counted again from the whole table.
+	// A waiting table gets a set whatever it was found to hold. Its pass
+	// refuses while a move's spool is still unfinished, and writes a
+	// rewrite's spool back alone, failing the rename with a ResumedError, so
+	// that it is counted again from the whole table: either way the rename
+	// is not recorded on a count of a short table.
 	tables := slices.Sorted(maps.Keys(d.drop))
 	for _, m := range c.Rename.Waiting {
 		if !slices.Contains(tables, m) {
@@ -657,13 +681,58 @@ func (a Applying) carryOwed(store string, rec *run.StoreRecord) []string {
 	}
 	var out []string
 	for _, id := range rec.Refill.Migrations {
-		m, known := registered(id)
-		if known && len(m.Carry) > 0 && slices.Contains(Named(), m.Measurement) && !slices.Contains(out, m.Measurement) {
-			out = append(out, m.Measurement)
+		if m, ok := carriesNamed(id); ok && !slices.Contains(out, m) {
+			out = append(out, m)
 		}
 	}
 	slices.Sort(out)
 	return out
+}
+
+// carriesNamed is the measurement a change writes back from a copy of its old
+// rows once its refill is paid, when that measurement has a full_name tag,
+// so that the copy holds a renamed repository's rows under its old name.
+func carriesNamed(id string) (string, bool) {
+	m, known := registered(id)
+	if !known || len(m.Carry) == 0 || !slices.Contains(Named(), m.Measurement) {
+		return "", false
+	}
+	return m.Measurement, true
+}
+
+// carryToCome fails a rename the plan found a carrying change pending for, in
+// a store a copy can be read back from, when that change is still not applied
+// there: this -migrate -yes did not apply it, held back or refused, so no
+// refill of it is owed yet, and whatever applies it later writes the old
+// name's rows of its copy back after the rename was recorded removed. Nil
+// once every such change is applied.
+func (a Applying) carryToCome(c Chosen) *Result {
+	if len(c.Rename.Carries) == 0 || a.Rows[c.Store] == nil {
+		return nil
+	}
+	rec := a.State.Stores[c.Store]
+	if rec != nil && rec.Destination != c.Destination {
+		rec = nil
+	}
+	var toCome []string
+	for _, id := range c.Rename.Carries {
+		if _, applied := appliedOn(rec, id); applied {
+			continue
+		}
+		if m, ok := carriesNamed(id); ok && !slices.Contains(toCome, m) {
+			toCome = append(toCome, m)
+		}
+	}
+	if len(toCome) == 0 {
+		return nil
+	}
+	slices.Sort(toCome)
+	err := fmt.Errorf("%w: held back while the change of %s is pending in %s, since applying it writes the old "+
+		"name's rows of its copy back; run -migrate -yes again once it is applied", teardown.ErrUntouched,
+		quoted(toCome), c.Store)
+	a.Log.Error("rename failed", "sink", c.Store, "id", c.Rename.Rename.RepoID, "from", c.Rename.Rename.From,
+		"to", c.Rename.Rename.To, "err", err, "resume", a.Resume)
+	return &Result{Chosen: c, Err: err}
 }
 
 // renameSets is what the sets that carried a rename's rows did: the rows each
