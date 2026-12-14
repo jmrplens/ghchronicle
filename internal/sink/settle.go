@@ -265,7 +265,7 @@ func shapedBack(p Point, carry map[string]string) Point {
 		switch v := p.Fields[field].(type) {
 		case string:
 			if v != "" {
-				tags[tag] = v
+				tags[tag] = spelledBefore(p.Measurement, tag, v)
 			}
 		case bool:
 			tags[tag] = strconv.FormatBool(v)
@@ -273,6 +273,22 @@ func shapedBack(p Point, carry map[string]string) Point {
 	}
 	p.Tags = tags
 	return p
+}
+
+// spelledBefore is a value as the release before its reshape spelled the
+// tag, where the field spells it otherwise. 2.12.0 spells an app that wrote a
+// discussion or a discussion comment with the [bot] REST gives it, as the pull
+// request rows always did, and up to 2.11.0 the author tag of both held
+// GraphQL's login, which leaves it off. Put back as the field spells it, a
+// store that still holds the tag got every app's discussion and comment read
+// again as a second row beside the first, and Graphite and InfluxDB 2, which
+// keep the old shape for good, kept both. No person's login holds a bracket,
+// so the suffix is only ever an app's.
+func spelledBefore(measurement, tag, value string) string {
+	if tag == "author" && (measurement == "gh_discussion" || measurement == "gh_discussion_comment") {
+		return strings.TrimSuffix(value, "[bot]")
+	}
+	return value
 }
 
 // oneEach keeps one point of each identity, so the store is never handed a row

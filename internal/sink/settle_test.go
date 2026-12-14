@@ -462,3 +462,50 @@ func TestAStoreNotYetReshapedStillDoublesAMilestoneClosedInTheDay(t *testing.T) 
 		t.Errorf("the store reshaped got %d identities for the day, want 1: %v", len(got), got)
 	}
 }
+
+// TestAnAppsDiscussionGoesBackAsTheOldShapeSpelledIt: 2.12.0 spells an app
+// that wrote a discussion or a comment with [bot], and up to 2.11.0 the author
+// tag held GraphQL's login without it, so a store in the old shape is handed
+// the tag as it holds it, or the item read again is a second row beside the
+// first. The field keeps the new spelling, and no other measurement's tag is
+// respelled: the pull request rows always carried [bot].
+func TestAnAppsDiscussionGoesBackAsTheOldShapeSpelledIt(t *testing.T) {
+	t.Parallel()
+	inner := &recorder{name: "graphite"}
+	s := Settle(inner, nil).(*Settled)
+	carry := map[string]string{"author": "author_login"}
+	s.Shape(map[string]map[string]string{
+		"gh_discussion": carry, "gh_discussion_comment": carry, "gh_pull_request": carry,
+	})
+	point := func(measurement, number, login string) Point {
+		return Point{
+			Measurement: measurement, Time: second,
+			Tags:   map[string]string{"full_name": "o/r", "number": number},
+			Fields: map[string]any{"author_login": login},
+		}
+	}
+	batch := []Point{
+		point("gh_discussion", "1", "github-actions[bot]"),
+		point("gh_discussion_comment", "2", "github-actions[bot]"),
+		point("gh_discussion_comment", "3", "carol"),
+		point("gh_discussion_comment", "4", "(ghost)"),
+		point("gh_pull_request", "5", "dependabot[bot]"),
+	}
+	if _, err := s.Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"1": {"github-actions", "github-actions[bot]"},
+		"2": {"github-actions", "github-actions[bot]"},
+		"3": {"carol", "carol"},
+		"4": {"(ghost)", "(ghost)"},
+		"5": {"dependabot[bot]", "dependabot[bot]"},
+	}
+	for _, p := range inner.writes[0] {
+		w := want[p.Tags["number"]]
+		if p.Tags["author"] != w[0] || p.Fields["author_login"] != w[1] {
+			t.Errorf("%s #%s went back as author=%q with author_login %v, want %q and %q",
+				p.Measurement, p.Tags["number"], p.Tags["author"], p.Fields["author_login"], w[0], w[1])
+		}
+	}
+}
