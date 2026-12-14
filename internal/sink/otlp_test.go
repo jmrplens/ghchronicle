@@ -169,7 +169,7 @@ func TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed(t *testing.T
 		if n, _ := numeric(p.Fields["cert_days_left"]); n != 89 {
 			t.Errorf("the series republished says %v days left, want the renewal's 89", p.Fields["cert_days_left"])
 		}
-		if _, labelled := p.Tags["cert_state"]; labelled {
+		if _, isLabel := p.Tags["cert_state"]; isLabel {
 			t.Errorf("the certificate's state is a label of the gauge: %v", p.Tags)
 		}
 	}
