@@ -152,3 +152,33 @@ func countPath(requests []recorded, path string) int {
 	}
 	return n
 }
+
+// assertTheForksSayWhichGitHubCounts: the fake's REST fork list holds a fork,
+// mallory's, that its GraphQL list does not, which is what an account GitHub
+// hides looks like (on 2026-12-14, nine of jmrplens/phonometry's 34). Through
+// the binary, it is written listed and hidden and counts 0; the two GitHub
+// counts are listed, not hidden, and count 1.
+func assertTheForksSayWhichGitHubCounts(t *testing.T, points []point) {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, p := range points {
+		if p.Measurement != "gh_fork" {
+			continue
+		}
+		by := p.Tags["by"]
+		seen[by] = true
+		hidden := by == "mallory"
+		forks := 1.0
+		if hidden {
+			forks = 0
+		}
+		if p.Fields["listed"] != true || p.Fields["hidden"] != hidden || p.Fields["forks"] != forks {
+			t.Errorf("%s's fork = %v, want listed, hidden %v and forks %v", by, p.Fields, hidden, forks)
+		}
+	}
+	for _, by := range []string{"alice", "bob", "mallory"} {
+		if !seen[by] {
+			t.Errorf("no gh_fork row of %s's fork", by)
+		}
+	}
+}

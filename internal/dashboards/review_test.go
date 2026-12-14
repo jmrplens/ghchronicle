@@ -869,29 +869,41 @@ func TestASummedClimbStartsFromZeroRatherThanNull(t *testing.T) {
 	}
 }
 
-// TestTheForkClimbIsTheStatementItWas: the climb was generalised so the star
-// curve could sum a day's count, and the forks, one row per fork, pass
-// COUNT(*) on both sides. The five dashboard files are what a user imports,
-// so the generalisation must not have touched a byte of the fork curve.
-func TestTheForkClimbIsTheStatementItWas(t *testing.T) {
+// TestTheForkClimbCountsTheForksGitHubCounts: the climb was generalised so the
+// star curve could sum a day's count, and the forks, one row per fork, pass
+// COUNT(*) on both sides. Since 2.12.0 both sides count only the forks GitHub
+// counts, listed and not hidden: the curve counted every fork row ever
+// written, 22 above GitHub's counts over six repositories on 2026-12-14. The
+// five dashboard files are what a user imports, so every byte of the
+// statement is pinned.
+func TestTheForkClimbCountsTheForksGitHubCounts(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
 		"influxdb": `SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time < $__timeFrom() ` +
-			`AND repo IN (${repo:singlequote})) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
+			`AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
 			`(SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, COUNT(*) AS n ` +
-			`FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ` +
+			`FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1 GROUP BY 1 ` +
 			`UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ` +
 			`ORDER BY time`,
 		"postgres": `SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time < $__timeFrom() ` +
-			`AND repo IN (${repo:sqlstring})) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
+			`AND repo IN (${repo:sqlstring}) AND listed = true AND forks = 1) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
 			`(SELECT time, SUM(n) AS n FROM (SELECT $__timeGroupAlias(time, $__interval), ` +
-			`COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) ` +
+			`COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND listed = true AND forks = 1 ` +
 			`GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) ` +
 			`a GROUP BY 1) x ORDER BY time`,
 	}
 	for store, sql := range want {
 		if got := sqlOf(t, mustPanel(t, rendered(t, store), "Forks over time")); got != sql {
 			t.Errorf("%s: the fork curve changed:\n got %s\nwant %s", store, got, sql)
+		}
+	}
+	// The planning panels count the same forks, in every store that can
+	// filter on a field.
+	for _, store := range []string{"influxdb", "postgres"} {
+		for _, title := range []string{"Forks gained over time", "Forks"} {
+			if sql := sqlOf(t, mustPanel(t, rendered(t, store), title)); !strings.Contains(sql, forkCounted) {
+				t.Errorf("%s: %s counts forks GitHub does not: %s", store, title, sql)
+			}
 		}
 	}
 }

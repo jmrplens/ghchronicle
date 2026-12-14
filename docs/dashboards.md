@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 175 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 175 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 175 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 175 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 175 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 176 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 176 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 176 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 176 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 176 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 175 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 176 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Contributions | 11 | 11 | 10 | 10 | 6 | 11 |
 | Pull requests and issues | 14 | 14 | 14 | 14 | 10 | 14 |
 | Continuous integration | 15 | 15 | 13 | 13 | 10 | 15 |
-| Code | 9 | 9 | 8 | 8 | 8 | 9 |
+| Code | 10 | 10 | 9 | 9 | 9 | 10 |
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
@@ -45,7 +45,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Inventory | 17 | 17 | 16 | 16 | 15 | 17 |
 | Profile and sponsorship | 10 | 10 | 10 | 10 | 10 | 10 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **173** | **173** | **167** | **159** | **144** | **173** |
+| **Total** | **174** | **174** | **168** | **160** | **145** | **174** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -622,9 +622,14 @@ read 481, the 402 of the 56 repositories collected and 79 of the 17 archived.
 
 Forks over time is a running count as well in InfluxDB and PostgreSQL, from
 `gh_fork`, each fork dated when it was made, so it too reaches back past the day
-the collector started rather than beginning at the first snapshot. The other
-three draw the fork count each sweep read, from the day the collector or the
-exporter started. Both curves are drawn to both edges of the
+the collector started rather than beginning at the first snapshot. It counts the
+forks GitHub counts, the rows `listed` true and not `hidden`: a fork deleted
+since, or one of an account GitHub hides, keeps its row and leaves the curve,
+which can sit one or two below GitHub's count, since that also counts forks no
+list shows. Before 2.12.0 it counted every fork row ever written, 22 above
+GitHub's counts over six repositories on 2026-12-14. Forks gained over time and
+the Forks table count the same forks. The other three draw the fork count each
+sweep read, from the day the collector or the exporter started. Both curves are drawn to both edges of the
 range: a running count over dated rows has a point only where a row is, so a
 fork curve over a quiet month was a line from the first fork to the last and
 blank on either side, which reads as collection having stopped. Each end carries

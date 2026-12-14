@@ -240,7 +240,15 @@ a column the first time a row carries it, so a query naming one that no row has
 written fails at planning. A release that adds a field does that to an existing
 database until the family that writes it has swept once: `gh_fork.seconds_to_push`
 and `gh_artifact_total.live_count` were two, which the Forks and "Artifact
-storage counted" panels name, and the `forks` family runs every twelve hours. A
+storage counted" panels name, and the `forks` family runs every twelve hours.
+`gh_fork.listed`, which every fork panel names since 2.12.0, is the exception:
+while a repository with forks has no fork list in the state file the family is
+due at once and starts before any other slow family waiting its turn, so the
+first sweep after the upgrade writes it. Only where some repository collected
+still has a fork, though: on an account whose every fork was deleted before
+2.12.0 no fork row is written again, the column never exists, and the fork
+panels are refused in InfluxDB 3 and PostgreSQL until somebody forks one of its
+repositories. A
 release that adds a measurement a panel joins does the same to the whole panel,
 in PostgreSQL as well, where the table rather than the column is missing: the
 "Work elsewhere" table joins `gh_upstream_repo` for each repository's stars, and
@@ -312,20 +320,22 @@ A family that is not due yet simply does not appear.
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
 > repositories that only an inbox thread since gone had named, and the fixes
-> whose merge is read upstream once the advisory's fork is deleted. `commit_head`
-> holds which commits were written: without it the last thirty days are written
-> again, and one whose branch, author or signature changed gets a second row.
-> `stores` is what the file records of each store, a refill a migration still
-> owes among it, and without it nothing reads that history back until a
-> `-backfill -families` does. `open_alerts` holds the Dependabot alerts last
-> seen open: one GitHub withdraws while the file is gone is never asked about by
-> number, and its row stays open. `repo_ids` and `renames` are each
-> repository's id and the renames found: a repository renamed while the file
-> is gone is read as a new one under its new name, and an `exclude` entry
-> naming its old name no longer excludes it. `held_runs` are the runs waiting
-> for approval and the failures waiting for their job listing: one approved or
-> closed while the file is gone gets no row. See
-> [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
+> whose merge is read upstream once the advisory's fork is deleted.
+> `commit_head` holds which commits were written: without it the last thirty
+> days are written again, and one whose branch, author or signature changed gets
+> a second row. `stores` is what the file records of each store, a refill a
+> migration still owes among it, and without it nothing reads that history back
+> until a `-backfill -families` does. `open_alerts` holds the Dependabot alerts
+> last seen open: one GitHub withdraws while the file is gone is never asked
+> about by number, and its row stays open. `repo_ids` and `renames` are each
+> repository's id and the renames found: a repository renamed while the file is
+> gone is read as a new one under its new name, and an `exclude` entry naming
+> its old name no longer excludes it. `held_runs` are the runs waiting for
+> approval and the failures waiting for their job listing: one approved or
+> closed while the file is gone gets no row. `fork_lists` holds the forks last
+> listed of each repository: one deleted while the file is gone is never written
+> gone, and the fork panels keep counting it. See [the state
+> file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 

@@ -239,6 +239,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertEveryFamilyIsRepresented(t, points)
 	assertOneShapeNamesEveryRepository(t, points)
 	assertTheForkWasFiltered(t, points)
+	assertTheForksSayWhichGitHubCounts(t, points)
 	assertDatingRulesSurvived(t, points)
 	assertStarDaysWereWritten(t, points, time.Now())
 	assertOneValuePerIdentity(t, points, "gh_contribution_day")

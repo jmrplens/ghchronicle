@@ -335,6 +335,20 @@ var Registry = []Migration{
 			"end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, " +
 			"and a row is removed only where the store holds the row that replaces it",
 	},
+	// No tag changes: forks keeps its name and its key, and what it counts
+	// changes. Measured on 2026-12-14 against production: 131 fork rows over
+	// 17 repositories, 22 above GitHub's counts over six of them, 14 of
+	// accounts GitHub hides and 10 of forks deleted since they were read
+	// (two are both: listed by REST once and by neither now). A fork deleted
+	// before the upgrade is in no read to compare with, so its row keeps 1.
+	{
+		ID: "2.12.0/gh_fork/forks", Release: release2120,
+		Measurement: "gh_fork", Kind: Value,
+		Families: []string{"forks"}, Account: "owner", Reach: Current,
+		Why: "forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was " +
+			"deleted, beside the new fields listed and hidden, and the rows of forks deleted before the " +
+			"upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them",
+	},
 }
 
 // MigrationFold is the fold a Reshape entry declares of its own.

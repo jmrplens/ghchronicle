@@ -227,6 +227,7 @@ func (f *Filter) ownedRepos(ctx context.Context, c *ghapi.Client) ([]Repo, error
 				// still read per repository.
 				HasDiscussions bool      `json:"has_discussions"`
 				HasPages       bool      `json:"has_pages"`
+				Forks          int       `json:"forks_count"`
 				CreatedAt      time.Time `json:"created_at"`
 				Owner          struct {
 					Login string `json:"login"`
@@ -247,7 +248,7 @@ func (f *Filter) ownedRepos(ctx context.Context, c *ghapi.Client) ([]Repo, error
 				out = append(out, Repo{
 					ID: r.ID, Owner: r.Owner.Login, Name: r.Name, FullName: r.FullName,
 					Private: r.Private, Fork: r.Fork, Archived: r.Archived,
-					HasDiscussions: r.HasDiscussions, HasPages: r.HasPages, CreatedAt: r.CreatedAt,
+					HasDiscussions: r.HasDiscussions, HasPages: r.HasPages, Forks: r.Forks, CreatedAt: r.CreatedAt,
 				})
 			}
 			if len(batch) < 100 {
@@ -339,6 +340,7 @@ func askNamed(ctx context.Context, c *ghapi.Client, full string, byID map[int64]
 		Archived       bool      `json:"archived"`
 		HasDiscussions bool      `json:"has_discussions"`
 		HasPages       bool      `json:"has_pages"`
+		Forks          int       `json:"forks_count"`
 		CreatedAt      time.Time `json:"created_at"`
 	}
 	if _, _, err := c.GetJSON(ctx, "/repos/"+full, &r, ""); err != nil && !isSkippable(err) {
@@ -348,7 +350,7 @@ func askNamed(ctx context.Context, c *ghapi.Client, full string, byID map[int64]
 	repo := Repo{
 		ID: r.ID, Owner: owner, Name: name, FullName: full,
 		Private: r.Private, Fork: r.Fork, Archived: r.Archived,
-		HasDiscussions: r.HasDiscussions, HasPages: r.HasPages, CreatedAt: r.CreatedAt,
+		HasDiscussions: r.HasDiscussions, HasPages: r.HasPages, Forks: r.Forks, CreatedAt: r.CreatedAt,
 	}
 	nowOwner, nowName, named := strings.Cut(r.FullName, "/")
 	if r.ID == 0 || !named || strings.EqualFold(r.FullName, full) {

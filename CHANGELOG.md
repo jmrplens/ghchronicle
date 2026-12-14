@@ -13,7 +13,7 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
-## 2.12.0 - unreleased
+## 2.12.0 - 2026-12-14
 
 - **The discussions the account opened in other people's repositories are work
   elsewhere.** `gh_external_contribution` takes `discussion` as a `kind` beside

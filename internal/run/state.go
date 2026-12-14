@@ -113,6 +113,11 @@ import (
 //     the runs that concluded and could not be written yet, a failure whose
 //     job listing did not answer among them, asked about until a pass writes
 //     them. See collect.HeldRun and collect.Holding.Unwritten.
+//   - fork_lists: each repository's forks as the last pass that read its REST
+//     fork list to the end wrote them, by repository id in decimal, so a
+//     fork a later whole read no longer finds is written once as gone. Absent
+//     keeps nothing, which is every repository after an upgrade to 2.12.0: a
+//     fork deleted before it keeps its row as it was. See collect.ForkList.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -174,6 +179,14 @@ type State struct {
 	// HeldRuns is the runs waiting for approval, by the decimal id of their
 	// repository, which a rename does not change.
 	HeldRuns map[string][]collect.HeldRun `json:"held_runs,omitempty"`
+	// ForkLists is each repository's forks as the last pass that read its
+	// REST fork list to the end wrote them, by the decimal id of the
+	// repository, which a rename does not change. It is what says a fork is
+	// gone: one remembered here that a later whole read no longer holds is
+	// written once with listed false. In the state file and not the cache
+	// file, since losing it loses that row of every fork deleted meanwhile.
+	// A repository no longer collected keeps its entry, which nothing reads.
+	ForkLists map[string]collect.ForkList `json:"fork_lists,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -517,6 +530,9 @@ func decodeState(b []byte) *State {
 	}
 	if s.HeldRuns == nil {
 		s.HeldRuns = map[string][]collect.HeldRun{}
+	}
+	if s.ForkLists == nil {
+		s.ForkLists = map[string]collect.ForkList{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}

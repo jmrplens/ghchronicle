@@ -23,6 +23,7 @@ var notByName = map[string]string{
 	"LastRun":        "per family, and the families' own records of refusals and stops",
 	"RepoIDs":        "by repository id, which a rename keeps; followRenames rewrites the name it holds",
 	"HeldRuns":       "by repository id, which a rename keeps",
+	"ForkLists":      "by repository id, which a rename keeps",
 	"Stores":         "by the sink's name in the configuration",
 	"Reported.Repos": "other people's repositories, which no listing of the account's finds renamed",
 	"Reported.Fixes": "by advisory and pull request, in other people's repositories",

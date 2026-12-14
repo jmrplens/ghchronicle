@@ -13,18 +13,98 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// Forks collects who forked a repository and when.
+// Forks collects who forked a repository and when, and whether GitHub still
+// counts each fork.
 //
 // The repository snapshot carries a fork count, which says how many but never
 // when or by whom. The list carries a creation date per fork and, unlike the
 // star list, it is short enough to walk in one page even after eight years.
+//
+// The REST list and GitHub's count disagree, and the count is what a reader
+// compares a curve with. Measured on 2026-12-14 against production: the REST
+// list of jmrplens/phonometry held 34 forks where GraphQL's held 25 and
+// forkCount said 25, and over six repositories the 131 stored rows sat 22
+// above GitHub's counts. Every fork REST lists and GraphQL does not belongs to
+// an account that answers 404 at /users/{login}, accounts GitHub hides, spam
+// among them (the nine phonometry extras were created in one quarter of an
+// hour), and ten stored rows were forks deleted since they were read, in
+// neither list. GraphQL's list is GitHub's count to the row; the count can sit
+// one above it, on two repositories, for a fork no list shows. So each row
+// says `listed`, true on every fork either list returned in the pass that
+// wrote it and false, written once, on a remembered fork that a read of the
+// REST list to its end no longer holds, and `hidden`, whether REST lists it
+// and GraphQL does not, and `forks` is 1 only for a fork that is listed and
+// not hidden, which is what lets Graphite, which cannot filter on a field,
+// count what GitHub counts.
+//
+// Both are current states on a row dated when the fork was made, the
+// exception CLAUDE.md makes for a value no store but SQL could join onto the
+// dated row: the curve has to combine each fork's date with whether it is
+// still counted, and a row per fork stamped now would be a series per fork
+// per sweep. A flip is rare and rewrites one row.
 type Forks struct {
 	Walk Walk
+	// Counted is what the forks batch listed of the repository through
+	// GraphQL, the list GitHub's own count follows. Nil where no batch asked,
+	// as the probe does: the rows then say nothing about hidden.
+	Counted *ForkCount
+	// Memory is the forks the state file remembers of the repository, each
+	// as a pass that read the REST list to its end last wrote it.
+	Memory []ForkSeen
 }
 
-// forkRow is one fork as the REST list reports it. The GraphQL batch in
-// audience.go converts its nodes into this shape, so both paths render a fork
-// through forkPoints and cannot drift apart.
+// ForkCount is one repository's fork list as GraphQL served it.
+type ForkCount struct {
+	rows []forkRow
+	// whole says the rows are every fork GraphQL lists, which is what lets a
+	// fork missing from them be called hidden.
+	whole bool
+}
+
+// ForkSeen is one fork as a pass last wrote it, which is what the state file
+// keeps of it: the whole row, because Elasticsearch replaces a document whole
+// and the row that says a fork is gone has to carry its stars, its push and
+// its url as they were.
+type ForkSeen struct {
+	FullName  string    `json:"full_name"`
+	By        string    `json:"by"`
+	CreatedAt time.Time `json:"created_at"`
+	PushedAt  time.Time `json:"pushed_at,omitzero"`
+	Stars     int       `json:"stars,omitempty"`
+	URL       string    `json:"url,omitempty"`
+	// Hidden is what the row last said, nil where it said nothing.
+	Hidden *bool `json:"hidden,omitempty"`
+}
+
+// ForkList is what the state file keeps of one repository's forks: when they
+// were last read, and every fork of the last REST list read to its end. A list
+// read in part changes no fork of it, since a fork missing from such a list is
+// not known to be gone.
+type ForkList struct {
+	Read  time.Time  `json:"read"`
+	Forks []ForkSeen `json:"forks,omitempty"`
+}
+
+// ForkPass is what one read of a repository's forks found.
+type ForkPass struct {
+	Points []sink.Point
+	// Memory is what the state file keeps of the repository from now on:
+	// every fork either list held, and every fork this pass wrote as gone,
+	// which leaves only once the row saying so reached every sink. Set only
+	// when Whole is.
+	Memory []ForkSeen
+	// Whole says the REST list was read to its end. A list that was not
+	// says nothing of a fork it does not hold, so the memory stays as the
+	// last whole read left it: a repository past the walk's 500 forks is
+	// never read whole and remembers nothing it did not before, and a list
+	// GitHub refused once does not cost the forks remembered of it.
+	Whole bool
+	// Gone is every remembered fork this pass wrote with listed false.
+	Gone []ForkSeen
+}
+
+// forkRow is one fork as the REST list reports it. The GraphQL lists are
+// converted into this shape, so both render a fork the same way.
 type forkRow struct {
 	FullName  string    `json:"full_name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -36,63 +116,264 @@ type forkRow struct {
 	} `json:"owner"`
 }
 
-func (f Forks) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) ([]sink.Point, error) {
-	var points []sink.Point
+// forkNode is one fork as GraphQL serves it, in the batch and in the walk of a
+// list longer than the batch reads.
+type forkNode struct {
+	NameWithOwner string    `json:"nameWithOwner"`
+	CreatedAt     time.Time `json:"createdAt"`
+	PushedAt      time.Time `json:"pushedAt"`
+	Stars         int       `json:"stargazerCount"`
+	URL           string    `json:"url"`
+	Owner         struct {
+		Login string `json:"login"`
+	} `json:"owner"`
+}
+
+// forkNodeFields is the selection both GraphQL reads ask of a fork.
+const forkNodeFields = "nodes { nameWithOwner createdAt pushedAt stargazerCount url owner { login } }"
+
+// forkRows converts GraphQL's nodes into the rows the REST list decodes.
+func forkRows(nodes []forkNode) []forkRow {
+	rows := make([]forkRow, 0, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		var row forkRow
+		row.FullName, row.CreatedAt, row.PushedAt = n.NameWithOwner, n.CreatedAt, n.PushedAt
+		row.Stars, row.HTMLURL, row.Owner.Login = n.Stars, n.URL, n.Owner.Login
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// Same reports whether two forks are one row: a fork's row is keyed by who
+// made it and when, never by its name, so a fork its owner renamed is the
+// same row under the new name.
+func (s ForkSeen) Same(o ForkSeen) bool {
+	return s.identity() == o.identity()
+}
+
+// identity is what a fork's row is keyed by beside the repository's tags:
+// the `by` tag and the row's time.
+func (s ForkSeen) identity() string {
+	return s.By + "@" + strconv.FormatInt(s.CreatedAt.UnixNano(), 10)
+}
+
+// seen is the row as the state file keeps it.
+func (f *forkRow) seen(hidden *bool) ForkSeen {
+	return ForkSeen{
+		FullName: f.FullName, By: f.Owner.Login, CreatedAt: f.CreatedAt, PushedAt: f.PushedAt,
+		Stars: f.Stars, URL: f.HTMLURL, Hidden: hidden,
+	}
+}
+
+// Collect reads the forks and renders them, for a caller that keeps no
+// memory and asked no batch: every fork REST lists, listed, and nothing said
+// about hidden.
+func (f Forks) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
+	pass, err := f.Read(ctx, c, repo, now)
+	return pass.Points, err
+}
+
+// Read reads the REST list, and GraphQL's past the batch's hundred, and
+// renders every fork either holds, and each remembered fork neither holds
+// once the REST list was read to its end.
+//
+// A repository whose GraphQL list could not be read whole past the batch
+// fails and writes nothing: a row without hidden would take the field out of
+// the fork's Elasticsearch document.
+func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) (ForkPass, error) {
+	counted := f.Counted
+	if counted != nil && !counted.whole {
+		more, err := f.countAll(ctx, c, repo)
+		if err != nil {
+			return ForkPass{}, err
+		}
+		counted = &more
+	}
+	rest, whole, restErr := f.restList(ctx, c, repo)
+
+	// Every comparison below is by the row's identity, who made the fork and
+	// when, and not by its name: a fork its owner renamed keeps its row, and
+	// read by name the old name in the memory was written gone after the new
+	// one was written listed, two points of one row of which the store kept
+	// the last, the fork GitHub still counts out of every curve.
+	in := map[string]bool{}
+	if counted != nil {
+		for i := range counted.rows {
+			in[counted.rows[i].seen(nil).identity()] = true
+		}
+	}
+	hidden := func(row *forkRow) *bool {
+		if counted == nil || !counted.whole {
+			return nil
+		}
+		h := !in[row.seen(nil).identity()]
+		return &h
+	}
+
+	var pass ForkPass
+	written := map[string]bool{}
+	var seen []ForkSeen
+	add := func(row *forkRow, hide *bool) {
+		s := row.seen(hide)
+		if written[s.identity()] {
+			return
+		}
+		written[s.identity()] = true
+		seen = append(seen, s)
+		pass.Points = append(pass.Points, forkPoint(s, repo, true))
+	}
+	for i := range rest {
+		add(&rest[i], hidden(&rest[i]))
+	}
+	if restErr != nil {
+		return pass, restErr
+	}
+	// A fork GraphQL lists and REST does not: REST lags a new fork, or the
+	// fork lies past the REST walk's bound. GitHub counts it either way.
+	if counted != nil {
+		notHidden := false
+		for i := range counted.rows {
+			add(&counted.rows[i], &notHidden)
+		}
+	}
+	if !whole {
+		return pass, nil
+	}
+	// The list was read to its end, so a remembered fork in neither list is
+	// gone: deleted, or its owner's account renamed, which REST lists under
+	// the new login, a row of its own. Written once, from the memory, and
+	// kept there until every sink took the row. A fork renamed by its owner
+	// is the row just written under its new name, and its old name leaves
+	// the memory with nothing written.
+	for _, m := range f.Memory {
+		if written[m.identity()] {
+			continue
+		}
+		written[m.identity()] = true
+		seen = append(seen, m)
+		pass.Gone = append(pass.Gone, m)
+		pass.Points = append(pass.Points, forkPoint(m, repo, false))
+	}
+	pass.Memory, pass.Whole = seen, true
+	return pass, nil
+}
+
+// restList reads the REST list oldest first, conditionally, to its end or the
+// walk's bound, and says whether it reached the end: a page shorter than a
+// hundred. A list GitHub refuses to show, or to page further, was not read to
+// its end, so no fork missing from it is called gone.
+func (f Forks) restList(ctx context.Context, c *ghapi.Client, repo Repo) ([]forkRow, bool, error) {
+	var rows []forkRow
 	most := f.Walk.limit(5)
 	for page := 1; page <= most; page++ {
 		var batch []forkRow
 		path := fmt.Sprintf("/repos/%s/forks?per_page=100&sort=oldest&page=%d", repo.FullName, page)
 		if _, _, err := c.GetJSON(ctx, path, &batch, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
-				break
+				return rows, false, nil
 			}
-			return points, err
+			return rows, false, err
 		}
-		if len(batch) == 0 {
-			break
-		}
-		points = append(points, forkPoints(batch, repo)...)
+		rows = append(rows, batch...)
 		if len(batch) < 100 {
-			break
+			return rows, true, nil
 		}
 	}
-	return points, nil
+	return rows, false, nil
 }
 
-// forkPoints stamps each fork at the moment it was created, so re-reading the
-// list rewrites the same rows rather than adding to them.
-func forkPoints(rows []forkRow, repo Repo) []sink.Point {
-	base := repoTags(repo.Owner, repo.Name)
-	points := make([]sink.Point, 0, len(rows))
-	for i := range rows {
-		f := &rows[i]
-		fields := map[string]any{"forks": 1, "stars": f.Stars}
-		// Whether the fork was ever pushed to separates a real derivative
-		// from a bookmark, which is most of them, and how long after the fork
-		// that last push came says how long it stayed a derivative. Negative
-		// when GitHub reports a push older than the fork itself, which is
-		// what a fork of a repository nobody has touched since looks like.
-		//
-		// Counted from the fork's own date rather than from now, because the
-		// row is dated at the fork. As `days_since_push` this was one more
-		// day every day, on a row dated whenever the fork was made: the value
-		// meant "when the sweep ran" rather than anything about the fork, and
-		// every rewrite cost a parquet file in the fork's original bucket,
-		// 569 files for 592 rows measured on 2026-09-17. What a reader wants,
-		// how long it has been idle, is that bucket's own arithmetic:
-		// now() less the row's time, less this.
-		if !f.PushedAt.IsZero() {
-			fields["seconds_to_push"] = int(f.PushedAt.Sub(f.CreatedAt).Seconds())
-			fields["advanced"] = f.PushedAt.After(f.CreatedAt.Add(time.Minute))
+// forkListQuery pages one repository's forks oldest first, for a list longer
+// than the hundred the batch reads.
+const forkListQuery = `
+query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    forks(first: $first, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      ` + forkNodeFields + `
+    }
+  }
+}`
+
+// countAll pages GraphQL's list of one repository, as far as the walk allows,
+// and says whether it reached the end.
+func (f Forks) countAll(ctx context.Context, c *ghapi.Client, repo Repo) (ForkCount, error) {
+	var out ForkCount
+	after, first := "", 100
+	most := f.Walk.limit(5)
+	for page := 1; page <= most; page++ {
+		var res struct {
+			Repository *struct {
+				Forks struct {
+					PageInfo pageInfo   `json:"pageInfo"`
+					Nodes    []forkNode `json:"nodes"`
+				} `json:"forks"`
+			} `json:"repository"`
 		}
-		points = append(points, sink.Point{
-			Measurement: "gh_fork",
-			Tags:        merge(base, map[string]string{"by": f.Owner.Login}),
-			Fields:      withURL(fields, f.HTMLURL),
-			Time:        f.CreatedAt,
-		})
+		vars := map[string]any{"owner": repo.Owner, "name": repo.Name, "first": first}
+		if after != "" {
+			vars["after"] = after
+		}
+		if err := c.GraphQL(ctx, forkListQuery, vars, &res); err != nil {
+			if n := smallerPage(err, first); n > 0 {
+				first = n
+				page--
+				continue
+			}
+			if isSkippableGraphQL(err) {
+				return out, nil
+			}
+			return out, err
+		}
+		if res.Repository == nil {
+			return out, nil
+		}
+		forks := res.Repository.Forks
+		out.rows = append(out.rows, forkRows(forks.Nodes)...)
+		if !forks.PageInfo.HasNextPage {
+			out.whole = true
+			return out, nil
+		}
+		after = forks.PageInfo.EndCursor
 	}
-	return points
+	return out, nil
+}
+
+// forkPoint stamps a fork at the moment it was created, so re-reading the
+// list rewrites the same row rather than adding to it.
+func forkPoint(f ForkSeen, repo Repo, listed bool) sink.Point {
+	counted := 0
+	if listed && (f.Hidden == nil || !*f.Hidden) {
+		counted = 1
+	}
+	fields := map[string]any{"forks": counted, "stars": f.Stars, "listed": listed}
+	if f.Hidden != nil {
+		fields["hidden"] = *f.Hidden
+	}
+	// Whether the fork was ever pushed to separates a real derivative from a
+	// bookmark, which is most of them, and how long after the fork that last
+	// push came says how long it stayed a derivative. Negative when GitHub
+	// reports a push older than the fork itself, which is what a fork of a
+	// repository nobody has touched since looks like.
+	//
+	// Counted from the fork's own date rather than from now, because the row
+	// is dated at the fork. As `days_since_push` this was one more day every
+	// day, on a row dated whenever the fork was made: the value meant "when
+	// the sweep ran" rather than anything about the fork, and every rewrite
+	// cost a parquet file in the fork's original bucket, 569 files for 592
+	// rows measured on 2026-09-17. What a reader wants, how long it has been
+	// idle, is that bucket's own arithmetic: now() less the row's time, less
+	// this.
+	if !f.PushedAt.IsZero() {
+		fields["seconds_to_push"] = int(f.PushedAt.Sub(f.CreatedAt).Seconds())
+		fields["advanced"] = f.PushedAt.After(f.CreatedAt.Add(time.Minute))
+	}
+	return sink.Point{
+		Measurement: "gh_fork",
+		Tags:        merge(repoTags(repo.Owner, repo.Name), map[string]string{"by": f.By}),
+		Fields:      withURL(fields, f.URL),
+		Time:        f.CreatedAt,
+	}
 }
 
 // Planning collects labels and milestones.

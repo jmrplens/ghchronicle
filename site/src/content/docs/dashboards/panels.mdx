@@ -278,9 +278,14 @@ read 481, the 402 of the 56 repositories collected and 79 of the 17 archived.
 
 Forks over time is a running count as well in InfluxDB and PostgreSQL, from
 `gh_fork`, each fork dated when it was made, so it too reaches back past the day
-the collector started rather than beginning at the first snapshot. The other
-three draw the fork count each sweep read, from the day the collector or the
-exporter started. Both curves are drawn to both edges of the
+the collector started rather than beginning at the first snapshot. It counts the
+forks GitHub counts, the rows `listed` true and not `hidden`: a fork deleted
+since, or one of an account GitHub hides, keeps its row and leaves the curve,
+which can sit one or two below GitHub's count, since that also counts forks no
+list shows. Before 2.12.0 it counted every fork row ever written, 22 above
+GitHub's counts over six repositories on 2026-12-14. Forks gained over time and
+the Forks table count the same forks. The other three draw the fork count each
+sweep read, from the day the collector or the exporter started. Both curves are drawn to both edges of the
 range: a running count over dated rows has a point only where a row is, so a
 fork curve over a quiet month was a line from the first fork to the last and
 blank on either side, which reads as collection having stopped. Each end carries

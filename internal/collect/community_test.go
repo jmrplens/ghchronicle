@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,270 @@ func TestForks(t *testing.T) {
 	carol := find(t, points, "gh_fork", map[string]string{"by": "carol"})
 	if carol.Fields["advanced"] != false || fieldInt(t, carol, "seconds_to_push") != -2*86400 {
 		t.Errorf("carol's fork = %v, want the two days GitHub reports its push before the fork", carol.Fields)
+	}
+}
+
+// forkFixture serves the REST fork list as forks.json, with dave's fork
+// added when the list is to hold one GraphQL does not, and pages GraphQL's
+// list of the repository from graphql_audience.json's three forks, in pages
+// of the size asked, when graphQLPages is set. ForkCount is what the batch
+// would have reported: the three forks, whole or not.
+func forkFixture(t *testing.T, withDave, graphQLPages bool) *fixtureServer {
+	t.Helper()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
+		var rows []map[string]any
+		if err := json.Unmarshal(fixture(t, "forks.json"), &rows); err != nil {
+			t.Fatal(err)
+		}
+		if withDave {
+			rows = append(rows, map[string]any{
+				"full_name": "dave/hello-world", "html_url": "https://github.com/dave/hello-world",
+				"owner": map[string]any{"login": "dave"}, "created_at": "2026-08-25T10:00:00Z",
+				"pushed_at": "2026-08-25T10:00:00Z", "stargazers_count": 0,
+			})
+		}
+		body, _ := json.Marshal(rows)
+		_, _ = w.Write(body)
+	})
+	if graphQLPages {
+		f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
+			if !strings.Contains(query, "forks(first: $first, after: $after") {
+				t.Errorf("not the fork list's query:\n%s", query)
+			}
+			var fx struct {
+				Data struct {
+					R0 struct {
+						Forks struct {
+							Nodes []json.RawMessage `json:"nodes"`
+						} `json:"forks"`
+					} `json:"r0"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(fixture(t, "graphql_audience.json"), &fx); err != nil {
+				t.Fatal(err)
+			}
+			nodes := fx.Data.R0.Forks.Nodes
+			from := 0
+			if after, _ := vars["after"].(string); after != "" {
+				from, _ = strconv.Atoi(after)
+			}
+			first := int(vars["first"].(float64))
+			to := min(from+first, len(nodes))
+			body, _ := json.Marshal(map[string]any{"data": map[string]any{"repository": map[string]any{
+				"forks": map[string]any{
+					"pageInfo": map[string]any{"hasNextPage": to < len(nodes), "endCursor": strconv.Itoa(to)},
+					"nodes":    nodes[from:to],
+				},
+			}}})
+			_, _ = w.Write(body)
+		})
+	}
+	return f
+}
+
+// counted is the batch's report of the three forks of graphql_audience.json.
+func counted(t *testing.T, whole bool) *ForkCount {
+	t.Helper()
+	var fx struct {
+		Data struct {
+			R0 audienceNode `json:"r0"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(fixture(t, "graphql_audience.json"), &fx); err != nil {
+		t.Fatal(err)
+	}
+	return &ForkCount{rows: forkRows(fx.Data.R0.Forks.Nodes), whole: whole}
+}
+
+// A fork REST lists and GitHub's GraphQL list does not is one GitHub does not
+// count: on 2026-12-14, 34 REST forks of jmrplens/phonometry against 25 in
+// GraphQL and in its forkCount, every extra of an account answering 404. It is
+// written hidden and counts 0; the others count 1; all four are listed.
+func TestAForkGitHubDoesNotCountIsHidden(t *testing.T) {
+	t.Parallel()
+	f := forkFixture(t, true, false)
+	pass, err := Forks{Counted: counted(t, true)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, pass.Points)
+	if len(pass.Points) != 4 {
+		t.Fatalf("got %d forks, want 4", len(pass.Points))
+	}
+	for _, p := range pass.Points {
+		hidden := p.Tags["by"] == "dave"
+		want := map[string]any{"listed": true, "hidden": hidden, "forks": 1}
+		if hidden {
+			want["forks"] = 0
+		}
+		for k, v := range want {
+			if p.Fields[k] != v {
+				t.Errorf("%s's fork: %s = %v, want %v", p.Tags["by"], k, p.Fields[k], v)
+			}
+		}
+	}
+	if len(pass.Memory) != 4 || len(pass.Gone) != 0 {
+		t.Errorf("memory %d, gone %v, want the four forks remembered and none gone", len(pass.Memory), pass.Gone)
+	}
+}
+
+// A GraphQL list longer than the batch's hundred is paged here, to its end;
+// one the walk cannot finish says nothing about hidden, since a fork missing
+// from part of the list is not known to be missing from it.
+func TestAForkListGraphQLCannotFinishSaysNothingOfHidden(t *testing.T) {
+	t.Parallel()
+	f := forkFixture(t, true, true)
+	pass, err := Forks{Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dave := find(t, pass.Points, "gh_fork", map[string]string{"by": "dave"}); dave.Fields["hidden"] != true {
+		t.Errorf("paged to its end, the list still did not call dave's fork hidden: %v", dave.Fields)
+	}
+	if n := len(f.calls("/graphql")); n != 1 {
+		t.Errorf("paged GraphQL %d times, want once for three forks", n)
+	}
+
+	// A walk of one page asked for a list served ten at a time, so ten is
+	// what it reads, which leaves it unfinished.
+	f = forkFixture(t, true, true)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"forks":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[]}}}}`))
+	})
+	pass, err = Forks{Walk: Walk{Pages: 1}, Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pass.Points {
+		if hasField(p, "hidden") || p.Fields["forks"] != 1 || p.Fields["listed"] != true {
+			t.Errorf("%s's fork from a list not read whole = %v, want listed, counted and no hidden", p.Tags["by"], p.Fields)
+		}
+	}
+
+	// And one GraphQL fails to page writes nothing at all.
+	f = forkFixture(t, true, false)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"errors":[{"type":"INTERNAL","message":"boom"}]}`))
+	})
+	pass, err = Forks{Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err == nil || len(pass.Points) != 0 {
+		t.Errorf("a GraphQL list that failed: %d rows and %v, want none and the error", len(pass.Points), err)
+	}
+}
+
+// A fork GraphQL lists and REST does not, because REST lags a new fork or the
+// fork lies past its bound, is one GitHub counts, and is written.
+func TestAForkOnlyGraphQLListsIsWritten(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	})
+	pass, err := Forks{Counted: counted(t, true)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Points) != 3 || len(pass.Memory) != 3 {
+		t.Fatalf("got %d forks and %d remembered, want the 3 GraphQL lists", len(pass.Points), len(pass.Memory))
+	}
+	for _, p := range pass.Points {
+		if p.Fields["listed"] != true || p.Fields["hidden"] != false || p.Fields["forks"] != 1 {
+			t.Errorf("%s's fork = %v", p.Tags["by"], p.Fields)
+		}
+	}
+}
+
+// A fork the state file remembers and neither list holds any longer is gone,
+// deleted or renamed with its owner, and is written once with listed false and
+// every field it was last written with, since Elasticsearch replaces a
+// document whole. Only once the REST list was read to its end: a fork missing
+// from a list read in part is not known to be gone, and such a list offers no
+// memory to keep, so the runner keeps the one it had.
+func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
+	t.Parallel()
+	notHidden := false
+	erin := ForkSeen{
+		FullName: "erin/hello-world", By: "erin", CreatedAt: time.Date(2025, 5, 1, 9, 0, 0, 0, time.UTC),
+		PushedAt: time.Date(2025, 5, 3, 9, 0, 0, 0, time.UTC), Stars: 4,
+		URL: "https://github.com/erin/hello-world", Hidden: &notHidden,
+	}
+	f := forkFixture(t, false, false)
+	pass, err := Forks{Counted: counted(t, true), Memory: []ForkSeen{erin}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := find(t, pass.Points, "gh_fork", map[string]string{"by": "erin"})
+	want := map[string]any{
+		"listed": false, "hidden": false, "forks": 0, "stars": 4, "seconds_to_push": 2 * 86400,
+		"advanced": true, "url": "https://github.com/erin/hello-world",
+	}
+	for k, v := range want {
+		if gone.Fields[k] != v {
+			t.Errorf("the gone fork: %s = %v, want %v", k, gone.Fields[k], v)
+		}
+	}
+	if !gone.Time.Equal(erin.CreatedAt) {
+		t.Errorf("the gone fork is dated %s, want when it was made, %s", gone.Time, erin.CreatedAt)
+	}
+	if len(pass.Gone) != 1 || !pass.Gone[0].Same(erin) || len(pass.Memory) != 4 || !pass.Whole {
+		t.Errorf("gone %v, memory %d, want erin gone and still remembered beside the three", pass.Gone, len(pass.Memory))
+	}
+
+	// Past the walk's bound: every page full, so the end is never reached.
+	f = newFixtureServer(t)
+	accountForkPages(t, f, map[string]int{"1": 100, "2": 100})
+	pass, err = Forks{Walk: Walk{Pages: 2}, Memory: []ForkSeen{erin}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Points) != 200 || len(pass.Gone) != 0 || len(pass.Memory) != 0 || pass.Whole {
+		t.Errorf("a list past its bound wrote %d rows, %v gone and kept %d, whole %v; want 200, none, nothing and not whole",
+			len(pass.Points), pass.Gone, len(pass.Memory), pass.Whole)
+	}
+}
+
+// A fork its owner renamed in place is the same row under its new name: who
+// made it and when key the row, not the name. Remembered under the old name,
+// it was written gone after REST's row under the new one, two points of one
+// identity of which the store keeps the last, so a fork GitHub still counts
+// left every curve until the next pass. It is written once, listed and
+// counted, and the old name leaves the memory.
+func TestAForkRenamedByItsOwnerIsNotGone(t *testing.T) {
+	t.Parallel()
+	notHidden := false
+	oldName := ForkSeen{
+		FullName: "alice/old-name", By: "alice", CreatedAt: time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC),
+		Stars: 2, URL: "https://github.com/alice/old-name", Hidden: &notHidden,
+	}
+	f := forkFixture(t, false, false)
+	pass, err := Forks{Counted: counted(t, true), Memory: []ForkSeen{oldName}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int{}
+	for _, p := range pass.Points {
+		ids[sink.Identity(p)]++
+	}
+	for id, n := range ids {
+		if n > 1 {
+			t.Errorf("%s carried %d times in one pass", id, n)
+		}
+	}
+	alice := find(t, pass.Points, "gh_fork", map[string]string{"by": "alice"})
+	if alice.Fields["listed"] != true || alice.Fields["forks"] != 1 || alice.Fields["url"] != "https://github.com/alice/hello-world" {
+		t.Errorf("alice's renamed fork = %v, want listed and counted under its new name", alice.Fields)
+	}
+	if len(pass.Gone) != 0 {
+		t.Errorf("gone %v, want none: the fork was renamed, not deleted", pass.Gone)
+	}
+	for _, m := range pass.Memory {
+		if m.FullName == "alice/old-name" {
+			t.Errorf("the old name is still remembered beside the new one: %+v", pass.Memory)
+		}
+	}
+	if len(pass.Memory) != 3 {
+		t.Errorf("remembered %d forks, want the three listed", len(pass.Memory))
 	}
 }
 

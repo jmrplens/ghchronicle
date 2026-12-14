@@ -13,6 +13,13 @@ import "fmt"
 const archivedStarsLeftOut = "Archived repositories the filter sets aside are not here; " +
 	"the Overview's Stars counts them."
 
+// forkCounted is the forks GitHub counts: listed, which every fork either list
+// returned is, and only a remembered fork a read of the REST list to its end no
+// longer holds is not, and not of an account GitHub hides. A row written
+// before 2.12.0 of a fork deleted since carries no listed and is left out with
+// them, as is every row of a repository no longer collected.
+const forkCounted = "listed = true AND forks = 1"
+
 func stars(b *builder) []Panel {
 	// The star counts read gh_star_day, the daily history GitHub serves for
 	// every repository, and not gh_star: Stars gained over time in every
@@ -80,17 +87,20 @@ func stars(b *builder) []Panel {
 	// rewrites, zeros included: about six hundred on the account this was
 	// written against, estimated rather than measured, where gh_star opened
 	// 991.
-	climb := func(table, name, before, per string) string {
+	//
+	// `where` is the filter both halves apply: the repositories picked, and
+	// for the forks only those GitHub counts (forkCounted).
+	climb := func(table, name, before, per, where string) string {
 		return "SELECT time, (SELECT " + before + " FROM " + table + " WHERE time < $__timeFrom()" +
-			" AND " + RF + `) + SUM(n) OVER (ORDER BY time) AS "` + name + `" FROM (` +
+			" AND " + where + `) + SUM(n) OVER (ORDER BY time) AS "` + name + `" FROM (` +
 			"SELECT time, SUM(n) AS n FROM (" +
 			"SELECT " + timeBin + ", " + per + " AS n FROM " + table +
-			" WHERE $__timeFilter(time) AND " + RF + " GROUP BY 1" +
+			" WHERE $__timeFilter(time) AND " + where + " GROUP BY 1" +
 			" UNION ALL SELECT $__timeFrom(), 0" +
 			" UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time"
 	}
-	curve := climb("gh_star_day", "Stars", "COALESCE(SUM(stars), 0)", "SUM(stars)")
-	forksTS := climb("gh_fork", "Forks", "COUNT(*)", "COUNT(*)")
+	curve := climb("gh_star_day", "Stars", "COALESCE(SUM(stars), 0)", "SUM(stars)", RF)
+	forksTS := climb("gh_fork", "Forks", "COUNT(*)", "COUNT(*)", RF+" AND "+forkCounted)
 	// user_url is the collector's, the one url the dashboards used to build
 	// by hand: every other link is a value GitHub returned, so this one is too.
 	newest := `SELECT user AS "User", time AS "Starred at", repo AS "Repository",` +
@@ -227,7 +237,11 @@ func stars(b *builder) []Panel {
 			Desc: "The fork count as it climbed, a running count of the forks each dated " +
 				"when it was made, so it reaches back to the first fork rather than to " +
 				"the day the collector started, and holds its last value to the end of " +
-				"the range. " + bucketFollowsRange,
+				"the range. Only the forks GitHub counts: a fork since deleted, or one of " +
+				"an account GitHub hides, stays in the store with `listed` false or " +
+				"`hidden` true and is not in the curve, which can sit one or two below " +
+				"GitHub's count, since that also counts forks no list shows. " +
+				"Archived repositories the filter sets aside are not here. " + bucketFollowsRange,
 			Opts:     dayBins,
 			PromDesc: "In Prometheus the curve starts the day the exporter did.",
 			GR: []Target{grq(fmt.Sprintf(`alias(summarize(%s, %s, "last"), "Forks")`,

@@ -49,7 +49,7 @@ keep it running once you are done watching it.
   ship as `tar.gz` (`zip` on Windows).
 
   ```sh
-  tar -xzf ghchronicle_2.11.0_linux_amd64.tar.gz
+  tar -xzf ghchronicle_2.12.0_linux_amd64.tar.gz
   sudo install -m 755 ghchronicle /usr/local/bin/
   ```
 
@@ -165,7 +165,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.11.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.12.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -190,7 +190,7 @@ Release archives are named
 | `aarch64`          | `linux_arm64`       |
 
 ```sh
-VERSION=2.11.0
+VERSION=2.12.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_linux_${arch}.tar.gz"
@@ -228,7 +228,7 @@ the file, then verify the archive against the file.
     ```
 
     ```text
-    ghchronicle_2.11.0_linux_amd64.tar.gz: OK
+    ghchronicle_2.12.0_linux_amd64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -298,7 +298,7 @@ meant to.
 the build date of that release.
 
 ```text
-ghchronicle 2.11.0 (commit <commit>, built <date>)
+ghchronicle 2.12.0 (commit <commit>, built <date>)
 ```
 
 ### Run it once
@@ -348,7 +348,7 @@ find.
   the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
+  ghchronicle 2.12.0 (module v2.12.0, built with <go version>)
   ```
 
   The first version comes from the `VERSION` file the module embeds.
@@ -419,7 +419,7 @@ the version you see is the file it just wrote, and it says so when another
 Pin a version, or choose where it goes:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.11.0 BIN_DIR=~/bin bash
+curl -fsSL https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.sh | VERSION=2.12.0 BIN_DIR=~/bin bash
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -444,7 +444,7 @@ architecture.
 | `x86_64`           | Intel              | `darwin_amd64`      |
 
 ```sh
-VERSION=2.11.0
+VERSION=2.12.0
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; esac
 base=https://github.com/jmrplens/ghchronicle/releases/download/v$VERSION
 curl -fsSLO "$base/ghchronicle_${VERSION}_darwin_${arch}.tar.gz"
@@ -482,7 +482,7 @@ signature over that file.
     ```
 
     ```text
-    ghchronicle_2.11.0_darwin_arm64.tar.gz: OK
+    ghchronicle_2.12.0_darwin_arm64.tar.gz: OK
     ```
 
 3. Check the checksum file itself, if you have
@@ -702,7 +702,7 @@ so the Xcode command line tools are not needed for it.
   module version the go command fetched and the Go release that compiled it:
 
   ```text
-  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
+  ghchronicle 2.12.0 (module v2.12.0, built with <go version>)
   ```
 
 - **make**
@@ -781,7 +781,7 @@ takes parameters, which needs the slightly longer form because `iex` has
 nowhere to put them:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.11.0 -BinDir C:\tools -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jmrplens/ghchronicle/main/install.ps1))) -Version 2.12.0 -BinDir C:\tools -NoPathUpdate
 ```
 
 > **Reading it first is the whole point of a short script**
@@ -844,7 +844,7 @@ rather than the shell:
 ```
 
 ```powershell
-$version = "2.11.0"
+$version = "2.12.0"
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $base = "https://github.com/jmrplens/ghchronicle/releases/download/v$version"
 $zip = "ghchronicle_${version}_windows_${arch}.zip"
@@ -967,7 +967,7 @@ It answers with one line: the release number, then the commit and the build
 date of that release.
 
 ```text
-ghchronicle 2.11.0 (commit <commit>, built <date>)
+ghchronicle 2.12.0 (commit <commit>, built <date>)
 ```
 
 > **If Windows warns about the file**
@@ -1204,7 +1204,7 @@ means no MSVC, no MinGW and no Windows SDK.
   compiled it:
 
   ```text
-  ghchronicle 2.11.0 (module v2.11.0, built with <go version>)
+  ghchronicle 2.12.0 (module v2.12.0, built with <go version>)
   ```
 
 - **From a checkout**
@@ -1985,11 +1985,11 @@ tag, recorded in a public transparency log. With
 cosign verify \
   --certificate-identity-regexp 'https://github.com/jmrplens/ghchronicle/.github/workflows/release.yml@refs/tags/.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/jmrplens/ghchronicle:v2.11.0 > /dev/null
+  ghcr.io/jmrplens/ghchronicle:v2.12.0 > /dev/null
 ```
 
 ```text
-Verification for ghcr.io/jmrplens/ghchronicle:v2.11.0 --
+Verification for ghcr.io/jmrplens/ghchronicle:v2.12.0 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
@@ -2253,7 +2253,7 @@ it downloads a release binary and calls it.
 | `card-width`      | `""`                 | Card width in pixels. Empty draws the layout at its own width; each one draws between two ends of its own, stated in its [section](https://docs.jmrp.io/ghchronicle/card/layouts/). Only `activity-heatmap` spends the room on data, a whole year of the calendar at its far end |
 | `card-speed`      | `""`                 | How fast an animated layout plays, as a decimal from 0 to 1. Empty means 0.5, the pace every card has always been drawn at; below it the card is slower, above it faster, and every animated layout scales together. 0 is the slowest animation and not a still card, `card-motion: off` is |
 | `include-private` | `false`              | `true` counts private repositories when no config file is given. See the warning below |
-| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.11.0` and `v2.11.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
+| `version`         | `latest`             | The release to install: `latest` for the newest, or a release with or without its `v`, so `2.12.0` and `v2.12.0` are the same one. The major tag `v2` is what `uses:` takes, not a release, and is refused |
 
 ### How the binary is installed
 
@@ -2273,7 +2273,7 @@ input, and asks again without it if that is refused; on GitHub Enterprise Server
 it sends no token, since that one belongs to another host. Without a token the
 API allows sixty requests an hour, shared by every job on the runner's address,
 and a lookup refused for that fails the step with a message that says so.
-Naming a release in `version`, such as `2.11.0`, skips the lookup.
+Naming a release in `version`, such as `2.12.0`, skips the lookup.
 
 ### The four modes
 
@@ -3025,7 +3025,7 @@ taken 36, and 27 once a batch holding a name that leads nowhere was read whole
 rather than asked again in halves.
 
 A rename is looked for in every measurement a collector writes with a
-`full_name` tag, 87, and each store's record in the state file names the ones it
+`full_name` tag, 88, and each store's record in the state file names the ones it
 was settled in there. Builds of 2.11.0 before its release looked in 81: the list
 lacked `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` and
 `gh_issue_event`, since the sweep it is made from never wrote them, and in
@@ -3040,7 +3040,7 @@ can ask, whatever the record says, and finds those 9 rows pending; and the SQL
 file and Telegraf, whose earlier blocks replay with the file, are handed a block
 for each of the four their record does not name. Once `-migrate -yes` has
 removed what it found of a rename its plan lists, or found nothing of it, the
-record names all 87 and a start is quiet about it. A rename the plan no longer
+record names all 88 and a start is quiet about it. A rename the plan no longer
 lists, one whose old name no store holds a row under and the state file never
 recorded, keeps its record as it was, which nothing reads unless it is found
 again. A measurement a later release adds reopens no rename already removed:

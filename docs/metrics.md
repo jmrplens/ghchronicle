@@ -64,13 +64,15 @@ other repository has its stars counted per day and nobody named (see
 [what GitHub will not give](https://docs.jmrp.io/ghchronicle/api/limits/)).
 
 **`forks`** collects who forked and when. The repository snapshot carries a
-fork count, which says how many but never when or by whom. The list is walked
-through REST on the first sweep of a fresh install and in a backfill; after
-that the newest hundred of every repository ride in the same kind of batch
-the stars do. A fork row is not static the way a star is: it carries the
-fork's own stars and how long since it was pushed, so a repository the batch
-reports holding more than a hundred forks is walked through REST as well,
-which refreshes those on up to five hundred forks as it always did.
+fork count, which says how many but never when or by whom. Only a repository
+whose listing counts a fork, or with forks remembered, is asked. GraphQL's list
+of each rides in the same kind of batch the stars do, and the REST list is read
+beside it on every pass, conditionally, up to five hundred forks: REST also
+names the forks of accounts GitHub hides, which GitHub's count, like GraphQL's
+list, leaves out. So each row says whether GitHub counts the fork, and a fork
+the state file remembers that a whole read of the REST list no longer finds is
+written once as gone (see
+[`gh_fork`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks)).
 
 ### Repositories
 
@@ -671,12 +673,12 @@ which is why they are a snapshot rather than a series.
 
 ### Stars and forks
 
-| Measurement     | Dated                                                   | Tags   | Fields                                                   |
-| --------------- | ------------------------------------------------------- | ------ | -------------------------------------------------------- |
-| `gh_star`       | dated, when the star was given                          | `user` | `starred`, `url`, `user_url`                             |
-| `gh_star_day`   | dated, one point per day: the Pacific day, at 00:00 UTC |        | `stars`                                                  |
-| `gh_star_given` | dated                                                   | `user` | `stars`, `repo_stars`, `repo_language`, `url`, `repo_id` |
-| `gh_fork`       | dated, when the fork was created                        | `by`   | `forks`, `stars`, `seconds_to_push`, `advanced`, `url`   |
+| Measurement     | Dated                                                   | Tags   | Fields                                                                     |
+| --------------- | ------------------------------------------------------- | ------ | -------------------------------------------------------------------------- |
+| `gh_star`       | dated, when the star was given                          | `user` | `starred`, `url`, `user_url`                                               |
+| `gh_star_day`   | dated, one point per day: the Pacific day, at 00:00 UTC |        | `stars`                                                                    |
+| `gh_star_given` | dated                                                   | `user` | `stars`, `repo_stars`, `repo_language`, `url`, `repo_id`                   |
+| `gh_fork`       | dated, when the fork was created                        | `by`   | `forks`, `stars`, `listed`, `hidden`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` is the stars a repository gained on each day, read from GitHub's
 [star history](https://docs.github.com/en/rest/activity/starring#get-repository-star-history)
@@ -746,6 +748,38 @@ and a query computes it. Stored, it was one day larger every day written on to
 a row dated years earlier, which meant "when the sweep ran" rather than
 anything about the fork, and every rewrite cost a file in the fork's own
 partition.
+
+A fork row says whether GitHub still counts the fork, because the list a sweep
+reads and GitHub's count disagree. GitHub's REST fork list also names the forks
+of accounts GitHub hides, and the GraphQL list, which GitHub's own count
+follows, does not: measured on 2026-12-14, jmrplens/phonometry's REST list held
+34 forks where GraphQL and its count held 25, and every extra was of an account
+that answers 404, spam among them. And a fork deleted after it was read kept its
+row: over six repositories the stored rows sat 22 above GitHub's counts. So
+`hidden` is true for a fork REST lists and GraphQL does not, written where GraphQL's
+list of the repository was read whole; `listed` is true on every fork either
+list holds, and false, written once, on a fork the state file remembers
+(`fork_lists`) that a read of the REST list to its end no longer finds; and
+`forks` is 1 only for a fork that is listed and not hidden, 0 otherwise. Both
+are current states on a row dated when the fork was made, the exception
+`gh_star_given` makes for `repo_language` and `repo_stars`: no store but SQL
+could join a row stamped now onto a dated one, and the curve has to combine
+each fork's date with whether it is still counted. A flip rewrites one row.
+
+The panels that count forks count those, and the count can sit one or two below
+GitHub's, which also counts forks no list shows. A fork deleted before 2.12.0
+was in no read to compare with, so its row keeps `forks` 1 and no `listed`: the
+SQL panels and Elasticsearch, which ask for `listed` true, leave it out, and
+Graphite, which can only add up `forks`, still counts it (`-migrate` notes this
+as `2.12.0/gh_fork/forks`). A fork whose owner renamed the account is listed
+under the new name and gets a row there; the row under the old name, which
+`gh_fork.by` then holds beside it, is written gone at the next whole read. A
+fork renamed by its owner keeps its row, which is keyed by who made the fork
+and when and not by its name, and is written listed under the new name. A
+deletion is seen only by a process whose state file listed the fork before,
+which the Action's does only when it is cached, and not in a repository past
+the walk's 500 forks, whose list is never read to its end: there no fork is
+written gone, and nothing new is remembered.
 
 ### Repositories
 

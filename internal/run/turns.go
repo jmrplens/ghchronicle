@@ -122,7 +122,16 @@ func turnsPerSweep(slow int, shortest, tick time.Duration) int {
 
 // overdueSince is when a slow family came due, counted from the later of its
 // last run and the last time this process let it start.
+//
+// The forks family owed a repository's list (forksOwed) goes before every
+// other: due by that and not by its cadence, it would sort behind each family
+// overdue meanwhile, and until it runs the SQL fork panels count no fork of
+// that repository. It takes one turn a process at most, since forksOwed asks
+// a repository once a process.
 func (r *Runner) overdueSince(name string) time.Time {
+	if name == "forks" && r.forksOwed() {
+		return time.Time{}
+	}
 	every, _ := r.Cfg.Interval(name)
 	last := r.State.LastRun[name]
 	if started := r.started[name]; started.After(last) {

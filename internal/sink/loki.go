@@ -193,9 +193,10 @@ var lokiEvents = map[string]lokiEvent{
 	"gh_star_given": {kind: "star_given", family: "outbound", message: func(p Point) string {
 		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
 	}},
+	// A row with listed false says a fork is gone, which is no fork made.
 	"gh_fork": {kind: "fork", family: "forks", message: func(p Point) string {
 		return fmt.Sprintf("%s forked %s", tagOf(p, "by"), tagOf(p, "full_name"))
-	}},
+	}, only: func(p Point) bool { return fieldOf(p, "listed") != "false" }},
 	// The publication, not gh_release. That row is stamped at the sweep
 	// because its download count moves, so rendered it pushed every release
 	// again on every repository pass, each line saying a release had happened

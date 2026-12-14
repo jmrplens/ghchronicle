@@ -2462,7 +2462,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Graphite the curve is the daily fork count as collected, so it starts the day the collector did.",
+          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. Only the forks GitHub counts: a fork since deleted, or one of an account GitHub hides, stays in the store with `listed` false or `hidden` true and is not in the curve, which can sit one or two below GitHub's count, since that also counts forks no list shows. Archived repositories the filter sets aside are not here. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Graphite the curve is the daily fork count as collected, so it starts the day the collector did.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -8822,7 +8822,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Dated when each fork was created, which the fork count on a repository never says. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "Dated when each fork was created, which the fork count on a repository never says, and only the forks GitHub counts. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. Graphite cannot filter on a field and adds up `forks`, which is 0 on a fork GitHub does not count; a fork deleted before 2.12.0 was never read again and still counts 1.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -8883,7 +8883,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Graphite names each row forker and repository from the path and keeps one number per row, so whether it was pushed to is missing. It cannot subtract the row's own date from now either, so the column is how long after the fork its last push came, which is negative for a fork nobody has pushed to: those inherit the parent's last push. Graphite has no rows: each series is reduced over the range to one number, Pushed after, so Forked and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Graphite names each row forker and repository from the path and keeps one number per row, so whether it was pushed to is missing, and so is whether GitHub counts the fork: a deleted one and one of a hidden account are listed too. It cannot subtract the row's own date from now either, so the column is how long after the fork its last push came, which is negative for a fork nobody has pushed to: those inherit the parent's last push. Graphite has no rows: each series is reduced over the range to one number, Pushed after, so Forked and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

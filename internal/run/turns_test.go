@@ -512,3 +512,33 @@ func TestAnAccountFamilyWithNoAccountTakesNoTurn(t *testing.T) {
 		}
 	})
 }
+
+// TestTheForksFamilyOwedAListStartsFirst: due because a repository with forks
+// has no list on record, and not by its cadence, the forks family would sort
+// behind every slow family overdue meanwhile, and the SQL fork panels count
+// none of that repository's forks until it runs. It starts first, once: asked,
+// the repository is owed nothing more in this process, and forks waits its
+// cadence like any family.
+func TestTheForksFamilyOwedAListStartsFirst(t *testing.T) {
+	t.Parallel()
+	r, _ := scheduleRunner(t, config.Every{})
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	for _, family := range slowFamilies(r) {
+		r.State.Mark(family, now.Add(-time.Minute))
+	}
+	// planning is overdue by a day, forks only owed.
+	r.State.Mark("planning", now.Add(-48*time.Hour))
+	r.repos = []collect.Repo{{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 3}}
+
+	r.takeTurns(now)
+	if every, _ := r.Cfg.Interval("forks"); !r.due("forks", every, now) || r.held["forks"] || !r.held["planning"] {
+		t.Fatalf("held %v: want forks, owed its list, started before planning", r.held)
+	}
+
+	// Asked once, it owes nothing more, and planning takes the next turn.
+	r.forkTried = map[string]bool{"7": true}
+	r.takeTurns(now.Add(15 * time.Minute))
+	if every, _ := r.Cfg.Interval("forks"); r.due("forks", every, now.Add(15*time.Minute)) || r.held["planning"] {
+		t.Errorf("held %v after forks was asked: want forks not due and planning started", r.held)
+	}
+}
