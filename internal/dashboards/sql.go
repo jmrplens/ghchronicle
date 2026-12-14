@@ -176,6 +176,16 @@ func latestSumSQL(table, field string, by ...string) string {
 		field, field, strings.Join(append([]string{"full_name"}, by...), ", "), table, RF)
 }
 
+// latestSumWhereSQL is latestSumSQL over the rows a condition keeps, for a
+// snapshot whose series are one tag of a wider table: the newest row of each
+// repository among them, added up.
+func latestSumWhereSQL(table, field, where string) string {
+	return fmt.Sprintf("SELECT SUM(%s) AS value FROM (SELECT %s,"+
+		" ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn"+
+		" FROM %s WHERE $__timeFilter(time) AND %s AND %s) x WHERE rn = 1",
+		field, field, table, RF, where)
+}
+
 // jobLogSelector is the stream the Loki sink writes the job logs to: its
 // default `job` label and the kind lokiEvents gives gh_job_log.
 const jobLogSelector = `{job="ghchronicle", kind="job_log"}`

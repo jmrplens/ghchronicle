@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 170 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 170 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 170 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 170 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 170 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 173 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 173 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 173 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 173 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 173 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 170 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 173 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -40,12 +40,12 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
 | Security | 18 | 18 | 18 | 14 | 14 | 18 |
 | Cost | 8 | 8 | 8 | 8 | 7 | 8 |
-| Organizations | 7 | 7 | 7 | 5 | 7 | 7 |
+| Organizations | 10 | 10 | 10 | 7 | 10 | 10 |
 | Activity | 9 | 9 | 9 | 7 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 10 | 10 | 10 | 10 | 10 | 10 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **168** | **168** | **162** | **155** | **139** | **168** |
+| **Total** | **171** | **171** | **165** | **157** | **142** | **171** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and seventy three panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and seventy four panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy three panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy four panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1020,10 +1020,10 @@ Reads `gh_release` and `gh_release_asset`.
 
 ### Security
 
-Open Dependabot and code scanning alerts, the breakdowns by severity and by
-ecosystem, open alerts over time, the feature table, and the time taken to
-resolve an alert by severity. Under those, the oldest open alerts, the security
-settings, the default code scanning setup, the workflow token permissions and
+Open Dependabot, code scanning and secret scanning alerts, the breakdowns by
+severity and by ecosystem, open alerts over time, the feature table, and the
+time taken to resolve an alert by severity. Under those, the oldest open
+alerts, the secret scanning alerts, the security settings, the default code scanning setup, the workflow token permissions and
 the secrets with when each was last rotated. At the foot, the security
 advisories in both directions: the ones of these repositories, reports received
 and the maintainers' own, and the ones this account reported in other people's.
@@ -1084,6 +1084,28 @@ withdrawn; neither stays listed. A code scanning alert fixed while it sat
 behind the newest hundred stays listed as open, until a backfill reads the
 whole list.
 
+"Secret scanning alerts" lists every secret scanning alert still open,
+whatever the dashboard range, and every one raised in the range, open ones
+first: the kind of credential, when it was raised, whether GitHub's last check
+found it still working (Validity), whether it was also found leaked in public,
+whether somebody pushed it past push protection, and how it was resolved. The
+secret is never asked for and where it was found is not stored, so the link,
+on the secret's name, opens the alert, which GitHub shows to the repository's
+admins alone. It is a table of its own and not part of "Oldest open alerts":
+that one is a single statement over both other alert tables, and a branch over
+a table GitHub never gave a row for, which is most accounts', would make the
+whole of it fail in InfluxDB and PostgreSQL. The third value of the open alerts
+tile is its count, read from each repository's newest `gh_security_feature` row
+for secret scanning, which a repository with the feature off writes as 0.
+Prometheus counts the alerts by state and validity, Graphite lists each alert
+from its path with the number of places it was found, and Elasticsearch lists
+the alerts raised in the range alone.
+
+The security settings table lists seven settings per repository: the five
+keys of the repository's own security block, private vulnerability reporting
+and immutable releases. Private vulnerability reporting reads `unavailable` on
+a private or archived repository, where GitHub does not offer it.
+
 "Security advisories" and "Advisories reported" list each advisory once, its
 newest row, whatever the dashboard range: one still in triage or a draft is a
 row a day, and a published or closed one is dated when that happened, so up to
@@ -1120,7 +1142,8 @@ actor to one kind of ref in one second are one row in every store.
 
 Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
-`gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
+`gh_code_scanning_analysis`, `gh_secret_scanning_alert_item`,
+`gh_security_feature`, `gh_security_setting`,
 `gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
 `gh_advisory_reported`, `gh_advisory_fix` and
 `gh_rule_failure`.

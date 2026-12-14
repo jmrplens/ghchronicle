@@ -15,7 +15,8 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// Security counts open alerts by severity and state.
+// Security counts open alerts by severity and state, from three lists:
+// Dependabot's, code scanning's and secret scanning's.
 //
 // Every one of these endpoints answers 403 or 404 when the feature is switched
 // off for a repository, which is normal rather than broken: of 52 repos, 45
@@ -180,6 +181,10 @@ type alertDependency struct {
 	ManifestPath string `json:"manifest_path"`
 	Scope        string `json:"scope"`
 	Relationship string `json:"relationship"`
+	// VersionRequirement is what the manifest asks for ("= 12.3.0",
+	// "8.21.0"), read against the vulnerable range. It moves when the manifest
+	// does while the alert stays open, so it is a field, never a tag.
+	VersionRequirement string `json:"version_requirement"`
 }
 
 type scanRow struct {
@@ -239,7 +244,11 @@ func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	base := repoTags(repo.Owner, repo.Name)
 	points, unasked, err := sc.dependabot(ctx, c, repo, base, now)
 	if err != nil {
-		return points, err
+		// Secret scanning is a list of its own, which a Dependabot failure
+		// says nothing about, so it is read all the same and its rows travel
+		// with the error.
+		secret, secretErr := sc.secretScanning(ctx, c, repo, base, now)
+		return append(points, secret...), errors.Join(err, secretErr)
 	}
 	scanning, err := sc.codeScanning(ctx, c, repo, base, now)
 	// Dependabot answered and code scanning did not: the rows above are as
@@ -247,7 +256,8 @@ func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// thrown away with it. A kept alert that could not be asked about is a
 	// failure too, but of that one read: the list answered, so code scanning
 	// is read all the same.
-	return append(points, scanning...), errors.Join(unasked, err)
+	secret, secretErr := sc.secretScanning(ctx, c, repo, base, now)
+	return append(append(points, scanning...), secret...), errors.Join(unasked, err, secretErr)
 }
 
 // dependabot renders the Dependabot alert list: a row per alert the walk
@@ -574,38 +584,6 @@ func dependabotPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w W
 	return rows, true, true, nil
 }
 
-// codeScanningPages walks a code scanning alert list.
-//
-// It is written out rather than handed to pages() because pages() folds a
-// switched-off feature into an empty result, and that is exactly the
-// distinction wanted here.
-func codeScanningPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w Walk, path string) (rows []scanRow, answered, more bool, err error) {
-	most := w.limit(1)
-	for page := 1; page <= most; page++ {
-		var batch []scanRow
-		if _, _, e := memory.GetJSON(ctx, c, fmt.Sprintf("%s&page=%d", path, page), &batch, ""); e != nil {
-			if isSkippable(e) {
-				return rows, page > 1, page > 1, nil
-			}
-			if isPaginationLimit(e) {
-				return rows, true, false, nil
-			}
-			return nil, false, false, e
-		}
-		rows = append(rows, batch...)
-		if len(batch) < 100 {
-			return rows, true, false, nil
-		}
-		// The list is newest first, so a backfill bounded by date stops here
-		// the way the Dependabot walk does, rather than paying for every page
-		// back to the first scan and discarding what lies past the bound.
-		if w.past(batch[len(batch)-1].CreatedAt) {
-			break
-		}
-	}
-	return rows, true, true, nil
-}
-
 // dependabotItems renders one point per alert, in whatever state.
 func dependabotItems(rows []DependabotAlert, base map[string]string) []sink.Point {
 	points := make([]sink.Point, 0, len(rows))
@@ -737,6 +715,7 @@ func dependabotAlertFields(a *DependabotAlert) map[string]any {
 	}
 	setNonEmpty(f, "summary", a.SecurityAdvisory.Summary)
 	setNonEmpty(f, "vulnerable_range", a.SecurityVulnerability.VulnerableVersionRange)
+	setNonEmpty(f, "version_requirement", a.Dependency.VersionRequirement)
 	setNonEmpty(f, "dismissed_reason", a.DismissedReason)
 	setNonEmpty(f, "dismissed_comment", a.DismissedComment)
 	if a.DismissedBy != nil {

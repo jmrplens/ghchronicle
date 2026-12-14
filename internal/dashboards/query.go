@@ -1680,6 +1680,14 @@ func (b *builder) esLatestSum(ref, name, m, field string, by ...string) Target {
 	return esq(m, metrics, append(buckets, newest), ref, []string{ESF}, name)
 }
 
+// esLatestSumWhere is esLatestSum over the documents a query string keeps,
+// for a snapshot whose series are one tag of a wider index.
+func (b *builder) esLatestSumWhere(ref, name, m, field, where string) Target {
+	t := b.esLatestSum(ref, name, m, field)
+	t.Query = lq(m, ESF, where)
+	return t
+}
+
 // esNamedTotal is one value of a stat that esSumPerName draws, over the
 // dashboard range, as a series named `name`. A count is taken in
 // esOverRange's one date histogram bucket a century wide rather than in the

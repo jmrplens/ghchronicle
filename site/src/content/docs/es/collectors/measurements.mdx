@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento trece medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento catorce medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento trece, y cada enlace cae en la tabla en la que está.
+Ciento catorce, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -293,6 +293,7 @@ Ciento trece, y cada enlace cae en la tabla en la que está.
 [`gh_rule_suite`](#configuración-y-entrega) ·
 [`gh_ruleset_rule`](#configuración-y-entrega) ·
 [`gh_ruleset_version`](#configuración-y-entrega) · [`gh_secret`](#seguridad) ·
+[`gh_secret_scanning_alert_item`](#seguridad) ·
 [`gh_security_feature`](#seguridad) · [`gh_security_setting`](#seguridad) ·
 [`gh_social_account`](#cuenta) · [`gh_sponsors_listing`](#cuenta) ·
 [`gh_sponsors_activity`](#cuenta) · [`gh_sponsors_tier`](#cuenta) ·
@@ -418,7 +419,7 @@ y cada reescritura costaba un fichero en la partición del propio fork.
 | `gh_repo_archived`     | fechado, al archivarse el repositorio |                                                                           | `archived`, `age_days_at_archive`, `url`                                                                                                                                                                                                                         |
 | `gh_release`           | ahora                                 | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                                                                                                                                         |
 | `gh_release_asset`     | diario                                | `tag`, `asset`                                                            | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url`                                                                                                                                                                               |
-| `gh_release_published` | fechado, al publicarse                | `tag`                                                                     | `published`, `prerelease`, `url`                                                                                                                                                                                                                                 |
+| `gh_release_published` | fechado, al publicarse                | `tag`                                                                     | `published`, `prerelease`, `immutable`, `url`                                                                                                                                                                                                                                 |
 
 `open_issues` es el campo de GitHub y GitHub cuenta las pull requests dentro.
 Usa `gh_issue` para contar issues.
@@ -437,7 +438,10 @@ conserve la fecha de la publicación escribiría una segunda fila en el mismo
 instante, que la suma contaría dos veces. Una release que vuelve a borrador y se
 publica de nuevo escribe una segunda fila si GitHub le da un `published_at`
 nuevo, así que la cuenta exacta son los valores distintos de `tag` de cada
-repositorio. Un borrador no tiene publicación, así que no escribe fila aquí, y
+repositorio. `immutable` dice si GitHub publicó la release inmutable, con sus
+assets y su tag bloqueados, algo que fija al publicarla: el ajuste
+`immutable_releases` del repositorio alcanza a las releases que vienen después,
+y apagarlo no deshace ninguna. Un borrador no tiene publicación, así que no escribe fila aquí, y
 su fila de `gh_release` no lleva `age_days`:
 GitHub envía un borrador con `published_at` a null, y la edad medida desde la
 nada valía 106751 días en cada fila de borrador. La primera pasada tras
@@ -916,12 +920,13 @@ los dos casos.
 | Medida                        | Fechado                                                         | Etiquetas                                                       | Campos                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_dependabot_alert`         | ahora                                                           | `severity`, `ecosystem`                                         | `open`, `url`                                                                                                                                                                                                                                                                                         |
-| `gh_dependabot_alert_item`    | fechado, al abrirse                                             | `number`, `ecosystem`, `package`, `ghsa`, `manifest`            | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
+| `gh_dependabot_alert_item`    | fechado, al abrirse                                             | `number`, `ecosystem`, `package`, `ghsa`, `manifest`            | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `version_requirement`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_alert`      | ahora                                                           | `severity`, `tool`                                              | `open`, `url`                                                                                                                                                                                                                                                                                         |
 | `gh_code_scanning_alert_item` | fechado, al abrirse                                             | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref` | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                                                                                                                                                                           |
+| `gh_secret_scanning_alert_item` | fechado, al abrirse | `number`, `secret_type` | `alert_state`, `resolution`, `validity`, `publicly_leaked`, `multi_repo`, `push_protection_bypassed`, `locations`, `first_location`, `secret_name`, `provider`, `alerts`, `resolved_by`, `resolution_comment`, `bypassed_by`, `bypass_reviewer`, `assignee`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_analysis`   | fechado, cuando corrió el escaneo                               | `tool`, `version`, `ref`, `category`                            | `analyses`, `results`, `rules`, `commit`                                                                                                                                                                                                                                                              |
 | `gh_security_feature`         | ahora                                                           | `feature`                                                       | `enabled`, `open_alerts`, `alerts`, `url`                                                                                                                                                                                                                                                             |
-| `gh_security_setting`         | ahora                                                           | `setting`, `status`                                             | `enabled`                                                                                                                                                                                                                                                                                             |
+| `gh_security_setting`         | ahora                                                           | `setting`, `status`                                             | `enabled`, `enforced_by_owner`                                                                                                                                                                                                                                                                                             |
 | `gh_code_scanning_setup`      | diario                                                          | `state`, `query_suite`, `schedule`                              | `setups`, `languages`, `days_since_change`                                                                                                                                                                                                                                                            |
 | `gh_secret`                   | diario                                                          | `kind` (actions, dependabot), `secret`                          | `secrets`, `age_days`, `days_since_rotation`                                                                                                                                                                                                                                                          |
 | `gh_actions_policy`           | diario                                                          | `permissions`                                                   | `policies`, `can_approve_pr`                                                                                                                                                                                                                                                                          |
@@ -1066,7 +1071,10 @@ las dos puntuaciones se escribe si no es mayor que cero; un panel que quiera un
 número por alerta lee `COALESCE(cvss_v4, cvss)`.
 
 `summary` es el título del aviso, `vulnerable_range` el rango que cubre, que
-junto a `first_patched` es la acción a tomar, y `dismissed_reason`,
+junto a `first_patched` es la acción a tomar, `version_requirement` lo que pide
+el manifiesto, leído contra ese rango (`= 12.3.0`, `8.21.0`), que se mueve
+cuando se mueve el manifiesto mientras la alerta sigue abierta y solo se
+escribe cuando GitHub lo envía, y `dismissed_reason`,
 `dismissed_by` y `dismissed_comment` dicen por qué una persona cerró una alerta
 sin arreglarla; existen solo en una alerta en estado `dismissed`.
 
@@ -1096,11 +1104,62 @@ de la alerta. Medido el 2026-09-17, las dos familias de alertas escribían unos
 234 ficheros al día entre las dos para 1.700 filas, hubiera o no algo nuevo que
 contar en GitHub.
 
+`gh_secret_scanning_alert_item` es cada alerta de secret scanning que GitHub
+abrió en un repositorio, en cualquier estado, fechada cuando se abrió.
+`secret_type` es el patrón que coincidió, que GitHub nunca cambia en una
+alerta, y `secret_name` su nombre legible. Todo lo que puede moverse después de
+abrirse la alerta es un campo: `alert_state` (`open`, `resolved`), `resolution`
+(por qué se resolvió, `open` hasta entonces, como en el ítem de code scanning),
+`validity` (`active`, `inactive` o `unknown`, que GitHub vuelve a comprobar),
+`publicly_leaked` (se activa cuando el mismo secreto aparece filtrado en
+público, lo que puede llegar después), los logins y `locations`, el número de
+sitios donde se encontró. El secreto en sí nunca se pide: cada petición de la
+lista lleva `hide_secret=true`, que lo quita de la respuesta de GitHub (medido
+el 2026-12-14). Tampoco se escribe dónde se encontró, ni su fichero, ni su
+línea, ni su commit, ni su blob, porque en un historial público eso señala una
+credencial que funciona, ni se guarda en el fichero de caché junto al fichero de
+estado, que la Action conserva en la caché de Actions: la respuesta de la lista
+se guarda como aquello en lo que se decodificó, que tiene los nombres de las
+claves del primer sitio y ninguno de sus valores; `first_location` guarda solo el tipo del primer sitio
+(`commit`, `wiki_commit`, `issue_body`, `pull_request_comment`, `actions_log`,
+etcétera, leído de las claves que envía GitHub, que ahí no llevan tipo), y la
+`url` abre la alerta, cuya página muestra los sitios a los administradores del
+repositorio. Una alerta encontrada en más de un sitio cuenta sus `locations`
+desde su propia lista, una petición que responde 304 sin coste mientras nada se
+mueve; un fallo de esa lectura no escribe fila para esa alerta en esa pasada,
+así que los almacenes conservan la última completa. La lista se lee por
+actualización y no por creación, la más reciente primero, de modo que la página
+de una pasada ve una alerta antigua resuelta detrás de cien más nuevas.
+`resolved_by`, `resolution_comment`, `bypassed_by`, `bypass_reviewer`,
+`assignee` y `seconds_to_resolve` solo se escriben cuando hay algo que decir.
+Un repositorio con la función apagada responde 404 "Secret scanning is
+disabled on this repository.", y uno que el token no administra un 404 a
+secas; ambos se recuerdan un día, así que cada uno se cobra una vez al día.
+
 `gh_security_feature` existe para que "sin datos" y "sin alertas" sean
 distinguibles. Sin ella, un repositorio con Dependabot apagado es idéntico a uno
-sin nada que arreglar. `enabled` se lee de la primera página completa del
+sin nada que arreglar. `feature` es `dependabot`, `code_scanning` o
+`secret_scanning`. `enabled` se lee de la primera página completa del
 listado, que responde 403 cuando la función está apagada y, en code scanning,
-404 cuando todavía no se ha analizado nada.
+404 cuando todavía no se ha analizado nada; la de secret scanning responde 404
+cuando está apagada. Su `open_alerts` es la única cuenta de alertas de secret
+scanning, porque la lista no tiene grupo por el que contar: cuando falla la
+lectura de las abiertas detrás de una página llena, no se escribe fila, en vez
+de una que cuente solo las abiertas entre las cien más recientes.
+
+`gh_security_setting` son siete ajustes del repositorio: las cinco claves de
+`security_and_analysis` en el propio cuerpo del repositorio (`secret_scanning`,
+`secret_scanning_push_protection`, `secret_scanning_non_provider_patterns`,
+`secret_scanning_validity_checks`, `dependabot_security_updates`), y dos que son
+endpoints propios, `private_vulnerability_reporting` e `immutable_releases`, el
+segundo con `enforced_by_owner`, si el ajuste del propietario lo impone.
+`status` es `enabled`, `disabled` o `unavailable`, GitHub que no dice nada: el
+bloque falta en un repositorio privado, el reporte privado de vulnerabilidades
+solo existe en un repositorio público que no está archivado y en los demás se
+escribe `unavailable` sin preguntar (medido el 2026-12-14, los 23 repositorios
+privados de una cuenta respondieron 404 y los 15 archivados 422), y las
+releases inmutables responden 404 a un token que no administra el repositorio,
+lo que se recuerda un día.
 
 `open_alerts`, y `open` en `gh_dependabot_alert` y `gh_code_scanning_alert`,
 cuentan todas las alertas del repositorio que siguen abiertas, por antiguas que

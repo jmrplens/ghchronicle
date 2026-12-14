@@ -369,6 +369,11 @@ var promRules = map[string]rule{
 
 	// Code scanning per item, the twin of the Dependabot rule above.
 	"gh_code_scanning_alert_item": {mode: count, as: "gh_code_scanning_alerts", keep: []string{"owner", "repo", "full_name", "severity"}, labels: []string{"alert_state"}},
+	// Secret scanning per item, the same twin: the state and the validity
+	// GitHub checks again are fields on the row and labels here, where a
+	// gauge is stamped at the sweep and nothing doubles. The secret type
+	// stays out, a label per kind of credential for no panel that reads it.
+	"gh_secret_scanning_alert_item": {mode: count, as: "gh_secret_scanning_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "validity"}},
 	// Repositories created, including the forks a sweep never discovers.
 	"gh_repo_created": {mode: count, as: "gh_repos_created", keep: []string{"user", "fork"}},
 

@@ -21,10 +21,19 @@ import (
 // removed.
 var missedAtFirst = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_repo_archived", "gh_repo_created"}
 
-// lookedAtFirst is every measurement with a full_name tag but those four:
-// what a record made by a build that lacked them settled.
+// addedSince is the measurements with a full_name tag that releases after
+// 2.11.0 added, which no record of those builds names either. A measurement
+// added later is not in relisted, so leaving it out of such a record must
+// change nothing.
+var addedSince = []string{"gh_secret_scanning_alert_item"}
+
+// lookedAtFirst is every measurement with a full_name tag but those four and
+// the ones added since: the 81 a record made by a build that lacked them
+// settled.
 func lookedAtFirst() []string {
-	return slices.DeleteFunc(Named(), func(m string) bool { return slices.Contains(missedAtFirst, m) })
+	return slices.DeleteFunc(Named(), func(m string) bool {
+		return slices.Contains(missedAtFirst, m) || slices.Contains(addedSince, m)
+	})
 }
 
 // missedDoubles is what production held of the rename in the two of the four

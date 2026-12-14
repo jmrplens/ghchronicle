@@ -28,7 +28,7 @@
       "vulnerable_version_range": ">= 0.7.0, < 0.7.5",
       "first_patched_version": {"identifier": "0.7.5"}
     },
-    "dependency": {"package": {"ecosystem": "go", "name": "golang.org/x/net"}, "manifest_path": "go.mod", "scope": "runtime", "relationship": "direct"}
+    "dependency": {"package": {"ecosystem": "go", "name": "golang.org/x/net"}, "manifest_path": "go.mod", "scope": "runtime", "version_requirement": "v0.17.0", "relationship": "direct"}
   },
   {
     "number": 2,
@@ -85,7 +85,7 @@
       "vulnerable_version_range": "< 2.32.0",
       "first_patched_version": {"identifier": "2.32.0"}
     },
-    "dependency": {"package": {"ecosystem": "pip", "name": "requests"}, "manifest_path": "dashboards/requirements.txt", "scope": "development", "relationship": "unknown"}
+    "dependency": {"package": {"ecosystem": "pip", "name": "requests"}, "manifest_path": "dashboards/requirements.txt", "scope": "development", "version_requirement": "= 2.31.0", "relationship": "unknown"}
   },
   {
     "number": 151,

@@ -138,29 +138,37 @@ var rest = map[string]string{
 	"/repos/someone/elsewhere-ghsa-e2e0-bbbb-0003/pulls": "advisory_fork_pulls.json",
 	repoPath + "/code-scanning/alerts":                   "code_scanning_alerts.json",
 	repoPath + "/code-scanning/analyses":                 "code_scanning_analyses.json",
-	repoPath + "/stats/participation":                    "stats_participation.json",
-	repoPath + "/stats/punch_card":                       "stats_punch_card.json",
-	repoPath + "/activity":                               "repo_activity.json",
-	repoPath + "/forks":                                  "forks.json",
-	repoPath + "/hooks":                                  "hooks.json",
-	repoPath + "/hooks/12345678/deliveries":              "hook_deliveries.json",
-	repoPath + "/rulesets":                               "rulesets.json",
-	repoPath + "/rulesets/21/history":                    "ruleset_history.json",
-	repoPath + "/rulesets/22/history":                    "ruleset_history_single.json",
-	repoPath + "/rulesets/21/history/48940500":           "ruleset_version_48940500.json",
-	repoPath + "/rulesets/21/history/45163272":           "ruleset_version_45163272.json",
-	repoPath + "/rulesets/21/history/36188810":           "ruleset_version_36188810.json",
-	repoPath + "/rulesets/22/history/49010001":           "ruleset_version_49010001.json",
-	repoPath + "/rulesets/rule-suites/5462078537":        "rule_suite_5462078537.json",
-	repoPath + "/rulesets/rule-suites/5277256979":        "rule_suite_5277256979.json",
-	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
-	repoPath + "/rulesets/rule-suites/5501234568":        "rule_suite_5501234568.json",
-	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
-	repoPath + "/actions/secrets":                        "actions_secrets.json",
-	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
-	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",
-	repoPath + "/environments":                           "environments.json",
-	repoPath + "/keys":                                   "deploy_keys.json",
+	// One open alert, found in two places, and one resolved; route() answers
+	// the list as GitHub does, see secretAlertsAnswer.
+	repoPath + "/secret-scanning/alerts":             secretAlertsFixture,
+	repoPath + "/secret-scanning/alerts/2/locations": "secret_scanning_locations.json",
+	// The two settings that are endpoints of their own. Without them the
+	// suites write unavailable, which would hide a broken enabled path.
+	repoPath + "/private-vulnerability-reporting": "private_vulnerability_reporting.json",
+	repoPath + "/immutable-releases":              "immutable_releases.json",
+	repoPath + "/stats/participation":             "stats_participation.json",
+	repoPath + "/stats/punch_card":                "stats_punch_card.json",
+	repoPath + "/activity":                        "repo_activity.json",
+	repoPath + "/forks":                           "forks.json",
+	repoPath + "/hooks":                           "hooks.json",
+	repoPath + "/hooks/12345678/deliveries":       "hook_deliveries.json",
+	repoPath + "/rulesets":                        "rulesets.json",
+	repoPath + "/rulesets/21/history":             "ruleset_history.json",
+	repoPath + "/rulesets/22/history":             "ruleset_history_single.json",
+	repoPath + "/rulesets/21/history/48940500":    "ruleset_version_48940500.json",
+	repoPath + "/rulesets/21/history/45163272":    "ruleset_version_45163272.json",
+	repoPath + "/rulesets/21/history/36188810":    "ruleset_version_36188810.json",
+	repoPath + "/rulesets/22/history/49010001":    "ruleset_version_49010001.json",
+	repoPath + "/rulesets/rule-suites/5462078537": "rule_suite_5462078537.json",
+	repoPath + "/rulesets/rule-suites/5277256979": "rule_suite_5277256979.json",
+	repoPath + "/rulesets/rule-suites/5501234567": "rule_suite_5501234567.json",
+	repoPath + "/rulesets/rule-suites/5501234568": "rule_suite_5501234568.json",
+	repoPath + "/actions/permissions/workflow":    "actions_permissions_workflow.json",
+	repoPath + "/actions/secrets":                 "actions_secrets.json",
+	repoPath + "/dependabot/secrets":              "dependabot_secrets.json",
+	repoPath + "/code-scanning/default-setup":     "code_scanning_setup.json",
+	repoPath + "/environments":                    "environments.json",
+	repoPath + "/keys":                            "deploy_keys.json",
 	// The token's own account, which the account family reads its follow
 	// count and its private numbers from.
 	"/user":                                 "user.json",
@@ -625,9 +633,7 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		if name == outboundSearchFixture {
 			a.body = s.narrowSearch(a.body, graphQLVariable(body, "query"))
 		}
-		if strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN") {
-			a.body = s.openOnly(a.body)
-		}
+		a.body = s.narrowed(name, query, r.URL.Query(), a.body)
 		switch {
 		case OffAPI(r.URL.Path):
 			// Off the API: nothing to charge and nothing to validate.
@@ -724,6 +730,60 @@ const outboundSearchFixture = "graphql_search_issues.json"
 // pullsFixture answers both reads of pull requests and issues: what moved, and
 // the day's read of every open item.
 const pullsFixture = "graphql_pulls.json"
+
+// narrowed is a fixture's body as GitHub answers the request's own filters:
+// the open items of the pulls answer to a query that asks for those alone,
+// and the secret scanning list as secretAlertsAnswer says.
+func (s *Server) narrowed(name, query string, q map[string][]string, body []byte) []byte {
+	switch {
+	case strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN"):
+		return s.openOnly(body)
+	case strings.HasSuffix(name, secretAlertsFixture):
+		return secretAlertsAnswer(body, q)
+	}
+	return body
+}
+
+// secretAlertsFixture answers a repository's secret scanning alert list.
+const secretAlertsFixture = "secret_scanning_alerts.json"
+
+// Secret is the value the fake hands back as each alert's secret to a
+// request that does not hide it, as GitHub does; no suite may find it in a
+// store.
+const Secret = "ghp_FAKEGHSECRETTHATNOSTOREMAYHOLD000000" //nolint:gosec // made up, so a leak of it can be looked for
+
+// secretAlertsAnswer is the secret scanning list as GitHub answers it, which
+// the collector depends on in two ways: a `state` filters the alerts, and
+// each alert carries its secret unless the request says hide_secret=true. The
+// fixture is already in the order sort=updated&direction=desc asks for.
+func secretAlertsAnswer(body []byte, q map[string][]string) []byte {
+	var alerts []map[string]any
+	if err := json.Unmarshal(body, &alerts); err != nil {
+		return body
+	}
+	state, hidden := "", false
+	if v := q["state"]; len(v) > 0 {
+		state = v[0]
+	}
+	if v := q["hide_secret"]; len(v) > 0 {
+		hidden = v[0] == "true"
+	}
+	out := alerts[:0]
+	for _, a := range alerts {
+		if state != "" && a["state"] != state {
+			continue
+		}
+		if !hidden {
+			a["secret"] = Secret
+		}
+		out = append(out, a)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return body
+	}
+	return b
+}
 
 // openOnly keeps the open pull requests and issues of a pulls answer, which
 // is what GitHub answers connections asked with states: OPEN. Served whole,

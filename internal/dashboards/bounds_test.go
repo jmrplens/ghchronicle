@@ -211,6 +211,10 @@ var wholeHistoryPanels = map[string]string{
 		"347 three days earlier because every sweep rewrote every open alert to move its age " +
 		"along. The collector no longer writes that age, so these two grow with the alerts " +
 		"rather than with the clock",
+	"Secret scanning alerts": "an alert is dated when it was raised and the table lists every one " +
+		"still open, as Oldest open alerts does, so a window drops exactly the alerts it is for; " +
+		"gh_secret_scanning_alert_item, one row per alert rewritten in place, 1 alert in production " +
+		"on 2026-12-14",
 	"Policy files": "each row is dated at the last commit that touched the path, so a file " +
 		"nobody has touched in a year is outside any window; gh_policy_file, 149 files",
 	"Dependabot ecosystems": "dated at the last commit to dependabot.yml, the same way; " +
