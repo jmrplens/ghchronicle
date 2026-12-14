@@ -662,6 +662,28 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 	refilledAfterTheDrops(t, sql, earlier, 6)
 }
 
+// inTheNewShape reports whether a statement of the SQL file after the drops is
+// about exactly one of the four tables, and names none of their old tags.
+func inTheNewShape(line string) bool {
+	tables := 0
+	for _, table := range []string{
+		`"gh_discussion_comment"`, `"gh_dependabot_alert_item"`, `"gh_star_given"`, `"gh_package_version"`,
+	} {
+		if strings.Contains(line, table) {
+			tables++
+		}
+	}
+	if tables != 1 {
+		return false
+	}
+	for _, old := range []string{`"is_answer"`, `"language"`, `"severity"`, `"relationship"`, `"scope"`, `"tag"`, `"visibility"`} {
+		if strings.Contains(line, old) {
+			return false
+		}
+	}
+	return true
+}
+
 // refilledAfterTheDrops is refilledAfterTheDrop for a file that held
 // earlier and gets comments back. The drops come in the registry's order,
 // and every statement after them is about one of the four tables.
@@ -688,17 +710,7 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	}
 	after = rest
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {
-		tables := 0
-		for _, table := range []string{
-			`"gh_discussion_comment"`, `"gh_dependabot_alert_item"`, `"gh_star_given"`, `"gh_package_version"`,
-		} {
-			if strings.Contains(line, table) {
-				tables++
-			}
-		}
-		if tables != 1 || strings.Contains(line, `"is_answer"`) || strings.Contains(line, `"language"`) ||
-			strings.Contains(line, `"severity"`) || strings.Contains(line, `"relationship"`) || strings.Contains(line, `"scope"`) ||
-			strings.Contains(line, `"tag"`) || strings.Contains(line, `"visibility"`) {
+		if !inTheNewShape(line) {
 			t.Errorf("after the drops the SQL file holds %.160s", line)
 		}
 	}

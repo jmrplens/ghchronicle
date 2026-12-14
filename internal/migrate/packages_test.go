@@ -93,8 +93,8 @@ func TestThePackageVersionsAreSafeWhereACopyIsKept(t *testing.T) {
 		if it.Status != Pending || !it.Safe || len(it.Refill) != 1 || it.Refill[0] != "profile" {
 			t.Errorf("%s plans the versions as %s, safe %v %v, refill %v", store, it.Status, it.Safe, it.Unsafe, it.Refill)
 		}
-		if it := itemOf(t, p, store, "2.12.0/gh_package/tagged_versions"); it.Status != Noted {
-			t.Errorf("%s plans tagged_versions as %s, want a note", store, it.Status)
+		if note := itemOf(t, p, store, "2.12.0/gh_package/tagged_versions"); note.Status != Noted {
+			t.Errorf("%s plans tagged_versions as %s, want a note", store, note.Status)
 		}
 	}
 	var out bytes.Buffer

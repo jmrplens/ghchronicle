@@ -218,8 +218,8 @@ func TestADeletedVersionIsWrittenUntaggedOnlyWhenTheWalkEnded(t *testing.T) {
 	f = newFixtureServer(t)
 	serveVersions(t, f, full, []version{{id: 9, at: gone}})
 	points, seen = profilePass(t, f, Walk{Pages: 1}, memory)
-	if row := versionAt(t, points, gone); row != nil {
-		t.Errorf("a walk cut at its page bound wrote %v for a version it did not reach", row.Fields)
+	if cut := versionAt(t, points, gone); cut != nil {
+		t.Errorf("a walk cut at its page bound wrote %v for a version it did not reach", cut.Fields)
 	}
 	if len(seen.Untagged) != 0 {
 		t.Errorf("a walk cut short hands %v to forget", seen.Untagged)

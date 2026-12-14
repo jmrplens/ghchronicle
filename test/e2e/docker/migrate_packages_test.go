@@ -181,9 +181,7 @@ func packageVersionRows(ctx context.Context, t *testing.T, ns *panelsNS, store s
 		index := ns.name + "-gh_package_version"
 		storeCall(ctx, t, "POST", ns.s.ElasticsearchURL+"/"+index+"/_refresh", "", "")
 		for _, digest := range []string{digestLatest, digestOlder, digestDeleted} {
-			for _, row := range esPackageRows(ctx, t, ns, index, digest) {
-				out = append(out, row)
-			}
+			out = append(out, esPackageRows(ctx, t, ns, index, digest)...)
 		}
 	}
 	slices.Sort(out)
