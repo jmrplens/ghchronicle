@@ -109,7 +109,7 @@ func TestTheMeasuredPanelsCompareTextByItsBytes(t *testing.T) {
 	t.Parallel()
 	pg := rendered(t, "postgres")
 	for title, want := range map[string]string{
-		"Pull requests by author": `author COLLATE "C" AS "Author"`,
+		"Pull requests by author": `'author') COLLATE "C" AS "Author"`,
 		"Reviewers":               `END COLLATE "C" AS "Reviewer"`,
 		"Commits by signature":    `signature COLLATE "C" AS "Signature"`,
 	} {

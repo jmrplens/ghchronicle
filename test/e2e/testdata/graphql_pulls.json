@@ -18,24 +18,30 @@
             "deletions": 30,
             "changedFiles": 4,
             "author": {
-              "login": "alice"
+              "login": "alice",
+              "__typename": "User",
+              "databaseId": 101
             },
             "reviews": {
               "totalCount": 2,
               "nodes": [
                 {
                   "author": {
-                    "login": "bob"
+                    "login": "bob",
+                    "__typename": "User",
+                    "databaseId": 102
                   },
                   "state": "APPROVED",
                   "submittedAt": "@DAYS_AGO_17@T09:00:00Z",
-                  "url": "https://github.com/octocat/hello-world/pull/42#pullrequestreview-1100001"
+                  "url": "https://github.com/octocat/hello-world/pull/42#pullrequestreview-1100001",
+                  "databaseId": 1100001
                 },
                 {
                   "author": null,
                   "state": "COMMENTED",
                   "submittedAt": "@DAYS_AGO_17@T11:30:00Z",
-                  "url": "https://github.com/octocat/hello-world/pull/42#pullrequestreview-1100002"
+                  "url": "https://github.com/octocat/hello-world/pull/42#pullrequestreview-1100002",
+                  "databaseId": 1100002
                 }
               ]
             },
@@ -93,7 +99,8 @@
                         "createdAt": "@DAYS_AGO_17@T07:15:00Z",
                         "author": {
                           "login": "coderabbitai",
-                          "__typename": "Bot"
+                          "__typename": "Bot",
+                          "databaseId": 136622811
                         }
                       }
                     ]
@@ -115,7 +122,8 @@
                         "createdAt": "@DAYS_AGO_17@T07:15:00Z",
                         "author": {
                           "login": "coderabbitai",
-                          "__typename": "Bot"
+                          "__typename": "Bot",
+                          "databaseId": 136622811
                         }
                       }
                     ]
@@ -135,7 +143,8 @@
                         "createdAt": "@DAYS_AGO_17@T08:30:00Z",
                         "author": {
                           "login": "alice",
-                          "__typename": "User"
+                          "__typename": "User",
+                          "databaseId": 101
                         }
                       }
                     ]
@@ -229,7 +238,9 @@
             "createdAt": "@DAYS_AGO_37@T12:00:00Z",
             "closedAt": "@DAYS_AGO_35@T12:00:00Z",
             "author": {
-              "login": "carol"
+              "login": "carol",
+              "__typename": "User",
+              "databaseId": 103
             },
             "comments": {
               "totalCount": 4

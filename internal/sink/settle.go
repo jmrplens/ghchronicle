@@ -265,7 +265,7 @@ func shapedBack(p Point, carry map[string]string) Point {
 		switch v := p.Fields[field].(type) {
 		case string:
 			if v != "" {
-				tags[tag] = v
+				tags[tag] = spelledBefore(p.Measurement, tag, v)
 			}
 		case bool:
 			tags[tag] = strconv.FormatBool(v)
@@ -273,6 +273,22 @@ func shapedBack(p Point, carry map[string]string) Point {
 	}
 	p.Tags = tags
 	return p
+}
+
+// spelledBefore is a value as the release before its reshape spelled the
+// tag, where the field spells it otherwise. 2.12.0 spells an app that wrote a
+// discussion or a discussion comment with the [bot] REST gives it, as the pull
+// request rows always did, and up to 2.11.0 the author tag of both held
+// GraphQL's login, which leaves it off. Put back as the field spells it, a
+// store that still holds the tag got every app's discussion and comment read
+// again as a second row beside the first, and Graphite and InfluxDB 2, which
+// keep the old shape for good, kept both. No person's login holds a bracket,
+// so the suffix is only ever an app's.
+func spelledBefore(measurement, tag, value string) string {
+	if tag == "author" && (measurement == "gh_discussion" || measurement == "gh_discussion_comment") {
+		return strings.TrimSuffix(value, "[bot]")
+	}
+	return value
 }
 
 // oneEach keeps one point of each identity, so the store is never handed a row
@@ -314,6 +330,19 @@ type foldRule struct {
 	// the members carry, as JoinValues joins them. Every other field is the
 	// newest member's, the newest being the largest id.
 	summed, largest, anyTrue, joined []string
+	// concat are every member's value, in the order of the members'
+	// concatBy field and then of the value, each compared bytewise, the
+	// empty ones left out and the rest joined with commas, duplicates kept:
+	// a list each member keeps in GitHub's order, which a reshape of the
+	// stored rows, one per member, folds the same way.
+	concat   []string
+	concatBy string
+}
+
+// folds says whether the rule folds anything beyond keeping the newest
+// member.
+func (r foldRule) folds() bool {
+	return r.count != "" || len(r.summed)+len(r.largest)+len(r.anyTrue)+len(r.joined)+len(r.concat) > 0
 }
 
 // FoldRule is how a measurement's members are folded into one row, as a
@@ -322,6 +351,8 @@ type foldRule struct {
 type FoldRule struct {
 	Count                            string
 	Summed, Largest, AnyTrue, Joined []string
+	Concat                           []string
+	ConcatBy                         string
 }
 
 // FoldRuleOf is the measurement's fold, and whether it folds.
@@ -333,6 +364,7 @@ func FoldRuleOf(measurement string) (FoldRule, bool) {
 	return FoldRule{
 		Count: r.count, Summed: slices.Clone(r.summed), Largest: slices.Clone(r.largest),
 		AnyTrue: slices.Clone(r.anyTrue), Joined: slices.Clone(r.joined),
+		Concat: slices.Clone(r.concat), ConcatBy: r.concatBy,
 	}, true
 }
 
@@ -367,7 +399,14 @@ func JoinValues(values []string) string {
 //
 // The alternative, an instant of each item's own as runs and jobs have, was
 // weighed and not taken for these: their panels sum the count, which a fold
-// keeps right, and no row of theirs is read as one item of a table.
+// keeps right, and no row of theirs is read as one item of a table. Stars and
+// forks would rather have it, since "Recent stars" and the Forks table read a
+// row as one item; they cannot, because a move reads each stored row's id
+// and a star or fork row before 2.12.0 carries none, only the stargazer's or
+// the fork's page by login. So two of one second are one row naming both.
+//
+// Every login field of a folded measurement is joined, so the second login
+// of a second is kept: nothing a fold drops is a login.
 var foldRules = map[string]foldRule{
 	// Threads of one reason, repository and subject type that moved in one
 	// second: 100 of the last 1,000 of the account's inbox on 2026-12-08, 46
@@ -379,11 +418,41 @@ var foldRules = map[string]foldRule{
 	"gh_artifact": {count: "artifacts", summed: []string{"size_bytes"}},
 	// A push of several commits past a rule is a suite per commit, in one
 	// second, and one bypass to whoever reads the row.
-	"gh_rule_suite":   {count: "suites"},
-	"gh_rule_failure": {count: "failures"},
+	"gh_rule_suite":   {count: "suites", joined: []string{"actor_login"}},
+	"gh_rule_failure": {count: "failures", joined: []string{"actor_login"}},
 	// Sponsorships a bulk sponsorship started in one second, whose other
 	// party is a field and so no part of the identity: the amounts add up.
-	"gh_sponsors_activity": {count: "activities", summed: []string{"amount_cents"}},
+	"gh_sponsors_activity": {count: "activities", summed: []string{"amount_cents"}, joined: []string{"party"}},
+	"gh_sponsorship":       {count: "sponsorship", summed: []string{"amount_cents"}, joined: []string{"party"}},
+	// Stars given to one repository in one second, by the stargazer's id.
+	"gh_star": {count: "starred", joined: []string{"stargazer"}},
+	// Forks made of one repository in one second, by the fork's id. forks
+	// is 1 for a fork GitHub counts, so its sum is GitHub's count whether or
+	// not a row folded two; stars is the larger fork's, and listed is true
+	// while either is listed.
+	"gh_fork": {
+		count: "forked", summed: []string{"forks"}, largest: []string{"stars"}, anyTrue: []string{"listed"},
+		joined: []string{"forked_by"},
+	},
+	// Events of one type on one repository in one second, by the event's
+	// node id: one comment mentioning or subscribing two accounts is two
+	// events (182 such seconds here).
+	"gh_issue_event": {
+		count:  "events",
+		joined: []string{"actor_login", "mentioned_login", "requested_reviewer_login", "review_requester_login"},
+	},
+	// The entries of one activity on one repository in one second, a member
+	// per actor, each already counting its own entries in events and naming
+	// their branches in ref_name: a push of a stack moves every branch in it
+	// in the same second. Folded here and not by the collector, so that a
+	// store still in the shape 2.11.0 wrote, which kept the actor as a tag,
+	// is handed a row per actor as it holds them (the shape is put back
+	// before the fold), and not a row naming both beside them. No count of
+	// its own: events is the count, added up.
+	"gh_repo_activity": {
+		summed: []string{"events"}, joined: []string{"actor_login"},
+		concat: []string{"ref_name"}, concatBy: "actor_login",
+	},
 }
 
 // Fold folds the members of each identity into one row by foldRules, and
@@ -440,11 +509,13 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 	}
 	row := members[newest]
 	row.Member = ""
-	if rule.count == "" {
+	if !rule.folds() {
 		return row
 	}
 	row.Fields = maps.Clone(row.Fields)
-	row.Fields[rule.count] = len(order)
+	if rule.count != "" {
+		row.Fields[rule.count] = len(order)
+	}
 	for _, f := range rule.summed {
 		if total, found := sumOf(members, f); found {
 			row.Fields[f] = total
@@ -456,12 +527,8 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 		}
 	}
 	for _, f := range rule.anyTrue {
-		set := false
-		for _, p := range members {
-			if b, isBool := p.Fields[f].(bool); isBool {
-				set = set || b
-				row.Fields[f] = set
-			}
+		if set, found := anyTrueOf(members, f); found {
+			row.Fields[f] = set
 		}
 	}
 	for _, f := range rule.joined {
@@ -469,7 +536,47 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 			row.Fields[f] = joined
 		}
 	}
+	for _, f := range rule.concat {
+		if all := concatOf(members, f, rule.concatBy); all != "" {
+			row.Fields[f] = all
+		}
+	}
 	return row
+}
+
+// concatOf is one field of every member, in the order of the members' by
+// field and then of the value, the empty ones left out, joined with commas.
+func concatOf(members map[string]Point, field, by string) string {
+	type entry struct{ by, value string }
+	var all []entry
+	for _, p := range members {
+		if v, isString := p.Fields[field].(string); isString && v != "" {
+			key, _ := p.Fields[by].(string)
+			all = append(all, entry{key, v})
+		}
+	}
+	slices.SortFunc(all, func(a, b entry) int {
+		if c := strings.Compare(a.by, b.by); c != 0 {
+			return c
+		}
+		return strings.Compare(a.value, b.value)
+	})
+	values := make([]string, len(all))
+	for i, e := range all {
+		values[i] = e.value
+	}
+	return strings.Join(values, ",")
+}
+
+// anyTrueOf is whether any member's boolean field is true, and whether any
+// member carries the field at all.
+func anyTrueOf(members map[string]Point, field string) (set, found bool) {
+	for _, p := range members {
+		if b, isBool := p.Fields[field].(bool); isBool {
+			set, found = set || b, true
+		}
+	}
+	return set, found
 }
 
 // joinedOf is one field of every member, joined as JoinValues joins them.

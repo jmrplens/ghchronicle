@@ -8,6 +8,19 @@ import { Aside } from "@astrojs/starlight/components";
 
 ## Cosas que parecen errores y no lo son
 
+**`targets.user names X, which GitHub now calls Y (id N); set targets.user: Y`.**
+La cuenta configurada se renombró, y la ejecución la sigue por su id: recoge
+con el login nuevo y avisa en cada arranque hasta que el ajuste lo diga.
+`-migrate` quita las filas que tienen los dos logins. Ver [una cuenta
+renombrada](/ghchronicle/es/configuration/targets/#una-cuenta-renombrada).
+
+**`account renamed: rows read from now on carry the new login`.** Otra cuenta
+que nombra una fila, un stargazer, un autor, un revisor, se renombró, como dice
+el id junto a su login. Desde la 2.12.0 el login es un campo, así que nada se
+duplica en un almacén con la forma de esta versión: una fila ya guardada
+conserva el login viejo hasta que una pasada vuelve a leer el elemento. Se dice
+una vez por proceso, con el id, los dos logins y la medida.
+
 **`not available (403)` o `(404)`.** La función está apagada en ese repositorio,
 o el token no la ve. Dependabot, code scanning, las discusiones y el grafo de
 dependencias responden así cuando están desactivados. El colector anota el hecho
@@ -110,6 +123,21 @@ su turno detrás de otra, y el log la nombra bajo `waiting` en
 ## Cosas que sí son errores
 
 **`github.token is empty and GITHUB_TOKEN is unset`.** Exactamente lo que dice.
+
+**`targets.user X is now account M, not N whose history this state file
+holds`.** GitHub dio el login configurado a otra cuenta: la cuenta cuya
+historia guardan el fichero de estado y los almacenes lo renombró, y alguien
+tomó el login viejo. `GET /user/N` responde el login que tiene ahora la cuenta
+N; pon `targets.user` con él. Para recoger al nuevo dueño del login, arranca
+con otro fichero de estado y otros almacenes. Lo mismo para `targets.orgs`, con
+`GET /organizations/N`. Ver [una cuenta
+renombrada](/ghchronicle/es/configuration/targets/#una-cuenta-renombrada).
+
+**`targets.user X is no account GitHub knows`.** El login configurado no
+responde nada y el fichero de estado no guarda id para él, lo que nunca hace
+uno nuevo, el del Action siempre: una cuenta renombrada no deja redirección
+desde su login viejo. `GET /user/{id}` con el id de la cuenta dice su login
+actual.
 
 **`every.families.<name>: unknown collector`.** El nombre no es una familia. El
 mensaje lista las treinta y seis que existen, en un paréntesis tras los dos
@@ -359,7 +387,12 @@ Una familia a la que aún no le toca sencillamente no aparece.
   desaparecido, y los paneles de forks lo siguen contando. `package_tags` guarda
   las versiones de contenedor escritas con un tag: una de la que se van todos
   sus tags, o que se borra, mientras falta el fichero conserva en su fila los
-  tags que llevaba. Ver [el fichero de
+  tags que llevaba. `account_ids` es el id de cada login configurado: sin él un
+  login que GitHub renombró entretanto impide arrancar en vez de seguirse, y uno
+  que dio a otra cuenta no se detecta. `accounts_seen` es cada otra cuenta que
+  nombraron las filas, por id, y cuesta solo el aviso de un renombrado.
+  `account_renames` son los renombrados de la propia cuenta: sin ellos las filas
+  que tienen los dos logins se quedan hasta quitarlas a mano. Ver [el fichero de
   estado](/ghchronicle/es/configuration/#state_file). El fichero de caché que
   hay a su lado cuesta cuota y nada más: ver [la caché que hay a su
   lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).

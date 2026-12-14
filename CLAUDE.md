@@ -133,6 +133,21 @@ The Actions runner name looks like a good tag until you notice a hosted runner
 is named uniquely per run ("GitHub Actions 1000163135"), which would create a
 series per job ever run. It is a field.
 
+A login is a value: GitHub frees a renamed login, keeps no redirect from it,
+and gives it to whoever asks (AntFi03, a stargazer here, names another account
+since 2026-11-06), so a row about somebody else carries their login as a field,
+written on every row with the word the tag had where GitHub names nobody
+(`(none)`, `(ghost)`, `private`), their GitHub id beside it where the answer
+carries one, and is told apart by the item's number or id, its own instant, or
+a fold of its second. Only the account's own login and its organizations' are
+tags, the Account tag. Up to 2.11.0 fourteen measurements tagged another
+account's login, and six renamed accounts left eight doubled rows (four stars,
+three forks, an issue); since 2.12.0 they are `stargazer`, `forked_by`,
+`author_login`, `reviewer_login`, `actor_login`, `mentioned_login`,
+`requested_reviewer_login`, `review_requester_login` and `party`, each
+reshaped in place (`2.12.0/gh_*/...`), and every panel that names one reads it
+in either shape until a store is reshaped (`loginsRead`, `loginOf`).
+
 A value that can change after the row's own date is a field too, never a tag:
 as a tag the change opens a second series at the same instant and the stale
 row stays for ever. `state` on the alert rows became the field `alert_state`,
@@ -301,8 +316,12 @@ agree against a PostgreSQL whose collation is not "C" by
 the containerised suite runs: the row already in the new shape wins, otherwise
 the row whose old tags sort last, or, where the entry names an `Order`, rank
 last; a measurement `Settle` folds (`sink.FoldRuleOf`) is summed and its
-`joined` fields joined, sorted bytewise, and an entry may declare its own
-`Fold`. Every comparison of an old tag or a joined value in SQL says
+`joined` fields joined, sorted bytewise, and its `concat` fields kept whole in
+the order of the rows' `concatBy` (`gh_repo_activity`'s branches, by actor).
+No collector folds a measurement a reshape folds before `Settle` sees it: the
+old shape is put back before the fold, and a collector's fold would hand a
+store still in the old shape a row naming two actors beside the two it holds.
+Every comparison of an old tag or a joined value in SQL says
 `COLLATE "C"`. An entry keeps two items apart in exactly one way, `Item`, the
 fold, or `After`, a move of the same measurement it waits for, which
 `TestTheRegistryHoldsTogether` holds; one that did none would fold distinct
@@ -457,6 +476,38 @@ elsewhere under both names; an `exclude` entry naming a former name
 fails on a map keyed by name that a rename neither carries nor lists in
 `notByName` with its reason. The cache file is not carried: an answer kept
 under the old name's URL misses once.
+
+**An account is known by its id.** The first sweep of every process asks, in
+one GraphQL query of aliases (`Runner.CheckAccounts`, one point, which also
+gives the node id a fork's commits are filtered by), which account each
+configured login is, and holds the answer to the state file's `account_ids`:
+no id on record is recorded; another id than the one on record refuses the run
+(`AccountRefusedError`, which ends `Serve` too), since the login is somebody
+else's now; a login GitHub answers NOT_FOUND for, with an id on record, is
+followed through `GET /user/{id}` or `/organizations/{id}`, collected under
+GitHub's login with a warning at every start, and recorded as a
+`run.AccountRename`, whose `Key` is `account/<id>/<from>`, beside and never
+colliding with a repository's `rename/<id>/<from>`; with no id on record it
+refuses, naming the lookup. An answer that names neither, or a failure, refuses
+nothing. Every other account a row names is remembered by the id beside its
+login (`accounts_seen`, forgotten after 180 days unseen): `learnAccounts`, run
+on the points `emit` hands the sinks, before `Settle`, warns once a process of
+a known id under another login, and two spellings that differ by a trailing
+`[bot]` are one. `collect.LoginFields` names every login field and its id
+field, or why it has none (runs and repository activity), and
+`TestEveryLoginFieldCarriesItsID`, `TestOneIDIsOneLoginInTheSweep` and
+`TestEveryNewIDIsAGraphiteIdentifier` hold the sweep to it. `-migrate` plans
+each recorded account rename as a repository rename is planned, looked for in
+every measurement with an Account tag (`migrate.Owned`), the owner and the
+full name's owner read under the new login too (`teardown.AccountNaming`),
+checked with GitHub by the id (`Input.Accounts`), and removed through the same
+drop sets and Pruners, or `accountSQL` for the SQL file and Telegraf; a doubled
+row of the old login dated after the rename was recorded refuses it in that
+store, since only another configuration could have written it. Every tag of
+`identity.json` is on `tagLogins` (`internal/migrate/logins_test.go`) with what
+it holds: `TestEveryTagIsALoginOrSaysWhyNot` fails on one missing, and
+`TestNoTagHoldsAnotherAccountsLogin` sweeps the fake and fails on a tag value
+that is another account's login.
 
 **The activity feeds end with a 422.** Past their ceiling GitHub answers 422
 "pagination is limited for this resource". `isPaginationLimit` treats that as
@@ -656,10 +707,14 @@ the two reads of the day's pull requests and issues go through
 
 Some items have no id GitHub dates apart and are counted instead: inbox
 threads, code scanning analyses, artifacts, rule suites (and their rule
-failures) and sponsors activities of one second and one tag set are one row,
-folded by `sink.Settle` per store from the `Point.Member` each carries into a
-count (`notifications`, `analyses`, `artifacts`, `suites`, `failures`,
-`activities`), sums and the newest member's
+failures), sponsors activities, and since 2.12.0 stars (by the stargazer's id),
+forks (by the fork's id), issue events (by the event's node id) and
+sponsorships (by the sponsorship's node id) of one second and one tag set are
+one row, folded by `sink.Settle` per store from the `Point.Member` each
+carries into a count (`notifications`, `analyses`, `artifacts`, `suites`,
+`failures`, `activities`, `starred`, `forked`, `events`, `sponsorship`), sums,
+every login of the second joined, sorted bytewise, in its field (nothing a fold
+drops is a login), and the newest member's
 other fields; `sink.Key`, the identity at the item's own instant and its
 member, is what `sink.Distinct` and the Reducer count by, so two members are
 two. Loki is handed every item unfolded. A listing that stops with more to read
@@ -1112,6 +1167,15 @@ Verified, so nobody spends an afternoon on it again:
   nothing after them were of runs that now answer 404. GitHub documents an
   expiry after 30 days, not measured. `/attempts/{n}` dated an earlier attempt
   1 s after the listing in 8 of 50, so reading it would double rows.
+- A renamed account's old login. `GET /users/{login}` answers 404, never a
+  redirect: all 26 stored logins that no longer resolve did on 2026-12-14. The
+  old login can be taken by a new account (AntFi03, since 2026-11-06), so only
+  the id says who. A hidden account is listed by REST with its id (the forks
+  of arifulislamsanto, owner 342022503) and answers 404 by login and by id.
+  `GET /user/{id}` and `GET /organizations/{id}` answer an account's current
+  login. REST's issue event `node_id` is GraphQL's timeline `id`, measured equal
+  on five events of ghchronicle#154, and a review's `databaseId` is the number
+  at the end of its url (13,592 of 13,592 stored).
 - A renamed repository's old name for good. REST answers it with a 301 to
   `/repositories/{id}`, and GraphQL's
   `repository(owner, name, followRenames: true)` with the current
@@ -1298,8 +1362,9 @@ each measurement it writes in `internal/migrate/identity.json`, written by
 `go test ./internal/migrate -run TestEveryChangeOfIdentityIsRegistered -update`
 once the fake answers it, in `fakegh.EveryMeasurement` when the suites' own
 account has none of it, which `TestIdentityHoldsEveryMeasurementACollectorWrites`
-fails without. An account family's measurement that names a repository in
-`full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
+fails without. A login of another account is a field with its id field in
+`collect.LoginFields`, never a tag, and every tag name goes on `tagLogins`.
+An account family's measurement that names a repository in `full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
 `-migrate` never finds a rename only it names:
 `TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn` fails on
 one the list lacks, and on one whose fixture names no repository unless

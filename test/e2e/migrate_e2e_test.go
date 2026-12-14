@@ -290,15 +290,20 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 		t.Fatalf("-migrate failed: %v\n%s", err, out)
 	}
 	plan := string(out)
-	if !strings.Contains(plan, "\n6 pending, 3 noted. Nothing was changed.\n") ||
+	// The two moves of 2.10.0, the prune of 2.11.0, and of 2.12.0 the move
+	// of the reviews and its seventeen reshapes: three of 2.12.0's items
+	// before it, and the fourteen logins of other accounts.
+	if !strings.Contains(plan, "\n21 pending, 17 noted. Nothing was changed.\n") ||
 		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
 		strings.Count(plan, "  pending     2.11.0/gh_workflow_run/superseded\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_commit/author_branch\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_contribution_day_repo/private\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_milestone/state\n") != 1 ||
-		strings.Count(plan, "  pending     ") != 6 {
-		t.Errorf("a fresh install's plan, want the SQL file's two moves, prune and three reshapes pending and "+
-			"nothing else:\n%s", out)
+		strings.Count(plan, "  pending     2.12.0/gh_pull_request_review/instant\n") != 1 ||
+		strings.Count(plan, "  pending     2.12.0/gh_star/user\n") != 1 ||
+		strings.Count(plan, "  pending     ") != 21 {
+		t.Errorf("a fresh install's plan, want the SQL file's three moves, prune and seventeen reshapes pending "+
+			"and nothing else:\n%s", out)
 	}
 	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 ||
 		!strings.Contains(sqlFile, "  pending     2.11.0/gh_workflow_run/superseded\n") ||
@@ -496,7 +501,7 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 		"2.12.0/gh_contribution_day_repo/private", "2.12.0/gh_milestone/state",
 		"2.12.0/gh_package_version/tag_visibility",
 	}
-	if !strings.HasSuffix(stdout, "\n10 applied.\n") || !saysEach(stdout, "  applied     %s in telegraf: ", later) {
+	if !strings.HasSuffix(stdout, "\n25 applied.\n") || !saysEach(stdout, "  applied     %s in telegraf: ", later) {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -594,7 +599,11 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 		"  applied     2.12.0/gh_commit/author_branch in sql: wrote into " + sqlPath + " one DO block",
 		"  applied     2.12.0/gh_contribution_day_repo/private in sql: wrote into " + sqlPath + " one DO block",
 		"  applied     2.12.0/gh_milestone/state in sql: wrote into " + sqlPath + " one DO block",
-		"\n11 applied.\n",
+		"  applied     2.12.0/gh_star/user in sql: wrote into " + sqlPath + " one DO block",
+		// And in InfluxDB the reshape of the comments' author, which the old
+		// table holds as a tag.
+		"  applied     2.12.0/gh_discussion_comment/author in influxdb: ",
+		"\n27 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -646,8 +655,8 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 		}
 	}
 	sql := readFile(t, sqlPath)
-	if got := fmt.Sprint(strings.Count(sql, "DROP TABLE IF EXISTS"), " ", strings.Count(sql, "DO $ghchronicle_move$")); got != "4 2" {
-		t.Errorf("the file holds %s drops and moves after a second run, want 4 and 2", got)
+	if got := fmt.Sprint(strings.Count(sql, "DROP TABLE IF EXISTS"), " ", strings.Count(sql, "DO $ghchronicle_move$")); got != "4 3" {
+		t.Errorf("the file holds %s drops and moves after a second run, want 4 and 3", got)
 	}
 }
 
@@ -743,13 +752,38 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n"+
 		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"})+"\n"+
 		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id"})+"\n"+
-		"DROP TABLE IF EXISTS \"gh_package_version\";\n")
+		"DROP TABLE IF EXISTS \"gh_package_version\";\n"+
+		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_pull_request_review", Moved: "review_id", MovedFrom: "url"})+
+		"\n")
 	if !dropped {
-		t.Fatalf("the SQL file does not hold what it held followed by the drops and the two moves:\n%.1600s", sql)
+		t.Fatalf("the SQL file does not hold what it held followed by the drops and the three moves:\n%.1600s", sql)
 	}
-	after = reshapedOnly(t, after, "gh_commit", "author", "branch")
-	after = reshapedOnly(t, after, "gh_contribution_day_repo", "private")
-	after = reshapedOnly(t, after, "gh_milestone", "state")
+	// The reshapes in the order of their IDs, the logins of other accounts
+	// of 2.12.0 among the three before them.
+	for _, r := range []struct {
+		table string
+		old   []string
+	}{
+		{"gh_commit", []string{"author", "branch"}},
+		{"gh_contribution_day_repo", []string{"private"}},
+		{"gh_discussion", []string{"author"}},
+		{"gh_discussion_comment", []string{"author"}},
+		{"gh_fork", []string{"by"}},
+		{"gh_issue", []string{"author"}},
+		{"gh_issue_event", []string{"actor", "mentioned", "requested_reviewer", "review_requester"}},
+		{"gh_milestone", []string{"state"}},
+		{"gh_pull_request", []string{"author"}},
+		{"gh_pull_request_review", []string{"author", "reviewer"}},
+		{"gh_repo_activity", []string{"actor"}},
+		{"gh_review_thread", []string{"author"}},
+		{"gh_rule_failure", []string{"actor"}},
+		{"gh_rule_suite", []string{"actor"}},
+		{"gh_sponsorship", []string{"sponsorable"}},
+		{"gh_star", []string{"user"}},
+		{"gh_workflow_run", []string{"actor"}},
+	} {
+		after = reshapedOnly(t, after, r.table, r.old...)
+	}
 	const pruneEnd = "\n$ghchronicle_prune$;\n"
 	block, rest, pruned := strings.Cut(after, pruneEnd)
 	if !pruned || !strings.HasPrefix(block, "DO $ghchronicle_prune$\n") ||

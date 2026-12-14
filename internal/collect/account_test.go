@@ -458,7 +458,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 	if got := len(only(t, points, "gh_sponsorship")); got != 3 {
 		t.Fatalf("got %d sponsorships, want both directions including the lapsed ones", got)
 	}
-	out := find(t, points, "gh_sponsorship", map[string]string{"direction": "sponsor", "sponsorable": "unifiedjs"})
+	out := findWith(t, points, "gh_sponsorship", map[string]string{"direction": "sponsor", "party": "unifiedjs"})
 	if want := time.Date(2026, 9, 3, 20, 41, 47, 0, time.UTC); !out.Time.Equal(want) {
 		t.Errorf("stamped %s, want the moment the money moved %s", out.Time, want)
 	}
@@ -466,7 +466,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 		out.Fields["tier"] != "$5 one time" || out.Fields["active"] != true {
 		t.Errorf("outgoing sponsorship = %v", out.Fields)
 	}
-	in := find(t, points, "gh_sponsorship", map[string]string{"direction": "maintainer", "sponsorable": "mwp4444"})
+	in := findWith(t, points, "gh_sponsorship", map[string]string{"direction": "maintainer", "party": "mwp4444"})
 	if want := time.Date(2021, 8, 31, 6, 42, 50, 0, time.UTC); !in.Time.Equal(want) {
 		t.Errorf("stamped %s, want %s", in.Time, want)
 	}
@@ -475,7 +475,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 	}
 	// A private sponsorship names nobody. The row still needs an identity, and
 	// it must not claim a profile URL for a login it does not have.
-	private := find(t, points, "gh_sponsorship", map[string]string{"sponsorable": "private"})
+	private := findWith(t, points, "gh_sponsorship", map[string]string{"party": "private"})
 	if hasField(private, "url") || hasField(private, "tier") {
 		t.Errorf("private sponsorship = %v", private.Fields)
 	}

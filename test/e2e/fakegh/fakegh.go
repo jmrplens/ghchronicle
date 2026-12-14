@@ -77,6 +77,13 @@ const (
 	orgPath = "/orgs/" + Org
 )
 
+// AccountID and OrgID are the GitHub ids of Login and Org, which the start
+// check asks for and GET /user/{id} and /organizations/{id} answer.
+const (
+	AccountID = 583231
+	OrgID     = 9919
+)
+
 // The two answers that are not a fixture. emptyPage is a page past the first:
 // an empty JSON array, which is how the real API ends a paginated walk.
 // graphQLUnknown is a query no marker matches, which GraphQL reports as a
@@ -176,10 +183,14 @@ var rest = map[string]string{
 	repoPath + "/keys":                            "deploy_keys.json",
 	// The token's own account, which the account family reads its follow
 	// count and its private numbers from.
-	"/user":                                 "user.json",
-	"/users/octocat/events":                 "events.json",
-	"/notifications":                        "notifications.json",
-	"/users/octocat/settings/billing/usage": "billing_usage.json",
+	"/user": "user.json",
+	// The account and the organization by id, which is how a renamed
+	// configured login is followed: GitHub keeps no redirect from a login.
+	"/user/583231":                                      "user.json",
+	"/organizations/9919":                               "org.json",
+	"/users/octocat/events":                             "events.json",
+	"/notifications":                                    "notifications.json",
+	"/users/octocat/settings/billing/usage":             "billing_usage.json",
 	"/organizations/" + Org + "/settings/billing/usage": "billing_usage_org.json",
 	// Asked about each day the bill above charged AI credits on.
 	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
@@ -264,6 +275,9 @@ const (
 // pullRequests( among them, and would otherwise be answered with pull
 // requests.
 var graphQL = []struct{ marker, fixture string }{
+	// Which account each configured login is, asked once a process. Named,
+	// since it asks user(login:) as the account query does.
+	{"query accountCheck(", "graphql_account_check.json"},
 	{"fragment archived on Repository", "graphql_repo_archived.json"},
 	{"fragment branchInventory on Repository", "graphql_branches.json"},
 	// The page after the first ends every list it is asked for, since a

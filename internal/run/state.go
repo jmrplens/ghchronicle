@@ -132,6 +132,18 @@ import (
 //     nothing, which is every package after an upgrade to 2.12.0: a version
 //     that loses its last tag before a pass has seen it tagged keeps the tags
 //     its row last carried. See PackageTags.
+//   - account_ids: the GitHub id of the configured account and of each
+//     configured organization, by login, which the start holds GitHub's
+//     answer to: a login another account holds now refuses the start, and one
+//     GitHub no longer knows is followed by its id. Absent is a first start,
+//     which records them. See Runner.CheckAccounts.
+//   - accounts_seen: every other account a row named, by id, with its login
+//     and the day it was last seen, which is what says it was renamed. Absent
+//     loses only the warning of a rename until the account is seen twice.
+//   - account_renames: every rename of the configured account or of a
+//     configured organization the start found, which -migrate removes the
+//     old login's doubles of. Absent loses them, and the rows both logins
+//     hold stay until removed by hand. See AccountRename.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -197,6 +209,21 @@ type State struct {
 	// kept the name the id has now, so a chain A to B to C reads A to C and
 	// B to C.
 	Renames []Rename `json:"renames,omitempty"`
+	// AccountIDs is the GitHub id of the configured account and of each
+	// configured organization, by the login as GitHub spells it, which a
+	// configured login matches whatever its case: what the start
+	// check holds GitHub's answer to (Runner.CheckAccounts). Kept at once,
+	// since it claims nothing about a store.
+	AccountIDs map[string]int64 `json:"account_ids,omitempty"`
+	// AccountsSeen is every other account a row named in a login field with
+	// its id, by the id in decimal: its login and the day it was last seen,
+	// forgotten after 180 days unseen. What says an account was renamed
+	// (Runner.learnAccounts). Kept at once.
+	AccountsSeen map[string]AccountSeen `json:"accounts_seen,omitempty"`
+	// AccountRenames is every rename of the configured account or a
+	// configured organization the start found, each once by its Key, which
+	// -migrate plans the removal of the old login's doubles from.
+	AccountRenames []AccountRename `json:"account_renames,omitempty"`
 	// HeldRuns is the runs waiting for approval, by the decimal id of their
 	// repository, which a rename does not change.
 	HeldRuns map[string][]collect.HeldRun `json:"held_runs,omitempty"`
@@ -244,15 +271,28 @@ type Rename struct {
 	// -migrate also finds "store" (a store holds the id under two names)
 	// and "github" (GitHub answered the old name with another), never saved.
 	By string `json:"by"`
+	// AccountID is set, and RepoID not, for a rename of the configured
+	// account or a configured organization, the plan's form of an
+	// AccountRename: Tag is the tag its rows are written under. Never in the
+	// state file's renames, which are repositories'.
+	AccountID int64  `json:"account_id,omitempty"`
+	Tag       string `json:"tag,omitempty"`
 }
 
 // Key names the rename in a store's record of what was applied there. It is
 // the id and the old name, never the new one, which a later rename rewrites,
 // so a record keeps meaning the same rows. Never reused: a name another
-// repository takes later is another id.
+// repository takes later is another id. An account's is AccountRename's, in
+// a namespace of its own.
 func (r Rename) Key() string {
+	if r.Account() {
+		return AccountRename{ID: r.AccountID, From: r.From}.Key()
+	}
 	return "rename/" + strconv.FormatInt(r.RepoID, 10) + "/" + r.From
 }
+
+// Account says the rename is an account's, not a repository's.
+func (r Rename) Account() bool { return r.AccountID > 0 }
 
 // Former is every name each repository id had before a rename on record,
 // which is what keeps an exclude entry written for an old name excluding the
@@ -573,6 +613,12 @@ func decodeState(b []byte) *State {
 	}
 	if s.PackageTags == nil {
 		s.PackageTags = map[string]collect.TaggedPackage{}
+	}
+	if s.AccountIDs == nil {
+		s.AccountIDs = map[string]int64{}
+	}
+	if s.AccountsSeen == nil {
+		s.AccountsSeen = map[string]AccountSeen{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}

@@ -73,7 +73,7 @@ func TestRuleSuitesAreThePushesTheRulesDidNotLetThrough(t *testing.T) {
 	}
 
 	// Pushed at 18:00:24 two hours ahead of UTC: the row is at that instant.
-	main := find(t, points, "gh_rule_suite", map[string]string{"result": "bypass", "ref_type": "branch", "actor": "octocat"})
+	main := findWith(t, points, "gh_rule_suite", map[string]string{"result": "bypass", "ref_type": "branch", "actor_login": "octocat"})
 	if want := time.Date(2026, 8, 30, 16, 0, 24, 0, time.UTC); !main.Time.Equal(want) {
 		t.Errorf("newest bypass is dated %s, want %s", main.Time, want)
 	}
@@ -143,7 +143,7 @@ func TestRuleSuitesNameWhereEachRuleCameFrom(t *testing.T) {
 	}
 
 	blocked := find(t, points, "gh_rule_failure", map[string]string{"result": "fail"})
-	if blocked.Tags["actor"] != "hubot" || blocked.Tags["rule_type"] != "non_fast_forward" {
+	if blocked.Fields["actor_login"] != "hubot" || blocked.Tags["rule_type"] != "non_fast_forward" {
 		t.Errorf("blocked push tags = %v", blocked.Tags)
 	}
 }
@@ -315,7 +315,7 @@ func TestRuleSuitesADetailThatFailsWritesNothingOfItsSuite(t *testing.T) {
 	if got := len(only(t, points, "gh_rule_suite")); got != 4 {
 		t.Errorf("the next pass got %d suites, want all four", got)
 	}
-	main := find(t, points, "gh_rule_suite", map[string]string{"result": "bypass", "ref_type": "branch", "actor": "octocat"})
+	main := findWith(t, points, "gh_rule_suite", map[string]string{"result": "bypass", "ref_type": "branch", "actor_login": "octocat"})
 	if main.Fields["failed_rules"] != "pull_request,required_status_checks" {
 		t.Errorf("the suite read on the next pass names rules %v", main.Fields["failed_rules"])
 	}

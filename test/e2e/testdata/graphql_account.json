@@ -54,11 +54,11 @@
         }
       },
       "sponsorshipsAsSponsor": {"nodes": [
-        {"createdAt": "@TODAY@", "isActive": true, "isOneTimePayment": false, "privacyLevel": "PUBLIC", "sponsorable": {"login": "curl"}, "tier": {"name": "Supporter", "monthlyPriceInCents": 2000}}
+        {"id": "S_kwDOe2e00001", "createdAt": "@TODAY@", "isActive": true, "isOneTimePayment": false, "privacyLevel": "PUBLIC", "sponsorable": {"login": "curl", "databaseId": 2142787}, "tier": {"name": "Supporter", "monthlyPriceInCents": 2000}}
       ]},
       "sponsorshipsAsMaintainer": {"nodes": [
-        {"createdAt": "2021-08-31T12:00:00Z", "isActive": false, "isOneTimePayment": true, "privacyLevel": "PUBLIC", "sponsorEntity": {"login": "mona"}, "tier": {"name": "Coffee", "monthlyPriceInCents": 1000}},
-        {"createdAt": "@TODAY@", "isActive": true, "isOneTimePayment": false, "privacyLevel": "PRIVATE", "sponsorEntity": null, "tier": {"name": "Backer", "monthlyPriceInCents": 500}}
+        {"id": "S_kwDOe2e00002", "createdAt": "2021-08-31T12:00:00Z", "isActive": false, "isOneTimePayment": true, "privacyLevel": "PUBLIC", "sponsorEntity": {"login": "mona", "databaseId": 2001}, "tier": {"name": "Coffee", "monthlyPriceInCents": 1000}},
+        {"id": "S_kwDOe2e00003", "createdAt": "@TODAY@", "isActive": true, "isOneTimePayment": false, "privacyLevel": "PRIVATE", "sponsorEntity": null, "tier": {"name": "Backer", "monthlyPriceInCents": 500}}
       ]},
       "sponsorsActivities": {"totalCount": 3, "pageInfo": {"hasNextPage": false, "endCursor": "Mw"}, "nodes": [
         {"id": "SA_kwDOe2e00003", "action": "TIER_CHANGE", "timestamp": "@DAYS_AGO_3@T14:05:00Z", "sponsor": {"login": "octocat", "databaseId": 583231}, "sponsorable": {"login": "curl", "databaseId": 2142787}, "sponsorsTier": {"name": "Supporter", "monthlyPriceInCents": 2000, "isOneTime": false}, "previousSponsorsTier": {"name": "Friend", "monthlyPriceInCents": 1000, "isOneTime": false}, "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false},

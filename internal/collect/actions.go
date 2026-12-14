@@ -268,12 +268,14 @@ func workflowTag(r *runRow) string {
 	return noneTag
 }
 
-// actorTag is who caused this attempt to run.
+// actorTag is who caused this attempt to run, the field actor_login.
 //
 // `triggering_actor` rather than `actor`: they differ exactly when it matters,
-// on a re-run and on a scheduled run, and this is the tag that answers who
-// burns the CI budget. Bounded by the people and apps that can push to the
-// account's own repositories, four on the busiest one.
+// on a re-run and on a scheduled run, and this is what answers who burns the
+// CI budget. A field and not the tag it was up to 2.11.0: an account renamed
+// would make a run read again a second row, and the run is named by its own
+// instant. No id beside it: the run listing's decoded type would change and
+// every listing be asked once at full price, 393 pages a day measured.
 func actorTag(r *runRow) string {
 	if r.TriggeringActor.Login != "" {
 		return r.TriggeringActor.Login
@@ -540,14 +542,14 @@ func (a Actions) runPoints(ctx context.Context, c *ghapi.Client, repo Repo, all 
 			Measurement: "gh_workflow_run",
 			Tags: merge(base, map[string]string{
 				"workflow": workflowTag(r), "event": r.Event,
-				"conclusion": r.Conclusion, "actor": actorTag(r),
+				"conclusion": r.Conclusion,
 			}),
 			Fields: fields,
 			// When it finished, which a run GitHub moved months later says
 			// only through its timing (ended).
 			Time: end,
-			// Two runs of one workflow, event, conclusion and actor that
-			// finish in one second are two runs: 106 of 1,000 of one busy
+			// Two runs of one workflow, event and conclusion that finish in
+			// one second are two runs: 106 of 1,000 of one busy
 			// repository's week were one row. Each has an instant of its own
 			// inside the second, from its id, wherever the store has been
 			// moved (sink.Settle).
@@ -803,6 +805,7 @@ func workflowRunFields(r *runRow, base map[string]string, lasted time.Duration, 
 	}
 	// Only when they differ, which is what a re-run looks like: Dependabot
 	// opened the run, a human asked for the second attempt.
+	fields["actor_login"] = actorTag(r)
 	if r.Actor.Login != "" && r.Actor.Login != actorTag(r) {
 		fields["initial_actor"] = r.Actor.Login
 	}

@@ -149,12 +149,6 @@ type Migration struct {
 	// does, and two such values compare as strings, the fold's ordinary
 	// rule. Empty for every entry whose values sort right as they are.
 	Order map[string][]string
-	// Fold, for a Reshape of a measurement whose collector folds the items
-	// of one identity before Settle sees them, is that fold: the fields
-	// added up over the rows the reshape folds, and the fields joined. Empty
-	// for every other entry: a measurement Settle folds is folded by its
-	// rule (sink.FoldRuleOf), and any other picks one row.
-	Fold MigrationFold
 	// After names, for a Reshape, an Instant entry of the same measurement
 	// whose instants are what keeps two items apart once the old tags are
 	// fields: a store gets the reshape only once that move is applied
@@ -376,6 +370,43 @@ var Registry = []Migration{
 			"kleidos-dev/meter here); it is the field repo_private now, each row rewritten where it is, " +
 			"since no year lists the days of a repository since deleted",
 	},
+	// Logins of other accounts, each a field since 2.12.0, in this entry and
+	// in every 2.12.0 entry below that names a login tag: GitHub frees a
+	// renamed login at once, keeps no redirect from it and gives it to
+	// whoever asks next, and as a tag an account renamed wrote every row a
+	// later pass read again under its new login, beside the old one.
+	// Measured on 2026-12-14 against production: six accounts renamed, eight
+	// doubled rows (four stars, three forks, one issue), and one old login,
+	// AntFi03, now another account's. Current for each, since GitHub no
+	// longer lists the deleted stars, forks and issues, nor the runs past a
+	// repository's retention: every row is rewritten where it is. One entry
+	// per measurement, every login tag of it in that one, since a shipped
+	// entry is never widened.
+	{
+		ID: "2.12.0/gh_discussion/author", Release: release2120,
+		Measurement: "gh_discussion", Kind: Reshape,
+		OldTags: []string{"author"}, Families: []string{"discussions"}, Account: "owner",
+		Item: []string{"full_name", "number"}, Reach: Current,
+		Carry: map[string]string{"author": "author_login"},
+		Why:   "author was a tag holding a login, which a renamed account changes; the number names the discussion",
+	},
+	{
+		ID: "2.12.0/gh_discussion_comment/author", Release: release2120,
+		Measurement: "gh_discussion_comment", Kind: Reshape,
+		OldTags: []string{"author"}, Families: []string{"discussions", "outbound"},
+		Account: "user", Item: []string{"comment"}, Reach: Current,
+		Carry: map[string]string{"author": "author_login"},
+		Why:   "author was a tag holding a login, which a renamed account changes; the comment's id names it",
+	},
+	{
+		ID: "2.12.0/gh_fork/by", Release: release2120,
+		Measurement: "gh_fork", Kind: Reshape,
+		OldTags: []string{"by"}, Families: []string{"forks"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"by": "forked_by"},
+		Why: "by was a tag holding the fork owner's login, and an owner renamed is a second row of the fork at " +
+			"the same instant (three here); it is the field forked_by now, and two forks made in one second " +
+			"are one row that counts them and names both owners, by each fork's id",
+	},
 	// No tag changes: forks keeps its name and its key, and what it counts
 	// changes. Measured on 2026-12-14 against production: 131 fork rows over
 	// 17 repositories, 22 above GitHub's counts over six of them, 14 of
@@ -389,6 +420,31 @@ var Registry = []Migration{
 		Why: "forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was " +
 			"deleted, beside the new fields listed and hidden, and the rows of forks deleted before the " +
 			"upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them",
+	},
+	{
+		ID: "2.12.0/gh_issue/author", Release: release2120,
+		Measurement: "gh_issue", Kind: Reshape,
+		OldTags: []string{"author"}, Families: []string{"issues"}, Account: "owner",
+		Item: []string{"full_name", "number"}, Reach: Current,
+		Carry: map[string]string{"author": "author_login"},
+		Why: "author was a tag, and an issue whose author renamed the account is two rows at one instant " +
+			"(one here); the number names the issue, and the login is the field author_login",
+	},
+	// Measured on 2026-12-14: 182 seconds of 371 rows where one comment
+	// mentions or subscribes two accounts, which fold into 182 rows whose
+	// events add up to the 371.
+	{
+		ID: "2.12.0/gh_issue_event/logins", Release: release2120,
+		Measurement: "gh_issue_event", Kind: Reshape,
+		OldTags:  []string{"actor", "mentioned", "requested_reviewer", "review_requester"},
+		Families: []string{"issueevents"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{
+			"actor": "actor_login", "mentioned": "mentioned_login",
+			"requested_reviewer": "requested_reviewer_login", "review_requester": "review_requester_login",
+		},
+		Why: "four tags held logins, which a renamed account changes; they are fields now, and the events of " +
+			"one second that only a login kept apart (182 seconds of two mentions or subscriptions here) are " +
+			"one row whose events field counts them and whose logins are joined, by each event's id",
 	},
 	// A daily snapshot is rewritten all day, so a tag that changes within
 	// the day doubles that day. Measured on 2026-12-14 against production:
@@ -444,11 +500,101 @@ var Registry = []Migration{
 			"rows here); a version is one row now, with every tag it carries in version_tags, and the package's " +
 			"visibility is the field package_visibility",
 	},
-}
-
-// MigrationFold is the fold a Reshape entry declares of its own.
-type MigrationFold struct {
-	Summed, Joined []string
+	{
+		ID: "2.12.0/gh_pull_request/author", Release: release2120,
+		Measurement: "gh_pull_request", Kind: Reshape,
+		OldTags: []string{"author"}, Families: []string{"issues"}, Account: "owner",
+		Item: []string{"full_name", "number"}, Reach: Current,
+		Carry: map[string]string{"author": "author_login"},
+		Why: "author was a tag, and a pull request whose author renamed the account is two rows at one " +
+			"instant once read again; the number names it, and the login is the field author_login",
+	},
+	{
+		ID: "2.12.0/gh_pull_request_review/author_reviewer", Release: release2120,
+		Measurement: "gh_pull_request_review", Kind: Reshape,
+		OldTags: []string{"author", "reviewer"}, Families: []string{"issues"}, Account: "owner",
+		After: "2.12.0/gh_pull_request_review/instant", Reach: Current,
+		Carry: map[string]string{"author": "author_login", "reviewer": "reviewer_login"},
+		Why: "author and reviewer were tags holding logins, which a renamed account changes; each review has " +
+			"its own instant now, and both logins are fields",
+	},
+	// Measured on 2026-12-14: 6 pairs of reviews of one pull request in one
+	// second, two review bots each, and all 13,592 stored review rows carry
+	// a url ending in #pullrequestreview-<id>, the review's databaseId.
+	{
+		ID: "2.12.0/gh_pull_request_review/instant", Release: release2120,
+		Measurement: "gh_pull_request_review", Kind: Instant, Moved: "review_id", MovedFrom: "url",
+		Families: []string{"issues"}, Account: "owner", Reach: Current,
+		Why: "two reviews of one pull request submitted in the same second were kept apart only by the " +
+			"reviewer's login (six pairs of review bots here); each review now has an instant of its own " +
+			"inside that second, taken from its id",
+	},
+	// One second's entries of one activity, a row per actor until now, are
+	// folded by the measurement's rule in Settle (sink.foldRules), as the
+	// reshape folds the stored rows: events added up, every actor joined, and
+	// every branch kept, in the order of the actors. Measured on 2026-12-14:
+	// no second of production's 30,173 rows folds.
+	{
+		ID: "2.12.0/gh_repo_activity/actor", Release: release2120,
+		Measurement: "gh_repo_activity", Kind: Reshape,
+		OldTags: []string{"actor"}, Families: []string{"activity"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"actor": "actor_login"},
+		Why: "actor was a tag holding a login, which a renamed account changes; one second's entries of one " +
+			"activity are one row, events counting them and actor_login naming every actor",
+	},
+	{
+		ID: "2.12.0/gh_review_thread/author", Release: release2120,
+		Measurement: "gh_review_thread", Kind: Reshape,
+		OldTags: []string{"author"}, Families: []string{"issues"}, Account: "owner",
+		Item: []string{"full_name", "thread"}, Reach: Current,
+		Carry: map[string]string{"author": "author_login"},
+		Why:   "author was a tag holding a login, which a renamed account changes; the thread's id names it",
+	},
+	{
+		ID: "2.12.0/gh_rule_failure/actor", Release: release2120,
+		Measurement: "gh_rule_failure", Kind: Reshape,
+		OldTags: []string{"actor"}, Families: []string{"rulesets"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"actor": "actor_login"},
+		Why: "actor was a tag holding the pusher's login, which a rename changes; the failures of one second " +
+			"are one row that counts them and joins their pushers, and the login is the field actor_login",
+	},
+	{
+		ID: "2.12.0/gh_rule_suite/actor", Release: release2120,
+		Measurement: "gh_rule_suite", Kind: Reshape,
+		OldTags: []string{"actor"}, Families: []string{"rulesets"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"actor": "actor_login"},
+		Why: "actor was a tag holding the pusher's login, which a rename changes; the suites of one second are " +
+			"one row that counts them and joins their pushers, and the login is the field actor_login",
+	},
+	{
+		ID: "2.12.0/gh_sponsorship/sponsorable", Release: release2120,
+		Measurement: "gh_sponsorship", Kind: Reshape,
+		OldTags: []string{"sponsorable"}, Families: []string{"account"}, Account: "user", Reach: Current,
+		Carry: map[string]string{"sponsorable": "party"},
+		Why: "sponsorable was a tag holding the other party's login, or private, and both a rename and a " +
+			"change of privacy wrote the sponsorship again beside itself; it is the field party now, and " +
+			"the sponsorships of one second (a bulk sponsorship) are one row that counts them and names " +
+			"every party",
+	},
+	{
+		ID: "2.12.0/gh_star/user", Release: release2120,
+		Measurement: "gh_star", Kind: Reshape,
+		OldTags: []string{"user"}, Families: []string{"stars"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"user": "stargazer"},
+		Why: "user was a tag holding the stargazer's login, and an account renamed is a second row of its star " +
+			"at the same instant (four here); the login is the field stargazer now, and two stars given to " +
+			"one repository in one second are one row that counts them and names both stargazers, by each " +
+			"stargazer's id",
+	},
+	{
+		ID: "2.12.0/gh_workflow_run/actor", Release: release2120,
+		Measurement: "gh_workflow_run", Kind: Reshape,
+		OldTags: []string{"actor"}, Families: []string{"actions"}, Account: "owner",
+		After: "2.10.0/gh_workflow_run/instant", Reach: Current,
+		Carry: map[string]string{"actor": "actor_login"},
+		Why: "actor was a tag holding the triggering account's login, which a rename changes; each run has its " +
+			"own instant since 2.10.0, and the login is the field actor_login",
+	},
 }
 
 // noteOnly says whether nothing can ever apply the change: rows that cannot
@@ -478,17 +624,14 @@ func (m Migration) reshapeSpec(cfg *config.Config) teardown.ReshapeSpec {
 	return spec
 }
 
-// fold is how a Reshape entry folds the rows of one new identity: its own
-// fold, the measurement's rule where Settle folds it, or nothing, which
-// picks one row.
+// fold is how a Reshape entry folds the rows of one new identity: the
+// measurement's rule where Settle folds it, so that a row the reshape wrote
+// and a row a sweep writes since agree, or nothing, which picks one row.
 func (m Migration) fold() teardown.ReshapeFold {
-	if len(m.Fold.Summed)+len(m.Fold.Joined) > 0 {
-		return teardown.ReshapeFold{Summed: m.Fold.Summed, Joined: m.Fold.Joined}
-	}
 	if r, ok := sink.FoldRuleOf(m.Measurement); ok {
 		return teardown.ReshapeFold{
 			Count: r.Count, Summed: r.Summed, Largest: r.Largest, AnyTrue: r.AnyTrue,
-			Joined: r.Joined,
+			Joined: r.Joined, Concat: r.Concat, ConcatBy: r.ConcatBy,
 		}
 	}
 	return teardown.ReshapeFold{}
@@ -498,7 +641,7 @@ func (m Migration) fold() teardown.ReshapeFold {
 // of them picked.
 func (m Migration) folds() bool {
 	_, settled := sink.FoldRuleOf(m.Measurement)
-	return settled || len(m.Fold.Summed)+len(m.Fold.Joined) > 0
+	return settled
 }
 
 // spec is what a store is asked about an Instant entry, and how a store

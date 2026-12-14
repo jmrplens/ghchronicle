@@ -102,29 +102,39 @@ func TestApplyingRecordsEachItemAndRefillsOnlyWhatItCleared(t *testing.T) {
 	// the SQL file has no way here, as for every other change. So are the
 	// reshapes of 2.12.0, after the moves, and the prune of 2.11.0, which
 	// comes after every other item.
-	wantOK := []string{
+	// The reshapes of the logins of 2.12.0 sort among the others by ID, and
+	// the move of the reviews they wait for goes with the moves.
+	reshapes := func(store string) []string {
+		var out []string
+		for _, m := range Registry {
+			if m.Kind == Reshape {
+				out = append(out, store+":"+m.ID)
+			}
+		}
+		return out
+	}
+	wantOK := slices.Concat([]string{
 		"influxdb:" + scanning, "influxdb:" + comments, "telegraf:" + comments, "telegraf:" + alerts,
 		"telegraf:" + stars, "telegraf:" + jobsMoved, "telegraf:" + runsMoved, "telegraf:" + versions,
+		"telegraf:" + reviewsMoved,
 		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars, "graphite:" + versions,
-		"telegraf:" + commitReshape.ID, "telegraf:" + daysShaped, "telegraf:" + milestones,
-		"telegraf:" + runsPruned,
-	}
-	wantFailed := []string{
+	}, reshapes("telegraf"), []string{"telegraf:" + runsPruned})
+	wantFailed := slices.Concat([]string{
 		"sql:" + comments, "sql:" + alerts, "sql:" + stars, "sql:" + jobsMoved, "sql:" + runsMoved,
-		"sql:" + versions, "postgres:" + scanning, "sql:" + commitReshape.ID, "sql:" + daysShaped,
-		"sql:" + milestones, "sql:" + runsPruned,
-	}
+		"sql:" + versions, "sql:" + reviewsMoved, "postgres:" + scanning,
+	}, reshapes("sql"), []string{"sql:" + runsPruned})
 	if !slices.Equal(ok, wantOK) || !slices.Equal(failed, wantFailed) {
 		t.Errorf("applied %v and failed %v, want %v and %v", ok, failed, wantOK, wantFailed)
 	}
 	// Once after each item a store was handed, once more before each of
-	// those that owes a refill, which is every one but Telegraf's ten, its
-	// two moves, its three reshapes and its prune among them since none
-	// reads anything again, and once when the refill ended and was no longer
+	// those that owes a refill, which is every one but Telegraf's, its
+	// three moves, its reshapes and its prune among them since none reads
+	// anything again, and once when the refill ended and was no longer
 	// owed. The SQL file's are handed to no store: this build has no way to
 	// bring it along.
 	handed := len(wantOK) + 1
-	if want := handed + (handed - 10) + 1; saves != want {
+	telegraf := 8 + len(reshapes("telegraf"))
+	if want := handed + (handed - telegraf) + 1; saves != want {
 		t.Errorf("the state file was saved %d times, want %d", saves, want)
 	}
 	for _, id := range wantOK {

@@ -3,30 +3,32 @@
     "r0": {
       "stargazers": {
         "edges": [
-          {"starredAt": "2024-03-01T10:00:00Z", "node": {"login": "alice"}},
-          {"starredAt": "2024-06-15T18:30:00Z", "node": {"login": "bob"}},
-          {"starredAt": "2025-01-20T08:45:00Z", "node": {"login": "carol"}},
-          {"starredAt": "@DAYS_AGO_12@T22:10:00Z", "node": {"login": "dave"}}
+          {"starredAt": "2024-03-01T10:00:00Z", "node": {"login": "alice", "databaseId": 101}},
+          {"starredAt": "2024-06-15T18:30:00Z", "node": {"login": "bob", "databaseId": 102}},
+          {"starredAt": "2025-01-20T08:45:00Z", "node": {"login": "carol", "databaseId": 103}},
+          {"starredAt": "@DAYS_AGO_12@T22:10:00Z", "node": {"login": "dave", "databaseId": 104}}
         ]
       },
       "forks": {
         "totalCount": 2,
         "nodes": [
           {
+            "databaseId": 2001,
             "nameWithOwner": "alice/hello-world",
             "createdAt": "2025-02-10T10:00:00Z",
             "pushedAt": "2025-02-20T10:00:00Z",
             "stargazerCount": 2,
             "url": "https://github.com/alice/hello-world",
-            "owner": {"login": "alice"}
+            "owner": {"login": "alice", "databaseId": 101}
           },
           {
+            "databaseId": 2002,
             "nameWithOwner": "bob/hello-world",
             "createdAt": "@DAYS_AGO_41@T10:00:00Z",
             "pushedAt": "@DAYS_AGO_41@T10:00:30Z",
             "stargazerCount": 0,
             "url": "https://github.com/bob/hello-world",
-            "owner": {"login": "bob"}
+            "owner": {"login": "bob", "databaseId": 102}
           }
         ]
       }

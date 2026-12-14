@@ -103,8 +103,8 @@ func TestIssueEventsRecordTheTransitions(t *testing.T) {
 	}
 	// GraphQL names an app without the [bot] suffix the list writes, and
 	// the tag is the list's.
-	if labeled.Tags["actor"] != "dependabot[bot]" {
-		t.Errorf("actor = %q, want the login as /issues/events writes it", labeled.Tags["actor"])
+	if labeled.Fields["actor_login"] != "dependabot[bot]" {
+		t.Errorf("actor = %q, want the login as /issues/events writes it", labeled.Fields["actor_login"])
 	}
 	if fieldInt(t, labeled, "number") != 41 {
 		t.Errorf("number = %v, and it is a field: an issue number is not a series", labeled.Fields["number"])
@@ -140,7 +140,7 @@ func TestIssueEventsRecordTheTransitions(t *testing.T) {
 func checkReviewRequestTags(t *testing.T, points []sink.Point) {
 	t.Helper()
 	req := find(t, points, "gh_issue_event", map[string]string{"event": "review_requested"})
-	if req.Tags["requested_reviewer"] != "octocat" || req.Tags["review_requester"] != "dependabot[bot]" {
+	if req.Fields["requested_reviewer_login"] != "octocat" || req.Fields["review_requester_login"] != "dependabot[bot]" {
 		t.Errorf("review_requested = %v", req.Tags)
 	}
 	// Both are tags, so like label and milestone they are written on every
@@ -148,12 +148,12 @@ func checkReviewRequestTags(t *testing.T, points []sink.Point) {
 	// gh_issue_event two Graphite path depths, and that bug has been fixed
 	// here once already.
 	for _, p := range points {
-		if p.Tags["requested_reviewer"] == "" || p.Tags["review_requester"] == "" {
+		if p.Fields["requested_reviewer_login"] == nil || p.Fields["review_requester_login"] == nil {
 			t.Errorf("%s event has no reviewer fallback: %v", p.Tags["event"], p.Tags)
 		}
 	}
 	other := find(t, points, "gh_issue_event", map[string]string{"event": "reopened"})
-	if other.Tags["requested_reviewer"] != noneTag || other.Tags["review_requester"] != noneTag {
+	if other.Fields["requested_reviewer_login"] != noneTag || other.Fields["review_requester_login"] != noneTag {
 		t.Errorf("an event that is not a review request = %v", other.Tags)
 	}
 }
@@ -247,7 +247,7 @@ func TestIssueEventsFallBackWhenTheActorIsGone(t *testing.T) {
 	if len(points) != 1 {
 		t.Fatalf("got %d points", len(points))
 	}
-	if points[0].Tags["actor"] != noneTag || points[0].Tags["bot"] != "false" {
+	if points[0].Fields["actor_login"] != noneTag || points[0].Tags["bot"] != "false" {
 		t.Errorf("an event with no actor = %v", points[0].Tags)
 	}
 }
@@ -639,17 +639,17 @@ func TestIssueEventsFileTheMentionedUserApart(t *testing.T) {
 		t.Fatalf("got %d points, want 3", len(points))
 	}
 	mention := find(t, points, "gh_issue_event", map[string]string{"event": "mentioned"})
-	if mention.Tags["mentioned"] != "id" || mention.Tags["actor"] != noneTag || mention.Tags["bot"] != "false" {
+	if mention.Fields["mentioned_login"] != "id" || mention.Fields["actor_login"] != noneTag || mention.Tags["bot"] != "false" {
 		t.Errorf("a mention names its subject in its own tag and no actor: %v", mention.Tags)
 	}
 	subscribed := find(t, points, "gh_issue_event", map[string]string{"event": "subscribed"})
-	if subscribed.Tags["mentioned"] != "coderabbitai[bot]" || subscribed.Tags["actor"] != noneTag {
+	if subscribed.Fields["mentioned_login"] != "coderabbitai[bot]" || subscribed.Fields["actor_login"] != noneTag {
 		t.Errorf("a subscription is filed the same way, with the app spelled as REST spells it: %v", subscribed.Tags)
 	}
 	// Every other event carries the tag too, empty, so the measurement keeps
 	// one Graphite depth; and the app that acted is spelled the REST way.
 	closed := find(t, points, "gh_issue_event", map[string]string{"event": "closed"})
-	if closed.Tags["mentioned"] != noneTag || closed.Tags["actor"] != "dependabot[bot]" || closed.Tags["bot"] != "true" {
+	if closed.Fields["mentioned_login"] != noneTag || closed.Fields["actor_login"] != "dependabot[bot]" || closed.Tags["bot"] != "true" {
 		t.Errorf("closed event tags = %v", closed.Tags)
 	}
 }

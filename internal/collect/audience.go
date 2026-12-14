@@ -60,7 +60,7 @@ const audienceBatch = 10
 // list serves them in, so the two paths agree on what "the last page" holds.
 const audienceStars = `
   stargazers(last: 100, orderBy: {field: STARRED_AT, direction: ASC}) {
-    edges { starredAt node { login } }
+    edges { starredAt node { login databaseId } }
   }`
 
 // audienceForks is the newest hundred forks, oldest first, which is the order
@@ -93,7 +93,8 @@ type audienceNode struct {
 		Edges []struct {
 			StarredAt time.Time `json:"starredAt"`
 			Node      struct {
-				Login string `json:"login"`
+				Login      string `json:"login"`
+				DatabaseID int64  `json:"databaseId"`
 			} `json:"node"`
 		} `json:"edges"`
 	} `json:"stargazers"`
@@ -109,7 +110,7 @@ func (n *audienceNode) stars() []starRow {
 	rows := make([]starRow, 0, len(n.Stargazers.Edges))
 	for _, e := range n.Stargazers.Edges {
 		var row starRow
-		row.StarredAt, row.User.Login = e.StarredAt, e.Node.Login
+		row.StarredAt, row.User.Login, row.User.ID = e.StarredAt, e.Node.Login, e.Node.DatabaseID
 		rows = append(rows, row)
 	}
 	return rows

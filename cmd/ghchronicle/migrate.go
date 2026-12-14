@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -304,7 +305,10 @@ func migratePlan(ctx context.Context, cfg *config.Config, api *ghapi.Client, con
 	if err != nil {
 		return err
 	}
-	in := migrate.Input{Config: cfg, State: state, Release: version, Now: now, Resolve: resolver(cfg, api)}
+	in := migrate.Input{
+		Config: cfg, State: state, Release: version, Now: now, Resolve: resolver(cfg, api),
+		Accounts: accountResolver(cfg, api),
+	}
 	in.Repos, in.ReposWhy = coveredRepos(ctx, api, cfg)
 	in.ReposKnown = in.ReposWhy == ""
 	plan := migrate.Make(ctx, in)
@@ -375,7 +379,7 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 	}
 	plan := migrate.Make(ctx, migrate.Input{
 		Config: cfg, State: state, Release: version, Now: time.Now(), Repos: repos, ReposKnown: true,
-		Resolve: resolver(cfg, m.api),
+		Resolve: resolver(cfg, m.api), Accounts: accountResolver(cfg, m.api),
 	})
 	plan.PrintStores(stdout)
 	// What the plan found of a rename that nothing is applied to is
@@ -466,6 +470,25 @@ func resolver(cfg *config.Config, api *ghapi.Client) migrate.Resolver {
 	}
 	return func(ctx context.Context, names []string) (map[string]collect.Followed, error) {
 		return collect.FollowNames(ctx, api, names)
+	}
+}
+
+// accountResolver asks GitHub which login an account has now, by its id: what
+// an account rename is checked against before its old login's doubles go.
+func accountResolver(cfg *config.Config, api *ghapi.Client) migrate.AccountResolver {
+	if cfg.GitHub.Token == "" || api == nil {
+		return nil
+	}
+	return func(ctx context.Context, tag string, id int64) (string, error) {
+		path := "/user/" + strconv.FormatInt(id, 10)
+		if tag == "org" {
+			path = "/organizations/" + strconv.FormatInt(id, 10)
+		}
+		var account struct {
+			Login string `json:"login"`
+		}
+		_, _, err := api.GetJSON(ctx, path, &account, "")
+		return account.Login, err
 	}
 }
 

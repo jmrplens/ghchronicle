@@ -1085,14 +1085,16 @@ func accountForkPages(t *testing.T, f *fixtureServer, sizes map[string]int) {
 	})
 }
 
-// forkNamed gives each repeated fork an owner and a name of its own, as
-// GitHub's list does: a fork's row is keyed by who made it and when, so the
-// rows of one owner and one instant are one fork.
+// forkNamed gives each repeated fork an id, an owner and a name of its own, as
+// GitHub's list does: a fork is known by its id, so the rows of one id are
+// one fork.
 func forkNamed(page string) func(i int, row map[string]any) {
 	return func(i int, row map[string]any) {
 		owner := fmt.Sprintf("u%s-%d", page, i)
+		n, _ := strconv.Atoi(page)
+		row["id"] = 100000*n + i + 1
 		row["full_name"] = owner + "/hello-world"
-		row["owner"] = map[string]any{"login": owner}
+		row["owner"] = map[string]any{"login": owner, "id": 200000*n + i + 1}
 	}
 }
 
@@ -1210,8 +1212,8 @@ func TestDiscussionCommentNamesItsAuthorAndWhetherItIsAReply(t *testing.T) {
 		var n discussionCommentNode
 		mustUnmarshal(t, []byte(body), &n)
 		p := n.point("octocat", "alice/x")
-		if p.Tags["author"] != want[0] || p.Tags["is_reply"] != want[1] {
-			t.Errorf("%s: author %q is_reply %q, want %q and %q", body, p.Tags["author"], p.Tags["is_reply"], want[0], want[1])
+		if p.Fields["author_login"] != want[0] || p.Tags["is_reply"] != want[1] {
+			t.Errorf("%s: author %q is_reply %q, want %q and %q", body, p.Fields["author_login"], p.Tags["is_reply"], want[0], want[1])
 		}
 	}
 }
@@ -1984,13 +1986,13 @@ func TestSponsorshipsNameTheOtherPartyAndNeedADate(t *testing.T) {
 	} {
 		var s sponsorship
 		mustUnmarshal(t, []byte(body), &s)
-		if got := s.other(); got != want {
+		if got, _ := s.other(); got != want {
 			t.Errorf("%s: other = %q, want %q", body, got, want)
 		}
 	}
 	u := accountUserFrom(t, `{"login":"octocat","sponsorshipsAsSponsor":{"nodes":[{"sponsorable":{"login":"alice"}},{"createdAt":"2021-08-31T12:00:00Z","sponsorable":{"login":"bob"}}]}}`)
 	points := sponsorshipPoints(u, map[string]string{"user": "octocat"})
-	if len(points) != 1 || points[0].Tags["sponsorable"] != "bob" {
+	if len(points) != 1 || points[0].Fields["party"] != "bob" {
 		t.Errorf("got %v, want bob's sponsorship alone", points)
 	}
 }

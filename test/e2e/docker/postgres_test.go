@@ -158,7 +158,7 @@ func TestPostgresKeepsTheDateOfTheEvent(t *testing.T) {
 		// a tag that arrived empty would still satisfy a WHERE on a different
 		// one and the row would look right.
 		row := pgRow(ctx, t, s, `SELECT `+pgUTCTime+`, "owner", "repo", "full_name", "url", "user_url", "starred"
-			FROM "gh_star" WHERE "user" = 'alice'`)
+			FROM "gh_star" WHERE stargazer = 'alice'`)
 		wantColumns(t, row, starGivenAt, "octocat", "hello-world", "octocat/hello-world",
 			"https://github.com/octocat/hello-world/stargazers", "https://github.com/alice", "1")
 	})

@@ -336,14 +336,24 @@ var promRules = map[string]rule{
 	// which rule" is the question. A ruleset is kept by its id, and its name
 	// rides along as a label, as every gauge is stamped at the sweep: a
 	// rename moves the label on the next sweep and leaves no row behind.
-	"gh_rule_suite":   {mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type", "actor"}},
+	// Who pushed is the field actor_login since 2.12.0, published under the
+	// label it had as a tag, so no series changes at the upgrade.
+	"gh_rule_suite": {
+		mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type"},
+		labels: []string{"actor_login"}, labelAs: map[string]string{"actor_login": "actor"},
+	},
 	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset_id", "rule_type"}, labels: []string{"ruleset_name"}},
 	"gh_environment":  {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
 	"gh_deploy_key":   {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
 
 	// Added with the coverage audit. The per-item ones become counts, the
 	// standing ones keep their newest value, and the pure history is skipped.
-	"gh_pull_request_review": {mode: count, as: "gh_reviews", keep: []string{"owner", "repo", "full_name", "reviewer", "bot", "self"}, labels: []string{"review_state"}},
+	// The reviewer is the field reviewer_login since 2.12.0, published
+	// under the label it had as a tag.
+	"gh_pull_request_review": {
+		mode: count, as: "gh_reviews", keep: []string{"owner", "repo", "full_name", "bot", "self"},
+		labels: []string{"review_state", "reviewer_login"}, labelAs: map[string]string{"reviewer_login": "reviewer"},
+	},
 	// The gate's verdict is a field, since it lands after the commit's own
 	// date; the dashboard's "commits by gate state" reads it as a label.
 	"gh_commit": {

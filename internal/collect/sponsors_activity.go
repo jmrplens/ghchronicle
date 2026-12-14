@@ -58,7 +58,7 @@ type sponsorsActivities struct {
 // activityParty is one side of an activity, null when GitHub hides it.
 type activityParty struct {
 	Login      string `json:"login"`
-	DatabaseID int    `json:"databaseId"`
+	DatabaseID int64  `json:"databaseId"`
 }
 
 // activityTier is the tier an activity was at, or moved from.
@@ -146,17 +146,15 @@ func sponsorsActivityPoints(login string, acts []sponsorsActivity, base map[stri
 		}
 		// A hidden party is the word private, as on gh_sponsorship, with no
 		// link and no id rather than one guessed at.
-		name, id := "private", 0
+		name, id := privateParty, int64(0)
 		if party != nil && party.Login != "" {
 			name, id = party.Login, party.DatabaseID
 		}
 		fields := map[string]any{"activities": 1, "via_bulk": a.ViaBulk, "party": name}
-		if name != "private" {
+		if name != privateParty {
 			setNonEmpty(fields, "url", githubPage(name))
 		}
-		if id != 0 {
-			fields["party_id"] = id
-		}
+		withID(fields, "party_id", id)
 		setNonEmpty(fields, "privacy", a.Privacy)
 		setNonEmpty(fields, "payment_source", a.PaymentSource)
 		if t := a.Tier; t != nil {

@@ -3593,7 +3593,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The newest stargazers, one row each. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here.",
+          "description": "The newest stargazers, one row each; two stars given to one repository in the same second are one row naming both. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -3703,19 +3703,19 @@
                 "includeByName": {
                   "@timestamp": true,
                   "repo": true,
-                  "user": true,
+                  "stargazer": true,
                   "user_url": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
                   "repo": 2,
-                  "user": 1,
+                  "stargazer": 1,
                   "user_url": 3
                 },
                 "renameByName": {
                   "@timestamp": "Starred at",
                   "repo": "Repository",
-                  "user": "User",
+                  "stargazer": "User",
                   "user_url": "Link"
                 }
               }
@@ -6382,7 +6382,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "In Elasticsearch this lists the newest 500 documents and the panel sorts them.",
+          "description": "In Elasticsearch this lists the newest 500 documents and the panel sorts them. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6623,8 +6623,8 @@
                 "excludeByName": {},
                 "includeByName": {
                   "@timestamp": true,
-                  "author": true,
                   "author_association": true,
+                  "author_login": true,
                   "changed_files": true,
                   "churn": true,
                   "label_names": true,
@@ -6637,8 +6637,8 @@
                 },
                 "indexByName": {
                   "@timestamp": 0,
-                  "author": 4,
                   "author_association": 5,
+                  "author_login": 4,
                   "changed_files": 8,
                   "churn": 7,
                   "label_names": 6,
@@ -6651,8 +6651,8 @@
                 },
                 "renameByName": {
                   "@timestamp": "Closed",
-                  "author": "Author",
                   "author_association": "Association",
+                  "author_login": "Author",
                   "changed_files": "Files",
                   "churn": "Lines changed",
                   "label_names": "Labels",
@@ -6691,7 +6691,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "",
+          "description": "Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6736,10 +6736,11 @@
             {
               "bucketAggs": [
                 {
-                  "field": "author.keyword",
+                  "field": "author_login.keyword",
                   "id": "138",
                   "settings": {
                     "min_doc_count": "1",
+                    "missing": "(before 2.12.0)",
                     "order": "desc",
                     "orderBy": "_count",
                     "size": "15"
@@ -6768,7 +6769,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Count": "Pull requests",
-                  "author.keyword": "Author"
+                  "author_login.keyword": "Author"
                 }
               }
             }
@@ -6985,7 +6986,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Who actually reviews, and how long a review waited. The count on a pull request cannot say whether the work is spread across people or resting on one, and an automated reviewer answering in seconds is visible here as a median rather than hidden in an average. A bot is marked as one, and the author's own replies on their pull request are one row called own pull request rather than a reviewer.",
+          "description": "Who actually reviews, and how long a review waited. The count on a pull request cannot say whether the work is spread across people or resting on one, and an automated reviewer answering in seconds is visible here as a median rather than hidden in an average. A bot is marked as one, and the author's own replies on their pull request are one row called own pull request rather than a reviewer. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7084,10 +7085,11 @@
             {
               "bucketAggs": [
                 {
-                  "field": "reviewer.keyword",
+                  "field": "reviewer_login.keyword",
                   "id": "145",
                   "settings": {
                     "min_doc_count": "1",
+                    "missing": "(before 2.12.0)",
                     "order": "desc",
                     "orderBy": "_count",
                     "size": "20"
@@ -7127,7 +7129,7 @@
                 "renameByName": {
                   "Count": "Reviews",
                   "p50.0 seconds_to_review": "Wait",
-                  "reviewer.keyword": "Reviewer"
+                  "reviewer_login.keyword": "Reviewer"
                 }
               }
             },
@@ -7148,7 +7150,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -7198,13 +7200,14 @@
           },
           "targets": [
             {
-              "alias": "{{term reviewer.keyword}}",
+              "alias": "{{term reviewer_login.keyword}}",
               "bucketAggs": [
                 {
-                  "field": "reviewer.keyword",
+                  "field": "reviewer_login.keyword",
                   "id": "149",
                   "settings": {
                     "min_doc_count": "1",
+                    "missing": "(before 2.12.0)",
                     "order": "desc",
                     "orderBy": "_count",
                     "size": "50"
@@ -7239,7 +7242,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Time to merge only counts what merged. This is the other half: what is still open and how long it has been, which is the number that decides what to do next rather than describing what already happened. The table keeps the twenty-five open longest, the longest first. Each pull request is read from its newest row, so one that merged inside the range is not here any more. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A fork's pull request is still one that can be merged, so those stay and Fork says which they are. This store cannot read each item from its newest row, so one that closed inside the range stays listed as open, at the reading of its last open day, until the range moves past that day. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here. For the same reason there is no Fork column.",
+          "description": "Time to merge only counts what merged. This is the other half: what is still open and how long it has been, which is the number that decides what to do next rather than describing what already happened. The table keeps the twenty-five open longest, the longest first. Each pull request is read from its newest row, so one that merged inside the range is not here any more. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A fork's pull request is still one that can be merged, so those stay and Fork says which they are. This store cannot read each item from its newest row, so one that closed inside the range stays listed as open, at the reading of its last open day, until the range moves past that day. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here. For the same reason there is no Fork column. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7457,10 +7460,11 @@
                   "type": "terms"
                 },
                 {
-                  "field": "author.keyword",
+                  "field": "author_login.keyword",
                   "id": "157",
                   "settings": {
                     "min_doc_count": "1",
+                    "missing": "(before 2.12.0)",
                     "order": "desc",
                     "orderBy": "_count",
                     "size": "1"
@@ -7514,7 +7518,7 @@
                   "Max comments": "Comments",
                   "Max reviews": "Reviews",
                   "Max seconds_open": "Open for",
-                  "author.keyword": "Author",
+                  "author_login.keyword": "Author",
                   "label_names.keyword": "Labels",
                   "number.keyword": "Number",
                   "repo.keyword": "Repository",
@@ -7574,7 +7578,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The same question for issues: what is still open and for how long, the twenty-five open longest, the longest first. Labels is what the issue was filed as, so an old one reads as a bug nobody fixed or a wish nobody granted. Status is the issue's status in the repository's issue statuses as of its newest row, since GitHub keeps no history of it: (none) when it has none, (unavailable) on a server without issue statuses, and empty on a row a release before 2.12.0 wrote. Each issue is read from its newest row, so one closed inside the range is not here any more. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A fork's issues stay, and Fork says which they are. This store cannot read each item from its newest row, so one that closed inside the range stays listed as open, at the reading of its last open day, until the range moves past that day. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here. For the same reason there is no Fork column.",
+          "description": "The same question for issues: what is still open and for how long, the twenty-five open longest, the longest first. Labels is what the issue was filed as, so an old one reads as a bug nobody fixed or a wish nobody granted. Status is the issue's status in the repository's issue statuses as of its newest row, since GitHub keeps no history of it: (none) when it has none, (unavailable) on a server without issue statuses, and empty on a row a release before 2.12.0 wrote. Each issue is read from its newest row, so one closed inside the range is not here any more. Archived repositories are left out, since nothing in one can be merged, closed or run until it is unarchived; narrowing the picker to one shows an empty table here rather than rows nobody can act on. A fork's issues stay, and Fork says which they are. This store cannot read each item from its newest row, so one that closed inside the range stays listed as open, at the reading of its last open day, until the range moves past that day. Only gh_repo carries the fork and archived flags and this store cannot join one measurement to another, so the rows the SQL dashboards leave out are listed here. For the same reason there is no Fork column. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7768,10 +7772,11 @@
                   "type": "terms"
                 },
                 {
-                  "field": "author.keyword",
+                  "field": "author_login.keyword",
                   "id": "166",
                   "settings": {
                     "min_doc_count": "1",
+                    "missing": "(before 2.12.0)",
                     "order": "desc",
                     "orderBy": "_count",
                     "size": "1"
@@ -7831,7 +7836,7 @@
                 "renameByName": {
                   "Max comments": "Comments",
                   "Max seconds_open": "Open for",
-                  "author.keyword": "Author",
+                  "author_login.keyword": "Author",
                   "label_names.keyword": "Labels",
                   "number.keyword": "Number",
                   "repo.keyword": "Repository",
@@ -12194,7 +12199,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Each force push, newest first.",
+          "description": "Each force push, newest first. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -12273,19 +12278,19 @@
                 "excludeByName": {},
                 "includeByName": {
                   "@timestamp": true,
-                  "actor": true,
+                  "actor_login": true,
                   "ref_name": true,
                   "repo": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
-                  "actor": 3,
+                  "actor_login": 3,
                   "ref_name": 2,
                   "repo": 1
                 },
                 "renameByName": {
                   "@timestamp": "When",
-                  "actor": "By",
+                  "actor_login": "By",
                   "ref_name": "Branch",
                   "repo": "Repository"
                 }
@@ -13577,11 +13582,12 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "forks",
                   "id": "312",
-                  "type": "count"
+                  "type": "sum"
                 }
               ],
-              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:true AND forks:1",
+              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:*",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -13591,7 +13597,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; two forks of one repository made in the same second are one row naming both. The store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13731,7 +13737,7 @@
                   "type": "raw_data"
                 }
               ],
-              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:true AND forks:1",
+              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:true AND forks:\u003e0",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -13745,7 +13751,7 @@
                 "includeByName": {
                   "@timestamp": true,
                   "advanced": true,
-                  "by": true,
+                  "forked_by": true,
                   "repo": true,
                   "seconds_to_push": true,
                   "url": true
@@ -13753,7 +13759,7 @@
                 "indexByName": {
                   "@timestamp": 0,
                   "advanced": 3,
-                  "by": 1,
+                  "forked_by": 1,
                   "repo": 2,
                   "seconds_to_push": 4,
                   "url": 5
@@ -13761,7 +13767,7 @@
                 "renameByName": {
                   "@timestamp": "Forked",
                   "advanced": "Pushed to",
-                  "by": "By",
+                  "forked_by": "By",
                   "repo": "Repository",
                   "seconds_to_push": "Pushed after",
                   "url": "Link"
@@ -14399,8 +14405,9 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
+                  "field": "events",
                   "id": "323",
-                  "type": "count"
+                  "type": "sum"
                 }
               ],
               "query": "_index:ghchronicle-gh_issue_event AND repo.keyword:${repo:lucene}",
@@ -23597,7 +23604,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Elasticsearch lists the documents themselves, newest first.",
+          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows, and pushes to one kind of ref in one second are one row, which counts them and names every pusher. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent. Elasticsearch lists the documents themselves, newest first. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -23754,7 +23761,7 @@
                 "excludeByName": {},
                 "includeByName": {
                   "@timestamp": true,
-                  "actor": true,
+                  "actor_login": true,
                   "reason": true,
                   "ref": true,
                   "repo": true,
@@ -23766,7 +23773,7 @@
                 },
                 "indexByName": {
                   "@timestamp": 1,
-                  "actor": 3,
+                  "actor_login": 3,
                   "reason": 8,
                   "ref": 7,
                   "repo": 2,
@@ -23778,7 +23785,7 @@
                 },
                 "renameByName": {
                   "@timestamp": "Pushed",
-                  "actor": "Actor",
+                  "actor_login": "Actor",
                   "reason": "Reason",
                   "ref": "Ref",
                   "repo": "Repository",
@@ -34168,7 +34175,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every sponsorship in either direction, dated the day it began and not the day of any payment. Amount is the price of the tier it was made at, which is a rate per month unless the column beside it says the payment was one-time: a five dollar a month sponsorship running since 2021 is one row, dated 2021, reading five dollars, and the lifetime tile above is the only figure here that adds the money up. Both connections are read with activeOnly off, which is what recovers a lapsed one, so a row here can be a sponsorship from years ago that no current count still shows. Sponsorable is the literal word private when the sponsorship hides the other party, and no link is written then rather than one being guessed at. There is deliberately no curve of this beside it: on a real account the dated record is a handful of rows spread across years, and drawn against any range a reader would pick it is an empty axis. It is an inventory, so it names its own window rather than taking the dashboard's: a sponsorship made in 2021 is listed at the default thirty days, and the Sponsoring tile on the Overview and this table count the same thing. Elasticsearch lists the documents themselves, newest first. Elasticsearch hands the stored field back as it is. The arithmetic in the stats above is a server-side expression, and those reduce a series to one number, which is not a shape a table of rows has: so the money column here keeps cents and its heading says so rather than reading as a hundredfold overcharge. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
+          "description": "Every sponsorship in either direction, dated the day it began and not the day of any payment. Amount is the price of the tier it was made at, which is a rate per month unless the column beside it says the payment was one-time: a five dollar a month sponsorship running since 2021 is one row, dated 2021, reading five dollars, and the lifetime tile above is the only figure here that adds the money up. Both connections are read with activeOnly off, which is what recovers a lapsed one, so a row here can be a sponsorship from years ago that no current count still shows. Sponsorable is the literal word private when the sponsorship hides the other party, and no link is written then rather than one being guessed at. There is deliberately no curve of this beside it: on a real account the dated record is a handful of rows spread across years, and drawn against any range a reader would pick it is an empty axis. It is an inventory, so it names its own window rather than taking the dashboard's: a sponsorship made in 2021 is listed at the default thirty days, and the Sponsoring tile on the Overview and this table count the same thing. Elasticsearch lists the documents themselves, newest first. Elasticsearch hands the stored field back as it is. The arithmetic in the stats above is a server-side expression, and those reduce a series to one number, which is not a shape a table of rows has: so the money column here keeps cents and its heading says so rather than reading as a hundredfold overcharge. Elasticsearch answers only inside the dashboard range, so years outside it are missing. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -34393,7 +34400,7 @@
                   "amount_cents": true,
                   "direction": true,
                   "one_time": true,
-                  "sponsorable": true,
+                  "party": true,
                   "tier": true,
                   "url": true
                 },
@@ -34403,7 +34410,7 @@
                   "amount_cents": 4,
                   "direction": 1,
                   "one_time": 6,
-                  "sponsorable": 2,
+                  "party": 2,
                   "tier": 3,
                   "url": 7
                 },
@@ -34413,7 +34420,7 @@
                   "amount_cents": "Amount (cents)",
                   "direction": "Direction",
                   "one_time": "One-time",
-                  "sponsorable": "Sponsorable",
+                  "party": "Sponsorable",
                   "tier": "Tier",
                   "url": "Link"
                 }

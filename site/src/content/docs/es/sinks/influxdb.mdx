@@ -350,7 +350,9 @@ cada uno de los tres espera mientras el fichero de otro espera por la misma
 tabla. Hasta que la tabla se reforma, al sink se le entrega cada etiqueta
 antigua devuelta desde su campo, así que la tabla recibe las filas con la forma
 que guarda. InfluxDB 2 conserva la forma antigua para siempre, y el plan lo
-dice.
+dice: allí un login de otra cuenta sigue siendo una etiqueta, y una cuenta
+renombrada sigue escribiendo una segunda serie de cada fila que se vuelve a
+leer, lo que la 2.12.0 acabó en todos los demás haciendo campos los logins.
 
 ### Antes de la 3.2 la copia se queda
 

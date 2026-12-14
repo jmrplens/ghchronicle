@@ -51,11 +51,11 @@ func TestStargazersFullWalkFollowsTheLinkHeader(t *testing.T) {
 		}
 	}
 	// Every star at the instant it was given.
-	alice := find(t, points, "gh_star", map[string]string{"user": "alice"})
+	alice := findWith(t, points, "gh_star", map[string]string{"stargazer": "alice"})
 	if want := time.Date(2024, 3, 1, 10, 0, 0, 0, time.UTC); !alice.Time.Equal(want) {
 		t.Errorf("alice's star stamped %s, want %s", alice.Time, want)
 	}
-	dave := find(t, points, "gh_star", map[string]string{"user": "dave"})
+	dave := findWith(t, points, "gh_star", map[string]string{"stargazer": "dave"})
 	if want := time.Date(2026, 8, 30, 22, 10, 0, 0, time.UTC); !dave.Time.Equal(want) {
 		t.Errorf("dave's star stamped %s, want %s", dave.Time, want)
 	}
@@ -140,7 +140,7 @@ func TestStargazerLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkPoints(t, points)
-	alice := find(t, points, "gh_star", map[string]string{"user": "alice"})
+	alice := findWith(t, points, "gh_star", map[string]string{"stargazer": "alice"})
 	if alice.Fields["url"] != "https://github.com/octocat/hello-world/stargazers" {
 		t.Errorf("url = %v, want the repository's stargazer list", alice.Fields["url"])
 	}

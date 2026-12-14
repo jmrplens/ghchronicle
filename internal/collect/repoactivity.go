@@ -296,17 +296,17 @@ query($owner: String!, $name: String!, $first: Int!, $comments: Int!, $replies: 
         answerChosenAt answerChosenBy { login }
         answer { author { login } }
         closed closedAt stateReason
-        author { login }
+        author { ` + actorFields + ` }
         category { name isAnswerable }
         reactions { totalCount }
         comments(first: $comments) {
           totalCount
           nodes {
             databaseId createdAt url upvoteCount isAnswer
-            author { login }
+            author { ` + actorFields + ` }
             replies(first: $replies) {
               totalCount
-              nodes { databaseId createdAt url upvoteCount author { login } }
+              nodes { databaseId createdAt url upvoteCount author { ` + actorFields + ` } }
             }
           }
         }
@@ -317,8 +317,9 @@ query($owner: String!, $name: String!, $first: Int!, $comments: Int!, $replies: 
 
 // discussionActor is the login of whoever chose an answer, and of whoever
 // wrote it. GitHub declares both nullable, a deleted account answering as
-// null, so both are reached through a pointer. The three authors below keep
-// the anonymous shape instead: login() names that shape in its signature.
+// null, so both are reached through a pointer. The three authors below are
+// actors, asked with their id and whether they are an app, as every author a
+// row names in a field is (actorFields).
 type discussionActor struct {
 	Login string `json:"login"`
 }
@@ -347,10 +348,8 @@ type discussionNode struct {
 	Closed      bool       `json:"closed"`
 	ClosedAt    *time.Time `json:"closedAt"`
 	StateReason string     `json:"stateReason"`
-	Author      *struct {
-		Login string `json:"login"`
-	} `json:"author"`
-	Category struct {
+	Author      *actor     `json:"author"`
+	Category    struct {
 		Name         string `json:"name"`
 		IsAnswerable bool   `json:"isAnswerable"`
 	} `json:"category"`
@@ -363,19 +362,15 @@ type discussionNode struct {
 			URL         string    `json:"url"`
 			UpvoteCount int       `json:"upvoteCount"`
 			IsAnswer    bool      `json:"isAnswer"`
-			Author      *struct {
-				Login string `json:"login"`
-			} `json:"author"`
-			Replies struct {
+			Author      *actor    `json:"author"`
+			Replies     struct {
 				TotalCount int `json:"totalCount"`
 				Nodes      []struct {
 					DatabaseID  int64     `json:"databaseId"`
 					CreatedAt   time.Time `json:"createdAt"`
 					URL         string    `json:"url"`
 					UpvoteCount int       `json:"upvoteCount"`
-					Author      *struct {
-						Login string `json:"login"`
-					} `json:"author"`
+					Author      *actor    `json:"author"`
 				} `json:"nodes"`
 			} `json:"replies"`
 		} `json:"nodes"`
@@ -497,6 +492,9 @@ func discussionPoints(nodes []discussionNode, base map[string]string, repo Repo,
 		// Closing is a separate act from answering, and a thread closed as
 		// OUTDATED or DUPLICATE is not the same fact as one closed RESOLVED.
 		fields["closed"] = d.Closed
+		// Who opened it is a field: the number names the discussion, and an
+		// account renamed would make it a second row as a tag.
+		authorFields(fields, "author", d.Author)
 		if d.StateReason != "" {
 			fields["state_reason"] = d.StateReason
 		}
@@ -507,7 +505,6 @@ func discussionPoints(nodes []discussionNode, base map[string]string, repo Repo,
 			Measurement: "gh_discussion",
 			Tags: merge(base, map[string]string{
 				"category": d.Category.Name,
-				"author":   login(d.Author),
 				// Whether the category even allows an answer. A question with
 				// no answer in a category that cannot be answered is not an
 				// unanswered question.
@@ -525,12 +522,12 @@ func discussionPoints(nodes []discussionNode, base map[string]string, repo Repo,
 		// the back and forth in a thread happens.
 		for _, cm := range d.Comments.Nodes {
 			points = append(points, discussionComment(user, repo, d, threadComment{
-				ID: cm.DatabaseID, By: login(cm.Author), URL: cm.URL,
+				ID: cm.DatabaseID, By: cm.Author, URL: cm.URL,
 				Upvotes: cm.UpvoteCount, IsAnswer: cm.IsAnswer, When: cm.CreatedAt,
 			}))
 			for _, rp := range cm.Replies.Nodes {
 				points = append(points, discussionComment(user, repo, d, threadComment{
-					ID: rp.DatabaseID, ReplyTo: cm.DatabaseID, By: login(rp.Author),
+					ID: rp.DatabaseID, ReplyTo: cm.DatabaseID, By: rp.Author,
 					URL: rp.URL, Upvotes: rp.UpvoteCount, When: rp.CreatedAt,
 				}))
 			}
@@ -549,7 +546,7 @@ type threadComment struct {
 	// ReplyTo is the comment this answers, or zero for a comment left on the
 	// thread itself.
 	ReplyTo  int64
-	By       string
+	By       *actor
 	URL      string
 	Upvotes  int
 	IsAnswer bool
@@ -578,13 +575,13 @@ func discussionComment(user string, repo Repo, d *discussionNode, c threadCommen
 	// answer "was this thread ever answered" with nothing at all.
 	d.context().addTo(fields)
 	withRepoID(fields, repo.ID)
+	authorFields(fields, "author", c.By)
 	return sink.Point{
 		Measurement: "gh_discussion_comment",
 		Tags: merge(fullNameTags(full), map[string]string{
 			"user":     user,
 			"own":      boolTag(isOwn(full, user)),
 			"is_reply": boolTag(c.ReplyTo != 0),
-			"author":   c.By,
 			"comment":  strconv.FormatInt(c.ID, 10),
 			"number":   strconv.Itoa(d.Number),
 		}),

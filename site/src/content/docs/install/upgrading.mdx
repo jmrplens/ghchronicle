@@ -1315,6 +1315,67 @@ A package past 500 versions has its older ones read by
 whole: until then a sweep counts what it reads and what the state file
 remembers.
 
+### Logins are fields
+
+Fourteen measurements tagged a row about another account with that account's
+login, and GitHub frees a renamed login at once, keeps no redirect from it
+(every one of the 26 stored logins that no longer resolve answered 404 on
+2026-12-14) and gives it to whoever asks next. So a pass that read an item
+again after its stargazer, author, reviewer or actor renamed the account wrote
+it a second time beside the first: six accounts in production, four stars,
+three forks and an issue, and one of the old logins, AntFi03, names another
+account since 2026-11-06. Since 2.12.0 each login is a field, written on every
+row with the word the tag held where GitHub names nobody, with the account's
+GitHub id beside it where the answer carries one, and items are told apart by
+what GitHub names them by: their number or id, a review's own instant inside
+its second, and for stars, forks, issue events and sponsorships one row per
+second that counts them and names every login of the second (the measurements
+page lists each field).
+
+The stored rows are rewritten in place by fourteen reshapes and a move, every
+`2.12.0/...` entry named after one of these measurements:
+`2.12.0/gh_star/user`, `2.12.0/gh_fork/by`, `2.12.0/gh_issue/author`,
+`2.12.0/gh_pull_request/author`, `2.12.0/gh_pull_request_review/instant` (the
+move) and `2.12.0/gh_pull_request_review/author_reviewer`, which waits for it,
+`2.12.0/gh_review_thread/author`, `2.12.0/gh_discussion/author`,
+`2.12.0/gh_discussion_comment/author`, `2.12.0/gh_issue_event/logins`,
+`2.12.0/gh_workflow_run/actor`, which waits for the move of runs of 2.10.0,
+`2.12.0/gh_repo_activity/actor`, `2.12.0/gh_rule_suite/actor`,
+`2.12.0/gh_rule_failure/actor` and `2.12.0/gh_sponsorship/sponsorable`. None is
+applied on its own: stop the service, run `-migrate`, `-migrate -yes` and start
+again, or run the Action once in `mode: migrate`. Production held 196,960 rows
+of the fourteen tables and 13,592 reviews to move on 2026-12-14; the rewrite
+keeps every item and every login, so a renamed star or fork folds into one row
+that counts two until the item is read again, and the 182 seconds of two
+mentions or subscriptions become 182 rows whose `events` add up to the 371
+they were. Every table is set aside once, the reviews twice, which InfluxDB
+keeps 72 hours.
+
+Until then each store keeps receiving the shape it holds, as for every
+reshape, and the panels that name a login read it in either shape in InfluxDB
+and PostgreSQL. Elasticsearch reads the login from its 2.12.0 field alone, so
+until `-migrate -yes` reshapes it a document written before the upgrade is
+grouped under `(before 2.12.0)`, or shows an empty login in a list, as each
+such panel's description says. Graphite and InfluxDB 2 keep the old shape for
+good, so a rename there still writes a second path or series, and the
+Prometheus labels keep their names: `reviewer` on `github_reviews_total` and
+`actor` on `github_rule_suites_total`.
+
+The first pass after the upgrade asks the stargazer, fork and issue event
+listings once without the condition the cache would send, since what each
+answer is decoded into now holds the account's id: the stargazer and fork
+listings answer in full every pass anyway, and of the 195 per-issue event
+listings a day measured here on 2026-12-14, the 170 or so that answer 304 are
+charged once each.
+
+The account's own login and its organizations' stay tags, which say whose rows
+these are. The start of every process asks which account each configured
+login is (one GraphQL point) and records the ids in the state file: a login
+GitHub now gives another account refuses to start, and one GitHub renamed is
+followed by its id, collected under the new login with a warning to update the
+setting, and recorded for `-migrate`, which removes the rows both logins hold
+(see [A renamed account](/ghchronicle/configuration/targets/#a-renamed-account)).
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).

@@ -101,6 +101,31 @@ names in another case is collected once, under the configured spelling.
 level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the configuration"
 ```
 
+## A renamed account
+
+`targets.user` and each of `targets.orgs` are logins, and GitHub frees a
+renamed login at once, keeps no redirect from it and gives it to whoever asks
+next. So the start of every process asks which account each configured login
+is, by its GitHub id, at one GraphQL point, and records the ids in the state
+file (`account_ids`):
+
+- A login with no id on record has its id recorded.
+- A login GitHub now answers with another account than the one on record is
+  somebody else's: the start is refused, naming both ids and
+  `GET /user/{id}`, which answers the login the recorded account has now.
+  Collecting it would write a stranger's account into the same series.
+- A login GitHub no longer knows, with an id on record, is followed: the
+  account's current login is asked at `GET /user/{id}` (or
+  `/organizations/{id}`), the run collects under it, every start warns to set
+  the setting to it, and the rename is recorded for `-migrate`, which removes
+  the rows both logins hold and leaves the old login's other rows as history.
+- A login GitHub no longer knows on a new state file, as the Action's always
+  is, refuses the start: nothing on record says which account it was, and the
+  message names `GET /user/{id}` as the way to find the new login.
+
+A failure to ask, GitHub down, refuses nothing: it is warned of and asked again
+at the next start.
+
 ## An organisation
 
 `orgs` collects every repository the organisation's listing returns to the

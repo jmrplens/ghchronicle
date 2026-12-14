@@ -13,12 +13,18 @@ import "fmt"
 const archivedStarsLeftOut = "Archived repositories the filter sets aside are not here; " +
 	"the Overview's Stars counts them."
 
-// forkCounted is the forks GitHub counts: listed, which every fork either list
-// returned is, and only a remembered fork a read of the REST list to its end no
-// longer holds is not, and not of an account GitHub hides. A row written
-// before 2.12.0 of a fork deleted since carries no listed and is left out with
-// them, as is every row of a repository no longer collected.
-const forkCounted = "listed = true AND forks = 1"
+// forkCounted is the rows of the forks GitHub counts, added up as SUM(forks):
+// forks is 1 for a fork listed, which every fork either list returned is and
+// only a remembered fork a read of the REST list to its end no longer holds is
+// not, and not of an account GitHub hides, and 0 otherwise; a row folds the
+// forks made of one repository in one second (sink.Settle), so it may count
+// two. A row written before 2.12.0 of a fork deleted since carries no listed
+// and is left out, as is every row of a repository no longer collected.
+const forkCounted = "listed IS NOT NULL"
+
+// forkListed is the rows a table of forks lists: one that GitHub counts a
+// fork of, which a fold of one second keeps listed while either is.
+const forkListed = "listed = true AND forks > 0"
 
 func stars(b *builder) []Panel {
 	// The star counts read gh_star_day, the daily history GitHub serves for
@@ -100,12 +106,14 @@ func stars(b *builder) []Panel {
 			" UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time"
 	}
 	curve := climb("gh_star_day", "Stars", "COALESCE(SUM(stars), 0)", "SUM(stars)", RF)
-	forksTS := climb("gh_fork", "Forks", "COUNT(*)", "COUNT(*)", RF+" AND "+forkCounted)
+	forksTS := climb("gh_fork", "Forks", "COALESCE(SUM(forks), 0)", "SUM(forks)", RF+" AND "+forkCounted)
 	// user_url is the collector's, the one url the dashboards used to build
 	// by hand: every other link is a value GitHub returned, so this one is too.
-	newest := `SELECT user AS "User", time AS "Starred at", repo AS "Repository",` +
+	// The stargazer is a field since 2.12.0, read in either shape (loginsRead).
+	newest := `SELECT ` + loginOf("gh_star", stargazer) + ` AS "User", time AS "Starred at", repo AS "Repository",` +
 		` user_url AS "Link"` +
-		" FROM gh_star WHERE $__timeFilter(time) AND " + RF + " ORDER BY time DESC, full_name, user LIMIT 50"
+		" FROM " + loginsRead("gh_star", stargazer) + " WHERE $__timeFilter(time) AND " + RF +
+		` ORDER BY time DESC, full_name, "User" LIMIT 50`
 	// Twelve bars and the rest folded: the axis of a bar per repository was
 	// cut off at the bottom of the panel. A bar per full name, named by
 	// repoNameSQL, since the fold groups by the label.
@@ -131,7 +139,7 @@ func stars(b *builder) []Panel {
 		"Repository", []col{{"sum", "Stars"}})
 	newestES, newestEStf := b.esRaw("gh_star", 50, []named{
 		{"@timestamp", "Starred at"},
-		{"user", "User"},
+		{"stargazer", "User"},
 		{"repo", "Repository"},
 		{"user_url", "Link"},
 	}, []string{ESF})
@@ -211,7 +219,8 @@ func stars(b *builder) []Panel {
 				"sum by (full_name, repo) (increase(github_stars_gained_total{%s}[$__range])) > 0", PF,
 			))},
 			PromTF: []any{organize(map[string]string{"repo": "Repository", "Value": "Stars"}, nil)},
-			Desc: "The newest stargazers, one row each. A repository whose stargazer list " +
+			Desc: "The newest stargazers, one row each; two stars given to one repository in the " +
+				"same second are one row naming both. A repository whose stargazer list " +
 				"GitHub hides from this token (since July 2026 it serves the list only to " +
 				"a repository's admins and collaborators) has its stars in the panels " +
 				"above and no names here.",
@@ -230,7 +239,7 @@ func stars(b *builder) []Panel {
 				"columns are not in it. GitHub Enterprise Server does not serve that " +
 				"history, so against it this table is empty.",
 			GROver: []any{barCell("Stars", "short", 200)},
-			ES:     newestES, ESTF: newestEStf,
+			ES:     newestES, ESTF: newestEStf, ESDesc: esLoginNote,
 		}),
 		panel("timeseries", "Forks over time", box{W: 24, H: 7, X: 0, Y: 16}, []Target{sqlTS(forksTS)}, &P{
 			Prom: []Target{promq(fmt.Sprintf("sum(github_repo_forks{%s})", PF), legend("Forks"))},

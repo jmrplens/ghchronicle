@@ -81,12 +81,12 @@ query($owner: String!, $name: String!, $first: Int!, $threads: Int!, $prAfter: S
         updatedAt url
         number title state isDraft createdAt closedAt mergedAt
         additions deletions changedFiles
-        author { login __typename }
+        author { ` + actorFields + ` }
         authorAssociation
         labels(first: 10) { totalCount nodes { name } }
         reviews(first: 20) {
           totalCount
-          nodes { author { login __typename } state submittedAt url }
+          nodes { author { ` + actorFields + ` } state submittedAt url databaseId }
         }
         comments { totalCount }
         commits { totalCount }
@@ -108,7 +108,7 @@ query($owner: String!, $name: String!, $first: Int!, $threads: Int!, $prAfter: S
             resolvedBy { login }
             comments(first: 1) {
               totalCount
-              nodes { databaseId createdAt author { login __typename } }
+              nodes { databaseId createdAt author { ` + actorFields + ` } }
             }
           }
         }
@@ -119,7 +119,7 @@ query($owner: String!, $name: String!, $first: Int!, $threads: Int!, $prAfter: S
       nodes {
         updatedAt url
         number state createdAt closedAt
-        author { login __typename }
+        author { ` + actorFields + ` }
         comments { totalCount }
         reactions { totalCount }
         labels(first: 10) { nodes { name } }
@@ -188,17 +188,8 @@ type pullNode struct {
 		Nodes      []labelNode `json:"nodes"`
 	} `json:"labels"`
 	Reviews struct {
-		TotalCount int `json:"totalCount"`
-		Nodes      []struct {
-			// The kind of author matters here: on this account the first
-			// review of nearly every pull request is a bot's, submitted
-			// seconds after it opened, and a time-to-first-review that
-			// counts those measures the bot rather than the wait.
-			Author      *actor     `json:"author"`
-			State       string     `json:"state"`
-			SubmittedAt *time.Time `json:"submittedAt"`
-			URL         string     `json:"url"`
-		} `json:"nodes"`
+		TotalCount int          `json:"totalCount"`
+		Nodes      []reviewNode `json:"nodes"`
 	} `json:"reviews"`
 	Comments      count `json:"comments"`
 	Commits       count `json:"commits"`
@@ -234,6 +225,23 @@ type pullNode struct {
 		TotalCount int          `json:"totalCount"`
 		Nodes      []threadNode `json:"nodes"`
 	} `json:"reviewThreads"`
+}
+
+// reviewNode is one review of a pull request.
+type reviewNode struct {
+	// The kind of author matters here: on this account the first review of
+	// nearly every pull request is a bot's, submitted seconds after it
+	// opened, and a time-to-first-review that counts those measures the bot
+	// rather than the wait.
+	Author      *actor     `json:"author"`
+	State       string     `json:"state"`
+	SubmittedAt *time.Time `json:"submittedAt"`
+	URL         string     `json:"url"`
+	// DatabaseID is the review's own id, the number at the end of its url,
+	// which gives it an instant of its own inside its second: two review
+	// bots answering one pull request in one second were kept apart only by
+	// the reviewer's login.
+	DatabaseID int64 `json:"databaseId"`
 }
 
 // pullStack is the stack a pull request belongs to: which stack it is, and how
@@ -273,9 +281,13 @@ type threadNode struct {
 // every review thread on this account is opened by one: measured on
 // jmrplens/Cloudflare-DNS-Updater, every thread author in a page of fifteen
 // pull requests had __typename Bot.
+//
+// DatabaseID is the account's GitHub id, which no rename changes (see
+// actorFields), and 0 for a deleted account.
 type actor struct {
-	Login    string `json:"login"`
-	Typename string `json:"__typename"`
+	Login      string `json:"login"`
+	Typename   string `json:"__typename"`
+	DatabaseID int64  `json:"databaseId"`
 }
 
 type issueNode struct {
@@ -588,14 +600,15 @@ func (p Pulls) pullPoints(nodes []pullNode, base map[string]string, now time.Tim
 		// from the first row and a query naming it does not fail on a
 		// database where no pull request has been reviewed yet.
 		fields["decision"] = orNone(pr.ReviewDecision)
+		authorFields(fields, "author", pr.Author)
 		points = append(points, sink.Point{
 			Measurement: "gh_pull_request",
 			Tags: merge(base, map[string]string{
-				// The number is what makes this a per-item measurement. Without
-				// it two pull requests by the same author in the same state
-				// share a series and the second silently replaces the first.
+				// The number is what makes this a per-item measurement, and
+				// what names it: the author is a field, since an account
+				// renamed would make the pull request a second row.
 				"number": strconv.Itoa(pr.Number),
-				"state":  pr.State, "author": actorLogin(pr.Author),
+				"state":  pr.State,
 			}),
 			Fields: fields,
 			Time:   stamp,
@@ -617,11 +630,27 @@ func reviewPoints(pr *pullNode, base map[string]string, points []sink.Point) []s
 		if rv.SubmittedAt == nil {
 			continue
 		}
+		fields := map[string]any{
+			"reviews":           1,
+			"seconds_to_review": int(rv.SubmittedAt.Sub(pr.CreatedAt).Seconds()),
+			"url":               rv.URL,
+			// The state is a field: an approval dismissed later reads
+			// DISMISSED under the same submittedAt, so as a tag the
+			// dismissal was a second row at the review's own instant.
+			// Under a new name so a database that already holds the tag
+			// column keeps accepting writes.
+			"review_state": rv.State,
+		}
+		// Both logins are fields: a renamed account made the review a
+		// second row while they were tags, and the review is named by its
+		// own instant instead (Own, below).
+		authorFields(fields, "author", pr.Author)
+		authorFields(fields, "reviewer", rv.Author)
+		withID(fields, "review_id", rv.DatabaseID)
 		points = append(points, sink.Point{
 			Measurement: "gh_pull_request_review",
 			Tags: merge(base, map[string]string{
 				"number": strconv.Itoa(pr.Number),
-				"author": actorLogin(pr.Author), "reviewer": actorLogin(rv.Author),
 				// The same distinction gh_review_thread draws, so a reviewers
 				// table can leave the bots out or show them apart: a bot
 				// answering in seconds next to a person answering in hours is
@@ -637,18 +666,13 @@ func reviewPoints(pr *pullNode, base map[string]string, points []sink.Point) []s
 				// but one.
 				"self": boolTag(isSelf(pr, rv.Author)),
 			}),
-			Fields: map[string]any{
-				"reviews":           1,
-				"seconds_to_review": int(rv.SubmittedAt.Sub(pr.CreatedAt).Seconds()),
-				"url":               rv.URL,
-				// The state is a field: an approval dismissed later reads
-				// DISMISSED under the same submittedAt, so as a tag the
-				// dismissal was a second row at the review's own instant.
-				// Under a new name so a database that already holds the tag
-				// column keeps accepting writes.
-				"review_state": rv.State,
-			},
-			Time: *rv.SubmittedAt,
+			Fields: fields,
+			Time:   *rv.SubmittedAt,
+			// Two reviews of one pull request in one second are two reviews:
+			// six pairs of review bots here were kept apart only by the
+			// reviewer's login. Each has an instant of its own inside the
+			// second, from its id, wherever the store has been moved.
+			Own: rv.DatabaseID,
 		})
 	}
 	return points
@@ -706,6 +730,7 @@ func threadPoints(pr *pullNode, base map[string]string, points []sink.Point) []s
 		if th.ResolvedBy != nil {
 			fields["resolved_by"] = th.ResolvedBy.Login
 		}
+		authorFields(fields, "author", opened.Author)
 		points = append(points, sink.Point{
 			Measurement: "gh_review_thread",
 			Tags: merge(base, map[string]string{
@@ -722,11 +747,11 @@ func threadPoints(pr *pullNode, base map[string]string, points []sink.Point) []s
 				// practice, and costs a collision rather than a dropped row
 				// if it is not.
 				// Every tag here is immutable, which is what lets the row
-				// converge: the thread, the pull request it sits on and who
-				// opened it cannot change after the fact.
+				// converge: the thread and the pull request it sits on cannot
+				// change after the fact. Who opened it can, by renaming the
+				// account, so the login is a field.
 				"thread": threadTag(opened.DatabaseID),
 				"number": strconv.Itoa(pr.Number),
-				"author": actorLogin(opened.Author),
 				// Who is asking matters more than usual here: on this account
 				// the reviewers are review bots, and a backlog of bot threads
 				// reads differently from a backlog of human ones.
@@ -763,6 +788,7 @@ func (p Pulls) issuePoints(nodes []issueNode, base map[string]string, now time.T
 		}
 		is.planning(fields)
 		is.status(fields, p.NoStatus)
+		authorFields(fields, "author", is.Author)
 		stamp := now.UTC().Truncate(24 * time.Hour)
 		if is.ClosedAt != nil {
 			stamp = *is.ClosedAt
@@ -875,13 +901,15 @@ func login(a *struct {
 	return a.Login
 }
 
-// tags are the identities one issue carries: the number, who opened it and
-// the state, whose date moves with it (the open row is the day's, the closed
-// row is stamped when it closed), so it never doubles a row.
+// tags are the identities one issue carries: the number and the state, whose
+// date moves with it (the open row is the day's, the closed row is stamped
+// when it closed), so it never doubles a row. Who opened it is a field: an
+// account renamed made an issue two rows while it was a tag (one in production
+// on 2026-12-14).
 func (is *issueNode) tags() map[string]string {
 	return map[string]string{
 		"number": strconv.Itoa(is.Number),
-		"state":  is.State, "author": actorLogin(is.Author),
+		"state":  is.State,
 	}
 }
 
@@ -953,6 +981,13 @@ func actorLogin(a *actor) string {
 		return "(ghost)"
 	}
 	return appLogin(a.Login, a.Typename == "Bot")
+}
+
+// authorFields writes an actor as the field <role>_login, on every row with
+// the fallback the tag had, and its id as <role>_id where GitHub named one.
+func authorFields(fields map[string]any, role string, a *actor) {
+	fields[role+"_login"] = actorLogin(a)
+	withID(fields, role+"_id", accountID(a))
 }
 
 // threadTag renders a review thread's identity, with a fallback because the

@@ -468,7 +468,7 @@ func checkRunRow(t *testing.T, points []sink.Point) {
 	if fieldInt(t, run, "duration_seconds") != 220 || fieldInt(t, run, "queued_seconds") != 30 || run.Fields["success"] != true {
 		t.Errorf("run fields = %v", run.Fields)
 	}
-	if run.Tags["conclusion"] != "success" || run.Tags["actor"] != "jmrplens" {
+	if run.Tags["conclusion"] != "success" || run.Fields["actor_login"] != "jmrplens" {
 		t.Errorf("run tags = %v", run.Tags)
 	}
 	// A branch is unbounded here: one per pull request and per bump, never
@@ -531,8 +531,8 @@ func checkRunIdentityIsTheWorkflowFile(t *testing.T, points []sink.Point) {
 	if dyn.Fields["name"] != "PR #495" {
 		t.Errorf("the run's own name must survive as a field, got %v", dyn.Fields["name"])
 	}
-	if dyn.Tags["actor"] != "github-advanced-security[bot]" {
-		t.Errorf("dynamic run actor = %q", dyn.Tags["actor"])
+	if dyn.Fields["actor_login"] != "github-advanced-security[bot]" {
+		t.Errorf("dynamic run actor = %q", dyn.Fields["actor_login"])
 	}
 	retry := find(t, points, "gh_workflow_run", map[string]string{"event": "pull_request"})
 	if fieldInt(t, retry, "attempt") != 2 || retry.Fields["success"] != false {
@@ -540,8 +540,8 @@ func checkRunIdentityIsTheWorkflowFile(t *testing.T, points []sink.Point) {
 	}
 	// Dependabot opened it, a human asked for the second attempt: the tag is
 	// who burns the runner, the field says who started it.
-	if retry.Tags["actor"] != "jmrplens" || retry.Fields["initial_actor"] != "dependabot[bot]" {
-		t.Errorf("re-run actor = %q, initial = %v", retry.Tags["actor"], retry.Fields["initial_actor"])
+	if retry.Fields["actor_login"] != "jmrplens" || retry.Fields["initial_actor"] != "dependabot[bot]" {
+		t.Errorf("re-run actor = %q, initial = %v", retry.Fields["actor_login"], retry.Fields["initial_actor"])
 	}
 	// A re-run keeps the run's created_at, so its "queue" would be the
 	// minutes a person took to press the button: measured, 1,747 s on

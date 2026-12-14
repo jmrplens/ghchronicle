@@ -25,16 +25,22 @@ import (
 // measurement's rows each stand for several items: the count is the sum of
 // the rows' counts, a row without one counting one, Summed are added up,
 // Largest keep the largest, AnyTrue are true when any row's is and Joined are
-// every distinct value, as sink.JoinValues joins them. Every other field is
-// the picked row's. The zero value picks one row and folds nothing.
+// every distinct value, as sink.JoinValues joins them. Concat are every row's
+// value in the order of the rows' ConcatBy field, then of the value, each
+// compared bytewise, the empty ones left out and the rest joined with commas,
+// duplicates kept: a list the collector keeps in GitHub's order, which a
+// stored row cannot replay. Every other field is the picked row's. The zero
+// value picks one row and folds nothing.
 type ReshapeFold struct {
 	Count                            string
 	Summed, Largest, AnyTrue, Joined []string
+	Concat                           []string
+	ConcatBy                         string
 }
 
 // any says whether the fold folds anything beyond picking one row.
 func (f ReshapeFold) any() bool {
-	return f.Count != "" || len(f.Summed)+len(f.Largest)+len(f.AnyTrue)+len(f.Joined) > 0
+	return f.Count != "" || len(f.Summed)+len(f.Largest)+len(f.AnyTrue)+len(f.Joined)+len(f.Concat) > 0
 }
 
 // ReshapeSpec is what a store is asked to rewrite of one measurement.
@@ -199,6 +205,12 @@ func reshapeFold(spec ReshapeSpec, rows []Row, tags []string) ([]Row, error) {
 	return out, nil
 }
 
+// FoldRows is the rows a reshape keeps of the rows given, in the new shape,
+// as every store applies it: what a test holds the fold of Settle to, so
+// that a row a sweep writes since and the row the reshape made of the stored
+// ones agree.
+func FoldRows(spec ReshapeSpec, rows []Row) ([]Row, error) { return reshapeFold(spec, rows, spec.Tags) }
+
 // foldGroup is the one row the rows of one new identity become. Every member
 // gets its carries before the fold reads it, as the SQL's UPDATE gives every
 // row its carries before the fold: a field the fold joins or adds up may be a
@@ -289,6 +301,34 @@ func (f ReshapeFold) apply(cols map[string]any, members []Row) {
 			cols[field] = joined
 		}
 	}
+	for _, field := range f.Concat {
+		if all := f.concat(members, field); all != "" {
+			cols[field] = all
+		}
+	}
+}
+
+// concat is one field of every row, in the order of the rows' ConcatBy and
+// then of the value, the empty ones left out, joined with commas.
+func (f ReshapeFold) concat(rows []Row, field string) string {
+	type entry struct{ by, value string }
+	var all []entry
+	for _, r := range rows {
+		if v := stringColumn(r, field); v != "" {
+			all = append(all, entry{stringColumn(r, f.ConcatBy), v})
+		}
+	}
+	slices.SortStableFunc(all, func(a, b entry) int {
+		if c := strings.Compare(a.by, b.by); c != 0 {
+			return c
+		}
+		return strings.Compare(a.value, b.value)
+	})
+	values := make([]string, len(all))
+	for i, e := range all {
+		values[i] = e.value
+	}
+	return strings.Join(values, ",")
 }
 
 // countOf is how many items the rows stand for: the sum of their counts, a
@@ -445,7 +485,20 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	if spec.Fold.Count != "" {
 		add(spec.Fold.Count, "BIGINT")
 	}
-	for _, j := range spec.Fold.Joined {
+	// Every field the fold reads is declared, since a table holds a column
+	// only for a field some row of it once carried, and the fold names each
+	// whatever the table holds: a gh_fork table no row of which had forks
+	// refused the whole reshape with "column m.forks does not exist", where
+	// Go folds an absent field into nothing. Declared and empty, the column
+	// folds into NULL, which is no value, as in Go. Every field a fold adds
+	// up or keeps the largest of is an integer, as sink.foldRules writes it.
+	for _, n := range slices.Concat(spec.Fold.Summed, spec.Fold.Largest) {
+		add(n, "BIGINT")
+	}
+	for _, b := range spec.Fold.AnyTrue {
+		add(b, "BOOLEAN")
+	}
+	for _, j := range slices.Concat(spec.Fold.Joined, spec.Fold.Concat) {
 		add(j, "TEXT")
 	}
 	var bad []string
@@ -509,6 +562,11 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 		joined := "array_to_string(CASE WHEN cardinality(" + named + ") > 0 THEN " + named + " ELSE " + values +
 			" END, ',')"
 		sets = append(sets, quoteIdent(j)+" = COALESCE(NULLIF("+joined+", ''), w."+quoteIdent(j)+")")
+	}
+	for _, c := range f.Concat {
+		by := `COALESCE(m.` + quoteIdent(f.ConcatBy) + `, '') COLLATE "C"`
+		all := over("string_agg(NULLIF(m." + quoteIdent(c) + ", ''), ',' ORDER BY " + by + ", m." + quoteIdent(c) + ` COLLATE "C")`)
+		sets = append(sets, quoteIdent(c)+" = COALESCE("+all+", w."+quoteIdent(c)+")")
 	}
 	return "UPDATE " + table + " w SET " + strings.Join(sets, ", ") + " WHERE NOT EXISTS (SELECT 1 FROM " + table +
 		" b WHERE " + sqlKeyEqual("b", "w", key) + " AND " + spec.sqlBeats("b", "w") + ")"

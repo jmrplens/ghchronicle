@@ -66,25 +66,33 @@ func (r RepoActivityLog) Collect(ctx context.Context, c *ghapi.Client, repo Repo
 	return activityPoints(rows, base), nil
 }
 
-// activityPoints renders the log as one row per activity type, actor and
+// activityPoints renders the log as one point per activity type, actor and
 // second, in the order GitHub listed them.
 //
 // The branch is a field, not a tag: every pull request and every Dependabot
 // bump mints a name that never comes back, 427 of them in 2,554 rows measured
 // on this account, which is the series-per-item the same value was demoted
 // from gh_workflow_run for. Under a new name so a database that already holds
-// the tag column keeps accepting writes.
+// the tag column keeps accepting writes. So is who pushed, actor_login since
+// 2.12.0: as the tag actor, an account renamed would make every entry read
+// again a second row, and GitHub gives a freed login to whoever asks.
 //
 // Without the branch in the key, the activities of one push are one row:
 // every store keys a point by its tags and its time, and a push of a stack
 // moves every branch in it in the same second. Measured on this account, 84
 // entries in 32 such seconds, eight force pushes at 07:23:54 among them, and
 // as separate points seven of the eight were overwritten by the last one
-// written. So the entries that share a key are folded into one point that
-// counts them, `events` being the count, `ref_name` naming every branch in
-// the order GitHub listed them, and `id` the newest entry's. A sum of events
-// is then right in every store, and the Force pushes table reads one row for
-// the one push.
+// written. So an actor's entries that share a key are one point that counts
+// them, `events` being the count, `ref_name` naming every branch in the order
+// GitHub listed them, and `id` the newest entry's, which is also the point's
+// Member. With the actor a field, the actors of one second share the row's
+// identity too, and Settle folds their points into it (sink.foldRules):
+// events added up, every actor joined, the branches in the order of the
+// actors. The collector leaves that fold to Settle, which puts the old shape
+// back first: a store that still keeps the actor as a tag, as 2.11.0 wrote
+// it, is handed a point per actor, the rows it holds, and not one naming
+// both beside them. A sum of events is then right in every store, and the
+// Force pushes table reads one row for the one push.
 func activityPoints(rows []activityRow, base map[string]string) []sink.Point {
 	type key struct {
 		activity, actor string
@@ -98,7 +106,7 @@ func activityPoints(rows []activityRow, base map[string]string) []sink.Point {
 	index := map[key]int{}
 	var groups []*group
 	for _, a := range rows {
-		actor := "(ghost)"
+		actor := ghostLogin
 		if a.Actor != nil {
 			actor = a.Actor.Login
 		}
@@ -115,12 +123,14 @@ func activityPoints(rows []activityRow, base map[string]string) []sink.Point {
 	for _, g := range groups {
 		points = append(points, sink.Point{
 			Measurement: "gh_repo_activity",
-			Tags:        merge(base, map[string]string{"activity": g.first.ActivityType, "actor": g.actor}),
+			Tags:        merge(base, map[string]string{"activity": g.first.ActivityType}),
 			Fields: map[string]any{
 				"events": len(g.refs), "id": g.first.ID,
-				"ref_name": strings.Join(g.refs, ","),
+				"ref_name":    strings.Join(g.refs, ","),
+				"actor_login": g.actor,
 			},
-			Time: g.first.Timestamp,
+			Time:   g.first.Timestamp,
+			Member: memberOf(g.first.ID),
 		})
 	}
 	return points

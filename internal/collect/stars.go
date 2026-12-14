@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"strconv"
 	"time"
@@ -52,6 +53,9 @@ type starRow struct {
 	StarredAt time.Time `json:"starred_at"`
 	User      struct {
 		Login string `json:"login"`
+		// ID is the stargazer's GitHub id, which no rename changes and
+		// which tells two stars of one second apart.
+		ID int64 `json:"id"`
 	} `json:"user"`
 }
 
@@ -127,6 +131,15 @@ func starFields(stargazers, user string) map[string]any {
 
 // starPoints stamps each star at the moment it was given, so re-reading the
 // list rewrites the same rows rather than adding to them.
+//
+// Who gave it is the field stargazer and never a tag: an account renamed was
+// a second row of its star at the same instant (four here, one of them under
+// a login another account holds now). Two stars given to one repository in
+// one second are then one identity, folded into one row that counts them in
+// starred and names both stargazers (sink.Settle), told apart by the
+// stargazer's id. An own instant, as a run has, would rather name one star
+// per row, but a stored star row carries no id a move could read.
+
 func starPoints(pages [][]starRow, base map[string]string, stargazers string) []sink.Point {
 	var points []sink.Point
 	for _, page := range pages {
@@ -134,18 +147,22 @@ func starPoints(pages [][]starRow, base map[string]string, stargazers string) []
 			if st.StarredAt.IsZero() {
 				continue
 			}
+			// Everywhere else in this tree `url` is the page of the thing
+			// the row is about, and this row is about a star on a
+			// repository, so it is the stargazer list. GitHub's own
+			// repository page links there as stargazersPath, and it
+			// answers 404 to a signed-out reader, as /watchers does. The
+			// person is the other half of the row and has a page of their
+			// own, which used to be what `url` held.
+			fields := starFields(stargazers, githubPage(st.User.Login))
+			fields["stargazer"] = orNone(st.User.Login)
+			withID(fields, "stargazer_id", st.User.ID)
 			points = append(points, sink.Point{
 				Measurement: "gh_star",
-				Tags:        merge(base, map[string]string{"user": st.User.Login}),
-				// Everywhere else in this tree `url` is the page of the thing
-				// the row is about, and this row is about a star on a
-				// repository, so it is the stargazer list. GitHub's own
-				// repository page links there as stargazersPath, and it
-				// answers 404 to a signed-out reader, as /watchers does. The
-				// person is the other half of the row and has a page of their
-				// own, which used to be what `url` held.
-				Fields: starFields(stargazers, githubPage(st.User.Login)),
-				Time:   st.StarredAt, // when it was given, not when we looked
+				Tags:        maps.Clone(base),
+				Fields:      fields,
+				Time:        st.StarredAt, // when it was given, not when we looked
+				Member:      memberOf(st.User.ID),
 			})
 		}
 	}

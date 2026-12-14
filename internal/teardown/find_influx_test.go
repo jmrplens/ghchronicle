@@ -60,7 +60,7 @@ func TestAnInfluxDB2IsNeverAskedWhichRowsAPruneRemoves(t *testing.T) {
 	if _, err := store.Superseded(t.Context(), "gh_workflow_run"); !errors.Is(err, errInfluxV2) {
 		t.Errorf("Superseded of an InfluxDB 2 = %v", err)
 	}
-	if _, _, _, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); !errors.Is(err, errInfluxV2) {
+	if _, _, _, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); !errors.Is(err, errInfluxV2) {
 		t.Errorf("Doubled of an InfluxDB 2 = %v", err)
 	}
 	if _, err := store.Renamed(t.Context(), time.Time{}); !errors.Is(err, errInfluxV2) {
@@ -97,7 +97,7 @@ func TestAnInfluxDB3ThatWillNotSayWhatItIsIsAskedNothingElse(t *testing.T) {
 	if _, err := store.Superseded(t.Context(), "gh_workflow_run"); err == nil {
 		t.Error("Superseded read a server that did not say what it is")
 	}
-	if _, _, _, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); err == nil {
+	if _, _, _, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); err == nil {
 		t.Error("Doubled read a server that did not say what it is")
 	}
 	if _, err := store.Renamed(t.Context(), time.Time{}); err == nil {
@@ -140,14 +140,14 @@ func TestAFinderAsksNothingOfATableWithoutWhatItReads(t *testing.T) {
 	if rows, err := store.Superseded(t.Context(), "gh_workflow_run"); err != nil || rows != nil {
 		t.Errorf("Superseded of a table without attempt = %v, %v", rows, err)
 	}
-	if from, to, held, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); err != nil ||
+	if from, to, held, err := store.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); err != nil ||
 		from != nil || to != nil || held != 0 {
 		t.Errorf("Doubled of a table whose full_name is a field = %v, %v, %d, %v", from, to, held, err)
 	}
 	if renamed, err := store.Renamed(t.Context(), time.Time{}); err != nil || renamed != nil {
 		t.Errorf("Renamed of a store with no repo_id = %v, %v", renamed, err)
 	}
-	if _, _, _, err := store.Doubled(t.Context(), "repo", artifactTags, "o/old", "o/new"); err == nil {
+	if _, _, _, err := store.Doubled(t.Context(), "repo", artifactTags, RepoNaming("o/old", "o/new")); err == nil {
 		t.Error("Doubled asked about a measurement that is not this project's")
 	}
 	if seen := questions(&s.q, "SELECT"); len(questions(&s.q, "information_schema")) != len(seen) {
@@ -168,7 +168,7 @@ func TestAFinderReadsNothingOfATableWithNoRow(t *testing.T) {
 	if rows, err := none.Superseded(t.Context(), "gh_workflow_run"); err != nil || rows != nil {
 		t.Errorf("Superseded of a table with no row = %v, %v", rows, err)
 	}
-	if from, _, held, err := none.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); err != nil ||
+	if from, _, held, err := none.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); err != nil ||
 		from != nil || held != 0 {
 		t.Errorf("Doubled of a table with no row = %v, %d, %v", from, held, err)
 	}
@@ -265,7 +265,7 @@ func TestADoubledNameIsReadOnlyOnTheDaysBothNamesHold(t *testing.T) {
 		artifactRow(oldAlone, "old", "coverage"), artifactRow(newAlone, "new", "coverage"),
 		artifactRow(both, "other", "logs"),
 	}
-	from, to, held, err := (&influx{sink: sink}).Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new")
+	from, to, held, err := (&influx{sink: sink}).Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new"))
 	if err != nil || len(from) != 1 || len(to) != 1 || held != 2 {
 		t.Fatalf("Doubled = %v, %v, %d, %v, want the logs under each name and the 2 rows of o/old", from, to, held, err)
 	}
@@ -305,7 +305,7 @@ func TestADoubledQuestionTheServerRefusesIsAFailure(t *testing.T) {
 			s, sink := gatedInflux3(t, c.gate)
 			s.types["gh_artifact"] = maps.Clone(artifactTypes)
 			s.tables["gh_artifact"] = []fakeRow{artifactRow(daysAgo(2), "old", "logs"), artifactRow(daysAgo(2), "new", "logs")}
-			from, to, held, err := (&influx{sink: sink}).Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new")
+			from, to, held, err := (&influx{sink: sink}).Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new"))
 			if err == nil || !strings.Contains(err.Error(), c.want) || from != nil || to != nil || held != 0 {
 				t.Errorf("Doubled = %v, %v, %d, %v, want a failure saying %q", from, to, held, err, c.want)
 			}

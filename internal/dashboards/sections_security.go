@@ -25,11 +25,14 @@ func rulesBypassed(b *builder) Panel {
 	rf := "gh_rule_failure"
 	// The suite's id is GitHub's serial and the before and after commits are
 	// in the link, so neither is a column.
+	// Who pushed is the field actor_login since 2.12.0, read in either shape
+	// (loginsRead): the pushes of one second that one rule judged are one
+	// row, which counts them and names every pusher.
 	rows := `SELECT rule_type AS "Rule", time AS "Pushed", repo AS "Repository",` +
-		` actor AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
+		` ` + loginOf(rf, actorLogin) + ` AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
 		` ref AS "Ref", reason AS "Reason", url AS "Link"` +
-		" FROM gh_rule_failure WHERE $__timeFilter(time) AND " + RF +
-		" ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200"
+		" FROM " + loginsRead(rf, actorLogin) + " WHERE $__timeFilter(time) AND " + RF +
+		` ORDER BY time DESC, full_name, rule_type, source, ruleset_id, "Actor", ref LIMIT 200`
 	// Graphite has no rows and no strings, so the rules become a count per
 	// repository, ruleset and rule, named from the path, where the ruleset is
 	// its id. counted makes each row a 1 whatever its failures field holds,
@@ -44,7 +47,7 @@ func rulesBypassed(b *builder) Panel {
 		{"rule_type", "Rule"},
 		{panelESTime, "Pushed"},
 		{"repo", "Repository"},
-		{"actor", "Actor"},
+		{"actor_login", "Actor"},
 		{"result", "Result"},
 		{"ruleset_name", "Ruleset"},
 		{"source", "Source"},
@@ -71,15 +74,15 @@ func rulesBypassed(b *builder) Panel {
 			"branch protection, which has no ruleset name, or a feature that judges pushes " +
 			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +
 			"is the ruleset's id, so a rename moves the name and two rulesets of one name " +
-			"stay apart. One push that broke two rules is two rows. GitHub keeps a month of " +
+			"stay apart. One push that broke two rules is two rows, and pushes to one kind of ref in one " +
+			"second are one row, which counts them and names every pusher. GitHub keeps a month of " +
 			"this and lists it only to a repository's admins, so a range reaching further " +
 			"back than the collector has been running is empty there, and a repository " +
 			"the token does not administer is absent.",
 		PromDesc: "Prometheus counts the rows, a push per rule it broke, and drops the Pushed " +
 			"date, the actor, the ref and the reason, because a series per push would never " +
-			"move again. Pushes by one actor to one kind of ref in one second are one row, " +
-			"as they are in every store; GitHub's own count of them, a suite per commit, is " +
-			"gh_rule_suite's suites. " + sweepCount,
+			"move again. Pushes to one kind of ref in one second are one row in the stores; GitHub's " +
+			"own count of them, a suite per commit, is gh_rule_suite's suites. " + sweepCount,
 		Overrides: []any{
 			when("Pushed"), width("Rule", 170), width("Actor", 110), width("Result", 80),
 			width("Source", 130), linkOn("Rule"),
@@ -90,10 +93,10 @@ func rulesBypassed(b *builder) Panel {
 			"number of rows, a push per rule it broke, per repository, ruleset id and rule " +
 			"over the range, named from the path, with no ruleset name, Pushed date, Result, " +
 			"Source, actor, ref or reason. Pushes by one actor to one kind of ref in one " +
-			"second are one row, as they are in every store; GitHub's own count of them, a " +
-			"suite per commit, is gh_rule_suite's suites.",
+			"second are one row: Graphite keeps the actor in the path, as it did before 2.12.0; " +
+			"GitHub's own count of them, a suite per commit, is gh_rule_suite's suites.",
 		ES: failES, ESTF: failEStf,
-		ESDesc: "Elasticsearch lists the documents themselves, newest first.",
+		ESDesc: "Elasticsearch lists the documents themselves, newest first. " + esLoginNote,
 	})
 }
 

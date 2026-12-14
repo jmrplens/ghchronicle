@@ -60,6 +60,15 @@ func withEntries(t *testing.T, entries ...Migration) {
 	t.Cleanup(func() { Registry = saved })
 }
 
+// withoutEntries is the registry without the entries drop names, for the
+// length of a test that is not parallel, as withEntries is.
+func withoutEntries(t *testing.T, drop func(Migration) bool) {
+	t.Helper()
+	saved := Registry
+	Registry = slices.DeleteFunc(slices.Clone(saved), drop)
+	t.Cleanup(func() { Registry = saved })
+}
+
 // newTags is a measurement's tags without the old ones of an entry, which is
 // its identity once the entry's release writes it.
 func newTags(m Migration) []string {
@@ -121,7 +130,6 @@ func TestTheReshapeRulesAcceptAndRefuse(t *testing.T) {
 		func(m *Migration) { m.Order = map[string][]string{"author": {"a", "b"}} },
 		func(m *Migration) { m.After = runsMoved },
 		func(m *Migration) { m.CarryBool = []string{"commit_author"} },
-		func(m *Migration) { m.Fold = MigrationFold{Summed: []string{"n"}} },
 	} {
 		m := notReshape
 		f(&m)
@@ -568,6 +576,8 @@ func (c *clearReshaper) Reshape(_ context.Context, it Item) (Outcome, error) {
 // comment beside what the next sweep writes. A reshape that failed leaves the
 // store in the old shape, and the refill is written in it.
 func TestARefillIsWrittenInTheShapeTheStoreHoldsOnceTheReshapesAreApplied(t *testing.T) {
+	// The test's own reshape of the author stands for the registry's.
+	withoutEntries(t, func(m Migration) bool { return m.ID == "2.12.0/gh_discussion_comment/author" })
 	withEntries(t, commentReshape)
 	for _, c := range []struct {
 		name      string
@@ -656,7 +666,7 @@ func TestACarriedRowTakesTheShapeTheStoreHolds(t *testing.T) {
 			Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r", "private": "true"},
 			Fields: map[string]any{"commits": int64(2)},
 		},
-		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
+		{Measurement: "gh_star_given", Tags: map[string]string{"user": "octocat"}},
 	}
 	got := InShape(points, nil)
 	want := []sink.Point{
@@ -669,7 +679,7 @@ func TestACarriedRowTakesTheShapeTheStoreHolds(t *testing.T) {
 			Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r"},
 			Fields: map[string]any{"commits": int64(2), "repo_private": true},
 		},
-		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
+		{Measurement: "gh_star_given", Tags: map[string]string{"user": "octocat"}},
 	}
 	for i := range want {
 		if !maps.Equal(got[i].Tags, want[i].Tags) || fmt.Sprint(got[i].Fields) != fmt.Sprint(want[i].Fields) {
@@ -749,6 +759,9 @@ func TestAPinnedAuthorAReshapeMadeAFieldHoldsTogether(t *testing.T) {
 	pinned := Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == comments })]
 	tags, _ := Tags(pinned.Measurement)
 	without := slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return t == "author" })
+	withoutEntries(t, func(m Migration) bool {
+		return m.Kind == Reshape && m.Measurement == pinned.Measurement
+	})
 	if problems := authorProblems(pinned, without); len(problems) != 1 {
 		t.Errorf("with no reshape of the author, the rule found %v, want it refused", problems)
 	}

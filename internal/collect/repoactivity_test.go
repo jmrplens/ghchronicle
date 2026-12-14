@@ -422,7 +422,7 @@ func TestDiscussions(t *testing.T) {
 		t.Fatalf("got %d discussions, want 2", len(discussions))
 	}
 	answered := find(t, points, "gh_discussion", map[string]string{"category": "Q&A"})
-	if answered.Tags["author"] != "erin" || answered.Fields["has_answer"] != true {
+	if answered.Fields["author_login"] != "erin" || answered.Fields["has_answer"] != true {
 		t.Errorf("answered discussion = %v %v", answered.Tags, answered.Fields)
 	}
 	// The answer comes after the date the row carries, so as a tag it
@@ -440,7 +440,7 @@ func TestDiscussions(t *testing.T) {
 		t.Errorf("discussion stamped %s, want createdAt %s", answered.Time, want)
 	}
 	idea := find(t, points, "gh_discussion", map[string]string{"category": "Ideas"})
-	if idea.Tags["author"] != "(ghost)" || idea.Fields["has_answer"] != false || hasField(idea, "seconds_to_answer") {
+	if idea.Fields["author_login"] != "(ghost)" || idea.Fields["has_answer"] != false || hasField(idea, "seconds_to_answer") {
 		t.Errorf("idea = %v %v", idea.Tags, idea.Fields)
 	}
 }
@@ -519,7 +519,7 @@ func TestDiscussionsCommentsCarryTheSameContextAsTheAccountWalk(t *testing.T) {
 	// The account's own comment lost the thread: it is not the answer, and
 	// only discussion_answered tells that apart from nobody answering.
 	mine := find(t, points, "gh_discussion_comment", map[string]string{"comment": "9724102"})
-	if fieldInt(t, mine, "answers") != 0 || mine.Tags["author"] != "octocat" || mine.Tags["own"] != "true" {
+	if fieldInt(t, mine, "answers") != 0 || mine.Fields["author_login"] != "octocat" || mine.Tags["own"] != "true" {
 		t.Errorf("own comment = %v %v", mine.Tags, mine.Fields)
 	}
 	reply := find(t, points, "gh_discussion_comment", map[string]string{"comment": "9724110"})

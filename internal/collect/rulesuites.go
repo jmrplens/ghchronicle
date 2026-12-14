@@ -128,9 +128,10 @@ func (rs RuleSuites) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 			failed = append(failed, err)
 		}
 		for _, s := range suites {
-			tags := merge(base, map[string]string{
-				"result": result, "ref_type": refType(s.Ref), "actor": orNone(s.ActorName),
-			})
+			// Who pushed is the field actor_login and no tag: GitHub frees a
+			// renamed login and gives it to whoever asks, and as a tag a
+			// rename made the push a second row.
+			tags := merge(base, map[string]string{"result": result, "ref_type": refType(s.Ref)})
 			page := suitePage(repo.FullName, s)
 			pts, answered, detailErr := rs.failures(ctx, c, repo, tags, s, page)
 			if detailErr != nil {
@@ -147,11 +148,12 @@ func (rs RuleSuites) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ 
 				continue
 			}
 			// The suite id is no tag, since it is a new series per push, so
-			// two suites of one repository, result, ref kind and actor in one
-			// second are one row: GitHub writes a suite per commit, and a push
-			// of several commits past a rule is one bypass to whoever reads
-			// the row. Each is a member, and sink.Settle folds them into the
-			// row that counts them, keeping the newest suite's details.
+			// two suites of one repository, result and ref kind in one second
+			// are one row: GitHub writes a suite per commit, and a push of
+			// several commits past a rule is one bypass to whoever reads the
+			// row. Each is a member, and sink.Settle folds them into the row
+			// that counts them, keeping the newest suite's details and naming
+			// every pusher of the second in actor_login.
 			who := member(s.ID)
 			row := suiteRow(tags, s, page, pts)
 			row.Member = who
@@ -243,6 +245,7 @@ func (rs RuleSuites) failures(ctx context.Context, c *ghapi.Client, repo Repo, t
 			continue
 		}
 		fields := withURL(map[string]any{"failures": 1, "suite_id": s.ID}, page)
+		pusher(fields, s)
 		setNonEmpty(fields, "ref", s.Ref)
 		// The reason is free text and differs from push to push ("is
 		// expected" or "is failing", and the check's own name), so it is a
@@ -296,10 +299,16 @@ func suiteRow(tags map[string]string, s ruleSuite, page string, failures []sink.
 	// Only an enterprise ruleset in evaluate mode sets it: what the push
 	// would have met had every rule been enforced.
 	setNonEmpty(fields, "evaluation_result", s.EvaluationResult)
-	if s.ActorID != 0 {
-		fields["actor_id"] = s.ActorID
-	}
+	pusher(fields, s)
 	return sink.Point{Measurement: "gh_rule_suite", Tags: tags, Fields: fields, Time: s.PushedAt}
+}
+
+// pusher writes who pushed: the login on every row with the fallback the tag
+// had, and the id beside it, which gh_rule_suite has carried since 2.9.0 and
+// gh_rule_failure since 2.12.0.
+func pusher(fields map[string]any, s ruleSuite) {
+	fields["actor_login"] = orNone(s.ActorName)
+	withID(fields, "actor_id", s.ActorID)
 }
 
 // refType is the kind of ref a suite judged, from its full name. A ref of

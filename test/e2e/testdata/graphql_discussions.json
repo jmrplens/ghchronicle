@@ -14,7 +14,7 @@
             "isAnswered": true,
             "upvoteCount": 3,
             "answerChosenAt": "@DAYS_AGO_27@T14:30:00Z",
-            "author": {"login": "erin"},
+            "author": {"login": "erin", "__typename": "User", "databaseId": 106},
             "category": {"name": "Q&A", "isAnswerable": true},
             "comments": {
               "totalCount": 2,
@@ -25,7 +25,7 @@
                   "url": "https://github.com/octocat/hello-world/discussions/12#discussioncomment-18300001",
                   "upvoteCount": 2,
                   "isAnswer": true,
-                  "author": {"login": "octocat"},
+                  "author": {"login": "octocat", "__typename": "User", "databaseId": 583231},
                   "replies": {
                     "totalCount": 1,
                     "nodes": [
@@ -34,7 +34,7 @@
                         "createdAt": "@DAYS_AGO_27@T15:00:00Z",
                         "url": "https://github.com/octocat/hello-world/discussions/12#discussioncomment-18300002",
                         "upvoteCount": 0,
-                        "author": {"login": "erin"}
+                        "author": {"login": "erin", "__typename": "User", "databaseId": 106}
                       }
                     ]
                   }
@@ -45,7 +45,7 @@
                   "url": "https://github.com/octocat/hello-world/discussions/12#discussioncomment-18300003",
                   "upvoteCount": 0,
                   "isAnswer": false,
-                  "author": {"login": "mona"},
+                  "author": {"login": "mona", "__typename": "User", "databaseId": 2001},
                   "replies": {"totalCount": 0, "nodes": []}
                 }
               ]

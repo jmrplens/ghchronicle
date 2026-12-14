@@ -96,7 +96,7 @@ func TestInfluxDBKeepsTheDateOfTheEvent(t *testing.T) {
 
 	t.Run("a dated event keeps the day it happened", func(t *testing.T) {
 		rows, err := influxAwaitRow(ctx, s, sweep.Database,
-			`SELECT * FROM gh_star WHERE "user" = 'alice'`)
+			`SELECT * FROM gh_star WHERE stargazer = 'alice'`)
 		if err != nil {
 			t.Fatalf("the star never arrived: %v", err)
 		}
@@ -471,7 +471,7 @@ func TestInfluxDBRefusesAColumnThatChangesKind(t *testing.T) {
 		if n := numberOf(t, rows[0], "n"); n != 1 {
 			t.Errorf("gh_traffic holds %.0f rows besides the seed, so the flipped write was not refused", n-1)
 		}
-		if _, awaitErr := influxAwaitRow(ctx, s, database, `SELECT * FROM gh_star WHERE "user" = 'alice'`); awaitErr != nil {
+		if _, awaitErr := influxAwaitRow(ctx, s, database, `SELECT * FROM gh_star WHERE stargazer = 'alice'`); awaitErr != nil {
 			t.Errorf("the rest of the sweep was lost with the refused measurement: %v", awaitErr)
 		}
 	})

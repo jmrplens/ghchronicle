@@ -84,13 +84,13 @@ type Finder interface {
 	// an attempt stored at more than one second. Which of them a later row
 	// replaces is the registry entry's rule, decided in Go over these.
 	Superseded(ctx context.Context, measurement string) ([]Row, error)
-	// Doubled is the rows under the full name from whose identity, with to in
-	// place of from and owner and repo following it, is also a row of the
-	// store, as fromRows, and those rows under to, as toRows. The identity is
-	// the time and every tag named, a tag a row lacks comparing as the empty
-	// string. held is how many rows the measurement holds under from in all,
-	// which is what says how much of the old name's history stays.
-	Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+	// Doubled is the rows under the old name whose identity, read under the
+	// new one as the Naming says, is also a row of the store, as fromRows,
+	// and those rows under the new name, as toRows. The identity is the time
+	// and every tag named, a tag a row lacks comparing as the empty string.
+	// held is how many rows the measurement holds under the old name in all,
+	// which is what says how much of its history stays.
+	Doubled(ctx context.Context, measurement string, tags []string, n Naming) (fromRows, toRows []Row,
 		held int, err error)
 	// Renamed is every repository id the store holds under more than one
 	// full name, in gh_repo_total and in the repo_id field of the

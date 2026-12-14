@@ -31,7 +31,7 @@ func TestForks(t *testing.T) {
 	if len(points) != 3 {
 		t.Fatalf("got %d forks, want 3", len(points))
 	}
-	alice := find(t, points, "gh_fork", map[string]string{"by": "alice"})
+	alice := findWith(t, points, "gh_fork", map[string]string{"forked_by": "alice"})
 	if want := time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC); !alice.Time.Equal(want) {
 		t.Errorf("fork stamped %s, want created_at %s", alice.Time, want)
 	}
@@ -45,7 +45,7 @@ func TestForks(t *testing.T) {
 		t.Errorf("seconds_to_push = %v, want the ten days between the fork and its last push", alice.Fields["seconds_to_push"])
 	}
 	// Pushed thirty seconds after forking: the fork itself, a bookmark.
-	bob := find(t, points, "gh_fork", map[string]string{"by": "bob"})
+	bob := findWith(t, points, "gh_fork", map[string]string{"forked_by": "bob"})
 	if bob.Fields["advanced"] != false {
 		t.Errorf("bob's fork = %v", bob.Fields)
 	}
@@ -57,7 +57,7 @@ func TestForks(t *testing.T) {
 	// 28 forks of jmrplens/TFG-TFM_EPS and 27 of 34 of jmrplens/phonometry.
 	// So a negative gap is the common case, not an edge, and what it says is
 	// that this fork has never been pushed to at all.
-	carol := find(t, points, "gh_fork", map[string]string{"by": "carol"})
+	carol := findWith(t, points, "gh_fork", map[string]string{"forked_by": "carol"})
 	if carol.Fields["advanced"] != false || fieldInt(t, carol, "seconds_to_push") != -2*86400 {
 		t.Errorf("carol's fork = %v, want the two days GitHub reports its push before the fork", carol.Fields)
 	}
@@ -78,8 +78,8 @@ func forkFixture(t *testing.T, withDave, graphQLPages bool) *fixtureServer {
 		}
 		if withDave {
 			rows = append(rows, map[string]any{
-				"full_name": "dave/hello-world", "html_url": "https://github.com/dave/hello-world",
-				"owner": map[string]any{"login": "dave"}, "created_at": "2026-08-25T10:00:00Z",
+				"id": 2004, "full_name": "dave/hello-world", "html_url": "https://github.com/dave/hello-world",
+				"owner": map[string]any{"login": "dave", "id": 104}, "created_at": "2026-08-25T10:00:00Z",
 				"pushed_at": "2026-08-25T10:00:00Z", "stargazers_count": 0,
 			})
 		}
@@ -152,14 +152,14 @@ func TestAForkGitHubDoesNotCountIsHidden(t *testing.T) {
 		t.Fatalf("got %d forks, want 4", len(pass.Points))
 	}
 	for _, p := range pass.Points {
-		hidden := p.Tags["by"] == "dave"
+		hidden := p.Fields["forked_by"] == "dave"
 		want := map[string]any{"listed": true, "hidden": hidden, "forks": 1}
 		if hidden {
 			want["forks"] = 0
 		}
 		for k, v := range want {
 			if p.Fields[k] != v {
-				t.Errorf("%s's fork: %s = %v, want %v", p.Tags["by"], k, p.Fields[k], v)
+				t.Errorf("%s's fork: %s = %v, want %v", p.Fields["forked_by"], k, p.Fields[k], v)
 			}
 		}
 	}
@@ -178,7 +178,7 @@ func TestAForkListGraphQLCannotFinishSaysNothingOfHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dave := find(t, pass.Points, "gh_fork", map[string]string{"by": "dave"}); dave.Fields["hidden"] != true {
+	if dave := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "dave"}); dave.Fields["hidden"] != true {
 		t.Errorf("paged to its end, the list still did not call dave's fork hidden: %v", dave.Fields)
 	}
 	if n := len(f.calls("/graphql")); n != 1 {
@@ -197,7 +197,7 @@ func TestAForkListGraphQLCannotFinishSaysNothingOfHidden(t *testing.T) {
 	}
 	for _, p := range pass.Points {
 		if hasField(p, "hidden") || p.Fields["forks"] != 1 || p.Fields["listed"] != true {
-			t.Errorf("%s's fork from a list not read whole = %v, want listed, counted and no hidden", p.Tags["by"], p.Fields)
+			t.Errorf("%s's fork from a list not read whole = %v, want listed, counted and no hidden", p.Fields["forked_by"], p.Fields)
 		}
 	}
 
@@ -229,7 +229,7 @@ func TestAForkOnlyGraphQLListsIsWritten(t *testing.T) {
 	}
 	for _, p := range pass.Points {
 		if p.Fields["listed"] != true || p.Fields["hidden"] != false || p.Fields["forks"] != 1 {
-			t.Errorf("%s's fork = %v", p.Tags["by"], p.Fields)
+			t.Errorf("%s's fork = %v", p.Fields["forked_by"], p.Fields)
 		}
 	}
 }
@@ -244,7 +244,7 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	t.Parallel()
 	notHidden := false
 	erin := ForkSeen{
-		FullName: "erin/hello-world", By: "erin", CreatedAt: time.Date(2025, 5, 1, 9, 0, 0, 0, time.UTC),
+		FullName: "erin/hello-world", ID: 2005, By: "erin", ByID: 105, CreatedAt: time.Date(2025, 5, 1, 9, 0, 0, 0, time.UTC),
 		PushedAt: time.Date(2025, 5, 3, 9, 0, 0, 0, time.UTC), Stars: 4,
 		URL: "https://github.com/erin/hello-world", Hidden: &notHidden,
 	}
@@ -253,7 +253,7 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone := find(t, pass.Points, "gh_fork", map[string]string{"by": "erin"})
+	gone := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "erin"})
 	want := map[string]any{
 		"listed": false, "hidden": false, "forks": 0, "stars": 4, "seconds_to_push": 2 * 86400,
 		"advanced": true, "url": "https://github.com/erin/hello-world",
@@ -283,8 +283,8 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	}
 }
 
-// A fork its owner renamed in place is the same row under its new name: who
-// made it and when key the row, not the name. Remembered under the old name,
+// A fork its owner renamed in place is the same row under its new name: the
+// fork's id names it, not the name. Remembered under the old name,
 // it was written gone after REST's row under the new one, two points of one
 // identity of which the store keeps the last, so a fork GitHub still counts
 // left every curve until the next pass. It is written once, listed and
@@ -293,7 +293,7 @@ func TestAForkRenamedByItsOwnerIsNotGone(t *testing.T) {
 	t.Parallel()
 	notHidden := false
 	oldName := ForkSeen{
-		FullName: "alice/old-name", By: "alice", CreatedAt: time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC),
+		FullName: "alice/old-name", ID: 2001, By: "alice", ByID: 101, CreatedAt: time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC),
 		Stars: 2, URL: "https://github.com/alice/old-name", Hidden: &notHidden,
 	}
 	f := forkFixture(t, false, false)
@@ -310,7 +310,7 @@ func TestAForkRenamedByItsOwnerIsNotGone(t *testing.T) {
 			t.Errorf("%s carried %d times in one pass", id, n)
 		}
 	}
-	alice := find(t, pass.Points, "gh_fork", map[string]string{"by": "alice"})
+	alice := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "alice"})
 	if alice.Fields["listed"] != true || alice.Fields["forks"] != 1 || alice.Fields["url"] != "https://github.com/alice/hello-world" {
 		t.Errorf("alice's renamed fork = %v, want listed and counted under its new name", alice.Fields)
 	}
@@ -1663,7 +1663,7 @@ func TestAcceptingAnAnswerLeavesTheCommentItsIdentity(t *testing.T) {
 		"the repository walk": func(accepted bool) sink.Point {
 			d := &discussionNode{Number: 7, IsAnswered: accepted}
 			return discussionComment("octocat", Repo{Owner: "o", Name: "r", FullName: "o/r"}, d,
-				threadComment{ID: 11, By: "someone", IsAnswer: accepted, When: written})
+				threadComment{ID: 11, By: &actor{Login: "someone"}, IsAnswer: accepted, When: written})
 		},
 	}
 	for walk, render := range renders {

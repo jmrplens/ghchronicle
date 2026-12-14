@@ -292,12 +292,17 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	Stamp(in.State, in.Config, in.Release)
 	p := Make(t.Context(), in)
 	moved, held, why := Instants(p, in.State), Undecided(p, in.State), Unanswered(p, in.State)
-	// PostgreSQL answered nothing, so the reshapes of the commits, the
-	// commit days and the milestones are not decided there either;
-	// Elasticsearch answered all but the runs.
+	// PostgreSQL answered nothing, so no reshape is decided there either;
+	// Elasticsearch answered all but the runs, which is all but the moves,
+	// the reviews' among them.
 	for store, want := range map[string][]string{
-		"postgres":      {"gh_commit", "gh_contribution_day_repo", "gh_milestone", "gh_workflow_job", "gh_workflow_run"},
-		"elasticsearch": {"gh_workflow_job", "gh_workflow_run"},
+		"postgres": {
+			"gh_commit", "gh_contribution_day_repo", "gh_discussion", "gh_discussion_comment", "gh_fork",
+			"gh_issue", "gh_issue_event", "gh_milestone", "gh_pull_request", "gh_pull_request_review",
+			"gh_repo_activity", "gh_review_thread", "gh_rule_failure", "gh_rule_suite", "gh_sponsorship", "gh_star",
+			"gh_workflow_job", "gh_workflow_run",
+		},
+		"elasticsearch": {"gh_pull_request_review", "gh_workflow_job", "gh_workflow_run"},
 	} {
 		if got := slices.Sorted(slices.Values(held[store])); !slices.Equal(got, want) {
 			t.Errorf("%s, which did not answer, holds back %v, want %v", store, got, want)

@@ -165,7 +165,7 @@ func assertTheForksSayWhichGitHubCounts(t *testing.T, points []point) {
 		if p.Measurement != "gh_fork" {
 			continue
 		}
-		by := p.Tags["by"]
+		by, _ := p.Fields["forked_by"].(string)
 		seen[by] = true
 		hidden := by == "mallory"
 		forks := 1.0

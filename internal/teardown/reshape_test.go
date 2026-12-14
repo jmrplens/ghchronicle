@@ -306,6 +306,38 @@ func agreementSpecs() []ReshapeSpec {
 			Tags: []string{"full_name"},
 		},
 		joinedCarrySpec(),
+		concatSpec(),
+		absentFoldSpec(),
+	}
+}
+
+// absentFoldSpec is a fold of fields no stored row carries, as a gh_fork
+// table 2.11.0 wrote holds no listed and may hold no forks: Go folds them into
+// nothing, and the SQL into NULL in a column it declares, which is the same.
+func absentFoldSpec() ReshapeSpec {
+	return ReshapeSpec{
+		Measurement: "gh_fork_absent", OldTags: []string{"by"},
+		Carry: map[string]string{"by": "forked_by"},
+		Fold: ReshapeFold{
+			Count: "forked", Summed: []string{"forks"}, Largest: []string{"stars", "rank"},
+			AnyTrue: []string{"listed"}, Joined: []string{"forked_by"},
+		},
+		Tags: []string{"full_name"},
+	}
+}
+
+// concatSpec is gh_repo_activity's fold, as Settle folds it: events added
+// up, every actor joined, and every branch concatenated in the order of the
+// actors, then of the branches, each bytewise, duplicates kept.
+func concatSpec() ReshapeSpec {
+	return ReshapeSpec{
+		Measurement: "gh_repo_activity", OldTags: []string{"actor"},
+		Carry: map[string]string{"actor": "actor_login"},
+		Fold: ReshapeFold{
+			Summed: []string{"events"}, Joined: []string{"actor_login"},
+			Concat: []string{"ref_name"}, ConcatBy: "actor_login",
+		},
+		Tags: []string{"full_name", "activity"},
 	}
 }
 
@@ -371,6 +403,25 @@ func agreementRows(spec ReshapeSpec) []Row {
 				"full_name": "o/r", "stargazer": "solo", "starred": int64(1),
 				"stargazer_logins": "(none)",
 			}),
+		}
+	case "gh_repo_activity":
+		return []Row{
+			// Bytewise Zed sorts before abc, so its branches come first.
+			reshapeRow(reshapeAt, map[string]any{
+				"full_name": "o/r", "activity": "force_push", "actor": "abc", "events": int64(2), "ref_name": "b,a",
+			}),
+			reshapeRow(reshapeAt, map[string]any{
+				"full_name": "o/r", "activity": "force_push", "actor": "Zed", "events": int64(1), "ref_name": "a",
+			}),
+			reshapeRow(second, map[string]any{
+				"full_name": "o/r", "activity": "push", "actor": "abc", "events": int64(1), "ref_name": "main",
+			}),
+		}
+	case "gh_fork_absent":
+		return []Row{
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "by": "santo-git-glitch", "stars": int64(1)}),
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "by": "arifulislamsanto", "stars": int64(3)}),
+			reshapeRow(second, map[string]any{"full_name": "o/r", "by": "solo", "stars": int64(2)}),
 		}
 	case "gh_star_login":
 		return []Row{
@@ -564,4 +615,24 @@ func readRows(ctx context.Context, conn *pgx.Conn, table string, key []string) (
 		out = append(out, r)
 	}
 	return out, res.Err()
+}
+
+// TestAConcatenatedFieldKeepsEveryValueInTheOrderOfItsRows: the branches of
+// the activities of one second are every branch of every row, in the order of
+// the rows' actors and then bytewise, duplicates kept, and the empty left out;
+// a field the fold concatenates is no joined one.
+func TestAConcatenatedFieldKeepsEveryValueInTheOrderOfItsRows(t *testing.T) {
+	t.Parallel()
+	spec := concatSpec()
+	got, err := reshapeFold(spec, agreementRows(spec), spec.Tags)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("the fold kept %v, %v", got, err)
+	}
+	force := got[0].Columns
+	if force["ref_name"] != "a,b,a" || force["actor_login"] != "Zed,abc" || force["events"] != int64(3) {
+		t.Errorf("the folded second = %v, want ref_name a,b,a, both actors and 3 events", force)
+	}
+	if got[1].Columns["ref_name"] != "main" || got[1].Columns["actor_login"] != "abc" {
+		t.Errorf("a second of one row = %v", got[1].Columns)
+	}
 }

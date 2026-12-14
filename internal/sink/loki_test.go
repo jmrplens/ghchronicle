@@ -30,8 +30,8 @@ func TestLokiSendsOnlyEvents(t *testing.T) {
 	now := time.Now()
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "someone", "full_name": "o/r"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"},
+			Fields: map[string]any{"stargazer": "someone", "starred": 1}, Time: now,
 		},
 		// A gauge, not an event. Sending it would make the log a slow copy of
 		// the metrics.
@@ -53,7 +53,7 @@ func TestLokiSendsOnlyEvents(t *testing.T) {
 	if !strings.HasPrefix(line, "someone starred o/r") {
 		t.Errorf("line does not read as a sentence: %q", line)
 	}
-	if !strings.Contains(line, `user="someone"`) {
+	if !strings.Contains(line, `stargazer="someone"`) {
 		t.Errorf("line carries no structured pairs: %q", line)
 	}
 }
@@ -70,8 +70,8 @@ func TestLokiOrdersEntriesInEachStream(t *testing.T) {
 	now := time.Now()
 	// Deliberately out of order: Loki rejects a stream whose entries descend.
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
-		{Measurement: "gh_star", Tags: map[string]string{"user": "b"}, Fields: map[string]any{"starred": 1}, Time: now},
-		{Measurement: "gh_star", Tags: map[string]string{"user": "a"}, Fields: map[string]any{"starred": 1}, Time: now.Add(-time.Minute)},
+		{Measurement: "gh_star", Tags: map[string]string{}, Fields: map[string]any{"stargazer": "b", "starred": 1}, Time: now},
+		{Measurement: "gh_star", Tags: map[string]string{}, Fields: map[string]any{"stargazer": "a", "starred": 1}, Time: now.Add(-time.Minute)},
 	})
 	if err != nil {
 		t.Fatalf("write: %v", err)
@@ -153,12 +153,12 @@ func TestLokiDropsEntriesLokiWouldReject(t *testing.T) {
 	// to leave it out rather than lose the batch.
 	_, err := NewLoki(srv.URL, "", nil, 0, 24*time.Hour, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "old"},
-			Fields: map[string]any{"starred": 1}, Time: now.AddDate(-3, 0, 0),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "old", "starred": 1}, Time: now.AddDate(-3, 0, 0),
 		},
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "new"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "new", "starred": 1}, Time: now,
 		},
 	})
 	var dropped *DroppedError
@@ -180,8 +180,8 @@ func TestLokiReportsWhenEverythingWasTooOld(t *testing.T) {
 
 	_, err := NewLoki(srv.URL, "", nil, 0, time.Hour, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "old"},
-			Fields: map[string]any{"starred": 1}, Time: time.Now().AddDate(-1, 0, 0),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "old", "starred": 1}, Time: time.Now().AddDate(-1, 0, 0),
 		},
 	})
 	if _, ok := errors.AsType[*DroppedError](err); !ok {
@@ -209,8 +209,8 @@ func TestLokiRefusesToFallBehindItsOwnStream(t *testing.T) {
 	// A recent entry establishes the stream's high-water mark.
 	if _, err := l.Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "new"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "new", "starred": 1}, Time: now,
 		},
 	}); err != nil {
 		t.Fatalf("first push: %v", err)
@@ -222,8 +222,8 @@ func TestLokiRefusesToFallBehindItsOwnStream(t *testing.T) {
 	// holding 19:14 rejected 00:35 of the same day.
 	_, err := l.Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "behind"},
-			Fields: map[string]any{"starred": 1}, Time: now.Add(-45 * time.Minute),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "behind", "starred": 1}, Time: now.Add(-45 * time.Minute),
 		},
 	})
 	var dropped *DroppedError
@@ -473,9 +473,9 @@ func TestLokiRendersTheTwoDatedEventsThatHadNoLine(t *testing.T) {
 		{
 			Measurement: "gh_review_thread",
 			Tags: map[string]string{
-				"full_name": "o/r", "number": "494", "author": "reviewer", "bot": "false",
+				"full_name": "o/r", "number": "494", "bot": "false",
 			},
-			Fields: map[string]any{"path": "internal/sink/loki.go", "comments": 3, "resolved": 0},
+			Fields: map[string]any{"author_login": "reviewer", "path": "internal/sink/loki.go", "comments": 3, "resolved": 0},
 			Time:   now,
 		},
 	})
@@ -612,18 +612,20 @@ func TestLokiRendersAPushPastTheRules(t *testing.T) {
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
 			Measurement: "gh_rule_suite",
-			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch", "actor": "octocat"},
+			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch"},
 			Fields: map[string]any{
-				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main",
+				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main", "actor_login": "octocat",
 				"failed_rules": "pull_request,required_status_checks",
 			},
 			Time: now.Add(-time.Minute),
 		},
 		{
 			Measurement: "gh_rule_suite",
-			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch", "actor": "hubot"},
-			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward"},
-			Time:        now,
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch"},
+			Fields: map[string]any{
+				"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward", "actor_login": "hubot",
+			},
+			Time: now,
 		},
 		{
 			Measurement: "gh_rule_failure",
@@ -682,14 +684,14 @@ func TestLokiReadsTheDemotedStatesFromFields(t *testing.T) {
 		},
 		{
 			Measurement: "gh_repo_activity",
-			Tags:        map[string]string{"activity": "force_push", "full_name": "o/r", "actor": "octocat"},
-			Fields:      map[string]any{"events": 1, "ref_name": "feature/x"},
+			Tags:        map[string]string{"activity": "force_push", "full_name": "o/r"},
+			Fields:      map[string]any{"events": 1, "ref_name": "feature/x", "actor_login": "octocat"},
 			Time:        now.Add(2 * time.Second),
 		},
 		{
 			Measurement: "gh_pull_request_review",
-			Tags:        map[string]string{"reviewer": "bob", "full_name": "o/r", "number": "42"},
-			Fields:      map[string]any{"reviews": 1, "review_state": "DISMISSED"},
+			Tags:        map[string]string{"full_name": "o/r", "number": "42"},
+			Fields:      map[string]any{"reviews": 1, "review_state": "DISMISSED", "reviewer_login": "bob"},
 			Time:        now.Add(3 * time.Second),
 		},
 	})
@@ -960,8 +962,8 @@ func newLokiRecorder(t *testing.T, status int) (*lokiRecorder, string) {
 // starAt is one star event by user at the given time.
 func starAt(user string, at time.Time) Point {
 	return Point{
-		Measurement: "gh_star", Tags: map[string]string{"user": user, "full_name": "o/r"},
-		Fields: map[string]any{"starred": 1}, Time: at,
+		Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"},
+		Fields: map[string]any{"stargazer": user, "starred": 1}, Time: at,
 	}
 }
 
@@ -1362,8 +1364,8 @@ func TestAPushLokiTookButForEntriesBehindIsWritten(t *testing.T) {
 			l := NewLoki(srv.URL, "", nil, 0, 0, time.Second)
 			now := time.Now()
 			written, err := l.Write(t.Context(), []Point{
-				{Measurement: "gh_star", Tags: map[string]string{"user": "a", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now.Add(-time.Minute)},
-				{Measurement: "gh_star", Tags: map[string]string{"user": "b", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now},
+				{Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"}, Fields: map[string]any{"stargazer": "a", "stars": 1}, Time: now.Add(-time.Minute)},
+				{Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"}, Fields: map[string]any{"stargazer": "b", "stars": 1}, Time: now},
 			})
 			d, dropped := errors.AsType[*DroppedError](err)
 			switch {
