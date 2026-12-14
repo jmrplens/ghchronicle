@@ -346,10 +346,13 @@ const yearsDesc = "Every year, backfilled at one GraphQL point per year, reachin
 // the table holds repo_private only once 2.12.0 has written to it and private
 // only until -migrate -yes reshapes it (2.12.0/gh_contribution_day_repo/private),
 // while a store not reshaped yet holds days 2.12.0 has not read again with the
-// tag alone. The union by name is runsRead's; measured against production's
-// InfluxDB 3 (DataFusion 52.5.0) on 2026-12-14, over a table holding the tag
-// and no field, it answered the same four sums as the query on the tag.
-// PostgreSQL reads both through to_jsonb of the row (pgDayRepoRead).
+// tag alone. The union by name is runsRead's, and PostgreSQL reads both
+// columns through to_jsonb of the row (pgDayRepoRead). Measured on
+// 2026-12-14 over a table with the tag alone, with the tag and the field on
+// some rows, and with the field alone: InfluxDB 3 Core 3.4.0 and 3.12.3 and
+// PostgreSQL 19.0 answered each with the sums of the rows as written, and
+// production's InfluxDB 3 (DataFusion 52.5.0), which holds the tag alone,
+// with the same four sums as the query on the tag.
 const dayRepoRead = "(SELECT * FROM gh_contribution_day_repo UNION ALL BY NAME" +
 	" SELECT CAST(NULL AS BOOLEAN) AS repo_private, CAST(NULL AS VARCHAR) AS private WHERE false)"
 
@@ -373,7 +376,7 @@ const dayRepoPrivate = "COALESCE(repo_private, private = 'true')"
 // newest-row-per-series machinery above applies here. What would end that is a
 // tag changing value: a repository renamed or transferred writes its whole
 // window again under a second name, and both survive at the same timestamps
-// until -migrate removes the old name's doubles (see migrate's relisted).
+// until -migrate removes the old name's doubles.
 // Whether the repository is private is the field repo_private since 2.12.0,
 // so a repository turned public rewrites its days where they are.
 func commitsPerRepository(b *builder) []Panel {
