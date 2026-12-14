@@ -303,6 +303,9 @@ type Runner struct {
 	// released is the held runs the actions pass under way wrote the row of,
 	// let go of only once every sink took it: see settleHeld.
 	released []pendingMark
+	// goneForks is the forks the forks pass under way wrote as gone, forgotten
+	// only once every sink took the row: see settleGoneForks.
+	goneForks []pendingMark
 }
 
 // pendingMark is one mark a family's pass has learned and may not keep until
@@ -332,7 +335,8 @@ type pendingMark struct {
 // Not every mark in State is held. commit_head, the runs whose jobs were
 // listed and the open Dependabot alerts are settled by their own rules
 // (settleHeads, settleExpanded, settleAlerts), and so are the advisory fixes
-// a pass settled (settleFixes), which are stricter. coauthored is a running total the state file
+// a pass settled (settleFixes) and the forks a pass wrote as gone
+// (settleGoneForks), which are stricter. coauthored is a running total the state file
 // itself holds, rewritten whole by every pass, so a pass whose row was refused
 // leaves nothing for the next to read back. reported's repositories only widen
 // a read, and are kept at once.
@@ -925,6 +929,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.settleAlerts("", delivered)
 	case "joblogs":
 		r.settleLogged(delivered)
+	case "forks":
+		r.settleGoneForks("", delivered)
 	}
 }
 
@@ -1310,6 +1316,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			r.settleHead(family, repo, err == nil && delivered, now)
 			r.settleRepoMarks(repo.FullName, delivered)
 			r.settleHeld(repo.FullName, delivered)
+			r.settleGoneForks(repo.FullName, delivered)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}

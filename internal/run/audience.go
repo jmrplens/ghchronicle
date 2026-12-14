@@ -33,7 +33,7 @@ func (r *Runner) audience(ctx context.Context, family string, now time.Time) ([]
 // listing counts a fork, and every one with forks remembered, so that the
 // deletion of a repository's last fork is still seen. On 2026-12-14 that was
 // eight of the 73 repositories collected, one GraphQL point a pass where the
-// batch asked all 73 for seven.
+// batch asked all 73 for eight.
 func (r *Runner) forkRepos() []collect.Repo {
 	var repos []collect.Repo
 	for _, repo := range r.repos {
@@ -129,19 +129,42 @@ func (r *Runner) forks(ctx context.Context, repo collect.Repo, now time.Time) ([
 		// A fork written as gone leaves the memory only once every sink took
 		// that row, so one a sink refused is written as gone again.
 		gone := pass.Gone
-		r.later(repo.FullName, func() { r.forgetForks(key, gone) })
+		r.goneForks = append(r.goneForks, pendingMark{repo: repo.FullName, apply: func() { r.forgetForks(key, gone) }})
 	}
 	return pass.Points, nil
 }
 
-// forgetForks takes the named forks out of a repository's memory.
-func (r *Runner) forgetForks(key string, names []string) {
+// settleGoneForks forgets the gone forks whose rows were delivered, for repo,
+// or for every repository when repo is empty, and keeps the rest remembered.
+//
+// Not a mark of later: the day after which a refused family is marked as run
+// whatever its sinks say does not apply here. The memory is the only record
+// that a fork was there, so a fork forgotten before its gone row reached a
+// store is counted there for good, which a store down for more than a day
+// would otherwise get. Kept, it costs that fork's row in every pass until the
+// store takes it, and the ledger sends it only to the stores that lack it.
+func (r *Runner) settleGoneForks(repo string, delivered bool) {
+	kept := r.goneForks[:0]
+	for _, m := range r.goneForks {
+		switch {
+		case repo != "" && m.repo != repo:
+			kept = append(kept, m)
+		case delivered:
+			m.apply()
+		}
+	}
+	r.goneForks = kept
+}
+
+// forgetForks takes the forks given out of a repository's memory, by who made
+// each and when, which is what the row is keyed by.
+func (r *Runner) forgetForks(key string, gone []collect.ForkSeen) {
 	list, ok := r.State.ForkLists[key]
 	if !ok {
 		return
 	}
 	list.Forks = slices.DeleteFunc(slices.Clone(list.Forks), func(f collect.ForkSeen) bool {
-		return slices.Contains(names, f.FullName)
+		return slices.ContainsFunc(gone, f.Same)
 	})
 	r.State.ForkLists[key] = list
 }

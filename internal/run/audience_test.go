@@ -261,7 +261,9 @@ func TestAForksBatchThatFailsLeavesTheFamilyUnmarked(t *testing.T) {
 
 // TestAGoneForkIsRememberedUntilEverySinkTookItsRow: the row that says a fork
 // is gone is written once, and only once it reached every sink does the state
-// file forget the fork: one a sink refused is written as gone again.
+// file forget the fork: one a sink refused is written as gone again, a day of
+// refusals later too, when the family is marked as run whatever the sink
+// says, since forgotten then the fork would be counted in that store for good.
 func TestAGoneForkIsRememberedUntilEverySinkTookItsRow(t *testing.T) {
 	t.Parallel()
 	g := &forkGitHub{
@@ -285,6 +287,21 @@ func TestAGoneForkIsRememberedUntilEverySinkTookItsRow(t *testing.T) {
 	}
 	if !slices.ContainsFunc(r.State.ForkLists["7"].Forks, func(f collect.ForkSeen) bool { return f.FullName == "alice/n" }) {
 		t.Error("a fork the pass listed was not remembered at once")
+	}
+
+	// The sink has refused for more than a day: the family is marked as
+	// run, and the fork is still remembered.
+	r.State.LastRun["forks"+refusedSince] = time.Now().Add(-25 * time.Hour)
+	delete(r.State.LastRun, "forks"+refusedLast)
+	before := r.State.LastRun["forks"]
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !r.State.LastRun["forks"].After(before) {
+		t.Fatal("a family refused for a day was not marked as run, so this does not test the day")
+	}
+	if !remembers() {
+		t.Fatal("a fork whose gone row a sink refused for a day was forgotten")
 	}
 
 	// The store is back, and the wait a refusal sets is over.

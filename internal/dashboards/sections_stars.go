@@ -13,8 +13,9 @@ import "fmt"
 const archivedStarsLeftOut = "Archived repositories the filter sets aside are not here; " +
 	"the Overview's Stars counts them."
 
-// forkCounted is the forks GitHub counts: the ones the last whole read of the
-// REST list still held, and not of an account GitHub hides. A row written
+// forkCounted is the forks GitHub counts: listed, which every fork either list
+// returned is, and only a remembered fork a read of the REST list to its end no
+// longer holds is not, and not of an account GitHub hides. A row written
 // before 2.12.0 of a fork deleted since carries no listed and is left out with
 // them, as is every row of a repository no longer collected.
 const forkCounted = "listed = true AND forks = 1"

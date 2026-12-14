@@ -104,11 +104,14 @@ repository's language and stars ride on the star's row as the fields
 `repo_language` and `repo_stars`, only as fresh as the last read of that star,
 which each pass makes of the newest 500. A fork's `stars`, `listed`, `hidden`
 and `forks` ride on `gh_fork`, dated when the fork was made, because the forks
-curve counts each fork at its date only while GitHub still counts it: `forks`
-is 1 only for a fork the last whole read of the REST list still held (`listed`)
-and GraphQL's list, which GitHub's count follows, also holds (not `hidden`),
-and 0 since 2.12.0 for the rest, a `Value` entry (`2.12.0/gh_fork/forks`). A
-panel that asks only what is true now reads a snapshot and gets no exception.
+curve counts each fork at its date only while GitHub still counts it.
+`listed` is true on every fork either list returned in the pass that wrote the
+row, and false, written once, on a fork the state file remembers that a read of
+the REST list to its end no longer holds; `hidden` is true when REST lists the
+fork and GraphQL's list, which GitHub's count follows, does not; `forks` is 1
+only for a fork listed and not hidden, and 0 since 2.12.0 for the rest, a
+`Value` entry (`2.12.0/gh_fork/forks`). A panel that asks only what is true now
+reads a snapshot and gets no exception.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample
@@ -658,9 +661,10 @@ point and writes only events. A refused family runs again at the next tick and
 then backs off, doubling up to its cadence (`backingOff`), and after a day it is
 marked whatever that sink says, so one store gone for good does not hold the
 others back. commit_head, the runs whose jobs were listed, the open
-Dependabot alerts, the advisory fixes a pass settled and the held runs it let
-go keep their own stricter rules (`settleHeads`, `settleExpanded`,
-`settleAlerts`, `settleFixes`, `settleHeld`), which no day overrides. A family that reads only the newest page of
+Dependabot alerts, the advisory fixes a pass settled, the held runs it let
+go and the forks it wrote as gone keep their own stricter rules (`settleHeads`,
+`settleExpanded`, `settleAlerts`, `settleFixes`, `settleHeld`,
+`settleGoneForks`), which no day overrides. A family that reads only the newest page of
 a list, or a current state, does not get back what fell off it while a store
 refused; the How it works page lists which families do.
 
