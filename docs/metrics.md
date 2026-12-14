@@ -1497,12 +1497,15 @@ and changed. `action` is GitHub's activity, lowercased: `new_sponsorship`,
 `cancelled_sponsorship`, `tier_change`, `refund`, `pending_change` and
 `sponsor_match_disabled`. Each row is at the activity's own instant, and
 `previous_tier` and `previous_amount_cents` are written on a tier change.
-The other party is the field `party`, the literal word `private` when the
-sponsor hides, with its account id in `party_id` and no url then; a field and
-never a tag, so a rename or a sponsor who hides later rewrites the row rather
-than adding one. Two activities of one action in one second, which a bulk
-sponsorship makes, are one row: `activities` counts them and `amount_cents` is
-their sum. A sweep reads the newest hundred, and a backfill the whole log.
+The other party is the field `party`, with its account id in `party_id` and
+its page in `url`, or the literal word `private` when the sponsor hides, and
+then neither id nor url; a field and never a tag, so a rename or a sponsor who
+hides later rewrites the row rather than adding one. Two activities of one
+action in one second, which a bulk sponsorship makes, are one row: `activities`
+counts them and `amount_cents` is their sum. A sweep reads the newest hundred,
+leaving out the oldest second of them while the log goes on, since the rest of
+that second may be on the page it does not read; a backfill reads the whole
+log.
 
 `gh_sponsors_tier` is standing inventory, the way an SSH key is. Dating a tier
 at its creation would put all eight of them in 2021, outside every dashboard

@@ -1214,14 +1214,16 @@ y cambió. `action` es la actividad de GitHub en minúsculas: `new_sponsorship`,
 `cancelled_sponsorship`, `tier_change`, `refund`, `pending_change` y
 `sponsor_match_disabled`. Cada fila está en el instante de su actividad, y
 `previous_tier` y `previous_amount_cents` se escriben en un cambio de nivel. La
-otra parte es el campo `party`, literalmente la palabra `private` cuando el
-patrocinador se oculta, con el id de su cuenta en `party_id` y sin url en ese
-caso; un campo y nunca una etiqueta, así que un cambio de nombre o un
-patrocinador que se oculta después reescribe la fila en vez de añadir otra. Dos
-actividades de una misma acción en el mismo segundo, que es lo que hace un
-patrocinio en bloque, son una fila: `activities` las cuenta y `amount_cents` es
-su suma. Una pasada lee las cien más recientes, y un backfill el registro
-entero.
+otra parte es el campo `party`, con el id de su cuenta en `party_id` y su
+página en `url`, o literalmente la palabra `private` cuando el patrocinador se
+oculta, y entonces ni id ni url; un campo y nunca una etiqueta, así que un
+cambio de nombre o un patrocinador que se oculta después reescribe la fila en
+vez de añadir otra. Dos actividades de una misma acción en el mismo segundo,
+que es lo que hace un patrocinio en bloque, son una fila: `activities` las
+cuenta y `amount_cents` es su suma. Una pasada lee las cien más recientes y deja
+fuera el segundo más antiguo de ellas mientras el registro sigue, porque el
+resto de ese segundo puede estar en la página que no lee; un backfill lee el
+registro entero.
 
 `gh_sponsors_tier` es inventario estable, igual que una clave SSH. Fechar un
 nivel en su creación pondría los ocho en 2021, fuera de todo rango de dashboard,
