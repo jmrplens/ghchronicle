@@ -678,6 +678,14 @@ setenta y ocho de sus últimas cien entregas y no había nada en ninguna parte
 que lo dijera. Solo se guarda el host de la URL del webhook, porque la ruta
 suele llevar un secreto.
 
+La tabla de rulesets lista también las políticas de Actions de cada
+repositorio, como target `actions`: qué eventos y actores pueden lanzar qué
+workflows, que GitHub guarda aparte de los demás rulesets y sin historial. Una
+política no tiene actores que la puedan saltar, así que sus reglas tienen las
+celdas de bypass vacías en la tabla de reglas de los rulesets, y ninguna fila
+allí en Graphite y Prometheus, que solo guardan una regla como la serie de un
+recuento de bypass.
+
 Un panel es texto en los ficheros exportados, "Where failure output went",
 porque la salida de un job fallido es texto y su sitio es un almacén de logs, y
 quien importa el dashboard puede no tener ninguno: un dashboard atado a un solo

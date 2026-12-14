@@ -10065,7 +10065,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about. Graphite names each row repository, ruleset, enforcement and target from the path. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about. Target actions is an Actions policy, which says which events and actors may start which workflows; GitHub keeps them apart from the other rulesets and gives them no history. Graphite names each row repository, ruleset, enforcement and target from the path. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -11057,7 +11057,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree. Graphite names each row repository, ruleset and rule from the path, and has no rows: each series is one number reduced over the range, so this table keeps one of the three bypass columns. It keeps Bypass actors, the exact total, and drops Sampled and Always, the column the panel is sorted by: a count on ALWAYS read alone, against a total this table cannot show beside it, is exactly the misreading the panel exists to prevent.",
+          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree. GitHub gives an Actions policy no bypass actors, so its rules have empty cells. Graphite names each row repository, ruleset and rule from the path, and has no rows: each series is one number reduced over the range, so this table keeps one of the three bypass columns. It keeps Bypass actors, the exact total, and drops Sampled and Always, the column the panel is sorted by: a count on ALWAYS read alone, against a total this table cannot show beside it, is exactly the misreading the panel exists to prevent. An Actions policy's rules carry no bypass count, since GitHub gives a policy no bypass actors, so they have no row here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

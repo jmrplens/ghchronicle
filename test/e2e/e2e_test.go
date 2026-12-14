@@ -246,6 +246,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
 	assertDiscussionsSayWhetherTheyTakeAnAnswer(t, points)
+	assertActionsPoliciesAreRulesets(t, points)
 	assertAchievementProgressAgreesWithThePage(t, points, out)
 	assertStateRecordsTheSweep(t, readState(t, filepath.Join(dir, "state.json")))
 
@@ -901,6 +902,40 @@ func assertDiscussionsSayWhetherTheyTakeAnAnswer(t *testing.T, points []point) {
 		if !seen[category] {
 			t.Errorf("no discussion in %q was written, so whether it takes an answer was not asked", category)
 		}
+	}
+}
+
+// assertActionsPoliciesAreRulesets holds the rulesets family to writing the
+// Actions policy the fake serves as a ruleset of target actions beside the
+// branch ruleset the repo family writes, and its rule with the events it
+// allows: the listing of rulesets refuses that target, so nothing else would.
+func assertActionsPoliciesAreRulesets(t *testing.T, points []point) {
+	t.Helper()
+	targets := map[string]bool{}
+	var policy, rule *point
+	for i := range points {
+		p := &points[i]
+		switch {
+		case p.Measurement == "gh_ruleset":
+			targets[p.Tags["target"]] = true
+			if p.Tags["target"] == "actions" {
+				policy = p
+			}
+		case p.Measurement == "gh_ruleset_rule" && p.Tags["rule"] == "restrict_action_events":
+			rule = p
+		}
+	}
+	if policy == nil || !targets["branch"] {
+		t.Fatalf("gh_ruleset targets written: %v, want the branch ruleset and the Actions policy", targets)
+	}
+	if policy.Fields["source_type"] != "Repository" || policy.Tags["enforcement"] != "active" {
+		t.Errorf("the Actions policy row is %v %v", policy.Tags, policy.Fields)
+	}
+	if rule == nil {
+		t.Fatal("no gh_ruleset_rule of the Actions policy was written")
+	}
+	if got := rule.Fields["allowed_events"]; got != "pull_request_target workflow_dispatch issues" {
+		t.Errorf("allowed_events = %v", got)
 	}
 }
 

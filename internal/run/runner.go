@@ -1498,11 +1498,13 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		// every version any ruleset measured has; the walk only matters to a
 		// backfill of a ruleset edited more than a hundred times. Then the
 		// pushes those rules, and classic branch protection, did not simply
-		// let through, which GitHub keeps for a month. A failure of either
-		// keeps what the other read.
+		// let through, which GitHub keeps for a month. Then the Actions
+		// policies, the rulesets the ruleset listing refuses, as gh_ruleset
+		// rows of target actions. A failure of any keeps what the others read.
 		versions, err := collect.RulesetHistory{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
 		suites, suitesErr := collect.RuleSuites{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
-		return append(versions, suites...), errors.Join(err, suitesErr)
+		policies, policiesErr := collect.ActionsRules{Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
+		return slices.Concat(versions, suites, policies), errors.Join(err, suitesErr, policiesErr)
 	case "joblogs":
 		return r.jobLogs(now).Collect(ctx, r.API, repo, now)
 	}

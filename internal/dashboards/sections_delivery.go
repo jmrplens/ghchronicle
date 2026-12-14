@@ -210,9 +210,9 @@ func accessConfiguration(b *builder) []Panel {
 	rules := `SELECT repo AS "Repository", ruleset AS "Ruleset",` +
 		` enforcement AS "Enforcement", target AS "Target",` +
 		` days_since_change AS "Last changed", url AS "Link" FROM (` +
-		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ruleset ORDER BY time DESC) AS rn" +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ruleset, target ORDER BY time DESC) AS rn" +
 		" FROM gh_ruleset WHERE $__timeFilter(time) AND " + RF + deliveryNewestRow +
-		" ORDER BY 1, 2, full_name"
+		" ORDER BY 1, 2, full_name, 4"
 	keys := `SELECT repo AS "Repository", days_since_use AS "Unused for", key AS "Key",` +
 		` read_only AS "Read only" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, key ORDER BY time DESC) AS rn" +
@@ -292,9 +292,13 @@ func accessConfiguration(b *builder) []Panel {
 
 			PromAt: map[string]string{"Active": deliveryLastChanged},
 			Desc: "A 404 from branch protection does not mean unprotected: a repository can be " +
-				"governed entirely by rulesets, which that endpoint knows nothing about.",
+				"governed entirely by rulesets, which that endpoint knows nothing about. " +
+				"Target actions is an Actions policy, which says which events and actors may " +
+				"start which workflows; GitHub keeps them apart from the other rulesets and " +
+				"gives them no history.",
 			PromDesc: "The exporter keeps a ruleset's enforcement and not its target, so there " +
-				"is no Target column.",
+				"is no Target column, and an Actions policy shares its row with a ruleset of " +
+				"the same name and enforcement in its repository.",
 			Overrides: []any{
 				width("Enforcement", 120), width("Target", 100),
 				unitOf(deliveryLastChanged, "d", 130), ownerLinkOn("Ruleset", "the ruleset settings"),
@@ -635,7 +639,9 @@ func branchesAndProtections(b *builder) []Panel {
 					"every actor on ALWAYS protects nobody, and neither that panel nor branch " +
 					"protection would ever say so. Always is counted over a page of five while " +
 					"Bypass actors is the exact total, so Sampled says how many were really " +
-					"read, and the comparison is sound only while the three agree.",
+					"read, and the comparison is sound only while the three agree. GitHub " +
+					"gives an Actions policy no bypass actors, so its rules have empty cells.",
+				PromDesc: actionsRulesNoBypass,
 				Overrides: []any{
 					width("Ruleset", 150), width("Rule", 160), width(deliveryBypassActors, 120),
 					width("Always", 90), width("Sampled", 90),
@@ -646,12 +652,18 @@ func branchesAndProtections(b *builder) []Panel {
 					"table keeps one of the three bypass columns. It keeps Bypass actors, the " +
 					"exact total, and drops Sampled and Always, the column the panel is sorted " +
 					"by: a count on ALWAYS read alone, against a total this table cannot show " +
-					"beside it, is exactly the misreading the panel exists to prevent.",
+					"beside it, is exactly the misreading the panel exists to prevent. " +
+					actionsRulesNoBypass,
 				ES: ruleES, ESTF: ruleEStf,
 			}),
 		rulesetChanges(b),
 	}
 }
+
+// actionsRulesNoBypass is what the two stores that hold a rule only as the
+// series of a bypass count say of an Actions policy's rules, which carry none.
+const actionsRulesNoBypass = "An Actions policy's rules carry no bypass count, since " +
+	"GitHub gives a policy no bypass actors, so they have no row here."
 
 // rulesetChanges is the changelog behind the two ruleset panels above: one row
 // per saved version of a ruleset, dated when GitHub saved it.

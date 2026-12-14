@@ -62,6 +62,13 @@ un token al que le falte cualquiera de los dos recibe un 403 en ese
 repositorio. El colector lo anota como "no disponible" y sigue, que es por lo
 que el síntoma es un panel de tráfico vacío y no una pasada fallida.
 
+Dos más solo responden a un admin del repositorio: las rule suites, los push que
+se saltaron una regla, para las que GitHub documenta el permiso fine-grained
+Administration (lectura), y las políticas de Actions, para las que la página de
+GitHub no nombra ningún permiso (comprobado el 2026-12-14). Para cualquier otro
+cada una es un 404, que se recuerda un día, y esas filas simplemente no se
+escriben para ese repositorio.
+
 <Aside type="tip" title="No disponible no es un error">
   Todo lo que el token no puede ver se anota como no disponible y se salta. Un
   repositorio con una función apagada no debe detener la pasada de los otros

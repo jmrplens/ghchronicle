@@ -156,6 +156,8 @@ var rest = map[string]string{
 	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
 	repoPath + "/rulesets/rule-suites/5501234568":        "rule_suite_5501234568.json",
 	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
+	repoPath + "/actions/policies":                       "actions_policies.json",
+	repoPath + "/actions/policies/27121":                 "actions_policy_27121.json",
 	repoPath + "/actions/secrets":                        "actions_secrets.json",
 	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
 	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",

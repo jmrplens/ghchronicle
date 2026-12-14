@@ -320,6 +320,13 @@ a token that lacks either gets a 403 for that repository. The collector records
 that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
 
+Two more answer only an admin of the repository: the rule suites, the pushes
+that walked past a rule, for which GitHub documents the fine-grained permission
+Administration (read), and the Actions policies, for which GitHub's page names
+no permission (checked on 2026-12-14). To anyone else each is a 404,
+remembered for a day, and those rows are simply not written for that
+repository.
+
 > **Unavailable is not an error**
 >
 > Anything the token cannot see is recorded as unavailable and skipped. A

@@ -9410,7 +9410,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about. The exporter keeps a ruleset's enforcement and not its target, so there is no Target column. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about. Target actions is an Actions policy, which says which events and actors may start which workflows; GitHub keeps them apart from the other rulesets and gives them no history. The exporter keeps a ruleset's enforcement and not its target, so there is no Target column, and an Actions policy shares its row with a ruleset of the same name and enforcement in its repository. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10504,7 +10504,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree.",
+          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree. GitHub gives an Actions policy no bypass actors, so its rules have empty cells. An Actions policy's rules carry no bypass count, since GitHub gives a policy no bypass actors, so they have no row here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

@@ -9419,7 +9419,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about.",
+          "description": "A 404 from branch protection does not mean unprotected: a repository can be governed entirely by rulesets, which that endpoint knows nothing about. Target actions is an Actions policy, which says which events and actors may start which workflows; GitHub keeps them apart from the other rulesets and gives them no history.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -9543,7 +9543,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", ruleset AS \"Ruleset\", enforcement AS \"Enforcement\", target AS \"Target\", days_since_change AS \"Last changed\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ruleset ORDER BY time DESC) AS rn FROM gh_ruleset WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 ORDER BY 1, 2, full_name",
+              "rawSql": "SELECT repo AS \"Repository\", ruleset AS \"Ruleset\", enforcement AS \"Enforcement\", target AS \"Target\", days_since_change AS \"Last changed\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, ruleset, target ORDER BY time DESC) AS rn FROM gh_ruleset WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 ORDER BY 1, 2, full_name, 4",
               "refId": "A"
             }
           ],
@@ -10297,7 +10297,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree.",
+          "description": "Ruleset rules, and who may walk past them. The Rulesets panel above says a ruleset exists and is enforced. This says what it does and who it does not apply to: a ruleset reported ACTIVE with every actor on ALWAYS protects nobody, and neither that panel nor branch protection would ever say so. Always is counted over a page of five while Bypass actors is the exact total, so Sampled says how many were really read, and the comparison is sound only while the three agree. GitHub gives an Actions policy no bypass actors, so its rules have empty cells.",
           "fieldConfig": {
             "defaults": {
               "custom": {
