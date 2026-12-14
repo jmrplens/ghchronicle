@@ -2085,7 +2085,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The run listing's own total_count, which is every run the repository has ever had. The run walk sees the newest few hundred by design, so this is the only place the whole history is counted, and it is the answer InfluxDB 3 Core will not let a reader compute from the rows. A snapshot rewritten every sweep, so this is the newest value per repository rather than the sweeps added up. The ten repositories with the most runs are named; the rest are one bar called other. In Elasticsearch each of the first five hundred repositories is a bar of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
+          "description": "The run listing's own total_count. Since October 2026 GitHub deletes workflow runs with the repository's Actions retention, 90 days at most on a public repository, so this is the runs it still holds and not every run ever: on every repository here it fell on 2026-10-11, on one from 4,527 to 19. The runs the stores hold, which outlive GitHub's, are the gh_workflow_run rows the Continuous integration section counts over the range. The run walk sees the newest few hundred by design, so this is the only count of what GitHub holds, and one InfluxDB 3 Core will not let a reader compute from the rows. A snapshot rewritten every sweep, so this is the newest value per repository rather than the sweeps added up. The ten repositories with the most runs are named; the rest are one bar called other. In Elasticsearch each of the first five hundred repositories is a bar of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2171,7 +2171,7 @@
               "timeField": "@timestamp"
             }
           ],
-          "title": "Workflow runs, ever",
+          "title": "Workflow runs GitHub holds",
           "transformations": [
             {
               "id": "organize",
@@ -11044,7 +11044,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Artifact storage, and how much of it was counted. Three counts, because the live size is on neither of the other two: Declared is GitHub's own total and counts the artifacts it has already expired, Walked is how far the walk went, and Live is the artifacts still held among those, which is what the live size is the size of. A sweep's walk stops at five pages, five hundred artifacts, and any walk stops sooner when a page of the listing fails, the pass writing what it had read: either way Walked is lower than Declared and the live size is a floor rather than a total. Here it is short by a factor of fifty six, and without these columns the tile above would say so nowhere. All four are the newest row of each repository, which is the one the tile reads.",
+          "description": "Artifact storage, and how much of it was counted. Three counts, because the live size is on neither of the other two: Declared is GitHub's own total, which since late September 2026 counts only the artifacts it still holds (before, it counted the expired ones too: 30,297 against 168 the day after on one repository here, so the series breaks there), Walked is how far the walk went, and Live is the artifacts still held among those, which is what the live size is the size of and on github.com is now all of them, save one read between its expiry and its deletion. A sweep's walk stops at five pages, five hundred artifacts, and any walk stops sooner when a page of the listing fails, the pass writing what it had read: either way Walked is lower than Declared and the live size is a floor rather than a total. Here it is short by a factor of fifty six, and without these columns the tile above would say so nowhere. All four are the newest row of each repository, which is the one the tile reads.",
           "fieldConfig": {
             "defaults": {
               "custom": {

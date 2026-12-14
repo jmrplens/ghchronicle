@@ -1205,9 +1205,12 @@ func artifactStorage(b *builder) []Panel {
 				Opts: Opts{"sort": "Declared"},
 				Desc: "Artifact storage, and how much of it was counted. Three counts, because " +
 					"the live size is on neither of the other two: Declared is GitHub's own " +
-					"total and counts the artifacts it has already expired, Walked is how far " +
-					"the walk went, and Live is the artifacts still held among " +
-					"those, which is what the live size is the size of. A sweep's walk stops at " +
+					"total, which since late September 2026 counts only the artifacts it still " +
+					"holds (before, it counted the expired ones too: 30,297 against 168 the day " +
+					"after on one repository here, so the series breaks there), Walked is how " +
+					"far the walk went, and Live is the artifacts still held among those, which " +
+					"is what the live size is the size of and on github.com is now all of them, " +
+					"save one read between its expiry and its deletion. A sweep's walk stops at " +
 					"five pages, five hundred artifacts, and any walk stops sooner when a page " +
 					"of the listing fails, the pass writing what it had read: either way Walked " +
 					"is lower than " +

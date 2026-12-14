@@ -187,7 +187,7 @@ fila por repositorio con su vida entera: pull requests fusionadas y revisadas al
 commits totales, issues abiertas, lo fusionado en repositorios ajenos y en
 cuántos hilos se comentó allí.
 
-![La sección Lifetime: un grupo de tarjetas con 1,18 mil pull requests fusionadas, 386 revisadas, 6,68 mil commits, 148 issues abiertas, 27 fusionadas fuera y 96 comentarios fuera; la tabla de todos los repositorios de siempre con commits, fusionadas, issues, releases, estrellas, ramas y etiquetas; y debajo los repositorios creados, el único repositorio archivado y las ejecuciones de workflow de siempre como una barra por repositorio](../../../../assets/dashboards/lifetime.png)
+![La sección Lifetime: un grupo de tarjetas con 1,18 mil pull requests fusionadas, 386 revisadas, 6,68 mil commits, 148 issues abiertas, 27 fusionadas fuera y 96 comentarios fuera; la tabla de todos los repositorios de siempre con commits, fusionadas, issues, releases, estrellas, ramas y etiquetas; y debajo los repositorios creados, el único repositorio archivado y una barra de ejecuciones de workflow por repositorio](../../../../assets/dashboards/lifetime.png)
 
 La última tarjeta cuenta hilos y no comentarios, cada issue o pull request una
 vez por muchos comentarios que dejara la cuenta en ella, y solo en repositorios
@@ -235,8 +235,13 @@ no archivado.
 
 Debajo de la tabla, los repositorios creados y los archivados, cada uno con la
 fecha en que ocurrió y no la de la pasada que lo vio, y las ejecuciones de
-workflow que ha tenido cada repositorio, del total del propio listado de
-ejecuciones.
+workflow que GitHub aún guarda de cada repositorio, del total del propio
+listado de ejecuciones, que desde octubre de 2026 acota la retención de
+Actions del repositorio: el 2026-10-11 cayó el de todos los repositorios, uno
+de 4.527 a 19, y de las ejecuciones anteriores a ese día GitHub lista solo la
+más reciente de cada workflow. Las ejecuciones que guardan los almacenes
+sobreviven a las de GitHub y son las filas `gh_workflow_run` de Continuous
+integration.
 
 Lee `gh_account_total`, `gh_repo_total`, `gh_repo_created`,
 `gh_repo_archived` y `gh_workflow_run_total`.
@@ -577,8 +582,10 @@ recorrido de una pasada se para en cinco páginas, quinientos artefactos, y
 cualquier recorrido se para antes cuando falla una página del listado y la
 pasada se queda con lo que había leído, así que cualquiera de las dos cosas
 puede dejarlo corto. Lleva una tercera cuenta, los artefactos vivos entre los
-recorridos, porque el total del propio GitHub incluye los que ya ha caducado y
-el tamaño no. Las cuentas salen de la fila más reciente de cada repositorio, la
+recorridos, porque antes de finales de septiembre de 2026 el total del propio
+GitHub incluía los que ya había caducado y el tamaño no; desde entonces los dos
+coinciden en github.com, salvo un artefacto leído entre su caducidad y su
+borrado, y la serie declarada se corta ahí. Las cuentas salen de la fila más reciente de cada repositorio, la
 misma que lee la tarjeta, así que un recorrido más completo antes dentro del
 rango no puede tapar uno corto. La tarjeta del principio de la sección se llama
 por aquello sobre lo que está, y todo panel que enseña el tamaño enseña esas

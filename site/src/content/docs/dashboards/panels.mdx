@@ -169,7 +169,7 @@ per repository with its whole life in it: pull requests merged and reviewed
 ever, commits ever, issues opened, what was merged in other people's
 repositories and how many threads were commented on there.
 
-![The Lifetime section: a tile group reading 1.18 thousand pull requests merged, 386 reviewed, 6.68 thousand commits, 148 issues opened, 27 merged elsewhere and 96 comments elsewhere, the table of every repository ever with commits, merges, issues, releases, stars, branches and tags, and below it the repositories created, the single archived repository and workflow runs ever as a bar per repository](../../../assets/dashboards/lifetime.png)
+![The Lifetime section: a tile group reading 1.18 thousand pull requests merged, 386 reviewed, 6.68 thousand commits, 148 issues opened, 27 merged elsewhere and 96 comments elsewhere, the table of every repository ever with commits, merges, issues, releases, stars, branches and tags, and below it the repositories created, the single archived repository and a bar of workflow runs per repository](../../../assets/dashboards/lifetime.png)
 
 The last tile counts threads rather than comments, each issue or pull request
 once however many comments the account left on it, and only in repositories it
@@ -214,7 +214,11 @@ there from its rows before the archive, as not archived.
 
 Under the table, the repositories created and the repositories archived, each
 dated when it happened rather than when a sweep noticed it, and the workflow
-runs each repository has ever had, from the run listing's own total.
+runs GitHub still holds for each repository, from the run listing's own total,
+which its Actions retention bounds since October 2026: on 2026-10-11 every
+repository's fell, one from 4,527 to 19, and of the runs before that day GitHub
+lists only the newest of each workflow. The runs the stores hold outlive
+GitHub's and are the `gh_workflow_run` rows of Continuous integration.
 
 Reads `gh_account_total`, `gh_repo_total`, `gh_repo_created`,
 `gh_repo_archived` and `gh_workflow_run_total`.
@@ -528,8 +532,10 @@ size is short: on one repository here, by a factor of fifty six. A sweep's walk
 stops at five pages, five hundred artifacts, and any walk stops sooner when a
 page of the listing fails, the pass keeping what it had read, so either can
 leave it short. It carries a third count, the live artifacts among the ones
-walked, because GitHub's own total includes the ones it has already expired and
-the size does not. The counts come from each repository's newest row, the one
+walked, because before late September 2026 GitHub's own total included the ones
+it had already expired and the size did not; since then the two agree on
+github.com, save an artifact read between its expiry and its deletion, and the
+declared series breaks there. The counts come from each repository's newest row, the one
 the tile reads, so a fuller walk earlier in the range cannot hide a short one. The
 tile at the top of the section is named for what it is over, and every panel
 that shows the size either shows those counts or says in its description that

@@ -12,6 +12,11 @@ const (
 	lifetimeMostUsed        = "Most used"
 )
 
+// lifetimeRunsHeld was "Workflow runs, ever" until 2.12.0: since October 2026
+// GitHub deletes workflow runs with the repository's Actions retention, so the
+// listing's total is what it still holds and no longer every run.
+const lifetimeRunsHeld = "Workflow runs GitHub holds"
+
 // repositoriesCreatedDesc leads with the window the panel has rather than
 // explaining it in the middle, and is out here for the reason
 // everyRepositoryDesc is.
@@ -188,11 +193,16 @@ func lifetime(b *builder) []Panel {
 		" FROM gh_repo_archived" + everSince + " ORDER BY time DESC, full_name"
 	// gh_workflow_run_total is current state rewritten on every sweep, so the
 	// newest row per repository is the count; adding the range up would
-	// multiply it by however many sweeps landed in the range.
+	// multiply it by however many sweeps landed in the range. It is the runs
+	// GitHub still holds, bounded by each repository's Actions retention since
+	// October 2026, and not every run ever: on 2026-10-11 jmrplens/jmrp.io's
+	// fell from 4,527 to 19. Nor is it replaced by a count of gh_workflow_run
+	// with no time filter, which would outlive GitHub's but reaches InfluxDB 3
+	// Core's file limit over a year of rows, the reason the total exists.
 	// Ten bars and the rest folded: twenty two labels in eight units of height
 	// were seven pixels each and overlapped. A repository is a bar by its full
 	// name and named by repoNameSQL, since the fold groups by the label.
-	runsEver := otherRows(`SELECT `+repoNameSQL+` AS "Repository", runs AS "Runs",`+
+	runsHeld := otherRows(`SELECT `+repoNameSQL+` AS "Repository", runs AS "Runs",`+
 		" ROW_NUMBER() OVER (ORDER BY runs DESC, full_name) AS rn FROM ("+
 		"SELECT repo, full_name, runs, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn"+
 		" FROM gh_workflow_run_total WHERE $__timeFilter(time) AND "+RF+
@@ -355,7 +365,7 @@ func lifetime(b *builder) []Panel {
 				"age at archive and the date it was archived on is gone.",
 			ES: archivedES, ESTF: archivedEStf, ESDesc: esRange,
 		}),
-		panel("barchart", "Workflow runs, ever", box{W: 8, H: 8, X: 16, Y: 17}, []Target{sqlT(runsEver)}, &P{
+		panel("barchart", lifetimeRunsHeld, box{W: 8, H: 8, X: 16, Y: 17}, []Target{sqlT(runsHeld)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"topk(10, max by (full_name, repo) (github_workflow_run_total_runs{%s}))", PF,
 			))},
@@ -363,13 +373,17 @@ func lifetime(b *builder) []Panel {
 			PromTF: []any{organize(map[string]string{
 				"repo": "Repository", "Value": "Runs",
 			}, nil)},
-			Desc: "The run listing's own total_count, which is every run the repository has " +
-				"ever had. The run walk sees the newest few hundred by design, so this is " +
-				"the only place the whole history is counted, and it is the answer " +
-				"InfluxDB 3 Core will not let a reader compute from the rows. A snapshot " +
-				"rewritten every sweep, so this is the newest value per repository rather " +
-				"than the sweeps added up. The ten repositories with the most runs are " +
-				"named; the rest are one bar called other.",
+			Desc: "The run listing's own total_count. Since October 2026 GitHub deletes " +
+				"workflow runs with the repository's Actions retention, 90 days at most on a " +
+				"public repository, so this is the runs it still holds and not every run " +
+				"ever: on every repository here it fell on 2026-10-11, on one from 4,527 to " +
+				"19. The runs the stores hold, which outlive GitHub's, are the " +
+				"gh_workflow_run rows the Continuous integration section counts over the range. The run walk " +
+				"sees the newest few hundred by design, so this is the only count of what " +
+				"GitHub holds, and one InfluxDB 3 Core will not let a reader compute from " +
+				"the rows. A snapshot rewritten every sweep, so this is the newest value per " +
+				"repository rather than the sweeps added up. The ten repositories with the " +
+				"most runs are named; the rest are one bar called other.",
 			GR: runsGR, GRTF: runsGRtf,
 			ES: runsES, ESTF: runsEStf, ESDesc: esUnfolded(500, "repositories", "bar"),
 		}),

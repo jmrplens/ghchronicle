@@ -319,11 +319,17 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 			}
 		}
 	}
-	// How many runs the repository has ever had. The walk sees the newest few
-	// hundred by design, so this is the only place the whole history is
-	// counted, and it saves a dashboard from scanning the entire table to
-	// answer "how many ever" (which InfluxDB 3 Core now refuses outright).
-	// Current state, so stamped now, like gh_repo_total.
+	// How many runs GitHub still holds for the repository, which since
+	// October 2026 is bounded by its Actions retention and is no longer every
+	// run it ever had. GitHub announced the change for 2026-10-01; here every
+	// repository's total fell on 2026-10-11, jmrplens/jmrp.io's from 4,527 to
+	// 19 and jmrplens/gitlab-mcp-server's from 17,180 to 22, and listed on
+	// 2026-12-14 the runs created before that day were the newest of each
+	// workflow alone. The runs the stores hold outlive GitHub's. The walk sees
+	// the newest few hundred by design, so this is still the only count of
+	// what GitHub holds, and it saves a dashboard from scanning the whole
+	// table (which InfluxDB 3 Core refuses outright). Current state, so
+	// stamped now, like gh_repo_total.
 	if listed {
 		points = append(points, sink.Point{
 			Measurement: "gh_workflow_run_total",
@@ -1261,17 +1267,24 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// One current total, so a dashboard can show storage without summing a
 	// window that would double-count artifacts still alive from earlier days.
 	//
-	// Three counts rather than one, because `live_bytes` and `count` are not
-	// on the same denominator and a reader has no way to tell. `count` is
-	// GitHub's own total and it counts expired artifacts: measured on
-	// jmrplens/jmrp.io on 2026-09-17, page 40 of the listing was expired
-	// artifacts to the last row, against a declared 29,405. `live_bytes` is
-	// the size of the artifacts GitHub still holds, over the ones this walk
-	// reached, which the page cap stops at five hundred. So the panel read
-	// 11.5 GB beside a count of 29,361 with nothing saying the two are
-	// counting different things. `live_count` gives the bytes the count they
-	// are the size of, and `walked` against `count` says whether that is a
-	// total or a floor.
+	// Three counts rather than one, because `live_bytes` and `count` were not
+	// on the same denominator and a reader had no way to tell. `count` is
+	// GitHub's own total, and until 2026-09-25 it counted expired artifacts:
+	// measured on jmrplens/jmrp.io on 2026-09-17, page 40 of the listing was
+	// expired artifacts to the last row, against a declared 29,405. That day
+	// the declared count fell from 30,297 to 168: since then github.com lists
+	// an artifact only until it deletes it, so `count` is the artifacts it
+	// still holds. An artifact is still listed in the moment between its
+	// expiry and its deletion: of the 53,823 artifacts created from
+	// 2026-09-26 to 2026-12-14 that production holds, 5, each kept for one
+	// day, were read expired. `live_bytes` is the size of the artifacts GitHub has not expired, over
+	// the ones this walk reached, which the page cap stops at five hundred,
+	// and `live_count` how many those are, which on github.com is now all but
+	// never short of `walked`. GitHub Enterprise Server is not known to have
+	// changed. So `walked` against `count` is what says whether the live
+	// figures are a total or a floor: before the change the panel read 11.5
+	// GB beside a count of 29,361 with nothing saying the two counted
+	// different things.
 	total := func() sink.Point {
 		return sink.Point{
 			Measurement: "gh_artifact_total",
@@ -1357,15 +1370,18 @@ func artifactPoint(repo Repo, base map[string]string, art *artifactRow) sink.Poi
 		"size_bytes": art.SizeBytes,
 		"run_id":     art.Workflow.ID,
 		"head_sha":   art.Workflow.HeadSHA,
-		// Whether GitHub still holds the file. A field and not a tag, because
-		// the row is dated when the artifact was created and expiry comes
-		// later: as the tag `expired` it opened a second series at the same
-		// instant the day the artifact expired, and the two rows were summed
-		// as two artifacts for ever. Measured on this account after eleven
-		// hours: 77 of 3,615 artifacts doubled, and a day's storage read 18
-		// per cent high. Under a new name so a database that already holds
-		// the tag column keeps accepting writes.
-		"live": !art.Expired,
+		// Whether GitHub still holds the file is not written. It was the tag
+		// `expired` until it opened a second series the day an artifact
+		// expired (77 of 3,615 artifacts doubled in eleven hours), and then
+		// the field `live`, a current state on a row dated in the past, true
+		// as of the last read: since 2026-09-25 github.com lists an artifact
+		// only until it deletes it, so `live` was true on all but 5 of the
+		// 53,823 rows after, and never became false once the artifact went.
+		// The row's own time and retention_days say when GitHub stops
+		// holding it, to the few seconds retention_days rounds off, whenever
+		// it is read. Neither name is to be reused: stores hold
+		// `expired` as a tag column and `live` as a boolean one.
+		//
 		// The same unbounded value as on the run: one branch per pull
 		// request, never reused. It was a tag and is now a field, and under
 		// the API's own name for the same reason as there: the old `branch`

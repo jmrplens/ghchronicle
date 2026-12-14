@@ -146,7 +146,8 @@ row with `expired=false` and another with `expired=true` at the same
 timestamp, and a commit seen `PENDING` by one sweep and `FAILURE` by the next
 was counted twice. Every such tag is a field now, under a new name because
 InfluxDB 3 fixes a column as tag or field at first write: `gh_artifact.expired`
-is `live`, `gh_commit.checks` is `gate`, `state` on both alert items is
+became `live`, which 2.12.0 retired once GitHub stopped listing expired
+artifacts, `gh_commit.checks` is `gate`, `state` on both alert items is
 `alert_state` and the code scanning `reason` is `resolution`, a Dependabot
 alert's `severity`, `relationship` and `scope` are `alert_severity`,
 `alert_relationship` and `alert_scope`, `gh_issue`'s
@@ -607,7 +608,7 @@ absent when GitHub answers none. Graphite writes no path for it on these five.
 | `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                                   |
 | `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                                      |
 | `gh_workflow`            | now                     | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                           |
-| `gh_artifact`            | dated, when created     | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                  |
+| `gh_artifact`            | dated, when created     | `artifact`                                                                | `artifacts`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                          |
 | `gh_artifact_total`      | now                     |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                              |
 | `gh_actions_cache`       | now                     |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                                      |
 | `gh_actions_cache_entry` | daily                   | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                                |
@@ -727,10 +728,15 @@ linked none. `headline` is the first line of the commit that ran, and
 `head_repo` is written only when the run came from another repository, which
 is what a fork's pull request looks like.
 
-`gh_workflow_run_total` is the run listing's own `total_count`, which is the
-whole history rather than the few hundred runs the walk sees. It is current
-state, so it is stamped now, and it is the only place "how many runs ever" can
-be answered without scanning the table.
+`gh_workflow_run_total` is the run listing's own `total_count`: the runs GitHub
+still holds, rather than the few hundred runs the walk sees. Since October 2026
+GitHub deletes runs with the repository's Actions retention, so the series has
+a break and is no longer a count of every run ever: on 2026-10-11 every
+repository's fell (jmrplens/jmrp.io from 4,527 to 19, jmrplens/gitlab-mcp-server
+from 17,180 to 22), and of the runs before that day GitHub lists only the newest
+of each workflow. The runs the store holds, which outlive GitHub's, are its
+`gh_workflow_run` rows. It is current state, so it is stamped now, and it is
+the only count of what GitHub holds that needs no scan of the table.
 
 An ordinary sweep asks for the run list in pages of thirty rather than a
 hundred. The page is thirteen kilobytes a run, of which the collector keeps six
@@ -791,12 +797,18 @@ job on the second, which for a store written before 2.10.0 is once `-migrate
 -yes` has moved them: see [To 2.10.0](/ghchronicle/install/upgrading/#to-2100).
 A step stays one row of its job's name and second, the newest job's when two
 jobs of one pass meet there, with `run_id` and `job_id` saying which. Artifacts
-of one name created in the same second are one row, `artifacts` counting them,
-`size_bytes` their sum and `live` true when any is.
+of one name created in the same second are one row, `artifacts` counting them
+and `size_bytes` their sum.
 
 `retention_days` is the retention an artifact actually got, which is rarely the
 configured default: eighty-eight of a hundred artifacts measured lived one day
-against a setting of ninety.
+against a setting of ninety. With the row's own time it says when GitHub stops
+holding the artifact, which is why `gh_artifact` carries no `live` from 2.12.0
+on: that field was true as of the last read on a row dated at creation, and
+since GitHub lists an artifact only until it deletes it, it was true on all but
+5 of the 53,823 artifacts created from 2026-09-26 to 2026-12-14 and never
+turned false once the artifact went. Rows written before 2.12.0 keep the
+column.
 
 `gh_repo_activity` is one row per activity type, actor and second. The branch
 is the field `ref_name`, one name per pull request and per Dependabot bump, and
@@ -818,13 +830,17 @@ tag is `job_name` rather than `job`, because `job` collides with the labels
 Prometheus adds at scrape time.
 
 `gh_artifact_total` carries three counts because its size is on none of the
-obvious ones. `count` is GitHub's own total for the repository and it counts
-the artifacts GitHub has already expired: measured on jmrplens/jmrp.io on
-2026-09-17, page 40 of the listing was expired to the last row against a
-declared 29,405. `walked` is how far the five-page cap let the walk go.
-`live_bytes` is the size of the artifacts GitHub still holds among the ones
-walked, and `live_count` is how many those are, which is the count the size is
-over. When `walked` is below `count` the live figures are a floor rather than a
+obvious ones. `count` is GitHub's own total for the repository, and until
+2026-09-25 it counted the artifacts GitHub had already expired: measured on
+jmrplens/jmrp.io on 2026-09-17, page 40 of the listing was expired to the last
+row against a declared 29,405. That day it fell from 30,297 to 168: since then
+github.com lists an artifact only until it deletes it, so `count` is the
+artifacts it still holds and the series breaks there. GitHub Enterprise Server
+is not known to have changed. `walked` is how far the five-page cap let the
+walk go. `live_bytes` is the size of the artifacts GitHub has not expired among
+the ones walked, and `live_count` is how many those are, which is the count the
+size is over; on github.com it is short of `walked` only by an artifact read
+between its expiry and its deletion. When `walked` is below `count` the live figures are a floor rather than a
 total, which on that repository was short by a factor of fifty six. A walk that
 a failed page cut short still writes the row, from the pages before it, and its
 `walked` stops short of `count` in the same way; only a first page that failed
@@ -1812,9 +1828,12 @@ on a discussion elsewhere that was closed, reopened or answered, and `language` 
 repository GitHub detected one in. Two more are worth naming, because the
 tables above list them beside fields that are always there:
 `gh_dependabot_alert_item.dismissed_comment`, written only when whoever
-dismissed an alert typed a reason, and `gh_event.commits`, written only on a
-push event. Neither column exists on the production database this
-documentation was checked against. `gh_label` writes only the labels somebody
+dismissed an alert typed a reason, and `gh_event.commits`, written only where
+the feed carries a push's size, which github.com stopped doing (its payload had
+before, head, push_id, ref and repository_id on 25 pushes of 25, measured
+2026-12-14) and GitHub Enterprise Server documents up to 3.19. The production
+database this documentation was checked against has no `gh_event.commits`
+column: its feed's 6,124 pushes since 2026-09-15 all came from github.com. `gh_label` writes only the labels somebody
 has used; `gh_repo_total.labels` is the declared count.
 
 One of these is named by a shipped panel, and it is the one most likely to be

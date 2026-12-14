@@ -153,7 +153,8 @@ pasadas, uno de cada cincuenta artefactos tenía una fila con `expired=false` y
 otra con `expired=true` en el mismo sello, y un commit visto `PENDING` por una pasada
 y `FAILURE` por la siguiente contaba dos veces. Todas esas etiquetas son campos
 ahora, con nombre nuevo porque InfluxDB 3 fija una columna como etiqueta o
-campo en la primera escritura: `gh_artifact.expired` es `live`,
+campo en la primera escritura: `gh_artifact.expired` pasó a ser `live`, que la
+2.12.0 retiró cuando GitHub dejó de listar artefactos caducados,
 `gh_commit.checks` es `gate`, `state` en los dos ítems de alerta es
 `alert_state` y el `reason` de code scanning es `resolution`, `severity`,
 `relationship` y `scope` de una alerta de Dependabot son `alert_severity`,
@@ -634,7 +635,7 @@ ninguno. Graphite no escribe ninguna ruta para él en estas cinco.
 | `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                                   |
 | `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                                      |
 | `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                           |
-| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                  |
+| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                          |
 | `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                              |
 | `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                                      |
 | `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                                |
@@ -762,11 +763,17 @@ cuando no enlazó ninguna. `headline` es la primera línea del commit que corri�
 y `head_repo` se escribe solo cuando la ejecución vino de otro repositorio, que
 es el aspecto que tiene la pull request de un fork.
 
-`gh_workflow_run_total` es el propio `total_count` del listado de ejecuciones,
-que es la historia entera y no los pocos cientos de ejecuciones que ve el
-recorrido. Es estado actual, así que se sella ahora, y es el único sitio donde
-se puede responder "cuántas ejecuciones ha habido en total" sin recorrer la
-tabla.
+`gh_workflow_run_total` es el propio `total_count` del listado de ejecuciones:
+las ejecuciones que GitHub aún guarda, y no los pocos cientos que ve el
+recorrido. Desde octubre de 2026 GitHub borra las ejecuciones con la retención
+de Actions del repositorio, así que la serie tiene un corte y ya no cuenta
+todas las ejecuciones de siempre: el 2026-10-11 cayó la de todos los
+repositorios (jmrplens/jmrp.io de 4.527 a 19, jmrplens/gitlab-mcp-server de
+17.180 a 22), y de las ejecuciones anteriores a ese día GitHub lista solo la
+más reciente de cada workflow. Las ejecuciones que guarda el almacén, que
+sobreviven a las de GitHub, son sus filas `gh_workflow_run`. Es estado actual,
+así que se sella ahora, y es la única cuenta de lo que GitHub guarda que no
+necesita recorrer la tabla.
 
 Una pasada ordinaria pide la lista de ejecuciones en páginas de treinta y no
 de cien. La página son trece kilobytes por ejecución, de los que el colector
@@ -837,12 +844,17 @@ ejecución ni job en el segundo, lo que para un almacén escrito antes de la
 fila del nombre y el segundo de su job, la del job más reciente cuando dos jobs
 de una misma pasada coinciden ahí, con `run_id` y `job_id` diciendo cuál. Los
 artefactos de un mismo nombre creados en el mismo segundo son una fila,
-`artifacts` contándolos, `size_bytes` su suma y `live` verdadero cuando lo es
-alguno.
+`artifacts` contándolos y `size_bytes` su suma.
 
 `retention_days` es la retención que un artefacto tuvo de verdad, que casi
 nunca es la configurada por omisión: ochenta y ocho de cada cien artefactos
-medidos vivían un día frente a un ajuste de noventa.
+medidos vivían un día frente a un ajuste de noventa. Con la hora de la propia
+fila dice cuándo deja GitHub de guardar el artefacto, y por eso `gh_artifact`
+no lleva `live` desde la 2.12.0: ese campo era verdadero según la última
+lectura en una fila fechada al crearse, y como GitHub lista un artefacto solo
+hasta que lo borra, era verdadero en todos menos 5 de los 53.823 artefactos
+creados del 2026-09-26 al 2026-12-14 y nunca pasaba a falso cuando el
+artefacto se iba. Las filas escritas antes de la 2.12.0 conservan la columna.
 
 `gh_repo_activity` es una fila por tipo de actividad, actor y segundo. La rama
 es el campo `ref_name`, un nombre por pull request y por bump de Dependabot, y
@@ -865,12 +877,17 @@ porque `job` choca con las etiquetas que Prometheus añade en el scrape.
 
 `gh_artifact_total` lleva tres cuentas porque su tamaño no está sobre
 ninguna de las evidentes. `count` es el total del propio GitHub para el
-repositorio y cuenta los artefactos que GitHub ya ha caducado: medido en
-jmrplens/jmrp.io el 2026-09-17, la página 40 del listado eran caducados hasta
-la última fila, frente a un total declarado de 29.405. `walked` es hasta dónde
-dejó llegar el tope de cinco páginas. `live_bytes` es el tamaño de los
-artefactos que GitHub todavía guarda entre los recorridos, y `live_count`
-cuántos son, que es la cuenta sobre la que está ese tamaño. Cuando `walked` es
+repositorio, y hasta el 2026-09-25 contaba los artefactos que GitHub ya había
+caducado: medido en jmrplens/jmrp.io el 2026-09-17, la página 40 del listado
+eran caducados hasta la última fila, frente a un total declarado de 29.405. Ese
+día cayó de 30.297 a 168: desde entonces github.com lista un artefacto solo
+hasta que lo borra, así que `count` son los artefactos que aún guarda y la
+serie se corta ahí. No se sabe que GitHub Enterprise Server haya cambiado.
+`walked` es hasta dónde dejó llegar el tope de cinco páginas. `live_bytes` es
+el tamaño de los artefactos que GitHub no ha caducado entre los recorridos, y
+`live_count` cuántos son, que es la cuenta sobre la que está ese tamaño; en
+github.com solo se queda por debajo de `walked` por un artefacto leído entre su
+caducidad y su borrado. Cuando `walked` es
 menor que `count`, las cifras vivas son un suelo y no un total, que en ese
 repositorio se quedaba corto por un factor de cincuenta y seis. Un recorrido que
 una página fallida dejó a medias escribe la fila igualmente, con las páginas
@@ -1912,8 +1929,12 @@ repositorio de fuera en el que GitHub detectó uno. Dos más conviene
 nombrarlas, porque las tablas de arriba las listan junto a campos que sí están
 siempre: `gh_dependabot_alert_item.dismissed_comment`, que solo se escribe
 cuando quien descartó una alerta tecleó un motivo, y `gh_event.commits`, que
-solo se escribe en un evento de push. Ninguna de las dos columnas existe en la
-base de datos de producción contra la que se comprobó esta documentación.
+solo se escribe donde el feed trae el tamaño de un push, cosa que github.com
+dejó de hacer (su payload tenía before, head, push_id, ref y repository_id en
+25 pushes de 25, medido el 2026-12-14) y que GitHub Enterprise Server documenta
+hasta la 3.19. La base de datos de producción contra la que se comprobó esta
+documentación no tiene la columna `gh_event.commits`: los 6.124 pushes de su
+feed desde el 2026-09-15 vinieron todos de github.com.
 `gh_label` solo escribe las etiquetas que alguien ha usado;
 `gh_repo_total.labels` es el recuento declarado.
 

@@ -21,10 +21,14 @@
         "Since the account began",
         "Every repository, ever",
         "Repositories created",
-        "Repositories archived",
-        "Workflow runs, ever"
+        "Repositories archived"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Workflow runs GitHub holds",
+          "why": "the image shows it under the title it had until 2.12.0, Workflow runs, ever, and counts taken before GitHub deleted runs at their retention; retake it once every 2.12.0 change to the section is merged"
+        }
+      ]
     },
     {
       "section": "Audience",

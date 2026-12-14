@@ -44,13 +44,16 @@ func TestEventsPointsAndPayloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkPoints(t, points)
-	if len(points) != 3 {
-		t.Fatalf("got %d events, want 3", len(points))
+	if len(points) != 4 {
+		t.Fatalf("got %d events, want 4", len(points))
 	}
 	if n := len(f.calls("/users/octocat/events")); n != 1 {
 		t.Errorf("a short page ends the walk, made %d calls", n)
 	}
-	push := find(t, points, "gh_event", map[string]string{"type": "PushEvent"})
+	// The push of a feed that still carries size and commits, as GitHub
+	// Enterprise Server's page of 3.19 documents: TestATrimmedPushWritesNoCommits
+	// has github.com's.
+	push := find(t, points, "gh_event", map[string]string{"type": "PushEvent", "full_name": "octocat/hello-world"})
 	if push.Tags["full_name"] != "octocat/hello-world" || push.Tags["owner"] != "octocat" ||
 		push.Tags["repo"] != "hello-world" {
 		t.Errorf("push tags = %v", push.Tags)
@@ -84,6 +87,31 @@ func TestEventsPointsAndPayloads(t *testing.T) {
 	create := find(t, points, "gh_event", map[string]string{"type": "CreateEvent"})
 	if create.Tags["ref_type"] != "tag" || create.Tags["action"] != "(none)" {
 		t.Errorf("create tags = %v", create.Tags)
+	}
+}
+
+// TestATrimmedPushWritesNoCommits reads the push github.com sends since it
+// stopped carrying a push's size and commits (measured on 2026-12-14: before,
+// head, push_id, ref and repository_id on 25 pushes of 25). The row is written
+// as any push is, with no commits field rather than a 0 that would read as an
+// empty push.
+func TestATrimmedPushWritesNoCommits(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/events", "events.json")
+	points, err := (&Events{Login: "octocat"}).Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	push := find(t, points, "gh_event", map[string]string{"type": "PushEvent", "full_name": "octocat/spoon-knife"})
+	if hasField(push, "commits") {
+		t.Errorf("a push whose payload names no commit wrote commits = %v", push.Fields["commits"])
+	}
+	if fieldInt(t, push, "events") != 1 || push.Tags["action"] != "(none)" || push.Tags["ref_type"] != "(none)" {
+		t.Errorf("trimmed push = %v %v, want one event with the fallback tags", push.Tags, push.Fields)
+	}
+	if want := time.Date(2026, 8, 29, 8, 0, 0, 0, time.UTC); !push.Time.Equal(want) {
+		t.Errorf("trimmed push stamped %s, want created_at %s", push.Time, want)
 	}
 }
 
