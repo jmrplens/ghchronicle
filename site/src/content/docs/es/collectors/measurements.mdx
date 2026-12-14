@@ -429,7 +429,9 @@ solo puede sumar `forks`, lo sigue contando (`-migrate` lo anota como
 `2.12.0/gh_fork/forks`). Un fork cuyo dueño renombró la cuenta se lista con el
 nombre nuevo y tiene una fila con él; la fila con el nombre viejo, que
 `gh_fork.by` tiene entonces al lado, se escribe como desaparecida en la
-siguiente lectura entera. Un borrado solo lo ve un proceso cuyo fichero de
+siguiente lectura entera. Un fork que su dueño renombra conserva su fila, que
+se identifica por quién hizo el fork y cuándo y no por su nombre, y se escribe
+como listado con el nombre nuevo. Un borrado solo lo ve un proceso cuyo fichero de
 estado ya tenía el fork, lo que el del Action hace solo si se guarda en caché, y
 no en un repositorio de más de los 500 forks del recorrido, cuya lista nunca se
 lee hasta el final: allí ningún fork se escribe como desaparecido, y no se

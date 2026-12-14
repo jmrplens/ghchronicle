@@ -30,10 +30,12 @@ import (
 // hour), and ten stored rows were forks deleted since they were read, in
 // neither list. GraphQL's list is GitHub's count to the row; the count can sit
 // one above it, on two repositories, for a fork no list shows. So each row
-// says `listed`, whether the last whole read of the REST list still held the
-// fork, and `hidden`, whether REST lists it and GraphQL does not, and `forks`
-// is 1 only for a fork that is listed and not hidden, which is what lets
-// Graphite, which cannot filter on a field, count what GitHub counts.
+// says `listed`, true on every fork either list returned in the pass that
+// wrote it and false, written once, on a remembered fork that a read of the
+// REST list to its end no longer holds, and `hidden`, whether REST lists it
+// and GraphQL does not, and `forks` is 1 only for a fork that is listed and
+// not hidden, which is what lets Graphite, which cannot filter on a field,
+// count what GitHub counts.
 //
 // Both are current states on a row dated when the fork was made, the
 // exception CLAUDE.md makes for a value no store but SQL could join onto the
@@ -97,9 +99,8 @@ type ForkPass struct {
 	// never read whole and remembers nothing it did not before, and a list
 	// GitHub refused once does not cost the forks remembered of it.
 	Whole bool
-	// Gone is the full name of every remembered fork this pass wrote with
-	// listed false.
-	Gone []string
+	// Gone is every remembered fork this pass wrote with listed false.
+	Gone []ForkSeen
 }
 
 // forkRow is one fork as the REST list reports it. The GraphQL lists are
@@ -144,6 +145,19 @@ func forkRows(nodes []forkNode) []forkRow {
 	return rows
 }
 
+// Same reports whether two forks are one row: a fork's row is keyed by who
+// made it and when, never by its name, so a fork its owner renamed is the
+// same row under the new name.
+func (s ForkSeen) Same(o ForkSeen) bool {
+	return s.identity() == o.identity()
+}
+
+// identity is what a fork's row is keyed by beside the repository's tags:
+// the `by` tag and the row's time.
+func (s ForkSeen) identity() string {
+	return s.By + "@" + strconv.FormatInt(s.CreatedAt.UnixNano(), 10)
+}
+
 // seen is the row as the state file keeps it.
 func (f *forkRow) seen(hidden *bool) ForkSeen {
 	return ForkSeen{
@@ -178,17 +192,22 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 	}
 	rest, whole, restErr := f.restList(ctx, c, repo)
 
+	// Every comparison below is by the row's identity, who made the fork and
+	// when, and not by its name: a fork its owner renamed keeps its row, and
+	// read by name the old name in the memory was written gone after the new
+	// one was written listed, two points of one row of which the store kept
+	// the last, the fork GitHub still counts out of every curve.
 	in := map[string]bool{}
 	if counted != nil {
 		for i := range counted.rows {
-			in[counted.rows[i].FullName] = true
+			in[counted.rows[i].seen(nil).identity()] = true
 		}
 	}
-	hidden := func(name string) *bool {
+	hidden := func(row *forkRow) *bool {
 		if counted == nil || !counted.whole {
 			return nil
 		}
-		h := !in[name]
+		h := !in[row.seen(nil).identity()]
 		return &h
 	}
 
@@ -196,16 +215,16 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 	written := map[string]bool{}
 	var seen []ForkSeen
 	add := func(row *forkRow, hide *bool) {
-		if written[row.FullName] {
+		s := row.seen(hide)
+		if written[s.identity()] {
 			return
 		}
-		written[row.FullName] = true
-		s := row.seen(hide)
+		written[s.identity()] = true
 		seen = append(seen, s)
 		pass.Points = append(pass.Points, forkPoint(s, repo, true))
 	}
 	for i := range rest {
-		add(&rest[i], hidden(rest[i].FullName))
+		add(&rest[i], hidden(&rest[i]))
 	}
 	if restErr != nil {
 		return pass, restErr
@@ -222,16 +241,18 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 		return pass, nil
 	}
 	// The list was read to its end, so a remembered fork in neither list is
-	// gone: deleted, or renamed with its owner's account, which REST lists
-	// under the new name. Written once, from the memory, and kept there
-	// until every sink took the row.
+	// gone: deleted, or its owner's account renamed, which REST lists under
+	// the new login, a row of its own. Written once, from the memory, and
+	// kept there until every sink took the row. A fork renamed by its owner
+	// is the row just written under its new name, and its old name leaves
+	// the memory with nothing written.
 	for _, m := range f.Memory {
-		if written[m.FullName] {
+		if written[m.identity()] {
 			continue
 		}
-		written[m.FullName] = true
+		written[m.identity()] = true
 		seen = append(seen, m)
-		pass.Gone = append(pass.Gone, m.FullName)
+		pass.Gone = append(pass.Gone, m)
 		pass.Points = append(pass.Points, forkPoint(m, repo, false))
 	}
 	pass.Memory, pass.Whole = seen, true

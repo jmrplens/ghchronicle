@@ -411,6 +411,8 @@ Graphite, which can only add up `forks`, still counts it (`-migrate` notes this
 as `2.12.0/gh_fork/forks`). A fork whose owner renamed the account is listed
 under the new name and gets a row there; the row under the old name, which
 `gh_fork.by` then holds beside it, is written gone at the next whole read. A
+fork renamed by its owner keeps its row, which is keyed by who made the fork
+and when and not by its name, and is written listed under the new name. A
 deletion is seen only by a process whose state file listed the fork before,
 which the Action's does only when it is cached, and not in a repository past
 the walk's 500 forks, whose list is never read to its end: there no fork is

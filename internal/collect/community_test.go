@@ -265,7 +265,7 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	if !gone.Time.Equal(erin.CreatedAt) {
 		t.Errorf("the gone fork is dated %s, want when it was made, %s", gone.Time, erin.CreatedAt)
 	}
-	if !slices.Equal(pass.Gone, []string{"erin/hello-world"}) || len(pass.Memory) != 4 || !pass.Whole {
+	if len(pass.Gone) != 1 || !pass.Gone[0].Same(erin) || len(pass.Memory) != 4 || !pass.Whole {
 		t.Errorf("gone %v, memory %d, want erin gone and still remembered beside the three", pass.Gone, len(pass.Memory))
 	}
 
@@ -279,6 +279,50 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	if len(pass.Points) != 200 || len(pass.Gone) != 0 || len(pass.Memory) != 0 || pass.Whole {
 		t.Errorf("a list past its bound wrote %d rows, %v gone and kept %d, whole %v; want 200, none, nothing and not whole",
 			len(pass.Points), pass.Gone, len(pass.Memory), pass.Whole)
+	}
+}
+
+// A fork its owner renamed in place is the same row under its new name: who
+// made it and when key the row, not the name. Remembered under the old name,
+// it was written gone after REST's row under the new one, two points of one
+// identity of which the store keeps the last, so a fork GitHub still counts
+// left every curve until the next pass. It is written once, listed and
+// counted, and the old name leaves the memory.
+func TestAForkRenamedByItsOwnerIsNotGone(t *testing.T) {
+	t.Parallel()
+	notHidden := false
+	oldName := ForkSeen{
+		FullName: "alice/old-name", By: "alice", CreatedAt: time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC),
+		Stars: 2, URL: "https://github.com/alice/old-name", Hidden: &notHidden,
+	}
+	f := forkFixture(t, false, false)
+	pass, err := Forks{Counted: counted(t, true), Memory: []ForkSeen{oldName}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int{}
+	for _, p := range pass.Points {
+		ids[sink.Identity(p)]++
+	}
+	for id, n := range ids {
+		if n > 1 {
+			t.Errorf("%s carried %d times in one pass", id, n)
+		}
+	}
+	alice := find(t, pass.Points, "gh_fork", map[string]string{"by": "alice"})
+	if alice.Fields["listed"] != true || alice.Fields["forks"] != 1 || alice.Fields["url"] != "https://github.com/alice/hello-world" {
+		t.Errorf("alice's renamed fork = %v, want listed and counted under its new name", alice.Fields)
+	}
+	if len(pass.Gone) != 0 {
+		t.Errorf("gone %v, want none: the fork was renamed, not deleted", pass.Gone)
+	}
+	for _, m := range pass.Memory {
+		if m.FullName == "alice/old-name" {
+			t.Errorf("the old name is still remembered beside the new one: %+v", pass.Memory)
+		}
+	}
+	if len(pass.Memory) != 3 {
+		t.Errorf("remembered %d forks, want the three listed", len(pass.Memory))
 	}
 }
 

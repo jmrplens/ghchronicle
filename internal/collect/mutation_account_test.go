@@ -1085,11 +1085,14 @@ func accountForkPages(t *testing.T, f *fixtureServer, sizes map[string]int) {
 	})
 }
 
-// forkNamed gives each repeated fork a name of its own, as GitHub's list
-// does: rows of one name are one fork.
+// forkNamed gives each repeated fork an owner and a name of its own, as
+// GitHub's list does: a fork's row is keyed by who made it and when, so the
+// rows of one owner and one instant are one fork.
 func forkNamed(page string) func(i int, row map[string]any) {
 	return func(i int, row map[string]any) {
-		row["full_name"] = fmt.Sprintf("u%s-%d/hello-world", page, i)
+		owner := fmt.Sprintf("u%s-%d", page, i)
+		row["full_name"] = owner + "/hello-world"
+		row["owner"] = map[string]any{"login": owner}
 	}
 }
 
