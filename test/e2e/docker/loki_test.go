@@ -50,6 +50,7 @@ var lokiKinds = map[string]string{
 	"gh_star_given":             "star_given",
 	"gh_fork":                   "fork",
 	"gh_release_published":      "release",
+	"gh_tag":                    "tag",
 	"gh_package_version":        "package",
 	"gh_pull_request":           "pull_request",
 	"gh_pull_request_review":    "review",
