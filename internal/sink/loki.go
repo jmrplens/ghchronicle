@@ -211,6 +211,13 @@ var lokiEvents = map[string]lokiEvent{
 		}
 		return fmt.Sprintf("published %s %s of %s", what, tagOf(p, "tag"), tagOf(p, "full_name"))
 	}},
+	// The installation, dated when it was made. The app is named by its
+	// slug, a field: an owner who renames the app gives the same instant a
+	// second line, which Loki keeps beside the first, a cost of one line for
+	// a rename against a stream keyed by a number nobody reads.
+	"gh_org_installation": {kind: "app_installed", family: "orgs", message: func(p Point) string {
+		return fmt.Sprintf("%s installed the GitHub App %s", tagOf(p, "org"), fieldOf(p, "app"))
+	}},
 	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
 		return fmt.Sprintf("published %s:%s", tagOf(p, "package"), tagOf(p, "tag"))
 	}},

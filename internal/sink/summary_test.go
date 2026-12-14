@@ -1342,3 +1342,64 @@ func TestAPastRowIsNeitherCountedNorAveraged(t *testing.T) {
 		t.Errorf("a batch of history alone published %v", gauges)
 	}
 }
+
+// TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest: an installation is
+// dated when it was made and re-read every hour, so it is counted, once
+// however often it is read, with no mean of its marker or of the app's
+// number; the app, the policy and the secrets are daily snapshots, kept at
+// their newest reading, the app's repositories as a label.
+func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
+	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	installed := Point{
+		Measurement: "gh_org_installation",
+		Tags:        map[string]string{"org": "acme", "installation": "184747537"},
+		Fields:      map[string]any{"installed": 1, "app": "greptile-apps", "app_id": 867647, "url": "https://github.com/x"},
+		Time:        time.Date(2026, 11, 22, 18, 27, 20, 0, time.UTC),
+	}
+	app := Point{
+		Measurement: "gh_org_app",
+		Tags:        map[string]string{"org": "acme", "app": "greptile-apps"},
+		Fields:      map[string]any{"selection": "selected", "permissions": 14, "permissions_write": 6, "webhook_events": 7},
+		Time:        day,
+	}
+	policy := Point{
+		Measurement: "gh_org_policy",
+		Tags:        map[string]string{"org": "acme"},
+		Fields:      map[string]any{"allowed_actions": "selected", "retention_days": 90, "sha_pinning_required": 0},
+		Time:        day,
+	}
+	secret := Point{
+		Measurement: "gh_org_secret",
+		Tags:        map[string]string{"org": "acme", "kind": "actions", "secret": "KLEIDOS_DENY_EXTRA"},
+		Fields:      map[string]any{"secrets": 1, "age_days": 24, "days_since_rotation": 24, "visibility": "all"},
+		Time:        day,
+	}
+	rd := NewReducer()
+	rd.Reduce([]Point{installed, app, policy, secret})
+	gauges, _ := rd.Reduce([]Point{installed, app, policy, secret})
+	got := map[string]Point{}
+	for _, g := range gauges {
+		got[g.Measurement] = g
+	}
+	count, ok := got["gh_org_installations"]
+	if !ok {
+		t.Fatalf("no gh_org_installations among %v", gauges)
+	}
+	if count.Fields["total"] != 1 || len(count.Tags) != 1 || count.Tags["org"] != "acme" {
+		t.Errorf("installations = %v %v, want one installation of acme however often it is read", count.Tags, count.Fields)
+	}
+	for _, f := range []string{"installed_mean", "app_id_mean"} {
+		if _, ok := count.Fields[f]; ok {
+			t.Errorf("installations publish %s, the mean of a marker or of an app's number", f)
+		}
+	}
+	if a := got["gh_org_app"]; a.Tags["selection"] != "selected" || a.Fields["permissions_write"] != 6 {
+		t.Errorf("app = %v %v, want its newest reading with the repositories as a label", a.Tags, a.Fields)
+	}
+	if p := got["gh_org_policy"]; p.Fields["retention_days"] != 90 {
+		t.Errorf("policy = %v", p.Fields)
+	}
+	if s := got["gh_org_secret"]; s.Tags["secret"] != "KLEIDOS_DENY_EXTRA" || s.Fields["days_since_rotation"] != 24 {
+		t.Errorf("secret = %v %v", s.Tags, s.Fields)
+	}
+}

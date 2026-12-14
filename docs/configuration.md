@@ -877,8 +877,13 @@ three switches as the account's own. Three more things follow from listing one:
 - **What it says about itself.** The `orgs` family writes a row of `gh_org` for
   each: its members and owners, teams, outside collaborators, invitations,
   Copilot seats, runners, secrets, variables, webhooks, apps, projects and
-  Actions cache, which the dashboard's Organizations section draws. Most of it
-  answers an owner alone, and a member's row leaves those counts out.
+  Actions cache, which the dashboard's Organizations section draws. Beside it
+  go the GitHub Apps installed on it, each dated when it was installed
+  (`gh_org_installation`) and what each may do now (`gh_org_app`), its Actions
+  and security policy (`gh_org_policy`) and its Actions and Dependabot secrets
+  with their age and last rotation (`gh_org_secret`). Most of it answers an
+  owner alone, and a member's row leaves those counts out and writes none of
+  the other four.
 - **Its bill.** The `billing` family reads the organisation's usage report into
   `gh_org_billing_usage`, apart from the account's, since an organisation's
   repositories are billed to it and somebody else pays it. Only its owners may
@@ -1047,7 +1052,7 @@ the same membership.
 | `account`   | `billing`      | `1h`    | the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, and one more for each day of the two that the bill charged AI credits on, which answers 304 once that day stops moving                    |
 | `account`   | `history`      | `0`     | off until asked for by name: it walks every past year and the year so far, and the rows are idempotent                                                                                                                                                                                                                                                               |
 | `account`   | `keys`         | `24h`   | an SSH or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed                                                                                                                                                                                                                                                 |
-| `account`   | `orgs`         | `1h`    | members, teams, invitations and seats are edited by hand, and every part of an organization that has not moved answers 304 at no cost                                                                                                                                                                                                                                |
+| `account`   | `orgs`         | `1h`    | members, teams, invitations, seats, apps, secrets and the Actions and security policy are edited by hand, and every part of an organization that has not moved answers 304 at no cost                                                                                                                                                                                                                                |
 | `account`   | `outbound`     | `1h`    | stars given, work in other people's repositories, the discussions opened there and the answers accepted there, for about ten GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon                                                                                                    |
 | `account`   | `profile`      | `12h`   | packages, gists and social accounts, all of them edited by hand                                                                                                                                                                                                                                                                                                      |
 | `account`   | `totals`       | `1h`    | the lifetime numbers move with every star, fork, merge and push, and a pass is one GraphQL point for the account, one per ten repositories and one per twenty-five archived ones set aside, and one request of the search budget                                                                                                                                     |

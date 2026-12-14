@@ -699,7 +699,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 79 of the 108 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -801,7 +801,11 @@ Verified, so nobody spends an afternoon on it again:
   on every line before December 2026.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
-- `/user/installations`: 403 without a GitHub App.
+- `/user/installations`: 403 without a GitHub App. Yet
+  `/user/installations/{id}/repositories` answers an organisation owner's
+  personal access token for each app installed there (7, 1, 5 and 9
+  repositories for four apps on kleidos-dev, 2026-12-14, with a 304 when
+  unmoved), which is where `gh_org_app.repositories` comes from.
 - `workflows/{id}/timing`: 200 with an always-empty `billable`.
 - GraphQL reports zero packages while REST lists them. Packages come from REST.
 - The stargazer list, since July 2026, to anyone but a repository's admins and

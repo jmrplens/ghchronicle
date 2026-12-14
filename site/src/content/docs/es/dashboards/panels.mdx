@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y nueve paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y nueve paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -900,7 +900,8 @@ Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
 
 ## Organizations
 
-Dos tablas de cada organización de `targets.orgs`, su gente y su maquinaria, y
+Tres tablas de cada organización de `targets.orgs`, su gente, su maquinaria y
+su política, después las GitHub Apps instaladas en ella y sus secretos, y
 después su propia factura: a cuánto ascendió, el coste y los minutos de Actions
 a lo largo del tiempo por organización, y el uso por repositorio.
 
@@ -919,8 +920,33 @@ responden solo a un propietario, y una organización de la que la cuenta solo es
 miembro los tiene vacíos; en InfluxDB y PostgreSQL una columna que ninguna fila
 ha escrito se rechaza, así que las dos tablas responden en cuanto una
 organización de la configuración es de la cuenta. Graphite no dibuja ninguna de
-las dos: reduce una serie a una fila, y una organización es una serie por
-recuento.
+las tres: reduce una serie a una fila, y una organización es una serie por
+número.
+
+La política es lo que la organización permite: qué repositorios suyos pueden
+ejecutar Actions y qué acciones, si una acción tiene que fijarse a un SHA de
+commit completo, qué puede hacer el token de un workflow y si puede aprobar una
+pull request, de quién esperan aprobación las pull requests desde un fork y si
+el fork de un repositorio privado recibe sus secretos, cuántos días se guardan
+los logs y los artefactos, qué repositorios tienen releases inmutables, a qué
+llega Dependabot por defecto, y la configuración de seguridad de código que
+recibe un repositorio nuevo. GitHub no fecha ninguno de estos cambios, así que
+la fila es una instantánea diaria. Prometheus dibuja sus cuatro números, porque
+el exportador no lleva palabras.
+
+La tabla de apps lista cada GitHub App instalada en una organización: si llega a
+todos los repositorios o a unos seleccionados y a cuántos, cuántos permisos
+tiene y cuántos
+de ellos escriben, ordenada por eso, a cuántos eventos de webhook se suscribe,
+si está suspendida, y los días desde que se instaló y desde que su instalación
+cambió por última vez. Los almacenes SQL leen el día más reciente de cada
+organización en el rango, así que una app desinstalada sale de la tabla al día
+siguiente; Elasticsearch lee el documento más reciente de cada app, así que se
+queda mientras haya uno en el rango; Graphite guarda cuántos permisos escriben.
+La tabla de secretos es la gemela de Secret rotation de Security para los
+secretos que una organización comparte con sus repositorios, de Actions y de
+Dependabot: Last rotated es igual a Age hasta que alguien cambia el valor, y
+Visibility dice qué repositorios pueden leerlo.
 
 La factura va aparte de Cost a propósito. Un repositorio de una organización se
 factura a la organización y no a la cuenta, y la paga otro, así que sumarla al
@@ -929,7 +955,8 @@ dibujados sobre las facturas de las organizaciones y separados por organización
 y cada fila de la tabla de uso enlaza con la factura de la que se leyó, que solo
 pueden abrir los propietarios de la organización.
 
-Lee `gh_org` y `gh_org_billing_usage`.
+Lee `gh_org`, `gh_org_policy`, `gh_org_app`, `gh_org_secret` y
+`gh_org_billing_usage`.
 
 ## Activity
 

@@ -239,7 +239,20 @@
         "Organization Actions minutes",
         "Organization usage by repo"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Organizations: policy",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        },
+        {
+          "title": "Organizations: apps",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        },
+        {
+          "title": "Organizations: secrets",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        }
+      ]
     },
     {
       "section": "Activity",

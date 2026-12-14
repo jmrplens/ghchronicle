@@ -14640,7 +14640,7 @@
         "x": 0,
         "y": 609
       },
-      "id": 143,
+      "id": 146,
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
@@ -14658,54 +14658,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Two-factor"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -14787,6 +14739,54 @@
                   {
                     "id": "custom.width",
                     "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
                   }
                 ]
               },
@@ -15082,6 +15082,819 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
+          "description": "What each organization allows, newest row in the range: which of its repositories may run Actions and which actions, whether an action has to be pinned to a full commit SHA, what a workflow's token may do and whether it may approve a pull request, whose pull requests from a fork wait for approval and whether a private repository's fork gets its secrets, how many days logs and artifacts are kept, which repositories' releases are immutable, which repositories Dependabot may reach by default, and the code security configuration a new repository gets. GitHub dates none of these changes, so the row is a daily snapshot. Every part answers an owner alone, and an organization the account is only a member of has no row.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actions in"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Allowed actions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SHA pinning"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Workflow token"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can approve pull requests"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork approval"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork secrets"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Immutable releases"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 160
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Dependabot access"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Security default"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 620
+          },
+          "id": 139,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT org AS \"Organization\", actions_repositories AS \"Actions in\", allowed_actions AS \"Allowed actions\", sha_pinning_required AS \"SHA pinning\", workflow_permissions AS \"Workflow token\", can_approve_pr AS \"Can approve pull requests\", fork_pr_approval AS \"Fork approval\", fork_pr_secrets AS \"Fork secrets\", retention_days AS \"Retention\", immutable_releases AS \"Immutable releases\", dependabot_access AS \"Dependabot access\", security_default AS \"Security default\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY org ORDER BY time DESC) AS rn FROM gh_org_policy WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org COLLATE \"C\"",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: policy",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_POSTGRES}",
+          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Selection"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repositories"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Permissions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can write"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Events"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Suspended"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last changed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "App"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 625
+          },
+          "id": 140,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Can write"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT app COLLATE \"C\" AS \"App\", permissions_write AS \"Can write\", permissions AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, org COLLATE \"C\"",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: apps",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_POSTGRES}",
+          "description": "The secrets each organization shares with its repositories, Actions and Dependabot, and when each was last rotated: Last rotated equals Age until somebody replaces the value, so the gap between the two is the only sign a credential was ever rotated. Visibility says which of its repositories may read it: all, the private ones, or a selected few. The names are public already; the values never leave GitHub. An owner's to read alone.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last rotated"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Kind"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Visibility"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 633
+          },
+          "id": 141,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Last rotated"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT secret COLLATE \"C\" AS \"Secret\", days_since_rotation AS \"Last rotated\", age_days AS \"Age\", org COLLATE \"C\" AS \"Organization\", kind COLLATE \"C\" AS \"Kind\", visibility AS \"Visibility\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_secret WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, 4, 5",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: secrets",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_POSTGRES}",
           "description": "The organizations' own bills, apart from the account's in Cost: a repository an organization owns is billed to it. What the usage would have cost at list price, what each plan covered, what was billed, and the runner minutes behind it. Only an organization's owners may read its bill.",
           "fieldConfig": {
             "defaults": {
@@ -15216,9 +16029,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 620
+            "y": 640
           },
-          "id": 139,
+          "id": 142,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -15276,9 +16089,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 624
+            "y": 644
           },
-          "id": 140,
+          "id": 143,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15337,9 +16150,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 624
+            "y": 644
           },
-          "id": 141,
+          "id": 144,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15542,9 +16355,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 632
+            "y": 652
           },
-          "id": 142,
+          "id": 145,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15585,9 +16398,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 642
+        "y": 662
       },
-      "id": 153,
+      "id": 156,
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
@@ -15620,9 +16433,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 643
+            "y": 663
           },
-          "id": 144,
+          "id": 147,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15674,9 +16487,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 643
+            "y": 663
           },
-          "id": 145,
+          "id": 148,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15753,9 +16566,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 651
+            "y": 671
           },
-          "id": 146,
+          "id": 149,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -15847,9 +16660,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 651
+            "y": 671
           },
-          "id": 147,
+          "id": 150,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15911,9 +16724,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 659
+            "y": 679
           },
-          "id": 148,
+          "id": 151,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -16069,9 +16882,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 667
+            "y": 687
           },
-          "id": 149,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16245,9 +17058,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 674
+            "y": 694
           },
-          "id": 150,
+          "id": 153,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16296,9 +17109,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 683
+            "y": 703
           },
-          "id": 151,
+          "id": 154,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16460,9 +17273,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 683
+            "y": 703
           },
-          "id": 152,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16498,9 +17311,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 692
+        "y": 712
       },
-      "id": 170,
+      "id": 173,
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
@@ -16524,9 +17337,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 693
+            "y": 713
           },
-          "id": 154,
+          "id": 157,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16948,9 +17761,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 693
+            "y": 713
           },
-          "id": 155,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17217,9 +18030,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 701
+            "y": 721
           },
-          "id": 156,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17314,9 +18127,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 712
+            "y": 732
           },
-          "id": 157,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17465,9 +18278,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 712
+            "y": 732
           },
-          "id": 158,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17644,9 +18457,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 712
+            "y": 732
           },
-          "id": 159,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17752,9 +18565,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 720
+            "y": 740
           },
-          "id": 160,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17976,9 +18789,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 728
+            "y": 748
           },
-          "id": 161,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18056,9 +18869,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 756
           },
-          "id": 162,
+          "id": 165,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18107,9 +18920,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 756
           },
-          "id": 163,
+          "id": 166,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18192,9 +19005,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 763
           },
-          "id": 164,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18284,9 +19097,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 763
           },
-          "id": 165,
+          "id": 168,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18460,9 +19273,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 770
           },
-          "id": 166,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18585,9 +19398,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 770
           },
-          "id": 167,
+          "id": 170,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18641,9 +19454,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 782
           },
-          "id": 168,
+          "id": 171,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18733,9 +19546,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 782
           },
-          "id": 169,
+          "id": 172,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -18773,9 +19586,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 790
       },
-      "id": 179,
+      "id": 182,
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
@@ -18901,9 +19714,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 791
           },
-          "id": 171,
+          "id": 174,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -19111,9 +19924,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 795
           },
-          "id": 172,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19333,9 +20146,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 795
           },
-          "id": 173,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19484,9 +20297,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 805
           },
-          "id": 174,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19624,9 +20437,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 805
           },
-          "id": 175,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19824,9 +20637,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 815
           },
-          "id": 176,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19933,9 +20746,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 822
           },
-          "id": 177,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20241,9 +21054,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 832
           },
-          "id": 178,
+          "id": 181,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -20279,9 +21092,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 841
       },
-      "id": 184,
+      "id": 187,
       "panels": [
         {
           "datasource": "${DS_POSTGRES}",
@@ -20313,9 +21126,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 842
           },
-          "id": 180,
+          "id": 183,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -20364,9 +21177,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 842
           },
-          "id": 181,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20494,9 +21307,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 853
           },
-          "id": 182,
+          "id": 185,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20589,9 +21402,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 853
           },
-          "id": 183,
+          "id": 186,
           "options": {
             "cellHeight": "sm",
             "footer": {

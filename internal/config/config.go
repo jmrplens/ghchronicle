@@ -684,7 +684,7 @@ var defaultEvery = map[string]family{
 	},
 	"orgs": {
 		every: 1 * time.Hour, group: "account",
-		why: "members, teams, invitations and seats are edited by hand, and every part of an organization that has not moved answers 304 at no cost",
+		why: "members, teams, invitations, seats, apps, secrets and the Actions and security policy are edited by hand, and every part of an organization that has not moved answers 304 at no cost",
 	},
 	"profile": {
 		every: 12 * time.Hour, group: "account",

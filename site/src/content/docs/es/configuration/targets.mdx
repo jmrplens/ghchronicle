@@ -113,8 +113,12 @@ interruptores que los de la cuenta. Listar una trae tres cosas más:
   por cada una: sus miembros y propietarios, equipos, colaboradores externos,
   invitaciones, asientos de Copilot, runners, secretos, variables, webhooks,
   apps, proyectos y caché de Actions, que dibuja la sección Organizations del
-  dashboard. Casi todo responde solo a un propietario, y la fila de un miembro
-  deja fuera esos recuentos.
+  dashboard. A su lado van las GitHub Apps instaladas en ella, cada una fechada
+  cuando se instaló (`gh_org_installation`) y lo que cada una puede hacer ahora
+  (`gh_org_app`), su política de Actions y de seguridad (`gh_org_policy`) y sus
+  secretos de Actions y de Dependabot con su antigüedad y su última rotación
+  (`gh_org_secret`). Casi todo responde solo a un propietario, y la fila de un
+  miembro deja fuera esos recuentos y no escribe ninguna de las otras cuatro.
 - **Su factura.** La familia `billing` lee el informe de uso de la organización
   en `gh_org_billing_usage`, aparte del de la cuenta, porque los repositorios de
   una organización se le facturan a ella y la paga otro. Solo sus propietarios

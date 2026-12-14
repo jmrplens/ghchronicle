@@ -195,7 +195,7 @@ stored.
 
 - [You want alerts](https://docs.jmrp.io/ghchronicle/sinks/prometheus/): Prometheus serves the current value of everything that has one. Run it alongside a history store rather than instead of one.
 
-- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-six of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
+- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-seven of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
 
 - [You already have a pipeline](https://docs.jmrp.io/ghchronicle/sinks/telegraf/): Telegraf and OpenTelemetry hand the points to something that already knows where they should go.
 
@@ -1199,7 +1199,7 @@ Nothing in the dashboard changes.
     SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
     ```
 
-`dashboards/ghchronicle-postgres.json` has the same 166 panels as the InfluxDB
+`dashboards/ghchronicle-postgres.json` has the same 169 panels as the InfluxDB
 one, with every query translated to PostgreSQL against this schema.
 
 The translation compares text by its bytes, as InfluxDB does: every text
@@ -1316,7 +1316,7 @@ Everything time-shaped works normally, which is most of the dashboard.
 
 ### The dashboard
 
-`dashboards/ghchronicle-graphite.json` has the same 166 panels as the InfluxDB
+`dashboards/ghchronicle-graphite.json` has the same 169 panels as the InfluxDB
 one, written against these paths with the default prefix. It needs **Graphite
 1.1 or later** for the functions it uses, and any panel a series cannot carry
 says so in its description.
@@ -1519,7 +1519,7 @@ before it asks whose rows an index holds, so a template that maps strings as
 
 ### The dashboard
 
-`dashboards/ghchronicle-elasticsearch.json` has the same 166 panels as the
+`dashboards/ghchronicle-elasticsearch.json` has the same 169 panels as the
 InfluxDB one, as Lucene filters and aggregations over **one** datasource
 pointing at `<prefix>-*`, because each target names its own index in its query.
 
@@ -1642,7 +1642,7 @@ renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#w
 
 ## Loki
 
-The twenty-six measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+The twenty-seven measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 
 Source: <https://docs.jmrp.io/ghchronicle/sinks/loki/>
 
@@ -1667,14 +1667,21 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-six measurements have an event rendering**: stars in both directions,
+**Twenty-seven measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, code scanning analyses, the event feed, notifications,
 discussions, webhook deliveries, deployments, ruleset versions, pushes that
 bypassed or failed a rule, external contributions, security advisories both
 received and reported, once each is published or closed, and the fixes sent
-through a reported advisory's private fork, once each is merged or closed. Everything else is a gauge in disguise and is not sent.
+through a reported advisory's private fork, once each is merged or closed, and
+the GitHub Apps installed on an organization, each dated when it was installed.
+Everything else is a gauge in disguise and is not sent.
+
+An installation's line names the app by its slug, which the app's owner can
+rename. The row is keyed by the installation's id, so the stores keep one row,
+but the line's text changes: a renamed app gives Loki a second line at the
+same instant, beside the one the old name wrote.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review

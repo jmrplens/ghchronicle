@@ -15043,7 +15043,7 @@
         "x": 0,
         "y": 609
       },
-      "id": 143,
+      "id": 146,
       "panels": [
         {
           "description": "",
@@ -15059,7 +15059,7 @@
           },
           "id": 137,
           "options": {
-            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its numbers beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per number.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
           },
           "targets": [],
@@ -15080,12 +15080,497 @@
           },
           "id": 138,
           "options": {
-            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its numbers beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per number.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
           },
           "targets": [],
           "title": "Organizations: machinery",
           "type": "text"
+        },
+        {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 620
+          },
+          "id": 139,
+          "options": {
+            "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its numbers beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per number.\n\nEach row of it links to the item on GitHub.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Organizations: policy",
+          "type": "text"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki. Graphite has no rows: each series is reduced over the range to one number, Can write, so Permissions, Events, Selection, Repositories, Suspended, Age and Last changed are not in this table. The number it keeps is how many permissions write; whether an app reaches every repository or a selected few is a word, which Graphite does not carry. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Selection"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repositories"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Permissions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can write"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Events"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Suspended"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last changed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 625
+          },
+          "id": 140,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Can write"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(github.org_app.*.*.permissions_write, 3, 2))",
+              "textEditor": true
+            }
+          ],
+          "title": "Organizations: apps",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Organization, app",
+                  "Last *": "Can write"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Can write": 1,
+                  "Organization, app": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "The secrets each organization shares with its repositories, Actions and Dependabot, and when each was last rotated: Last rotated equals Age until somebody replaces the value, so the gap between the two is the only sign a credential was ever rotated. Visibility says which of its repositories may read it: all, the private ones, or a selected few. The names are public already; the values never leave GitHub. An owner's to read alone. Graphite has no rows: each series is reduced over the range to one number, Last rotated, so Age and Visibility are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last rotated"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Kind"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Visibility"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 633
+          },
+          "id": 141,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Last rotated"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(github.org_secret.*.*.*.days_since_rotation, 3, 2, 4))",
+              "textEditor": true
+            }
+          ],
+          "title": "Organizations: secrets",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Organization, kind, secret",
+                  "Last *": "Last rotated"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Last rotated": 1,
+                  "Organization, kind, secret": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         },
         {
           "datasource": "${DS_GRAPHITE}",
@@ -15223,9 +15708,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 620
+            "y": 640
           },
-          "id": 139,
+          "id": 142,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -15299,9 +15784,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 624
+            "y": 644
           },
-          "id": 140,
+          "id": 143,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15360,9 +15845,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 624
+            "y": 644
           },
-          "id": 141,
+          "id": 144,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15536,9 +16021,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 632
+            "y": 652
           },
-          "id": 142,
+          "id": 145,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15612,9 +16097,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 642
+        "y": 662
       },
-      "id": 153,
+      "id": 156,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -15646,9 +16131,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 643
+            "y": 663
           },
-          "id": 144,
+          "id": 147,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -15701,9 +16186,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 643
+            "y": 663
           },
-          "id": 145,
+          "id": 148,
           "maxDataPoints": 5000,
           "options": {
             "displayLabels": [],
@@ -15800,9 +16285,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 651
+            "y": 671
           },
-          "id": 146,
+          "id": 149,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -15916,9 +16401,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 651
+            "y": 671
           },
-          "id": 147,
+          "id": 150,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16012,9 +16497,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 659
+            "y": 679
           },
-          "id": 148,
+          "id": 151,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -16053,9 +16538,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 667
+            "y": 687
           },
-          "id": 149,
+          "id": 152,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nGraphite keeps no strings, and has no way to list by date.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16182,9 +16667,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 674
+            "y": 694
           },
-          "id": 150,
+          "id": 153,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16253,9 +16738,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 683
+            "y": 703
           },
-          "id": 151,
+          "id": 154,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the stars given by the language of the repository starred.\n\nGitHub detects a repository's language again after the star, so since 2.10.0 the language is a field and not a node of the path, and Graphite keeps no strings.",
             "mode": "markdown"
@@ -16365,9 +16850,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 683
+            "y": 703
           },
-          "id": 152,
+          "id": 155,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16436,9 +16921,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 692
+        "y": 712
       },
-      "id": 170,
+      "id": 173,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -16462,9 +16947,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 693
+            "y": 713
           },
-          "id": 154,
+          "id": 157,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -16878,9 +17363,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 693
+            "y": 713
           },
-          "id": 155,
+          "id": 158,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17150,9 +17635,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 701
+            "y": 721
           },
-          "id": 156,
+          "id": 159,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17250,9 +17735,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 712
+            "y": 732
           },
-          "id": 157,
+          "id": 160,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17404,9 +17889,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 712
+            "y": 732
           },
-          "id": 158,
+          "id": 161,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17598,9 +18083,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 712
+            "y": 732
           },
-          "id": 159,
+          "id": 162,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17748,9 +18233,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 720
+            "y": 740
           },
-          "id": 160,
+          "id": 163,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17974,9 +18459,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 728
+            "y": 748
           },
-          "id": 161,
+          "id": 164,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18056,9 +18541,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 756
           },
-          "id": 162,
+          "id": 165,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18140,9 +18625,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 756
           },
-          "id": 163,
+          "id": 166,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18229,9 +18714,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 763
           },
-          "id": 164,
+          "id": 167,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18299,9 +18784,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 763
           },
-          "id": 165,
+          "id": 168,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nEach combination is its own path in Graphite, and counting how many paths a repository has is not something the function list does.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18428,9 +18913,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 770
           },
-          "id": 166,
+          "id": 169,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18586,9 +19071,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 770
           },
-          "id": 167,
+          "id": 170,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18675,9 +19160,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 782
           },
-          "id": 168,
+          "id": 171,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18788,9 +19273,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 782
           },
-          "id": 169,
+          "id": 172,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -18835,9 +19320,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 790
       },
-      "id": 179,
+      "id": 182,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18963,9 +19448,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 791
           },
-          "id": 171,
+          "id": 174,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -19160,9 +19645,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 795
           },
-          "id": 172,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19385,9 +19870,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 795
           },
-          "id": 173,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19539,9 +20024,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 805
           },
-          "id": 174,
+          "id": 177,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19694,9 +20179,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 805
           },
-          "id": 175,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19909,9 +20394,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 815
           },
-          "id": 176,
+          "id": 179,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20021,9 +20506,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 822
           },
-          "id": 177,
+          "id": 180,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20332,9 +20817,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 832
           },
-          "id": 178,
+          "id": 181,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20403,9 +20888,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 841
       },
-      "id": 184,
+      "id": 187,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20436,9 +20921,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 842
           },
-          "id": 180,
+          "id": 183,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20488,9 +20973,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 842
           },
-          "id": 181,
+          "id": 184,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20651,9 +21136,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 853
           },
-          "id": 182,
+          "id": 185,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20779,9 +21264,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 853
           },
-          "id": 183,
+          "id": 186,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

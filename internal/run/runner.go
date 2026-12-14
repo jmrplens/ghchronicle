@@ -733,10 +733,12 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 		return collect.Billing{Login: user, Orgs: r.Cfg.Targets.Orgs, Months: 2}.Collect(ctx, r.API, now)
 	})
 	// What each organization in targets.orgs says about itself: its people,
-	// its plan and its machinery, which no repository family sees. Nothing
-	// to do without one; its bill is the billing family's.
+	// its plan, its machinery, its apps, its policy and its secrets, which no
+	// repository family sees. Nothing to do without one; its bill is the
+	// billing family's. A member is refused eighteen of its parts, each
+	// remembered for the day.
 	r.family(ctx, "orgs", now, func() ([]sink.Point, error) {
-		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs}.Collect(ctx, r.API, now)
+		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs, Refusals: r.refusalsFor("orgs")}.Collect(ctx, r.API, now)
 	})
 	r.family(ctx, "profile", now, func() ([]sink.Point, error) {
 		return collect.Profile{Login: user, Walk: r.walk()}.Collect(ctx, r.API, now)

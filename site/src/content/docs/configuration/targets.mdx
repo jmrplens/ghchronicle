@@ -110,8 +110,13 @@ three switches as the account's own. Three more things follow from listing one:
 - **What it says about itself.** The `orgs` family writes a row of `gh_org` for
   each: its members and owners, teams, outside collaborators, invitations,
   Copilot seats, runners, secrets, variables, webhooks, apps, projects and
-  Actions cache, which the dashboard's Organizations section draws. Most of it
-  answers an owner alone, and a member's row leaves those counts out.
+  Actions cache, which the dashboard's Organizations section draws. Beside it
+  go the GitHub Apps installed on it, each dated when it was installed
+  (`gh_org_installation`) and what each may do now (`gh_org_app`), its Actions
+  and security policy (`gh_org_policy`) and its Actions and Dependabot secrets
+  with their age and last rotation (`gh_org_secret`). Most of it answers an
+  owner alone, and a member's row leaves those counts out and writes none of
+  the other four.
 - **Its bill.** The `billing` family reads the organisation's usage report into
   `gh_org_billing_usage`, apart from the account's, since an organisation's
   repositories are billed to it and somebody else pays it. Only its owners may

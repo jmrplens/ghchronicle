@@ -71,7 +71,10 @@ cuales sean los permisos del token.
   una organización que la cuenta administra; uno nombrado en `targets.repos` o
   alcanzado por `targets.orgs` sin él tiene sus estrellas contadas por día con
   el historial de abajo, y a nadie nombrado.
-- **`/user/installations`** devuelve 403 sin una GitHub App.
+- **`/user/installations`** devuelve 403 sin una GitHub App. Los
+  repositorios de una app instalada en una organización,
+  `/user/installations/{id}/repositories`, sí responden al propietario de esa
+  organización, que es como `gh_org_app` los cuenta.
 
 ## El historial de estrellas que github.com sirve a cualquiera
 

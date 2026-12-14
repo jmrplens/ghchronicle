@@ -1335,3 +1335,21 @@ func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
 		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
 	}
 }
+
+// TestLokiSaysWhichAppAnOrganizationInstalled: the installation is the event,
+// named by the app's slug, which is a field, since the row is keyed by the
+// installation's id.
+func TestLokiSaysWhichAppAnOrganizationInstalled(t *testing.T) {
+	ev, ok := lokiEvents["gh_org_installation"]
+	if !ok || ev.kind != "app_installed" || ev.family != "orgs" {
+		t.Fatalf("gh_org_installation renders as %+v", ev)
+	}
+	msg := ev.message(Point{
+		Measurement: "gh_org_installation",
+		Tags:        map[string]string{"org": "kleidos-dev", "installation": "184747537"},
+		Fields:      map[string]any{"installed": 1, "app": "greptile-apps", "app_id": 867647},
+	})
+	if msg != "kleidos-dev installed the GitHub App greptile-apps" {
+		t.Errorf("message = %q", msg)
+	}
+}

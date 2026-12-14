@@ -1,1 +1,57 @@
-{"total_count": 1, "installations": []}
+{
+  "total_count": 2,
+  "installations": [
+    {
+      "id": 184747537,
+      "client_id": "Iv1.5ad00a8cea2f6701",
+      "account": { "login": "octo-org", "type": "Organization" },
+      "repository_selection": "selected",
+      "access_tokens_url": "https://api.github.com/app/installations/184747537/access_tokens",
+      "repositories_url": "https://api.github.com/installation/repositories",
+      "html_url": "https://github.com/organizations/octo-org/settings/installations/184747537",
+      "app_id": 867647,
+      "app_slug": "greptile-apps",
+      "target_id": 357318718,
+      "target_type": "Organization",
+      "permissions": {
+        "checks": "write",
+        "contents": "read",
+        "issues": "write",
+        "metadata": "read",
+        "pull_requests": "write",
+        "statuses": "write",
+        "administration": "admin"
+      },
+      "events": ["check_run", "issue_comment", "pull_request", "push"],
+      "created_at": "@DAYS_AGO_22@T19:27:20.000+01:00",
+      "updated_at": "@DAYS_AGO_17@T20:01:19.000+01:00",
+      "single_file_name": null,
+      "has_multiple_single_files": false,
+      "single_file_paths": [],
+      "suspended_by": null,
+      "suspended_at": null
+    },
+    {
+      "id": 189050968,
+      "client_id": "Iv23liAbCdEf",
+      "account": { "login": "octo-org", "type": "Organization" },
+      "repository_selection": "all",
+      "access_tokens_url": "https://api.github.com/app/installations/189050968/access_tokens",
+      "repositories_url": "https://api.github.com/installation/repositories",
+      "html_url": "https://github.com/organizations/octo-org/settings/installations/189050968",
+      "app_id": 4039358,
+      "app_slug": "synchub-to",
+      "target_id": 357318718,
+      "target_type": "Organization",
+      "permissions": { "metadata": "read", "issues": "read" },
+      "events": ["issues"],
+      "created_at": "@DAYS_AGO_10@T16:07:12.000+01:00",
+      "updated_at": "@DAYS_AGO_10@T16:07:13.000+01:00",
+      "single_file_name": null,
+      "has_multiple_single_files": false,
+      "single_file_paths": [],
+      "suspended_by": { "login": "octo-admin" },
+      "suspended_at": "@DAYS_AGO_3@T09:00:00Z"
+    }
+  ]
+}

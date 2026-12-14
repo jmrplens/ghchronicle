@@ -117,6 +117,18 @@ var promRules = map[string]rule{
 	"gh_package":              {mode: keepLast, keep: []string{"user", "package", "type", "visibility"}},
 	"gh_gist":                 {mode: keepLast, keep: []string{"user", "gist", "public"}},
 
+	// What an organization allows, and what each app installed on it may do
+	// and each of its secrets, all daily snapshots: the newest reading is
+	// the one that means anything. The policy's words carry no series; the
+	// app's selection of repositories is a label, since an owner changes it in place.
+	"gh_org_policy": {mode: keepLast, keep: []string{"org"}},
+	"gh_org_app":    {mode: keepLast, keep: []string{"org", "app"}, labels: []string{"selection"}},
+	"gh_org_secret": {mode: keepLast, keep: []string{"org", "kind", "secret"}},
+	// Installations, dated when each was made, counted rather than kept: a
+	// gauge per organization of the apps ever installed on it, where keepLast
+	// would publish a series per installation that can never move again.
+	"gh_org_installation": {mode: count, as: "gh_org_installations", keep: []string{"org"}},
+
 	// The profile's standing furniture. The collector stamps all of it now,
 	// so the newest reading is the only one that means anything: which
 	// repositories are pinned and where, which badges the account wears, and
@@ -432,6 +444,9 @@ var notAveraged = map[string]bool{
 	// has a field. Averaged it is 1.0 for ever, which is what `count` already
 	// says honestly.
 	"sponsorship": true,
+	// gh_org_installation's marker, and the app it installed, a number GitHub
+	// names an app by rather than a quantity.
+	"installed": true, "app_id": true,
 
 	// Identifiers. Each is a field rather than a tag because it is unbounded,
 	// which is right, and each is there so one row can be joined to another:

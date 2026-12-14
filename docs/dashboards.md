@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 166 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 166 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 166 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 166 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 166 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 169 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 169 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 169 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 169 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 169 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 166 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 169 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -40,12 +40,12 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
 | Security | 18 | 18 | 18 | 14 | 14 | 18 |
 | Cost | 7 | 7 | 7 | 7 | 7 | 7 |
-| Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
+| Organizations | 9 | 9 | 9 | 6 | 9 | 9 |
 | Activity | 9 | 9 | 9 | 7 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **164** | **164** | **158** | **151** | **136** | **164** |
+| **Total** | **167** | **167** | **161** | **153** | **139** | **167** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty six panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty nine panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and sixty six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and sixty nine panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1175,9 +1175,10 @@ Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` and
 
 ### Organizations
 
-Two tables of each organisation in `targets.orgs`, its people and its
-machinery, then its own bill: what it came to, cost and Actions minutes over
-time by organisation, and usage by repository.
+Three tables of each organisation in `targets.orgs`, its people, its
+machinery and its policy, then the GitHub Apps installed on it and its secrets,
+then its own bill: what it came to, cost and Actions minutes over time by
+organisation, and usage by repository.
 
 ![The Organizations section for two organisations: the people table, acme-oss at 23 members with 4 owners and 18 Copilot seats of which 12 were used, acme-labs at 6 members, the machinery table with repositories, runners, secrets, variables, webhooks, apps, projects and Actions cache, a tile group reading 1.21 thousand dollars gross, 140 covered by the plan, 1.07 thousand billed and 23.2 thousand Actions minutes, cost and Actions minutes per day by organisation, and usage by repository led by acme-oss/website](../site/src/assets/dashboards/organizations.png)
 
@@ -1192,8 +1193,33 @@ organisation's newest in the range, since a count goes down when someone
 leaves. Most of these counts answer an owner alone, and an organisation the
 account is only a member of has them empty; in InfluxDB and PostgreSQL a column
 no row has written is refused, so the two tables answer once one organisation
-of the configuration is the account's to own. Graphite draws neither table: it
-reduces one series to one row, and an organisation is a series per count.
+of the configuration is the account's to own. Graphite draws none of the
+three: it reduces one series to one row, and an organisation is a series per
+number.
+
+The policy is what the organisation allows: which of its repositories may run
+Actions and which actions, whether an action has to be pinned to a full commit
+SHA, what a workflow's token may do and whether it may approve a pull request,
+whose pull requests from a fork wait for approval and whether a private
+repository's fork gets its secrets, how many days logs and artifacts are kept,
+which repositories' releases are immutable, what Dependabot may reach by
+default, and the code security configuration a new repository gets. GitHub
+dates none of these changes, so the row is a daily snapshot. Prometheus draws
+its four numbers, since the exporter carries no words.
+
+The apps table lists each GitHub App installed on an organisation: whether it
+reaches every repository or a selected few and how many that is, how many
+permissions it holds and
+how many of them write, sorted by that, how many webhook events it subscribes
+to, whether it is suspended, and the days since it was installed and since its
+installation last changed. The SQL stores read each organisation's newest day
+in the range, so an app uninstalled leaves the table the day after;
+Elasticsearch reads each app's newest document, so it stays while one is in
+the range; Graphite keeps how many permissions write. The secrets table is the
+twin of Secret rotation in Security for the secrets an organisation shares with
+its repositories, Actions and Dependabot: Last rotated equals Age until
+somebody replaces the value, and Visibility says which repositories may read
+it.
 
 The bill is apart from Cost on purpose. A repository an organisation owns is
 billed to the organisation and not to the account, and somebody else pays it,
@@ -1202,7 +1228,8 @@ Cost section's, drawn over the organisations' bills and split by organisation,
 and each row of the usage table links to the bill it was read from, which only
 the organisation's owners can open.
 
-Reads `gh_org` and `gh_org_billing_usage`.
+Reads `gh_org`, `gh_org_policy`, `gh_org_app`, `gh_org_secret` and
+`gh_org_billing_usage`.
 
 ### Activity
 

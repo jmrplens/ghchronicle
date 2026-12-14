@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: Las veintiséis medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
+description: Las veintisiete medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
 searchTitle: Enviar eventos de GitHub a Loki
 ---
 
@@ -27,7 +27,7 @@ las 03:03, se publicó esta release, aquel workflow falló en main, se abrió es
 alerta" son eventos: cada uno ocurrió una vez, en un momento conocido, y lo que
 uno quiere después es leerlos en orden y buscarlos, no promediarlos.
 
-**Veintiséis medidas tienen una representación de evento**: estrellas en
+**Veintisiete medidas tienen una representación de evento**: estrellas en
 ambas direcciones, forks, releases, versiones de paquete publicadas, pull
 requests, revisiones, hilos de revisión, issues, commits, ejecuciones de
 workflows, logs de jobs, actividad del repositorio, alertas de Dependabot,
@@ -36,7 +36,15 @@ discusiones, las entregas de webhook, los despliegues, las versiones de ruleset,
 los push que se saltaron o incumplieron una regla, las contribuciones externas,
 los advisories de seguridad, recibidos y reportados, cuando se publican o se
 cierran, y los arreglos enviados por el fork privado de un advisory reportado,
-cuando se mergean o se cierran. Todo lo demás es un gauge disfrazado y no se envía.
+cuando se mergean o se cierran, y las GitHub Apps instaladas en una
+organización, cada una fechada cuando se instaló. Todo lo demás es un gauge
+disfrazado y no se envía.
+
+La línea de una instalación nombra la app por su slug, que el dueño de la app
+puede renombrar. La fila se identifica por el id de la instalación, así que los
+almacenes guardan una sola fila, pero el texto de la línea cambia: una app
+renombrada deja en Loki una segunda línea en el mismo instante, junto a la que
+escribió el nombre antiguo.
 
 Una medida sin representación se descarta en silencio, lo cual está bien para un
 gauge y mal para un evento que nadie ha llegado a escribir: los despliegues y los

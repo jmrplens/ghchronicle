@@ -1279,8 +1279,8 @@ for (const sink of sinks) {
  * were never asked about.
  */
 const NUMBER_WORDS = {
-	en: { 25: "twenty-five", 26: "twenty-six" },
-	es: { 25: "veinticinco", 26: "veintiséis" },
+	en: { 25: "twenty-five", 26: "twenty-six", 27: "twenty-seven" },
+	es: { 25: "veinticinco", 26: "veintiséis", 27: "veintisiete" },
 };
 
 /** @param {number} count @param {"en"|"es"} locale @returns {string} */
