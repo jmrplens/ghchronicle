@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y ocho paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y ocho paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -852,7 +852,8 @@ Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 
 Bruto, la parte cubierta por el plan, lo que de verdad se facturó, los minutos
 de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU,
-el uso por repositorio y los créditos de IA por modelo.
+el uso por repositorio, los créditos de IA por modelo y las peticiones premium
+por modelo.
 
 ![La sección Cost: un grupo de tarjetas con 386 dólares brutos, 312 cubiertos por el plan, 74,0 facturados de verdad y 22,1 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; los créditos de IA por día apilados por modelo; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
 
@@ -875,6 +876,17 @@ recuentos de tokens se guardan pero no se dibujan, porque GitHub solo los lleva
 desde diciembre de 2026 y una columna que ninguna fila ha escrito haría que se
 rechazara el panel.
 
+Premium requests by model es el mismo reparto de las peticiones premium de la
+factura, la unidad en que se facturaba Copilot hasta que GitHub pasó a créditos
+de IA el 2026-06-01. Es una tabla de toda la historia, sea cual sea el rango,
+porque esa historia está cerrada: cualquier rango reciente no tendría nada de
+ella. Sus filas llegan de un relleno de facturación, porque una pasada solo lee
+los dos últimos meses de la factura, y GitHub guarda dos años. Una petición no
+es un crédito, que es por lo que no está en el gráfico de al lado. Graphite suma
+las peticiones de cada modelo en el rango y no en toda la historia, y Prometheus
+no tiene respuesta: el exportador se salta una historia que solo llega de un
+relleno.
+
 Los dos paneles de caché van del techo. GitHub limita cada repositorio a diez
 gigabytes y expulsa la entrada menos usada al pasarlo, así que la barra es cada
 repositorio contra ese tope y el panel se lee por lo que queda de margen; la
@@ -895,14 +907,15 @@ empujado de cada ref, así que una ref expulsada sigue contando ahí hasta que e
 exportador la descarta un día después o, empujada por OTLP, hasta que el
 proceso se reinicia.
 
-Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
-`gh_actions_cache_entry`.
+Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_premium_request_usage`,
+`gh_actions_cache` y `gh_actions_cache_entry`.
 
 ## Organizations
 
 Dos tablas de cada organización de `targets.orgs`, su gente y su maquinaria, y
 después su propia factura: a cuánto ascendió, el coste y los minutos de Actions
-a lo largo del tiempo por organización, y el uso por repositorio.
+a lo largo del tiempo por organización, el uso por repositorio y sus
+presupuestos.
 
 ![La sección Organizations de dos organizaciones: la tabla de gente, acme-oss con 23 miembros, 4 propietarios y 18 asientos de Copilot de los que se usaron 12, y acme-labs con 6 miembros; la tabla de maquinaria con repositorios, runners, secretos, variables, webhooks, apps, proyectos y caché de Actions; un grupo de tarjetas con 1,21 mil dólares brutos, 140 cubiertos por el plan, 1,07 mil facturados y 23,2 mil minutos de Actions; el coste y los minutos de Actions por día y organización; y el uso por repositorio encabezado por acme-oss/website](../../../../assets/dashboards/organizations.png)
 
@@ -929,7 +942,19 @@ dibujados sobre las facturas de las organizaciones y separados por organización
 y cada fila de la tabla de uso enlaza con la factura de la que se leyó, que solo
 pueden abrir los propietarios de la organización.
 
-Lee `gh_org` y `gh_org_billing_usage`.
+La tabla de presupuestos son los presupuestos de cada organización tal como están
+ahora, según su instantánea diaria más reciente del rango: el producto o SKU que
+limita cada uno, si cubre la organización, un repositorio o un centro de coste y
+cuál, el importe, si GitHub corta el gasto al llegar a él y si se avisa a
+alguien. GitHub no guarda historia de un presupuesto, así que estas filas son el
+único registro de cuándo se subió o se bajó uno. Un presupuesto borrado
+desaparece de la tabla al día siguiente en InfluxDB, PostgreSQL y
+Elasticsearch, que leen el día más reciente; Graphite y Prometheus leen el valor
+más reciente de cada presupuesto y lo conservan hasta que el rango lo deja
+atrás, o hasta que el exportador lo descarta un día después. Graphite muestra
+solo el importe.
+
+Lee `gh_org`, `gh_org_billing_usage` y `gh_org_budget`.
 
 ## Activity
 
@@ -1219,7 +1244,7 @@ que no guarda, y cada panel suyo que dibuja todas las series lo dice.
 Cada panel cuyo gemelo en otro almacén es más rico lo dice en una frase de su
 descripción.
 
-## Veinticuatro paneles no tienen respuesta en Prometheus
+## Veinticinco paneles no tienen respuesta en Prometheus
 
 Top paths, el calendario de contribuciones, los dos punch cards de commits y los
 dos repartos por repositorio del calendario, las pull requests más grandes, pull
@@ -1227,7 +1252,8 @@ requests por autor, las issues abiertas más tiempo, la deuda de revisión, los
 pasos más lentos, los pasos que fallan, los workflows sin ejecuciones en el
 rango, los artefactos creados a lo largo del tiempo, los commits que dejaron la
 rama en rojo, las últimas discusiones y las respuestas dejadas fuera, los assets
-de release, lo que ganó cada asset, las alertas abiertas más antiguas, los
+de release, lo que ganó cada asset, las peticiones premium por modelo, las
+alertas abiertas más antiguas, los
 eventos por repositorio, las últimas notificaciones, las etiquetas de contenedor
 y la configuración que cambió. El exportador o se salta la medida, o descarta la
 identidad de la que trata el panel, o el panel es un cruce entre dos medidas.

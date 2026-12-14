@@ -321,3 +321,243 @@ func TestBillingReadsEveryMonthWhereMidnightIsSkipped(t *testing.T) {
 		t.Errorf("asked for %v, want %v", asked, want)
 	}
 }
+
+// pastKeeping answers the usage report as GitHub does from 2027-01-01 for a
+// month further back than its 24: a 400.
+func pastKeeping(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.Write([]byte(`{"message":"Time period cannot be more than 2 years in the past."}`))
+}
+
+// TestAMonthPastTheTwoYearsEndsTheWalk: from 2027-01-01 the usage report
+// serves 24 months and refuses an older one with a 400, which a backfill's walk
+// reaches. That is the end of the history, read with the rows before it and no
+// error, and not an empty month either: three empty months are not needed to
+// end it.
+func TestAMonthPastTheTwoYearsEndsTheWalk(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2027, 3, 10, 12, 0, 0, 0, time.UTC)
+	newest := now.Year()*12 + int(now.Month()) - 1
+	f := newFixtureServer(t)
+	f.handle("/users/octocat/settings/billing/usage", func(w http.ResponseWriter, r *http.Request) {
+		year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+		month, _ := strconv.Atoi(r.URL.Query().Get("month"))
+		if newest-(year*12+month-1) >= billingMonths {
+			pastKeeping(w)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"usageItems":[{"date":"%d-%02d-01","product":"Actions","sku":"Actions Linux",`+
+			`"unitType":"Minutes","quantity":1,"repositoryName":"hello-world"}]}`, year, month)
+	})
+	points, err := Billing{Login: "octocat", Walk: Unbounded}.Collect(ctx(t), f.Client, now)
+	if err != nil {
+		t.Fatalf("GitHub's end of the history is not a failure: %v", err)
+	}
+	if len(points) != billingMonths {
+		t.Errorf("wrote %d rows, want one for each of the %d months GitHub keeps", len(points), billingMonths)
+	}
+	if n := len(f.calls("/users/octocat/settings/billing/usage")); n != billingMonths+1 {
+		t.Errorf("asked for %d months, want the %d kept and the one refused", n, billingMonths)
+	}
+}
+
+// TestABadRequestInsideTheTwoYearsIsAFailure: a 400 for the month in progress,
+// or for any month GitHub still keeps, says nothing about the history's end,
+// so it fails the report with the months read before it.
+func TestABadRequestInsideTheTwoYearsIsAFailure(t *testing.T) {
+	t.Parallel()
+	for _, back := range []int{0, 1, billingMonths - 1} {
+		t.Run(strconv.Itoa(back), func(t *testing.T) {
+			t.Parallel()
+			newest := testNow.Year()*12 + int(testNow.Month()) - 1
+			f := newFixtureServer(t)
+			f.handle("/users/octocat/settings/billing/usage", func(w http.ResponseWriter, r *http.Request) {
+				year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+				month, _ := strconv.Atoi(r.URL.Query().Get("month"))
+				if newest-(year*12+month-1) == back {
+					pastKeeping(w)
+					return
+				}
+				_, _ = fmt.Fprintf(w, `{"usageItems":[{"date":"%d-%02d-01","product":"Actions","sku":"Actions Linux",`+
+					`"unitType":"Minutes","quantity":1,"repositoryName":"hello-world"}]}`, year, month)
+			})
+			points, err := Billing{Login: "octocat", Walk: Unbounded}.Collect(ctx(t), f.Client, testNow)
+			if err == nil {
+				t.Fatalf("a 400 for a month %d back was read as the end of the history", back)
+			}
+			if len(points) != back {
+				t.Errorf("kept %d rows, want the %d of the months read before it", len(points), back)
+			}
+		})
+	}
+}
+
+// TestAnOrganizationsBudgetsAreADailySnapshot: each budget of an organization
+// is a row stamped at the start of the day, keyed by its id with the product,
+// the scope and the entity beside it, every page of the list read.
+func TestAnOrganizationsBudgetsAreADailySnapshot(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	f.file("/organizations/acme/settings/billing/usage", "billing_usage_org.json")
+	f.handle("/organizations/acme/settings/billing/budgets", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			f.write(w, "org_budgets_page2.json")
+			return
+		}
+		f.write(w, "org_budgets.json")
+	})
+	points, err := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	budgets := only(t, points, "gh_org_budget")
+	if len(budgets) != 3 {
+		t.Fatalf("got %d budgets, want the 3 of both pages", len(budgets))
+	}
+	if n := len(f.calls("/organizations/acme/settings/billing/budgets")); n != 2 {
+		t.Errorf("asked for %d pages, want the 2 has_next_page names", n)
+	}
+	day := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+	actions := find(t, points, "gh_org_budget", map[string]string{"budget": "99b6420f-75c1-4b62-9d0d-a7120bc0d54e"})
+	if !actions.Time.Equal(day) {
+		t.Errorf("stamped %s, want the start of the day, %s", actions.Time, day)
+	}
+	if actions.Tags["org"] != "acme" || actions.Tags["product"] != "actions" ||
+		actions.Tags["scope"] != "organization" || actions.Tags["entity"] != "acme" {
+		t.Errorf("tags = %v", actions.Tags)
+	}
+	if actions.Fields["amount"] != 10.0 || actions.Fields["prevent_further_usage"] != 1 ||
+		actions.Fields["alerting"] != 1 || actions.Fields["alert_recipients"] != 1 ||
+		actions.Fields["budget_type"] != "ProductPricing" {
+		t.Errorf("fields = %v", actions.Fields)
+	}
+	if want := "https://github.com/organizations/acme/settings/billing/budgets"; actions.Fields["url"] != want {
+		t.Errorf("url = %v, want %s", actions.Fields["url"], want)
+	}
+	repo := find(t, points, "gh_org_budget", map[string]string{"budget": "3314c873-ae96-46d5-a5d3-2cd15d2b4efb"})
+	if repo.Tags["scope"] != "repository" || repo.Tags["entity"] != "acme/agents" ||
+		repo.Fields["prevent_further_usage"] != 0 || repo.Fields["alert_recipients"] != 2 ||
+		repo.Fields["budget_type"] != "SkuPricing" {
+		t.Errorf("the budget of one repository's SKU: tags %v, fields %v", repo.Tags, repo.Fields)
+	}
+	silent := find(t, points, "gh_org_budget", map[string]string{"product": "packages"})
+	if silent.Fields["alerting"] != 0 || silent.Fields["alert_recipients"] != 0 || silent.Fields["amount"] != 0.0 {
+		t.Errorf("a budget of nothing that alerts nobody: %v", silent.Fields)
+	}
+
+	// Two passes on one day rewrite the same rows.
+	again, err := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), f.Client, testNow.Add(8*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, again, "gh_org_budget") {
+		if !p.Time.Equal(day) {
+			t.Errorf("a later pass of the same day stamped %s", p.Time)
+		}
+	}
+}
+
+// TestTheAccountsBudgetsAreNeverAsked: the account's form of the budget list
+// answers 404 (2026-12-14), so it is not asked, with or without organizations.
+func TestTheAccountsBudgetsAreNeverAsked(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	if _, err := (Billing{Login: "octocat", Months: 1}).Collect(ctx(t), f.Client, testNow); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.requests {
+		if strings.Contains(r.Path, "budgets") {
+			t.Errorf("asked %s", r.Path)
+		}
+	}
+}
+
+// TestARefusedBudgetListWritesNothing: an organization whose budgets the token
+// may not read answers 404 or 403, which is nothing to write rather than a
+// failure, and with the family's refusals it is not asked again that day.
+func TestARefusedBudgetListWritesNothing(t *testing.T) {
+	t.Parallel()
+	for _, code := range []int{http.StatusNotFound, http.StatusForbidden} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+			f.file("/organizations/acme/settings/billing/usage", "billing_usage_org.json")
+			f.status("/organizations/acme/settings/billing/budgets", code, "Not Found")
+			b := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1, Refusals: &Refusals{}}
+			for range 2 {
+				points, err := b.Collect(ctx(t), f.Client, testNow)
+				if err != nil {
+					t.Fatalf("a budget list that is not ours to read is not an error: %v", err)
+				}
+				if n := measurementCounts(points)["gh_org_budget"]; n != 0 {
+					t.Errorf("wrote %d budgets of a refused list", n)
+				}
+				if n := len(only(t, points, "gh_org_billing_usage")); n != 2 {
+					t.Errorf("got %d rows of the organization's bill, want its 2 all the same", n)
+				}
+			}
+			if n := len(f.calls("/organizations/acme/settings/billing/budgets")); n != 1 {
+				t.Errorf("asked the refused list %d times in two passes, want once", n)
+			}
+		})
+	}
+}
+
+// TestAFailedBudgetPageKeepsThePagesBefore: a page of the list GitHub could not
+// answer twice is a failure that goes up with the budgets already read, and
+// does not stop the next organization's bill.
+func TestAFailedBudgetPageKeepsThePagesBefore(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	f.file("/organizations/acme/settings/billing/usage", "billing_usage_org.json")
+	f.file("/organizations/zeta/settings/billing/usage", "billing_usage_org.json")
+	f.handle("/organizations/acme/settings/billing/budgets", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+			return
+		}
+		f.write(w, "org_budgets.json")
+	})
+	points, err := Billing{Login: "octocat", Orgs: []string{"acme", "zeta"}, Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err == nil {
+		t.Fatal("a page answered 502 twice is a failure, and none was returned")
+	}
+	if n := len(only(t, points, "gh_org_budget")); n != 2 {
+		t.Errorf("got %d budgets, want the 2 of the first page", n)
+	}
+	if n := len(f.calls("/organizations/zeta/settings/billing/usage")); n != 1 {
+		t.Errorf("asked the next organization's bill %d times, want once", n)
+	}
+}
+
+// TestABillThatFailsStillHasItsBudgetsRead: an organization's bill GitHub could
+// not answer twice is a failure about that bill, so the budgets beside it are
+// still asked, and go up with it.
+func TestABillThatFailsStillHasItsBudgetsRead(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	f.status("/organizations/acme/settings/billing/usage", http.StatusBadGateway, "Server Error")
+	f.handle("/organizations/acme/settings/billing/budgets", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			f.write(w, "org_budgets_page2.json")
+			return
+		}
+		f.write(w, "org_budgets.json")
+	})
+	points, err := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err == nil {
+		t.Fatal("a bill answered 502 twice is a failure, and none was returned")
+	}
+	if n := measurementCounts(points)["gh_org_budget"]; n != 3 {
+		t.Errorf("got %d budgets, want the 3 of the list beside the failed bill", n)
+	}
+}

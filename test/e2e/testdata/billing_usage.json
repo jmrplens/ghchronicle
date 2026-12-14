@@ -35,6 +35,18 @@
       "discountAmount": 7.96534955,
       "netAmount": 0.4865148,
       "repositoryName": ""
+    },
+    {
+      "date": "@DAYS_AGO_8@T07:46:16Z",
+      "product": "copilot",
+      "sku": "Copilot Premium Request",
+      "quantity": 20.0,
+      "unitType": "Requests",
+      "pricePerUnit": 0.04,
+      "grossAmount": 0.8,
+      "discountAmount": 0.8,
+      "netAmount": 0,
+      "repositoryName": ""
     }
   ]
 }

@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento cuatro medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento siete medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -118,15 +118,15 @@ una url por ítem no tiene fila en la que sentarse: `gh_pull_request_review`,
 `gh_workflow_job`, `gh_event`, `gh_issue_event`, `gh_artifact`,
 `gh_contribution_day`, `gh_contribution_day_repo`, `gh_commit_check`,
 `gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
-`gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
+`gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
 `gh_account`, `gh_account_total`, `gh_contributions_total` y
-`gh_sponsors_listing`. Y cuatro llevan una url que ninguna tabla enlaza:
+`gh_sponsors_listing`. Y cinco llevan una url que ninguna tabla enlaza:
 `gh_release_published`, que no lee ningún panel, porque la tabla de releases
 enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
 elsewhere_ une para su columna Stars mientras cada una de sus filas enlaza el
 ítem y no el repositorio; `gh_rule_suite`, porque _Rules bypassed_ enlaza cada
-regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage`, que todavía no lee
-ningún panel.
+regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage` y
+`gh_org_premium_request_usage`, que todavía no lee ningún panel.
 
 Una etiqueta que GitHub deja vacía se escribe como `(none)`, una sola grafía en
 todas las medidas, y ese mismo `(none)` va en unos pocos campos de texto que no
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento cuatro, y cada enlace cae en la tabla en la que está.
+Ciento siete, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -270,9 +270,12 @@ Ciento cuatro, y cada enlace cae en la tabla en la que está.
 [`gh_label`](#desarrollo) · [`gh_milestone`](#desarrollo) ·
 [`gh_notification`](#actividad) · [`gh_org`](#organizaciones) ·
 [`gh_org_ai_credit_usage`](#organizaciones) ·
-[`gh_org_billing_usage`](#organizaciones) · [`gh_package`](#cuenta) ·
+[`gh_org_billing_usage`](#organizaciones) ·
+[`gh_org_budget`](#organizaciones) ·
+[`gh_org_premium_request_usage`](#organizaciones) · [`gh_package`](#cuenta) ·
 [`gh_package_version`](#cuenta) · [`gh_pinned_item`](#cuenta) ·
-[`gh_policy_file`](#configuración-y-entrega) · [`gh_profile_flag`](#cuenta) ·
+[`gh_policy_file`](#configuración-y-entrega) ·
+[`gh_premium_request_usage`](#coste) · [`gh_profile_flag`](#cuenta) ·
 [`gh_pull_request`](#desarrollo) · [`gh_pull_request_review`](#desarrollo) ·
 [`gh_rate_limit`](#configuración-y-entrega) · [`gh_release`](#repositorios) ·
 [`gh_release_asset`](#repositorios) ·
@@ -1797,6 +1800,7 @@ haciendo aquí, por cuándo terminó la ejecución.
 | -------------------- | ---------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_billing_usage`   | fechado, por día | `user`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                         |
 | `gh_ai_credit_usage` | fechado, por día | `user`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url` |
+| `gh_premium_request_usage` | fechado, por día | `user`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
 
 `unit` es el propio `unitType` de GitHub, con la mayúscula con la que GitHub lo
 manda: `Minutes`, `GigabyteHours`, `AICredits`, `Requests`. Se pasa tal cual, sin
@@ -1813,6 +1817,13 @@ este informe nunca trae `organizationName`.
 que es un asiento de Copilot. Eso es una fila real de la factura y no un
 repositorio, así que la tabla de coste por repositorio lo deja fuera; los totales
 de gasto de arriba sí lo incluyen.
+
+GitHub sirve este informe 24 meses atrás a partir del 2027-01-01, como ya hacía
+con los informes de créditos de IA y de peticiones premium, y rechaza un mes
+anterior con un 400. Un relleno que camina más allá termina ahí con los meses que
+leyó, en vez de fallar; antes del 2027-01-01 aún lee los meses anteriores que
+GitHub sirva, así que un relleno de facturación hecho antes de esa fecha guarda
+para siempre lo que tenga más de 24 meses.
 
 `net` no siempre es cero. En la cuenta con la que se desarrolló esto lleva el
 crédito mensual, que es por lo que se guardan el bruto, el descuento y el neto
@@ -1844,6 +1855,23 @@ leyó nada. Por eso ningún panel los lee, ya que una columna que ninguna fila h
 escrito se rechaza. GitHub sirve este informe dos años atrás y no más, así que un
 relleno no pregunta por ningún día anterior.
 
+`gh_premium_request_usage` es lo mismo para las peticiones premium, la unidad en
+que se facturaba Copilot hasta que GitHub pasó a créditos de IA el 2026-06-01,
+leído de `/users/LOGIN/settings/billing/premium_request/usage` por cada día en
+que la factura cobró peticiones premium (`unit` `Requests` ahí) y por ningún
+otro. En los días comprobados respondió las líneas que el informe de créditos de
+IA dio para el mismo día, `unit` `requests` a 0,04 dólares la petición, y sin
+recuentos de tokens. Es una medida aparte de `gh_ai_credit_usage` porque una
+petición no es un crédito: sumadas por modelo, las dos sumarían peticiones con
+créditos. La factura no nombra ninguna petición premium desde el 2026-05-31, así
+que una pasada, que lee dos meses, no pregunta por ningún día, y la historia
+llega solo de un relleno de facturación. GitHub guarda dos años, así que un
+relleno hecho antes de noviembre de 2027 más o menos es lo que guarda lo más
+antiguo: en la cuenta con la que se desarrolló esto, 44 líneas en 42 días, del
+2025-11-13 al 2026-05-29, 272,7 peticiones. Un relleno también llena los créditos
+de IA por modelo de los días anteriores a los dos meses de una pasada, de la
+misma forma.
+
 ## Organizaciones
 
 | Medida                   | Fechado          | Etiquetas                                | Campos                                                                                                                                                                                                                                                                                                                                     |
@@ -1851,8 +1879,10 @@ relleno no pregunta por ningún día anterior.
 | `gh_org`                 | ahora            | `org`                                    | `members`, `admins`, `teams`, `outside_collaborators`, `pending_invitations`, `copilot_seats`, `copilot_active`, `two_factor_required`, `plan`, `public_repos`, `private_repos`, `followers`, `runners`, `secrets`, `variables`, `hooks`, `installations`, `projects`, `custom_properties`, `actions_caches`, `actions_cache_bytes`, `url` |
 | `gh_org_billing_usage`   | fechado, por día | `org`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                                                            |
 | `gh_org_ai_credit_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
+| `gh_org_premium_request_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
+| `gh_org_budget` | diario | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `url` |
 
-Las tres se escriben para cada organización de `targets.orgs` y para nada más:
+Las cinco se escriben para cada organización de `targets.orgs` y para nada más:
 una organización en la que la cuenta solo trabaja no tiene fila, y sus
 repositorios se nombran en `targets.repos`. `gh_org` es lo que la familia `orgs`
 lee de cada una, un estado actual fechado en la pasada: `admins` es cuántos de
@@ -1885,7 +1915,33 @@ que la factura de la propia organización cobró créditos de IA, con la forma d
 [`gh_ai_credit_usage`](#coste) y `org` en lugar de `user`. A una organización
 cuya factura no cobró ninguno no se le pregunta. Medido el 2026-12-08,
 kleidos-dev, de la que la cuenta es propietaria, respondió 200 sin líneas, y
-conda-forge, donde es miembro, 404.
+conda-forge, donde es miembro, 404. `gh_org_premium_request_usage` son las
+peticiones premium de la organización de la misma forma, de
+`/organizations/ORG/settings/billing/premium_request/usage`, con la forma de
+[`gh_premium_request_usage`](#coste) y `org` en lugar de `user`; a ninguna
+organización de aquí se le facturó nunca una.
+
+`gh_org_budget` es cada presupuesto de la factura de la organización, de
+`/organizations/ORG/settings/billing/budgets`, que lee la familia `billing` junto
+a la factura, como instantánea diaria: cada presupuesto sellado a las 00:00 UTC y
+reescrito a lo largo del día. GitHub no guarda historia de un presupuesto, y una
+edición lo cambia en el sitio, así que estas filas son el único registro de
+cuándo se subió, se bajó o se le dijo que parara el gasto. `budget` es el id de
+GitHub, `product` el producto o SKU que limita (`budget_type` dice cuál,
+`ProductPricing` o `SkuPricing`), `scope` si cubre la organización, un
+repositorio o un centro de coste, y `entity` cuál, por nombre. Una edición solo
+puede cambiar el importe, el corte, los avisos y la caducidad, así que las tres
+etiquetas quedan fijas al crear el presupuesto; un repositorio renombrado bajo un
+presupuesto de ámbito de repositorio le da una segunda fila ese único día.
+`amount` va en dólares enteros, o en licencias para un producto que se factura
+por licencia, `prevent_further_usage` es 1 cuando GitHub corta el gasto al llegar
+al importe, `alerting` es 1 cuando se avisa a alguien, y `alert_recipients` es a
+cuántos. Solo los propietarios de una organización pueden leerlo: a cualquier
+otro le responde 404, que se recuerda un día para que no se cobre cada hora, y la
+forma de la lista para la propia cuenta no existe en una cuenta personal (404,
+2026-12-14), así que nunca se pregunta. El 2026-12-14 kleidos-dev tenía cuatro,
+Actions a 10 dólares y Packages, Codespaces y Git LFS a 0, todos cortando el
+gasto, y respondía 304 hasta que cambiara uno.
 
 ## Columnas que solo existen una vez escritas
 

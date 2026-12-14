@@ -699,7 +699,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 78 of the 107 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -799,6 +799,17 @@ Verified, so nobody spends an afternoon on it again:
   day, so `billing` asks it about those days alone. A period that begins more
   than two years back is a 400, not an empty list, and the token counts were zero
   on every line before December 2026.
+- A date on the premium request report either. `.../premium_request/usage?day=`
+  answered the same lines as the AI credit report on the two days checked
+  (2025-11-13 and 2025-12-21, asked on 2026-12-14), at `requests` and with no
+  token counts, and the same 400 for a day more than two years back (on
+  2026-12-14, 2024-12-14 answered and 2024-12-13 did not). The bill names its
+  days as `unitType` `Requests`, and none after 2026-05-29: premium requests
+  ended when GitHub moved to AI credits on 2026-06-01, so only a backfill reads
+  them.
+- Billing budgets of a personal account. `/users/{login}/settings/billing/budgets`
+  is a 404; only `/organizations/{org}/settings/billing/budgets` answers, to
+  its owners, with no history of a budget's past amounts.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
 - `/user/installations`: 403 without a GitHub App.

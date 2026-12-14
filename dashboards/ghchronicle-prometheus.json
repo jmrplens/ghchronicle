@@ -13701,7 +13701,7 @@
         "x": 0,
         "y": 562
       },
-      "id": 136,
+      "id": 137,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -14297,7 +14297,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 24,
+            "w": 16,
             "x": 0,
             "y": 584
           },
@@ -14332,6 +14332,27 @@
           ],
           "title": "AI credits by model",
           "type": "timeseries"
+        },
+        {
+          "description": "",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 584
+          },
+          "id": 134,
+          "options": {
+            "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows each model's premium requests over the whole history.\n\nThe history ended when GitHub moved to AI credits on 2026-06-01, and its rows arrive only from a backfill, dated in the past, which the exporter cannot publish.",
+            "mode": "markdown"
+          },
+          "targets": [],
+          "title": "Premium requests by model",
+          "type": "text"
         },
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -14412,7 +14433,7 @@
             "x": 0,
             "y": 592
           },
-          "id": 134,
+          "id": 135,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14586,7 +14607,7 @@
             "x": 0,
             "y": 600
           },
-          "id": 135,
+          "id": 136,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -14676,7 +14697,7 @@
         "x": 0,
         "y": 609
       },
-      "id": 143,
+      "id": 145,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -14846,7 +14867,7 @@
             "x": 0,
             "y": 610
           },
-          "id": 137,
+          "id": 138,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15127,7 +15148,7 @@
             "x": 0,
             "y": 615
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15398,7 +15419,7 @@
             "x": 0,
             "y": 620
           },
-          "id": 139,
+          "id": 140,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -15485,7 +15506,7 @@
             "x": 0,
             "y": 624
           },
-          "id": 140,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15549,7 +15570,7 @@
             "x": 12,
             "y": 624
           },
-          "id": 141,
+          "id": 142,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15728,7 +15749,7 @@
             "x": 0,
             "y": 632
           },
-          "id": 142,
+          "id": 143,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15830,6 +15851,257 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
+          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licences for a product billed by licence, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels above. Only an organization's owners may read its budgets. Prometheus holds each budget's last value pushed, and the exporter drops a deleted budget a day after the last sweep that listed it. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Product"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Scope"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Stops usage"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Alerts"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 641
+          },
+          "id": 144,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_amount)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_prevent_further_usage)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_alerting)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            }
+          ],
+          "title": "Organizations: budgets",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #A": "Budget",
+                  "Value #B": "Stops usage",
+                  "Value #C": "Alerts",
+                  "entity": "Applies to",
+                  "org": "Organization",
+                  "product": "Product",
+                  "scope": "Scope"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Alerts": 6,
+                  "Applies to": 3,
+                  "Budget": 4,
+                  "Organization": 0,
+                  "Product": 1,
+                  "Scope": 2,
+                  "Stops usage": 5
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
       "title": "Organizations",
@@ -15841,9 +16113,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 642
+        "y": 648
       },
-      "id": 153,
+      "id": 155,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -15875,9 +16147,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 643
+            "y": 649
           },
-          "id": 144,
+          "id": 146,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15934,9 +16206,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 643
+            "y": 649
           },
-          "id": 145,
+          "id": 147,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -16019,9 +16291,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 651
+            "y": 657
           },
-          "id": 146,
+          "id": 148,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the ten repositories with the most events in the range.\n\nThe exporter keeps only `type` on events: a repository label would multiply the series by every repository the feed touches, including other people's.",
             "mode": "markdown"
@@ -16091,9 +16363,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 651
+            "y": 657
           },
-          "id": 147,
+          "id": 149,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16188,9 +16460,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 659
+            "y": 665
           },
-          "id": 148,
+          "id": 150,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -16233,9 +16505,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 667
+            "y": 673
           },
-          "id": 149,
+          "id": 151,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nThe exporter reduces notifications to a count per reason and subject type; no thread survives, and the title and the url are strings.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16417,9 +16689,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 674
+            "y": 680
           },
-          "id": 150,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16536,9 +16808,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 683
+            "y": 689
           },
-          "id": 151,
+          "id": 153,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16691,9 +16963,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 683
+            "y": 689
           },
-          "id": 152,
+          "id": 154,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16762,9 +17034,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 692
+        "y": 698
       },
-      "id": 170,
+      "id": 172,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -16788,9 +17060,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 693
+            "y": 699
           },
-          "id": 154,
+          "id": 156,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17203,9 +17475,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 693
+            "y": 699
           },
-          "id": 155,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17544,9 +17816,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 701
+            "y": 707
           },
-          "id": 156,
+          "id": 158,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17730,9 +18002,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 712
+            "y": 718
           },
-          "id": 157,
+          "id": 159,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17883,9 +18155,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 712
+            "y": 718
           },
-          "id": 158,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18104,9 +18376,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 712
+            "y": 718
           },
-          "id": 159,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18211,9 +18483,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 720
+            "y": 726
           },
-          "id": 160,
+          "id": 162,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows every tagged package version, dated when it was published.\n\nThe exporter skips `gh_package_version`: a publication date is history, and the count of versions is already a field on `gh_package`, shown in the Packages table.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18388,9 +18660,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 728
+            "y": 734
           },
-          "id": 161,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18528,9 +18800,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 742
           },
-          "id": 162,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18639,9 +18911,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 742
           },
-          "id": 163,
+          "id": 165,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18727,9 +18999,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 749
           },
-          "id": 164,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18797,9 +19069,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 749
           },
-          "id": 165,
+          "id": 167,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the repositories whose visibility, archived flag, default branch, license or main language changed inside the range, counted as distinct values per repository.\n\nThose are labels on a gauge, and a change of label is a new series rather than a value: counting distinct label values over a range is `count(count by (visibility) (...))`, which cannot be grouped per repository and per label at once.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18926,9 +19198,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 756
           },
-          "id": 166,
+          "id": 168,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19100,9 +19372,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 756
           },
-          "id": 167,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19192,9 +19464,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 768
           },
-          "id": 168,
+          "id": 170,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -19304,9 +19576,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 768
           },
-          "id": 169,
+          "id": 171,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -19357,9 +19629,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 776
       },
-      "id": 179,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -19485,9 +19757,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 777
           },
-          "id": 171,
+          "id": 173,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -19741,9 +20013,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 781
           },
-          "id": 172,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20003,9 +20275,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 781
           },
-          "id": 173,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20194,9 +20466,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 791
           },
-          "id": 174,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20375,9 +20647,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 791
           },
-          "id": 175,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20590,9 +20862,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 801
           },
-          "id": 176,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20739,9 +21011,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 808
           },
-          "id": 177,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21050,9 +21322,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 818
           },
-          "id": 178,
+          "id": 180,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -21169,9 +21441,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 827
       },
-      "id": 184,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -21202,9 +21474,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 828
           },
-          "id": 180,
+          "id": 182,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -21257,9 +21529,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 828
           },
-          "id": 181,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21445,9 +21717,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 839
           },
-          "id": 182,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21590,9 +21862,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 839
           },
-          "id": 183,
+          "id": 185,
           "options": {
             "cellHeight": "sm",
             "footer": {

@@ -38,6 +38,19 @@
       "netAmount": 0,
       "organizationName": "octo-org",
       "repositoryName": ""
+    },
+    {
+      "date": "@DAYS_AGO_8@T09:12:03Z",
+      "product": "copilot",
+      "sku": "Copilot Premium Request",
+      "quantity": 4.0,
+      "unitType": "Requests",
+      "pricePerUnit": 0.04,
+      "grossAmount": 0.16,
+      "discountAmount": 0.16,
+      "netAmount": 0,
+      "organizationName": "octo-org",
+      "repositoryName": ""
     }
   ]
 }

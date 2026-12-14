@@ -155,7 +155,7 @@ func TestAnAICreditReportOlderThanTwoYearsIsNotAsked(t *testing.T) {
 		time.Date(2024, 9, 7, 0, 0, 0, 0, time.UTC),
 		time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC),
 	}
-	got, failed := r.aiCredits(ctx(t), g.Client, days, testNow)
+	got, failed := itemized(ctx(t), g.Client, days, r.aiPath, r.page, r.aiPoint, testNow)
 	if failed != nil {
 		t.Fatal(failed)
 	}
@@ -177,11 +177,11 @@ func TestTheOldestDayRefusedIsGoneAndNoOtherIs(t *testing.T) {
 	g := newFixtureServer(t)
 	g.status(r.aiPath, http.StatusBadRequest, "Time period cannot be more than 2 years in the past.")
 	oldest := []time.Time{time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC)}
-	if _, err := r.aiCredits(ctx(t), g.Client, oldest, testNow); err != nil {
+	if _, err := itemized(ctx(t), g.Client, oldest, r.aiPath, r.page, r.aiPoint, testNow); err != nil {
 		t.Errorf("the oldest day refused is a day gone, not a failure: %v", err)
 	}
 	later := []time.Time{time.Date(2024, 9, 9, 0, 0, 0, 0, time.UTC)}
-	if _, err := r.aiCredits(ctx(t), g.Client, later, testNow); err == nil {
+	if _, err := itemized(ctx(t), g.Client, later, r.aiPath, r.page, r.aiPoint, testNow); err == nil {
 		t.Error("a 400 for a day inside the window was read as nothing")
 	}
 }

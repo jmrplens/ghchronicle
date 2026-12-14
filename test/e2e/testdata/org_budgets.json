@@ -1,0 +1,26 @@
+{
+  "budgets": [
+    {
+      "id": "99b6420f-75c1-4b62-9d0d-a7120bc0d54e",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "actions",
+      "budget_scope": "organization",
+      "budget_amount": 10,
+      "prevent_further_usage": true,
+      "budget_entity_name": "octo-org",
+      "budget_alerting": {"will_alert": true, "alert_recipients": ["octocat"]}
+    },
+    {
+      "id": "589b012a-34b5-439b-aa3a-d3407c90297c",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "packages",
+      "budget_scope": "organization",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "octo-org",
+      "budget_alerting": {"will_alert": false, "alert_recipients": []}
+    }
+  ],
+  "has_next_page": false,
+  "total_count": 2
+}

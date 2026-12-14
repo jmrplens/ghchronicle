@@ -303,7 +303,14 @@ that a sweep reads.
 - The whole inbox, read threads included, where a sweep reads the unread
   threads that moved and, once a day, twenty pages of fifty with the read ones.
 - Every month of billing GitHub still answers, until three empty months in a
-  row, where a sweep reads two.
+  row or the month GitHub refuses as older than it keeps, where a sweep reads
+  two; with it the per-model AI credits and premium requests of every day the
+  bill charged them on, where a sweep asks only about the days of those two
+  months. From 2027-01-01 GitHub serves the bill for the past 24 months only,
+  so a billing backfill run before then is what keeps anything older for good.
+  Premium requests ended on 2026-05-31 and no sweep reads them, so only a
+  backfill fills `gh_premium_request_usage`, and GitHub keeps two years of it:
+  one run before about November 2027 keeps the oldest of that history.
 - The newest hundred webhook deliveries per hook, where a sweep reads thirty.
 - At most 500 failed job logs per repository, none older than ninety days,
   once `joblogs` has a cadence; a sweep reads the newest fifty of its window,

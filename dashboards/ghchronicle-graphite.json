@@ -14169,7 +14169,7 @@
         "x": 0,
         "y": 562
       },
-      "id": 136,
+      "id": 137,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -14708,7 +14708,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 24,
+            "w": 16,
             "x": 0,
             "y": 584
           },
@@ -14740,6 +14740,156 @@
           ],
           "title": "AI credits by model",
           "type": "timeseries"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "The premium requests Copilot spent, by the model that spent them, at list price, whatever the dashboard range: GitHub billed premium requests until it moved to AI credits on 2026-06-01, so the history is closed and any recent range would hold none of it. A sweep reads only the last two months of the bill, so these rows come from a billing backfill, which reaches back two years. It is the same money as the bill's premium request lines, split another way, so it is added to nothing; a request is not an AI credit, which is why it is not in the chart beside it. Graphite adds up each model's requests over the dashboard range and not the whole history, since its queries carry the range: widen it to before 2026-06 to see them. It keeps the requests alone. Graphite has no rows: each series is reduced over the range to one number, Requests, so Gross is not in this table.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Requests"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "mode": "gradient",
+                      "type": "gauge"
+                    }
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "min",
+                    "value": 0
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Gross"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "currencyUSD"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 584
+          },
+          "id": 134,
+          "links": [
+            {
+              "targetBlank": true,
+              "title": "Open the bill (owner only)",
+              "url": "https://github.com/settings/billing/summary"
+            }
+          ],
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Requests"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(aliasByNode(groupByNodes(github.premium_request_usage.*.*.*.*.*.quantity, \"sum\", 2), 0), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "textEditor": true
+            }
+          ],
+          "title": "Premium requests by model",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "sum"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Model",
+                  "Total": "Requests"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Model": 0,
+                  "Requests": 1
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         },
         {
           "datasource": "${DS_GRAPHITE}",
@@ -14820,7 +14970,7 @@
             "x": 0,
             "y": 592
           },
-          "id": 134,
+          "id": 135,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -14967,7 +15117,7 @@
             "x": 0,
             "y": 600
           },
-          "id": 135,
+          "id": 136,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15043,7 +15193,7 @@
         "x": 0,
         "y": 609
       },
-      "id": 143,
+      "id": 145,
       "panels": [
         {
           "description": "",
@@ -15057,7 +15207,7 @@
             "x": 0,
             "y": 610
           },
-          "id": 137,
+          "id": 138,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -15078,7 +15228,7 @@
             "x": 0,
             "y": 615
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -15225,7 +15375,7 @@
             "x": 0,
             "y": 620
           },
-          "id": 139,
+          "id": 140,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -15301,7 +15451,7 @@
             "x": 0,
             "y": 624
           },
-          "id": 140,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15362,7 +15512,7 @@
             "x": 12,
             "y": 624
           },
-          "id": 141,
+          "id": 142,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15538,7 +15688,7 @@
             "x": 0,
             "y": 632
           },
-          "id": 142,
+          "id": 143,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15601,6 +15751,226 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licences for a product billed by licence, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels above. Only an organization's owners may read its budgets. Graphite reads each budget's last amount in the range and nothing else, so a budget deleted stays until the range passes its last day. Graphite has no rows: each series is reduced over the range to one number, Budget, so Stops usage and Alerts are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Product"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Scope"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Stops usage"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Alerts"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 641
+          },
+          "id": 144,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(github.org_budget.*.*.*.*.*.amount, 4, 5, 6, 3))",
+              "textEditor": true
+            }
+          ],
+          "title": "Organizations: budgets",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Organization, product, scope, applies to",
+                  "Last *": "Budget"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Budget": 1,
+                  "Organization, product, scope, applies to": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
       "title": "Organizations",
@@ -15612,9 +15982,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 642
+        "y": 648
       },
-      "id": 153,
+      "id": 155,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -15646,9 +16016,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 643
+            "y": 649
           },
-          "id": 144,
+          "id": 146,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -15701,9 +16071,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 643
+            "y": 649
           },
-          "id": 145,
+          "id": 147,
           "maxDataPoints": 5000,
           "options": {
             "displayLabels": [],
@@ -15800,9 +16170,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 651
+            "y": 657
           },
-          "id": 146,
+          "id": 148,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -15916,9 +16286,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 651
+            "y": 657
           },
-          "id": 147,
+          "id": 149,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16012,9 +16382,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 659
+            "y": 665
           },
-          "id": 148,
+          "id": 150,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -16053,9 +16423,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 667
+            "y": 673
           },
-          "id": 149,
+          "id": 151,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nGraphite keeps no strings, and has no way to list by date.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16182,9 +16552,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 674
+            "y": 680
           },
-          "id": 150,
+          "id": 152,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16253,9 +16623,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 683
+            "y": 689
           },
-          "id": 151,
+          "id": 153,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the stars given by the language of the repository starred.\n\nGitHub detects a repository's language again after the star, so since 2.10.0 the language is a field and not a node of the path, and Graphite keeps no strings.",
             "mode": "markdown"
@@ -16365,9 +16735,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 683
+            "y": 689
           },
-          "id": 152,
+          "id": 154,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16436,9 +16806,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 692
+        "y": 698
       },
-      "id": 170,
+      "id": 172,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -16462,9 +16832,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 693
+            "y": 699
           },
-          "id": 154,
+          "id": 156,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -16878,9 +17248,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 693
+            "y": 699
           },
-          "id": 155,
+          "id": 157,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17150,9 +17520,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 701
+            "y": 707
           },
-          "id": 156,
+          "id": 158,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17250,9 +17620,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 712
+            "y": 718
           },
-          "id": 157,
+          "id": 159,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17404,9 +17774,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 712
+            "y": 718
           },
-          "id": 158,
+          "id": 160,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17598,9 +17968,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 712
+            "y": 718
           },
-          "id": 159,
+          "id": 161,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17748,9 +18118,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 720
+            "y": 726
           },
-          "id": 160,
+          "id": 162,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17974,9 +18344,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 728
+            "y": 734
           },
-          "id": 161,
+          "id": 163,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18056,9 +18426,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 742
           },
-          "id": 162,
+          "id": 164,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18140,9 +18510,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 742
           },
-          "id": 163,
+          "id": 165,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18229,9 +18599,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 749
           },
-          "id": 164,
+          "id": 166,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18299,9 +18669,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 749
           },
-          "id": 165,
+          "id": 167,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nEach combination is its own path in Graphite, and counting how many paths a repository has is not something the function list does.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18428,9 +18798,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 756
           },
-          "id": 166,
+          "id": 168,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18586,9 +18956,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 756
           },
-          "id": 167,
+          "id": 169,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18675,9 +19045,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 768
           },
-          "id": 168,
+          "id": 170,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18788,9 +19158,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 768
           },
-          "id": 169,
+          "id": 171,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -18835,9 +19205,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 776
       },
-      "id": 179,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18963,9 +19333,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 777
           },
-          "id": 171,
+          "id": 173,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -19160,9 +19530,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 781
           },
-          "id": 172,
+          "id": 174,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19385,9 +19755,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 781
           },
-          "id": 173,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19539,9 +19909,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 791
           },
-          "id": 174,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19694,9 +20064,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 791
           },
-          "id": 175,
+          "id": 177,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19909,9 +20279,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 801
           },
-          "id": 176,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20021,9 +20391,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 808
           },
-          "id": 177,
+          "id": 179,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20332,9 +20702,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 818
           },
-          "id": 178,
+          "id": 180,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20403,9 +20773,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 827
       },
-      "id": 184,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20436,9 +20806,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 828
           },
-          "id": 180,
+          "id": 182,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20488,9 +20858,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 828
           },
-          "id": 181,
+          "id": 183,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20651,9 +21021,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 839
           },
-          "id": 182,
+          "id": 184,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20779,9 +21149,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 839
           },
-          "id": 183,
+          "id": 185,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

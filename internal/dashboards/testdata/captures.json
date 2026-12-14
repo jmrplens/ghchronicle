@@ -225,7 +225,13 @@
         "Cache entries by key",
         "Cache against the ceiling"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Premium requests by model",
+          "why": "added in 2.12.0, after the image; retake it"
+        }
+      ],
+      "stale": "AI credits by model is drawn two thirds wide since 2.12.0, with Premium requests by model beside it"
     },
     {
       "section": "Organizations",
@@ -239,7 +245,12 @@
         "Organization Actions minutes",
         "Organization usage by repo"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Organizations: budgets",
+          "why": "added in 2.12.0, after the image; retake it"
+        }
+      ]
     },
     {
       "section": "Activity",

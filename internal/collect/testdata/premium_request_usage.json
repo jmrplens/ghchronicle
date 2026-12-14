@@ -1,0 +1,45 @@
+{
+  "timePeriod": {"year": 2026, "month": 9, "day": 1},
+  "user": "octocat",
+  "usageItems": [
+    {
+      "product": "Copilot",
+      "sku": "Copilot Premium Request",
+      "model": "Auto: Claude Sonnet 4.5",
+      "unitType": "requests",
+      "pricePerUnit": 0.04,
+      "grossQuantity": 12.0,
+      "grossAmount": 0.48,
+      "discountQuantity": 12.0,
+      "discountAmount": 0.48,
+      "netQuantity": 0.0,
+      "netAmount": 0.0
+    },
+    {
+      "product": "Copilot",
+      "sku": "Copilot Premium Request",
+      "model": "Code Review model",
+      "unitType": "requests",
+      "pricePerUnit": 0.04,
+      "grossQuantity": 8.0,
+      "grossAmount": 0.32,
+      "discountQuantity": 8.0,
+      "discountAmount": 0.32,
+      "netQuantity": 0.0,
+      "netAmount": 0.0
+    },
+    {
+      "product": "Copilot",
+      "sku": "Coding Agent Premium Request",
+      "model": "Coding Agent model",
+      "unitType": "requests",
+      "pricePerUnit": 0.04,
+      "grossQuantity": 1.0,
+      "grossAmount": 0.04,
+      "discountQuantity": 1.0,
+      "discountAmount": 0.04,
+      "netQuantity": 0.0,
+      "netAmount": 0.0
+    }
+  ]
+}
