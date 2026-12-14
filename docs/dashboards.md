@@ -1218,7 +1218,9 @@ covers the organisation, a repository or a cost center and which, the amount,
 whether GitHub stops the spending when it is reached, and whether anybody is
 alerted. GitHub keeps no history of a budget, so these rows are the only record
 of when one was raised or lowered. A budget deleted is gone from the table the
-day after in InfluxDB, PostgreSQL and Elasticsearch, which read the newest day;
+day after in InfluxDB, PostgreSQL and Elasticsearch, which read the newest day,
+the last one too, since an organization left with none writes a row that says
+so;
 Graphite and Prometheus read each budget's newest value and keep it until the
 range passes it, or the exporter drops it a day later. Graphite shows the
 amount alone.
@@ -1499,30 +1501,36 @@ there that draws every series says so.
 Each panel whose twin in another store is richer says so in one sentence of its
 description.
 
-### Twenty-five panels have no Prometheus answer at all
+### Twenty-nine panels have no Prometheus answer at all
 
 Top paths, the contribution calendar, the two commit punch cards and the two
 per-repository splits of the calendar, the largest pull requests, pull requests
 by author, the issues open the longest, the review debt, the slowest steps, the
-steps that fail, the workflows idle in the range, the artifacts created over
-time, the commits that left the branch red, the latest discussions and the
-answers left elsewhere, release assets, what each asset gained, the premium
-requests by model, the oldest open alerts, events by repository, the latest notifications, container tags and the
+jobs that passed on a re-run, the steps that fail, the workflows idle in the
+range, the artifacts created over time, the commits that left the branch red,
+the latest discussions and the answers left elsewhere, release assets, what
+each asset gained, the oldest open alerts, the security advisories, the
+advisories reported and the fixes sent for them, the premium requests by model,
+events by repository, the latest notifications, container tags and the
 configuration that changed. The exporter either skips the measurement, drops the
 identity the panel is about, or the panel is a join between two of them.
 
 Where failure output went is a text panel in every store, this one included:
 it is a note about where to look, not a query.
 
-Three of those are joins or set differences and have no answer in Graphite or
-Elasticsearch either, for the same reason: an aggregation runs inside one index
-or one tree, and these need two. The calendar has none in either for a
-different one: the grid needs the week along one axis and the weekday along
+Four of those have no answer in Graphite or Elasticsearch either. The idle
+workflows and the commits behind a red branch are joins of two measurements,
+and an aggregation runs inside one index or one tree; the jobs that passed on a
+re-run pair two attempts of one job inside a run, which neither can; and the
+configuration that changed counts the distinct settings of each repository,
+which neither store's functions do. The calendar has none in either for a
+different reason: the grid needs the week along one axis and the weekday along
 the other, and a date histogram or a summarize buckets by one interval. Each of
-the two loses a little more on its own account: Graphite the oldest open alerts
-and the latest notifications, because it stores numbers and not the strings
-those tables are made of, and Elasticsearch what each asset gained, which is
-the difference between the first and the last value of the range.
+the two loses a little more on its own account: Graphite the oldest open
+alerts, the three advisory tables and the latest notifications, because it
+stores numbers and not the strings those tables are made of, and Elasticsearch
+what each asset gained, which is the difference between the first and the last
+value of the range.
 
 They are still emitted, as text panels with the same title saying what they
 would show and why the store cannot, so the layouts stay identical.

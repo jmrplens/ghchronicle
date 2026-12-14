@@ -94,6 +94,28 @@ const panels = countPanels(
 		.panels,
 );
 
+// The panels Prometheus has no answer for: a text panel in its dashboard where
+// the InfluxDB one queries. The dashboards page states the count in its
+// heading, and it said twenty-four, then twenty-five, while the files held
+// twenty-eight and twenty-nine, since nothing read it.
+/** @param {any[]} list @param {Map<string, string>} out @returns {Map<string, string>} */
+const panelTypes = (list, out = new Map()) => {
+	for (const p of list) {
+		if (p.type === "row") panelTypes(p.panels ?? [], out);
+		else out.set(p.title, p.type);
+	}
+	return out;
+};
+/** @param {string} name @returns {Map<string, string>} */
+const typesOf = (name) =>
+	panelTypes(
+		JSON.parse(fs.readFileSync(path.join(dashboardDir, name), "utf8")).panels,
+	);
+const influxTypes = typesOf("ghchronicle-influxdb.json");
+const promUnanswered = [...typesOf("ghchronicle-prometheus.json")].filter(
+	([title, type]) => type === "text" && influxTypes.get(title) !== "text",
+).length;
+
 // The measurements a rename is looked for in, which the upgrading page states
 // in prose: every one identity.json, the tag keys each measurement is written
 // with, gives a full_name tag (migrate.Named).
@@ -128,6 +150,7 @@ const stats = {
 	sinks: sinks.size,
 	dashboards: dashboards.length,
 	panels,
+	promUnanswered,
 	renamedIn,
 	accountWide,
 };
@@ -154,6 +177,7 @@ const NUMBER_WORDS = {
 		5: "five",
 		10: "ten",
 		11: "eleven",
+		29: "twenty-nine",
 		34: "thirty-four",
 		36: "thirty-six",
 		37: "thirty-seven",
@@ -183,6 +207,7 @@ const NUMBER_WORDS = {
 		5: "cinco",
 		10: "diez",
 		11: "once",
+		29: "veintinueve",
 		34: "treinta y cuatro",
 		36: "treinta y seis",
 		37: "treinta y siete",
@@ -340,6 +365,24 @@ const CLAIMS = [
 		key: "panels",
 		pattern:
 			/Diecisiete secciones, ([a-zá-ú\n ]+?) paneles, en los mismos sitios/,
+	},
+	{
+		file: `${docs}/dashboards/panels.mdx`,
+		locale: "en",
+		key: "promUnanswered",
+		pattern: /^## ([A-Za-z-]+) panels have no Prometheus answer at all$/m,
+	},
+	{
+		file: `${docs}/es/dashboards/panels.mdx`,
+		locale: "es",
+		key: "promUnanswered",
+		pattern: /^## ([A-Za-zá-ú-]+) paneles no tienen respuesta en Prometheus$/m,
+	},
+	{
+		file: "../dashboards/README.md",
+		locale: "en",
+		key: "promUnanswered",
+		pattern: /^([A-Za-z-]+) panels have no Prometheus answer at all,/m,
 	},
 	// One row per generated file, each holding its own count. Only the
 	// InfluxDB row used to be checked, and the four below it said 152 while

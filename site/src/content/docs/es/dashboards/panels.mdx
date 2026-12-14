@@ -949,7 +949,8 @@ cuál, el importe, si GitHub corta el gasto al llegar a él y si se avisa a
 alguien. GitHub no guarda historia de un presupuesto, así que estas filas son el
 único registro de cuándo se subió o se bajó uno. Un presupuesto borrado
 desaparece de la tabla al día siguiente en InfluxDB, PostgreSQL y
-Elasticsearch, que leen el día más reciente; Graphite y Prometheus leen el valor
+Elasticsearch, que leen el día más reciente, también el último, porque una
+organización que se queda sin ninguno escribe una fila que lo dice; Graphite y Prometheus leen el valor
 más reciente de cada presupuesto y lo conservan hasta que el rango lo deja
 atrás, o hasta que el exportador lo descarta un día después. Graphite muestra
 solo el importe.
@@ -1244,16 +1245,17 @@ que no guarda, y cada panel suyo que dibuja todas las series lo dice.
 Cada panel cuyo gemelo en otro almacén es más rico lo dice en una frase de su
 descripción.
 
-## Veinticinco paneles no tienen respuesta en Prometheus
+## Veintinueve paneles no tienen respuesta en Prometheus
 
 Top paths, el calendario de contribuciones, los dos punch cards de commits y los
 dos repartos por repositorio del calendario, las pull requests más grandes, pull
 requests por autor, las issues abiertas más tiempo, la deuda de revisión, los
-pasos más lentos, los pasos que fallan, los workflows sin ejecuciones en el
-rango, los artefactos creados a lo largo del tiempo, los commits que dejaron la
-rama en rojo, las últimas discusiones y las respuestas dejadas fuera, los assets
-de release, lo que ganó cada asset, las peticiones premium por modelo, las
-alertas abiertas más antiguas, los
+pasos más lentos, los jobs que pasaron al relanzarlos, los pasos que fallan, los
+workflows sin ejecuciones en el rango, los artefactos creados a lo largo del
+tiempo, los commits que dejaron la rama en rojo, las últimas discusiones y las
+respuestas dejadas fuera, los assets de release, lo que ganó cada asset, las
+alertas abiertas más antiguas, los security advisories, los advisories
+reportados y los arreglos enviados para ellos, las peticiones premium por modelo, los
 eventos por repositorio, las últimas notificaciones, las etiquetas de contenedor
 y la configuración que cambió. El exportador o se salta la medida, o descarta la
 identidad de la que trata el panel, o el panel es un cruce entre dos medidas.
@@ -1261,13 +1263,17 @@ identidad de la que trata el panel, o el panel es un cruce entre dos medidas.
 Adónde fue la salida de los fallos es un panel de texto en todos los almacenes,
 este incluido: es una nota sobre dónde mirar, no una consulta.
 
-Tres de esos son cruces o diferencias de conjuntos y tampoco tienen respuesta
-en Graphite ni en Elasticsearch, por lo mismo: una agregación corre dentro de un
-índice o de un árbol, y estos necesitan dos. El calendario no la tiene en
-ninguno de los dos por otra razón: la rejilla necesita la semana en un eje y el
-día de la semana en el otro, y un histograma de fechas o un summarize agrupan
-por un solo intervalo. Cada uno de los dos pierde algo más por su cuenta:
-Graphite las alertas abiertas más antiguas y las últimas notificaciones, porque
+Cuatro de esos tampoco tienen respuesta en Graphite ni en Elasticsearch. Los
+workflows sin ejecuciones y los commits que dejaron la rama en rojo son cruces
+entre dos medidas, y una agregación corre dentro de un índice o de un árbol; los
+jobs que pasaron al relanzarlos emparejan dos intentos de un job dentro de una
+ejecución, cosa que ninguno de los dos puede; y la configuración que cambió
+cuenta los ajustes distintos de cada repositorio, cosa que las funciones de
+ninguno de los dos hacen. El calendario no la tiene en ninguno de los dos por
+otra razón: la rejilla necesita la semana en un eje y el día de la semana en el
+otro, y un histograma de fechas o un summarize agrupan por un solo intervalo.
+Cada uno de los dos pierde algo más por su cuenta: Graphite las alertas abiertas
+más antiguas, las tres tablas de advisories y las últimas notificaciones, porque
 guarda números y no las cadenas de las que están hechas esas tablas, y
 Elasticsearch lo que ganó cada asset, que es la diferencia entre el primer y el
 último valor del rango.

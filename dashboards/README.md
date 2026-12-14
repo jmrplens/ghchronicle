@@ -75,7 +75,7 @@ bucket aggregation; the sink writes no mapping, so the aggregations use the
 `.keyword` sub-field of each tag. Each panel whose twin in another store is
 richer says so in one sentence of its description.
 
-Twenty-five panels have no Prometheus answer at all, because the exporter
+Twenty-nine panels have no Prometheus answer at all, because the exporter
 skips the measurement, drops the identity the panel is about, or the panel is
 a join between two measurements: top paths, the contribution calendar, the two
 commit punch cards, the per-item tables (the largest pull requests, pull
