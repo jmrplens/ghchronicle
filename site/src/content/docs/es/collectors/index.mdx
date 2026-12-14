@@ -6,7 +6,7 @@ searchTitle: Qué recoge ghchronicle de GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Treinta y seis familias, ciento cuatro medidas. Esta página es para qué sirve
+Treinta y seis familias, ciento cinco medidas. Esta página es para qué sirve
 cada familia; la [referencia de medidas](/ghchronicle/es/collectors/measurements/)
 es cada etiqueta y cada campo.
 
@@ -321,7 +321,11 @@ contar.
 usado nunca, y cuándo caduca la que firma todos los commits.
 
 **`stats`** recoge los commits por semana y el punch card de hora de la semana,
-los dos endpoints de `stats` que sí responden en una cuenta personal.
+los dos endpoints de `stats` que sí responden en una cuenta personal, y la
+lista de contribuidores de cada repositorio: la cuenta que lleva GitHub de los
+commits en la rama por defecto por cada cuenta en toda la vida del repositorio,
+apps incluidas, adonde ningún backfill de commits llega más allá de la ventana
+que lee.
 
 **`history`** recorre el calendario de contribuciones de cada año pasado, un
 punto de GraphQL por año, hasta el día en que se creó la cuenta. Apagada por

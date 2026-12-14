@@ -6,7 +6,7 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, one hundred and four measurements. This page is what each family
+Thirty-six families, one hundred and five measurements. This page is what each family
 is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -307,7 +307,10 @@ want of budget looks exactly like a family with nothing to report.
 used, and when the key that signs every commit expires.
 
 **`stats`** collects commits per week and the hour-of-week punch card, the two
-`stats` endpoints that actually answer for a personal account.
+`stats` endpoints that actually answer for a personal account, and each
+repository's contributors list: GitHub's own count of commits on the default
+branch per account over the repository's whole life, apps included, which no
+backfill of commits reaches past the window it reads.
 
 **`history`** walks every past year's contribution calendar, one GraphQL point
 per year, back to the day the account was created. Off by default because it

@@ -285,7 +285,7 @@ change of the tag key there is unreachable until then.
 A renamed repository's rows are not a registry entry: a rename changes a tag
 value, not a key, and happens to any repository at any time, so the registry
 and its tests are not involved. `identity.json` is: every measurement it gives
-a `full_name` tag (`migrate.Named`, 85) is where a rename is looked for, and its
+a `full_name` tag (`migrate.Named`, 86) is where a rename is looked for, and its
 tags are what two rows are compared by. Builds of 2.11.0 before its release
 looked in 81, and in production recorded a rename removed with 9 of its rows
 still under both names in `gh_repo_created` and `gh_contribution_day_repo`.
@@ -699,7 +699,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 76 of the 105 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading

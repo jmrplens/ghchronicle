@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 166 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 166 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 166 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 166 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 166 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 167 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 167 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 167 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 167 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 167 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 166 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 167 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Contributions | 11 | 11 | 10 | 10 | 6 | 11 |
 | Pull requests and issues | 14 | 14 | 14 | 14 | 10 | 14 |
 | Continuous integration | 15 | 15 | 13 | 13 | 10 | 15 |
-| Code | 9 | 9 | 8 | 8 | 8 | 9 |
+| Code | 10 | 10 | 9 | 9 | 9 | 10 |
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
@@ -45,7 +45,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
 | Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **164** | **164** | **158** | **151** | **136** | **164** |
+| **Total** | **165** | **165** | **159** | **152** | **137** | **165** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty six panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty seven panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and sixty six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and sixty seven panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -885,8 +885,8 @@ and fork flags, `gh_repo`.
 ### Code
 
 Commits, lines added and removed, the share of signed commits, lines changed
-over time, repository activity by kind, commits by author and by signature, and
-the force pushes with who made them and on which branch.
+over time, repository activity by kind, commits by author and by signature, the
+force pushes with who made them and on which branch, and who else contributed.
 
 ![The Code section: a tile group reading 752 commits, 49.0 thousand lines added, 20.0 thousand removed and 55.6 percent signed over the last 90 days, lines added and removed per day, repository activity by kind, the commits by author table, commits by signature, the force push table, commits per day by gate state, the table of checks that are not Actions, and the table of commits sitting behind a red branch](../site/src/assets/dashboards/code.png)
 
@@ -907,6 +907,15 @@ any conclusion but success, canceled, skipped or waiting for approval, and not
 as a failure that ran no job, or it was canceled with a failed job in it. A run counts once however often it was re-run. Each row opens
 the commit, and its Run link and run number are the newest failed run's.
 
+"Outside contributors" is who else wrote the account's repositories, by
+GitHub's own contributors list: each account's commits on the default branch
+over the repository's whole life, in each repository's newest daily read of the
+range, the twenty five with the most. GitHub's apps and the account itself are
+left out, and so are forks, whose list is their upstream's. A row is the
+contributor's GitHub id, so an account renamed stays one row under its newest
+login. In Graphite, which keeps no strings, a row names that id rather than the
+login, and the apps and the account are in it.
+
 > **This section keeps its own range**
 >
 > The six panels over `gh_commit` are pinned to ninety days whatever the range
@@ -917,8 +926,8 @@ the commit, and its Run link and run number are the newest failed run's.
 > the reader as an empty panel rather than as an error. Ninety days opens a
 > third of the limit, which leaves room for the history to keep growing.
 
-Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` and
-`gh_repo_activity`.
+Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job`,
+`gh_repo_activity` and `gh_contributor`.
 
 ### Planning and community
 

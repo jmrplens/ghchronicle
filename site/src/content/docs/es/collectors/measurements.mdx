@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento cuatro medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento cinco medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento cuatro, y cada enlace cae en la tabla en la que está.
+Ciento cinco, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -254,6 +254,7 @@ Ciento cuatro, y cada enlace cae en la tabla en la que está.
 [`gh_commits_week`](#cuenta) · [`gh_contribution_day`](#cuenta) ·
 [`gh_contribution_day_repo`](#cuenta) · [`gh_contribution_repo`](#cuenta) ·
 [`gh_contribution_year`](#cuenta) · [`gh_contributions_total`](#cuenta) ·
+[`gh_contributor`](#desarrollo) ·
 [`gh_dependabot_alert`](#seguridad) · [`gh_dependabot_alert_item`](#seguridad) ·
 [`gh_dependabot_ecosystem`](#configuración-y-entrega) ·
 [`gh_dependency`](#configuración-y-entrega) ·
@@ -467,6 +468,7 @@ de forks por omisión es el único tipo sin fila.
 | `gh_issue`                 | fechado al cerrarse, diario mientras está abierto    | `number`, `state`, `author`                                                                                  | `resolution`, `assigned_to`, `milestone_title`, `parent_issue`, `comments`, `reactions`, `labels`, `label_names`, `sub_issues_total`, `sub_issues_completed`, `pull_request`, `seconds_to_close`, `seconds_open`, `url`                                                                                                                                                                                                                                      |
 | `gh_commit`                | fechado, cuando se hizo el commit                    | `sha`, `author`, `branch`, `signature`                                                                       | `gate`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `signed`, `oid`, `headline`, `url`, `pull_request`, `checks_total`, `checks_failed`                                                                                                                                                                                                                                                                                                   |
 | `gh_commit_check`          | fechado, al terminar la comprobación                 | `sha`, `app`, `check`, `conclusion`                                                                          | `checks`, `failed`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `gh_contributor`           | diario                                               | `contributor`                                                                                                | `login`, `contributions`, `contributors`, `bot`, `own`, `url`                                                                                                                                                                                                                                                                                                                                                                                                |
 | `gh_issue_event`           | fechado, cuando ocurrió                              | `event`, `actor`, `kind`, `bot`, `label`, `milestone`, `requested_reviewer`, `review_requester`, `mentioned` | `events`, `number`, `title`, `url`, `commit_id`, `rename_from`, `rename_to`                                                                                                                                                                                                                                                                                                                                                                                  |
 | `gh_review_thread`         | fechado, al escribirse el primer comentario del hilo | `thread`, `number`, `author`, `bot`                                                                          | `path`, `comments`, `resolved`, `outdated`, `subject_type`, `resolved_by`                                                                                                                                                                                                                                                                                                                                                                                    |
 | `gh_discussion`            | fechado, al crearse                                  | `category`, `answerable`, `author`, `number`                                                                 | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url`                                                                                                                                                                                                                                                                                                               |
@@ -479,6 +481,23 @@ de forks por omisión es el único tipo sin fila.
 cuerpo vacío para siempre en una cuenta personal. `signature` vale `unsigned`
 cuando no hay firma alguna, que es un hecho distinto de una que no se pudo
 verificar.
+
+`gh_contributor` es la lista de contribuidores de cada repositorio tal como la
+lleva GitHub: por cada cuenta, sus commits en la rama por defecto en toda la
+vida del repositorio, leída con las estadísticas cada doce horas y escrita como
+una foto diaria. `contributor` es el id de GitHub de la cuenta y `login` su
+login, un campo, así que una cuenta que cambia de nombre sigue siendo una fila.
+`bot` marca las apps de GitHub, por el tipo que responde GitHub, así que una
+cuenta que maneja un script y está registrada como persona no lo es; `own`
+marca la cuenta que recoge esta configuración. `contributors` vale 1 en cada
+fila, para contar. Un commit cuyo autor GitHub no puede asociar a una cuenta no
+cuenta para nadie, y un fork no tiene filas, porque su lista es la de su
+upstream. Un barrido lee los cien con más commits y un backfill la lista
+entera. Un repositorio sin commits no responde nada, y uno cuyo historial
+GitHub considera demasiado grande para listar responde 403, que se recuerda un
+día como cualquier rechazo. Medido el 2026-12-14 sobre los 58 repositorios de
+aquí que no son forks, las listas tenían 106 filas: 27 de apps, 57 de la cuenta
+y 22 de otras 20 personas en 12 repositorios.
 
 `gate` es el estado de toda la puerta sobre ese commit, que no es lo mismo que
 decir que falló una ejecución de workflow: una ejecución dice que falló un job,

@@ -8,7 +8,7 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, one hundred and four measurements. This page is what each family
+Thirty-six families, one hundred and five measurements. This page is what each family
 is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -309,7 +309,10 @@ want of budget looks exactly like a family with nothing to report.
 used, and when the key that signs every commit expires.
 
 **`stats`** collects commits per week and the hour-of-week punch card, the two
-`stats` endpoints that actually answer for a personal account.
+`stats` endpoints that actually answer for a personal account, and each
+repository's contributors list: GitHub's own count of commits on the default
+branch per account over the repository's whole life, apps included, which no
+backfill of commits reaches past the window it reads.
 
 **`history`** walks every past year's contribution calendar, one GraphQL point
 per year, back to the day the account was created. Off by default because it
@@ -354,7 +357,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-One hundred and four measurements. Each row says how a point is dated, because that is
+One hundred and five measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -566,7 +569,7 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-One hundred and four, each link landing on the table it is in.
+One hundred and five, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
@@ -589,6 +592,7 @@ One hundred and four, each link landing on the table it is in.
 [`gh_commits_week`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_contribution_day`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_contribution_day_repo`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_contribution_repo`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_contribution_year`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_contributions_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
+[`gh_contributor`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
 [`gh_dependabot_alert`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) · [`gh_dependabot_alert_item`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) ·
 [`gh_dependabot_ecosystem`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_dependency`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
@@ -796,6 +800,7 @@ is the one kind with no row.
 | `gh_issue`                 | dated when closed, daily while open                | `number`, `state`, `author`                                                                                  | `resolution`, `assigned_to`, `milestone_title`, `parent_issue`, `comments`, `reactions`, `labels`, `label_names`, `sub_issues_total`, `sub_issues_completed`, `pull_request`, `seconds_to_close`, `seconds_open`, `url`                                                                                                                                                                                                                                      |
 | `gh_commit`                | dated, when committed                              | `sha`, `author`, `branch`, `signature`                                                                       | `gate`, `additions`, `deletions`, `churn`, `changed_files`, `commits`, `signed`, `oid`, `headline`, `url`, `pull_request`, `checks_total`, `checks_failed`                                                                                                                                                                                                                                                                                                   |
 | `gh_commit_check`          | dated, when the check finished                     | `sha`, `app`, `check`, `conclusion`                                                                          | `checks`, `failed`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `gh_contributor`           | daily                                              | `contributor`                                                                                                | `login`, `contributions`, `contributors`, `bot`, `own`, `url`                                                                                                                                                                                                                                                                                                                                                                                                |
 | `gh_issue_event`           | dated, when it happened                            | `event`, `actor`, `kind`, `bot`, `label`, `milestone`, `requested_reviewer`, `review_requester`, `mentioned` | `events`, `number`, `title`, `url`, `commit_id`, `rename_from`, `rename_to`                                                                                                                                                                                                                                                                                                                                                                                  |
 | `gh_review_thread`         | dated, when the thread's first comment was written | `thread`, `number`, `author`, `bot`                                                                          | `path`, `comments`, `resolved`, `outdated`, `subject_type`, `resolved_by`                                                                                                                                                                                                                                                                                                                                                                                    |
 | `gh_discussion`            | dated, when created                                | `category`, `answerable`, `author`, `number`                                                                 | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url`                                                                                                                                                                                                                                                                                                               |
@@ -808,6 +813,22 @@ is the one kind with no row.
 empty body forever on a personal account. `signature` is `unsigned` when there
 is no signature at all, which is a different fact from one that failed to
 verify.
+
+`gh_contributor` is each repository's contributors list as GitHub keeps it:
+for each account, its commits on the default branch over the repository's
+whole life, read with the statistics every twelve hours and written as a daily
+snapshot. `contributor` is the account's GitHub id and `login` its login, a
+field, so an account that is renamed stays one row. `bot` marks GitHub's apps,
+by the type GitHub answers, so an account a script runs that is registered as a
+person is not one; `own` marks the account this configuration collects.
+`contributors` is 1 on every row, for counting. A commit whose author GitHub
+cannot tie to an account is in nobody's count, and a fork has no row, since its
+list is its upstream's. A sweep reads the hundred with the most commits and a
+backfill the whole list. A repository with no commit answers with nothing, and
+one whose history GitHub finds too large to list answers 403, which is
+remembered for a day like any refusal. Measured on 2026-12-14 over the 58
+repositories here that are not forks, the lists held 106 rows: 27 of apps, 57
+of the account, and 22 of 20 other people in 12 repositories.
 
 `gate` is the state of the whole gate on that commit, which is not the same
 claim as a workflow run having failed: a run says one job failed, the rollup

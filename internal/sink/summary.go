@@ -380,6 +380,15 @@ var promRules = map[string]rule{
 	"gh_branch_protection":    {mode: keepLast, keep: []string{"owner", "repo", "full_name", "pattern"}},
 	"gh_ruleset_rule":         {mode: keepLast, keep: []string{"owner", "repo", "full_name", "ruleset", "rule"}},
 
+	// A repository's contributors list, a daily snapshot: each contributor's
+	// newest count is the whole answer. The login is a label beside the id
+	// the row is keyed by, so a panel can name the person, and the two
+	// markers set the account and GitHub's apps apart.
+	"gh_contributor": {
+		mode: keepLast, keep: []string{"owner", "repo", "full_name", "contributor"},
+		labels: []string{"login"}, flags: []string{"bot", "own"},
+	},
+
 	// Dated items, the same reduction their siblings get.
 	//
 	// A deployment reduces like a workflow run, and for the same reason: the
