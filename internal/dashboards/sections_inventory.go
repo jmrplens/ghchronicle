@@ -287,10 +287,15 @@ func whatTheyPublish(b *builder) []Panel {
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY gist ORDER BY time DESC) AS rn" +
 		" FROM gh_gist WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 6, 1 LIMIT 25"
 	// The owner beside each publication, for the reason the packages table
-	// names one: an organization's package can share the account's name.
-	tags := `SELECT package AS "Package", time AS "Published", tag AS "Tag",` +
+	// names one: an organization's package can share the account's name. A
+	// version is one row with every tag it carries now, and tag_count, which
+	// every row 2.12.0 writes carries, leaves out a version whose tags all
+	// left it, a deleted one, and the rows 2.11.0 wrote one per tag, which a
+	// store not yet brought along still holds beside the new ones.
+	tags := `SELECT package AS "Package", time AS "Published", version_tags AS "Tags",` +
 		` user AS "Owner", url AS "Link"` +
-		" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package, tag LIMIT 30"
+		" FROM gh_package_version WHERE $__timeFilter(time) AND tag_count > 0" +
+		" ORDER BY time DESC, package LIMIT 30"
 	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", "gh_package_version"
 
 	topicsGR, topicsGRtf := gTbl(fmt.Sprintf(
@@ -328,16 +333,19 @@ func whatTheyPublish(b *builder) []Panel {
 			{"days_since_update", "Idle"},
 		}, nil)
 
+	// A version that carries a tag now: tag_count at 1 or more. The old paths,
+	// two nodes deeper, are not read, since gp fixes the depth, and they
+	// counted tags, not versions.
 	tagsGR, tagsGRtf := gTbl(fmt.Sprintf(`groupByNodes(%s, "sum", %d, %d)`,
-		counted(gp(pv, "published")), gn(pv, "user"), gn(pv, "package")), "Owner, package",
-		[]col{{"sum", "Tags published"}})
+		counted(fmt.Sprintf("removeBelowValue(%s, 1)", gp(pv, "tag_count"))), gn(pv, "user"), gn(pv, "package")),
+		"Owner, package", []col{{"sum", "Versions published"}})
 	tagsES, tagsEStf := b.esRaw(pv, 30, []named{
 		{"@timestamp", "Published"},
 		{"package", "Package"},
-		{"tag", "Tag"},
+		{"version_tags", "Tags"},
 		{"user", "Owner"},
 		{"url", "Link"},
-	}, nil)
+	}, []string{"tag_count:>0"})
 
 	return []Panel{
 		panel("table", "Topics", box{W: 6, H: 8, X: 0, Y: 19}, []Target{sqlT(topics)}, &P{
@@ -366,7 +374,9 @@ func whatTheyPublish(b *builder) []Panel {
 			Opts: Opts{"sort": "Versions"},
 			Desc: "The account's packages and each organization's, the owner named beside " +
 				"each. Version counts come from walking the version list: the documented " +
-				"version_count field arrives as zero for a personal account's packages.",
+				"version_count field arrives as zero for a personal account's packages. " +
+				"Tagged counts the versions that carry a tag a person can name, past the " +
+				"newest 500 a pass reads once a backfill has read the whole list.",
 			Overrides: []any{
 				width("Owner", 110), width("Type", 100), width("Versions", 90), width("Tagged", 80),
 				unitOf("Idle", "d", 70), linkOn("Package"),
@@ -402,22 +412,25 @@ func whatTheyPublish(b *builder) []Panel {
 			ESOver: []any{width("Gist", 300)},
 		}),
 		panel("table", "Container tags published", box{W: 24, H: 8, X: 0, Y: 27}, []Target{sqlT(tags)}, &P{
-			PromNote: cannot("every tagged package version, dated when it was published.",
+			PromNote: cannot("every package version that carries a tag, dated when it was published.",
 				"The exporter skips `gh_package_version`: a publication date is "+
 					"history, and the count of versions is already a field on "+
 					"`gh_package`, shown in the Packages table."),
-			Desc: "Every tagged package version published in the range, dated when it was " +
-				"published. Untagged versions " +
-				"are counted in the table above but not listed: a build that leaves fifty " +
-				"untagged layers would bury the releases nobody can name.",
+			Desc: "Every package version published in the range that carries a tag now, with " +
+				"every tag it carries: latest is on the version it names today, not on each " +
+				"version it once named. A version whose tags all left it, or that was deleted, " +
+				"leaves the table. Untagged versions are counted in the table above but not " +
+				"listed: a build that leaves fifty untagged layers would bury the releases " +
+				"nobody can name.",
 			Overrides: []any{
 				when("Published"), width("Package", 200),
 				linkOn("Package"),
 			},
 			GR: tagsGR, GRTF: tagsGRtf,
-			GRDesc: "Graphite has no way to list by date, so this counts the tags published per " +
-				"owner and package over the range.",
-			GROver: []any{barCell("Tags published", "short", 200)},
+			GRDesc: "Graphite has no way to list by date and keeps no string beside a number, so " +
+				"it shows no Tags: this counts the versions published per owner and package over " +
+				"the range that carry a tag now.",
+			GROver: []any{barCell("Versions published", "short", 200)},
 			ES:     tagsES, ESTF: tagsEStf,
 		}),
 	}

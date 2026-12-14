@@ -223,10 +223,12 @@ var lokiEvents = map[string]lokiEvent{
 	}},
 	// The owner leads, the way a container image is named: an organization's
 	// package can share the account's name, and the stream's labels name
-	// neither.
+	// neither. One line per version, every tag it carries, and none for a
+	// version written again because its tags all left it or it was deleted.
 	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
-		return fmt.Sprintf("published %s/%s:%s", tagOf(p, "user"), tagOf(p, "package"), tagOf(p, "tag"))
-	}},
+		return fmt.Sprintf("published %s/%s:%s", tagOf(p, "user"), tagOf(p, "package"),
+			strings.ReplaceAll(fieldOf(p, "version_tags"), ",", ", "))
+	}, only: func(p Point) bool { return fieldOf(p, "tag_count") != "0" }},
 	"gh_pull_request": {kind: "pull_request", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("pull request %s#%s %s by %s, %s lines changed",
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(tagOf(p, "state")),

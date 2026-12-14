@@ -18942,7 +18942,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Tagged counts the versions that carry a tag a person can name, past the newest 500 a pass reads once a backfill has read the whole list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19279,7 +19279,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every tagged package version published in the range, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
+          "description": "Every package version published in the range that carries a tag now, with every tag it carries: latest is on the version it names today, not on each version it once named. A version whose tags all left it, or that was deleted, leaves the table. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19378,7 +19378,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", tag AS \"Tag\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package COLLATE \"C\", tag COLLATE \"C\" LIMIT 30",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", version_tags AS \"Tags\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) AND tag_count \u003e 0 ORDER BY time DESC, package COLLATE \"C\" LIMIT 30",
               "refId": "A"
             }
           ],

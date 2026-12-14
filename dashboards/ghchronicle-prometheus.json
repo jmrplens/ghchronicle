@@ -19493,7 +19493,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Tagged counts the versions that carry a tag a person can name, past the newest 500 a pass reads once a backfill has read the whole list. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19925,7 +19925,7 @@
           },
           "id": 167,
           "options": {
-            "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows every tagged package version, dated when it was published.\n\nThe exporter skips `gh_package_version`: a publication date is history, and the count of versions is already a field on `gh_package`, shown in the Packages table.\n\nEach row of it links to the item on GitHub.",
+            "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows every package version that carries a tag, dated when it was published.\n\nThe exporter skips `gh_package_version`: a publication date is history, and the count of versions is already a field on `gh_package`, shown in the Packages table.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
           },
           "targets": [],
