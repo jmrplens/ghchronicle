@@ -16,6 +16,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
@@ -538,5 +539,141 @@ func TestAReshapeLeftUnfinishedIsNeverFrozen(t *testing.T) {
 	}
 	if old := Shapes(p, in.State)["influxdb"]["gh_commit"]; len(old) > 0 {
 		t.Errorf("a table written back from a reshape's spool is handed the old shape %v", old)
+	}
+}
+
+// clearReshaper is a store that clears and reshapes, keeping the order it was
+// handed them in, and fails the reshape with reshapeErr.
+type clearReshaper struct {
+	order      []string
+	reshapeErr error
+}
+
+func (c *clearReshaper) Apply(_ context.Context, it Item) (Outcome, error) {
+	c.order = append(c.order, "clear "+it.Migration.ID)
+	return Outcome{Did: "set aside", Aside: it.Migration.Measurement + "-20261214T090000"}, nil
+}
+
+func (c *clearReshaper) Reshape(_ context.Context, it Item) (Outcome, error) {
+	c.order = append(c.order, "reshape "+it.Migration.ID)
+	if c.reshapeErr != nil {
+		return Outcome{}, c.reshapeErr
+	}
+	return Outcome{Did: "nothing held an old tag"}, nil
+}
+
+// TestARefillIsWrittenInTheShapeTheStoreHoldsOnceTheReshapesAreApplied: a
+// clear and a reshape of one measurement chosen in one -migrate -yes. The
+// clear sets the table aside and the reshape finds it empty, so the store
+// holds the new shape when the refill writes, and Settled, which tells the
+// run's sinks so, is called once the reshape is recorded and before the
+// refill: written in the old shape, the refill was a second row of every
+// comment beside what the next sweep writes. A reshape that failed leaves the
+// store in the old shape, and the refill is written in it.
+func TestARefillIsWrittenInTheShapeTheStoreHoldsOnceTheReshapesAreApplied(t *testing.T) {
+	withEntries(t, commentReshape)
+	for _, c := range []struct {
+		name      string
+		reshape   error
+		wantShape map[string]string
+	}{
+		{name: "reshaped", wantShape: nil},
+		{
+			name: "the reshape failed", reshape: fmt.Errorf("busy: %w", teardown.ErrUntouched),
+			wantShape: commentReshape.Carry,
+		},
+	} {
+		shapes := oldShape()
+		held := shapes["gh_discussion_comment"]
+		held.Old = []string{"is_answer", "author"}
+		shapes["gh_discussion_comment"] = held
+		in := upgradeInput(t, shapes, shapes, nil, "octocat")
+		Stamp(in.State, in.Config, in.Release)
+		p := Make(t.Context(), in)
+		clear, reshape := itemOf(t, p, "influxdb", comments), itemOf(t, p, "influxdb", commentReshape.ID)
+		if clear.Status != Pending || reshape.Status != Pending || len(clear.Refill) == 0 {
+			t.Fatalf("%s: the clear is %s and the reshape %s, want both pending", c.name, clear.Status, reshape.Status)
+		}
+		if old := Shapes(p, in.State)["influxdb"]["gh_discussion_comment"]; !maps.Equal(old, commentReshape.Carry) {
+			t.Fatalf("%s: before anything is applied the store is handed %v", c.name, old)
+		}
+		store := &clearReshaper{reshapeErr: c.reshape}
+		var events []string
+		var atRefill map[string]string
+		dest := in.State.Stores["influxdb"].Destination
+		var log bytes.Buffer
+		a := Applying{
+			Config: in.Config, State: in.State, Save: func() error { return nil },
+			Appliers: map[string]Applier{"influxdb": store},
+			Refill: func(context.Context, RefillWalk) error {
+				events = append(events, "refill")
+				return nil
+			},
+			Settled: func() {
+				events = append(events, "settled")
+				atRefill = Shapes(p, in.State)["influxdb"]["gh_discussion_comment"]
+			},
+			Now: time.Now, Log: slog.New(slog.NewTextHandler(&log, nil)),
+		}
+		if _, err := a.Apply(t.Context(), []Chosen{
+			{Store: "influxdb", Destination: dest, Item: reshape},
+			{Store: "influxdb", Destination: dest, Item: clear},
+		}); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if want := []string{"clear " + comments, "reshape " + commentReshape.ID}; !slices.Equal(store.order, want) {
+			t.Errorf("%s: the store was handed %v, want %v", c.name, store.order, want)
+		}
+		if !slices.Equal(events, []string{"settled", "refill"}) {
+			t.Errorf("%s: %v, want the sinks settled once and before the refill", c.name, events)
+		}
+		if !maps.Equal(atRefill, c.wantShape) {
+			t.Errorf("%s: the refill is written with %v put back, want %v", c.name, atRefill, c.wantShape)
+		}
+	}
+}
+
+// TestACarriedRowTakesTheShapeTheStoreHolds: a row carried back from a copy
+// is in the shape the store held when it was set aside; written into a store
+// reshaped since, each old tag goes into its field, which a field it already
+// holds keeps, a boolean where the entry says so, and into one that keeps the
+// old shape it stays a tag.
+func TestACarriedRowTakesTheShapeTheStoreHolds(t *testing.T) {
+	flag := Migration{
+		ID: "2.12.0/gh_contribution_day_repo/test_private", Release: release2120, Measurement: "gh_contribution_day_repo",
+		Kind: Reshape, OldTags: []string{"private"}, Families: []string{"account"}, Account: "user", Reach: Current,
+		Item: []string{"full_name"}, Carry: map[string]string{"private": "repo_private"},
+		CarryBool: []string{"repo_private"}, Why: "a test's boolean carry",
+	}
+	withEntries(t, commitReshape, flag)
+	points := []sink.Point{
+		{Measurement: "gh_commit", Tags: map[string]string{"sha": "a", "author": "zgy", "branch": "main"},
+			Fields: map[string]any{"additions": int64(1)}},
+		{Measurement: "gh_commit", Tags: map[string]string{"sha": "b", "author": "old", "branch": ""},
+			Fields: map[string]any{"commit_author": "new"}},
+		{Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r", "private": "true"},
+			Fields: map[string]any{"commits": int64(2)}},
+		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
+	}
+	got := InShape(points, nil)
+	want := []sink.Point{
+		{Measurement: "gh_commit", Tags: map[string]string{"sha": "a"},
+			Fields: map[string]any{"additions": int64(1), "commit_author": "zgy", "default_branch": "main"}},
+		{Measurement: "gh_commit", Tags: map[string]string{"sha": "b"}, Fields: map[string]any{"commit_author": "new"}},
+		{Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r"},
+			Fields: map[string]any{"commits": int64(2), "repo_private": true}},
+		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
+	}
+	for i := range want {
+		if !maps.Equal(got[i].Tags, want[i].Tags) || fmt.Sprint(got[i].Fields) != fmt.Sprint(want[i].Fields) {
+			t.Errorf("point %d became %v %v, want %v %v", i, got[i].Tags, got[i].Fields, want[i].Tags, want[i].Fields)
+		}
+	}
+	if points[0].Tags["author"] != "zgy" || points[0].Fields["commit_author"] != nil {
+		t.Errorf("the points handed in were changed: %v %v", points[0].Tags, points[0].Fields)
+	}
+	kept := InShape(points[:1], map[string]map[string]string{"gh_commit": commitReshape.Carry})
+	if kept[0].Tags["author"] != "zgy" || kept[0].Tags["branch"] != "main" {
+		t.Errorf("a store in the old shape is handed %v", kept[0].Tags)
 	}
 }

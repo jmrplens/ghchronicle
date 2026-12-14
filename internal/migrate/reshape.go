@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
@@ -209,6 +210,48 @@ func OldShapes() map[string]map[string]string {
 			out[m.Measurement] = map[string]string{}
 		}
 		maps.Copy(out[m.Measurement], m.Carry)
+	}
+	return out
+}
+
+// InShape is the points as a store holds them that keeps in the old shape
+// only the tags old names: of every other tag a Reshape entry made a field,
+// the point's tag is moved into its field, unless the point holds the field
+// already, a boolean where the entry says the collector writes one. What a
+// collector of this release writes carries none of them as tags; what is
+// carried back from a copy a clear set aside does, as the store held it when
+// it was set aside, and written through the sink of a store reshaped since it
+// would be a row in the old shape beside the new.
+func InShape(points []sink.Point, old map[string]map[string]string) []sink.Point {
+	out := make([]sink.Point, len(points))
+	for i, p := range points {
+		for _, m := range Registry {
+			if m.Kind != Reshape || m.Measurement != p.Measurement {
+				continue
+			}
+			for _, tag := range m.OldTags {
+				v, has := p.Tags[tag]
+				if !has || old[p.Measurement][tag] != "" {
+					continue
+				}
+				p.Tags = maps.Clone(p.Tags)
+				delete(p.Tags, tag)
+				field := m.Carry[tag]
+				if held, holds := p.Fields[field]; v == "" || holds && held != "" {
+					continue
+				}
+				p.Fields = maps.Clone(p.Fields)
+				if p.Fields == nil {
+					p.Fields = map[string]any{}
+				}
+				if slices.Contains(m.CarryBool, field) {
+					p.Fields[field] = v == "true"
+				} else {
+					p.Fields[field] = v
+				}
+			}
+		}
+		out[i] = p
 	}
 	return out
 }

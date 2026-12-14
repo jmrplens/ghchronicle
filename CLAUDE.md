@@ -275,7 +275,11 @@ fold, or `After`, a move of the same measurement it waits for, which
 items into one row with nothing to count them. Its `Reach` is `Current`, and
 like a move and a prune it is never applied on its own nor by the Action's
 ordinary runs, only by `-migrate -yes`, after the clears and the moves and
-before the prunes and renames, whose `dropSets` then read the new shape. A
+before the prunes and renames, whose `dropSets` then read the new shape; the
+refill follows them, and the run's sinks are first told the shape each store
+holds once they are recorded (`Applying.Settled`), a row carried back from a
+copy put in that shape (`migrate.InShape`), so a table cleared and reshaped in
+one run is refilled in the new shape. A
 `teardown.Reshaper` applies it: InfluxDB 3 through the rewrite engine with a
 spool of its own, `<state>-reshape-<measurement>.lp.gz` (`config.ReshapeFile`),
 whose state records its kind, so a move or a prune never finishes it; PostgreSQL

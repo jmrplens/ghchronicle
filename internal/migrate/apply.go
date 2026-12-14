@@ -138,6 +138,13 @@ type Applying struct {
 	// again: the write ledger's entries, and the cache file's claims about
 	// the families that write it.
 	Cleared func(c Chosen)
+	// Settled, when set, is called once every item before the refill is
+	// applied and recorded, and before the refill writes anything: what
+	// tells the run's sinks the shape and the instants each store holds now,
+	// so that the refill and what it carries back from a copy are written
+	// as the store holds them, the new shape in a store this run reshaped
+	// and the old one in a store it did not.
+	Settled func()
 	Now     func() time.Time
 	Log     *slog.Logger
 	// Resume is the sentence a failure ends with: how to try again.
@@ -157,7 +164,9 @@ var ErrNoRefill = errors.New("this build cannot read the history again: run a ba
 // unapplied for no reason of their own. The error is the refill's.
 //
 // The reshapes follow the clears and the moves, so that a reshape waiting for
-// a move finds it applied; the prunes and the renames follow every other
+// a move finds it applied, and precede the refill, which Settled tells the
+// shape each store holds once they are recorded: a table cleared and then
+// reshaped is empty, and refilled in the new shape; the prunes and the renames follow every other
 // item, since they compare rows by the identity this release writes, which
 // a reshaped table holds; and the moves and reshapes that wait for a rewrite
 // of their table follow them. In a store whose refill carries a
@@ -217,6 +226,9 @@ func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) 
 	done.Results = append(done.Results, a.prune(ctx, prunes)...)
 	done.Results = append(done.Results, heldBack...)
 	done.Results = append(done.Results, a.moved(ctx, waiting)...)
+	if a.Settled != nil {
+		a.Settled()
+	}
 	done.Refill = a.refill(ctx)
 	if len(carried) > 0 {
 		var held []Result
