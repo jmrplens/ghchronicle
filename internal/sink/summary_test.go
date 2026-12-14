@@ -1421,9 +1421,9 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 // Outside contributors panel says in Prometheus that a renamed account is
 // listed under both logins until the old series ages out.
 func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
-	labelled := map[string]bool{"gh_contributor": true}
+	named := map[string]bool{"gh_contributor": true}
 	for m, r := range promRules {
-		if r.mode == keepLast && !labelled[m] && (len(r.labels) > 0 || len(r.flags) > 0) {
+		if r.mode == keepLast && !named[m] && (len(r.labels) > 0 || len(r.flags) > 0) {
 			t.Errorf("%s keeps its newest reading and reads %v %v as labels", m, r.labels, r.flags)
 		}
 	}
