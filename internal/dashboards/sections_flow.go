@@ -96,8 +96,10 @@ const (
 // does a column the table has. So "Open issues the longest" is drawn between
 // the upgrade and the first issues pass that writes the table, and for good
 // in a store 2.12.0 no longer writes to. toPG reads status through to_jsonb
-// of the row.
-const issuesRead = "(SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status WHERE false)"
+// of the row. The author too, a field since 2.12.0 read in either shape (see
+// loginsRead), which toPG reads through to_jsonb as well.
+const issuesRead = "(SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status," +
+	` CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS "author" WHERE false)"`
 
 // What the panels call the same number wherever it appears. A stat, its
 // Prometheus query, its Graphite one and its Elasticsearch frame have to agree
@@ -138,7 +140,7 @@ const flowNumberTerm = "number.keyword"
 // flowAuthorTerm is the author as Elasticsearch keeps it: the term the pull
 // requests by author are counted under, and the one each open pull request
 // and issue is listed with.
-const flowAuthorTerm = "author.keyword"
+const flowAuthorTerm = "author_login.keyword"
 
 // flow is how much moved and how fast, and then which pull requests and
 // which people moved it.
@@ -338,15 +340,18 @@ func pullsAndReviewers(b *builder) []Panel {
 	// The number first and the sorted column beside it: on a phone those two
 	// and the repository are what fits, and the number is the cell the link
 	// hangs on.
+	// The author is a field since 2.12.0, read in either shape (loginsRead).
+	pullAuthor := loginOf("gh_pull_request", authorLogin)
+	fromPullsByAuthor := " FROM " + loginsRead("gh_pull_request", authorLogin) + " WHERE $__timeFilter(time) AND "
 	biggest := `SELECT number AS "Number", churn AS "Lines changed", repo AS "Repository",` +
-		` title AS "Title", time AS "Closed", author AS "Author",` +
+		` title AS "Title", time AS "Closed", ` + pullAuthor + ` AS "Author",` +
 		` author_association AS "Association", label_names AS "Labels",` +
 		` changed_files AS "Files", reviews AS "Reviews", seconds_to_merge AS "Time to merge",` +
 		` url AS "Link"` +
-		flowFromPulls + RF + " AND " + identified +
+		fromPullsByAuthor + RF + " AND " + identified +
 		" AND state = 'MERGED' ORDER BY churn DESC, full_name, number LIMIT 25"
-	authors := `SELECT author AS "Author", COUNT(*) AS "Pull requests"` +
-		flowFromPulls + RF + " AND " + identified +
+	authors := `SELECT ` + pullAuthor + ` AS "Author", COUNT(*) AS "Pull requests"` +
+		fromPullsByAuthor + RF + " AND " + identified +
 		" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
 	byRepo := `SELECT repo AS "Repository", COUNT(*) AS "Merged",` +
 		` median(CAST(seconds_to_merge AS DOUBLE)) AS "Time to merge",` +
@@ -357,14 +362,17 @@ func pullsAndReviewers(b *builder) []Panel {
 	// review on their own pull request is not reviewing it, so those rows
 	// read "own" rather than the reviewer's login. Otherwise the busiest
 	// reviewer on a solo account is the owner, replying to the bots.
+	// The reviewer is a field since 2.12.0, read in either shape.
+	reviewer := loginOf("gh_pull_request_review", reviewerName)
+	reviews := loginsRead("gh_pull_request_review", reviewerName)
 	who := "CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true'" +
-		" THEN reviewer || ' (bot)' ELSE reviewer END"
+		" THEN " + reviewer + " || ' (bot)' ELSE " + reviewer + " END"
 	reviewers := `SELECT ` + who + ` AS "Reviewer", COUNT(*) AS "Reviews",` +
 		` median(CAST(seconds_to_review AS DOUBLE)) AS "Wait"` +
-		" FROM gh_pull_request_review WHERE $__timeFilter(time) AND " + RF +
+		" FROM " + reviews + " WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20"
 	reviewsDay := flowSelect + timeBin + ", " + who + flowSeriesAlias +
-		" COUNT(*) AS reviews FROM gh_pull_request_review WHERE $__timeFilter(time)" +
+		" COUNT(*) AS reviews FROM " + reviews + " WHERE $__timeFilter(time)" +
 		" AND " + RF + flowByBucketAndSeries
 	reviewPath := rp("gh_pull_request_review", "seconds_to_review")
 
@@ -376,7 +384,7 @@ func pullsAndReviewers(b *builder) []Panel {
 		{"repo", "Repository"},
 		{"number", "Number"},
 		{"title", "Title"},
-		{"author", "Author"},
+		{"author_login", "Author"},
 		{"author_association", "Association"},
 		{"label_names", "Labels"},
 		{"churn", flowChurn},
@@ -390,7 +398,7 @@ func pullsAndReviewers(b *builder) []Panel {
 		`limit(sortByTotal(groupByNode(%s, %d, "sum")), 15)`,
 		counted(anyPath("churn")), gn(pr, "author"),
 	), "Author", []col{{"sum", "Pull requests"}})
-	authorsES, authorsEStf := esTbl(pr, []any{b.tm("author", 15)}, []any{b.mCount()},
+	authorsES, authorsEStf := esTbl(pr, []any{b.tmLogin("author_login", 15)}, []any{b.mCount()},
 		[]named{{flowAuthorTerm, "Author"}, {"n", "Pull requests"}},
 		[]string{ESF, esIdentified})
 
@@ -410,9 +418,9 @@ func pullsAndReviewers(b *builder) []Panel {
 		reviewPath, gn("gh_pull_request_review", "reviewer"),
 	), "Reviewer",
 		[]col{{"count", "Reviews"}, {"median", "Wait"}})
-	reviewersES, reviewersEStf := esTbl("gh_pull_request_review", []any{b.tm("reviewer", 20)},
+	reviewersES, reviewersEStf := esTbl("gh_pull_request_review", []any{b.tmLogin("reviewer_login", 20)},
 		[]any{b.mCount(), b.mPct("seconds_to_review", 50)},
-		[]named{{"reviewer.keyword", "Reviewer"}, {"n", "Reviews"}, {"w", "Wait"}},
+		[]named{{"reviewer_login.keyword", "Reviewer"}, {"n", "Reviews"}, {"w", "Wait"}},
 		[]string{ESF})
 
 	return append([]Panel{
@@ -431,14 +439,14 @@ func pullsAndReviewers(b *builder) []Panel {
 			},
 			GR: biggestGR, GRTF: biggestGRtf,
 			GRDesc: "Graphite names each row repository, number and author from the path. " + grRows,
-			ES:     biggestES, ESTF: biggestEStf, ESDesc: esNewest,
+			ES:     biggestES, ESTF: biggestEStf, ESDesc: esNewest + " " + esLoginNote,
 		}),
 		panel("barchart", "Pull requests by author", box{W: 8, H: 9, X: 16, Y: 20}, []Target{sqlT(authors)}, &P{
 			PromNote: cannot("pull requests per author over the range.",
 				"The exporter keeps only the repository and `state` on pull requests: "+
 					"an author label would be a series per contributor per state."),
 			GR: authorsGR, GRTF: authorsGRtf,
-			ES: authorsES, ESTF: authorsEStf,
+			ES: authorsES, ESTF: authorsEStf, ESDesc: esLoginNote,
 		}),
 		panel("table", "Pull requests by repository", box{W: 12, H: 8, X: 0, Y: 29}, []Target{sqlT(byRepo)}, &P{
 			Prom: []Target{
@@ -480,7 +488,7 @@ func pullsAndReviewers(b *builder) []Panel {
 			PromDesc:  sinceStart + " " + lastSweep,
 			Overrides: []any{barCell("Reviews", "short", 120), unitOf("Wait", "s", 120)},
 			GR:        reviewersGR, GRTF: reviewersGRtf, GRDesc: grSlot,
-			ES: reviewersES, ESTF: reviewersEStf,
+			ES: reviewersES, ESTF: reviewersEStf, ESDesc: esLoginNote,
 		}),
 		panel("timeseries", "Reviews over time", box{W: 24, H: 8, X: 0, Y: 37}, []Target{sqlTS(reviewsDay)}, &P{
 			Prom: []Target{daily(fmt.Sprintf(
@@ -491,8 +499,9 @@ func pullsAndReviewers(b *builder) []Panel {
 			SQLOpts:  seriesOpts,
 			GR: []Target{grq(perBucket(flowNonNull+reviewPath+")",
 				gn("gh_pull_request_review", "reviewer")))},
-			ES: []Target{b.esDaily("gh_pull_request_review", b.mCount(), "reviewer", "",
+			ES: []Target{b.esDaily("gh_pull_request_review", b.mCount(), "reviewer_login", "",
 				[]string{ESF}, "")},
+			ESDesc: esLoginNote,
 			Desc: bucketFollowsRange,
 		}),
 	}, append(stillOpen(b), reviewDebt(b)...)...)
@@ -662,12 +671,12 @@ func stillOpen(b *builder) []Panel {
 	// daily open rows behind it, and reading those as open listed three
 	// merged ones as open for hours.
 	openest := `SELECT x.number AS "Number", x.seconds_open AS "Open for", x.repo AS "Repository",` +
-		` x.title AS "Title", x.author AS "Author", x.label_names AS "Labels",` +
+		` x.title AS "Title", ` + loginOf("x", authorLogin) + ` AS "Author", x.label_names AS "Labels",` +
 		` x.comments AS "Comments", x.reviews AS "Reviews", f.fork AS "Fork",` +
 		` x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
-		flowFromPulls + RF + " AND " + identified +
-		") x" + repoFlagsJoin("x") +
+		" FROM " + loginsRead("gh_pull_request", authorLogin) + " WHERE $__timeFilter(time) AND " + RF + " AND " +
+		identified + ") x" + repoFlagsJoin("x") +
 		" WHERE x.rn = 1 AND x.state = 'OPEN' AND " + notArchived +
 		fmt.Sprintf(" ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT %d", openLongest)
 	// The twin for issues, read the same way: until this table no issue was
@@ -677,7 +686,7 @@ func stillOpen(b *builder) []Panel {
 	// Status is the issue's place in the repository's issue statuses, the
 	// newest row's like everything else here: GitHub keeps no history of it.
 	openIssues := `SELECT x.number AS "Number", x.seconds_open AS "Open for", x.repo AS "Repository",` +
-		` x.status AS "Status", x.author AS "Author", x.comments AS "Comments",` +
+		` x.status AS "Status", ` + loginOf("x", authorLogin) + ` AS "Author", x.comments AS "Comments",` +
 		` x.label_names AS "Labels", f.fork AS "Fork", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
 		" FROM " + issuesRead + " AS gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
@@ -701,7 +710,7 @@ func stillOpen(b *builder) []Panel {
 	openES, openEStf := esTbl("gh_pull_request",
 		slices.Concat(b.tmRepoBy(50, prAge), []any{
 			b.tmBy("number", openLongest, prAge), b.tm("url", 1),
-			b.tmNewest("title", prAge), b.tm("author", 1), b.tmNewest("label_names", prAge),
+			b.tmNewest("title", prAge), b.tmLogin("author_login", 1), b.tmNewest("label_names", prAge),
 		}),
 		[]any{prAge, b.mMax("comments"), b.mMax("reviews")},
 		[]named{
@@ -725,7 +734,7 @@ func stillOpen(b *builder) []Panel {
 	issueAge := b.mMax("seconds_open")
 	openIssuesES, openIssuesEStf := esTbl("gh_issue",
 		slices.Concat(b.tmRepoBy(50, issueAge), []any{
-			b.tmBy("number", openLongest, issueAge), b.tm("url", 1), b.tm("author", 1),
+			b.tmBy("number", openLongest, issueAge), b.tm("url", 1), b.tmLogin("author_login", 1),
 			b.tmNewest("status", issueAge), b.tmNewest("label_names", issueAge),
 		}),
 		[]any{issueAge, b.mMax("comments")},
@@ -788,7 +797,8 @@ func stillOpen(b *builder) []Panel {
 				linkOn("Number"),
 			},
 			GR: openGR, GRTF: openGRtf, GRDesc: grRows + " " + stillOpenNote + " " + noRepoFlagsHere,
-			ES: openES, ESTF: openEStf, ESDesc: stillOpenNote + " " + noRepoFlagsHere + " " + noForkColumn,
+			ES: openES, ESTF: openEStf,
+			ESDesc: stillOpenNote + " " + noRepoFlagsHere + " " + noForkColumn + " " + esLoginNote,
 		}),
 		panel("table", "Open issues the longest", box{W: 12, H: 8, X: 12, Y: 45}, []Target{sqlT(openIssues)}, &P{
 			PromNote: cannot("the twenty-five open issues that have waited longest, with "+
@@ -814,7 +824,7 @@ func stillOpen(b *builder) []Panel {
 			GR: openIssuesGR, GRTF: openIssuesGRtf,
 			GRDesc: grRows + " " + stillOpenNote + " " + noRepoFlagsHere,
 			ES:     openIssuesES, ESTF: openIssuesEStf,
-			ESDesc: stillOpenNote + " " + noRepoFlagsHere + " " + noForkColumn,
+			ESDesc: stillOpenNote + " " + noRepoFlagsHere + " " + noForkColumn + " " + esLoginNote,
 		}),
 	}
 }

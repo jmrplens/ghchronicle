@@ -457,7 +457,7 @@ func pgIssuesRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(q))))
+	s := pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q)))))
 	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
@@ -1932,6 +1932,8 @@ func (b *builder) esDaily(m string, met any, by, span string, where []string, re
 	case "":
 	case "repo":
 		buckets = b.tmRepo(esDailyTerms)
+	case reviewerName.field:
+		buckets = append(buckets, b.tmLogin(by, esDailyTerms))
 	default:
 		buckets = append(buckets, b.tm(by, esDailyTerms))
 	}

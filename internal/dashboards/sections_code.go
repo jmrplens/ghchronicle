@@ -80,10 +80,12 @@ func commitsAndChurn(b *builder) []Panel {
 		" GROUP BY 1, 2 ORDER BY 1"
 	// ref_name is a field: a name minted per pull request was a series per
 	// branch as the tag `ref`. One row here can name several branches, when
-	// one push moved them all in the same second.
+	// one push moved them all in the same second, and since 2.12.0 every
+	// actor of that second: who pushed is the field actor_login, read in
+	// either shape (loginsRead).
 	force := `SELECT repo AS "Repository", time AS "When", ref_name AS "Branch",` +
-		` actor AS "By" FROM gh_repo_activity WHERE $__timeFilter(time)` +
-		" AND " + RF + " AND activity = 'force_push' ORDER BY time DESC, full_name, actor LIMIT 25"
+		` ` + loginOf("gh_repo_activity", actorLogin) + ` AS "By" FROM ` + loginsRead("gh_repo_activity", actorLogin) +
+		" WHERE $__timeFilter(time) AND " + RF + ` AND activity = 'force_push' ORDER BY time DESC, full_name, "By" LIMIT 25`
 
 	totalM := fmt.Sprintf("github_commits_total{%s}", PF)
 	// The exporter serves a mean per commit and a count per sweep. Their
@@ -133,7 +135,7 @@ func commitsAndChurn(b *builder) []Panel {
 	forceGR, forceGRtf := gTbl(rowsOf(forcePath, gn(ra, "repo"), gn(ra, "actor")),
 		"Repository, by", []col{{"sum", codeForcePushes}})
 	forceES, forceEStf := b.esRaw(ra, 25, []named{
-		{"@timestamp", "When"}, {"repo", "Repository"}, {"ref_name", "Branch"}, {"actor", "By"},
+		{"@timestamp", "When"}, {"repo", "Repository"}, {"ref_name", "Branch"}, {"actor_login", "By"},
 	}, []string{"activity:force_push", ESF})
 
 	// One group of four rather than four tiles: on a phone each tile was its
@@ -287,7 +289,7 @@ func commitsAndChurn(b *builder) []Panel {
 			GRDesc: "Graphite has no way to sort by date, so this counts them per repository, " +
 				"branch and actor over the range, with no When column.",
 			GROver: []any{barCell(codeForcePushes, "short", 120)},
-			ES:     forceES, ESTF: forceEStf,
+			ES:     forceES, ESTF: forceEStf, ESDesc: esLoginNote,
 		}),
 	}
 }

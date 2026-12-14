@@ -2164,7 +2164,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The newest stargazers, one row each. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here.",
+          "description": "The newest stargazers, one row each; two stars given to one repository in the same second are one row naming both. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -2250,7 +2250,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT \"user\" AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, \"user\" LIMIT 50",
+              "rawSql": "SELECT COALESCE(gh_star.stargazer, gh_star.\"user\") AS \"User\", time AS \"Starred at\", repo AS \"Repository\", user_url AS \"Link\" FROM (SELECT * FROM gh_star UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS stargazer, CAST(NULL AS VARCHAR) AS \"user\" WHERE false) AS gh_star WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, \"User\" LIMIT 50",
               "refId": "A"
             }
           ],
@@ -2312,7 +2312,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1 GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
+              "rawSql": "SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
               "refId": "A"
             }
           ],
@@ -4067,7 +4067,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT number AS \"Number\", churn AS \"Lines changed\", repo AS \"Repository\", title AS \"Title\", time AS \"Closed\", author AS \"Author\", author_association AS \"Association\", label_names AS \"Labels\", changed_files AS \"Files\", reviews AS \"Reviews\", seconds_to_merge AS \"Time to merge\", url AS \"Link\" FROM gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL AND state = 'MERGED' ORDER BY churn DESC, full_name, number LIMIT 25",
+              "rawSql": "SELECT number AS \"Number\", churn AS \"Lines changed\", repo AS \"Repository\", title AS \"Title\", time AS \"Closed\", COALESCE(gh_pull_request.author_login, gh_pull_request.\"author\") AS \"Author\", author_association AS \"Association\", label_names AS \"Labels\", changed_files AS \"Files\", reviews AS \"Reviews\", seconds_to_merge AS \"Time to merge\", url AS \"Link\" FROM (SELECT * FROM gh_pull_request UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS \"author\" WHERE false) AS gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL AND state = 'MERGED' ORDER BY churn DESC, full_name, number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -4122,7 +4122,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT author AS \"Author\", COUNT(*) AS \"Pull requests\" FROM gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
+              "rawSql": "SELECT COALESCE(gh_pull_request.author_login, gh_pull_request.\"author\") AS \"Author\", COUNT(*) AS \"Pull requests\" FROM (SELECT * FROM gh_pull_request UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS \"author\" WHERE false) AS gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
               "refId": "A"
             }
           ],
@@ -4352,7 +4352,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN reviewer || ' (bot)' ELSE reviewer END AS \"Reviewer\", COUNT(*) AS \"Reviews\", median(CAST(seconds_to_review AS DOUBLE)) AS \"Wait\" FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
+              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS \"Reviewer\", COUNT(*) AS \"Reviews\", median(CAST(seconds_to_review AS DOUBLE)) AS \"Wait\" FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -4412,7 +4412,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN reviewer || ' (bot)' ELSE reviewer END AS series, COUNT(*) AS reviews FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS series, COUNT(*) AS reviews FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -4584,7 +4584,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.title AS \"Title\", x.author AS \"Author\", x.label_names AS \"Labels\", x.comments AS \"Comments\", x.reviews AS \"Reviews\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
+              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.title AS \"Title\", COALESCE(x.author_login, x.\"author\") AS \"Author\", x.label_names AS \"Labels\", x.comments AS \"Comments\", x.reviews AS \"Reviews\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM (SELECT * FROM gh_pull_request UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS \"author\" WHERE false) AS gh_pull_request WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -4744,7 +4744,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.status AS \"Status\", x.author AS \"Author\", x.comments AS \"Comments\", x.label_names AS \"Labels\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM (SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status WHERE false) AS gh_issue WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
+              "rawSql": "SELECT x.number AS \"Number\", x.seconds_open AS \"Open for\", x.repo AS \"Repository\", x.status AS \"Status\", COALESCE(x.author_login, x.\"author\") AS \"Author\", x.comments AS \"Comments\", x.label_names AS \"Labels\", f.fork AS \"Fork\", x.url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn FROM (SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status, CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS \"author\" WHERE false)\" AS gh_issue WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND number IS NOT NULL) x LEFT JOIN (SELECT repo, full_name, fork, archived FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn FROM gh_repo WHERE time \u003e now() - INTERVAL '7 days' AND repo IN (${repo:singlequote})) x WHERE rn = 1) f ON f.full_name = x.full_name WHERE x.rn = 1 AND x.state = 'OPEN' AND COALESCE(f.archived, 'false') \u003c\u003e 'true' ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT 25",
               "refId": "A"
             }
           ],
@@ -7418,7 +7418,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", time AS \"When\", ref_name AS \"Branch\", actor AS \"By\" FROM gh_repo_activity WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND activity = 'force_push' ORDER BY time DESC, full_name, actor LIMIT 25",
+              "rawSql": "SELECT repo AS \"Repository\", time AS \"When\", ref_name AS \"Branch\", COALESCE(gh_repo_activity.actor_login, gh_repo_activity.\"actor\") AS \"By\" FROM (SELECT * FROM gh_repo_activity UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS actor_login, CAST(NULL AS VARCHAR) AS \"actor\" WHERE false) AS gh_repo_activity WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND activity = 'force_push' ORDER BY time DESC, full_name, \"By\" LIMIT 25",
               "refId": "A"
             }
           ],
@@ -8375,7 +8375,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(1) AS v, SUM(SUM(1)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(forks) AS v, SUM(SUM(forks)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name, forks FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -8384,7 +8384,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; two forks of one repository made in the same second are one row naming both. The store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -8498,7 +8498,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT by AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1 ORDER BY time DESC, full_name, 1 LIMIT 25",
+              "rawSql": "SELECT COALESCE(gh_fork.forked_by, gh_fork.\"by\") AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS forked_by, CAST(NULL AS VARCHAR) AS \"by\" WHERE false) AS gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks \u003e 0 ORDER BY time DESC, full_name, 1 LIMIT 25",
               "refId": "A"
             }
           ],
@@ -14302,7 +14302,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
+          "description": "Every rule a push walked past in the range, and every one that stopped a push, dated when it was pushed. Ruleset rules and bypasses says who may walk past a rule; this is who did. Result is bypass for a push that went through anyway and fail for one the rule stopped. Source is ruleset, protected_branch for classic branch protection, which has no ruleset name, or a feature that judges pushes itself. Ruleset is the name the ruleset had when the row was last read; the row is the ruleset's id, so a rename moves the name and two rulesets of one name stay apart. One push that broke two rules is two rows, and pushes to one kind of ref in one second are one row, which counts them and names every pusher. GitHub keeps a month of this and lists it only to a repository's admins, so a range reaching further back than the collector has been running is empty there, and a repository the token does not administer is absent.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -14436,7 +14436,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", actor AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200",
+              "rawSql": "SELECT rule_type AS \"Rule\", time AS \"Pushed\", repo AS \"Repository\", COALESCE(gh_rule_failure.actor_login, gh_rule_failure.\"actor\") AS \"Actor\", result AS \"Result\", ruleset_name AS \"Ruleset\", source AS \"Source\", ref AS \"Ref\", reason AS \"Reason\", url AS \"Link\" FROM (SELECT * FROM gh_rule_failure UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS actor_login, CAST(NULL AS VARCHAR) AS \"actor\" WHERE false) AS gh_rule_failure WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, rule_type, source, ruleset_id, \"Actor\", ref LIMIT 200",
               "refId": "A"
             }
           ],
@@ -21038,7 +21038,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT sponsorable AS \"Sponsorable\", time AS \"Date\", direction AS \"Direction\", tier AS \"Tier\", amount_cents / 100.0 AS \"Amount\", CAST(active AS INT) AS \"Active\", CAST(one_time AS INT) AS \"One-time\", url AS \"Link\" FROM gh_sponsorship WHERE time \u003e now() - INTERVAL '30 years' ORDER BY time DESC, direction, sponsorable LIMIT 200",
+              "rawSql": "SELECT COALESCE(gh_sponsorship.party, gh_sponsorship.\"sponsorable\") AS \"Sponsorable\", time AS \"Date\", direction AS \"Direction\", tier AS \"Tier\", amount_cents / 100.0 AS \"Amount\", CAST(active AS INT) AS \"Active\", CAST(one_time AS INT) AS \"One-time\", url AS \"Link\" FROM (SELECT * FROM gh_sponsorship UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS party, CAST(NULL AS VARCHAR) AS \"sponsorable\" WHERE false) AS gh_sponsorship WHERE time \u003e now() - INTERVAL '30 years' ORDER BY time DESC, direction, \"Sponsorable\" LIMIT 200",
               "refId": "A"
             }
           ],

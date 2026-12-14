@@ -466,12 +466,16 @@ func sponsorship(b *builder) []Panel {
 	// first: 100 from each of the two connections and both land in this one
 	// table, so a hundred would drop the older half of a busy maintainer's
 	// history while the description above it promises every sponsorship.
-	sponsorships := `SELECT sponsorable AS "Sponsorable", time AS "Date",` +
+	// The other party is the field party since 2.12.0, read in either shape
+	// (loginsRead): a rename and a change of privacy each wrote the
+	// sponsorship again beside itself as the tag sponsorable.
+	sponsorships := `SELECT ` + loginOf(sp, partyLogin) + ` AS "Sponsorable", time AS "Date",` +
 		` direction AS "Direction", tier AS "Tier",` +
 		` amount_cents / 100.0 AS "Amount",` +
 		` CAST(active AS INT) AS "Active", CAST(one_time AS INT) AS "One-time",` +
 		` url AS "Link"` +
-		profileFrom + sp + " WHERE " + wholeHistory + " ORDER BY time DESC, direction, sponsorable LIMIT 200"
+		profileFrom + loginsRead(sp, partyLogin) + " WHERE " + wholeHistory +
+		` ORDER BY time DESC, direction, "Sponsorable" LIMIT 200`
 	tiers := `SELECT tier AS "Tier", price_cents / 100.0 AS "Price",` +
 		` CAST(one_time AS INT) AS "One-time", CAST(retired AS INT) AS "Retired",` +
 		` age_days AS "Age", url AS "Link" FROM (` +
@@ -494,7 +498,7 @@ func sponsorship(b *builder) []Panel {
 	spES, spEStf := b.esRaw(sp, 200, []named{
 		{"@timestamp", "Date"},
 		{"direction", "Direction"},
-		{"sponsorable", "Sponsorable"},
+		{"party", "Sponsorable"},
 		{"tier", "Tier"},
 		{"amount_cents", "Amount (cents)"},
 		{"active", "Active"},
@@ -584,7 +588,8 @@ func sponsorship(b *builder) []Panel {
 			GRDesc: "Graphite has no way to list by date, so this is the price of the tier each " +
 				"sponsorship was made at, named direction and sponsorable from the path. " + grRows + " " + grRange,
 			ES: spES, ESTF: spEStf,
-			ESDesc: "Elasticsearch lists the documents themselves, newest first. " + esCents + " " + esRange,
+			ESDesc: "Elasticsearch lists the documents themselves, newest first. " + esCents + " " + esRange +
+				" " + esLoginNote,
 		}),
 		panel("table", "Sponsorship tiers", box{W: 12, H: 10, X: 12, Y: 4}, []Target{sqlT(tiers)}, &P{
 			Prom: []Target{

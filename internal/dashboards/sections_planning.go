@@ -38,24 +38,25 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
 		" FROM gh_milestone WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
-	forks := topRepoSeries("gh_fork", "1", "forks", RF+" AND "+forkCounted)
+	forks := topRepoSeries("gh_fork", "forks", "forks", RF+" AND "+forkCounted)
 	// Idle is computed rather than stored: the row is dated when the fork was
 	// created and `seconds_to_push` says how long after that its last push
 	// came, so the time since that push is the row's own age less that. The
 	// collector used to store the idle days themselves, which meant one more
 	// day every day written back on to a row dated years ago.
 	forkIdle := `date_part('epoch', now() - time) - seconds_to_push AS "Idle"`
-	forkTbl := `SELECT by AS "By", time AS "Forked", repo AS "Repository",` +
+	// Who made it is a field since 2.12.0, read in either shape (loginsRead).
+	forkTbl := `SELECT ` + loginOf("gh_fork", forkedBy) + ` AS "By", time AS "Forked", repo AS "Repository",` +
 		` advanced AS "` + planningPushedTo + `", ` + forkIdle + `,` +
 		` url AS "Link"` +
-		" FROM gh_fork WHERE $__timeFilter(time) AND " + RF + " AND " + forkCounted +
+		" FROM " + loginsRead("gh_fork", forkedBy) + " WHERE $__timeFilter(time) AND " + RF + " AND " + forkListed +
 		" ORDER BY time DESC, full_name, 1 LIMIT 25"
 	// seconds_to_answer is a field only once a discussion has been answered:
 	// InfluxDB creates the column on first write, and naming it before then
 	// fails the whole query. Same reason the milestone due date is not shown.
 	lb, ms, fk := "gh_label", "gh_milestone", "gh_fork"
-	// The forks GitHub counts, as Elasticsearch filters them.
-	const esForkCounted = "listed:true AND forks:1"
+	// The forks GitHub counts, as Elasticsearch adds them up and lists them.
+	const esForkCounted, esForkListed = "listed:*", "listed:true AND forks:>0"
 
 	labelsGR, labelsGRtf := gTbl(rowsOf(fmt.Sprintf(
 		`limit(sortByMaxima(keepLastValue(%s)), 25)`, rp(lb, "used"),
@@ -98,12 +99,12 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		"By, repository", []col{{"lastNotNull", planningPushedAfter}})
 	forkES, forkEStf := b.esRaw(fk, 25, []named{
 		{panelESTime, "Forked"},
-		{"by", "By"},
+		{"forked_by", "By"},
 		{"repo", "Repository"},
 		{"advanced", planningPushedTo},
 		{"seconds_to_push", planningPushedAfter},
 		{"url", "Link"},
-	}, []string{ESF, esForkCounted})
+	}, []string{ESF, esForkListed})
 	return []Panel{
 		panel("table", "Labels", box{W: 12, H: 8, X: 0, Y: 0}, []Target{sqlT(labels)}, &P{
 			Prom: func() []Target {
@@ -174,7 +175,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 				"fork GitHub does not count; a fork deleted before 2.12.0 was never read " +
 				"again and still counts 1.",
 			GR:     []Target{grq(grOther(topSeriesKept, perRepoBucket(nonNull(rp(fk, "forks")), fk)))},
-			ES:     []Target{b.esDaily(fk, b.mCount(), "repo", "", []string{ESF, esForkCounted}, "")},
+			ES:     []Target{b.esDaily(fk, b.mSum("forks"), "repo", "", []string{ESF, esForkCounted}, "")},
 			ESDesc: esUnfolded(esDailyTerms, "repositories", "series"),
 		}),
 		panel("table", "Forks", box{W: 12, H: 8, X: 12, Y: 8}, []Target{sqlT(forkTbl)}, &P{
@@ -190,8 +191,9 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 
 			// The count ahead of the share of it that was pushed to.
 			PromAt: map[string]string{"Forks": planningPushedTo},
-			Desc: "The forks GitHub counts of these repositories, forked in the range; " +
-				"the store keeps the deleted ones and those of hidden accounts with " +
+			Desc: "The forks GitHub counts of these repositories, forked in the range; two " +
+				"forks of one repository made in the same second are one row naming both. " +
+				"The store keeps the deleted ones and those of hidden accounts with " +
 				"`listed` false or `hidden` true. Whether a " +
 				"fork was ever pushed to separates a derivative from a bookmark, " +
 				"which most forks are. Idle is the time since that push, counted from the " +
@@ -229,7 +231,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 				"row's own date from now, so in place of Idle the column is how long after " +
 				"the fork its last push came. A negative is a fork nobody has pushed to, which inherits the " +
 				"parent's own last push and is most of them; Pushed to says the same thing " +
-				"as a word.",
+				"as a word. " + esLoginNote,
 		}),
 	}
 }
@@ -371,7 +373,10 @@ func discussionAndComments(b *builder) []Panel {
 			PromDesc: sinceStart,
 			GR: []Target{grq(grOther(topSeriesKept, perBucket(nonNull(rp("gh_issue_event", "events")),
 				gn("gh_issue_event", "event"))))},
-			ES:     []Target{b.esDaily("gh_issue_event", b.mCount(), "event", "", []string{ESF}, "")},
+			// A sum of events and not a count of documents: the events of
+			// one type on one repository in one second are one document
+			// that counts them since 2.12.0.
+			ES:     []Target{b.esDaily("gh_issue_event", b.mSum("events"), "event", "", []string{ESF}, "")},
 			ESDesc: esUnfolded(esDailyTerms, "transitions", "series"),
 		}),
 		panel("table", "Comments left", box{W: 12, H: 8, X: 12, Y: 24}, []Target{sqlT(
