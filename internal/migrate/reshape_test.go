@@ -305,7 +305,6 @@ func TestShapesInEveryKindOfStore(t *testing.T) {
 	if slices.Contains(Undecided(p, in.State)["elasticsearch"], "gh_commit") {
 		t.Error("a store the record settles is still held back")
 	}
-
 }
 
 // TestTheSQLFileAndTelegrafKeepTheOldShapeUntilTheReshapeIsRecorded: what
@@ -590,9 +589,9 @@ func TestARefillIsWrittenInTheShapeTheStoreHoldsOnceTheReshapesAreApplied(t *tes
 		in := upgradeInput(t, shapes, shapes, nil, "octocat")
 		Stamp(in.State, in.Config, in.Release)
 		p := Make(t.Context(), in)
-		clear, reshape := itemOf(t, p, "influxdb", comments), itemOf(t, p, "influxdb", commentReshape.ID)
-		if clear.Status != Pending || reshape.Status != Pending || len(clear.Refill) == 0 {
-			t.Fatalf("%s: the clear is %s and the reshape %s, want both pending", c.name, clear.Status, reshape.Status)
+		cleared, reshape := itemOf(t, p, "influxdb", comments), itemOf(t, p, "influxdb", commentReshape.ID)
+		if cleared.Status != Pending || reshape.Status != Pending || len(cleared.Refill) == 0 {
+			t.Fatalf("%s: the clear is %s and the reshape %s, want both pending", c.name, cleared.Status, reshape.Status)
 		}
 		if old := Shapes(p, in.State)["influxdb"]["gh_discussion_comment"]; !maps.Equal(old, commentReshape.Carry) {
 			t.Fatalf("%s: before anything is applied the store is handed %v", c.name, old)
@@ -617,7 +616,7 @@ func TestARefillIsWrittenInTheShapeTheStoreHoldsOnceTheReshapesAreApplied(t *tes
 		}
 		if _, err := a.Apply(t.Context(), []Chosen{
 			{Store: "influxdb", Destination: dest, Item: reshape},
-			{Store: "influxdb", Destination: dest, Item: clear},
+			{Store: "influxdb", Destination: dest, Item: cleared},
 		}); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -647,21 +646,31 @@ func TestACarriedRowTakesTheShapeTheStoreHolds(t *testing.T) {
 	}
 	withEntries(t, commitReshape, flag)
 	points := []sink.Point{
-		{Measurement: "gh_commit", Tags: map[string]string{"sha": "a", "author": "zgy", "branch": "main"},
-			Fields: map[string]any{"additions": int64(1)}},
-		{Measurement: "gh_commit", Tags: map[string]string{"sha": "b", "author": "old", "branch": ""},
-			Fields: map[string]any{"commit_author": "new"}},
-		{Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r", "private": "true"},
-			Fields: map[string]any{"commits": int64(2)}},
+		{
+			Measurement: "gh_commit", Tags: map[string]string{"sha": "a", "author": "zgy", "branch": "main"},
+			Fields: map[string]any{"additions": int64(1)},
+		},
+		{
+			Measurement: "gh_commit", Tags: map[string]string{"sha": "b", "author": "old", "branch": ""},
+			Fields: map[string]any{"commit_author": "new"},
+		},
+		{
+			Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r", "private": "true"},
+			Fields: map[string]any{"commits": int64(2)},
+		},
 		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
 	}
 	got := InShape(points, nil)
 	want := []sink.Point{
-		{Measurement: "gh_commit", Tags: map[string]string{"sha": "a"},
-			Fields: map[string]any{"additions": int64(1), "commit_author": "zgy", "default_branch": "main"}},
+		{
+			Measurement: "gh_commit", Tags: map[string]string{"sha": "a"},
+			Fields: map[string]any{"additions": int64(1), "commit_author": "zgy", "default_branch": "main"},
+		},
 		{Measurement: "gh_commit", Tags: map[string]string{"sha": "b"}, Fields: map[string]any{"commit_author": "new"}},
-		{Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r"},
-			Fields: map[string]any{"commits": int64(2), "repo_private": true}},
+		{
+			Measurement: "gh_contribution_day_repo", Tags: map[string]string{"full_name": "o/r"},
+			Fields: map[string]any{"commits": int64(2), "repo_private": true},
+		},
 		{Measurement: "gh_star", Tags: map[string]string{"user": "octocat"}},
 	}
 	for i := range want {

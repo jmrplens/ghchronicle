@@ -210,7 +210,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 			Config: m.cfg, State: m.state, Save: m.state.Save, Appliers: ways, Refill: refill,
 			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: m.log,
 			Settled: settleStores(m.sinks, start.Plan, m.state, m.log),
-			Resume: "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
+			Resume:  "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
 		}.Apply(ctx, chosen)
 	}
 	purge.Now = time.Now()

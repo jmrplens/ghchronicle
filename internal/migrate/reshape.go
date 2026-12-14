@@ -231,34 +231,40 @@ func InShape(points []sink.Point, old map[string]map[string]string) []sink.Point
 	out := make([]sink.Point, len(points))
 	for i, p := range points {
 		for _, m := range Registry {
-			if m.Kind != Reshape || m.Measurement != p.Measurement {
-				continue
-			}
-			for _, tag := range m.OldTags {
-				v, has := p.Tags[tag]
-				if !has || old[p.Measurement][tag] != "" {
-					continue
-				}
-				p.Tags = maps.Clone(p.Tags)
-				delete(p.Tags, tag)
-				field := m.Carry[tag]
-				if held, holds := p.Fields[field]; v == "" || holds && held != "" {
-					continue
-				}
-				p.Fields = maps.Clone(p.Fields)
-				if p.Fields == nil {
-					p.Fields = map[string]any{}
-				}
-				if slices.Contains(m.CarryBool, field) {
-					p.Fields[field] = v == "true"
-				} else {
-					p.Fields[field] = v
-				}
+			if m.Kind == Reshape && m.Measurement == p.Measurement {
+				p = m.intoFields(p, old[p.Measurement])
 			}
 		}
 		out[i] = p
 	}
 	return out
+}
+
+// intoFields is the point with each of the entry's old tags it carries, but
+// those kept named, moved into its field, as InShape says.
+func (m Migration) intoFields(p sink.Point, kept map[string]string) sink.Point {
+	for _, tag := range m.OldTags {
+		v, has := p.Tags[tag]
+		if !has || kept[tag] != "" {
+			continue
+		}
+		p.Tags = maps.Clone(p.Tags)
+		delete(p.Tags, tag)
+		field := m.Carry[tag]
+		if held, holds := p.Fields[field]; v == "" || holds && held != "" {
+			continue
+		}
+		p.Fields = maps.Clone(p.Fields)
+		if p.Fields == nil {
+			p.Fields = map[string]any{}
+		}
+		if slices.Contains(m.CarryBool, field) {
+			p.Fields[field] = v == "true"
+		} else {
+			p.Fields[field] = v
+		}
+	}
+	return p
 }
 
 // Shapes says, by the sink's name and then by measurement, which tags of an
