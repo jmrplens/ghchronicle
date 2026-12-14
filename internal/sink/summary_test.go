@@ -1213,14 +1213,15 @@ func TestKeptTagsLeavesOutAnEmptyValue(t *testing.T) {
 
 // TestPromoteWritesEachKindOfFieldAsItsText writes a number in full decimal,
 // never rounded to one digit, and adds no label for an empty string, a missing
-// field or a value that is not a number.
+// field or a value that is not a number, and a field labelAs names under that
+// label.
 func TestPromoteWritesEachKindOfFieldAsItsText(t *testing.T) {
 	tags := map[string]string{}
 	promote(tags, map[string]any{
 		"parent": 12345, "share": 0.25, "answered": false, "state": "open",
 		"empty": "", "when": time.Unix(1, 0),
-	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"})
-	want := map[string]string{"parent": "12345", "share": "0.25", "answered": "false", "state": "open"}
+	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"}, map[string]string{"state": "status"})
+	want := map[string]string{"parent": "12345", "share": "0.25", "answered": "false", "status": "open"}
 	if !maps.Equal(tags, want) {
 		t.Errorf("labels = %v, want %v", tags, want)
 	}
@@ -1405,23 +1406,24 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 }
 
 // TestAReadingKeptCarriesNoLabelThatMoves: a keepLast rule publishes the
-// newest reading of a series, and the OTLP sink republishes every series it
-// ever sent for as long as it runs. A field read as a label there, which an
-// owner can change in place, would leave the series of its old value beside
-// the new one with its numbers frozen: gh_org_app with its selection of
-// repositories as a label drew the app twice once it moved from selected to
-// all, and gh_pages with its certificate's state would have listed a renewed
-// site twice, once with its old alarm. A count may carry one, since its
-// running total is the history.
+// newest reading of a series. A field read as a label there, which an owner
+// can change in place, is a value of the series and not its key (currentKey),
+// so the OTLP sink and the exporter replace the series when it moves; up to
+// 2.11.0 they kept the series of the old value beside the new one with its
+// numbers frozen, and gh_org_app with its selection of repositories as a
+// label drew the app twice once it moved from selected to all. A range query
+// over Prometheus's own history still sees both series across the change,
+// so a reading kept takes a label only where its panel reads the newest
+// value alone. A count may carry one, since its running total is the
+// history.
 //
-// gh_contributor is the one exception, and its labels are what its panel
-// needs: the login names the person beside the id the series is keyed by,
-// and bot and own leave GitHub's apps and the account out. bot and own never
-// move for one id; the login moves only when the account is renamed, and the
-// Outside contributors panel says in Prometheus that a renamed account is
-// listed under both logins until the old series ages out.
+// gh_contributor and gh_milestone are the exceptions, and their labels are
+// what their panels name: the login names the person beside the id the
+// series is keyed by, and bot and own leave GitHub's apps and the account
+// out; a milestone's state is the State column of a table of the newest
+// readings, and was a tag until 2.12.0.
 func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
-	named := map[string]bool{"gh_contributor": true}
+	named := map[string]bool{"gh_contributor": true, "gh_milestone": true}
 	for m, r := range promRules {
 		if r.mode == keepLast && !named[m] && (len(r.labels) > 0 || len(r.flags) > 0) {
 			t.Errorf("%s keeps its newest reading and reads %v %v as labels", m, r.labels, r.flags)

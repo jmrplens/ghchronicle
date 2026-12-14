@@ -482,8 +482,8 @@ func contributorsTable(b *builder) Panel {
 		PromDesc: "A contributor a later list no longer names is never pushed again: the " +
 			"exporter drops it a day after the last sweep that listed it, and the OTLP sink " +
 			"sends it again until the process restarts, so until then it is still here. " +
-			"The login is a label here, so a renamed account is listed under both logins " +
-			"for as long, until the series of the old one ages out the same way.",
+			"The login is a label here, a value of the series and not its key, so a renamed " +
+			"account is listed under its newest login from the first sweep that lists it.",
 		Overrides: []any{
 			width("Contributor", 200), repoColumn(), barCell("Commits", "short", 130),
 			linkOn("Contributor"),

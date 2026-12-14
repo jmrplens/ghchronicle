@@ -201,7 +201,7 @@ func (o *OTLP) Write(ctx context.Context, points []Point) (int, error) {
 		points, taken = o.reducer.Reduce(points)
 		o.mu.Lock()
 		for _, p := range points {
-			o.state[p.Measurement+"|"+tagKey(p.Tags)] = p
+			o.state[currentKey(p)] = p
 		}
 		o.mu.Unlock()
 	}

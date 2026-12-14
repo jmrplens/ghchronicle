@@ -97,12 +97,12 @@ func TestPromForgetsASeriesNobodyWrites(t *testing.T) {
 	}
 }
 
-// TestPromServesARenamedContributorUnderBothLoginsUntilTheOldGoesStale pins
-// what the Outside contributors panel's Prometheus description says: the
-// login is a label, so a contributor renamed between two sweeps opens a
-// second series beside the first, which the exporter serves until it is a
-// day old. The stores that keep rows key the row by the id and see one.
-func TestPromServesARenamedContributorUnderBothLoginsUntilTheOldGoesStale(t *testing.T) {
+// TestPromServesARenamedContributorUnderItsNewestLogin pins what the Outside
+// contributors panel's Prometheus description says: the login is a label of
+// a reading kept, a value of the series and not its key, so a contributor
+// renamed between two sweeps replaces its one series rather than opening a
+// second beside it, as the stores that keep rows key the row by the id.
+func TestPromServesARenamedContributorUnderItsNewestLogin(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	listed := func(login string, at time.Time) Point {
@@ -125,22 +125,8 @@ func TestPromServesARenamedContributorUnderBothLoginsUntilTheOldGoesStale(t *tes
 		t.Fatal(err)
 	}
 	got := exposition(t, p)
-	if !strings.Contains(got, `login="before"`) || !strings.Contains(got, `login="after"`) {
-		t.Fatalf("exposition =\n%s\nwant the contributor under both logins until the old series goes stale", got)
-	}
-	p.mu.Lock()
-	for key, s := range p.samples {
-		if s.labels["login"] == "before" {
-			s.seen = s.seen.Add(-2 * p.Stale)
-			p.samples[key] = s
-		}
-	}
-	p.mu.Unlock()
-	if _, err := p.Write(t.Context(), []Point{listed("after", day.AddDate(0, 0, 2))}); err != nil {
-		t.Fatal(err)
-	}
-	if got = exposition(t, p); strings.Contains(got, `login="before"`) || !strings.Contains(got, `login="after"`) {
-		t.Errorf("exposition =\n%s\nwant only the new login once the old series is stale", got)
+	if strings.Contains(got, `login="before"`) || strings.Count(got, `login="after"`) != 4 {
+		t.Errorf("exposition =\n%s\nwant the contributor once in each of its four metrics, under its newest login", got)
 	}
 }
 

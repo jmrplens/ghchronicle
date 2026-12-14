@@ -65,12 +65,21 @@ type rule struct {
 	// for ever. Here every gauge is stamped at the sweep and nothing is keyed
 	// by the past, so the same value can be a label without a row ever
 	// doubling, and it has to be one for "alerts by state" to exist at all.
-	// That holds for a count, whose running total is the history; a reading
-	// kept is not, since the series a label left behind keeps its last value
-	// for as long as the OTLP sink republishes it, so a keepLast rule takes
-	// none (TestAReadingKeptCarriesNoLabelThatMoves), but gh_contributor,
-	// whose login and markers are what its panel names and filters by.
+	// That holds for a count, whose running total is the history, and a
+	// label there is a series of its own on purpose. For a reading kept a
+	// label is a value of the series and not its key (currentKey): the
+	// newest point replaces the series, labels and all, so a milestone that
+	// closes replaces its open series rather than leaving it republished by
+	// the OTLP sink with its numbers frozen. A range query still sees both
+	// series over the change, so a keepLast rule takes one only where its
+	// panel reads the newest value (TestAReadingKeptCarriesNoLabelThatMoves):
+	// gh_contributor's login and markers, and gh_milestone's state.
 	labels []string
+	// labelAs names, for a field in labels, the label it is published as
+	// when that is not the field's own name: a tag a reshape made a field
+	// keeps the label it had, so no Prometheus series changes at the
+	// upgrade. gh_milestone's milestone_state is still the label state.
+	labelAs map[string]string
 	// flags lists boolean fields read as a label only when true, a marker on
 	// the few rows it sets apart: false and absent are one series. As a label
 	// of each value, the field a release adds would give every series it
@@ -358,8 +367,15 @@ var promRules = map[string]rule{
 	// label is called what the field is.
 	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "alert_severity"}},
 	"gh_label":                 {mode: keepLast, keep: []string{"owner", "repo", "full_name", "label"}},
-	"gh_milestone":             {mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone", "state"}},
-	"gh_contribution_year":     {mode: keepLast, keep: []string{"user", "year"}},
+	// A milestone's state is a field since 2.12.0, a value of its series
+	// here: the newest reading replaces the series, so a milestone closed
+	// while the process runs is one series, closed, and the label keeps
+	// its name.
+	"gh_milestone": {
+		mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone"},
+		labels: []string{"milestone_state"}, labelAs: map[string]string{"milestone_state": "state"},
+	},
+	"gh_contribution_year": {mode: keepLast, keep: []string{"user", "year"}},
 
 	// Lifetime counts, which are already one row each: the exporter serves
 	// them as they are. This is the one family that needs no reduction,
@@ -702,20 +718,25 @@ func (rd *Reducer) fold(s *series, p Point) {
 		name = r.as
 	}
 	tags := keptTags(p.Tags, r.keep)
-	promote(tags, p.Fields, r.labels)
+	// A reading kept is keyed by its kept tags alone: its labels are values
+	// of the series, taken from the newest point (see labels).
+	key := name + "|" + tagKey(tags)
+	promote(tags, p.Fields, r.labels, r.labelAs)
 	for _, k := range r.flags {
 		if p.Fields[k] == true {
 			tags[k] = "true"
 		}
 	}
-	key := name + "|" + tagKey(tags)
+	if r.mode != keepLast {
+		key = name + "|" + tagKey(tags)
+	}
 
 	a := s.at(key, name, r, tags)
 	a.n++
 	switch r.mode {
 	case keepLast:
 		if p.Time.After(a.newest) || a.last == nil {
-			a.newest, a.last = p.Time, p.Fields
+			a.newest, a.last, a.tags = p.Time, p.Fields, tags
 		}
 	case count:
 		a.total = rd.countDistinct(key, p)
@@ -738,10 +759,11 @@ func keptTags(tags map[string]string, keep []string) map[string]string {
 }
 
 // promote copies the fields a rule names into the reduced label set, as
-// text: a string as it is, a boolean as true or false, a number in decimal.
-// A field the point does not carry, or carries empty, adds no label, the
-// same way keptTags treats a tag.
-func promote(tags map[string]string, fields map[string]any, labels []string) {
+// text: a string as it is, a boolean as true or false, a number in decimal,
+// each under the label as names for it, or its own name. A field the point
+// does not carry, or carries empty, adds no label, the same way keptTags
+// treats a tag.
+func promote(tags map[string]string, fields map[string]any, labels []string, as map[string]string) {
 	for _, k := range labels {
 		v, ok := fields[k]
 		if !ok {
@@ -758,10 +780,37 @@ func promote(tags map[string]string, fields map[string]any, labels []string) {
 				text = strconv.FormatFloat(n, 'g', -1, 64)
 			}
 		}
-		if text != "" {
-			tags[k] = text
+		if text == "" {
+			continue
 		}
+		if label := as[k]; label != "" {
+			tags[label] = text
+			continue
+		}
+		tags[k] = text
 	}
+}
+
+// currentKey is what a reduced point replaces in a sink that keeps the
+// current state, the OTLP sink's republished series and the exporter's page:
+// the measurement and its labels, less those a reading kept holds as values
+// (see labels). Keyed by every label, a milestone closed while the process
+// ran left its open series beside the closed one, republished until a
+// restart. A count is keyed by every label, each one a series on purpose.
+func currentKey(p Point) string {
+	r, known := promRules[p.Measurement]
+	if !known || r.mode != keepLast || len(r.labels)+len(r.flags) == 0 {
+		return p.Measurement + "|" + tagKey(p.Tags)
+	}
+	kept := maps.Clone(p.Tags)
+	for _, k := range r.labels {
+		delete(kept, k)
+		delete(kept, r.labelAs[k])
+	}
+	for _, k := range r.flags {
+		delete(kept, k)
+	}
+	return p.Measurement + "|" + tagKey(kept)
 }
 
 // countDistinct remembers this item under its reduced series and reports how
