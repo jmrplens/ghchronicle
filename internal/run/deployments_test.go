@@ -3,7 +3,6 @@ package run
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -65,8 +64,13 @@ func (s *deployServer) serve(w http.ResponseWriter, req *http.Request) {
 		}
 		data[alias] = map[string]any{"deployments": conn}
 	}
+	body, err := json.Marshal(map[string]any{"data": data})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	_, _ = w.Write(body)
 }
 
 // asked is the queries since the n-th, and how many of them follow a cursor
@@ -220,11 +224,11 @@ func TestABackfillSettlesTheBatchMarksWithTheBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Progress = progress
-	down := fmt.Errorf("503 Service Unavailable")
+	down := errors.New("503 Service Unavailable")
 	store := &captured{name: "store", fail: func() error { return down }}
 	r.Sinks = []sink.Sink{store}
-	if err := r.Once(t.Context()); err != nil {
-		t.Fatal(err)
+	if onceErr := r.Once(t.Context()); onceErr != nil {
+		t.Fatal(onceErr)
 	}
 	if store.measured("gh_deployment") == 0 {
 		t.Fatal("the backfill offered no deployment, so this proves nothing")
@@ -241,8 +245,8 @@ func TestABackfillSettlesTheBatchMarksWithTheBatch(t *testing.T) {
 	}
 	r2.Progress = progress2
 	r2.Sinks = []sink.Sink{&captured{name: "store"}}
-	if err := r2.Once(t.Context()); err != nil {
-		t.Fatal(err)
+	if onceErr := r2.Once(t.Context()); onceErr != nil {
+		t.Fatal(onceErr)
 	}
 	if _, read := r2.State.DeploymentsRead["o/shipped"]; !read {
 		t.Errorf("a backfill whose batch every sink took did not record the list it walked to the end: %v", r2.State.DeploymentsRead)

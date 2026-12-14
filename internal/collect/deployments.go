@@ -379,91 +379,114 @@ func (d Deployments) Collect(ctx context.Context, c *ghapi.Client, now time.Time
 // which repositories have deployed at all, which the runner keeps so the
 // next pass asks each repository the cheapest way that loses nothing.
 func (d Deployments) Walked(ctx context.Context, c *ghapi.Client, _ time.Time) ([]sink.Point, DeploymentLists, error) {
-	lists := DeploymentLists{Deployed: map[string]bool{}}
 	if len(d.Repos) == 0 {
-		return nil, lists, nil
+		return nil, DeploymentLists{Deployed: map[string]bool{}}, nil
 	}
-	first := d.First
-	if first <= 0 {
-		first = 100
-	}
-	statusBatch := d.StatusBatch
-	if statusBatch <= 0 {
-		statusBatch = 3
-	}
-	// Decided once, before the first page, so a repository keeps the shape it
-	// was first asked in for the whole walk: one that turns out to have
-	// deployed is walked with its statuses by the next pass, not halfway
-	// through this one.
-	bare := make(map[string]bool, len(d.Repos))
-	for _, repo := range d.Repos {
-		bare[repo.FullName] = d.Bare != nil && d.Bare(repo.FullName)
-	}
-	whole := func(repo Repo) bool { return !bare[repo.FullName] && d.Whole != nil && d.Whole(repo.FullName) }
-	// One cursor per repository, so a batch can carry repositories that are on
-	// different pages of their own history.
-	after := make(map[string]string, len(d.Repos))
+	w := d.walker()
 	todo := d.Repos
-	var points []sink.Point
 	var failed error
-
-	for page := 1; len(todo) > 0; page++ {
-		var next, rich, plain []Repo
+	for w.page = 1; len(todo) > 0; w.page++ {
+		var rich, plain []Repo
 		for _, repo := range todo {
-			if bare[repo.FullName] {
+			if w.bare[repo.FullName] {
 				plain = append(plain, repo)
 			} else {
 				rich = append(rich, repo)
 			}
 		}
-		build := func(spread, fragment string) func(batch []Repo) string {
-			return func(batch []Repo) string {
-				return aliasQuery(batch, func(i int) string {
-					return "deployments(" + d.args(first, after[batch[i].FullName]) + ") { ..." + spread + " }"
-				}, fragment)
-			}
-		}
-		emit := func(repo Repo, node deploymentPage) {
-			conn := &node.Deployments
-			if bare[repo.FullName] {
-				// Nothing asked for them, so nothing may come from them,
-				// whatever an answer carries.
-				for i := range conn.Nodes {
-					conn.Nodes[i].Statuses.Nodes = nil
-				}
-			}
-			points = append(points, d.points(repo, conn.Nodes)...)
-			lists.Deployed[repo.FullName] = conn.TotalCount > 0
-			nodes, info := conn.Nodes, conn.PageInfo
-			switch {
-			case !info.HasNextPage:
-				if !bare[repo.FullName] {
-					lists.Read = append(lists.Read, repo.FullName)
-				}
-			case len(nodes) == 0, d.Walk.past(nodes[len(nodes)-1].CreatedAt):
-			case whole(repo) || page < d.Walk.limit(1):
-				after[repo.FullName] = info.EndCursor
-				next = append(next, repo)
-			}
-		}
+		w.next = nil
 		// The two shapes are two calls and one page: what one of them asked
 		// successfully says the page answered, as one call's chunks would.
-		askedRich, richErr := aliasBatchAsked(ctx, c, rich, statusBatch, build("deploypage", deploymentsFragment), emit)
-		askedPlain, plainErr := aliasBatchAsked(ctx, c, plain, d.Batch, build("deploypagebare", bareDeploymentsFragment), emit)
+		askedRich, richErr := aliasBatchAsked(ctx, c, rich, w.statusBatch, w.query("deploypage", deploymentsFragment), w.take)
+		askedPlain, plainErr := aliasBatchAsked(ctx, c, plain, d.Batch, w.query("deploypagebare", bareDeploymentsFragment), w.take)
 		if err := errors.Join(richErr, plainErr); err != nil {
 			if asked := askedRich + askedPlain; asked > 0 {
 				err = &PartialError{Asked: asked, Err: err}
 			}
 			failed = errors.Join(failed, err)
 		}
-		todo = next
+		todo = w.next
 	}
-
 	// A batch that lost one repository to a rename is not in failed at all:
 	// aliasBatch drops that case after asking one at a time. What is left is
 	// worth reporting, and the rows that did arrive are worth keeping, so
 	// both travel back together.
-	return points, lists, failed
+	return w.points, w.lists, failed
+}
+
+// deploymentWalk is one pass over the repositories' deployment lists: where
+// each one's cursor is, what was read, and which go on to the next page.
+type deploymentWalk struct {
+	d           Deployments
+	first       int
+	statusBatch int
+	// bare is decided once, before the first page, so a repository keeps the
+	// shape it was first asked in for the whole walk: one that turns out to
+	// have deployed is walked with its statuses by the next pass, not halfway
+	// through this one.
+	bare map[string]bool
+	// after is one cursor per repository, so a batch can carry repositories
+	// that are on different pages of their own history.
+	after  map[string]string
+	page   int
+	next   []Repo
+	points []sink.Point
+	lists  DeploymentLists
+}
+
+func (d Deployments) walker() *deploymentWalk {
+	w := &deploymentWalk{
+		d: d, first: d.First, statusBatch: d.StatusBatch,
+		bare:  make(map[string]bool, len(d.Repos)),
+		after: make(map[string]string, len(d.Repos)),
+		lists: DeploymentLists{Deployed: map[string]bool{}},
+	}
+	if w.first <= 0 {
+		w.first = 100
+	}
+	if w.statusBatch <= 0 {
+		w.statusBatch = 3
+	}
+	for _, repo := range d.Repos {
+		w.bare[repo.FullName] = d.Bare != nil && d.Bare(repo.FullName)
+	}
+	return w
+}
+
+// query builds a batch's query on one of the two fragments.
+func (w *deploymentWalk) query(spread, fragment string) func(batch []Repo) string {
+	return func(batch []Repo) string {
+		return aliasQuery(batch, func(i int) string {
+			return "deployments(" + w.d.args(w.first, w.after[batch[i].FullName]) + ") { ..." + spread + " }"
+		}, fragment)
+	}
+}
+
+// take keeps one repository's page and decides whether its walk goes on.
+func (w *deploymentWalk) take(repo Repo, node deploymentPage) {
+	conn := &node.Deployments
+	bare := w.bare[repo.FullName]
+	if bare {
+		// Nothing asked for them, so nothing may come from them, whatever an
+		// answer carries.
+		for i := range conn.Nodes {
+			conn.Nodes[i].Statuses.Nodes = nil
+		}
+	}
+	w.points = append(w.points, w.d.points(repo, conn.Nodes)...)
+	w.lists.Deployed[repo.FullName] = conn.TotalCount > 0
+	nodes, info := conn.Nodes, conn.PageInfo
+	whole := !bare && w.d.Whole != nil && w.d.Whole(repo.FullName)
+	switch {
+	case !info.HasNextPage:
+		if !bare {
+			w.lists.Read = append(w.lists.Read, repo.FullName)
+		}
+	case len(nodes) == 0, w.d.Walk.past(nodes[len(nodes)-1].CreatedAt):
+	case whole || w.page < w.d.Walk.limit(1):
+		w.after[repo.FullName] = info.EndCursor
+		w.next = append(w.next, repo)
+	}
 }
 
 // args writes the connection arguments, newest first so a walk can stop at a

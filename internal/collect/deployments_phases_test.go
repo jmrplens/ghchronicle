@@ -5,15 +5,22 @@ import (
 	"time"
 )
 
+// at is one status of a test deployment: its state and its offset in seconds
+// from the deployment's creation.
+type at struct {
+	state   string
+	seconds int
+}
+
 // deploymentAt builds a deployment created at 12:00:00 whose statuses are
-// given newest first, as GitHub lists them, each as a state and its offset in
-// seconds from the creation; the first is also the latest status.
-func deploymentAt(state string, statuses ...any) map[string]any {
+// given newest first, as GitHub lists them; the first is also the latest
+// status.
+func deploymentAt(state string, statuses ...at) map[string]any {
 	created := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	n := &deploymentNode{DatabaseID: 1, CreatedAt: created, State: state, Environment: "production", Task: "deploy"}
-	for i := 0; i < len(statuses); i += 2 {
+	for _, s := range statuses {
 		n.Statuses.Nodes = append(n.Statuses.Nodes, statusNode{
-			State: statuses[i].(string), CreatedAt: created.Add(time.Duration(statuses[i+1].(int)) * time.Second),
+			State: s.state, CreatedAt: created.Add(time.Duration(s.seconds) * time.Second),
 		})
 	}
 	if len(n.Statuses.Nodes) > 0 {
@@ -55,7 +62,7 @@ func wantSeconds(t *testing.T, fields map[string]any, want map[string]int) {
 func TestDeploymentStatusesGiveASupersededDeploymentItsTimeToStatus(t *testing.T) {
 	t.Parallel()
 	fields := deploymentAt("INACTIVE",
-		"INACTIVE", 18000, "SUCCESS", 306, "IN_PROGRESS", 205, "QUEUED", 2, "WAITING", 1)
+		at{"INACTIVE", 18000}, at{"SUCCESS", 306}, at{"IN_PROGRESS", 205}, at{"QUEUED", 2}, at{"WAITING", 1})
 	wantSeconds(t, fields, map[string]int{
 		"seconds_to_status": 306, "seconds_waiting": 1, "seconds_queued": 203,
 		"seconds_running": 101, "seconds_live": 18000,
@@ -70,7 +77,7 @@ func TestDeploymentStatusesGiveASupersededDeploymentItsTimeToStatus(t *testing.T
 func TestPhasesAtOneSecondFollowTheirOrder(t *testing.T) {
 	t.Parallel()
 	fields := deploymentAt("INACTIVE",
-		"INACTIVE", 60, "SUCCESS", 0, "QUEUED", 0, "IN_PROGRESS", 0, "WAITING", 0)
+		at{"INACTIVE", 60}, at{"SUCCESS", 0}, at{"QUEUED", 0}, at{"IN_PROGRESS", 0}, at{"WAITING", 0})
 	wantSeconds(t, fields, map[string]int{
 		"seconds_to_status": 0, "seconds_waiting": 0, "seconds_queued": 0,
 		"seconds_running": 0, "seconds_live": 60,
@@ -78,7 +85,7 @@ func TestPhasesAtOneSecondFollowTheirOrder(t *testing.T) {
 
 	// And a queue that began in the same second the run did, a second after
 	// the wait, is the wait's second and no more.
-	fields = deploymentAt("ACTIVE", "SUCCESS", 30, "QUEUED", 1, "IN_PROGRESS", 1, "WAITING", 0)
+	fields = deploymentAt("ACTIVE", at{"SUCCESS", 30}, at{"QUEUED", 1}, at{"IN_PROGRESS", 1}, at{"WAITING", 0})
 	wantSeconds(t, fields, map[string]int{
 		"seconds_to_status": 30, "seconds_waiting": 1, "seconds_queued": 0, "seconds_running": 29,
 	})
@@ -91,14 +98,14 @@ func TestPhasesAtOneSecondFollowTheirOrder(t *testing.T) {
 // earned.
 func TestAPendingDeploymentKeepsItsTimeToStatus(t *testing.T) {
 	t.Parallel()
-	wantSeconds(t, deploymentAt("QUEUED", "QUEUED", 2), map[string]int{"seconds_to_status": 2})
+	wantSeconds(t, deploymentAt("QUEUED", at{"QUEUED", 2}), map[string]int{"seconds_to_status": 2})
 	// Waited a minute for a reviewer and is now waiting for a runner: the wait
 	// ended, the queue has not.
-	wantSeconds(t, deploymentAt("QUEUED", "QUEUED", 61, "WAITING", 1), map[string]int{
+	wantSeconds(t, deploymentAt("QUEUED", at{"QUEUED", 61}, at{"WAITING", 1}), map[string]int{
 		"seconds_to_status": 61, "seconds_waiting": 60,
 	})
 	// Running now: the wait and the queue ended, the run has not.
-	wantSeconds(t, deploymentAt("IN_PROGRESS", "IN_PROGRESS", 9, "QUEUED", 4, "WAITING", 1), map[string]int{
+	wantSeconds(t, deploymentAt("IN_PROGRESS", at{"IN_PROGRESS", 9}, at{"QUEUED", 4}, at{"WAITING", 1}), map[string]int{
 		"seconds_to_status": 9, "seconds_waiting": 3, "seconds_queued": 5,
 	})
 }
@@ -109,16 +116,16 @@ func TestAPendingDeploymentKeepsItsTimeToStatus(t *testing.T) {
 // SQL columns present from the first pass.
 func TestAPhaseNeverEnteredIsZero(t *testing.T) {
 	t.Parallel()
-	wantSeconds(t, deploymentAt("ACTIVE", "SUCCESS", 40, "IN_PROGRESS", 5), map[string]int{
+	wantSeconds(t, deploymentAt("ACTIVE", at{"SUCCESS", 40}, at{"IN_PROGRESS", 5}), map[string]int{
 		"seconds_to_status": 40, "seconds_waiting": 0, "seconds_queued": 0, "seconds_running": 35,
 	})
 	// Rejected by a reviewer: it waited until the rejection and never ran.
-	wantSeconds(t, deploymentAt("FAILURE", "FAILURE", 300, "WAITING", 1), map[string]int{
+	wantSeconds(t, deploymentAt("FAILURE", at{"FAILURE", 300}, at{"WAITING", 1}), map[string]int{
 		"seconds_to_status": 300, "seconds_waiting": 299, "seconds_queued": 0, "seconds_running": 0,
 	})
 	// Queued and then failed without ever running: the queue lasted until it
 	// concluded.
-	wantSeconds(t, deploymentAt("ERROR", "ERROR", 20, "QUEUED", 2), map[string]int{
+	wantSeconds(t, deploymentAt("ERROR", at{"ERROR", 20}, at{"QUEUED", 2}), map[string]int{
 		"seconds_to_status": 20, "seconds_waiting": 0, "seconds_queued": 18, "seconds_running": 0,
 	})
 }
@@ -131,7 +138,7 @@ func TestAPhaseNeverEnteredIsZero(t *testing.T) {
 // merges fields keeps the time to status a sweep of its first 90 days wrote.
 func TestADeploymentWhoseStatusesAreGoneKeepsWhatItHad(t *testing.T) {
 	t.Parallel()
-	wantSeconds(t, deploymentAt("INACTIVE", "INACTIVE", 7200), map[string]int{"seconds_live": 7200})
+	wantSeconds(t, deploymentAt("INACTIVE", at{"INACTIVE", 7200}), map[string]int{"seconds_live": 7200})
 }
 
 // TestTheConcludingStatusIsTheFirst: a status that concluded the deployment
@@ -140,7 +147,8 @@ func TestADeploymentWhoseStatusesAreGoneKeepsWhatItHad(t *testing.T) {
 func TestTheConcludingStatusIsTheFirst(t *testing.T) {
 	t.Parallel()
 	wantSeconds(t, deploymentAt("ACTIVE",
-		"SUCCESS", 900, "IN_PROGRESS", 800, "QUEUED", 700, "FAILURE", 60, "IN_PROGRESS", 10, "QUEUED", 5),
+		at{"SUCCESS", 900}, at{"IN_PROGRESS", 800}, at{"QUEUED", 700},
+		at{"FAILURE", 60}, at{"IN_PROGRESS", 10}, at{"QUEUED", 5}),
 		map[string]int{
 			"seconds_to_status": 60, "seconds_waiting": 0, "seconds_queued": 5, "seconds_running": 50,
 		})

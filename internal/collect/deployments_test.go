@@ -184,7 +184,9 @@ func TestBareRepositoriesAreAskedWithoutStatuses(t *testing.T) {
 		repos[i] = Repo{Owner: "jmrplens", Name: fmt.Sprintf("r%d", i), FullName: fmt.Sprintf("jmrplens/r%d", i)}
 	}
 	// The first seven never deployed; the other seven did.
-	bare := func(full string) bool { return slices.ContainsFunc(repos[:7], func(r Repo) bool { return r.FullName == full }) }
+	bare := func(full string) bool {
+		return slices.ContainsFunc(repos[:7], func(r Repo) bool { return r.FullName == full })
+	}
 	if _, err := (Deployments{Repos: repos, Bare: bare}).Collect(ctx(t), f.Client, testNow); err != nil {
 		t.Fatal(err)
 	}
