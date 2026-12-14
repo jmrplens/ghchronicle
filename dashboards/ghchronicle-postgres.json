@@ -15693,7 +15693,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT app COLLATE \"C\" AS \"App\", permissions_write AS \"Can write\", permissions AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, org COLLATE \"C\"",
+              "rawSql": "SELECT app COLLATE \"C\" AS \"App\", permissions_write AS \"Can write\", permissions AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, org COLLATE \"C\"",
               "refId": "A"
             }
           ],
@@ -15886,7 +15886,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT secret COLLATE \"C\" AS \"Secret\", days_since_rotation AS \"Last rotated\", age_days AS \"Age\", org COLLATE \"C\" AS \"Organization\", kind COLLATE \"C\" AS \"Kind\", visibility AS \"Visibility\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_secret WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, 4, 5",
+              "rawSql": "SELECT secret COLLATE \"C\" AS \"Secret\", days_since_rotation AS \"Last rotated\", age_days AS \"Age\", org COLLATE \"C\" AS \"Organization\", kind COLLATE \"C\" AS \"Kind\", visibility AS \"Visibility\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_secret WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, 4, 5",
               "refId": "A"
             }
           ],

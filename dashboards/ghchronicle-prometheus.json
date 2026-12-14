@@ -15656,7 +15656,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki. The exporter carries numbers alone, so there is no Selection column: as a label it would leave a second row of the app, its numbers frozen, once an owner moved it between every repository and a selected few. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -15880,7 +15880,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_permissions_write)",
+              "expr": "max by (org, app) (github_org_app_permissions_write)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15889,7 +15889,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_permissions)",
+              "expr": "max by (org, app) (github_org_app_permissions)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15898,7 +15898,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_webhook_events)",
+              "expr": "max by (org, app) (github_org_app_webhook_events)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15907,7 +15907,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_repositories)",
+              "expr": "max by (org, app) (github_org_app_repositories)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15916,7 +15916,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_suspended)",
+              "expr": "max by (org, app) (github_org_app_suspended)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15925,7 +15925,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_age_days)",
+              "expr": "max by (org, app) (github_org_app_age_days)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15934,7 +15934,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app, selection) (github_org_app_days_since_update)",
+              "expr": "max by (org, app) (github_org_app_days_since_update)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -15968,8 +15968,7 @@
                   "Value #F": "Age",
                   "Value #G": "Last changed",
                   "app": "App",
-                  "org": "Organization",
-                  "selection": "Selection"
+                  "org": "Organization"
                 }
               }
             },
@@ -15978,16 +15977,15 @@
               "options": {
                 "excludeByName": {},
                 "indexByName": {
-                  "Age": 8,
+                  "Age": 7,
                   "App": 0,
                   "Can write": 1,
                   "Events": 3,
-                  "Last changed": 9,
-                  "Organization": 7,
+                  "Last changed": 8,
+                  "Organization": 6,
                   "Permissions": 2,
-                  "Repositories": 5,
-                  "Selection": 4,
-                  "Suspended": 6
+                  "Repositories": 4,
+                  "Suspended": 5
                 },
                 "renameByName": {}
               }

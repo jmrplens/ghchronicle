@@ -322,3 +322,36 @@ func TestOTLPRepublishSendsTheStateItHasAndNothingWithout(t *testing.T) {
 		t.Errorf("%d requests after a write and a republish, want two", n)
 	}
 }
+
+// TestOTLPRepublishesOneSeriesOfAnAppMovedInPlace: an installation moved from
+// a selected few repositories to all of them is the same app, so the state
+// the sink republishes holds one series of it, at the newest reading.
+func TestOTLPRepublishesOneSeriesOfAnAppMovedInPlace(t *testing.T) {
+	_, url := newOTLPCollector(t, http.StatusOK)
+	o := NewOTLP(url, "", nil, false, 0, 0)
+	app := func(selection string, write int, day int) Point {
+		return Point{
+			Measurement: "gh_org_app",
+			Tags:        map[string]string{"org": "acme", "app": "greptile-apps"},
+			Fields:      map[string]any{"selection": selection, "permissions_write": write},
+			Time:        time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	for _, p := range []Point{app("selected", 6, 13), app("all", 7, 14)} {
+		if _, err := o.Write(context.Background(), []Point{p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var kept []string
+	for k, p := range o.state {
+		if p.Measurement == "gh_org_app" {
+			kept = append(kept, k)
+			if p.Fields["permissions_write"] != 7 {
+				t.Errorf("%s republishes %v, want the newest reading", k, p.Fields)
+			}
+		}
+	}
+	if len(kept) != 1 {
+		t.Errorf("the sink republishes %d series of one app: %v", len(kept), kept)
+	}
+}

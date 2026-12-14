@@ -869,10 +869,13 @@ reaches every repository or a selected few and how many that is, how many
 permissions it holds and
 how many of them write, sorted by that, how many webhook events it subscribes
 to, whether it is suspended, and the days since it was installed and since its
-installation last changed. The SQL stores read each organisation's newest day
-in the range, so an app uninstalled leaves the table the day after;
-Elasticsearch reads each app's newest document, so it stays while one is in
-the range; Graphite keeps how many permissions write. The secrets table is the
+installation last changed. The SQL stores read the apps of the day of each
+organisation's newest reading in the range, so an app uninstalled leaves the
+table the day after, the last one too; Elasticsearch reads each app's newest
+document, so it stays while one is in the range; Graphite keeps how many
+permissions write; Prometheus has no Selection column, since the exporter
+carries no words and as a label it would leave a second row of an app moved
+between every repository and a selected few. The secrets table is the
 twin of Secret rotation in Security for the secrets an organisation shares with
 its repositories, Actions and Dependabot: Last rotated equals Age until
 somebody replaces the value, and Visibility says which repositories may read

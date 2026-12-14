@@ -185,19 +185,34 @@ func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string,
 	})
 }
 
+// orgNewestDay is, as a FROM clause, the rows of a daily snapshot that lists
+// an organization's items, one row per item, of the day of its newest reading
+// in the range, so an item gone leaves the table the day after rather than
+// staying until its last row falls out of the range. The day is gh_org's,
+// which every pass that answers for the organization writes: a list emptied
+// writes no row of the snapshot, and the snapshot's own newest day would then
+// keep the last app or secret an owner removed for as long as the range held
+// it. A window and a join and not a scalar subquery pick that day, which is
+// what keeps the panel's bound the dashboard's own, and 24 hours and not a
+// day is its length, since PostgreSQL adds a day in the session's time zone,
+// 23 or 25 hours across a change of clocks.
+func orgNewestDay(m string) string {
+	return "(SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + m +
+		" WHERE $__timeFilter(time)) x" +
+		" JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org" +
+		" WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org" +
+		" WHERE x.time = x.newest AND r.read_at < x.newest + INTERVAL '24 hours'"
+}
+
 // orgApps is what each GitHub App installed on an organization may do: the
-// rows of gh_org_app of each organization's newest day in the range, so an
-// app uninstalled leaves the table the day after rather than staying until
-// its last row falls out of the range. A window and not a scalar subquery
-// picks that day, which is what keeps the panel's bound the dashboard's own.
+// rows of gh_org_app of the day of each organization's newest reading.
 func orgApps(b *builder, y int) Panel {
 	oa := "gh_org_app"
 	query := `SELECT app AS "App", permissions_write AS "Can write", permissions AS "Permissions",` +
 		` webhook_events AS "Events", selection AS "Selection", repositories AS "Repositories",` +
 		` suspended AS "Suspended",` +
 		` org AS "Organization", age_days AS "Age", days_since_update AS "Last changed", url AS "Link"` +
-		" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + oa +
-		" WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, org"
+		" FROM " + orgNewestDay(oa) + " ORDER BY 2 DESC, 1, org"
 	numbers := []named{
 		{"permissions_write", orgCanWrite},
 		{"permissions", "Permissions"},
@@ -207,13 +222,13 @@ func orgApps(b *builder, y int) Panel {
 		{"age_days", "Age"},
 		{"days_since_update", deliveryLastChanged},
 	}
-	rename := map[string]string{"org": "Organization", "app": "App", "selection": "Selection"}
+	rename := map[string]string{"org": "Organization", "app": "App"}
 	var prom []Target
 	var metrics []any
 	for i, n := range numbers {
 		ref := "ABCDEFG"[i : i+1]
 		rename[promValues[i]] = n.To
-		prom = append(prom, promTbl(fmt.Sprintf("max by (org, app, selection) (github_org_app_%s)", n.From), ref))
+		prom = append(prom, promTbl(fmt.Sprintf("max by (org, app) (github_org_app_%s)", n.From), ref))
 		// A max and not a top_metrics: a 0 or 1 handed back by top_metrics
 		// is a string the plugin cannot draw, and inside the newest document
 		// a max is that document's value.
@@ -234,6 +249,9 @@ func orgApps(b *builder, y int) Panel {
 	return panel("table", "Organizations: apps", box{W: 24, H: 8, X: 0, Y: y}, []Target{sqlT(query)}, &P{
 		Prom:   prom,
 		PromTF: merged(rename, nil),
+		PromDesc: "The exporter carries numbers alone, so there is no Selection column: " +
+			"as a label it would leave a second row of the app, its numbers frozen, once an " +
+			"owner moved it between every repository and a selected few.",
 		Desc: "The GitHub Apps installed on each organization and what each may do now: " +
 			"whether it reaches every repository or a selected few, and how many that is, how many permissions it " +
 			"holds and how many of them write, how many webhook events it subscribes to, " +
@@ -261,16 +279,15 @@ const orgCanWrite = "Can write"
 
 // orgSecretsTable is the organizations' Actions and Dependabot secrets, each
 // with its age and how long since it was rotated: the twin of Secret
-// rotation in Security, which is each repository's own. The rows of each
-// organization's newest day in the range, so a secret deleted leaves the
-// table the day after. Full width while nothing stands beside it: a half
-// width table alone leaves a hole the grid compacts away.
+// rotation in Security, which is each repository's own. The rows of the day
+// of each organization's newest reading, so a secret deleted leaves the
+// table the day after, the last one too. Full width while nothing stands
+// beside it: a half width table alone leaves a hole the grid compacts away.
 func orgSecretsTable(b *builder, y int) Panel {
 	os := "gh_org_secret"
 	query := `SELECT secret AS "Secret", days_since_rotation AS "Last rotated", age_days AS "Age",` +
 		` org AS "Organization", kind AS "Kind", visibility AS "Visibility", url AS "Link"` +
-		" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + os +
-		" WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, 4, 5"
+		" FROM " + orgNewestDay(os) + " ORDER BY 2 DESC, 1, 4, 5"
 	grT, grTF := gTbl(rowsOf(gp(os, "days_since_rotation"), gn(os, "org"), gn(os, "kind"), gn(os, "secret")),
 		"Organization, kind, secret", []col{{"lastNotNull", securityLastRotated}})
 	// The newest reading, with a top_metrics, for the reason written over the

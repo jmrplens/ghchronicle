@@ -1347,7 +1347,7 @@ func TestAPastRowIsNeitherCountedNorAveraged(t *testing.T) {
 // dated when it was made and re-read every hour, so it is counted, once
 // however often it is read, with no mean of its marker or of the app's
 // number; the app, the policy and the secrets are daily snapshots, kept at
-// their newest reading, the app's repositories as a label.
+// their newest reading, keyed by what names them and nothing that moves.
 func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	installed := Point{
@@ -1393,13 +1393,28 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 			t.Errorf("installations publish %s, the mean of a marker or of an app's number", f)
 		}
 	}
-	if a := got["gh_org_app"]; a.Tags["selection"] != "selected" || a.Fields["permissions_write"] != 6 {
-		t.Errorf("app = %v %v, want its newest reading with the repositories as a label", a.Tags, a.Fields)
+	if a := got["gh_org_app"]; len(a.Tags) != 2 || a.Fields["permissions_write"] != 6 {
+		t.Errorf("app = %v %v, want its newest reading under its organization and app alone", a.Tags, a.Fields)
 	}
 	if p := got["gh_org_policy"]; p.Fields["retention_days"] != 90 {
 		t.Errorf("policy = %v", p.Fields)
 	}
 	if s := got["gh_org_secret"]; s.Tags["secret"] != "KLEIDOS_DENY_EXTRA" || s.Fields["days_since_rotation"] != 24 {
 		t.Errorf("secret = %v %v", s.Tags, s.Fields)
+	}
+}
+
+// TestAReadingKeptCarriesNoLabelThatMoves: a keepLast rule publishes the
+// newest reading of a series, and the OTLP sink republishes every series it
+// ever sent for as long as it runs. A field read as a label there, which an
+// owner can change in place, would leave the series of its old value beside
+// the new one with its numbers frozen: gh_org_app with its selection of
+// repositories as a label drew the app twice once it moved from selected to
+// all. A count may carry one, since its running total is the history.
+func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
+	for m, r := range promRules {
+		if r.mode == keepLast && (len(r.labels) > 0 || len(r.flags) > 0) {
+			t.Errorf("%s keeps its newest reading and reads %v %v as labels", m, r.labels, r.flags)
+		}
 	}
 }

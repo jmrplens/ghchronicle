@@ -939,10 +939,14 @@ todos los repositorios o a unos seleccionados y a cuántos, cuántos permisos
 tiene y cuántos
 de ellos escriben, ordenada por eso, a cuántos eventos de webhook se suscribe,
 si está suspendida, y los días desde que se instaló y desde que su instalación
-cambió por última vez. Los almacenes SQL leen el día más reciente de cada
-organización en el rango, así que una app desinstalada sale de la tabla al día
-siguiente; Elasticsearch lee el documento más reciente de cada app, así que se
-queda mientras haya uno en el rango; Graphite guarda cuántos permisos escriben.
+cambió por última vez. Los almacenes SQL leen las apps del día de la lectura más
+reciente de cada organización en el rango, así que una app desinstalada sale de
+la tabla al día siguiente, también la última; Elasticsearch lee el documento
+más reciente de cada app, así que se queda mientras haya uno en el rango;
+Graphite guarda cuántos permisos escriben; Prometheus no tiene columna
+Selection, porque el exportador no lleva palabras y como etiqueta dejaría una
+segunda fila de una app que pasa de todos los repositorios a unos
+seleccionados.
 La tabla de secretos es la gemela de Secret rotation de Security para los
 secretos que una organización comparte con sus repositorios, de Actions y de
 Dependabot: Last rotated es igual a Age hasta que alguien cambia el valor, y
