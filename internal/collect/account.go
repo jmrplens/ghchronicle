@@ -1286,7 +1286,10 @@ type History struct {
 // (see partedQuery).
 var historyQuery = partedQuery{
 	decls: map[string]string{"login": gqlString, "from": gqlDateTime, "to": gqlDateTime},
-	open:  "  user(login: $login) {\n    contributionsCollection(from: $from, to: $to) {",
+	// login rides in every part's answer, so gh_repo_created is tagged with
+	// the login GitHub answers, as the account family tags it, and not with
+	// targets.user, whose case GitHub does not hold anyone to.
+	open:  "  user(login: $login) {\n    login\n    contributionsCollection(from: $from, to: $to) {",
 	close: "    }\n  }", shared: []string{"login", "from", "to"},
 	parts: []queryPart{
 		{selection: `      totalCommitContributions
@@ -1393,6 +1396,7 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		}
 		var res struct {
 			User struct {
+				Login                   string            `json:"login"`
 				ContributionsCollection yearContributions `json:"contributionsCollection"`
 			} `json:"user"`
 		}
@@ -1418,7 +1422,17 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		created.Nodes = slices.DeleteFunc(created.Nodes, func(n createdNode) bool {
 			return n.OccurredAt.Before(from) || n.OccurredAt.After(to)
 		})
-		points = append(points, repoCreatedPoints(created, map[string]string{"user": h.Login})...)
+		// The login GitHub answered, since the account family writes the
+		// same rows under it: a targets.user of another case made every
+		// creation of the trailing year two rows. The calendar's rows below
+		// keep targets.user, as they did before this measurement was added
+		// here; moving them would put every year already stored under a
+		// second value.
+		who := res.User.Login
+		if who == "" {
+			who = h.Login
+		}
+		points = append(points, repoCreatedPoints(created, map[string]string{"user": who})...)
 		// GitHub lists only the year's own dates; the prefix holds that
 		// rather than trusting it, so no day is written from another year's
 		// range.

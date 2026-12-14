@@ -435,7 +435,9 @@ func TestHistoryPagesEachYearByItsOwnBounds(t *testing.T) {
 
 // TestOneCreationIsOneRowWhicheverFamilyWroteIt: the account and history both
 // write gh_repo_created, from the same connection of two windows, so one
-// creation has to come out of both as one identity.
+// creation has to come out of both as one identity, also when targets.user
+// is spelled in another case than GitHub's login, which the account family
+// tags with.
 func TestOneCreationIsOneRowWhicheverFamilyWroteIt(t *testing.T) {
 	t.Parallel()
 	var created createdRepos
@@ -444,6 +446,7 @@ func TestOneCreationIsOneRowWhicheverFamilyWroteIt(t *testing.T) {
 	account, history := accountServer(t), newFixtureServer(t)
 	history.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
 		b, _ := json.Marshal(map[string]any{"data": map[string]any{"user": map[string]any{
+			"login":                   "octocat",
 			"contributionsCollection": map[string]any{"repositoryContributions": created},
 		}}})
 		_, _ = w.Write(b)
@@ -452,7 +455,7 @@ func TestOneCreationIsOneRowWhicheverFamilyWroteIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fromHistory, err := History{Login: "octocat", From: 2026}.Collect(ctx(t), history.Client, testNow)
+	fromHistory, err := History{Login: "OctoCat", From: 2026}.Collect(ctx(t), history.Client, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
