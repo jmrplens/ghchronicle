@@ -333,7 +333,7 @@ func TestEveryNewIDIsAGraphiteIdentifier(t *testing.T) {
 	t.Parallel()
 	for m, fields := range collect.LoginFields {
 		for _, f := range fields {
-			if f.ID == "" || m == "gh_rule_suite" || m == "gh_sponsors_activity" {
+			if f.ID == "" || m == "gh_rule_suite" {
 				continue
 			}
 			if !sink.Identifier(m, f.ID) {

@@ -217,6 +217,8 @@ var identifiers = map[string][]string{
 	"gh_issue_event":           {"actor_id", "mentioned_id", "requested_reviewer_id", "review_requester_id"},
 	"gh_rule_failure":          {"actor_id"},
 	"gh_sponsorship":           {"party_id"},
+	// New in 2.12.0, so no path of it was ever written.
+	"gh_sponsors_activity": {"party_id"},
 }
 
 // Identifier says whether a field of a measurement is an id Graphite leaves
