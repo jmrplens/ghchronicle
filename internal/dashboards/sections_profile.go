@@ -155,9 +155,9 @@ func privateSide(b *builder) Panel {
 	}
 	rename := map[string]any{}
 	for i, f := range fields {
-		sql[i] = Target{Kind: "sql", Format: "table", Ref: ref(i), SQL: alwaysARow(fmt.Sprintf(
-			"SELECT %s AS %q FROM gh_account WHERE $__timeFilter(time) AND %s IS NOT NULL"+
-				" ORDER BY time DESC LIMIT 1", f.From, f.To, f.From))}
+		newest := fmt.Sprintf("SELECT %s AS %q FROM gh_account WHERE $__timeFilter(time)"+
+			" AND %s IS NOT NULL ORDER BY time DESC LIMIT 1", f.From, f.To, f.From)
+		sql[i] = Target{Kind: "sql", Format: "table", Ref: ref(i), SQL: alwaysARow(newest)}
 		p.Prom = append(p.Prom, promNewest(ref(i), f.To, "github_account_"+f.From))
 		p.GR = append(p.GR, grNewest(ref(i), f.To, gp("gh_account", f.From)))
 		p.Overrides = append(p.Overrides, noValueOf(f.To, notRead))
