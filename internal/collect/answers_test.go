@@ -324,3 +324,79 @@ func TestTheAnswersTakenBackAreAskedInBatches(t *testing.T) {
 			s.asked, fresh.Now, fresh.Settled)
 	}
 }
+
+// Asking after the answers taken back is the last step of the comment walks
+// and not a reason to skip the issue comments behind it: a by-id read that
+// fails is the pass's failure, the mark stays as it was, and every
+// gh_issue_comment is read all the same. Handed up as the walks' failure, one
+// failing query cost the pass every issue comment, on every pass for as long
+// as it kept failing, since the mark it leaves asks the same ids again.
+func TestAFailedAskingAfterTheAnswersLeavesTheIssueComments(t *testing.T) {
+	t.Parallel()
+	s := newTakenBackServer(t, answersWithout(t, olderAnswer), func(w http.ResponseWriter, _ []string) {
+		_, _ = w.Write([]byte(accountInternalError))
+	})
+	answers := &AcceptedAnswers{Known: []string{newestAnswer, olderAnswer}}
+	points, err := Outbound{Login: "octocat", Answers: answers}.Collect(ctx(t), s.Client, testNow)
+	if err == nil || !strings.Contains(err.Error(), "INTERNAL") {
+		t.Fatalf("err = %v, want the by-id read's failure", err)
+	}
+	if got := len(only(t, points, "gh_issue_comment")); got == 0 {
+		t.Error("no gh_issue_comment, want the issue comments read past the failure")
+	}
+	if len(only(t, points, "gh_discussion_comment")) == 0 {
+		t.Error("no gh_discussion_comment, want the walks' rows kept")
+	}
+	if answers.Settled {
+		t.Errorf("the mark became %v, want it left as it was", answers.Now)
+	}
+}
+
+// An error GitHub places anywhere but at one comment's place in the list is
+// not one comment's, and a batch carrying it is asked again in halves, as
+// FollowNames asks a batch whose errors name no alias, until each id is asked
+// alone. A comment that still answers NOT_FOUND or FORBIDDEN alone, here at
+// its thread, which this token is not shown, is one GitHub does not serve
+// whole: left as it was and forgotten, and the others are read. Read as the
+// pass's failure, it would have failed every pass until the comment came back.
+func TestAnErrorAtNoCommentsPlaceIsAskedAgainOneAtATime(t *testing.T) {
+	t.Parallel()
+	const hidden = "DC_kwDOhidden"
+	s := newTakenBackServer(t, answersWithout(t, olderAnswer), func(w http.ResponseWriter, ids []string) {
+		nodes := make([]any, len(ids))
+		var errs []any
+		for i, id := range ids {
+			if id == hidden {
+				errs = append(errs, map[string]any{
+					"type": "FORBIDDEN", "path": []any{"nodes", i, "discussion"},
+					"message": "Resource not accessible by integration",
+				})
+				continue
+			}
+			nodes[i] = olderAnswerNode(t, false)
+		}
+		answer := map[string]any{"data": map[string]any{"nodes": nodes}}
+		if errs != nil {
+			answer["errors"] = errs
+		}
+		writeAnswer(t, w, answer)
+	})
+	answers := &AcceptedAnswers{Known: []string{hidden, newestAnswer, olderAnswer}}
+	points, err := Outbound{Login: "octocat", Answers: answers}.Collect(ctx(t), s.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sizes []int
+	for _, ids := range s.asked {
+		sizes = append(sizes, len(ids))
+	}
+	if !slices.Equal(sizes, []int{2, 1, 1}) {
+		t.Errorf("asked batches of %v, want the two refused and each asked again alone", sizes)
+	}
+	if got := find(t, points, "gh_discussion_comment", map[string]string{"comment": "7654321"}); fieldInt(t, got, "answers") != 0 {
+		t.Errorf("the answer taken back beside the hidden one = %v, want answers 0", got.Fields)
+	}
+	if !answers.Settled || !slices.Equal(answers.Now, []string{newestAnswer}) {
+		t.Errorf("the mark became %v (settled %v), want the hidden one forgotten", answers.Now, answers.Settled)
+	}
+}

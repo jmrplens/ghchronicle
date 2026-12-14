@@ -66,3 +66,29 @@ func TestAnAnswerTakenBackMovesTheMarkOnlyOnceDelivered(t *testing.T) {
 		t.Errorf("the mark became %v, want the two the list names, %v", r.State.AcceptedAnswers, want)
 	}
 }
+
+// TestAnAnswerMarkMovesAfterADayOfRefusals: the accepted answers are a mark
+// like the others Runner.later holds, and a sink that has refused the family
+// for a day no longer holds it back, so that one store gone for good does not
+// stop the others finding the answers taken back from then on. The pages say
+// so; what the refusing store misses is a backfill's.
+func TestAnAnswerMarkMovesAfterADayOfRefusals(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
+	refused := &captured{name: "influxdb", fail: func() error { return errors.New("503") }}
+	r, _, log := fakeRunner(t, &kept{}, refused)
+	r.Cfg.Every = everyOnly("outbound")
+	if err := r.Cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.State.AcceptedAnswers = slices.Clone(rememberedAnswers)
+	r.State.LastRun["outbound"+refusedSince] = now.Add(-refusedFor)
+	r.accountFamilies(t.Context(), now)
+	if refused.measured("gh_discussion_comment") == 0 {
+		t.Fatalf("the pass wrote no discussion comment:\n%s", log)
+	}
+	if want := []string{"DC_kwDO18283966", "DC_kwDO7654321"}; !slices.Equal(r.State.AcceptedAnswers, want) {
+		t.Errorf("after a day of refusals the mark is %v, want it moved to %v", r.State.AcceptedAnswers, want)
+	}
+}

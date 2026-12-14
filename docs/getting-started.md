@@ -240,9 +240,9 @@ it costs.
 > **Keep the state file**
 >
 > `state_file` is what remembers where each family got to, and
-> [fifteen things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
+> [sixteen things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
 > and the next sweep re-collects everything, which costs quota and nothing else
-> for seven of the fifteen. The other eight are the commit each dependency diff
+> for seven of the sixteen. The other nine are the commit each dependency diff
 > starts from, whose changes in the gap are not collected again; the
 > repositories only an inbox thread since gone had named; which commits were
 > written, whose last month is then written again; the Dependabot alerts last
@@ -250,7 +250,9 @@ it costs.
 > repository's id and the renames found, so that a repository renamed in the
 > gap is read as a new one and an `exclude` entry naming its old name no longer
 > excludes it; the runs waiting for approval, one of which approved or closed
-> in the gap then gets no row; and what the file records of
+> in the gap then gets no row; the accepted discussion answers last listed, one
+> whose acceptance is taken back in the gap then staying an answer once older
+> than the newest hundred comments; and what the file records of
 > each store, a refill a migration still owes among it, which nothing then reads
 > back.
 

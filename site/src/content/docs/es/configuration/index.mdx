@@ -192,7 +192,9 @@ Dieciséis cosas, y borrar el fichero cuesta una distinta por cada una:
   en discusiones, tal como las nombró la última lectura completa de esa lista.
   Cada una que una lectura completa posterior ya no nombra se pide por su id, y
   se escribe con `answers` a 0 si se retiró su aceptación. No se registra nada
-  hasta que todos los destinos aceptan las filas. Sin él una respuesta retirada
+  hasta que todos los destinos aceptan las filas, o hasta que un destino lleva
+  un día rechazándolas, que marca la familia diga lo que diga ese destino, como
+  hace con cada marca que una pasada retiene. Sin él una respuesta retirada
   antes de la siguiente lectura completa, una vez más antigua que los cien
   comentarios más recientes, sigue siendo respuesta en los almacenes.
 - `coauthored`, el recuento de Pair Extraordinaire que la familia
@@ -265,7 +267,7 @@ Dieciséis cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las quince cuestan solo cuota, porque lo que se vuelve a recoger se
+Siete de las dieciséis cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -277,7 +279,10 @@ nunca. Y
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
 dice abierta para siempre. También `held_runs`: una ejecución que dejó de
 esperar mientras el fichero no estaba, o un fallo que aún esperaba su listado
-de jobs, no tiene fila una vez fuera de la página más nueva. `repo_ids` y `renames`
+de jobs, no tiene fila una vez fuera de la página más nueva. También
+`accepted_answers`: una respuesta cuya aceptación se retira mientras el fichero
+no está, una vez más antigua que los cien comentarios más recientes, sigue
+siendo respuesta en los almacenes. `repo_ids` y `renames`
 cuestan lo que costaba un renombrado antes de guardarse: un repositorio
 renombrado mientras el fichero no está se lee como uno nuevo con su nombre
 nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
@@ -297,7 +302,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las quince. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las dieciséis. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

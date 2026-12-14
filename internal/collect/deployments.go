@@ -147,6 +147,14 @@ func aliasRetry(err error, batch int) (int, bool) {
 	return 0, true
 }
 
+// askedTooMuch says whether GitHub refused a query for its size, which a
+// batch answers by asking again in halves: its timeout, since the same query
+// would only time out on again.
+func askedTooMuch(err error) bool {
+	_, tooLarge := errors.AsType[*ghapi.TooLargeError](err)
+	return tooLarge
+}
+
 // decodeAliases hands each repository the node its own alias came back under.
 func decodeAliases[T any](batch []Repo, res map[string]json.RawMessage, emit func(repo Repo, node T)) {
 	for i, repo := range batch {

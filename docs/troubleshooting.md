@@ -303,9 +303,9 @@ log:
 
 A family that is not due yet simply does not appear.
 
-> **Deleting the state file costs quota, and eight things more**
+> **Deleting the state file costs quota, and nine things more**
 >
-> It remembers fifteen things, and seven of them cost only quota when they go:
+> It remembers sixteen things, and seven of them cost only quota when they go:
 > what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
@@ -322,7 +322,10 @@ A family that is not due yet simply does not appear.
 > is gone is read as a new one under its new name, and an `exclude` entry
 > naming its old name no longer excludes it. `held_runs` are the runs waiting
 > for approval and the failures waiting for their job listing: one approved or
-> closed while the file is gone gets no row. See
+> closed while the file is gone gets no row. `accepted_answers` are the
+> accepted discussion answers last listed: one whose acceptance is taken back
+> while the file is gone, once older than the newest hundred comments, stays an
+> answer in the stores. See
 > [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).

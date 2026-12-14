@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -455,6 +456,7 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 	// GraphQL point a page, and both see other people's repositories, which
 	// is the half of the work that owning no repository there makes
 	// invisible.
+	var unsettled error
 	for _, collect := range []func(context.Context, *ghapi.Client, time.Time) ([]sink.Point, error){
 		o.discussionComments, o.issueComments,
 	} {
@@ -467,11 +469,28 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			if isSkippable(err) {
 				continue
 			}
+			// The answers taken back are asked after once both comment
+			// walks are read, so their failure costs the mark and not the
+			// issue comments still to read.
+			if _, ok := errors.AsType[*answersUnsettledError](err); ok {
+				unsettled = err
+				continue
+			}
 			return points, err
 		}
 	}
-	return points, nil
+	return points, unsettled
 }
+
+// answersUnsettledError is the asking after the accepted answers taken back
+// failing, once every page of both discussion walks was read.
+type answersUnsettledError struct{ err error }
+
+func (e *answersUnsettledError) Error() string {
+	return "asking after the accepted answers taken back: " + e.err.Error()
+}
+
+func (e *answersUnsettledError) Unwrap() error { return e.err }
 
 // discussionCommentNode is one comment on a discussion, wherever it was left.
 // It is a named type because two collectors read the same shape: the walk over
@@ -785,12 +804,14 @@ func (o Outbound) discussionComments(ctx context.Context, c *ghapi.Client, _ tim
 	if err != nil || !whole || o.Answers == nil {
 		return points, err
 	}
-	err = o.Answers.settle(ctx, c, listed, rendered, func(n *discussionCommentNode) {
+	if unsettled := o.Answers.settle(ctx, c, listed, rendered, func(n *discussionCommentNode) {
 		if !seen[n.DatabaseID] {
 			render(n)
 		}
-	})
-	return points, err
+	}); unsettled != nil {
+		return points, &answersUnsettledError{err: unsettled}
+	}
+	return points, nil
 }
 
 // viewerDiscussionComments walks one query of the account's discussion

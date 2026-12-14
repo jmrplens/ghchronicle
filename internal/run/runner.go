@@ -754,8 +754,8 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// sweep, and an account past the cap stays past it.
 	//
 	// The accepted answers the walk no longer lists are asked by id, and the
-	// ids it lists are kept for the next pass once every sink took the rows:
-	// see collect.AcceptedAnswers.
+	// ids it lists are kept for the next pass through later, as every mark
+	// that narrows a read is: see collect.AcceptedAnswers.
 	r.family(ctx, "outbound", now, func() ([]sink.Point, error) {
 		answers := &collect.AcceptedAnswers{Known: r.State.AcceptedAnswers}
 		points, err := collect.Outbound{

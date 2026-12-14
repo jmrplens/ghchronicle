@@ -27,9 +27,13 @@ import (
 // forgotten, because nothing it answers says whether it was still the answer
 // when it went.
 //
-// The runner keeps Known in the state file and sets it to Now only once every
-// sink took the pass's rows, as every mark that narrows a read is: the ids
-// forgotten are rows no later pass rewrites.
+// The runner keeps Known in the state file and sets it to Now through
+// Runner.later, as every mark that narrows a read is: once every sink took the
+// pass's rows, or once a sink has refused them for a day, which marks the
+// family whatever that sink says so that one store gone for good does not hold
+// the others back. The ids forgotten are rows no later pass rewrites, so an
+// answer taken back in a day a store refused stays an answer there until a
+// backfill of outbound, which reads every comment, writes it again.
 type AcceptedAnswers struct {
 	// Known is the node ids of the accepted answers the last whole walk read.
 	Known []string
@@ -43,10 +47,18 @@ type AcceptedAnswers struct {
 }
 
 // answersBatch is how many comments one query asks after by id. Each is a
-// comment with its thread and repository, a point per query whatever the
-// count up to a hundred; twenty five is the batch the movement gate measured
-// safe against the gateway's ten seconds, and a sweep asks only the answers
-// taken back since the last one, which is none on almost every pass.
+// comment with its thread and repository. Measured on 2026-12-14 with the
+// account's own accepted answers: twenty five cost a point and answered in
+// 2.05 s, thirty a point in 2.57 s. Twenty five is the batch the movement gate
+// measured safe against the gateway's ten seconds, which the size of a
+// comment and its thread keeps this well inside. A sweep asks only the
+// answers taken back since the last one, which is none on almost every pass.
+//
+// The batch is the shape of FollowNames: one query whose errors each name a
+// place of their own, read beside the data, and asked again in halves when
+// GitHub refused it for its size (askedTooMuch) or an error names no place of
+// its own. nodes(ids:) places each id by its index in the list, so it needs
+// no alias.
 const answersBatch = 25
 
 // discussionNodesQuery reads comments by their node ids, with what the walks
@@ -91,10 +103,14 @@ func (a *AcceptedAnswers) settle(ctx context.Context, c *ghapi.Client, listed, r
 		}
 		render(n)
 	}
+	// Every batch is asked whatever an earlier one answered: a comment written
+	// as no answer is right whether or not the mark can move.
+	var failed error
 	for start := 0; start < len(ask); start += answersBatch {
-		if err := askAnswers(ctx, c, ask[start:min(start+answersBatch, len(ask))], visit); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, askAnswers(ctx, c, ask[start:min(start+answersBatch, len(ask))], visit))
+	}
+	if failed != nil {
+		return failed
 	}
 	slices.Sort(now)
 	a.Now, a.Settled = slices.Compact(now), true
@@ -105,9 +121,13 @@ func (a *AcceptedAnswers) settle(ctx context.Context, c *ghapi.Client, listed, r
 // serves to visit. An id GitHub serves nowhere, or not to this token, answers
 // null beside the others' data with a NOT_FOUND or FORBIDDEN at its place in
 // the list (measured on 2026-12-14: a list of four with one made-up id, a
-// point, the three comments and null), and is left out. A batch too large is
-// asked again in halves, down to one comment; any other error is the pass's,
-// and the mark stays as it was.
+// point, the three comments and null), and is left out. A batch GitHub refused
+// for its size, or whose errors are a NOT_FOUND or FORBIDDEN at no comment's
+// own place (in a field of one, or of the query), is asked again in halves
+// down to one comment, as FollowNames asks a batch again; a comment that
+// still answers such a refusal alone is one GitHub does not serve whole, and
+// is left out like the others. Any other error is the pass's, and the mark
+// stays as it was.
 func askAnswers(ctx context.Context, c *ghapi.Client, ids []string, visit func(*discussionCommentNode)) error {
 	var res struct {
 		Nodes []*discussionCommentNode `json:"nodes"`
@@ -128,12 +148,15 @@ func askAnswers(ctx context.Context, c *ghapi.Client, ids []string, visit func(*
 		}
 		return nil
 	}
-	if _, tooLarge := errors.AsType[*ghapi.TooLargeError](err); tooLarge && len(ids) > 1 {
+	tooMuch := askedTooMuch(err)
+	switch {
+	case len(ids) > 1 && (tooMuch || isSkippableGraphQL(err)):
 		half := len(ids) / 2
-		if first := askAnswers(ctx, c, ids[:half], visit); first != nil {
-			return first
-		}
-		return askAnswers(ctx, c, ids[half:], visit)
+		return errors.Join(askAnswers(ctx, c, ids[:half], visit), askAnswers(ctx, c, ids[half:], visit))
+	case !tooMuch && isSkippableGraphQL(err):
+		// Left as it was, and forgotten, for the reason a deleted one is:
+		// nothing GitHub answers says it was still the answer.
+		return nil
 	}
 	return err
 }
