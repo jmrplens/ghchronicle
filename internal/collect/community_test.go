@@ -67,7 +67,7 @@ func TestForks(t *testing.T) {
 // list of the repository from graphql_audience.json's three forks, in pages
 // of the size asked, when graphQLPages is set. ForkCount is what the batch
 // would have reported: the three forks, whole or not.
-func forkFixture(t *testing.T, withDave bool, graphQLPages bool) *fixtureServer {
+func forkFixture(t *testing.T, withDave, graphQLPages bool) *fixtureServer {
 	t.Helper()
 	f := newFixtureServer(t)
 	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
