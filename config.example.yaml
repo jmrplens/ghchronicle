@@ -294,7 +294,7 @@ every:
   #   notifs: 15m       # one request a pass, and a thread shows only its latest move
   #   billing: 1h       # the month in progress moves while continuous integration runs
   #   orgs: 1h          # members, teams and seats, edited by hand; unmoved parts answer 304
-  #   profile: 12h      # packages, gists, social accounts, all of them edited by hand
+  #   profile: 12h      # packages (the organizations' too), gists, social accounts, Copilot tasks
   #   outbound: 1h      # stars given, work in other people's repositories, answers accepted there
   #   settings: 6h      # webhooks and their deliveries, rulesets, environments, keys: changed by hand
   #   branches: 24h     # one row per live branch, and which are stale is a daily question
@@ -304,7 +304,7 @@ every:
   #   rulesets: 24h     # every saved version of every ruleset, edited a few times a year
   #   issueevents: 1h   # labelled, closed, reopened, read only where an issue or a pull request moved
   #   totals: 1h        # the lifetime counts, asked of GitHub, which move with every star, merge and push
-  #   keys: 24h         # the account's SSH and GPG keys, where what matters is the expiry date
+  #   keys: 24h         # the account's SSH, SSH signing and GPG keys; what matters is the expiry
   #   achievements: 1h  # the profile's badges, which no API lists, and how far each is from its next tier
   #   ratelimit: 15m    # the collector's own budget, in all fifteen buckets; costs nothing
   #   # The tail of every failed job's log. Off by default: it is text rather

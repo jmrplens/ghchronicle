@@ -21,13 +21,14 @@ cuantos permisos que conviene entender en vez de limitarse a concederlos.
     <Tabs syncKey="token">
       <TabItem label="Clásico">
         `repo`, `read:packages`, `read:user`, `read:org`, `security_events`,
-        `read:public_key` y `read:gpg_key` cubre todo lo que esto recoge.
+        `read:public_key`, `read:ssh_signing_key` y `read:gpg_key` cubre todo lo
+        que esto recoge.
       </TabItem>
       <TabItem label="Fine-grained">
         Acceso de lectura a los repositorios, incluido el permiso de
         repositorio Administration, que es el que pide el tráfico, más los
         permisos de cuenta para seguidores, gists, paquetes, plan, claves SSH de
-        Git y claves GPG.
+        Git, claves de firma SSH y claves GPG.
       </TabItem>
     </Tabs>
 
@@ -52,7 +53,7 @@ cuantos permisos que conviene entender en vez de limitarse a concederlos.
 | `read:packages`                    | El registro de contenedores es invisible. Las versiones de paquete cuestan una llamada por paquete     |
 | `read:user`                        | Faltan seguidores, contribuciones, gists y cuentas sociales. Los números privados de `gh_account` (repositorios y gists privados, uso de disco, colaboradores, doble factor, plan) necesitan además un token de la propia cuenta; no está verificado cuál de `read:user` y los permisos de un token de grano fino sirve `plan` y `two_factor`, y un campo que no se sirve falta |
 | `read:org`                         | Los repositorios de una organización no se descubren                                                   |
-| `read:public_key`, `read:gpg_key`  | La familia `keys` no escribe nada, y no lo dice. Ningún otro permiso implica ninguno de los dos        |
+| `read:public_key`, `read:ssh_signing_key`, `read:gpg_key` | La familia `keys` no escribe nada de ese tipo de clave, y no lo dice. Ningún otro permiso implica ninguno de ellos |
 
 El del tráfico es el que sorprende, porque poder leer un repositorio no basta.
 GitHub solo muestra visitas y clones a quien puede hacer push al repositorio, y

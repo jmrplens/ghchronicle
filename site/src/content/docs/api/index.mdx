@@ -17,13 +17,15 @@ says which one it just charged in the `x-ratelimit-resource` header.
 | `graphql` | 5000 points per hour | Every GraphQL query: the pull requests and issues, the account, commits, discussions, deployments and the rest, which the [cost table](/ghchronicle/api/cost/) prices family by family, and the query that asks which repositories moved |
 | `search`  | 30 per minute        | The commit count of `totals`, and nothing else: GraphQL search has no COMMIT type                                                                                                                                                        |
 
-Two more are charged by one family each: `webhook_deliveries` (500 a minute) by
-the delivery list of every hook in `settings`, and `dependency_sbom` (100 a
-minute) by asking for an SBOM report in `deps`. Neither is one of the fifteen
+Three more are charged by one family each: `webhook_deliveries` (500 a minute)
+by the delivery list of every hook in `settings`, `dependency_sbom` (100 a
+minute) by asking for an SBOM report in `deps`, and `mission_control` (60 an
+hour) by Copilot's agent tasks in `profile`. None is one of the fifteen
 `/rate_limit` reports; they exist only in the headers of the endpoints that
-charge them, and both are named in the [cost table](/ghchronicle/api/cost/)
-where they apply. The brake looks at the three above, not at whichever bucket
-was charged last, which matters for the reason below.
+charge them, and all three are named in the [cost table](/ghchronicle/api/cost/)
+where they apply. The brake looks at the bucket a request will be charged to,
+the three above and `mission_control`, not at whichever bucket was charged
+last, which matters for the reason below.
 
 ## The brake
 

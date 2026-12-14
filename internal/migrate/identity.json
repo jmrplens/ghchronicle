@@ -8,6 +8,7 @@
   "gh_actions_policy": ["full_name","owner","permissions","repo"],
   "gh_advisory_fix": ["full_name","ghsa","number","owner","repo","user"],
   "gh_advisory_reported": ["full_name","ghsa","owner","repo","user"],
+  "gh_agent_task": ["user"],
   "gh_ai_credit_usage": ["model","product","sku","unit","user"],
   "gh_artifact": ["artifact","full_name","owner","repo"],
   "gh_artifact_total": ["full_name","owner","repo"],

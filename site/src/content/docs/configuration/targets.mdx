@@ -105,7 +105,7 @@ level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmr
 
 `orgs` collects every repository the organisation's listing returns to the
 token, private ones included where the account can see them, under the same
-three switches as the account's own. Three more things follow from listing one:
+three switches as the account's own. Four more things follow from listing one:
 
 - **What it says about itself.** The `orgs` family writes a row of `gh_org` for
   each: its members and owners, teams, outside collaborators, invitations,
@@ -117,6 +117,10 @@ three switches as the account's own. Three more things follow from listing one:
   repositories are billed to it and somebody else pays it. Only its owners may
   read it; for a member it is nothing to write. The days that bill charged AI
   credits on are read again by model into `gh_org_ai_credit_usage`.
+- **Its packages.** The `profile` family lists the organization's packages
+  beside the account's, into `gh_package` and `gh_package_version` with `user`
+  naming the organization, which the Inventory section's packages table shows
+  as the owner.
 - **Its work is not work elsewhere.** The pull requests, issues, discussions
   and comment counts of `gh_external_contribution` and the `_elsewhere` totals
   leave out every listed organisation and every named repository, which the

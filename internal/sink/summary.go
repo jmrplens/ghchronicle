@@ -230,6 +230,11 @@ var promRules = map[string]rule{
 	// action, so increase() can answer "sponsorships canceled this year".
 	// The other party is a field and is dropped, as gh_sponsorship drops it.
 	"gh_sponsors_activity": {mode: count, as: "gh_sponsors_activities", keep: []string{"user", "direction", "action"}},
+	// A task of Copilot's cloud agent, dated when it was created. Counted so
+	// increase() can say how many were started in a range, and its state is
+	// a label, since it moves for days after the row's date and a field is
+	// what the stores that key by time keep it as.
+	"gh_agent_task": {mode: count, as: "gh_agent_tasks", keep: []string{"user"}, labels: []string{"state"}},
 
 	// History with no current value: the calendar, the weekly commit series,
 	// the daily star history, per-day traffic paths, per-artifact rows and the

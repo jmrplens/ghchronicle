@@ -754,7 +754,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 79 of the 108 measurements
+**A `url` field is absolute or it is absent.** 79 of the 109 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading

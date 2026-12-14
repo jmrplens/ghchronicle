@@ -108,7 +108,7 @@ each one draws and how to put one in a profile README.
 The full documentation is at
 **<https://docs.jmrp.io/ghchronicle/>**, in English and Spanish:
 [quickstart](https://docs.jmrp.io/ghchronicle/start/quickstart/),
-[the 108 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
+[the 109 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
 [choosing a store](https://docs.jmrp.io/ghchronicle/sinks/),
 [the cost of a sweep](https://docs.jmrp.io/ghchronicle/api/cost/) and
 [troubleshooting](https://docs.jmrp.io/ghchronicle/reference/troubleshooting/).
@@ -121,7 +121,7 @@ left unproven; the notes on each tag say what landed.
 
 ## What it collects
 
-One hundred and eight measurements across thirty-seven families, covering every surface
+One hundred and nine measurements across thirty-seven families, covering every surface
 a personal or organisation account exposes.
 
 | Area          | What is kept                                                                                                                                                                                                                                                                                                                                                                               |
@@ -253,7 +253,8 @@ The token needs read access. Traffic additionally needs push access to the
 repository and, on a fine-grained token, the repository permission
 Administration (read), which a workflow's automatic `GITHUB_TOKEN` cannot be
 granted; Dependabot alerts need `security_events`, and the `keys` family
-needs `read:public_key` and `read:gpg_key`, which no other scope implies.
+needs `read:public_key`, `read:ssh_signing_key` and `read:gpg_key`, which no
+other scope implies.
 Anything the token
 cannot see is recorded as unavailable and skipped, not treated as a failure: a
 repository with a feature switched off must not stop the sweep for the other

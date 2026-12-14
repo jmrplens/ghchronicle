@@ -1,0 +1,14 @@
+[
+  {
+    "id": 7101,
+    "name": "widgets",
+    "package_type": "container",
+    "owner": {"login": "octo-org"},
+    "version_count": 0,
+    "visibility": "public",
+    "url": "https://api.github.com/orgs/octo-org/packages/container/widgets",
+    "created_at": "@DAYS_AGO_150@T10:00:00Z",
+    "updated_at": "@DAYS_AGO_15@T10:00:00Z",
+    "repository": null
+  }
+]

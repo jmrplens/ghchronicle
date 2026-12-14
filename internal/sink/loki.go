@@ -211,8 +211,11 @@ var lokiEvents = map[string]lokiEvent{
 		}
 		return fmt.Sprintf("published %s %s of %s", what, tagOf(p, "tag"), tagOf(p, "full_name"))
 	}},
+	// The owner leads, the way a container image is named: an organization's
+	// package can share the account's name, and the stream's labels name
+	// neither.
 	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
-		return fmt.Sprintf("published %s:%s", tagOf(p, "package"), tagOf(p, "tag"))
+		return fmt.Sprintf("published %s/%s:%s", tagOf(p, "user"), tagOf(p, "package"), tagOf(p, "tag"))
 	}},
 	"gh_pull_request": {kind: "pull_request", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("pull request %s#%s %s by %s, %s lines changed",
@@ -456,6 +459,10 @@ var lokiNotEvents = map[string]string{
 		"handful a year, and every value a line would carry is already a gauge",
 	"gh_sponsors_activity": "a handful a year, as gh_sponsorship, and each value is a column " +
 		"of the Sponsorship activity table",
+	"gh_agent_task": "a few a year (seven from December 2025 to July 2026 on the account " +
+		"measured, none in the five months after) whose state moves after its row's date, " +
+		"which a line written once cannot follow, and the pull requests they open are already " +
+		"the copilot_work events of gh_issue_event",
 	"gh_rule_failure": "the push is rendered and names every rule it failed; a line per " +
 		"rule would repeat the push once for each, and the reason GitHub gives is a value " +
 		"the tables show beside the rule",

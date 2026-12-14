@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento ocho medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento nueve medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,14 +231,14 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento ocho, y cada enlace cae en la tabla en la que está.
+Ciento nueve, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
 [`gh_actions_cache`](#integración-continua) ·
 [`gh_actions_cache_entry`](#integración-continua) ·
 [`gh_actions_policy`](#seguridad) · [`gh_advisory_fix`](#seguridad) ·
-[`gh_advisory_reported`](#seguridad) ·
+[`gh_advisory_reported`](#seguridad) · [`gh_agent_task`](#cuenta) ·
 [`gh_ai_credit_usage`](#coste) ·
 [`gh_artifact`](#integración-continua) ·
 [`gh_artifact_total`](#integración-continua) · [`gh_billing_usage`](#coste) ·
@@ -1154,7 +1154,8 @@ en ambos casos, y quedan completas tras un backfill.
 | `gh_star_list`             | diario                                         | `list`                                           | `lists`, `items`, `private`, `name`, `age_days`, `days_since_add`, `url`                                                                                                                                                                                                                  |
 | `gh_account_total`         | ahora                                          |                                                  | `pulls_opened`, `pulls_merged`, `pulls_open_now`, `pulls_merged_elsewhere`, `pulls_reviewed`, `issues_opened`, `issues_closed`, `issues_elsewhere`, `commented_elsewhere`, `commits`, `repositories`, `url`                                                                               |
 | `gh_repo_created`          | fechado, al crearse                            | `fork`                                           | `created`, `private`, `url`                                                                                                                                                                                                                                                               |
-| `gh_key`                   | diario                                         | `kind` (ssh, gpg), `key`                         | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
+| `gh_key`                   | diario                                         | `kind` (ssh, ssh_signing, gpg), `key`            | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
+| `gh_agent_task` | fechado, cuando se creó la tarea | | `tasks`, `state`, `sessions`, `pulls`, `branches`, `archived`, `in_repository`, `repo_id` |
 | `gh_discussion_comment`    | fechado                                        | `own`, `is_reply`, `author`, `comment`, `number` | `comments`, `answers`, `upvotes`, `title`, `reply_to`, `private`, `discussion_answered`, `discussion_answerable`, `discussion_closed`, `answered_by`, `answer_chosen_by`, `state_reason`, `category`, `seconds_to_answer`, `seconds_to_close`, `url`, `repo_id`                           |
 | `gh_issue_comment`         | fechado                                        | `own`, `number`                                  | `comments`, `private`, `url`                                                                                                                                                                                                                                                              |
 
@@ -1186,6 +1187,37 @@ y siete en uno. `gh_package_version` tampoco escribe ya una fila para ellos. Un
 paquete que GitHub no asocia a ningún repositorio escribe `(none)` en las tres
 etiquetas que nombran uno, en vez de omitirlas y acabar en una serie sin columna
 de repositorio que una consulta pueda nombrar.
+
+`user` en las dos medidas de paquetes es el dueño del paquete: la cuenta, o una
+de las organizaciones de `targets.orgs`, cuyos paquetes la familia `profile`
+lista bajo las rutas propias de la organización junto a los de la cuenta. Dos
+paquetes del mismo nombre y tipo con dos dueños, sin repositorio asociado,
+serían si no una sola fila. `gh_account.packages` sigue siendo el recuento de
+la cuenta. Aún no se ha leído el paquete de una organización en una cuenta
+real: la organización medida el 2026-12-14 no tenía ninguno de ningún tipo.
+
+`gh_agent_task` es una fila por tarea del agente en la nube de Copilot,
+fechada cuando se creó la tarea, con lo que cambia después como campos: su
+`state` (`cancelled`, `idle` o `completed` en las siete tareas de esta cuenta), sus
+`sessions`, si está archivada (`archived`), cuántas pull requests (`pulls`) y
+ramas (`branches`) creó, y si se ejecutó en un repositorio (`in_repository`,
+con el id del repositorio en `repo_id`; una tarea iniciada fuera de uno no
+nombra ninguno). El nombre de la tarea y los prompts de sus sesiones no se
+escriben nunca: los dos son texto libre escrito al agente, y GitHub los sirve
+en las mismas respuestas. La API es una vista previa pública, se cobra a un
+cubo de límite propio, y GitHub no documenta cuánto tiempo guarda una tarea.
+Dos tareas creadas en el mismo instante son una fila. InfluxDB y Elasticsearch
+distinguen dos instantes al nanosegundo, PostgreSQL y el fichero SQL al
+microsegundo, y Graphite, que guarda un valor por serie en cada hueco de su
+almacenamiento, al paso de su retención.
+
+`gh_key` tiene tres tipos: las claves SSH que abren una sesión (`ssh`), las
+claves SSH que firman commits (`ssh_signing`), que GitHub lista aparte, y las
+claves GPG (`gpg`). Una clave añadida para los dos usos SSH es una fila de cada
+tipo. GitHub no sirve último uso ni verificación de una clave de firma, así que
+su fila no lleva ni `days_since_use` ni `never_used`. Las claves de firma
+necesitan el permiso `read:ssh_signing_key` del token, y sin él se omiten sin
+que nada falle.
 
 `gh_pinned_item` y `gh_profile_flag` son la página del perfil convertida en
 datos. Un elemento fijado no tiene fecha propia, así que ambas se sellan ahora.

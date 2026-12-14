@@ -17,14 +17,15 @@ cuál acaba de cargar en la cabecera `x-ratelimit-resource`.
 | `graphql` | 5000 puntos por hora | Toda consulta GraphQL: las pull requests e issues, la cuenta, los commits, las discusiones, los despliegues y el resto, a los que la [tabla de coste](/ghchronicle/es/api/cost/) pone precio familia a familia, y la consulta que pregunta qué repositorios se movieron |
 | `search`  | 30 por minuto        | El contador de commits de `totals`, y nada más: la búsqueda GraphQL no tiene tipo COMMIT                                                                                                                                                                                |
 
-Dos más los carga una familia cada uno: `webhook_deliveries` (500 por minuto)
-por la lista de entregas de cada hook en `settings`, y `dependency_sbom` (100
-por minuto) por pedir un informe SBOM en `deps`. Ninguno de los dos está entre
-los quince que informa `/rate_limit`; existen solo en las cabeceras de los
-endpoints que los cargan, y los dos se nombran en la [tabla de
-coste](/ghchronicle/es/api/cost/) donde aplican. El freno mira los tres de
-arriba, no el cubo que se cargó en último lugar, lo que importa por la razón de
-abajo.
+Tres más los carga una familia cada uno: `webhook_deliveries` (500 por minuto)
+por la lista de entregas de cada hook en `settings`, `dependency_sbom` (100 por
+minuto) por pedir un informe SBOM en `deps`, y `mission_control` (60 por hora)
+por las tareas del agente de Copilot en `profile`. Ninguno está entre los
+quince que informa `/rate_limit`; existen solo en las cabeceras de los
+endpoints que los cargan, y los tres se nombran en la [tabla de
+coste](/ghchronicle/es/api/cost/) donde aplican. El freno mira el cubo al que
+se cargará la petición, los tres de arriba y `mission_control`, no el cubo que
+se cargó en último lugar, lo que importa por la razón de abajo.
 
 ## El freno
 

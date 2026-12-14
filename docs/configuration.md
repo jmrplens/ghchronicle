@@ -872,7 +872,7 @@ level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmr
 
 `orgs` collects every repository the organisation's listing returns to the
 token, private ones included where the account can see them, under the same
-three switches as the account's own. Three more things follow from listing one:
+three switches as the account's own. Four more things follow from listing one:
 
 - **What it says about itself.** The `orgs` family writes a row of `gh_org` for
   each: its members and owners, teams, outside collaborators, invitations,
@@ -884,6 +884,10 @@ three switches as the account's own. Three more things follow from listing one:
   repositories are billed to it and somebody else pays it. Only its owners may
   read it; for a member it is nothing to write. The days that bill charged AI
   credits on are read again by model into `gh_org_ai_credit_usage`.
+- **Its packages.** The `profile` family lists the organization's packages
+  beside the account's, into `gh_package` and `gh_package_version` with `user`
+  naming the organization, which the Inventory section's packages table shows
+  as the owner.
 - **Its work is not work elsewhere.** The pull requests, issues, discussions
   and comment counts of `gh_external_contribution` and the `_elsewhere` totals
   leave out every listed organisation and every named repository, which the
@@ -1046,10 +1050,10 @@ the same membership.
 | `account`   | `achievements` | `1h`    | the badges on the public profile page, which no API lists, and how far each tiered one is from its next tier; a pass transfers the page, 36 KB and off the budget, and the pull requests merged since the day before for two GraphQL points, so a tier reached in the afternoon shows in the afternoon, and the whole history is walked once a week, 24 MB           |
 | `account`   | `billing`      | `1h`    | the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, one more for each day of the two that the bill charged AI credits or premium requests on, which answers 304 once that day stops moving, and one per organization for its budgets, which answers 304 until one is edited                    |
 | `account`   | `history`      | `0`     | off until asked for by name: it walks every past year and the year so far, and the rows are idempotent                                                                                                                                                                                                                                                               |
-| `account`   | `keys`         | `24h`   | an SSH or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed                                                                                                                                                                                                                                                 |
+| `account`   | `keys`         | `24h`   | an SSH, SSH signing or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed                                                                                                                                                                                                                                    |
 | `account`   | `orgs`         | `1h`    | members, teams, invitations and seats are edited by hand, and every part of an organization that has not moved answers 304 at no cost                                                                                                                                                                                                                                |
 | `account`   | `outbound`     | `1h`    | stars given, work in other people's repositories, the discussions opened there and the answers accepted there, for about ten GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon                                                                                                    |
-| `account`   | `profile`      | `12h`   | packages, gists and social accounts, all of them edited by hand                                                                                                                                                                                                                                                                                                      |
+| `account`   | `profile`      | `12h`   | the account's and its organizations' packages, gists, social accounts and Copilot agent tasks, all of them made or edited by hand                                                                                                                                                                                                                                    |
 | `account`   | `totals`       | `1h`    | the lifetime numbers move with every star, fork, merge and push, and a pass is one GraphQL point for the account, one per ten repositories and one per twenty-five archived ones set aside, and one request of the search budget                                                                                                                                     |
 | `audience`  | `forks`        | `12h`   | the whole list fits in one page, and a fork is a rare event                                                                                                                                                                                                                                                                                                          |
 | `audience`  | `stars`        | `1h`    | a star can land at any hour, and after the one full stargazer walk a pass is one GraphQL point per ten repositories for the newest hundred and one conditional request per repository for the daily history, which answered a free 304 to 184 of 185 measured                                                                                                        |
@@ -1095,8 +1099,8 @@ numbers, and the reason that number is what it is:
 
 ```text
 level=WARN msg="every.default sets keys to 15m against a built-in 24h, 96 times
-  more often: an SSH or GPG key changes when somebody changes it, and what
-  matters is its expiry date, not the hour it was noticed"
+  more often: an SSH, SSH signing or GPG key changes when somebody changes it,
+  and what matters is its expiry date, not the hour it was noticed"
 level=WARN msg="every.groups.work sets stats to 1h against a built-in 12h, 12
   times more often: GitHub recomputes these slowly anyway, so asking more often
   returns the same numbers"

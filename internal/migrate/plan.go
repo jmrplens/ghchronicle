@@ -1058,11 +1058,17 @@ func unchecked(it *Item, why string) {
 // run and name nobody. The empty value is then its own, and a user any row
 // names is somebody else's. With a user, a row with none is somebody else's:
 // another configuration's that collects organizations alone.
+//
+// The organizations are this configuration's under `user` as well: the
+// profile family writes each one's packages and versions with `user` naming
+// the organization that owns them, and without it a store holding one would
+// read as shared with another configuration and never be brought along on
+// its own. No other family writes an organization's login there.
 func (in *Input) accountsOf(ctx context.Context, tag string) ([]string, bool) {
 	t := in.Config.Targets
 	out := []string{t.User}
 	if tag == "user" {
-		return out, true
+		return append(out, t.Orgs...), true
 	}
 	repos, known := in.list(ctx)
 	out = append(out, t.Orgs...)
