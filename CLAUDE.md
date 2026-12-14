@@ -343,7 +343,7 @@ change of the tag key there is unreachable until then.
 A renamed repository's rows are not a registry entry: a rename changes a tag
 value, not a key, and happens to any repository at any time, so the registry
 and its tests are not involved. `identity.json` is: every measurement it gives
-a `full_name` tag (`migrate.Named`, 88) is where a rename is looked for, and its
+a `full_name` tag (`migrate.Named`, 89) is where a rename is looked for, and its
 tags are what two rows are compared by. Builds of 2.11.0 before its release
 looked in 81, and in production recorded a rename removed with 9 of its rows
 still under both names in `gh_repo_created` and `gh_contribution_day_repo`.
@@ -770,7 +770,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 86 of the 116 measurements
+**A `url` field is absolute or it is absent.** 87 of the 117 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -811,7 +811,8 @@ account's node id (`Runner.accountID`), never from before the fork was created
 (`Repo.CreatedAt`, since GitHub walks the history to filter it and a whole
 upstream's took 9.3 s for six commits), `gh_commits_week` writes the owner's
 commits as `commits`, and there is no punch card, which GitHub does not split
-by author. A new per-repository measurement of commits does the same.
+by author. A new per-repository measurement of commits does the same. Its tags
+are its upstream's too, so `gh_tag` asks a fork for none.
 
 **Weekly rows are anchored to the week, not to today.** `gh_commits_week` is
 stamped at the Sunday that starts each week. A sweep on Tuesday and one on

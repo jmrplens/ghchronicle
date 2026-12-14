@@ -104,6 +104,7 @@
   "gh_star_day": ["full_name","owner","repo"],
   "gh_star_given": ["full_name","owner","repo","user"],
   "gh_star_list": ["list","user"],
+  "gh_tag": ["full_name","owner","repo","tag"],
   "gh_traffic": ["full_name","kind","owner","repo"],
   "gh_traffic_path": ["full_name","owner","path","repo"],
   "gh_traffic_referrer": ["full_name","owner","referrer","repo"],

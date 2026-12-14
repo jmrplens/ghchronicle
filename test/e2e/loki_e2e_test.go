@@ -32,7 +32,7 @@ var lokiKinds = map[string]bool{
 	"event": true, "notification": true, "discussion": true, "webhook": true,
 	"job_log": true, "external_contribution": true, "advisory": true, "advisory_reported": true, "advisory_fix": true,
 	"deployment": true, "review_thread": true, "ruleset": true, "rule_suite": true,
-	"secret_alert": true, "app_installed": true,
+	"secret_alert": true, "app_installed": true, "tag": true,
 }
 
 func decodeLoki(t *testing.T, body []byte) lokiBody {
@@ -96,7 +96,7 @@ func TestLokiSinkPushesEventsAsLogLines(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"workflow_run", "star", "commit", "event", "release", "secret_alert"} {
+	for _, want := range []string{"workflow_run", "star", "commit", "event", "release", "secret_alert", "tag"} {
 		if kinds[want] == 0 {
 			t.Errorf("no %s entries were pushed; kinds seen: %v", want, sortedNames(kinds))
 		}

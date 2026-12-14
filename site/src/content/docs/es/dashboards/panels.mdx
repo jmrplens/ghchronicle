@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento setenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento setenta y siete paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento setenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento setenta y siete paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -767,7 +767,16 @@ que cada asset ganó de verdad. Un día de eso en la cuenta medida mostró que e
 noventa y siete por ciento de las descargas van a un único binario de Linux y a
 su fichero de checksums, que es un instalador y no una persona.
 
-Lee `gh_release` y `gh_release_asset`.
+Debajo, Tags lista cada tag de git de los repositorios que no son forks,
+fechado cuando se puso: un tag anotado en la fecha de quien lo etiquetó, uno
+ligero en la de su commit, la fecha más cercana que GitHub guarda de él.
+Released dice si se publicó una release de ese tag, así que un tag sin ella, el
+`v2` móvil de la Action o una versión sacada sin notas, se lee como tal, y un tag
+movido a otro commit aparece donde apunta ahora. Elasticsearch no tiene columna
+Released y lista cada fila del rango; Graphite cuenta los tags puestos por
+repositorio, y Prometheus los tags que tiene cada repositorio ahora.
+
+Lee `gh_release`, `gh_release_asset`, `gh_tag` y `gh_release_published`.
 
 ## Security
 

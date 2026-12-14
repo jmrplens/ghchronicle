@@ -36,6 +36,54 @@
                         }
                     }
                 ]
+            },
+            "url": "https://github.com/octocat/hello-world",
+            "tags": {
+                "totalCount": 3,
+                "pageInfo": {
+                    "hasNextPage": false,
+                    "endCursor": "Mw"
+                },
+                "nodes": [
+                    {
+                        "name": "v1",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "4c9d67eb07b033048f566ba03e5153fff623b653",
+                            "tagger": {
+                                "date": "@DAYS_AGO_5@T11:10:00+02:00"
+                            },
+                            "target": {
+                                "__typename": "Commit",
+                                "oid": "334feb2e99b2c6c358d3df50226cb92d6d84975b",
+                                "committedDate": "@DAYS_AGO_5@T09:01:39Z"
+                            }
+                        }
+                    },
+                    {
+                        "name": "v1.3.0-rc1",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "00e54c2ef3b471dec07b23398808953827b9ac7a",
+                            "tagger": {
+                                "date": "@DAYS_AGO_10@T09:00:00Z"
+                            },
+                            "target": {
+                                "__typename": "Commit",
+                                "oid": "ad2613c8a52ef829d3ad0d6db617af1498f07ed6",
+                                "committedDate": "@DAYS_AGO_10@T08:40:00Z"
+                            }
+                        }
+                    },
+                    {
+                        "name": "v1.2.0",
+                        "target": {
+                            "__typename": "Commit",
+                            "oid": "60590bd402d435b119bb9483f6e741cce7055196",
+                            "committedDate": "@DAYS_AGO_32@T09:20:00Z"
+                        }
+                    }
+                ]
             }
         },
         "r1": {

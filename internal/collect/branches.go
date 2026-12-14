@@ -12,8 +12,9 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// Branches collects the live branch list of every repository, one row per
-// branch carrying the age of its tip.
+// Branches reads both kinds of ref of every repository: the live branch list,
+// one row per branch carrying the age of its tip, and the tags of each
+// repository that is not a fork, one row per tag dated when it was set.
 //
 // Nothing else answers "which branches were abandoned". GitHub's own branch
 // list sorts by name and forgets, so a branch whose last commit is four months
@@ -31,8 +32,13 @@ import (
 type Branches struct {
 	Repos []Repo
 	// Batch is how many repositories go into one query. Zero means fourteen,
-	// measured at cost 1 and under two seconds for the whole sweep.
+	// measured at cost 1 and under two seconds for the whole sweep, and at
+	// cost 1 in 3.2 s with the tags beside the branches (2026-12-14).
 	Batch int
+	// Walk pages a repository's tags past the newest hundred, which only a
+	// backfill asks for: a sweep reads the hundred newest by commit date of
+	// each repository in the batch and rewrites the same rows.
+	Walk Walk
 }
 
 // branchFragment asks for the refs unordered on purpose.
@@ -74,6 +80,143 @@ type branchInventory struct {
 			} `json:"target"`
 		} `json:"nodes"`
 	} `json:"refs"`
+	// URL and Tags are asked only of a repository that is not a fork, and
+	// stay empty for one.
+	URL  string         `json:"url"`
+	Tags *tagConnection `json:"tags"`
+}
+
+// tagFragment asks for the tags newest first by the date of the commit each
+// points at, which is the one order refs take for tags (it does not order
+// heads, above). A sweep reads the newest hundred of each repository; no
+// repository of this account was near a hundred on 2026-12-14
+// (gitlab-mcp-server held 65 of the 254 tags of the 23 repositories that are
+// not forks), so a lightweight tag set today on a commit older than its
+// repository's newest hundred tags is read only by a backfill.
+//
+// A fork is not asked. Its tags are its upstream's history, as its default
+// branch is: 1,227 of the 1,481 tags of the 73 repositories collected on
+// 2026-12-14 were in forks.
+const tagFragment = `
+fragment tagInventory on Repository {
+  url
+  tags: refs(refPrefix: "refs/tags/", first: 100, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) { ...tagPage }
+}`
+
+// tagPageFragment is on the connection, so the batch and the backfill's page
+// of one repository decode the same nodes.
+const tagPageFragment = `
+fragment tagPage on RefConnection {
+  totalCount
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    name
+    target {
+      __typename oid
+      ... on Commit { committedDate }
+      ... on Tag { tagger { date } target { __typename oid ... on Commit { committedDate } } }
+    }
+  }
+}`
+
+// tagPageQuery is the backfill's next page of one repository's tags.
+const tagPageQuery = `query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    tags: refs(refPrefix: "refs/tags/", first: $first, after: $after, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) { ...tagPage }
+  }
+}` + tagPageFragment
+
+type tagConnection struct {
+	TotalCount int       `json:"totalCount"`
+	PageInfo   pageInfo  `json:"pageInfo"`
+	Nodes      []tagNode `json:"nodes"`
+}
+
+type tagNode struct {
+	Name   string `json:"name"`
+	Target struct {
+		Typename      string    `json:"__typename"`
+		OID           string    `json:"oid"`
+		CommittedDate time.Time `json:"committedDate"`
+		// An annotated tag: the tag object, who made it and when, and what
+		// it points at. A lightweight tag is the commit itself.
+		Tagger *struct {
+			Date time.Time `json:"date"`
+		} `json:"tagger"`
+		Target *struct {
+			Typename      string    `json:"__typename"`
+			OID           string    `json:"oid"`
+			CommittedDate time.Time `json:"committedDate"`
+		} `json:"target"`
+	} `json:"target"`
+}
+
+// commit is the commit a tag points at and that commit's date, empty for a tag
+// of a tree, a blob or another tag, which name no commit of the history.
+func (n *tagNode) commit() (string, time.Time) {
+	switch n.Target.Typename {
+	case "Commit":
+		return n.Target.OID, n.Target.CommittedDate
+	case "Tag":
+		if t := n.Target.Target; t != nil && t.Typename == "Commit" {
+			return t.OID, t.CommittedDate
+		}
+	}
+	return "", time.Time{}
+}
+
+// commitDate is what the tags are ordered by, which is what a backfill's
+// bound is compared with.
+func (n *tagNode) commitDate() time.Time {
+	_, at := n.commit()
+	return at
+}
+
+// tagPoints renders one row per tag, dated when the tag was set.
+//
+// An annotated tag carries that date, its tagger's, normalised to UTC: GitHub
+// answers it in the tagger's own offset ("2026-12-10T00:47:35+01:00" for
+// v2.11.0 of this project). A lightweight tag is a bare name for a commit and
+// GitHub keeps no date for it at all, so it is dated at its commit's
+// committedDate, the nearest date there is; an annotated tag without a tagger
+// date, which git allows, falls back to the same. A tag moved to another commit
+// has a new tagger date, or a new commit's, and so is a new row where it was
+// set again, while its old row stays where it was: v2, the Action's major tag,
+// becomes a row per release, and the newest row of a tag is where it points
+// now.
+func tagPoints(repo Repo, repoURL string, nodes []tagNode) []sink.Point {
+	base := repoTags(repo.Owner, repo.Name)
+	points := make([]sink.Point, 0, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		oid, committed := n.commit()
+		if n.Name == "" || oid == "" {
+			continue
+		}
+		at := committed
+		annotated := n.Target.Typename == "Tag"
+		if annotated && n.Target.Tagger != nil && !n.Target.Tagger.Date.IsZero() {
+			at = n.Target.Tagger.Date
+		}
+		if at.IsZero() {
+			continue
+		}
+		// The release page of the tag, which GitHub serves for a tag with no
+		// release too, under the repository's own address so that it follows
+		// a GitHub Enterprise Server's host.
+		page := pageURL(repoURL, append([]string{"releases", "tag"}, escapedSegments(n.Name)...)...)
+		points = append(points, sink.Point{
+			Measurement: "gh_tag",
+			Tags:        merge(base, map[string]string{"tag": n.Name}),
+			Fields: withURL(map[string]any{
+				"tags":      1,
+				"annotated": annotated,
+				"commit":    oid,
+			}, page),
+			Time: at.UTC(),
+		})
+	}
+	return points
 }
 
 func (b Branches) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
@@ -92,16 +235,8 @@ func (b Branches) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 		end := min(start+size, len(b.Repos))
 		batch := b.Repos[start:end]
 
-		var q strings.Builder
-		q.WriteString("query {")
-		for i, repo := range batch {
-			fmt.Fprintf(&q, " r%d: repository(owner: %q, name: %q) { ...branchInventory }", i, repo.Owner, repo.Name)
-		}
-		q.WriteString(" }")
-		q.WriteString(branchFragment)
-
 		var res map[string]json.RawMessage
-		if graphQLErr := c.GraphQL(ctx, q.String(), nil, &res); graphQLErr != nil {
+		if graphQLErr := c.GraphQL(ctx, branchQuery(batch), nil, &res); graphQLErr != nil {
 			// A batch the gateway gave up on, or GitHub answered with its
 			// resource limit, is halved as aliasBatch halves one. A
 			// repository it still refuses alone has no smaller query left,
@@ -117,7 +252,7 @@ func (b Branches) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			// rather than the partial data. Halving isolates the one that
 			// went and keeps the rest, at one point per extra query.
 			if len(batch) > 1 {
-				half, err := Branches{Repos: batch, Batch: len(batch) / 2}.Collect(ctx, c, now)
+				half, err := Branches{Repos: batch, Batch: len(batch) / 2, Walk: b.Walk}.Collect(ctx, c, now)
 				points = append(points, half...)
 				failed = errors.Join(failed, err)
 			}
@@ -133,9 +268,93 @@ func (b Branches) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 				continue
 			}
 			points = append(points, inv.points(repo, now, day)...)
+			if repo.Fork || inv.Tags == nil {
+				continue
+			}
+			points = append(points, tagPoints(repo, inv.URL, inv.Tags.Nodes)...)
+			if b.morePages(inv.Tags) {
+				more, err := b.moreTags(ctx, c, repo, inv.URL, inv.Tags.PageInfo.EndCursor)
+				points = append(points, more...)
+				failed = errors.Join(failed, err)
+			}
 		}
 	}
 	return points, failed
+}
+
+// branchQuery asks every repository of the batch for its branches, and each
+// one that is not a fork for its tags too. The tag fragment is written only
+// when an alias spreads it, since GraphQL refuses a query that defines a
+// fragment it never uses.
+func branchQuery(batch []Repo) string {
+	var q strings.Builder
+	q.WriteString("query {")
+	tags := false
+	for i, repo := range batch {
+		selection := "...branchInventory"
+		if !repo.Fork {
+			selection += " ...tagInventory"
+			tags = true
+		}
+		fmt.Fprintf(&q, " r%d: repository(owner: %q, name: %q) { %s }", i, repo.Owner, repo.Name, selection)
+	}
+	q.WriteString(" }")
+	q.WriteString(branchFragment)
+	if tags {
+		q.WriteString(tagFragment)
+		q.WriteString(tagPageFragment)
+	}
+	return q.String()
+}
+
+// morePages says whether a repository's tags go on past the page the batch
+// read and the walk wants them: only a backfill does, and only while the
+// oldest tag of the page is inside its bound.
+func (b Branches) morePages(tags *tagConnection) bool {
+	if b.Walk.limit(1) <= 1 || !tags.PageInfo.HasNextPage || len(tags.Nodes) == 0 {
+		return false
+	}
+	return !b.Walk.past(tags.Nodes[len(tags.Nodes)-1].commitDate())
+}
+
+// moreTags pages one repository's tags on from the cursor the batch ended at,
+// alone, so the other repositories of the batch are not asked again. A page
+// GitHub gives up on is asked again smaller on the same cursor; one it still
+// refuses at the smallest is a failure handed up with the rows read, never the
+// end of the tags.
+func (b Branches) moreTags(ctx context.Context, c *ghapi.Client, repo Repo, repoURL, after string) ([]sink.Point, error) {
+	var points []sink.Point
+	first := 100
+	most := b.Walk.limit(1)
+	for page := 2; page <= most && after != ""; page++ {
+		var res struct {
+			Repository *struct {
+				Tags tagConnection `json:"tags"`
+			} `json:"repository"`
+		}
+		vars := map[string]any{"owner": repo.Owner, "name": repo.Name, "first": first, "after": after}
+		if err := c.GraphQL(ctx, tagPageQuery, vars, &res); err != nil {
+			if n := smallerPage(err, first); n > 0 {
+				first = n
+				page--
+				continue
+			}
+			if isSkippableGraphQL(err) {
+				return points, nil
+			}
+			return points, err
+		}
+		if res.Repository == nil {
+			return points, nil
+		}
+		tags := &res.Repository.Tags
+		points = append(points, tagPoints(repo, repoURL, tags.Nodes)...)
+		if !b.morePages(tags) {
+			break
+		}
+		after = tags.PageInfo.EndCursor
+	}
+	return points, nil
 }
 
 // points renders one row per branch, stamped at the start of the UTC day.

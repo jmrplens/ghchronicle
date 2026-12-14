@@ -3025,7 +3025,7 @@ taken 36, and 27 once a batch holding a name that leads nowhere was read whole
 rather than asked again in halves.
 
 A rename is looked for in every measurement a collector writes with a
-`full_name` tag, 88, and each store's record in the state file names the ones it
+`full_name` tag, 89, and each store's record in the state file names the ones it
 was settled in there. Builds of 2.11.0 before its release looked in 81: the list
 lacked `gh_repo_created`, `gh_contribution_day_repo`, `gh_repo_archived` and
 `gh_issue_event`, since the sweep it is made from never wrote them, and in
@@ -3040,7 +3040,7 @@ can ask, whatever the record says, and finds those 9 rows pending; and the SQL
 file and Telegraf, whose earlier blocks replay with the file, are handed a block
 for each of the four their record does not name. Once `-migrate -yes` has
 removed what it found of a rename its plan lists, or found nothing of it, the
-record names all 88 and a start is quiet about it. A rename the plan no longer
+record names all 89 and a start is quiet about it. A rename the plan no longer
 lists, one whose old name no store holds a row under and the state file never
 recorded, keeps its record as it was, which nothing reads unless it is found
 again. A measurement a later release adds reopens no rename already removed:

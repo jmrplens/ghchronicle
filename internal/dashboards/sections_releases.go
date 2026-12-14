@@ -40,6 +40,41 @@ func releases(b *builder) []Panel {
 		" WHERE a.rn = 1 ORDER BY a.downloads DESC, a.full_name, a.tag, a.asset LIMIT 40"
 	rl, ra := "gh_release", "gh_release_asset"
 
+	// Each tag's newest row in the range, which is where it points now, and
+	// whether a release of that tag was published. The release side is
+	// bounded by the range widened by a week, not unbounded, which would open
+	// every file of gh_release_published: a release is published at or after
+	// the moment its tag was set, so a release of every tag listed in the
+	// range is published after the range opens, and the week is room for a
+	// lightweight tag, dated at its commit, set on a commit made before the
+	// range. The one release it can miss is of a tag deleted and set again
+	// more than a week after its release was published, whose newest row is
+	// then dated after that release.
+	tags := `SELECT t.tag AS "Tag", t.time AS "Tagged", t.repo AS "Repository",` +
+		` t.annotated AS "Annotated", r.tag IS NOT NULL AS "Released", t.url AS "Link" FROM (` +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, tag ORDER BY time DESC) AS rn" +
+		" FROM gh_tag WHERE $__timeFilter(time) AND " + RF + ") t" +
+		" LEFT JOIN (SELECT DISTINCT full_name, tag FROM gh_release_published" +
+		" WHERE time >= " + rangeOpenedWeekBefore + " AND " + RF + ") r" +
+		" ON r.full_name = t.full_name AND r.tag = t.tag" +
+		" WHERE t.rn = 1 ORDER BY t.time DESC, t.full_name, t.tag LIMIT 25"
+	tg := "gh_tag"
+	// Graphite holds a tag's 1 at the date it was set and keeps no name it
+	// can sort by date, so its twin counts the tags set in the range per
+	// repository.
+	tagsGR, tagsGRtf := gTbl(grGroupBy(rp(tg, "tags"), tg, "sum", "repo"),
+		"Repository", []col{{"sum", "Tags"}})
+	// Every document of the range, newest first: a raw query joins nothing,
+	// so there is no Released column, and a tag moved inside the range is
+	// listed at each place it was set.
+	tagsES, tagsEStf := b.esRaw(tg, 25, []named{
+		{"tag", "Tag"},
+		{"@timestamp", "Tagged"},
+		{"repo", "Repository"},
+		{"annotated", "Annotated"},
+		{"url", "Link"},
+	}, []string{ESF})
+
 	// A release nobody has downloaded is left out, as the SQL stores' WHERE
 	// leaves it out: a series of zeros is not an empty one, so Graphite drew
 	// it as a bar of nothing and Elasticsearch as a row of 0, and the chart
@@ -196,5 +231,35 @@ func releases(b *builder) []Panel {
 					"bucket in Grafana's query builder: max minus min per asset needs a "+
 					"bucket script it does not expose.", "elasticsearch"),
 		}),
+		panel("table", "Tags", box{W: 24, H: 8, X: 0, Y: 25}, []Target{sqlT(tags)}, &P{
+			Prom:   []Target{promTbl(fmt.Sprintf("max by (full_name, repo) (github_repo_total_tags{%s})", PF))},
+			PromTF: []any{organize(map[string]string{"repo": "Repository", "Value": "Tags"}, nil)},
+			PromDesc: "The exporter skips `gh_tag`, whose rows are dated history with no current " +
+				"value, so the twin is how many tags each repository holds now, from " +
+				"`gh_repo_total`, forks included: no tag is named, and no Tagged, Annotated " +
+				"or Released column is drawn.",
+			Desc: "Every git tag, dated when it was tagged: an annotated tag at its tagger's " +
+				"date, a lightweight one at its commit's, which is the nearest date GitHub " +
+				"keeps for it. Released says whether a release of that tag was published, so " +
+				"a tag without one, the Action's moving major tag or a version cut without " +
+				"notes, reads as such. A tag moved to another commit is listed where it " +
+				"points now. Forks are left out: their tags are the upstream project's.",
+			Overrides: []any{
+				width("Tag", 160), when("Tagged"), repoColumn(), profileBool("Annotated", 110),
+				profileBool("Released", 100), linkOn("Tag"),
+			},
+			GR: tagsGR, GRTF: tagsGRtf,
+			GRDesc: "Graphite keeps no tag name it can order by date, so its twin is how many " +
+				"tags were set in the range in each repository. " + grRows,
+			ES: tagsES, ESTF: tagsEStf,
+			ESDesc: "Elasticsearch joins nothing, so there is no Released column, and every row " +
+				"of the range is listed, newest first: a tag moved inside the range is listed " +
+				"at each place it was set.",
+		}),
 	}
 }
+
+// rangeOpenedWeekBefore is the moment a week before the range opens. toPG
+// casts the macro, which PostgreSQL's datasource writes as a bare string
+// literal that PostgreSQL would read as an interval and refuse.
+const rangeOpenedWeekBefore = "$__timeFrom() - INTERVAL '7 days'"

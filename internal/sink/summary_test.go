@@ -577,6 +577,31 @@ func TestTheDailyStarHistoryIsNotAGauge(t *testing.T) {
 	}
 }
 
+// TestAGitTagIsNotAGauge: a tag's row is where it was set and when, and a tag
+// moved is a second row, so there is no current value to reduce the history
+// to. The count of tags per repository is gh_repo_total's.
+func TestAGitTagIsNotAGauge(t *testing.T) {
+	at := time.Date(2026, 9, 1, 7, 47, 51, 0, time.UTC)
+	pts := []Point{
+		{
+			Measurement: "gh_tag",
+			Tags:        map[string]string{"full_name": "o/a", "owner": "o", "repo": "a", "tag": "v2"},
+			Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "aaaa"}, Time: at,
+		},
+		{
+			Measurement: "gh_tag",
+			Tags:        map[string]string{"full_name": "o/a", "owner": "o", "repo": "a", "tag": "v2"},
+			Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "bbbb"}, Time: at.AddDate(0, 1, 0),
+		},
+	}
+	if out := Summarize(pts); len(out) != 0 {
+		t.Fatalf("the tags were reduced to %+v, want nothing", out)
+	}
+	if tag := promRules["gh_tag"]; tag.mode != skip {
+		t.Errorf("gh_tag reduces with mode %v, want skip", tag.mode)
+	}
+}
+
 func TestSummarizeIgnoresUnknownMeasurements(t *testing.T) {
 	out := Summarize([]Point{{
 		Measurement: "gh_something_new",

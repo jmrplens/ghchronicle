@@ -26,7 +26,7 @@ var missedAtFirst = []string{"gh_contribution_day_repo", "gh_issue_event", "gh_r
 // 2.11.0 added, which no record of those builds names either. A measurement
 // added later is not in relisted, so leaving it out of such a record must
 // change nothing.
-var addedSince = []string{"gh_contributor", "gh_pages", "gh_secret_scanning_alert_item"}
+var addedSince = []string{"gh_contributor", "gh_pages", "gh_secret_scanning_alert_item", "gh_tag"}
 
 // lookedAtFirst is every measurement with a full_name tag but those four and
 // the ones added since: the 81 a record made by a build that lacked them

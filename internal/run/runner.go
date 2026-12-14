@@ -1446,9 +1446,11 @@ func (r *Runner) familyBatch(ctx context.Context, family string, now time.Time) 
 	case "repo":
 		return collect.RepoDetail{Repos: r.repos}.Collect(ctx, r.API, now)
 	case "branches":
-		// One row per live branch and how stale its tip is, fourteen
-		// repositories to a query.
-		return collect.Branches{Repos: r.repos}.Collect(ctx, r.API, now)
+		// One row per live branch and how stale its tip is, and one per tag
+		// of each repository that is not a fork, fourteen repositories to a
+		// query; a backfill pages a repository's tags past its newest
+		// hundred.
+		return collect.Branches{Repos: r.repos, Walk: r.walk()}.Collect(ctx, r.API, now)
 	case "deployments":
 		// The one family here that wants the walk: a sweep takes the newest
 		// page per repository, a backfill follows one cursor per repository

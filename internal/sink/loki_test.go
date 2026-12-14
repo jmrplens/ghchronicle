@@ -983,6 +983,25 @@ func TestLokiNamesThePackagesOwner(t *testing.T) {
 	}
 }
 
+// TestLokiNamesATagWhereItWasSet: a tag's line names the commit it was set
+// on, abbreviated as git does, so the two lines of a moved tag say where each
+// one was.
+func TestLokiNamesATagWhereItWasSet(t *testing.T) {
+	t.Parallel()
+	p := Point{
+		Measurement: "gh_tag",
+		Tags:        map[string]string{"owner": "jmrplens", "repo": "ghchronicle", "full_name": "jmrplens/ghchronicle", "tag": "v2.6.2"},
+		Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a"},
+	}
+	e := lokiEvents["gh_tag"]
+	if e.kind != "tag" || e.family != "branches" {
+		t.Errorf("stream = %s from %s, want tag from branches", e.kind, e.family)
+	}
+	if got, want := e.message(p), "tag v2.6.2 in jmrplens/ghchronicle at 3f2a1b0"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+}
+
 // TestLokiRendersAReleaseOnceAtItsPublication is the Loki half of issue #80.
 // The release line used to be rendered from gh_release, which is stamped at
 // the sweep because its download count moves, so every repository pass pushed

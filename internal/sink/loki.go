@@ -182,6 +182,15 @@ func fieldOf(p Point, k string) string {
 	return fmt.Sprint(v)
 }
 
+// shortSHA is a commit's id as git abbreviates it, which names it well enough
+// in a line a reader scans, while the field keeps the whole id.
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
 // Every sentence that names a repository names it in full. `repo` is the short
 // name on every measurement now, and these four are about other people's
 // repositories more often than the account's own: "octocat starred go" says
@@ -211,6 +220,12 @@ var lokiEvents = map[string]lokiEvent{
 			what = "prerelease"
 		}
 		return fmt.Sprintf("published %s %s of %s", what, tagOf(p, "tag"), tagOf(p, "full_name"))
+	}},
+	// A tag moved to another commit is a line for each place it was set,
+	// which is what happened: v2, the Action's major tag, is a line per
+	// release.
+	"gh_tag": {kind: "tag", family: "branches", message: func(p Point) string {
+		return fmt.Sprintf("tag %s in %s at %s", tagOf(p, "tag"), tagOf(p, "full_name"), shortSHA(fieldOf(p, "commit")))
 	}},
 	// The installation, dated when it was made. The app is named by its
 	// slug, a field, and the line goes out only from the passes inside the
