@@ -15,18 +15,18 @@ exception, and it exists because Prometheus insists.
 
 ### The comparison
 
-| Store                                              | Keeps                                        | Good for                                       | Config                          |
-| -------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- | ------------------------------- |
-| [InfluxDB](https://docs.jmrp.io/ghchronicle/sinks/influxdb/)           | the dated history                            | "how fast were we merging in July"             | `url`, `token`, `org`, `bucket` |
-| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/)         | the dated history, in a database it connects to | a Grafana user with a Postgres and no InfluxDB | `dsn`, `batch`                  |
-| [PostgreSQL, to a file](https://docs.jmrp.io/ghchronicle/sinks/postgres/) | the same tables, as SQL you pipe into psql | a load that happens later, or elsewhere        | `dialect`, `path`               |
-| [Graphite](https://docs.jmrp.io/ghchronicle/sinks/graphite/)           | the dated history                            | a Graphite that is already there               | `addr`, `prefix`                |
-| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/) | the dated history, as documents              | search across everything collected             | `url`, `prefix`, `api_key`      |
-| [Prometheus](https://docs.jmrp.io/ghchronicle/sinks/prometheus/)       | the current value                            | alerting, and a number on a wall               | `listen`, `path`                |
-| [OpenTelemetry](https://docs.jmrp.io/ghchronicle/sinks/otlp/)          | either, depending on the backend             | an existing collector pipeline                 | `endpoint`, `raw`               |
-| [Loki](https://docs.jmrp.io/ghchronicle/sinks/loki/)                   | the events, as log lines                     | "what happened, in order"                      | `url`, `labels`, `max_age`      |
-| [Telegraf](https://docs.jmrp.io/ghchronicle/sinks/telegraf/)           | whatever its outputs keep                    | reaching anything Telegraf can reach           | `url`                           |
-| [File and stdout](https://docs.jmrp.io/ghchronicle/sinks/file/)        | line protocol or JSON                        | a shipper you already run, and a buffer        | `path`, `format`                |
+| Store                                                 | Keeps                                           | Good for                                       | Config                          |
+| ----------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- | ------------------------------- |
+| [InfluxDB](https://docs.jmrp.io/ghchronicle/sinks/influxdb/)              | the dated history                               | "how fast were we merging in July"             | `url`, `token`, `org`, `bucket` |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/)            | the dated history, in a database it connects to | a Grafana user with a Postgres and no InfluxDB | `dsn`, `batch`                  |
+| [PostgreSQL, to a file](https://docs.jmrp.io/ghchronicle/sinks/postgres/) | the same tables, as SQL you pipe into psql      | a load that happens later, or elsewhere        | `dialect`, `path`               |
+| [Graphite](https://docs.jmrp.io/ghchronicle/sinks/graphite/)              | the dated history                               | a Graphite that is already there               | `addr`, `prefix`                |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/)    | the dated history, as documents                 | search across everything collected             | `url`, `prefix`, `api_key`      |
+| [Prometheus](https://docs.jmrp.io/ghchronicle/sinks/prometheus/)          | the current value                               | alerting, and a number on a wall               | `listen`, `path`                |
+| [OpenTelemetry](https://docs.jmrp.io/ghchronicle/sinks/otlp/)             | either, depending on the backend                | an existing collector pipeline                 | `endpoint`, `raw`               |
+| [Loki](https://docs.jmrp.io/ghchronicle/sinks/loki/)                      | the events, as log lines                        | "what happened, in order"                      | `url`, `labels`, `max_age`      |
+| [Telegraf](https://docs.jmrp.io/ghchronicle/sinks/telegraf/)              | whatever its outputs keep                       | reaching anything Telegraf can reach           | `url`                           |
+| [File and stdout](https://docs.jmrp.io/ghchronicle/sinks/file/)           | line protocol or JSON                           | a shipper you already run, and a buffer        | `path`, `format`                |
 
 There is no sink for a specific hosted vendor, and that is deliberate. A managed
 backend is reached through one of the two sinks that exist to route onward:
@@ -557,7 +557,9 @@ short is finished by the next `-migrate -yes` as a reshape, never as a move or
 a prune, and each of the three waits while another's file waits for the same
 table. Until the table is reshaped the sink is handed each old tag back from
 its field, so the table takes the rows in the shape it holds. InfluxDB 2 keeps
-the old shape for good, and the plan says so.
+the old shape for good, and the plan says so: there a login of another account
+is still a tag, and an account renamed still writes a second series of every
+row read again, which the logins made fields in 2.12.0 to end everywhere else.
 
 #### Before 3.2 the copy stays
 
@@ -650,12 +652,12 @@ instead of one; both can run at once and the collection happens only once.
 
 Before serving, `Summarize` reduces each measurement according to a rule.
 
-| Rule       | What survives                                                     |
-| ---------- | ----------------------------------------------------------------- |
-| `keepLast` | The most recent value per label set. Snapshots                    |
-| `sum`      | The rows added up. Windows, such as views over the fourteen days  |
-| `count`    | A count plus the mean of each numeric field. Dated items          |
-| `skip`     | Nothing                                                           |
+| Rule       | What survives                                                    |
+| ---------- | ---------------------------------------------------------------- |
+| `keepLast` | The most recent value per label set. Snapshots                   |
+| `sum`      | The rows added up. Windows, such as views over the fourteen days |
+| `count`    | A count plus the mean of each numeric field. Dated items         |
+| `skip`     | Nothing                                                          |
 
 A measurement with no rule is skipped, so a new collector cannot quietly flood
 the exporter with one series per star.
@@ -779,7 +781,10 @@ The exporter holds today's values in memory, and a restart of the new release
 serves them in its shape, so [`-migrate`](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations)
 has nothing to do here. The Prometheus server keeps the old series until its
 retention, and they end where the new ones begin, so no query counts an item
-twice.
+twice. A field a release made of a tag is published under the label the tag had:
+since 2.12.0 a commit's `commit_author` as `author`, a milestone's
+`milestone_state` as `state`, a review's `reviewer_login` as `reviewer` and a
+rule suite's `actor_login` as `actor`, so no series changes at the upgrade.
 
 ### Where to go next
 
@@ -896,7 +901,10 @@ Prometheus, and the constraint follows the data rather than the protocol.
 
 The sink pushes today's values, in the shape of the release that runs it, so
 [`-migrate`](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) has nothing to do
-here. What the receiver keeps of an old series ends where the new one begins.
+here. What the receiver keeps of an old series ends where the new one begins. A field a release made of a tag is published under the label the tag had:
+since 2.12.0 a commit's `commit_author` as `author`, a milestone's
+`milestone_state` as `state`, a review's `reviewer_login` as `reviewer` and a
+rule suite's `actor_login` as `actor`, so no series changes at the upgrade.
 
 ### Where to go next
 
@@ -1210,28 +1218,28 @@ Nothing in the dashboard changes.
 ### Setting it up
 
 1. Choose the sink. The one that connects needs `sinks.postgres.dsn` and a
-    database this machine can reach, and declares its tables on its first
-    write. The file sink needs `sinks.sql.path`, a file or `-` for standard
-    output.
+   database this machine can reach, and declares its tables on its first
+   write. The file sink needs `sinks.sql.path`, a file or `-` for standard
+   output.
 
 2. With the file sink, load what it wrote. The connecting sink has nothing to
-    load.
+   load.
 
-    ```sh
-    psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
-    ```
+   ```sh
+   psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
+   ```
 
-    Or, for the streaming arrangement, run the collector with `-once` from a
-    scheduler and pipe it straight in.
+   Or, for the streaming arrangement, run the collector with `-once` from a
+   scheduler and pipe it straight in.
 
 3. Point Grafana's PostgreSQL datasource at the database and import
-    `ghchronicle-postgres.json`, or, with the connecting sink, let
-    `-publish-dashboard` make the datasource out of the DSN and publish the
-    dashboard.
+   `ghchronicle-postgres.json`, or, with the connecting sink, let
+   `-publish-dashboard` make the datasource out of the DSN and publish the
+   dashboard.
 
-    ```sql
-    SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
-    ```
+   ```sql
+   SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
+   ```
 
 `dashboards/ghchronicle-postgres.json` has the same 177 panels as the InfluxDB
 one, with every query translated to PostgreSQL against this schema.
@@ -1447,6 +1455,15 @@ quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
 `gh_notification`; `run_id` on a run, a job or an artifact, `suite_id` on a
 rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
 always had.
+
+A reshape, tags a release made fields, is not applied here either, and
+nothing needs it: Graphite keeps the old shape of every reshape, each such tag
+put back from its field on the way to it, so its paths, and the history every
+panel reads at their depth, stay as they were. The defect a reshape fixes stays
+with them: since 2.12.0 every login of another account is a field, and here a
+renamed stargazer, author, reviewer or actor still writes a second path. The
+ids 2.12.0 writes beside the logins, and a review's `review_id` and a fork's
+`fork_id`, get no path.
 
 A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, cannot be applied here: whisper deletes no point, so those

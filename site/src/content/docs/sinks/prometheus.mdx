@@ -46,12 +46,12 @@ instead of one; both can run at once and the collection happens only once.
 
 Before serving, `Summarize` reduces each measurement according to a rule.
 
-| Rule       | What survives                                                     |
-| ---------- | ----------------------------------------------------------------- |
-| `keepLast` | The most recent value per label set. Snapshots                    |
-| `sum`      | The rows added up. Windows, such as views over the fourteen days  |
-| `count`    | A count plus the mean of each numeric field. Dated items          |
-| `skip`     | Nothing                                                           |
+| Rule       | What survives                                                    |
+| ---------- | ---------------------------------------------------------------- |
+| `keepLast` | The most recent value per label set. Snapshots                   |
+| `sum`      | The rows added up. Windows, such as views over the fourteen days |
+| `count`    | A count plus the mean of each numeric field. Dated items         |
+| `skip`     | Nothing                                                          |
 
 A measurement with no rule is skipped, so a new collector cannot quietly flood
 the exporter with one series per star.

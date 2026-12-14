@@ -325,28 +325,28 @@ Nada del dashboard cambia.
 <Steps>
 
 1. Elige el destino. El que conecta necesita `sinks.postgres.dsn` y una base
-    de datos a la que esta máquina llegue, y declara sus tablas en su primera
-    escritura. El de fichero necesita `sinks.sql.path`, un fichero o `-` para
-    la salida estándar.
+   de datos a la que esta máquina llegue, y declara sus tablas en su primera
+   escritura. El de fichero necesita `sinks.sql.path`, un fichero o `-` para
+   la salida estándar.
 
 2. Con el destino de fichero, carga lo que escribió. El que conecta no tiene
-    nada que cargar.
+   nada que cargar.
 
-    ```sh
-    psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
-    ```
+   ```sh
+   psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
+   ```
 
-    O, para la disposición en flujo, ejecuta el colector con `-once` desde un
-    planificador y encadénalo directamente.
+   O, para la disposición en flujo, ejecuta el colector con `-once` desde un
+   planificador y encadénalo directamente.
 
 3. Apunta el datasource de PostgreSQL de Grafana a la base de datos e importa
-    `ghchronicle-postgres.json`, o, con el destino que conecta, deja que
-    `-publish-dashboard` cree el datasource a partir del DSN y publique el
-    dashboard.
+   `ghchronicle-postgres.json`, o, con el destino que conecta, deja que
+   `-publish-dashboard` cree el datasource a partir del DSN y publique el
+   dashboard.
 
-    ```sql
-    SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
-    ```
+   ```sql
+   SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
+   ```
 
 </Steps>
 
