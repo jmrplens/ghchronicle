@@ -168,22 +168,25 @@ var rest = map[string]string{
 	// Asked about each day the bill above charged AI credits on.
 	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
 	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
-	orgPath:                                         "org.json",
-	orgPath + "/repos":                              emptyPage,
-	orgPath + "/members":                            "org_members.json",
-	orgPath + "/teams":                              "org_teams.json",
-	orgPath + "/outside_collaborators":              emptyPage,
-	orgPath + "/invitations":                        emptyPage,
-	orgPath + "/projectsV2":                         emptyPage,
-	orgPath + "/properties/schema":                  emptyPage,
-	orgPath + "/hooks":                              emptyPage,
-	orgPath + "/installations":                      "org_installations.json",
-	orgPath + "/actions/runners":                    "org_runners.json",
-	orgPath + "/actions/secrets":                    "org_secrets.json",
-	orgPath + "/actions/variables":                  "org_variables.json",
-	orgPath + "/copilot/billing":                    "org_copilot.json",
-	orgPath + "/actions/cache/usage":                "org_cache_usage.json",
-	"/user/packages/container/ghchronicle/versions": "package_versions.json",
+	orgPath:                                          "org.json",
+	orgPath + "/repos":                               emptyPage,
+	orgPath + "/members":                             "org_members.json",
+	orgPath + "/teams":                               "org_teams.json",
+	orgPath + "/outside_collaborators":               emptyPage,
+	orgPath + "/invitations":                         emptyPage,
+	orgPath + "/projectsV2":                          emptyPage,
+	orgPath + "/properties/schema":                   emptyPage,
+	orgPath + "/hooks":                               emptyPage,
+	orgPath + "/installations":                       "org_installations.json",
+	orgPath + "/actions/runners":                     "org_runners.json",
+	orgPath + "/actions/secrets":                     "org_secrets.json",
+	orgPath + "/actions/variables":                   "org_variables.json",
+	orgPath + "/copilot/billing":                     "org_copilot.json",
+	orgPath + "/actions/cache/usage":                 "org_cache_usage.json",
+	"/user/packages/container/ghchronicle/versions":  "package_versions.json",
+	orgPath + "/packages/container/widgets/versions": "org_package_versions.json",
+	// Copilot's cloud agent tasks, charged to mission_control.
+	"/agents/tasks":                  "agent_tasks.json",
 	"/gists":                         "gists.json",
 	"/users/octocat/social_accounts": "social_accounts.json",
 	"/user/starred":                  "user_starred.json",
@@ -337,7 +340,7 @@ type Server struct {
 
 // budgets is the limit of each bucket the fake prices. Search has its own
 // small budget, and the collector scales its reserve to it.
-var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30, "dependency_sbom": 100}
+var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30, "dependency_sbom": 100, "mission_control": 60}
 
 // New starts a fake serving the fixtures in dir, which is testdata relative to
 // the calling suite's own directory. It stops when the test ends.
@@ -499,7 +502,8 @@ func OffAPI(path string) bool {
 
 // bucketOf names the budget a path is charged to, the way the client infers
 // it: GraphQL has its own, anything under /search has its own, asking for an
-// SBOM report has its own, everything else on the API is core, the fetching of
+// SBOM report has its own, Copilot's agent tasks have theirs (mission_control),
+// everything else on the API is core, the fetching of
 // that report included, and object storage is no bucket at all.
 func bucketOf(path string) string {
 	switch {
@@ -509,6 +513,8 @@ func bucketOf(path string) string {
 		return "search"
 	case path == sbomPath+"/generate-report":
 		return "dependency_sbom"
+	case strings.HasPrefix(path, "/agents/"):
+		return "mission_control"
 	case OffAPI(path):
 		return ""
 	}
@@ -910,6 +916,13 @@ func route(r *http.Request, body []byte) string {
 	case "/user/packages":
 		if q.Get("package_type") == "container" {
 			return "packages_container.json"
+		}
+		return emptyPage
+	case orgPath + "/packages":
+		// The organization's own package, attached to no repository, read
+		// by the profile family under user octo-org.
+		if q.Get("package_type") == "container" {
+			return "org_packages_container.json"
 		}
 		return emptyPage
 	case repoPath + "/rulesets/rule-suites":

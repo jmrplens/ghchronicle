@@ -17797,7 +17797,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -17811,6 +17811,18 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Owner"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -17907,7 +17919,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (package, type) (github_package_versions)",
+              "expr": "sum by (user, package, type) (github_package_versions)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -17916,7 +17928,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (package, type) (github_package_tagged_versions)",
+              "expr": "sum by (user, package, type) (github_package_tagged_versions)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -17925,7 +17937,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (package, type) (github_package_days_since_update)",
+              "expr": "sum by (user, package, type) (github_package_days_since_update)",
               "format": "table",
               "instant": true,
               "range": false,
@@ -17955,7 +17967,8 @@
                   "Value #B": "Tagged",
                   "Value #C": "Idle",
                   "package": "Package",
-                  "type": "Type"
+                  "type": "Type",
+                  "user": "Owner"
                 }
               }
             },
@@ -17964,10 +17977,11 @@
               "options": {
                 "excludeByName": {},
                 "indexByName": {
-                  "Idle": 4,
+                  "Idle": 5,
+                  "Owner": 2,
                   "Package": 0,
-                  "Tagged": 3,
-                  "Type": 2,
+                  "Tagged": 4,
+                  "Type": 3,
                   "Versions": 1
                 },
                 "renameByName": {}
@@ -18509,7 +18523,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. All of them are managed in one place, the keys settings, which is where every row links. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. An SSH signing key has no use to show, since GitHub serves no last use for one. All of them are managed in one place, the keys settings, which is where every row links. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

@@ -91,7 +91,7 @@ func runSetup(ctx context.Context, ask *asker, path, apiBase string, now time.Ti
 func askGitHub(ctx context.Context, ask *asker, answers *setupAnswers, apiBase string) error {
 	ask.sayf("A GitHub token. Create one at https://github.com/settings/tokens")
 	ask.sayf("with repo, read:org, read:user, read:packages, security_events,")
-	ask.sayf("read:public_key and read:gpg_key.")
+	ask.sayf("read:public_key, read:ssh_signing_key and read:gpg_key.")
 	token, err := ask.secret("  token", os.Getenv("GITHUB_TOKEN"))
 	if err != nil {
 		return err

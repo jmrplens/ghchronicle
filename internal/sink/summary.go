@@ -218,6 +218,11 @@ var promRules = map[string]rule{
 	// because money out and money in are not the same series; the other
 	// party does not, or every sponsor would be a series of its own.
 	"gh_sponsorship": {mode: count, as: "gh_sponsorships", keep: []string{"user", "direction"}},
+	// A task of Copilot's cloud agent, dated when it was created. Counted so
+	// increase() can say how many were started in a range, and its state is
+	// a label, since it moves for days after the row's date and a field is
+	// what the stores that key by time keep it as.
+	"gh_agent_task": {mode: count, as: "gh_agent_tasks", keep: []string{"user"}, labels: []string{"state"}},
 
 	// History with no current value: the calendar, the weekly commit series,
 	// the daily star history, per-day traffic paths, per-artifact rows and the

@@ -523,6 +523,32 @@ func TestAStoreSharedWithAnotherCollectorIsNotSafe(t *testing.T) {
 	}
 }
 
+// TestAnOrganizationsUserValueIsThisConfigurations: the profile family
+// writes an organization's packages and versions with `user` naming the
+// organization, so rows under a configured organization's login are this
+// configuration's own and the store is not shared with anybody; a login
+// nobody configured still is somebody else's.
+func TestAnOrganizationsUserValueIsThisConfigurations(t *testing.T) {
+	t.Parallel()
+	in := upgradeInput(t, oldShape(), oldShape(), nil, "octocat", "octo-org")
+	in.Config.Targets.Orgs = []string{"octo-org"}
+	if err := in.Config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if mine, known := in.accountsOf(t.Context(), "user"); !known || !slices.Equal(mine, []string{"octocat", "octo-org"}) {
+		t.Errorf("the user values of this configuration are %v (known %v), want the account and its organization", mine, known)
+	}
+	it := itemOf(t, Make(t.Context(), in), "postgres", comments)
+	if it.Status != Pending || !it.AccountsChecked || len(it.Others) > 0 {
+		t.Errorf("rows under the configured organization: %s, checked %v, others %v", it.Status, it.AccountsChecked, it.Others)
+	}
+	in.Config.Targets.Orgs = []string{"acme"}
+	it = itemOf(t, Make(t.Context(), in), "postgres", comments)
+	if it.Safe || !slices.Equal(it.Others, []string{"octo-org"}) {
+		t.Errorf("rows under an organization nobody configured: safe %v, others %v", it.Safe, it.Others)
+	}
+}
+
 // TestCommentsOfARepositoryNoLongerCoveredAreNotComingBack: discussions
 // reads every comment on the covered repositories' threads, and outbound the
 // account's own comments wherever they are. Comments by anybody else on a

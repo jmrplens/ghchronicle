@@ -1,0 +1,38 @@
+{
+  "tasks": [
+    {
+      "archived_at": "2026-07-07T23:55:36.87279216Z",
+      "artifacts": [
+        {"data": {"global_id": "", "id": 3968466701}, "provider": "github", "type": "pull"},
+        {"data": {"base_ref": "ci/indexnow-nonfatal", "head_ref": "ci/indexnow-nonfatal"}, "provider": "github", "type": "branch"}
+      ],
+      "created_at": "2026-07-01T06:37:11.872556995Z",
+      "creator": {"id": 583231},
+      "creator_type": "user",
+      "id": "894f6a9a-2d9e-403b-b678-07ef8a285316",
+      "name": "PRIVATE-TASK-NAME fix the deployment of the pages",
+      "owner": {"id": 583231},
+      "repository": {"id": 1296269, "owner": {"id": 583231}},
+      "session_count": 2,
+      "state": "completed",
+      "updated_at": "2026-07-07T23:55:36.87279216Z",
+      "user_collaborators": [{"id": 583231}],
+      "sessions": [{"name": "PRIVATE-SESSION-NAME", "prompt": "PRIVATE-PROMPT please fix it", "model": ""}]
+    },
+    {
+      "archived_at": null,
+      "artifacts": [],
+      "created_at": "2026-06-03T02:08:27.729187838Z",
+      "creator": {"id": 583231},
+      "creator_type": "user",
+      "id": "37ee3c73-e2b6-4ef7-8243-b2beeece37ea",
+      "name": "PRIVATE-TASK-NAME New remote session",
+      "owner": {"id": 0},
+      "repository": {"id": 0},
+      "session_count": 1,
+      "state": "idle",
+      "updated_at": "2026-06-03T02:08:50.162366765Z",
+      "user_collaborators": [{"id": 583231}]
+    }
+  ]
+}

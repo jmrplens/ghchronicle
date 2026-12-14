@@ -1614,17 +1614,9 @@ func (c *Client) SetReserve(n int, wait bool) {
 
 // brake blocks or refuses when the bucket this request will charge is spent.
 //
-// The bucket is inferred from the path, which is exact for the three that
-// matter: GraphQL has its own, anything under /search has its own, and
-// everything else is core.
+// The bucket is inferred from the path: see bucketOf.
 func (c *Client) brake(ctx context.Context, path string) error {
-	bucket := "core"
-	switch {
-	case strings.HasPrefix(path, "/search"):
-		bucket = "search"
-	case strings.HasSuffix(path, graphqlPath):
-		bucket = "graphql"
-	}
+	bucket := c.bucketOf(path)
 	for {
 		c.mu.Lock()
 		reserve, wait := c.reserve, c.wait
@@ -1662,6 +1654,29 @@ func (c *Client) brake(ctx context.Context, path string) error {
 		case <-time.After(until + time.Second):
 		}
 	}
+}
+
+// bucketOf is the bucket a request to path is charged to. GraphQL has its
+// own, anything under /search has its own, and so has Copilot's agent tasks
+// API under /agents, mission_control, sixty an hour (measured on 2026-12-14:
+// the answer named it in x-ratelimit-resource, and GET /rate_limit does not
+// list it). Checked against core, a spent mission_control would never stop
+// its next request and a spent core would stop it for nothing. Everything
+// else is core.
+//
+// A path may be an absolute address, the next page a Link header named, so
+// the base is taken off first.
+func (c *Client) bucketOf(path string) string {
+	path = strings.TrimPrefix(path, c.base)
+	switch {
+	case strings.HasPrefix(path, "/search"):
+		return "search"
+	case strings.HasSuffix(path, graphqlPath):
+		return "graphql"
+	case path == "/agents" || strings.HasPrefix(path, "/agents/") || strings.HasPrefix(path, "/agents?"):
+		return "mission_control"
+	}
+	return "core"
 }
 
 // withToken reports whether the request that was answered carried the token,

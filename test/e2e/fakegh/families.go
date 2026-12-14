@@ -101,7 +101,7 @@ var Unanswered = map[string]string{
 	"issueevents": "the timeline query is answered by the pull request fixture, which carries no " +
 		"typed timeline items, and no fixture answers /repos/{repo}/issues/{n}/events, so the family runs and " +
 		"collects nothing, which is what an account with no transitions looks like",
-	"keys": "no fixture answers /user/keys or /user/gpg_keys, so the family runs and " +
+	"keys": "no fixture answers /user/keys, /user/ssh_signing_keys or /user/gpg_keys, so the family runs and " +
 		"collects nothing, which is what an account with no SSH or GPG key looks like",
 }
 

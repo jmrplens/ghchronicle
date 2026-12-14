@@ -78,6 +78,10 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 		"id": 1, "title": "laptop", "created_at": "@DAYS_AGO_200@T10:00:00Z",
 		"last_used": "@DAYS_AGO_3@T08:00:00Z", "verified": true, "read_only": false,
 	}})
+	writeJSON(tb, filepath.Join(dir, overlaid["/user/ssh_signing_keys"]), []any{map[string]any{
+		"id": 2, "title": "laptop", "created_at": "@DAYS_AGO_200@T10:00:00Z",
+		"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEFAKEFAKE",
+	}})
 	writeJSON(tb, filepath.Join(dir, overlaid["/user/gpg_keys"]), []any{map[string]any{
 		"key_id": "FCF653391E2C91FC", "created_at": "@DAYS_AGO_200@T16:02:14Z", "expires_at": nil,
 		"revoked": false, "can_sign": true, "emails": []any{map[string]any{"email": "octocat@example.com", "verified": true}},
@@ -92,8 +96,9 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 // without one, a 404, as GitHub answers an account with nothing there, so no
 // base suite comes to depend on them.
 var overlaid = map[string]string{
-	"/user/keys":     "user_keys.json",
-	"/user/gpg_keys": "user_gpg_keys.json",
+	"/user/keys":             "user_keys.json",
+	"/user/gpg_keys":         "user_gpg_keys.json",
+	"/user/ssh_signing_keys": "user_ssh_signing_keys.json",
 }
 
 // dig is the object at a path of keys in a decoded fixture.

@@ -45,7 +45,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 104               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 105               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -136,7 +136,7 @@ themselves or wants to know what they just agreed to.
     ```
 
     A classic token with `repo`, `read:packages`, `read:user`, `read:org`,
-    `security_events`, `read:public_key` and `read:gpg_key` sees everything this
+    `security_events`, `read:public_key`, `read:ssh_signing_key` and `read:gpg_key` sees everything this
     collects. The
     [token page](https://docs.jmrp.io/ghchronicle/start/token/) explains which scope buys which
     family, and why the automatic `GITHUB_TOKEN` of an Action is not enough.
@@ -283,13 +283,15 @@ handful of scopes are worth understanding rather than just granting.
     - **Classic**
 
       `repo`, `read:packages`, `read:user`, `read:org`, `security_events`,
-      `read:public_key` and `read:gpg_key` covers everything this collects.
+      `read:public_key`, `read:ssh_signing_key` and `read:gpg_key` covers
+      everything this collects.
 
     - **Fine-grained**
 
       Read access to the repositories, including the repository permission
       Administration, which traffic needs, plus the account permissions for
-      followers, gists, packages, plan, Git SSH keys and GPG keys.
+      followers, gists, packages, plan, Git SSH keys, SSH signing keys and
+      GPG keys.
 
 3. Put it where the process can read it, and nowhere else.
 
@@ -310,7 +312,7 @@ handful of scopes are worth understanding rather than just granting.
 | `read:packages`               | The container registry is invisible. Package versions cost one call per package                  |
 | `read:user`                   | Followers, contributions, gists and social accounts are missing                                  |
 | `read:org`                    | Repositories owned by an organisation are not discovered                                         |
-| `read:public_key`, `read:gpg_key` | The `keys` family writes nothing, and says nothing. No other scope implies either            |
+| `read:public_key`, `read:ssh_signing_key`, `read:gpg_key` | The `keys` family writes nothing of that kind of key, and says nothing. No other scope implies any of them |
 
 Traffic is the one that surprises people, because being able to read a
 repository is not enough. GitHub shows views and clones only to someone who can

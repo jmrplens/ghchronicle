@@ -17318,7 +17318,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Graphite names each row package and type from the path. Graphite has no rows: each series is reduced over the range to one number, Versions, so Type, Tagged and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Graphite names each row owner, package and type from the path. Graphite has no rows: each series is reduced over the range to one number, Versions, so Owner, Type, Tagged and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -17332,6 +17332,18 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Owner"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -17429,7 +17441,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(github.package.*.*.*.*.*.*.*.versions, 4, 6))",
+              "target": "removeEmptySeries(aliasByNode(github.package.*.*.*.*.*.*.*.versions, 7, 4, 6))",
               "textEditor": true
             }
           ],
@@ -18037,7 +18049,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. All of them are managed in one place, the keys settings, which is where every row links. Graphite has no rows: each series is reduced over the range to one number, Days since use, so Never used and Days to expiry are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. An SSH signing key has no use to show, since GitHub serves no last use for one. All of them are managed in one place, the keys settings, which is where every row links. Graphite has no rows: each series is reduced over the range to one number, Days since use, so Never used and Days to expiry are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {

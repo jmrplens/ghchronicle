@@ -454,6 +454,9 @@ var lokiNotEvents = map[string]string{
 		"re-emits every archived repository",
 	"gh_sponsorship": "a payment rather than something that happened in a repository, a " +
 		"handful a year, and every value a line would carry is already a gauge",
+	"gh_agent_task": "a handful a month whose state moves for days after its row's date, " +
+		"which a line written once cannot follow, and the pull requests they open are already " +
+		"the copilot_work events of gh_issue_event",
 	"gh_rule_failure": "the push is rendered and names every rule it failed; a line per " +
 		"rule would repeat the push once for each, and the reason GitHub gives is a value " +
 		"the tables show beside the rule",

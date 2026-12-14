@@ -688,7 +688,7 @@ var defaultEvery = map[string]family{
 	},
 	"profile": {
 		every: 12 * time.Hour, group: "account",
-		why: "packages, gists and social accounts, all of them edited by hand",
+		why: "packages, gists, social accounts and Copilot agent tasks, all of them made or edited by hand",
 	},
 	"artifacts": {
 		every: 1 * time.Hour, group: "ci",
@@ -732,7 +732,7 @@ var defaultEvery = map[string]family{
 	},
 	"keys": {
 		every: 24 * time.Hour, group: "account",
-		why: "an SSH or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed",
+		why: "an SSH, SSH signing or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed",
 	},
 	"deps": {
 		every: 0, group: "repos",

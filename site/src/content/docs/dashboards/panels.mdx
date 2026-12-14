@@ -954,7 +954,10 @@ The settings table is the same idea for what a repository allows, and
 `codeowners_errors` is the entry in it that fails silently, since a broken
 CODEOWNERS file stops requesting reviews and says nothing. The account keys
 table is where an SSH key that has never been used shows up, and where the
-expiry of the key that signs every commit is written down.
+expiry of the key that signs every commit is written down; an SSH signing key
+is listed with neither, since GitHub serves no last use for one. The packages
+table names each package's owner, the account or one of the organizations in
+`targets.orgs`, so one package name under two owners is two rows.
 
 The last panel is empty almost always, and that is the point: a row in
 "Configuration changes" means a repository was renamed,

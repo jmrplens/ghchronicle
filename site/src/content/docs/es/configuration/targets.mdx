@@ -107,7 +107,7 @@ level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmr
 
 `orgs` recoge todos los repositorios que el listado de la organización devuelve
 al token, privados incluidos donde la cuenta los ve, con los mismos tres
-interruptores que los de la cuenta. Listar una trae tres cosas más:
+interruptores que los de la cuenta. Listar una trae cuatro cosas más:
 
 - **Lo que dice de sí misma.** La familia `orgs` escribe una fila de `gh_org`
   por cada una: sus miembros y propietarios, equipos, colaboradores externos,
@@ -121,6 +121,10 @@ interruptores que los de la cuenta. Listar una trae tres cosas más:
   pueden leerlo; para un miembro no hay nada que escribir. Los días en que esa
   factura cobró créditos de IA se leen otra vez por modelo en
   `gh_org_ai_credit_usage`.
+- **Sus paquetes.** La familia `profile` lista los paquetes de la organización
+  junto a los de la cuenta, en `gh_package` y `gh_package_version` con `user`
+  nombrando a la organización, que la tabla de paquetes de la sección Inventory
+  muestra como dueño.
 - **Su trabajo no es trabajo fuera.** Las pull requests, issues, discusiones y
   recuentos de comentarios de `gh_external_contribution` y los totales
   `_elsewhere` dejan fuera cada organización listada y cada repositorio

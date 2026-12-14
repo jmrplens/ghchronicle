@@ -8,7 +8,7 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, one hundred and four measurements. This page is what each family
+Thirty-six families, one hundred and five measurements. This page is what each family
 is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -354,7 +354,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-One hundred and four measurements. Each row says how a point is dated, because that is
+One hundred and five measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -566,14 +566,14 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-One hundred and four, each link landing on the table it is in.
+One hundred and five, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_actions_cache`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) ·
 [`gh_actions_cache_entry`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) ·
 [`gh_actions_policy`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) · [`gh_advisory_fix`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) ·
-[`gh_advisory_reported`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) ·
+[`gh_advisory_reported`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) · [`gh_agent_task`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_ai_credit_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) ·
 [`gh_artifact`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) ·
 [`gh_artifact_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#continuous-integration) · [`gh_billing_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) ·
@@ -1432,7 +1432,8 @@ backfill.
 | `gh_star_list`             | daily                                              | `list`                                           | `lists`, `items`, `private`, `name`, `age_days`, `days_since_add`, `url`                                                                                                                                                                                                                  |
 | `gh_account_total`         | now                                                |                                                  | `pulls_opened`, `pulls_merged`, `pulls_open_now`, `pulls_merged_elsewhere`, `pulls_reviewed`, `issues_opened`, `issues_closed`, `issues_elsewhere`, `commented_elsewhere`, `commits`, `repositories`, `url`                                                                               |
 | `gh_repo_created`          | dated, when created                                | `fork`                                           | `created`, `private`, `url`                                                                                                                                                                                                                                                               |
-| `gh_key`                   | daily                                              | `kind` (ssh, gpg), `key`                         | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
+| `gh_key`                   | daily                                              | `kind` (ssh, ssh_signing, gpg), `key`            | `keys`, `age_days`, `days_since_use`, `never_used`, `days_to_expiry`, `verified`, `revoked`, `can_sign`, `emails`, `url`                                                                                                                                                                  |
+| `gh_agent_task` | dated, when the task was created | | `tasks`, `state`, `sessions`, `pulls`, `branches`, `archived`, `in_repository`, `repo_id` |
 | `gh_discussion_comment`    | dated                                              | `own`, `is_reply`, `author`, `comment`, `number` | `comments`, `answers`, `upvotes`, `title`, `reply_to`, `private`, `discussion_answered`, `discussion_answerable`, `discussion_closed`, `answered_by`, `answer_chosen_by`, `state_reason`, `category`, `seconds_to_answer`, `seconds_to_close`, `url`, `repo_id`                           |
 | `gh_issue_comment`         | dated                                              | `own`, `number`                                  | `comments`, `private`, `url`                                                                                                                                                                                                                                                              |
 
@@ -1455,6 +1456,35 @@ packages, from a hundred and twenty six to fifty seven on one.
 attaches to no repository writes `(none)` in all three of the tags that name
 one, rather than leaving them out and landing in a series with no repository
 column for a query to name.
+
+`user` on both package measurements is the owner of the package: the account,
+or one of the organizations in `targets.orgs`, whose packages the `profile`
+family lists under the organization's own paths beside the account's. Two
+packages of one name and type under two owners, attached to no repository,
+would otherwise be one row. `gh_account.packages` stays the account's own
+count. No organization's package has been read on a real account yet: the
+organization measured on 2026-12-14 had none of any type.
+
+`gh_agent_task` is one row per task of Copilot's cloud agent, dated when the
+task was created, with what moves after it as fields: its `state` (`cancelled`,
+`idle` or `completed` on the seven tasks of this account), its `sessions`, whether
+it is `archived`, how many pull requests (`pulls`) and branches (`branches`) it
+made, and whether it ran in a repository (`in_repository`, with the
+repository's id as `repo_id`; a task started outside one names none). The
+task's name and its sessions' prompts are never written: both are free text
+typed to the agent, and GitHub serves them in the same answers. The API is a
+public preview, charged to a rate limit bucket of its own, and GitHub does not
+document how long it keeps a task. Two tasks created in the same instant are
+one row, an instant InfluxDB keeps to the nanosecond and Elasticsearch to the
+millisecond.
+
+`gh_key` holds three kinds: the SSH keys that open a session (`ssh`), the SSH
+keys that sign commits (`ssh_signing`), which GitHub lists apart, and the GPG
+keys (`gpg`). A key added for both SSH uses is one row of each kind. GitHub
+serves no last use and no verification for a signing key, so its row has
+neither `days_since_use` nor `never_used`. Signing keys need the token's
+`read:ssh_signing_key` scope, and without it they are left out and nothing
+fails.
 
 `gh_pinned_item` and `gh_profile_flag` are the profile page itself as data. A
 pin has no date of its own, so both are stamped now. A pinned gist is not in a

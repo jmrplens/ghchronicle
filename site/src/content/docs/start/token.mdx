@@ -21,12 +21,14 @@ handful of scopes are worth understanding rather than just granting.
     <Tabs syncKey="token">
       <TabItem label="Classic">
         `repo`, `read:packages`, `read:user`, `read:org`, `security_events`,
-        `read:public_key` and `read:gpg_key` covers everything this collects.
+        `read:public_key`, `read:ssh_signing_key` and `read:gpg_key` covers
+        everything this collects.
       </TabItem>
       <TabItem label="Fine-grained">
         Read access to the repositories, including the repository permission
         Administration, which traffic needs, plus the account permissions for
-        followers, gists, packages, plan, Git SSH keys and GPG keys.
+        followers, gists, packages, plan, Git SSH keys, SSH signing keys and
+        GPG keys.
       </TabItem>
     </Tabs>
 
@@ -51,7 +53,7 @@ handful of scopes are worth understanding rather than just granting.
 | `read:packages`               | The container registry is invisible. Package versions cost one call per package                  |
 | `read:user`                   | Followers, contributions, gists and social accounts are missing                                  |
 | `read:org`                    | Repositories owned by an organisation are not discovered                                         |
-| `read:public_key`, `read:gpg_key` | The `keys` family writes nothing, and says nothing. No other scope implies either            |
+| `read:public_key`, `read:ssh_signing_key`, `read:gpg_key` | The `keys` family writes nothing of that kind of key, and says nothing. No other scope implies any of them |
 
 Traffic is the one that surprises people, because being able to read a
 repository is not enough. GitHub shows views and clones only to someone who can

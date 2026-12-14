@@ -273,11 +273,14 @@ func whatTheyPublish(b *builder) []Panel {
 		` url AS "Link"` +
 		" FROM gh_repo_topic WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1, 3 ORDER BY 2 DESC, 1, 3 LIMIT 30"
-	packages := `SELECT package AS "Package", versions AS "Versions", type AS "Type",` +
+	// One row per package of each owner: the account's and each
+	// organization's, which `user` names, so two packages of one name and
+	// type under two owners are two rows.
+	packages := `SELECT package AS "Package", versions AS "Versions", user AS "Owner", type AS "Type",` +
 		` tagged_versions AS "Tagged",` +
 		` days_since_update AS "Idle", url AS "Link" FROM (` +
-		"SELECT *, ROW_NUMBER() OVER (PARTITION BY package, type ORDER BY time DESC) AS rn" +
-		" FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3"
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY user, package, type ORDER BY time DESC) AS rn" +
+		" FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3, 4"
 	gists := `SELECT gist AS "Gist", description AS "Description", files AS "Files",` +
 		` comments AS "Comments", size_bytes AS "Size",` +
 		` days_since_update AS "Idle", url AS "Link" FROM (` +
@@ -296,12 +299,13 @@ func whatTheyPublish(b *builder) []Panel {
 	topicsES, topicsEStf := esTbl(rt, []any{b.tmBy("topic", 30, topicRepos), b.tmURL()}, []any{topicRepos},
 		[]named{{"topic.keyword", "Topic"}, {inventoryURLTerm, "Link"}, {"r", "Repositories"}}, []string{ESF})
 
-	pkgGR, pkgGRtf := gTbl(rowsOf(gp(pk, "versions"), gn(pk, "package"), gn(pk, "type")),
+	pkgGR, pkgGRtf := gTbl(rowsOf(gp(pk, "versions"), gn(pk, "user"), gn(pk, "package"), gn(pk, "type")),
 		"Package", []col{{"lastNotNull", "Versions"}})
-	pkgES, pkgEStf := esTbl(pk, []any{b.tm("package", 100), b.tm("type", 10), b.tmURL()},
+	pkgES, pkgEStf := esTbl(pk, []any{b.tm("package", 100), b.tm("user", 10), b.tm("type", 10), b.tmURL()},
 		[]any{b.mNewest("versions", "tagged_versions", "days_since_update")},
 		[]named{
 			{"package.keyword", "Package"},
+			{"user.keyword", "Owner"},
 			{"type.keyword", "Type"},
 			{inventoryURLTerm, "Link"},
 			{"versions", "Versions"},
@@ -347,24 +351,25 @@ func whatTheyPublish(b *builder) []Panel {
 		}),
 		panel("table", "Packages", box{W: 9, H: 8, X: 6, Y: 19}, []Target{sqlT(packages)}, &P{
 			Prom: []Target{
-				promTbl("sum by (package, type) (github_package_versions)", "A"),
-				promTbl("sum by (package, type) (github_package_tagged_versions)", "B"),
-				promTbl("sum by (package, type) (github_package_days_since_update)", "C"),
+				promTbl("sum by (user, package, type) (github_package_versions)", "A"),
+				promTbl("sum by (user, package, type) (github_package_tagged_versions)", "B"),
+				promTbl("sum by (user, package, type) (github_package_days_since_update)", "C"),
 			},
 			PromTF: merged(map[string]string{
-				"package": "Package", "type": "Type", inventoryValueCol + "A": "Versions",
+				"package": "Package", "user": "Owner", "type": "Type", inventoryValueCol + "A": "Versions",
 				inventoryValueCol + "B": "Tagged", inventoryValueCol + "C": "Idle",
 			}, nil),
 
 			Opts: Opts{"sort": "Versions"},
-			Desc: "Version counts come from walking the version list: the documented " +
+			Desc: "The account's packages and each organization's, the owner named beside " +
+				"each. Version counts come from walking the version list: the documented " +
 				"version_count field arrives as zero for a personal account's packages.",
 			Overrides: []any{
-				width("Type", 100), width("Versions", 90), width("Tagged", 80),
+				width("Owner", 110), width("Type", 100), width("Versions", 90), width("Tagged", 80),
 				unitOf("Idle", "d", 70), linkOn("Package"),
 			},
 			GR: pkgGR, GRTF: pkgGRtf,
-			GRDesc: "Graphite names each row package and type from the path. " + grRows,
+			GRDesc: "Graphite names each row owner, package and type from the path. " + grRows,
 			ES:     pkgES, ESTF: pkgEStf,
 		}),
 		panel("table", "Gists", box{W: 9, H: 8, X: 15, Y: 19}, []Target{sqlT(gists)}, &P{
@@ -448,7 +453,8 @@ func settingsAndKeys(b *builder) []Panel {
 		[]col{{"lastNotNull", inventoryKeyIdle}})
 	// Each key's newest document, then a max of each field inside it, and not
 	// a top_metrics: no key carries all three fields, an SSH key has either
-	// days_since_use or never_used and a GPG key neither, and a top_metrics
+	// days_since_use or never_used and a GPG key or an SSH signing key
+	// neither, and a top_metrics
 	// appends nothing for a field its document lacks. Measured against Grafana
 	// 13.2.1 and Elasticsearch 9.5.3 with one key of each kind, the whole
 	// panel failed with "frame has different field lengths, field 0 is len 2
@@ -563,7 +569,8 @@ func settingsAndKeys(b *builder) []Panel {
 
 			Desc: "The keys that sign and open everything. Two of the SSH keys here have never " +
 				"been used at all, and the expiry of the GPG key is the kind of date nobody " +
-				"remembers until the signatures stop verifying. All of them are managed in " +
+				"remembers until the signatures stop verifying. An SSH signing key has no " +
+				"use to show, since GitHub serves no last use for one. All of them are managed in " +
 				"one place, the keys settings, which is where every row links.",
 			Overrides: []any{ownerLinkOn("Key", "the keys settings")},
 			GR:        keysGR, GRTF: keysGRtf,

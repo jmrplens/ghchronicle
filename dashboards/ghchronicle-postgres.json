@@ -17349,7 +17349,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -17363,6 +17363,18 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Owner"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -17491,7 +17503,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package COLLATE \"C\" AS \"Package\", versions AS \"Versions\", type COLLATE \"C\" AS \"Type\", tagged_versions AS \"Tagged\", days_since_update AS \"Idle\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY package, type ORDER BY time DESC) AS rn FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3",
+              "rawSql": "SELECT package COLLATE \"C\" AS \"Package\", versions AS \"Versions\", \"user\" COLLATE \"C\" AS \"Owner\", type COLLATE \"C\" AS \"Type\", tagged_versions AS \"Tagged\", days_since_update AS \"Idle\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY \"user\", package, type ORDER BY time DESC) AS rn FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3, 4",
               "refId": "A"
             }
           ],
@@ -18006,7 +18018,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. All of them are managed in one place, the keys settings, which is where every row links.",
+          "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. An SSH signing key has no use to show, since GitHub serves no last use for one. All of them are managed in one place, the keys settings, which is where every row links.",
           "fieldConfig": {
             "defaults": {
               "custom": {

@@ -738,8 +738,10 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	r.family(ctx, "orgs", now, func() ([]sink.Point, error) {
 		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs}.Collect(ctx, r.API, now)
 	})
+	// The organizations' packages are read here and not by orgs: one family
+	// writes gh_package, so the measurement keeps one writer and one shape.
 	r.family(ctx, "profile", now, func() ([]sink.Point, error) {
-		return collect.Profile{Login: user, Walk: r.walk()}.Collect(ctx, r.API, now)
+		return collect.Profile{Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk()}.Collect(ctx, r.API, now)
 	})
 	// The advisories the account reported in other people's repositories,
 	// found without a list: see collect.Reported and Runner.reported.
