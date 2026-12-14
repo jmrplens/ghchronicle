@@ -186,9 +186,21 @@ func (e *RunsUnreadError) Unwrap() error { return e.Err }
 // was asked, and refused on its own account, is asked again for as long as it
 // is on the pages a sweep reads and may never answer, while the ones behind it
 // would have answered.
+//
+// Err is nil when what stopped them is the caller's: runPoints is told not to
+// ask by a run listing or a held run that failed on every request, and that
+// failure is joined beside this one by Collect. Read as a failure of its own,
+// a nil Err panicked the first time the joined error was printed, which a
+// sweep canceled while it listed runs did (2026-12-14, in
+// TestExecuteServesUntilTheContextEnds under the race detector).
 type JobsUnaskedError struct{ Err error }
 
-func (e *JobsUnaskedError) Error() string { return "job listings stopped: " + e.Err.Error() }
+func (e *JobsUnaskedError) Error() string {
+	if e.Err == nil {
+		return "job listings stopped"
+	}
+	return "job listings stopped: " + e.Err.Error()
+}
 func (e *JobsUnaskedError) Unwrap() error { return e.Err }
 
 // runRow is one row of the run list. It is package level rather than local to
