@@ -562,10 +562,11 @@ the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
 
 Some items have no id GitHub dates apart and are counted instead: inbox
-threads, code scanning analyses, artifacts and rule suites (and their rule
-failures) of one second and one tag set are one row, folded by `sink.Settle`
-per store from the `Point.Member` each carries into a count (`notifications`,
-`analyses`, `artifacts`, `suites`, `failures`), sums and the newest member's
+threads, code scanning analyses, artifacts, rule suites (and their rule
+failures) and sponsors activities of one second and one tag set are one row,
+folded by `sink.Settle` per store from the `Point.Member` each carries into a
+count (`notifications`, `analyses`, `artifacts`, `suites`, `failures`,
+`activities`), sums and the newest member's
 other fields; `sink.Key`, the identity at the item's own instant and its
 member, is what `sink.Distinct` and the Reducer count by, so two members are
 two. Loki is handed every item unfolded. A listing that stops with more to read

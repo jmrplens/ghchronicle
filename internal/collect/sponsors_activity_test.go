@@ -126,15 +126,16 @@ func TestARenamedPartyRewritesItsActivityRow(t *testing.T) {
 }
 
 // TestTheSponsorsLogIsPagedOnlyByABackfill: a sweep reads the newest hundred
-// the account query carries; a backfill follows the cursor to the end.
+// the account query carries, and leaves out the oldest second of them since
+// the log goes on; a backfill follows the cursor to the end and writes all.
 func TestTheSponsorsLogIsPagedOnlyByABackfill(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		walk  Walk
-		pages int
+		walk          Walk
+		pages, writes int
 	}{
-		"a sweep":    {Walk{}, 0},
-		"a backfill": {Unbounded, 1},
+		"a sweep":    {Walk{}, 0, 3},
+		"a backfill": {Unbounded, 1, 5},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -166,9 +167,72 @@ func TestTheSponsorsLogIsPagedOnlyByABackfill(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if asked != tc.pages || len(only(t, points, "gh_sponsors_activity")) != 4+tc.pages {
+			if asked != tc.pages || len(only(t, points, "gh_sponsors_activity")) != tc.writes {
 				t.Errorf("asked %d pages and wrote %d activities", asked, len(only(t, points, "gh_sponsors_activity")))
 			}
 		})
+	}
+}
+
+// TestASweepLeavesOutTheSecondItsPageEndsIn: two activities of one second,
+// the newest page ending between them. A backfill folds the two into a row of
+// 2; a sweep, which reads that page alone, must not write the same identity
+// with a count of 1 over it, so it leaves the oldest second out, and the
+// second it does write keeps its whole row.
+func TestASweepLeavesOutTheSecondItsPageEndsIn(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	node := func(id string, ts time.Time) string {
+		return `{"id":"` + id + `","action":"NEW_SPONSORSHIP","timestamp":"` + ts.Format(time.RFC3339) +
+			`","sponsor":{"login":"octocat"},"sponsorable":{"login":"` + id + `","databaseId":9},` +
+			`"sponsorsTier":{"name":"$5 a month","monthlyPriceInCents":500}}`
+	}
+	collect := func(t *testing.T, w Walk) []sink.Point {
+		t.Helper()
+		f := newFixtureServer(t)
+		f.graphQL(func(rw http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+			switch {
+			case strings.Contains(query, "query sponsorsActivityPages("):
+				_, _ = rw.Write([]byte(`{"data":{"user":{"sponsorsActivities":{"totalCount":3,` +
+					`"pageInfo":{"hasNextPage":false,"endCursor":"end"},"nodes":[` + node("SA_c", at) + `]}}}}`))
+			case isShadesQuery(query):
+				f.write(rw, "graphql_contribution_shades.json")
+			default:
+				var page map[string]any
+				mustUnmarshal(t, fixture(t, "graphql_account.json"), &page)
+				user := page["data"].(map[string]any)["user"].(map[string]any)
+				var log map[string]any
+				mustUnmarshal(t, []byte(`{"totalCount":3,"pageInfo":{"hasNextPage":true,"endCursor":"one"},"nodes":[`+
+					node("SA_a", at.Add(time.Hour))+`,`+node("SA_b", at)+`]}`), &log)
+				user["sponsorsActivities"] = log
+				_ = json.NewEncoder(rw).Encode(page)
+			}
+		})
+		points, err := Account{Login: "octocat", Walk: w}.Collect(ctx(t), f.Client, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sink.Fold(only(t, points, "gh_sponsors_activity"))
+	}
+	rowAt := func(rows []sink.Point, when time.Time) *sink.Point {
+		for i := range rows {
+			if rows[i].Time.Equal(when) {
+				return &rows[i]
+			}
+		}
+		return nil
+	}
+
+	whole := collect(t, Unbounded)
+	if row := rowAt(whole, at); row == nil || fieldInt(t, *row, "activities") != 2 ||
+		fieldInt(t, *row, "amount_cents") != 1000 {
+		t.Fatalf("the backfill's row of the shared second = %v, want 2 activities and 1000 cents", row)
+	}
+	sweep := collect(t, Walk{})
+	if row := rowAt(sweep, at); row != nil {
+		t.Errorf("the sweep writes the second its page ends in, %v, over the backfill's row of 2", row.Fields)
+	}
+	if row := rowAt(sweep, at.Add(time.Hour)); row == nil || fieldInt(t, *row, "activities") != 1 {
+		t.Errorf("the sweep's newer second = %v, want its one activity", row)
 	}
 }

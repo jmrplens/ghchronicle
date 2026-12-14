@@ -87,8 +87,11 @@ type sponsorsActivity struct {
 
 // moreSponsorsActivities is the log as far as w reaches, from the first page
 // the account query read: that page alone on a sweep, and on to the end, or
-// past w.Since, on a backfill. A failure answers what was read with it.
-func moreSponsorsActivities(ctx context.Context, c *ghapi.Client, login string, w Walk, log sponsorsActivities) ([]sponsorsActivity, error) {
+// past w.Since, on a backfill. A failure answers what was read with it. The
+// bool says the walk stopped with activities still to read, by its page cap,
+// at w.Since or by a failure, so the caller leaves the oldest second out of
+// the fold: see withoutEdge.
+func moreSponsorsActivities(ctx context.Context, c *ghapi.Client, login string, w Walk, log sponsorsActivities) ([]sponsorsActivity, bool, error) {
 	acts := slices.Clone(log.Nodes)
 	most := w.limit(1)
 	first := 100
@@ -108,15 +111,15 @@ func moreSponsorsActivities(ctx context.Context, c *ghapi.Client, login string, 
 				page--
 				continue
 			}
-			return acts, err
+			return acts, true, err
 		}
 		if res.User.Log.PageInfo.HasNextPage && res.User.Log.PageInfo.EndCursor == log.PageInfo.EndCursor {
-			return acts, fmt.Errorf("sponsors activity: the page after %q named the same cursor", log.PageInfo.EndCursor)
+			return acts, true, fmt.Errorf("sponsors activity: the page after %q named the same cursor", log.PageInfo.EndCursor)
 		}
 		log = res.User.Log
 		acts = append(acts, log.Nodes...)
 	}
-	return acts, nil
+	return acts, log.PageInfo.HasNextPage, nil
 }
 
 // sponsorsActivityPoints is every activity of the log, each at its own

@@ -619,7 +619,7 @@ func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	commits, beyond, commitsErr := commitDaysOf(ctx, c, a.Login, from, to, u.CommitDays.ByRepository,
 		"trailing year", a.Warn)
 	created, createdErr := moreCreated(ctx, c, a.Login, from, to, u.Created.RepositoryContributions)
-	activities, activitiesErr := moreSponsorsActivities(ctx, c, a.Login, a.Walk, u.SponsorsActivities)
+	activities, activitiesCut, activitiesErr := moreSponsorsActivities(ctx, c, a.Login, a.Walk, u.SponsorsActivities)
 
 	points := []sink.Point{
 		accountPoint(u, a.profile(ctx, c, u), packageCount(ctx, c, u), base, now),
@@ -632,7 +632,15 @@ func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	points = append(points, pinnedItemPoints(u, base, now)...)
 	points = append(points, profileFlagPoints(u, base, now)...)
 	points = append(points, sponsorshipPoints(u, base)...)
-	points = append(points, sponsorsActivityPoints(u.Login, activities, base)...)
+	// Two activities of one second are one row that counts them, so a log
+	// that stops with more to read leaves its oldest second out: the rest of
+	// it may be on the page not read, and a fold of part of it would
+	// overwrite the whole row a backfill wrote with a smaller count.
+	acts := sponsorsActivityPoints(u.Login, activities, base)
+	if activitiesCut {
+		acts = withoutEdge(acts, "gh_sponsors_activity")
+	}
+	points = append(points, acts...)
 	points = append(points, sponsorsListingPoints(u, base, now)...)
 	points = append(points, starListPoints(u, base, now)...)
 	// Every point goes out with the failure, the days without a shade with
