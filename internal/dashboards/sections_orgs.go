@@ -199,9 +199,13 @@ func orgApps(b *builder, y int) Panel {
 		" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + oa +
 		" WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY 2 DESC, 1, org"
 	numbers := []named{
-		{"permissions_write", orgCanWrite}, {"permissions", "Permissions"},
-		{"webhook_events", "Events"}, {"repositories", "Repositories"}, {"suspended", "Suspended"},
-		{"age_days", "Age"}, {"days_since_update", deliveryLastChanged},
+		{"permissions_write", orgCanWrite},
+		{"permissions", "Permissions"},
+		{"webhook_events", "Events"},
+		{"repositories", "Repositories"},
+		{"suspended", "Suspended"},
+		{"age_days", "Age"},
+		{"days_since_update", deliveryLastChanged},
 	}
 	rename := map[string]string{"org": "Organization", "app": "App", "selection": "Selection"}
 	var prom []Target
@@ -216,8 +220,10 @@ func orgApps(b *builder, y int) Panel {
 		metrics = append(metrics, b.mMax(n.From))
 	}
 	names := []named{
-		{"org.keyword", "Organization"}, {"app.keyword", "App"},
-		{"selection.keyword", "Selection"}, {panelURLField, "Link"},
+		{"org.keyword", "Organization"},
+		{"app.keyword", "App"},
+		{"selection.keyword", "Selection"},
+		{panelURLField, "Link"},
 	}
 	names = append(names, numbers...)
 	esT, esTF := esTbl(oa,
@@ -274,9 +280,13 @@ func orgSecretsTable(b *builder, y int) Panel {
 		[]any{b.tm("org", 50), b.tm("kind", 5), b.tm("secret", 500), b.tmURL("visibility"), b.tmURL()},
 		[]any{b.mNewest("age_days", "days_since_rotation")},
 		[]named{
-			{"org.keyword", "Organization"}, {"kind.keyword", "Kind"}, {"secret.keyword", "Secret"},
-			{"visibility.keyword", "Visibility"}, {panelURLField, "Link"},
-			{"a", "Age"}, {"r", securityLastRotated},
+			{"org.keyword", "Organization"},
+			{"kind.keyword", "Kind"},
+			{"secret.keyword", "Secret"},
+			{"visibility.keyword", "Visibility"},
+			{panelURLField, "Link"},
+			{"a", "Age"},
+			{"r", securityLastRotated},
 		}, nil)
 	return panel("table", "Organizations: secrets", box{W: 24, H: 7, X: 0, Y: y}, []Target{sqlT(query)}, &P{
 		Prom: []Target{

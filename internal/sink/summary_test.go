@@ -1389,7 +1389,7 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 		t.Errorf("installations = %v %v, want one installation of acme however often it is read", count.Tags, count.Fields)
 	}
 	for _, f := range []string{"installed_mean", "app_id_mean"} {
-		if _, ok := count.Fields[f]; ok {
+		if _, published := count.Fields[f]; published {
 			t.Errorf("installations publish %s, the mean of a marker or of an app's number", f)
 		}
 	}

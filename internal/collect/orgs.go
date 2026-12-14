@@ -310,7 +310,7 @@ func orgInstallations(ctx context.Context, c *ghapi.Client, m *Refusals, org str
 	fields map[string]any,
 ) ([]sink.Point, error) {
 	var all []orgInstallation
-	total := 0
+	var total int
 	for page := 1; ; page++ {
 		var res struct {
 			TotalCount    int               `json:"total_count"`
@@ -381,12 +381,12 @@ func orgInstallations(ctx context.Context, c *ghapi.Client, m *Refusals, org str
 
 // installationReach is how many repositories one installation reaches, and
 // whether the token may ask. GitHub's count rides on a page of one.
-func installationReach(ctx context.Context, c *ghapi.Client, m *Refusals, id int64) (int, bool, error) {
+func installationReach(ctx context.Context, c *ghapi.Client, m *Refusals, id int64) (reach int, ok bool, err error) {
 	var res struct {
 		TotalCount int `json:"total_count"`
 	}
 	path := fmt.Sprintf("/user/installations/%d/repositories?per_page=1", id)
-	if _, _, err := m.GetJSON(ctx, c, path, &res, ""); err != nil {
+	if _, _, err = m.GetJSON(ctx, c, path, &res, ""); err != nil {
 		if isSkippable(err) {
 			return 0, false, nil
 		}
@@ -465,16 +465,14 @@ func orgSecrets(ctx context.Context, c *ghapi.Client, m *Refusals, org string, d
 
 // orgSecretsOf reads one of the organization's two secret lists whole, with
 // the count GitHub gives, and whether the token may read it at all.
-func orgSecretsOf(ctx context.Context, c *ghapi.Client, m *Refusals, org, kind string) ([]orgSecret, int, bool, error) {
-	var all []orgSecret
-	total := 0
+func orgSecretsOf(ctx context.Context, c *ghapi.Client, m *Refusals, org, kind string) (all []orgSecret, total int, ok bool, err error) {
 	for page := 1; ; page++ {
 		var res struct {
 			TotalCount int         `json:"total_count"`
 			Secrets    []orgSecret `json:"secrets"`
 		}
 		path := fmt.Sprintf("%s%s/%s/secrets?per_page=100&page=%d", orgsPath, org, kind, page)
-		if _, _, err := m.GetJSON(ctx, c, path, &res, ""); err != nil {
+		if _, _, err = m.GetJSON(ctx, c, path, &res, ""); err != nil {
 			if isSkippable(err) && page == 1 {
 				return nil, 0, false, nil
 			}
@@ -518,111 +516,29 @@ func orgPolicy(ctx context.Context, c *ghapi.Client, m *Refusals, org string, da
 		}
 		return true, nil
 	}
-
-	var actions struct {
-		Repositories string `json:"enabled_repositories"`
-		Allowed      string `json:"allowed_actions"`
-		SHAPinning   *bool  `json:"sha_pinning_required"`
-	}
-	ok, err := ask("/actions/permissions", &actions)
-	if err != nil {
+	// Each part called by name, so its fields stay where the scan of the
+	// conditional columns finds them, and none asked after one failed.
+	if err := policyActions(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		setNonEmpty(fields, "actions_repositories", actions.Repositories)
-		setNonEmpty(fields, "allowed_actions", actions.Allowed)
-		if actions.SHAPinning != nil {
-			fields["sha_pinning_required"] = boolInt(*actions.SHAPinning)
-		}
-	}
-	if actions.Allowed == "selected" {
-		var selected struct {
-			GitHubOwned bool     `json:"github_owned_allowed"`
-			Verified    bool     `json:"verified_allowed"`
-			Patterns    []string `json:"patterns_allowed"`
-		}
-		if ok, err = ask("/actions/permissions/selected-actions", &selected); err != nil {
-			return sink.Point{}, false, err
-		}
-		if ok {
-			fields["github_owned_allowed"] = boolInt(selected.GitHubOwned)
-			fields["verified_allowed"] = boolInt(selected.Verified)
-			fields["allowed_patterns"] = len(selected.Patterns)
-		}
-	}
-
-	var workflow struct {
-		Permissions string `json:"default_workflow_permissions"`
-		CanApprove  bool   `json:"can_approve_pull_request_reviews"`
-	}
-	if ok, err = ask("/actions/permissions/workflow", &workflow); err != nil {
+	if err := policyWorkflow(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		setNonEmpty(fields, "workflow_permissions", workflow.Permissions)
-		fields["can_approve_pr"] = boolInt(workflow.CanApprove)
-	}
-
-	var retention struct {
-		Days    int `json:"days"`
-		MaxDays int `json:"maximum_allowed_days"`
-	}
-	if ok, err = ask("/actions/permissions/artifact-and-log-retention", &retention); err != nil {
+	if err := policyRetention(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		fields["retention_days"] = retention.Days
-		fields["retention_max_days"] = retention.MaxDays
-	}
-
-	var approval struct {
-		Policy string `json:"approval_policy"`
-	}
-	if ok, err = ask("/actions/permissions/fork-pr-contributor-approval", &approval); err != nil {
+	if err := policyForkApproval(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		setNonEmpty(fields, "fork_pr_approval", approval.Policy)
-	}
-
-	var forks struct {
-		Run      bool `json:"run_workflows_from_fork_pull_requests"`
-		Write    bool `json:"send_write_tokens_to_workflows"`
-		Secrets  bool `json:"send_secrets_and_variables"`
-		Approval bool `json:"require_approval_for_fork_pr_workflows"`
-	}
-	if ok, err = ask("/actions/permissions/fork-pr-workflows-private-repos", &forks); err != nil {
+	if err := policyForkPrivate(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		fields["fork_pr_private_runs"] = boolInt(forks.Run)
-		fields["fork_pr_write_tokens"] = boolInt(forks.Write)
-		fields["fork_pr_secrets"] = boolInt(forks.Secrets)
-		fields["fork_pr_private_approval"] = boolInt(forks.Approval)
-	}
-
-	var defaults []securityDefault
-	if ok, err = ask("/code-security/configurations/defaults", &defaults); err != nil {
+	if err := policySecurityDefault(ask, fields); err != nil {
 		return sink.Point{}, false, err
 	}
-	if ok {
-		// One default per kind of new repository at most (all, public,
-		// private and internal), so two are named together, ordered by the
-		// kind so a reordered answer is not a new value.
-		slices.SortFunc(defaults, func(a, b securityDefault) int { return strings.Compare(a.For, b.For) })
-		var names, kinds []string
-		enforced := false
-		for _, d := range defaults {
-			names = append(names, d.Configuration.Name)
-			kinds = append(kinds, d.For)
-			enforced = enforced || d.Configuration.Enforcement == "enforced"
-		}
-		// An answer with no default is an answer: there is none.
-		fields["security_default"] = orNone(strings.Join(names, ", "))
-		fields["security_default_for"] = orNone(strings.Join(kinds, ", "))
-		fields["security_enforced"] = boolInt(enforced)
+	if err := policyImmutable(ask, fields); err != nil {
+		return sink.Point{}, false, err
 	}
-
 	access, accessible, ok, err := dependabotAccess(ctx, c, m, base)
 	if err != nil {
 		return sink.Point{}, false, err
@@ -631,17 +547,6 @@ func orgPolicy(ctx context.Context, c *ghapi.Client, m *Refusals, org string, da
 		setNonEmpty(fields, "dependabot_access", access)
 		fields["dependabot_access_repos"] = accessible
 	}
-
-	var immutable struct {
-		Enforced string `json:"enforced_repositories"`
-	}
-	if ok, err = ask("/settings/immutable-releases", &immutable); err != nil {
-		return sink.Point{}, false, err
-	}
-	if ok {
-		setNonEmpty(fields, "immutable_releases", immutable.Enforced)
-	}
-
 	if len(fields) == 0 {
 		return sink.Point{}, false, nil
 	}
@@ -651,6 +556,137 @@ func orgPolicy(ctx context.Context, c *ghapi.Client, m *Refusals, org string, da
 		Fields:      withURL(fields, githubPage("organizations", org, "settings", "actions")),
 		Time:        day,
 	}, true, nil
+}
+
+// policyAsk reads one part of an organization's policy, and answers whether
+// the organization let the token read it.
+type policyAsk func(path string, out any) (bool, error)
+
+// policyActions is which repositories may run Actions and which actions, and
+// the selected ones when only some are allowed, the one part asked only then.
+func policyActions(ask policyAsk, fields map[string]any) error {
+	var actions struct {
+		Repositories string `json:"enabled_repositories"`
+		Allowed      string `json:"allowed_actions"`
+		SHAPinning   *bool  `json:"sha_pinning_required"`
+	}
+	ok, err := ask("/actions/permissions", &actions)
+	if ok {
+		setNonEmpty(fields, "actions_repositories", actions.Repositories)
+		setNonEmpty(fields, "allowed_actions", actions.Allowed)
+		if actions.SHAPinning != nil {
+			fields["sha_pinning_required"] = boolInt(*actions.SHAPinning)
+		}
+	}
+	if err != nil || actions.Allowed != "selected" {
+		return err
+	}
+	var selected struct {
+		GitHubOwned bool     `json:"github_owned_allowed"`
+		Verified    bool     `json:"verified_allowed"`
+		Patterns    []string `json:"patterns_allowed"`
+	}
+	ok, err = ask("/actions/permissions/selected-actions", &selected)
+	if ok {
+		fields["github_owned_allowed"] = boolInt(selected.GitHubOwned)
+		fields["verified_allowed"] = boolInt(selected.Verified)
+		fields["allowed_patterns"] = len(selected.Patterns)
+	}
+	return err
+}
+
+// policyWorkflow is what a workflow's own token may do.
+func policyWorkflow(ask policyAsk, fields map[string]any) error {
+	var workflow struct {
+		Permissions string `json:"default_workflow_permissions"`
+		CanApprove  bool   `json:"can_approve_pull_request_reviews"`
+	}
+	ok, err := ask("/actions/permissions/workflow", &workflow)
+	if ok {
+		setNonEmpty(fields, "workflow_permissions", workflow.Permissions)
+		fields["can_approve_pr"] = boolInt(workflow.CanApprove)
+	}
+	return err
+}
+
+// policyRetention is how many days logs and artifacts are kept, and the most
+// the organization may keep them.
+func policyRetention(ask policyAsk, fields map[string]any) error {
+	var retention struct {
+		Days    int `json:"days"`
+		MaxDays int `json:"maximum_allowed_days"`
+	}
+	ok, err := ask("/actions/permissions/artifact-and-log-retention", &retention)
+	if ok {
+		fields["retention_days"] = retention.Days
+		fields["retention_max_days"] = retention.MaxDays
+	}
+	return err
+}
+
+// policyForkApproval is whose pull requests from a fork wait for approval.
+func policyForkApproval(ask policyAsk, fields map[string]any) error {
+	var approval struct {
+		Policy string `json:"approval_policy"`
+	}
+	ok, err := ask("/actions/permissions/fork-pr-contributor-approval", &approval)
+	if ok {
+		setNonEmpty(fields, "fork_pr_approval", approval.Policy)
+	}
+	return err
+}
+
+// policyForkPrivate is what a private repository's fork may run and receive.
+func policyForkPrivate(ask policyAsk, fields map[string]any) error {
+	var forks struct {
+		Run      bool `json:"run_workflows_from_fork_pull_requests"`
+		Write    bool `json:"send_write_tokens_to_workflows"`
+		Secrets  bool `json:"send_secrets_and_variables"`
+		Approval bool `json:"require_approval_for_fork_pr_workflows"`
+	}
+	ok, err := ask("/actions/permissions/fork-pr-workflows-private-repos", &forks)
+	if ok {
+		fields["fork_pr_private_runs"] = boolInt(forks.Run)
+		fields["fork_pr_write_tokens"] = boolInt(forks.Write)
+		fields["fork_pr_secrets"] = boolInt(forks.Secrets)
+		fields["fork_pr_private_approval"] = boolInt(forks.Approval)
+	}
+	return err
+}
+
+// policySecurityDefault is the code security configuration a new repository
+// gets. One default per kind of new repository at most (all, public, private
+// and internal), so two are named together, ordered by the kind so a
+// reordered answer is not a new value; an answer with none is an answer.
+func policySecurityDefault(ask policyAsk, fields map[string]any) error {
+	var defaults []securityDefault
+	ok, err := ask("/code-security/configurations/defaults", &defaults)
+	if ok {
+		slices.SortFunc(defaults, func(a, b securityDefault) int { return strings.Compare(a.For, b.For) })
+		var names, kinds []string
+		enforced := false
+		for _, d := range defaults {
+			names = append(names, d.Configuration.Name)
+			kinds = append(kinds, d.For)
+			enforced = enforced || d.Configuration.Enforcement == "enforced"
+		}
+		fields["security_default"] = orNone(strings.Join(names, ", "))
+		fields["security_default_for"] = orNone(strings.Join(kinds, ", "))
+		fields["security_enforced"] = boolInt(enforced)
+	}
+	return err
+}
+
+// policyImmutable is which repositories' releases are immutable.
+func policyImmutable(ask policyAsk, fields map[string]any) error {
+	var immutable struct {
+		Enforced string `json:"enforced_repositories"`
+	}
+	ok, err := ask("/settings/immutable-releases", &immutable)
+	if ok {
+		setNonEmpty(fields, "immutable_releases", immutable.Enforced)
+	}
+	return err
 }
 
 // securityDefault is one code security configuration an organization gives
