@@ -247,6 +247,13 @@ type Runner struct {
 	// says how much.
 	filtered map[string]uint64
 
+	// issueStatusRefused is whether this process met a server whose schema
+	// has no issue statuses, so every later read of issues leaves the field
+	// out rather than paying a refused query each time (see
+	// collect.Pulls.NoStatus). Not kept in a file: a server upgraded in place
+	// is asked again at the next start, for one query.
+	issueStatusRefused bool
+
 	// markupWarned is whether the achievements page has already been
 	// reported as changed, so a redesign is one line in the log and not one
 	// per sweep for as long as the parser lags.
@@ -1695,7 +1702,7 @@ func (r *Runner) pulls(repo collect.Repo, now time.Time) collect.Pulls {
 		// of three. Pulls halves and retries on the same cursor, so the
 		// hundred still completed, at one wasted ten second round trip
 		// per page of every busy repository.
-		return collect.Pulls{First: 50, Walk: r.walk()}
+		return r.withStatus(collect.Pulls{First: 50, Walk: r.walk()})
 	}
 	// Ten at a time, because ten is what a repository touches in two hours
 	// and costs two points against the eight of fifty; the walk goes on to
@@ -1729,7 +1736,20 @@ func (r *Runner) pulls(repo collect.Repo, now time.Time) collect.Pulls {
 			since = from
 		}
 	}
-	return collect.Pulls{First: first, Walk: collect.Walk{Pages: -1, Since: since}}
+	return r.withStatus(collect.Pulls{First: first, Walk: collect.Walk{Pages: -1, Since: since}})
+}
+
+// withStatus hands a read of issues what this process knows of the server's
+// issue statuses, and the means to learn it.
+func (r *Runner) withStatus(p collect.Pulls) collect.Pulls {
+	p.NoStatus = r.issueStatusRefused
+	p.StatusRefused = func() {
+		if !r.issueStatusRefused {
+			r.Log.Info("this server has no issue statuses: issues are read without them and written with status (unavailable)")
+		}
+		r.issueStatusRefused = true
+	}
+	return p
 }
 
 // lastDayRead is when the day's read of issues last reached repo: its own
@@ -1775,7 +1795,7 @@ func (r *Runner) openPulls(repo collect.Repo) collect.Pulls {
 	if counts, known := r.counts[repo.FullName]; known {
 		first = min(collect.PageFor(counts.MostOpen()), first)
 	}
-	return collect.Pulls{First: first, Open: true, Walk: collect.Walk{Pages: -1}}
+	return r.withStatus(collect.Pulls{First: first, Open: true, Walk: collect.Walk{Pages: -1}})
 }
 
 // outboundMoved is how far back a sweep's closed outbound searches read: a

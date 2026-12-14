@@ -706,6 +706,12 @@ average. Elasticsearch can keep the top values only inside each repository's
 bucket, so it keeps each repository's longest open and the table cuts them to
 twenty-five; before 2.6.1 it kept the twenty-five of each repository with the
 most rows, which in a repository with more open items than that could be any.
+In the InfluxDB, PostgreSQL and Elasticsearch dashboards, "Open issues the
+longest" also shows each issue's status in its repository's issue statuses
+(Backlog, In progress), as of its newest row, since GitHub keeps no history of
+a status; the cell is empty on a row a release before 2.12.0 wrote. Graphite,
+which keeps no string beside a number, has no Status column, and Prometheus,
+which holds no single issue, has no such table.
 
 ![The Pull requests and issues section: a tile group reading 467 pull requests merged, 10.3 hours to merge, 9.81 hours to a first review, 137 issues closed, 1.75 days to close one and 75 lines per pull request, pull requests and issues per day split by state, time to merge and pull request size over time, the largest merged pull requests with their titles, associations and labels, pull requests by author, the per repository table, the reviewer table led by review-bot at 209 reviews, reviews per day, the two open the longest tables, review threads per day split into bot and human, and the review debt table](../site/src/assets/dashboards/pull-requests-and-issues.png)
 

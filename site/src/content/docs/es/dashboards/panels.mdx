@@ -400,6 +400,13 @@ de arriba dentro del bucket de cada repositorio, así que guarda los que llevan
 más tiempo abiertos en cada uno y la tabla los corta a veinticinco; antes de
 2.6.1 guardaba los veinticinco de cada repositorio con más filas, que en un
 repositorio con más elementos abiertos podían ser cualesquiera.
+En los dashboards de InfluxDB, PostgreSQL y Elasticsearch, "Open issues the
+longest" muestra además el estado de cada issue entre los estados de issue de
+su repositorio (Backlog, In progress), según su fila más reciente, porque GitHub
+no guarda historia de un estado; la celda queda vacía en una fila que escribió
+una versión anterior a 2.12.0. Graphite, que no guarda texto junto a un número,
+no tiene columna Status, y Prometheus, que no guarda ninguna issue suelta, no
+tiene esa tabla.
 
 ![La sección Pull requests and issues: un grupo de tarjetas con 467 pull requests fusionadas, 10,3 horas hasta fusionar, 9,81 horas hasta la primera revisión, 137 issues cerradas, 1,75 días hasta cerrar una y 75 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por review-bot con 209 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
 

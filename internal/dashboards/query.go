@@ -433,6 +433,20 @@ func pgVersionsRead(s string) string {
 	})
 }
 
+// pgStatus is a row's status as issuesRead names it.
+var pgStatus = regexp.MustCompile(`\b(\w+)\.status\b`)
+
+// pgIssuesRead reads the issue table as issuesRead does, for PostgreSQL: the
+// table itself, and status through to_jsonb of the row, NULL where the table
+// has no such column. Only a query that reads issuesRead is touched.
+func pgIssuesRead(s string) string {
+	if !strings.Contains(s, issuesRead) {
+		return s
+	}
+	s = strings.ReplaceAll(s, issuesRead+" AS gh_issue", "gh_issue")
+	return pgStatus.ReplaceAllString(s, "(to_jsonb($1) ->> 'status')")
+}
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -443,7 +457,7 @@ func pgVersionsRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgVersionsRead(pgDayRepoRead(pgRunsRead(q)))
+	s := pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(q))))
 	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".

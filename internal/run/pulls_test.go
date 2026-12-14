@@ -446,3 +446,31 @@ func TestTheDaysReadWritesAnOpenItemFiftyOthersMovedPast(t *testing.T) {
 		t.Errorf("the open issue both reads found has %d rows for today, want 1", rows["100"])
 	}
 }
+
+// TestAServerWithoutIssueStatusesIsAskedOnceAProcess: every read of issues the
+// runner builds, the backfill's, the read of what moved and the day's read of
+// every open item, is told once one of them met a schema without issue
+// statuses, so the refused query is paid once a process.
+func TestAServerWithoutIssueStatusesIsAskedOnceAProcess(t *testing.T) {
+	t.Parallel()
+	r := pullsRunner(t)
+	now := time.Now()
+	repo := collect.Repo{Owner: "o", Name: "n", FullName: "o/n"}
+	reads := func() []collect.Pulls {
+		r.Backfill = true
+		backfill := r.pulls(repo, now)
+		r.Backfill = false
+		return []collect.Pulls{backfill, r.pulls(repo, now), r.openPulls(repo)}
+	}
+	for i, p := range reads() {
+		if p.NoStatus || p.StatusRefused == nil {
+			t.Fatalf("read %d before any refusal = NoStatus %v, callback %v: want the status asked and a way to learn", i, p.NoStatus, p.StatusRefused != nil)
+		}
+	}
+	reads()[1].StatusRefused()
+	for i, p := range reads() {
+		if !p.NoStatus {
+			t.Errorf("read %d after a refusal still asks the status", i)
+		}
+	}
+}

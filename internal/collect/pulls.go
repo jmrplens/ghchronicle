@@ -60,6 +60,16 @@ type Pulls struct {
 	// connection, so asking for the open ones reads each of them however
 	// long ago it moved.
 	Open bool
+	// NoStatus leaves an issue's status out of the query, for a server whose
+	// schema has no issue statuses: GitHub validates a document whole, so a
+	// field the schema lacks fails the query with no data at all (measured on
+	// 2026-12-14 with a field Issue does not have), and @include does not
+	// help. Its rows carry statusUnavailable instead.
+	NoStatus bool
+	// StatusRefused, when set, is told the first time a page is refused for
+	// asking an issue's status, so the caller can hand NoStatus to every
+	// later read of the process and pay the refused query once.
+	StatusRefused func()
 }
 
 const pullsQuery = `
@@ -118,6 +128,7 @@ query($owner: String!, $name: String!, $first: Int!, $threads: Int!, $prAfter: S
         subIssuesSummary { total completed }
         assignees(first: 1) { nodes { login } }
         milestone { title }
+        status { name category { key } }
         closedByPullRequestsReferences(first: 1, includeClosedPrs: true) {
           totalCount
           nodes { number }
@@ -134,6 +145,24 @@ var openPullsQuery = strings.NewReplacer(
 	"after: $prAfter, orderBy:", "after: $prAfter, states: OPEN, orderBy:",
 	"after: $issueAfter, orderBy:", "after: $issueAfter, states: OPEN, orderBy:",
 ).Replace(pullsQuery)
+
+// withoutStatus drops an issue's status from a query, for a server without
+// issue statuses: see Pulls.NoStatus. Derived, as openPullsQuery is, so the
+// rest of what the two read cannot drift apart.
+var withoutStatus = strings.NewReplacer("        status { name category { key } }\n", "")
+
+var (
+	noStatusPullsQuery     = withoutStatus.Replace(pullsQuery)
+	noStatusOpenPullsQuery = withoutStatus.Replace(openPullsQuery)
+)
+
+// statusUnavailable is an issue's status on a server that has no issue
+// statuses, beside noneTag for an issue that has none. In parentheses as
+// noneTag is, and not the bare `unavailable` of gh_security_setting, whose
+// status is GitHub's own short list: a status's name is whatever the
+// repository's owner called it, and the schema says new category keys will be
+// added, so a bare word could be an answer.
+const statusUnavailable = "(unavailable)"
 
 type pullNode struct {
 	UpdatedAt      time.Time  `json:"updatedAt"`
@@ -281,6 +310,18 @@ type issueNode struct {
 	Milestone *struct {
 		Title string `json:"title"`
 	} `json:"milestone"`
+	// Status is the issue's place in the repository's issue statuses
+	// (Backlog, In progress, Done), null when it has none. Measured on
+	// 2026-12-14 over the newest hundred issues of jmrplens/gitlab-mcp-server:
+	// Done 81, Backlog 6, In progress 1, In review 1, Not planned 1 and none
+	// 10, at cost 1 as without it. No event records a change of status, so
+	// the value as of the last read is all there is.
+	Status *struct {
+		Name     string `json:"name"`
+		Category struct {
+			Key string `json:"key"`
+		} `json:"category"`
+	} `json:"status"`
 	// ClosedByPullRequestsReferences is asked of the issue because that is
 	// where the row is written, and it is one field on a node already being
 	// fetched. Not for the reason the audit gives: it says the pull request
@@ -345,24 +386,8 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 		if issueAfter != "" {
 			vars["issueAfter"] = issueAfter
 		}
-		query := pullsQuery
-		if p.Open {
-			query = openPullsQuery
-		}
-		if err := c.GraphQL(ctx, query, vars, &res); err != nil {
-			var tooLarge *ghapi.TooLargeError
-			if errors.As(err, &tooLarge) && first > 10 {
-				// Same cursor, half the page. A pull request carries its
-				// reviews, its timeline and now its review threads, so a
-				// hundred of them is more than the gateway will finish for a
-				// busy repository. Measured on 2026-09-10, three attempts out
-				// of three: First=100 with Threads=10 on
-				// jmrplens/gitlab-mcp-server is an HTML 502 after 10.8 s,
-				// where the same query at 50 answers in 7.6 to 9.5 s. The
-				// backfill therefore asks for 50 as well, and this path is
-				// the safety net for a repository busier than the one it was
-				// measured on rather than the normal way a backfill runs.
-				first /= 2
+		if err := c.GraphQL(ctx, p.query(), vars, &res); err != nil {
+			if statusRefused(&p, err) || halved(err, &first) {
 				vars["first"] = first
 				page--
 				continue
@@ -385,6 +410,53 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 		res.Repository.Issues.Nodes = nil
 	}
 	return points, nil
+}
+
+// statusRefused reports whether err is a server refusing an issue's status,
+// and if so leaves it out of every later page and tells the caller: the same
+// page is asked again at once, so a server without issue statuses costs one
+// refused query, and the next read the caller builds does not ask it at all.
+func statusRefused(p *Pulls, err error) bool {
+	if p.NoStatus || !ghapi.UndefinedField(err, "Issue", "status") {
+		return false
+	}
+	p.NoStatus = true
+	if p.StatusRefused != nil {
+		p.StatusRefused()
+	}
+	return true
+}
+
+// halved reports whether err is the gateway giving up on the page, and if so
+// halves it, down to ten, for the same cursor to be asked again. A pull
+// request carries its reviews, its timeline and now its review threads, so a
+// hundred of them is more than the gateway will finish for a busy repository.
+// Measured on 2026-09-10, three attempts out of three: First=100 with
+// Threads=10 on jmrplens/gitlab-mcp-server is an HTML 502 after 10.8 s, where
+// the same query at 50 answers in 7.6 to 9.5 s. The backfill therefore asks
+// for 50 as well, and this path is the safety net for a repository busier
+// than the one it was measured on rather than the normal way a backfill runs.
+func halved(err error, first *int) bool {
+	var tooLarge *ghapi.TooLargeError
+	if !errors.As(err, &tooLarge) || *first <= 10 {
+		return false
+	}
+	*first /= 2
+	return true
+}
+
+// query is the document a page asks: every item or the open ones, with an
+// issue's status or without it.
+func (p Pulls) query() string {
+	switch {
+	case p.Open && p.NoStatus:
+		return noStatusOpenPullsQuery
+	case p.Open:
+		return openPullsQuery
+	case p.NoStatus:
+		return noStatusPullsQuery
+	}
+	return pullsQuery
 }
 
 // unlessGone is err, or nothing when the first page says the repository itself
@@ -690,6 +762,7 @@ func (p Pulls) issuePoints(nodes []issueNode, base map[string]string, now time.T
 			fields["seconds_open"] = int(now.Sub(is.CreatedAt).Seconds())
 		}
 		is.planning(fields)
+		is.status(fields, p.NoStatus)
 		stamp := now.UTC().Truncate(24 * time.Hour)
 		if is.ClosedAt != nil {
 			stamp = *is.ClosedAt
@@ -845,6 +918,24 @@ func (is *issueNode) planning(fields map[string]any) {
 		milestone = is.Milestone.Title
 	}
 	fields["milestone_title"] = orNone(milestone)
+}
+
+// status writes an issue's status and its category on every row, so the
+// columns exist from the first one: the status's name and its category's key
+// (backlog, started, completed, not_planned and others GitHub may add),
+// noneTag for an issue without one, and statusUnavailable for both on a server
+// that has no issue statuses. Fields, never tags: a status moves, and a closed
+// issue's row keeps its date when it does.
+func (is *issueNode) status(fields map[string]any, unavailable bool) {
+	name, category := noneTag, noneTag
+	switch {
+	case unavailable:
+		name, category = statusUnavailable, statusUnavailable
+	case is.Status != nil:
+		name, category = orNone(is.Status.Name), orNone(is.Status.Category.Key)
+	}
+	fields["status"] = name
+	fields["status_category"] = category
 }
 
 // closedByPR is the number of the pull request that closed an issue, or 0.

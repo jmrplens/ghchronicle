@@ -87,6 +87,18 @@ const (
 	flowByBucketAndSeries = " GROUP BY 1, 2 ORDER BY 1"
 )
 
+// issuesRead is gh_issue as a query that names status reads it, with the
+// column whether or not the table has one, as runsRead reads jobless: a table
+// holds status only once 2.12.0 has written an issue to it, and InfluxDB 3
+// and PostgreSQL refuse a whole query that names a column the table lacks.
+// Measured on production's InfluxDB 3 (DataFusion 52.5.0) on 2026-12-14, the
+// table bare answered "No field named x.status" and this read its rows, as it
+// does a column the table has. So "Open issues the longest" is drawn between
+// the upgrade and the first issues pass that writes the table, and for good
+// in a store 2.12.0 no longer writes to. toPG reads status through to_jsonb
+// of the row.
+const issuesRead = "(SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status WHERE false)"
+
 // What the panels call the same number wherever it appears. A stat, its
 // Prometheus query, its Graphite one and its Elasticsearch frame have to agree
 // on the name or the value lands in a field nothing describes, and the tables
@@ -662,11 +674,13 @@ func stillOpen(b *builder) []Panel {
 	// reachable by unit from any panel, only counted. `label_names` is the
 	// field the collector writes for what the issue is about, which is what
 	// decides whether an old open issue is a bug or a wish.
+	// Status is the issue's place in the repository's issue statuses, the
+	// newest row's like everything else here: GitHub keeps no history of it.
 	openIssues := `SELECT x.number AS "Number", x.seconds_open AS "Open for", x.repo AS "Repository",` +
-		` x.author AS "Author", x.comments AS "Comments",` +
+		` x.status AS "Status", x.author AS "Author", x.comments AS "Comments",` +
 		` x.label_names AS "Labels", f.fork AS "Fork", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
-		" FROM gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
+		" FROM " + issuesRead + " AS gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
 		") x" + repoFlagsJoin("x") +
 		" WHERE x.rn = 1 AND x.state = 'OPEN' AND " + notArchived +
 		fmt.Sprintf(" ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT %d", openLongest)
@@ -712,13 +726,14 @@ func stillOpen(b *builder) []Panel {
 	openIssuesES, openIssuesEStf := esTbl("gh_issue",
 		slices.Concat(b.tmRepoBy(50, issueAge), []any{
 			b.tmBy("number", openLongest, issueAge), b.tm("url", 1), b.tm("author", 1),
-			b.tmNewest("label_names", issueAge),
+			b.tmNewest("status", issueAge), b.tmNewest("label_names", issueAge),
 		}),
 		[]any{issueAge, b.mMax("comments")},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{flowNumberTerm, "Number"},
 			{"url.keyword", "Link"},
+			{"status.keyword", "Status"},
 			{flowAuthorTerm, "Author"},
 			{"label_names.keyword", "Labels"},
 			{"s", flowOpenAge},
@@ -784,11 +799,15 @@ func stillOpen(b *builder) []Panel {
 			Desc: "The same question for issues: what is still open and for how long, the " +
 				"twenty-five open longest, the longest first. Labels " +
 				"is what the issue was filed as, so an old one reads as a bug nobody fixed " +
-				"or a wish nobody granted. Each issue is read from its newest row, so one " +
+				"or a wish nobody granted. Status is the issue's status in the repository's " +
+				"issue statuses as of its newest row, since GitHub keeps no history of it: " +
+				"(none) when it has none, (unavailable) on a server without issue statuses, " +
+				"and empty on a row a release before 2.12.0 wrote. " +
+				"Each issue is read from its newest row, so one " +
 				"closed inside the range is not here any more. " + archivedLeftOut +
 				" A fork's issues stay, and Fork says which they are.",
 			Overrides: []any{
-				unitOf(flowOpenAge, "s", 130), width("Number", 80),
+				unitOf(flowOpenAge, "s", 130), width("Number", 80), width("Status", 110),
 				width("Comments", 110), width("Labels", 160), width("Fork", 70),
 				linkOn("Number"),
 			},
