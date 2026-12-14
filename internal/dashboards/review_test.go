@@ -547,7 +547,7 @@ func TestBarChartsFitTheirBars(t *testing.T) {
 	t.Parallel()
 	panels := rendered(t, "influxdb")
 	for title, n := range map[string]string{
-		"Workflow runs, ever": "10", "Events by repository": "10",
+		lifetimeRunsHeld: "10", "Events by repository": "10",
 		"Dependencies by license": "8", "Stars by repository": "12",
 	} {
 		sql := sqlOf(t, mustPanel(t, panels, title))
@@ -1011,8 +1011,9 @@ func TestNoPanelCountsAStarTwice(t *testing.T) {
 // `live_bytes` is the size of the artifacts the walk reached, and the walk
 // stops at five hundred: on the account this was developed against it read
 // 11.5 GB beside a declared 29,361, short by a factor of fifty six, with
-// nothing beside it saying so. `count` is not its denominator either, since
-// GitHub counts the artifacts it has already expired in it. So a panel that
+// nothing beside it saying so. `count` was not its denominator either, since
+// until 2026-09-25 GitHub counted the artifacts it had already expired in it,
+// and GitHub Enterprise Server is not known to have stopped. So a panel that
 // shows the size either shows the counts it is over or says in its
 // description that it is a floor. Both is what the two panels do.
 func TestEveryPanelReadingTheArtifactSizeSaysWhatItIsOver(t *testing.T) {

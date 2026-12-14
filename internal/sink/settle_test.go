@@ -201,15 +201,15 @@ func TestEveryFoldRuleSumsAndKeepsWhatItSays(t *testing.T) {
 			Fields: map[string]any{"analyses": 1, "results": results, "rules": rules, "commit": commit}, Member: id,
 		}
 	}
-	artifact := func(id string, size int64, live bool, run int64) Point {
+	artifact := func(id string, size, run int64) Point {
 		return Point{
 			Measurement: "gh_artifact", Tags: map[string]string{"artifact": "dist"}, Time: second,
-			Fields: map[string]any{"artifacts": 1, "size_bytes": size, "live": live, "run_id": run}, Member: id,
+			Fields: map[string]any{"artifacts": 1, "size_bytes": size, "run_id": run}, Member: id,
 		}
 	}
 	got := Fold([]Point{
 		analysis("7", 3, 40, "aaa"), analysis("8", 2, 41, "bbb"),
-		artifact("100", 10, false, 1), artifact("99", 5, true, 2),
+		artifact("100", 10, 1), artifact("99", 5, 2),
 	})
 	if len(got) != 2 {
 		t.Fatalf("folded into %v, want a row of each", got)
@@ -218,8 +218,8 @@ func TestEveryFoldRuleSumsAndKeepsWhatItSays(t *testing.T) {
 	if a["analyses"] != 2 || a["results"] != int64(5) || a["rules"] != int64(41) || a["commit"] != "bbb" {
 		t.Errorf("analyses folded into %v, want 2, results summed, the most rules and the newest commit", a)
 	}
-	if b["artifacts"] != 2 || b["size_bytes"] != int64(15) || b["live"] != true || b["run_id"] != int64(1) {
-		t.Errorf("artifacts folded into %v, want 2, sizes summed, live, the newest one's run", b)
+	if b["artifacts"] != 2 || b["size_bytes"] != int64(15) || b["run_id"] != int64(1) {
+		t.Errorf("artifacts folded into %v, want 2, sizes summed and the newest one's run", b)
 	}
 }
 

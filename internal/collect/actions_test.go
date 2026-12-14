@@ -980,7 +980,11 @@ func TestArtifactsShortPageEndsTheWalk(t *testing.T) {
 		t.Errorf("artifact stamped %s, want created_at %s", live.Time, want)
 	}
 	old := find(t, points, "gh_artifact", map[string]string{"artifact": "binaries"})
-	if old.Fields["live"] != false || old.Fields["head_branch"] != "release/1.2" {
+	// Expired and still listed, which GitHub Enterprise Server may do and
+	// github.com does between an expiry and the deletion: the row says so by
+	// its time and retention_days alone, as the live one does.
+	checkArtifactDemotedTags(t, old)
+	if old.Fields["head_branch"] != "release/1.2" {
 		t.Errorf("expired artifact = %v %v", old.Tags, old.Fields)
 	}
 	if fieldInt(t, old, "retention_days") != 90 {
@@ -993,9 +997,9 @@ func TestArtifactsShortPageEndsTheWalk(t *testing.T) {
 	}
 }
 
-// checkArtifactDemotedTags reads the two values that were tags and are
-// fields, each under a new name so a database holding the old column keeps
-// accepting writes.
+// checkArtifactDemotedTags reads the two values that were tags: the branch,
+// a field under a new name so a database holding the old column keeps
+// accepting writes, and expiry, which is neither since 2.12.0.
 func checkArtifactDemotedTags(t *testing.T, live sink.Point) {
 	t.Helper()
 	// Expiry happens after the row's own date, so as a tag it opened a second
@@ -1006,8 +1010,12 @@ func checkArtifactDemotedTags(t *testing.T, live sink.Point) {
 	if hasField(live, "expired") {
 		t.Error("the demoted flag must not reuse the old tag's column name")
 	}
-	if live.Fields["live"] != true {
-		t.Errorf("artifact fields = %v, want live = true", live.Fields)
+	// Nor is it the field live that replaced the tag: true as of the last
+	// read on a row dated at creation, it was retired in 2.12.0, once
+	// github.com stopped listing what it deletes, and the row's time and
+	// retention_days say when GitHub stops holding the file.
+	if hasField(live, "live") {
+		t.Errorf("artifact fields = %v, want no live, retired in 2.12.0", live.Fields)
 	}
 	// One branch per pull request, never reused: the same unbounded value the
 	// run carries, and a field for the same reason.

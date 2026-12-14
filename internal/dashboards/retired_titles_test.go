@@ -34,6 +34,13 @@ type retiredTitle struct {
 // en and es are every other wording the pages shipped for the old title, each
 // found with git log -S in the release that retired it, lower case.
 var retiredTitles = map[string]retiredTitle{
+	"Workflow runs, ever": {
+		now: lifetimeRunsHeld, constant: "lifetimeRunsHeld", since: "2.12.0",
+		// The alt text's wording, cut where "workflow runs every fifteen
+		// minutes", which three pages say, stops matching it.
+		en: []string{"workflow runs ever as"},
+		es: []string{"ejecuciones de workflow de siempre"},
+	},
 	"Minutes spent on failed runs": {
 		now: ciWastedTitle, constant: "ciWastedTitle", since: "2.9.0",
 		en: []string{"minutes spent on runs that failed"},
@@ -373,6 +380,8 @@ func TestTheRetiredTitleCheckReadsWhatItMeans(t *testing.T) {
 		{"pasos más lentos, los pasos que fallan, los workflows que nunca se ejecutaron,", true},
 		{"más lentos, y luego los seis que dicen qué hacer al respecto: minutos gastados\nen ejecuciones que fallaron, los workflows que fallan siempre", true},
 		{"six that say what to do about it: minutes spent on runs that failed, the", false},
+		{"the single archived repository and workflow runs ever as a bar per repository", false},
+		{"el único repositorio archivado y las ejecuciones de workflow de siempre como una barra por repositorio", true},
 	} {
 		if len(paragraphIssues(shipped.text, shipped.spanish)) == 0 {
 			t.Errorf("a sentence a page shipped before the rename passes: %q", shipped.text)

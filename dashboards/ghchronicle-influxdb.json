@@ -1283,7 +1283,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The run listing's own total_count, which is every run the repository has ever had. The run walk sees the newest few hundred by design, so this is the only place the whole history is counted, and it is the answer InfluxDB 3 Core will not let a reader compute from the rows. A snapshot rewritten every sweep, so this is the newest value per repository rather than the sweeps added up. The ten repositories with the most runs are named; the rest are one bar called other.",
+          "description": "The run listing's own total_count, which since October 2026 is the runs GitHub still holds and not every run ever: on every repository here it fell on 2026-10-11, on one from 4,527 to 19, and of the runs before that day GitHub lists only the newest of each workflow, why is not known. The runs the stores hold, which outlive GitHub's, are the gh_workflow_run rows the Continuous integration section counts over the range. The run walk sees the newest few hundred by design, so this is the only count of what GitHub holds, and one InfluxDB 3 Core will not let a reader compute from the rows. A snapshot rewritten every sweep, so this is the newest value per repository rather than the sweeps added up. The ten repositories with the most runs are named; the rest are one bar called other.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -1333,7 +1333,7 @@
               "refId": "A"
             }
           ],
-          "title": "Workflow runs, ever",
+          "title": "Workflow runs GitHub holds",
           "type": "barchart"
         }
       ],
@@ -4968,7 +4968,7 @@
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed, a run that timed out or that GitHub could not start, a startup_failure, being a failure as GitHub shows it: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run GitHub concluded neutral or stale, which it does not fail either, a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
+          "description": "How many runs the range holds and how they ended. The success rate is the runs that succeeded as a share of the runs that succeeded or failed, a run that timed out or that GitHub could not start, a startup_failure, being a failure as GitHub shows it: a run canceled by a newer push under a concurrency group, or skipped by its own condition, decided nothing and is counted beside it as undecided rather than as a failure, and so is a run GitHub concluded neutral or stale, which it does not fail either, a run stored while it waited for approval, which ran nothing, and a failure that ran no job, which is what GitHub makes of a run nobody approved, after 30 days or when its pull request is closed. The run duration is the median over the range and the queue wait is the time a job spent waiting for a runner, which only exists at job level, the run-level number folding the wait into the duration. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes. Last come the bytes the runs left behind, which are the artifacts the walk reached: GitHub lists thousands of them per repository and the walk stops at five hundred, or sooner when a page of the listing fails and the pass keeps what it had read, so this is a floor wherever it stopped short. \"Artifact storage counted\" below puts the two counts beside it.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5515,7 +5515,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under an hour, which is six hours over a month and a day over a year.",
+          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under an hour, which is six hours over a month and a day over a year.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5798,7 +5798,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes.",
+          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -5908,7 +5908,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
+          "description": "Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6030,7 +6030,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Time that produced nothing: Wasted is the time of the runs that did not succeed, and Share is its part of Total, the time of every run. A canceled run is wasted time too, since it was spent and nothing came of it. Here the time is runner time, the jobs of each run added up, so twenty parallel jobs of ten minutes are two hundred minutes. That is close to what GitHub bills, which rounds each job up to a minute. A job no runner took is left out, which is every skipped job and a canceled one that never got a runner, and a re-run counts the jobs it ran again and not the copies GitHub lists of the ones that had already passed. A run counts once, by how its newest attempt ended, so the failed attempt of a run that passed on a re-run is not wasted here. Over thirty days on the account this was written against, one repository's runs took 34,568 minutes from start to end and 213,223 of runner time, and GitHub billed 230,613. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes.",
+          "description": "Time that produced nothing: Wasted is the time of the runs that did not succeed, and Share is its part of Total, the time of every run. A canceled run is wasted time too, since it was spent and nothing came of it. Here the time is runner time, the jobs of each run added up, so twenty parallel jobs of ten minutes are two hundred minutes. That is close to what GitHub bills, which rounds each job up to a minute. A job no runner took is left out, which is every skipped job and a canceled one that never got a runner, and a re-run counts the jobs it ran again and not the copies GitHub lists of the ones that had already passed. A run counts once, by how its newest attempt ended, so the failed attempt of a run that passed on a re-run is not wasted here. Over thirty days on the account this was written against, one repository's runs took 34,568 minutes from start to end and 213,223 of runner time, and GitHub billed 230,613. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6271,7 +6271,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Jobs that failed and then passed in a later attempt of the same run, which is a re-run of the same commit. Failed then passed counts those runs, and Share is their part of every run of the job that failed or passed. It shows the jobs that did not fail twice, not proof of a faulty test: a job also passes on a re-run when a service it needed came back. A summary job that only repeats the others' result is here as well. The link opens the attempt that failed, of the newest run that passed on a re-run. Canceled and skipped jobs decide nothing and are left out. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes.",
+          "description": "Jobs that failed and then passed in a later attempt of the same run, which is a re-run of the same commit. Failed then passed counts those runs, and Share is their part of every run of the job that failed or passed. It shows the jobs that did not fail twice, not proof of a faulty test: a job also passes on a re-run when a service it needed came back. A summary job that only repeats the others' result is here as well. The link opens the attempt that failed, of the newest run that passed on a re-run. Canceled and skipped jobs decide nothing and are left out. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6446,7 +6446,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Which step, not which job. This is the question that otherwise gets answered by reading job logs, and it comes from a table already collected. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 means the repository's retention period, ninety days by default; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
+          "description": "Which step, not which job. This is the question that otherwise gets answered by reading job logs, and it comes from a table already collected. Over the runs whose jobs were expanded, which is the newest runs of each sweep and, after a backfill, every run GitHub still holds, which since October 2026 is the runs created since 2026-10-11 and, of the runs before, the newest of each workflow; not every run the run count includes. Steps reach less far back than jobs: GitHub stops serving a job's steps before the job itself, and measured in September 2026 it served none for runs older than about five and a half months.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -6725,7 +6725,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Artifact storage, and how much of it was counted. Three counts, because the live size is on neither of the other two: Declared is GitHub's own total and counts the artifacts it has already expired, Walked is how far the walk went, and Live is the artifacts still held among those, which is what the live size is the size of. A sweep's walk stops at five pages, five hundred artifacts, and any walk stops sooner when a page of the listing fails, the pass writing what it had read: either way Walked is lower than Declared and the live size is a floor rather than a total. Here it is short by a factor of fifty six, and without these columns the tile above would say so nowhere. All four are the newest row of each repository, which is the one the tile reads.",
+          "description": "Artifact storage, and how much of it was counted. Three counts, because the live size is on neither of the other two: Declared is GitHub's own total, which since late September 2026 counts only the artifacts it still holds (before, it counted the expired ones too: 30,297 against 168 the day after on one repository here, so the series breaks there), Walked is how far the walk went, and Live is the artifacts still held among those, which is what the live size is the size of and on github.com is now all of them, save one read between its expiry and its deletion. A sweep's walk stops at five pages, five hundred artifacts, and any walk stops sooner when a page of the listing fails, the pass writing what it had read: either way Walked is lower than Declared and the live size is a floor rather than a total. Here it was short by a factor of fifty six before late September, and on 2026-12-14 one repository's walk still stopped at 500 of 12,483: without these columns the tile above would say so nowhere. All four are the newest row of each repository, which is the one the tile reads.",
           "fieldConfig": {
             "defaults": {
               "custom": {

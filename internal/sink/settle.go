@@ -376,7 +376,7 @@ var foldRules = map[string]foldRule{
 	// Two analyses of one tool, version, ref and category in one second.
 	"gh_code_scanning_analysis": {count: "analyses", summed: []string{"results"}, largest: []string{"rules"}},
 	// Two artifacts of one name created in one second, by two runs.
-	"gh_artifact": {count: "artifacts", summed: []string{"size_bytes"}, anyTrue: []string{"live"}},
+	"gh_artifact": {count: "artifacts", summed: []string{"size_bytes"}},
 	// A push of several commits past a rule is a suite per commit, in one
 	// second, and one bypass to whoever reads the row.
 	"gh_rule_suite":   {count: "suites"},
