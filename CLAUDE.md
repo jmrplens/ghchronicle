@@ -289,7 +289,9 @@ there and a binary run before `-migrate -yes` doubles nothing:
 `migrate.Shapes`, decided per store at each start as `migrate.Instants` is,
 from the store's answer or the record, the new shape only once the store holds
 no old tag or the record says the reshape was applied or found not needed there,
-never while its `After` move is not; a store that neither answered nor has a
+never while its `After` move is not; the SQL file and Telegraf only once the
+reshape is recorded applied there, whoever first wrote them, as for a move
+(`recallReshape`); a store that neither answered nor has a
 record is held back (`Undecided`, `AskInstants`). Every store that keeps rows
 is built in the old shape (`oldShaped`), the dumps in the new. A pinned entry
 naming a tag a reshape made a field is asked of the field where that reshape is

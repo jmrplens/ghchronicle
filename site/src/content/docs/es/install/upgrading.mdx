@@ -324,7 +324,13 @@ sigue recibiendo la forma que guarda: cada fila de la medida se envía con cada
 etiqueta antigua devuelta desde su campo, así que una versión que corre
 semanas antes de `-migrate -yes` no duplica nada. A un almacén que no respondió
 en un arranque, y del que el fichero de estado no dice nada, no se le envía
-nada de la medida hasta que responde, como en un movimiento.
+nada de la medida hasta que responde, como en un movimiento. Al fichero SQL y
+a Telegraf, a los que no se puede preguntar, se les envía la forma antigua
+hasta que el fichero de estado registra la reforma aplicada allí, los
+escribiera primero quien los escribiera y también con un fichero de estado
+nuevo, que es cada ejecución de la Action: aquello en lo que se reproduce el
+fichero, o lo que alimenta Telegraf, puede ser una tabla que una versión
+anterior hizo con las etiquetas antiguas en la clave.
 
 | Almacén                                                                           | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -33,11 +33,11 @@ func keepsOldShape(st store, server string) string {
 
 // reshape decides whether a store holds rows a Reshape entry rewrites: rows
 // that carry an old tag with a value. A store that can be asked answers; the
-// SQL file and Telegraf follow the record, as any change of tags does there;
-// Graphite and InfluxDB 2 keep the old shape for good, and are only spoken
-// about.
+// SQL file and Telegraf follow the record of the reshape applied there alone
+// (recallReshape); Graphite and InfluxDB 2 keep the old shape for good, and
+// are only spoken about.
 func (in *Input) reshape(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string,
-	rec *run.StoreRecord, retargeted bool,
+	rec *run.StoreRecord,
 ) bool {
 	m := it.Migration
 	if why := keepsOldShape(st, server); why != "" {
@@ -47,7 +47,7 @@ func (in *Input) reshape(ctx context.Context, it *Item, st store, asker teardown
 		return false
 	}
 	if st.reach != asked {
-		return in.recall(it, st, rec, retargeted)
+		return recallReshape(it, rec)
 	}
 	when, applied := appliedOn(rec, m.ID)
 	if st.name == "influxdb" && in.Config != nil {
@@ -94,6 +94,25 @@ func (in *Input) reshape(ctx context.Context, it *Item, st store, asker teardown
 		it.Status, it.Evidence = NotNeeded, fmt.Sprintf("no row of %s carries %s", m.Measurement, orList(m.OldTags))
 	}
 	return false
+}
+
+// recallReshape decides a reshape in a store that cannot be asked, the SQL
+// file and Telegraf, as recallMove decides a move: what the file is replayed
+// into, or what Telegraf feeds, may be a store an earlier release wrote,
+// whoever first wrote the sink, and the Action starts every run on a new state
+// file. Rows without the old tags sent into a table keyed by them are a second
+// row of every item read again, or an insert the old key refuses, so only the
+// record of the reshape applied there says the new shape may go.
+func recallReshape(it *Item, rec *run.StoreRecord) bool {
+	m := it.Migration
+	if when, applied := appliedOn(rec, m.ID); applied {
+		it.Status, it.Evidence = Applied, appliedEvidence+when.UTC().Format(time.DateOnly)
+		return false
+	}
+	it.Evidence = "this store cannot be asked, and what it is replayed into or feeds may hold rows of " +
+		m.Measurement + " that carry " + orList(m.OldTags) + ", whoever first wrote it: only the reshape recorded " +
+		"as applied says otherwise"
+	return true
 }
 
 // markAfterSettled says, of each Reshape entry of a store's items that waits

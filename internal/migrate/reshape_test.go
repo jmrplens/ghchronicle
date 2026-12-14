@@ -305,11 +305,46 @@ func TestShapesInEveryKindOfStore(t *testing.T) {
 		t.Error("a store the record settles is still held back")
 	}
 
-	// A SQL file first written by this release holds nothing of the old.
+}
+
+// TestTheSQLFileAndTelegrafKeepTheOldShapeUntilTheReshapeIsRecorded: what
+// the file is replayed into, or what Telegraf feeds, may be a table an
+// earlier release keyed by the old tags whoever first wrote the sink, so
+// neither a record first written by this release nor a state file with no
+// record for the sink, which is every run of the Action, hands them the new
+// shape; only the reshape recorded applied there does, as for a move.
+func TestTheSQLFileAndTelegrafKeepTheOldShapeUntilTheReshapeIsRecorded(t *testing.T) {
+	withEntries(t, commitReshape)
+	firstWritten, _ := reshapeInput(t, oldCommits, oldCommits, nil)
+	firstWritten.State.Stores["sql"].FirstWrittenBy = "2.12.0"
+	firstWritten.State.Stores["telegraf"].FirstWrittenBy = "2.12.0"
+	unrecorded, _ := reshapeInput(t, oldCommits, oldCommits, nil)
+	delete(unrecorded.State.Stores, "sql")
+	delete(unrecorded.State.Stores, "telegraf")
 	fresh, _ := reshapeInput(t, oldCommits, oldCommits, nil)
-	fresh.State.Stores["sql"].FirstWrittenBy = "2.12.0"
-	if old := Shapes(Make(t.Context(), fresh), fresh.State)["sql"]["gh_commit"]; len(old) > 0 {
-		t.Errorf("a SQL file this release first wrote is handed the old shape %v", old)
+	fresh.State.Stores = map[string]*run.StoreRecord{}
+	fresh.State.LastRun = nil
+	if !fresh.State.Fresh() {
+		t.Fatal("the state file is not new")
+	}
+	for name, in := range map[string]Input{
+		"first written by 2.12.0": firstWritten, "no record for the sink": unrecorded, "a new state file": fresh,
+	} {
+		p := Make(t.Context(), in)
+		shapes := Shapes(p, in.State)
+		for _, store := range []string{"sql", "telegraf"} {
+			if old := shapes[store]["gh_commit"]; !maps.Equal(old, commitReshape.Carry) {
+				t.Errorf("%s: %s is handed the old shape %v, want %v", name, store, old, commitReshape.Carry)
+			}
+			if it := itemOf(t, p, store, commitReshape.ID); it.Status != Pending {
+				t.Errorf("%s: %s's reshape is %s (%s), want pending", name, store, it.Status, it.Evidence)
+			}
+		}
+	}
+	at := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	firstWritten.State.Stores["sql"].MarkApplied(commitReshape.ID, at)
+	if old := Shapes(Make(t.Context(), firstWritten), firstWritten.State)["sql"]["gh_commit"]; len(old) > 0 {
+		t.Errorf("a SQL file the reshape is recorded applied in is handed the old shape %v", old)
 	}
 }
 

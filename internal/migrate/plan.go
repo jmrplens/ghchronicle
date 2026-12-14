@@ -497,7 +497,7 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 	case m.Kind == Prune:
 		held = in.prune(ctx, &it, st, asker, server, rec, retargeted)
 	case m.Kind == Reshape:
-		held = in.reshape(ctx, &it, st, asker, server, rec, retargeted)
+		held = in.reshape(ctx, &it, st, asker, server, rec)
 	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
 	default:

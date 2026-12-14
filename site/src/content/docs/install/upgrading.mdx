@@ -305,7 +305,11 @@ every row of the measurement is sent with each old tag put back from its
 field, so a release that runs for weeks before `-migrate -yes` doubles
 nothing. A store that did not answer at a start, and that the state file
 says nothing of, is sent nothing of the measurement until it answers, as for
-a move.
+a move. The SQL file and Telegraf, which cannot be asked, are sent the old
+shape until the state file records the reshape applied there, whoever first
+wrote them and on a new state file too, which is every run of the Action:
+what the file is replayed into, or what Telegraf feeds, may be a table an
+earlier release keyed by the old tags.
 
 | Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
