@@ -119,7 +119,7 @@ func TestResourceLimitedReadsEveryWayTheLimitArrives(t *testing.T) {
 	mixed := answering(t, `{"data":{"r0":null,"r1":null},"errors":[`+
 		`{"type":"NOT_FOUND","path":["r0"],"message":"Could not resolve to a Repository"},`+
 		`{"type":"RESOURCE_LIMITS_EXCEEDED","path":["r1","deployments"],"message":"Resource limits for this query exceeded."}]}`)
-	if err := mixed.GraphQL(context.Background(), "{}", nil, &map[string]any{}); !ResourceLimited(err) {
+	if err = mixed.GraphQL(context.Background(), "{}", nil, &map[string]any{}); !ResourceLimited(err) {
 		t.Error("a limit behind another alias's NOT_FOUND is still the limit")
 	}
 }

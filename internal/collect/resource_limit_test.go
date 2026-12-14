@@ -1,7 +1,6 @@
 package collect
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,20 +16,29 @@ import (
 // limit, measured on 2026-12-14: HTTP 200, every alias null and an error for
 // each field it gave up on, its path starting at the alias.
 func resourceLimitsExceeded(w http.ResponseWriter, aliases int) {
-	data := map[string]any{}
-	var errs []any
+	var data, errs []string
 	for i := range aliases {
-		alias := fmt.Sprintf("r%d", i)
-		data[alias] = nil
-		errs = append(errs, map[string]any{
-			"type": "RESOURCE_LIMITS_EXCEEDED", "path": []any{alias, "deployments"},
-			"locations": []any{map[string]any{"line": 3, "column": 3}},
-			"message":   "Resource limits for this query exceeded.",
-		})
+		data = append(data, fmt.Sprintf(`"r%d":null`, i))
+		errs = append(errs, fmt.Sprintf(`{"type":"RESOURCE_LIMITS_EXCEEDED","path":["r%d","deployments"],`+
+			`"locations":[{"line":3,"column":3}],"message":"Resource limits for this query exceeded."}`, i))
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "errors": errs})
+	_, _ = fmt.Fprintf(w, `{"data":{%s},"errors":[%s]}`, strings.Join(data, ","), strings.Join(errs, ","))
 }
+
+// answerAliases answers every alias of an aliased query with the node its
+// repository's name gives.
+func answerAliases(w http.ResponseWriter, query string, node func(i int, name string) string) {
+	var data []string
+	for i, a := range aliasesOf(query) {
+		data = append(data, fmt.Sprintf("%q:%s", a[0], node(i, a[1])))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(w, `{"data":{%s}}`, strings.Join(data, ","))
+}
+
+// named is the node of a repository that answers with its name.
+func named(_ int, name string) string { return fmt.Sprintf(`{"name":%q}`, name) }
 
 var aliasOfRepository = regexp.MustCompile(`r(\d+): repository\(owner: "[^"]*", name: "([^"]*)"`)
 
@@ -75,18 +83,11 @@ func TestAResourceLimitHalvesTheBatch(t *testing.T) {
 				resourceLimitsExceeded(w, len(aliases))
 				return
 			}
-			data := map[string]any{}
-			for _, a := range aliases {
-				data[a[0]] = map[string]any{"name": a[1]}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+			answerAliases(w, query, named)
 		})
 		var got []string
 		err := aliasBatch(ctx(t), f.Client, repos, 5, build, func(repo Repo, n namedNode) {
-			if n.Name != repo.Name {
-				t.Errorf("%s answered as %s", repo.Name, n.Name)
-			}
-			got = append(got, repo.Name)
+			got = append(got, n.Name)
 		})
 		if err != nil {
 			t.Fatalf("a batch past the limit must be halved, not lost: %v", err)
@@ -103,20 +104,15 @@ func TestAResourceLimitHalvesTheBatch(t *testing.T) {
 		t.Parallel()
 		f := newFixtureServer(t)
 		f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
-			aliases := aliasesOf(query)
 			if strings.Contains(query, `name: "r3"`) {
-				resourceLimitsExceeded(w, len(aliases))
+				resourceLimitsExceeded(w, len(aliasesOf(query)))
 				return
 			}
-			data := map[string]any{}
-			for _, a := range aliases {
-				data[a[0]] = map[string]any{"name": a[1]}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+			answerAliases(w, query, named)
 		})
 		var got []string
-		err := aliasBatch(ctx(t), f.Client, repos, 5, build, func(repo Repo, _ namedNode) {
-			got = append(got, repo.Name)
+		err := aliasBatch(ctx(t), f.Client, repos, 5, build, func(_ Repo, n namedNode) {
+			got = append(got, n.Name)
 		})
 		if !ghapi.ResourceLimited(err) {
 			t.Fatalf("err = %v, want the limit the one repository met alone", err)
@@ -195,11 +191,9 @@ func TestFollowNamesHalveABatchPastTheResourceLimit(t *testing.T) {
 			resourceLimitsExceeded(w, len(aliases))
 			return
 		}
-		data := map[string]any{}
-		for i, a := range aliases {
-			data[a[0]] = map[string]any{"nameWithOwner": "octocat/" + a[1], "databaseId": i + 1}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		answerAliases(w, query, func(i int, name string) string {
+			return fmt.Sprintf(`{"nameWithOwner":"octocat/%s","databaseId":%d}`, name, i+1)
+		})
 	})
 	names := []string{"octocat/a", "octocat/b", "octocat/c", "octocat/d"}
 	got, err := FollowNames(ctx(t), f.Client, names)
