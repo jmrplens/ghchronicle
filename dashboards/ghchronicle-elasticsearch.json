@@ -31508,7 +31508,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every sponsorship started, canceled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time, and Previous tier is filled on a tier change alone. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table. Elasticsearch lists the documents themselves, newest first. Elasticsearch hands the stored field back as it is. The arithmetic in the stats above is a server-side expression, and those reduce a series to one number, which is not a shape a table of rows has: so the money column here keeps cents and its heading says so rather than reading as a hundredfold overcharge. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
+          "description": "Every sponsorship started, canceled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time; on a tier change the row also keeps the tier it moved from, in the fields previous_tier and previous_amount_cents, which this table leaves out because no other activity writes them. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table. Elasticsearch lists the documents themselves, newest first. Elasticsearch hands the stored field back as it is. The arithmetic in the stats above is a server-side expression, and those reduce a series to one number, which is not a shape a table of rows has: so the money column here keeps cents and its heading says so rather than reading as a hundredfold overcharge. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -31661,7 +31661,6 @@
                   "amount_cents": true,
                   "direction": true,
                   "party": true,
-                  "previous_tier": true,
                   "tier": true,
                   "url": true
                 },
@@ -31671,9 +31670,8 @@
                   "amount_cents": 5,
                   "direction": 2,
                   "party": 3,
-                  "previous_tier": 6,
                   "tier": 4,
-                  "url": 7
+                  "url": 6
                 },
                 "renameByName": {
                   "@timestamp": "Date",
@@ -31681,7 +31679,6 @@
                   "amount_cents": "Amount (cents)",
                   "direction": "Direction",
                   "party": "Other party",
-                  "previous_tier": "Previous tier",
                   "tier": "Tier",
                   "url": "Link"
                 }
@@ -31696,9 +31693,8 @@
                   "Amount (cents)": 5,
                   "Date": 0,
                   "Direction": 2,
-                  "Link": 7,
+                  "Link": 6,
                   "Other party": 3,
-                  "Previous tier": 6,
                   "Tier": 4
                 },
                 "renameByName": {}
@@ -32205,7 +32201,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. With a token of another account, or one whose scopes do not serve a number, that number is not read.",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. Each is the newest reading of it in the range. With a token of another account, or one whose scopes do not serve a number, that number is never written: it reads not read, and InfluxDB and PostgreSQL, which have no column for a field never written, refuse its query alone, which leaves the other numbers drawn.",
           "fieldConfig": {
             "defaults": {
               "color": {

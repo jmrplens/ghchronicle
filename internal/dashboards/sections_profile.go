@@ -59,9 +59,14 @@ func profileSection(b *builder) []Panel {
 // beside it says which exist and since when; this says when each moved.
 func sponsorsActivity(b *builder) Panel {
 	sa := "gh_sponsors_activity"
+	// previous_tier is not a column of the table: only a tier change writes
+	// it, the column exists once one has, and InfluxDB and PostgreSQL refuse
+	// a statement naming a column that does not, so an account that never
+	// changed a tier, as the one this was measured against had not in its
+	// four activities (2026-12-14), would lose the whole table to it.
 	rows := `SELECT time AS "Date", action AS "Action", direction AS "Direction",` +
 		` party AS "Other party", tier AS "Tier", amount_cents / 100.0 AS "Amount",` +
-		` previous_tier AS "Previous tier", url AS "Link"` +
+		` url AS "Link"` +
 		profileFrom + sa + " WHERE " + wholeHistory + " ORDER BY time DESC, direction, action LIMIT 200"
 
 	// Graphite has neither the dates nor the other party, which is a field:
@@ -76,7 +81,6 @@ func sponsorsActivity(b *builder) Panel {
 		{"party", "Other party"},
 		{"tier", "Tier"},
 		{"amount_cents", "Amount (cents)"},
-		{"previous_tier", "Previous tier"},
 		{"url", "Link"},
 	}, nil)
 
@@ -91,17 +95,17 @@ func sponsorsActivity(b *builder) Panel {
 			"Sponsorships table says whether a sponsorship is active and since when; " +
 			"this says when it started, stopped and changed, which nothing else dates. " +
 			"Amount is the price of the tier the activity left it at, a rate per month " +
-			"unless the tier is one-time, and Previous tier is filled on a tier change " +
-			"alone. Other party is the literal word private when the sponsor hides, with " +
+			"unless the tier is one-time; on a tier change the row also keeps the tier " +
+			"it moved from, in the fields previous_tier and previous_amount_cents, which " +
+			"this table leaves out because no other activity writes them. Other party is the literal word private when the sponsor hides, with " +
 			"no link then; it is the party's login as last read, so a rename or a sponsor " +
 			"who hides later rewrites the row rather than adding one. Two activities of one " +
 			"action in one second, a bulk sponsorship, are one row whose amount is their " +
 			"sum. It names its own window rather than taking the dashboard's, like the " +
 			"Sponsorships table.",
 		PromDesc: "Prometheus counts the activities per direction and action and drops the " +
-			"other party, the date, the tier, the amount and the previous tier, for the " +
-			"reason it drops them from sponsorships: Amount and Previous tier are not in " +
-			"this table. " + sweepCount,
+			"other party, the date, the tier and the amount, for the reason it drops " +
+			"them from sponsorships: Amount is not in this table. " + sweepCount,
 		Overrides: []any{
 			when("Date"), width("Action", 190), width("Direction", 100),
 			unitOf("Amount", "currencyUSD", 90), linkOn("Other party"),
@@ -118,10 +122,13 @@ func sponsorsActivity(b *builder) Panel {
 // privateSide is the numbers GitHub gives only the account itself, read from
 // GET /user when the token is the account's own, and absent otherwise.
 //
-// Each is written only when GitHub served it, so Elasticsearch reads each
-// from the newest document that carries it, one query a field: a
+// Each is written only when GitHub served it, so every store reads each from
+// the newest row that carries it, one query a number. In Elasticsearch a
 // top_metrics over a document that lacks its field appends nothing, and the
-// frame fails whole (see TestNoTopMetricsReadsAFieldSomeDocumentsLack).
+// frame fails whole (see TestNoTopMetricsReadsAFieldSomeDocumentsLack); in
+// InfluxDB and PostgreSQL a field never written is no column, and a statement
+// naming it is refused, so one statement for all four lost the other three to
+// a number the token's scopes do not serve.
 func privateSide(b *builder) Panel {
 	fields := []named{
 		{"private_repos", "Private repositories"},
@@ -129,14 +136,16 @@ func privateSide(b *builder) Panel {
 		{"disk_usage_kb", "Disk usage"},
 		{"two_factor", "Two-factor"},
 	}
-	cols := make([]string, len(fields))
+	sql := make([]Target, len(fields))
 	p := &P{
 		Desc: "Private repositories and gists, the disk the account uses on GitHub, and " +
 			"whether it signs in with two factors, as of the last sweep. These are the " +
 			"account's private numbers, read only with a token of the account itself; a " +
-			"dashboard shared with others shows them too, so share it knowing that. With a " +
-			"token of another account, or one whose scopes do not serve a number, that " +
-			"number is not read.",
+			"dashboard shared with others shows them too, so share it knowing that. Each is " +
+			"the newest reading of it in the range. With a token of another account, or " +
+			"one whose scopes do not serve a number, that number is never written: it reads " +
+			"not read, and InfluxDB and PostgreSQL, which have no column for a field never " +
+			"written, refuse its query alone, which leaves the other numbers drawn.",
 		Overrides: []any{
 			unitOf("Disk usage", "deckbytes", 0),
 			override("Two-factor", []any{map[string]any{"id": "mappings", "value": []any{map[string]any{
@@ -146,7 +155,9 @@ func privateSide(b *builder) Panel {
 	}
 	rename := map[string]any{}
 	for i, f := range fields {
-		cols[i] = fmt.Sprintf("%s AS %q", f.From, f.To)
+		sql[i] = Target{Kind: "sql", Format: "table", Ref: ref(i), SQL: alwaysARow(fmt.Sprintf(
+			"SELECT %s AS %q FROM gh_account WHERE $__timeFilter(time) AND %s IS NOT NULL"+
+				" ORDER BY time DESC LIMIT 1", f.From, f.To, f.From))}
 		p.Prom = append(p.Prom, promNewest(ref(i), f.To, "github_account_"+f.From))
 		p.GR = append(p.GR, grNewest(ref(i), f.To, gp("gh_account", f.From)))
 		p.Overrides = append(p.Overrides, noValueOf(f.To, notRead))
@@ -160,9 +171,7 @@ func privateSide(b *builder) Panel {
 	p.ESTF = []any{map[string]any{"id": "organize", "options": map[string]any{
 		"excludeByName": map[string]any{}, "indexByName": map[string]any{}, "renameByName": rename,
 	}}}
-	return statGroup("Private side", box{W: 24, H: 4, X: 0, Y: 32}, []Target{sqlT(alwaysARow(
-		"SELECT " + strings.Join(cols, ", ") + " FROM gh_account WHERE $__timeFilter(time) ORDER BY time DESC LIMIT 1",
-	))}, p)
+	return statGroup("Private side", box{W: 24, H: 4, X: 0, Y: 32}, sql, p)
 }
 
 // achievements is the badge shelf of the profile: one row per badge, its

@@ -80,7 +80,6 @@ var conditionalColumns = []conditionalColumn{
 	{"owner_commits", "gh_commits_week", "repoactivity.go", "GitHub returned the owner's own series for that week"},
 	{"percent", "gh_achievement_progress", "achievement_progress.go", "the badge's tiers agree with the count"},
 	{"plan", "gh_org", "orgs.go", "the token belongs to the organization"},
-	{"previous_tier", "gh_sponsors_activity", "sponsors_activity.go", "the activity moved the sponsorship from another tier"},
 	{"private_gists", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
 	{"private_repos", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
 	{"private_repos", "gh_org", "orgs.go", "the token belongs to the organization"},

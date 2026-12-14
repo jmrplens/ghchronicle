@@ -19368,7 +19368,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every sponsorship started, canceled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time, and Previous tier is filled on a tier change alone. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table.",
+          "description": "Every sponsorship started, canceled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time; on a tier change the row also keeps the tier it moved from, in the fields previous_tier and previous_amount_cents, which this table leaves out because no other activity writes them. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19495,7 +19495,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT time AS \"Date\", action AS \"Action\", direction AS \"Direction\", party AS \"Other party\", tier AS \"Tier\", amount_cents / 100.0 AS \"Amount\", previous_tier AS \"Previous tier\", url AS \"Link\" FROM gh_sponsors_activity WHERE time \u003e now() - INTERVAL '30 years' ORDER BY time DESC, direction COLLATE \"C\", action COLLATE \"C\" LIMIT 200",
+              "rawSql": "SELECT time AS \"Date\", action AS \"Action\", direction AS \"Direction\", party AS \"Other party\", tier AS \"Tier\", amount_cents / 100.0 AS \"Amount\", url AS \"Link\" FROM gh_sponsors_activity WHERE time \u003e now() - INTERVAL '30 years' ORDER BY time DESC, direction COLLATE \"C\", action COLLATE \"C\" LIMIT 200",
               "refId": "A"
             }
           ],
@@ -19790,7 +19790,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. With a token of another account, or one whose scopes do not serve a number, that number is not read.",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. Each is the newest reading of it in the range. With a token of another account, or one whose scopes do not serve a number, that number is never written: it reads not read, and InfluxDB and PostgreSQL, which have no column for a field never written, refuse its query alone, which leaves the other numbers drawn.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -19985,8 +19985,32 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT newest.* FROM (SELECT 1 AS one) AS always LEFT JOIN (SELECT private_repos AS \"Private repositories\", private_gists AS \"Private gists\", disk_usage_kb AS \"Disk usage\", two_factor AS \"Two-factor\" FROM gh_account WHERE $__timeFilter(time) ORDER BY time DESC LIMIT 1) AS newest ON true",
+              "rawSql": "SELECT newest.* FROM (SELECT 1 AS one) AS always LEFT JOIN (SELECT private_repos AS \"Private repositories\" FROM gh_account WHERE $__timeFilter(time) AND private_repos IS NOT NULL ORDER BY time DESC LIMIT 1) AS newest ON true",
               "refId": "A"
+            },
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT newest.* FROM (SELECT 1 AS one) AS always LEFT JOIN (SELECT private_gists AS \"Private gists\" FROM gh_account WHERE $__timeFilter(time) AND private_gists IS NOT NULL ORDER BY time DESC LIMIT 1) AS newest ON true",
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT newest.* FROM (SELECT 1 AS one) AS always LEFT JOIN (SELECT disk_usage_kb AS \"Disk usage\" FROM gh_account WHERE $__timeFilter(time) AND disk_usage_kb IS NOT NULL ORDER BY time DESC LIMIT 1) AS newest ON true",
+              "refId": "C"
+            },
+            {
+              "datasource": "${DS_POSTGRES}",
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT newest.* FROM (SELECT 1 AS one) AS always LEFT JOIN (SELECT two_factor AS \"Two-factor\" FROM gh_account WHERE $__timeFilter(time) AND two_factor IS NOT NULL ORDER BY time DESC LIMIT 1) AS newest ON true",
+              "refId": "D"
             }
           ],
           "title": "Private side",
