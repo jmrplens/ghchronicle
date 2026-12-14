@@ -736,10 +736,12 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 		}.Collect(ctx, r.API, now)
 	})
 	// What each organization in targets.orgs says about itself: its people,
-	// its plan and its machinery, which no repository family sees. Nothing
-	// to do without one; its bill is the billing family's.
+	// its plan, its machinery, its apps, its policy and its secrets, which no
+	// repository family sees. Nothing to do without one; its bill is the
+	// billing family's. A member is refused eighteen of its parts, each
+	// remembered for the day.
 	r.family(ctx, "orgs", now, func() ([]sink.Point, error) {
-		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs}.Collect(ctx, r.API, now)
+		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs, Refusals: r.refusalsFor("orgs")}.Collect(ctx, r.API, now)
 	})
 	// The organizations' packages are read here and not by orgs: one family
 	// writes gh_package, so the measurement keeps one writer and one shape.

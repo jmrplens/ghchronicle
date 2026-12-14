@@ -50,13 +50,16 @@ type conditionalColumn struct{ column, measurement, writtenIn, when string }
 // those are. `.github/RELEASING.md` names the handful an ordinary account
 // meets, and the live check finds them for whichever account it is pointed at.
 var conditionalColumns = []conditionalColumn{
+	{"actions_repositories", "gh_org_policy", "orgs.go", "the organization answers its Actions permissions, which an owner alone may read"},
 	{"advanced", "gh_fork", "community.go", "the fork has ever been pushed to"},
 	{"age_days", "gh_sponsors_tier", "account.go", "GitHub dated the tier"},
 	{"age_days", "gh_star_list", "account.go", "GitHub dated the list"},
 	{"age_days_at_archive", "gh_repo_archived", "totals.go", "the archived repository has a creation date to subtract from"},
+	{"allowed_actions", "gh_org_policy", "orgs.go", "the organization answers its Actions permissions, which an owner alone may read"},
 	{"amount_cents", "gh_sponsors_activity", "sponsors_activity.go", "the activity names a tier"},
 	{"amount_cents", "gh_sponsorship", "account.go", "the sponsorship names a tier"},
 	{"author_association", "gh_pull_request", "pulls.go", "GitHub sent one"},
+	{"can_approve_pr", "gh_org_policy", "orgs.go", "the organization answers its workflow token settings, which an owner alone may read"},
 	{"commits", "gh_contribution_repo", "account.go", "the contribution kind is commits"},
 	{"copilot_active", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
 	{"copilot_seats", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
@@ -68,11 +71,15 @@ var conditionalColumns = []conditionalColumn{
 	{"days_since_use", "gh_deploy_key", "settings.go", "the deploy key has ever been used"},
 	{"days_since_use", "gh_key", "profile.go", "the SSH authentication key has ever been used"},
 	{"days_to_expiry", "gh_key", "profile.go", "the GPG key has an expiry"},
+	{"dependabot_access", "gh_org_policy", "orgs.go", "the organization answers what Dependabot may reach, which an owner alone may read"},
 	{"disk_usage_kb", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
 	{"duration_seconds", "gh_workflow_run", "actions.go", "the run lasted no longer than a run can, or GitHub answered the timing of one that seems to, which is every run but one GitHub moved whose timing it refused, and the run is not a failure that ran no job (jobless)"},
 	{"environment_url", "gh_deployment", "deployments.go", "the deployment status carried one"},
+	{"fork_pr_approval", "gh_org_policy", "orgs.go", "the organization answers its fork pull request approval policy, which an owner alone may read"},
+	{"fork_pr_secrets", "gh_org_policy", "orgs.go", "the organization answers the private fork settings, which a plan without private repositories may not"},
 	{"headline", "gh_workflow_run", "actions.go", "the run carries its head commit's message"},
 	{"image", "gh_achievement_progress", "achievement_progress.go", "the badge card has an image and its tiers agree with the count"},
+	{"immutable_releases", "gh_org_policy", "orgs.go", "the organization answers its immutable releases setting, which an owner alone may read"},
 	{"label_names", "gh_issue", "pulls.go", "the issue carries at least one label"},
 	{"label_names", "gh_pull_request", "pulls.go", "the pull request carries at least one label"},
 	{"never_used", "gh_key", "profile.go", "the SSH authentication key has never been used, the other side of days_since_use"},
@@ -87,6 +94,8 @@ var conditionalColumns = []conditionalColumn{
 	{"reason", "gh_rule_failure", "rulesuites.go", "GitHub gave the failed rule a reason, which every failure measured had"},
 	{"ref", "gh_rule_failure", "rulesuites.go", "the suite names its ref, which every suite measured did"},
 	{"referrer_url", "gh_traffic_referrer", "traffic.go", "the referrer looks like a host rather than a place"},
+	{"repositories", "gh_org_app", "orgs.go", "the token may list the installation's repositories, which an owner of the organization may"},
+	{"retention_days", "gh_org_policy", "orgs.go", "the organization answers its log and artifact retention, which an owner alone may read"},
 	{"retired", "gh_sponsors_tier", "account.go", "GitHub sent the tier's admin block"},
 	{"ruleset_name", "gh_rule_failure", "rulesuites.go", "the rule came from a ruleset, which has a name: classic branch protection has none"},
 	{"run_number", "gh_workflow_run", "actions.go", "the run has a number"},
@@ -95,6 +104,8 @@ var conditionalColumns = []conditionalColumn{
 	{"seconds_to_first_human_review", "gh_pull_request", "pulls.go", "somebody other than the author reviewed the pull request, which is fourteen rows in the whole of the store this was read against"},
 	{"seconds_to_merge", "gh_pull_request", "pulls.go", "the pull request was merged, so a fresh install and anyone who pushes to main has none"},
 	{"seconds_to_push", "gh_fork", "community.go", "the fork has ever been pushed to"},
+	{"security_default", "gh_org_policy", "orgs.go", "the organization answers its default code security configuration, which an owner alone may read"},
+	{"sha_pinning_required", "gh_org_policy", "orgs.go", "the organization answers its Actions permissions with the SHA pinning setting, which an owner alone may read and GitHub added in 2025"},
 	{"stars", "gh_pinned_item", "account.go", "the pinned item is a repository"},
 	{"summary", "gh_dependabot_alert_item", "security.go", "the advisory has summary text"},
 	{"tier", "gh_sponsors_activity", "sponsors_activity.go", "the activity names a tier"},
@@ -111,6 +122,7 @@ var conditionalColumns = []conditionalColumn{
 	{"url", "gh_sponsors_tier", "account.go", "the listing has a page"},
 	{"url", "gh_sponsorship", "account.go", "the sponsorship is not private"},
 	{"user_url", "gh_star", "stars.go", "the stargazer has a page"},
+	{"workflow_permissions", "gh_org_policy", "orgs.go", "the organization answers its workflow token settings, which an owner alone may read"},
 	// The url entries are the ones a collector writes itself. Around fifty
 	// measurements carry one through `withURL` (urls.go), a helper whose
 	// callers are in other files, so the scan cannot say which measurement

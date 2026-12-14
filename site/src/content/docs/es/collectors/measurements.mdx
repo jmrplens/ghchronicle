@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento nueve medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento trece medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento nueve, y cada enlace cae en la tabla en la que está.
+Ciento trece, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -269,10 +269,12 @@ Ciento nueve, y cada enlace cae en la tabla en la que está.
 [`gh_job_log`](#logs-de-jobs) · [`gh_key`](#cuenta) ·
 [`gh_label`](#desarrollo) · [`gh_milestone`](#desarrollo) ·
 [`gh_notification`](#actividad) · [`gh_org`](#organizaciones) ·
-[`gh_org_ai_credit_usage`](#organizaciones) ·
+[`gh_org_ai_credit_usage`](#organizaciones) · [`gh_org_app`](#organizaciones) ·
 [`gh_org_billing_usage`](#organizaciones) ·
 [`gh_org_budget`](#organizaciones) ·
-[`gh_org_premium_request_usage`](#organizaciones) · [`gh_package`](#cuenta) ·
+[`gh_org_installation`](#organizaciones) · [`gh_org_policy`](#organizaciones) ·
+[`gh_org_premium_request_usage`](#organizaciones) ·
+[`gh_org_secret`](#organizaciones) · [`gh_package`](#cuenta) ·
 [`gh_package_version`](#cuenta) · [`gh_pinned_item`](#cuenta) ·
 [`gh_policy_file`](#configuración-y-entrega) ·
 [`gh_premium_request_usage`](#coste) · [`gh_profile_flag`](#cuenta) ·
@@ -1959,15 +1961,20 @@ misma forma.
 | `gh_org_ai_credit_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
 | `gh_org_premium_request_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
 | `gh_org_budget` | diario | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `budgets`, `url` |
+| `gh_org_installation` | fechado, instalada | `org`, `installation` | `installed`, `app`, `app_id`, `url` |
+| `gh_org_app` | instantánea diaria | `org`, `app` | `selection`, `repositories`, `permissions`, `permissions_write`, `webhook_events`, `suspended`, `age_days`, `days_since_update`, `url` |
+| `gh_org_policy` | instantánea diaria | `org` | `actions_repositories`, `allowed_actions`, `sha_pinning_required`, `github_owned_allowed`, `verified_allowed`, `allowed_patterns`, `workflow_permissions`, `can_approve_pr`, `retention_days`, `retention_max_days`, `fork_pr_approval`, `fork_pr_private_runs`, `fork_pr_write_tokens`, `fork_pr_secrets`, `fork_pr_private_approval`, `security_default`, `security_default_for`, `security_enforced`, `dependabot_access`, `dependabot_access_repos`, `immutable_releases`, `url` |
+| `gh_org_secret` | instantánea diaria | `org`, `kind`, `secret` | `secrets`, `age_days`, `days_since_rotation`, `visibility`, `url` |
 
-Las cinco se escriben para cada organización de `targets.orgs` y para nada más:
+Todas se escriben para cada organización de `targets.orgs` y para nada más:
 una organización en la que la cuenta solo trabaja no tiene fila, y sus
 repositorios se nombran en `targets.repos`. `gh_org` es lo que la familia `orgs`
 lee de cada una, un estado actual fechado en la pasada: `admins` es cuántos de
 los miembros son propietarios, `two_factor_required` es 1 cuando la organización
 exige a sus miembros la autenticación en dos pasos, `copilot_seats` y
 `copilot_active` son los asientos que paga y los usados en este ciclo, `hooks`
-sus webhooks, `installations` las GitHub Apps instaladas en ella,
+sus webhooks, `installations` y `secrets` cuántas GitHub Apps y cuántos secretos
+de Actions tiene, contados de las listas de las que se leen las filas de abajo,
 `actions_caches` y `actions_cache_bytes` lo que todos sus repositorios guardan
 juntos en la caché de Actions, y `url` su página. Casi todo responde solo a un
 propietario. A un miembro se le niegan los colaboradores externos, las
@@ -1975,7 +1982,61 @@ invitaciones, los runners, los secretos, las variables, la caché, Copilot, los
 webhooks y las instalaciones, medido en conda-forge el 2026-11-21, y una parte
 negada deja fuera sus campos en vez de escribir un cero que se leería como
 ninguno. Cada parte respondió 304 a `If-None-Match` en kleidos-dev, así que una
-pasada cada hora sobre una organización que no se ha movido no cuesta nada.
+pasada cada hora sobre una organización que no se ha movido no cuesta nada. Una
+parte negada no lleva ETag y se cobra entera, así que se recuerda un día y se
+pregunta una vez al día en vez de cada hora.
+
+Una GitHub App instalada en una organización son dos filas, como una release
+es `gh_release` y `gh_release_published`. `gh_org_installation` es la
+instalación, fechada cuando se hizo, identificada por su id y con solo lo que
+no cambia después: `app`, el slug de la app, un campo porque el dueño de la app
+puede renombrarla, `app_id` y `url`. Una reinstalación es una segunda fila,
+porque GitHub le da un id y una fecha nuevos. `gh_org_app` es lo que cada app
+puede hacer ahora, una instantánea diaria: `selection` dice si llega a `all`
+los repositorios o a unos `selected` y `repositories` cuántos son,
+`permissions` cuántos permisos tiene y
+`permissions_write` cuántos de ellos son `write` o `admin`, `webhook_events` a
+cuántos eventos de webhook se suscribe, `suspended` 1 cuando está suspendida, y
+`age_days` y `days_since_update` los días desde que se instaló y desde que su
+instalación cambió por última vez, contados desde el día de la instantánea
+para que la fila no se mueva en todo el día. Una sola fila fechada habría sido
+más sencilla y errónea: GitHub cambia una instalación en su sitio cuando su app
+pide más, y dos de las seis apps de kleidos-dev lo hicieron el 2026-12-11, así
+que cada cambio habría reescrito cómo era la instalación el día que llegó. El
+recuento de repositorios es una petición más por instalación, que el token de
+un propietario puede hacer y que responde 304 hasta que la lista se mueve; una
+negativa lo deja fuera.
+
+`gh_org_policy` es la política de Actions y de seguridad de la organización,
+una fila al día, cada ajuste un campo porque cada uno puede cambiar después de
+la fecha de la fila, y cada sí o no un 0 o un 1: qué repositorios pueden
+ejecutar Actions (`actions_repositories`) y qué acciones (`allowed_actions`,
+con `github_owned_allowed`, `verified_allowed` y cuántos `allowed_patterns`
+cuando es `selected`), si una acción tiene que fijarse a un SHA de commit
+completo, qué puede hacer el token de un workflow (`workflow_permissions`,
+`can_approve_pr`), cuántos días se guardan los logs y los artefactos y el
+máximo permitido, de quién esperan aprobación las pull requests desde un fork
+(`fork_pr_approval`) y qué puede hacer el fork de un repositorio privado
+(`fork_pr_private_runs`, `fork_pr_write_tokens`, `fork_pr_secrets`,
+`fork_pr_private_approval`), la configuración de seguridad de código que recibe
+un repositorio nuevo (`security_default`, para qué repositorios en
+`security_default_for`, y `security_enforced`), los repositorios a los que
+llega Dependabot (`dependabot_access`, y `dependabot_access_repos` concedidos
+además) y qué repositorios tienen releases inmutables. Nueve peticiones, la
+segunda solo cuando las acciones permitidas son `selected`. Una parte negada
+deja fuera sus campos, y un miembro, al que conda-forge negó las ocho que se le
+pidieron el 2026-12-14, no tiene fila. Qué configuración de seguridad de código tiene cada
+repositorio es [`gh_security_setting`](#seguridad), por repositorio.
+
+`gh_org_secret` son los secretos de Actions y de Dependabot de la organización,
+la instantánea diaria que [`gh_secret`](#seguridad) es para los de un
+repositorio, con `kind` diciendo de qué lista y `visibility` si pueden leerlo
+todos sus repositorios, los privados o unos seleccionados.
+`days_since_rotation` es igual a `age_days` hasta que alguien cambia el valor.
+Es una medida aparte porque `gh_secret` se identifica por un repositorio, y una
+etiqueta `org` allí cambiaría la clave de cada fila que guarda. A cuántos
+repositorios llega un secreto `selected` no se lee, una petición por secreto
+para ningún panel.
 
 `gh_org_billing_usage` es la factura de la propia organización,
 `/organizations/ORG/settings/billing/usage`, que lee la familia `billing` junto a

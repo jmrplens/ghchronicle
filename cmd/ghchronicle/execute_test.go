@@ -1133,7 +1133,7 @@ func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
 			"release": hour, "external_contribution": hour, "star": hour, "star_given": hour,
 			"pull_request": hour, "review": hour, "issue": hour, "review_thread": hour,
 			"commit": hour, "alert": hour, "advisory": hour, "advisory_reported": hour,
-			"advisory_fix": hour, "code_scanning": hour, "discussion": hour,
+			"advisory_fix": hour, "code_scanning": hour, "discussion": hour, "app_installed": hour,
 			"workflow_run": quarter, "repo_activity": quarter, "event": quarter, "notification": quarter,
 			"deployment": 90 * time.Minute, "webhook": 7 * time.Hour,
 			"fork": 13 * time.Hour, "package": 13 * time.Hour,
@@ -1158,6 +1158,7 @@ func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
 		{map[string]string{"advisories": "0"}, lookbacks(nil, "advisory")},
 		{map[string]string{"forks": "24h"}, lookbacks(map[string]time.Duration{"fork": 25 * time.Hour})},
 		{map[string]string{"joblogs": "30m"}, lookbacks(map[string]time.Duration{"job_log": 90 * time.Minute})},
+		{map[string]string{"orgs": "6h"}, lookbacks(map[string]time.Duration{"app_installed": 7 * time.Hour})},
 	} {
 		loki, built := builtLoki(t, tc.families)
 		if !maps.Equal(loki.Lookback, tc.want) {

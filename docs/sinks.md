@@ -195,7 +195,7 @@ stored.
 
 - [You want alerts](https://docs.jmrp.io/ghchronicle/sinks/prometheus/): Prometheus serves the current value of everything that has one. Run it alongside a history store rather than instead of one.
 
-- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-six of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
+- [You want to read what happened](https://docs.jmrp.io/ghchronicle/sinks/loki/): Loki turns twenty-seven of the measurements into log lines that read as sentences and carry every tag after them in logfmt.
 
 - [You already have a pipeline](https://docs.jmrp.io/ghchronicle/sinks/telegraf/): Telegraf and OpenTelemetry hand the points to something that already knows where they should go.
 
@@ -1702,7 +1702,7 @@ old tag back from its field, so a document keeps the `_id` it had.
 
 ## Loki
 
-The twenty-six measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+The twenty-seven measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 
 Source: <https://docs.jmrp.io/ghchronicle/sinks/loki/>
 
@@ -1727,14 +1727,25 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-six measurements have an event rendering**: stars in both directions,
+**Twenty-seven measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, code scanning analyses, the event feed, notifications,
 discussions, webhook deliveries, deployments, ruleset versions, pushes that
 bypassed or failed a rule, external contributions, security advisories both
 received and reported, once each is published or closed, and the fixes sent
-through a reported advisory's private fork, once each is merged or closed. Everything else is a gauge in disguise and is not sent.
+through a reported advisory's private fork, once each is merged or closed, and
+the GitHub Apps installed on an organization, each dated when it was installed.
+Everything else is a gauge in disguise and is not sent.
+
+An installation's line names the app by its slug, which the app's owner can
+rename. The line is dated when the app was installed, so it is sent only by the
+passes inside its stream's lookback, the `orgs` cadence plus `max_age`, two
+hours at the defaults, as the section on `max_age` below explains. A rename
+after that changes the stores' row, which is keyed by the installation's id,
+and nothing in Loki, whose line keeps the name the app had; only a rename inside
+those hours gives Loki a second line at the same instant, beside the one the
+old name wrote.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review

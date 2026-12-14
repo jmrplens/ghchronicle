@@ -8,7 +8,7 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, one hundred and nine measurements. This page is what each family
+Thirty-six families, one hundred and thirteen measurements. This page is what each family
 is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -354,7 +354,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-One hundred and nine measurements. Each row says how a point is dated, because that is
+One hundred and thirteen measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -567,7 +567,7 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-One hundred and nine, each link landing on the table it is in.
+One hundred and thirteen, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
@@ -605,8 +605,11 @@ One hundred and nine, each link landing on the table it is in.
 [`gh_job_log`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#job-logs) · [`gh_key`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_label`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
 [`gh_milestone`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) · [`gh_notification`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#activity) ·
 [`gh_org`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_ai_credit_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
-[`gh_org_billing_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_budget`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_app`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_billing_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_budget`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_installation`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_policy`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
 [`gh_org_premium_request_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_secret`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
 [`gh_package`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_package_version`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_pinned_item`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_policy_file`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
 [`gh_premium_request_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) · [`gh_profile_flag`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_pull_request`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
@@ -2203,15 +2206,20 @@ per-model AI credits of days older than a sweep's two months, the same way.
 | `gh_org_ai_credit_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
 | `gh_org_premium_request_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
 | `gh_org_budget` | daily | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `budgets`, `url` |
+| `gh_org_installation` | dated, installed | `org`, `installation` | `installed`, `app`, `app_id`, `url` |
+| `gh_org_app` | daily snapshot | `org`, `app` | `selection`, `repositories`, `permissions`, `permissions_write`, `webhook_events`, `suspended`, `age_days`, `days_since_update`, `url` |
+| `gh_org_policy` | daily snapshot | `org` | `actions_repositories`, `allowed_actions`, `sha_pinning_required`, `github_owned_allowed`, `verified_allowed`, `allowed_patterns`, `workflow_permissions`, `can_approve_pr`, `retention_days`, `retention_max_days`, `fork_pr_approval`, `fork_pr_private_runs`, `fork_pr_write_tokens`, `fork_pr_secrets`, `fork_pr_private_approval`, `security_default`, `security_default_for`, `security_enforced`, `dependabot_access`, `dependabot_access_repos`, `immutable_releases`, `url` |
+| `gh_org_secret` | daily snapshot | `org`, `kind`, `secret` | `secrets`, `age_days`, `days_since_rotation`, `visibility`, `url` |
 
-All five are written for each organisation in `targets.orgs` and for nothing else:
+Every one is written for each organisation in `targets.orgs` and for nothing else:
 an organisation the account only works in has no row, and its repositories are
 named in `targets.repos` instead. `gh_org` is what the `orgs` family reads of
 each one, a current state stamped at the sweep: `admins` is how many of the
 members own it, `two_factor_required` is 1 when the organisation requires
 two-factor authentication of its members, `copilot_seats` and `copilot_active`
 are the seats it pays for and the ones used this cycle, `hooks` its webhooks,
-`installations` the GitHub Apps installed on it, `actions_caches` and
+`installations` and `secrets` how many GitHub Apps and Actions secrets it has,
+counted from the lists the rows below are read from, `actions_caches` and
 `actions_cache_bytes` what all its repositories hold in the Actions cache
 together, and `url` its page. Most of it answers an owner alone. A member is
 refused the outside collaborators, the invitations, the runners, the secrets,
@@ -2219,7 +2227,59 @@ the variables, the cache, Copilot, the webhooks and the installations, measured
 on conda-forge on 2026-11-21, and a refused part leaves its fields out rather
 than writing a zero that would read as none. Every part answered 304 to
 `If-None-Match` on kleidos-dev, so an hourly pass over an organisation that has
-not moved costs nothing.
+not moved costs nothing. A refused part carries no ETag and is charged in full,
+so it is remembered for a day and asked once a day rather than every hour.
+
+A GitHub App installed on an organisation is two rows, the way a release is
+`gh_release` and `gh_release_published`. `gh_org_installation` is the
+installation, dated when it was made, keyed by its id and carrying only what
+never changes after it: `app`, the app's slug, a field because the app's owner
+can rename it, `app_id` and `url`. A reinstall is a second row, since GitHub
+gives it a new id and a new date. `gh_org_app` is what each app may do now, a
+daily snapshot: `selection` is whether it reaches `all` repositories or
+`selected` ones and `repositories` how many that is, `permissions` how many
+permissions it holds and
+`permissions_write` how many of them are `write` or `admin`, `webhook_events`
+how many webhook events it subscribes to, `suspended` 1 once it is suspended,
+and `age_days` and `days_since_update` the days since it was installed and
+since its installation last changed, counted from the snapshot's day so the
+row holds still through the day. One dated row would have been simpler and
+wrong: GitHub changes an installation in place when its app asks for more,
+and two of the six apps on kleidos-dev did on 2026-12-11, so each change would
+have rewritten what the installation looked like on the day it arrived. The
+count of repositories is one more request per installation, which an owner's
+token may make and which answers 304 until the list moves; a refusal leaves it
+out.
+
+`gh_org_policy` is the organisation's Actions and security policy, one row a
+day, every setting a field since every one can change after the row's date,
+and every yes or no a 0 or 1: which repositories may run Actions
+(`actions_repositories`) and which actions (`allowed_actions`, with
+`github_owned_allowed`, `verified_allowed` and how many `allowed_patterns`
+when it is `selected`), whether an action must be pinned to a full commit SHA,
+what a workflow's token may do (`workflow_permissions`, `can_approve_pr`), how
+many days logs and artifacts are kept and the most allowed, whose pull requests
+from a fork wait for approval (`fork_pr_approval`) and what a private
+repository's fork may do (`fork_pr_private_runs`, `fork_pr_write_tokens`,
+`fork_pr_secrets`, `fork_pr_private_approval`), the code security
+configuration a new repository gets (`security_default`, for which
+repositories in `security_default_for`, and `security_enforced`), the
+repositories Dependabot may reach (`dependabot_access`, and
+`dependabot_access_repos` granted besides) and which repositories' releases are
+immutable. Nine requests, the second only when the allowed actions are
+`selected`. A part refused leaves its fields out, and a member, refused all
+eight it was asked on conda-forge on 2026-12-14, has no row at all. Which code security
+configuration each repository has is
+[`gh_security_setting`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security), per repository.
+
+`gh_org_secret` is the organisation's Actions and Dependabot secrets, the
+daily snapshot [`gh_secret`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security) is for a repository's own, with `kind`
+saying which list and `visibility` whether all its repositories may read the
+secret, the private ones or a selected few. `days_since_rotation` equals
+`age_days` until somebody replaces the value. It is a measurement of its own
+because `gh_secret` is keyed by a repository, and an `org` tag there would
+change the key of every row it holds. How many repositories a `selected`
+secret reaches is not read, a request per secret for no panel.
 
 `gh_org_billing_usage` is the organisation's own bill,
 `/organizations/ORG/settings/billing/usage`, read by the `billing` family beside

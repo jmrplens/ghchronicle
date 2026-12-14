@@ -65,6 +65,10 @@ type rule struct {
 	// for ever. Here every gauge is stamped at the sweep and nothing is keyed
 	// by the past, so the same value can be a label without a row ever
 	// doubling, and it has to be one for "alerts by state" to exist at all.
+	// That holds for a count, whose running total is the history; a reading
+	// kept is not, since the series a label left behind keeps its last value
+	// for as long as the OTLP sink republishes it, so a keepLast rule takes
+	// none (TestAReadingKeptCarriesNoLabelThatMoves).
 	labels []string
 	// flags lists boolean fields read as a label only when true, a marker on
 	// the few rows it sets apart: false and absent are one series. As a label
@@ -116,6 +120,21 @@ var promRules = map[string]rule{
 	"gh_achievement_progress": {mode: keepLast, keep: []string{"user", "achievement"}},
 	"gh_package":              {mode: keepLast, keep: []string{"user", "package", "type", "visibility"}},
 	"gh_gist":                 {mode: keepLast, keep: []string{"user", "gist", "public"}},
+
+	// What an organization allows, and what each app installed on it may do
+	// and each of its secrets, all daily snapshots: the newest reading is
+	// the one that means anything. Their words carry no series, the app's
+	// selection of repositories included: a label of a reading kept is a
+	// second series the moment an owner changes it in place, and the OTLP
+	// sink republishes every series it has sent for as long as it runs, so
+	// the old one would stand beside the new with its numbers frozen.
+	"gh_org_policy": {mode: keepLast, keep: []string{"org"}},
+	"gh_org_app":    {mode: keepLast, keep: []string{"org", "app"}},
+	"gh_org_secret": {mode: keepLast, keep: []string{"org", "kind", "secret"}},
+	// Installations, dated when each was made, counted rather than kept: a
+	// gauge per organization of the apps ever installed on it, where keepLast
+	// would publish a series per installation that can never move again.
+	"gh_org_installation": {mode: count, as: "gh_org_installations", keep: []string{"org"}},
 
 	// The profile's standing furniture. The collector stamps all of it now,
 	// so the newest reading is the only one that means anything: which
@@ -452,6 +471,9 @@ var notAveraged = map[string]bool{
 	// gh_sponsors_activity's marker, 1 for every activity, and the other
 	// party's id, which names an account and measures nothing.
 	"activities": true, "party_id": true,
+	// gh_org_installation's marker, and the app it installed, a number GitHub
+	// names an app by rather than a quantity.
+	"installed": true, "app_id": true,
 
 	// Identifiers. Each is a field rather than a tag because it is unbounded,
 	// which is right, and each is there so one row can be joined to another:

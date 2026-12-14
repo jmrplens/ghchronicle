@@ -70,7 +70,10 @@ A personal account cannot see any of them, however the token is scoped.
   own repositories and on those of an organisation the account administers;
   one named in `targets.repos` or reached through `targets.orgs` without it
   has its stars counted per day from the history below, and nobody named.
-- **`/user/installations`** returns 403 without a GitHub App.
+- **`/user/installations`** returns 403 without a GitHub App. The
+  repositories of one app installed on an organisation,
+  `/user/installations/{id}/repositories`, do answer that organisation's owner,
+  which is how `gh_org_app` counts them.
 
 ## The star history github.com serves to anyone
 

@@ -108,7 +108,7 @@ each one draws and how to put one in a profile README.
 The full documentation is at
 **<https://docs.jmrp.io/ghchronicle/>**, in English and Spanish:
 [quickstart](https://docs.jmrp.io/ghchronicle/start/quickstart/),
-[the 109 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
+[the 113 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
 [choosing a store](https://docs.jmrp.io/ghchronicle/sinks/),
 [the cost of a sweep](https://docs.jmrp.io/ghchronicle/api/cost/) and
 [troubleshooting](https://docs.jmrp.io/ghchronicle/reference/troubleshooting/).
@@ -121,7 +121,7 @@ left unproven; the notes on each tag say what landed.
 
 ## What it collects
 
-One hundred and nine measurements across thirty-seven families, covering every surface
+One hundred and thirteen measurements across thirty-seven families, covering every surface
 a personal or organisation account exposes.
 
 | Area          | What is kept                                                                                                                                                                                                                                                                                                                                                                               |

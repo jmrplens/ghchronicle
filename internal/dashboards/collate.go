@@ -116,6 +116,7 @@ var (
 		"commits", "contributions", "count", "days_since_change", "days_since_commit",
 		"days_since_rotation", "days_since_update", "days_since_use", "downloads",
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",
+		"permissions_write",
 		"position", "price_per_unit", "progress", "queued_seconds", "remaining", "repos",
 		"rules", "run_id", "runs", "seconds_open", "size_bytes", "stars", "time",
 		"tier_number", "upvotes", "used", "used_ratio", "version_id", "versions",

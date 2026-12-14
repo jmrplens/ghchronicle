@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and seventy panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and seventy three panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy three panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1185,9 +1185,10 @@ Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_premium_request_usage`,
 
 ### Organizations
 
-Two tables of each organisation in `targets.orgs`, its people and its
-machinery, then its own bill: what it came to, cost and Actions minutes over
-time by organisation, usage by repository, and its budgets.
+Three tables of each organisation in `targets.orgs`, its people, its
+machinery and its policy, then the GitHub Apps installed on it, its secrets and
+its budgets, then its own bill: what it came to, cost and Actions minutes over
+time by organisation, and usage by repository.
 
 ![The Organizations section for two organisations: the people table, acme-oss at 23 members with 4 owners and 18 Copilot seats of which 12 were used, acme-labs at 6 members, the machinery table with repositories, runners, secrets, variables, webhooks, apps, projects and Actions cache, a tile group reading 1.21 thousand dollars gross, 140 covered by the plan, 1.07 thousand billed and 23.2 thousand Actions minutes, cost and Actions minutes per day by organisation, and usage by repository led by acme-oss/website](../site/src/assets/dashboards/organizations.png)
 
@@ -1202,8 +1203,36 @@ organisation's newest in the range, since a count goes down when someone
 leaves. Most of these counts answer an owner alone, and an organisation the
 account is only a member of has them empty; in InfluxDB and PostgreSQL a column
 no row has written is refused, so the two tables answer once one organisation
-of the configuration is the account's to own. Graphite draws neither table: it
-reduces one series to one row, and an organisation is a series per count.
+of the configuration is the account's to own. Graphite draws none of the
+three: it reduces one series to one row, and an organisation is a series per
+number.
+
+The policy is what the organisation allows: which of its repositories may run
+Actions and which actions, whether an action has to be pinned to a full commit
+SHA, what a workflow's token may do and whether it may approve a pull request,
+whose pull requests from a fork wait for approval and whether a private
+repository's fork gets its secrets, how many days logs and artifacts are kept,
+which repositories' releases are immutable, what Dependabot may reach by
+default, and the code security configuration a new repository gets. GitHub
+dates none of these changes, so the row is a daily snapshot. Prometheus draws
+its four numbers, since the exporter carries no words.
+
+The apps table lists each GitHub App installed on an organisation: whether it
+reaches every repository or a selected few and how many that is, how many
+permissions it holds and
+how many of them write, sorted by that, how many webhook events it subscribes
+to, whether it is suspended, and the days since it was installed and since its
+installation last changed. The SQL stores read the apps of the day of each
+organisation's newest reading in the range, so an app uninstalled leaves the
+table the day after, the last one too; Elasticsearch reads each app's newest
+document, so it stays while one is in the range; Graphite keeps how many
+permissions write; Prometheus has no Selection column, since the exporter
+carries no words and as a label it would leave a second row of an app moved
+between every repository and a selected few. The secrets table is the
+twin of Secret rotation in Security for the secrets an organisation shares with
+its repositories, Actions and Dependabot: Last rotated equals Age until
+somebody replaces the value, and Visibility says which repositories may read
+it.
 
 The bill is apart from Cost on purpose. A repository an organisation owns is
 billed to the organisation and not to the account, and somebody else pays it,
@@ -1225,7 +1254,8 @@ Graphite and Prometheus read each budget's newest value and keep it until the
 range passes it, or the exporter drops it a day later. Graphite shows the
 amount alone.
 
-Reads `gh_org`, `gh_org_billing_usage` and `gh_org_budget`.
+Reads `gh_org`, `gh_org_policy`, `gh_org_app`, `gh_org_secret`,
+`gh_org_budget` and `gh_org_billing_usage`.
 
 ### Activity
 

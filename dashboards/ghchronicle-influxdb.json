@@ -14620,7 +14620,7 @@
         "x": 0,
         "y": 609
       },
-      "id": 145,
+      "id": 148,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -14638,54 +14638,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Two-factor"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -14767,6 +14719,54 @@
                   {
                     "id": "custom.width",
                     "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
                   }
                 ]
               },
@@ -15060,6 +15060,1032 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
+          "description": "What each organization allows, newest row in the range: which of its repositories may run Actions and which actions, whether an action has to be pinned to a full commit SHA, what a workflow's token may do and whether it may approve a pull request, whose pull requests from a fork wait for approval and whether a private repository's fork gets its secrets, how many days logs and artifacts are kept, which repositories' releases are immutable, which repositories Dependabot may reach by default, and the code security configuration a new repository gets. GitHub dates none of these changes, so the row is a daily snapshot. Every part answers an owner alone, and an organization the account is only a member of has no row.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actions in"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Allowed actions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SHA pinning"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Workflow token"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can approve pull requests"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork approval"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork secrets"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Immutable releases"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 160
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Dependabot access"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Security default"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 620
+          },
+          "id": 140,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT org AS \"Organization\", actions_repositories AS \"Actions in\", allowed_actions AS \"Allowed actions\", sha_pinning_required AS \"SHA pinning\", workflow_permissions AS \"Workflow token\", can_approve_pr AS \"Can approve pull requests\", fork_pr_approval AS \"Fork approval\", fork_pr_secrets AS \"Fork secrets\", retention_days AS \"Retention\", immutable_releases AS \"Immutable releases\", dependabot_access AS \"Dependabot access\", security_default AS \"Security default\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY org ORDER BY time DESC) AS rn FROM gh_org_policy WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: policy",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Selection"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repositories"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Permissions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can write"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Events"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Suspended"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last changed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "App"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 625
+          },
+          "id": 141,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Can write"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT app AS \"App\", permissions_write AS \"Can write\", permissions AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, org",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: apps",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "The secrets each organization shares with its repositories, Actions and Dependabot, and when each was last rotated: Last rotated equals Age until somebody replaces the value, so the gap between the two is the only sign a credential was ever rotated. Visibility says which of its repositories may read it: all, the private ones, or a selected few. The names are public already; the values never leave GitHub. An owner's to read alone.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last rotated"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Kind"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Visibility"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 633
+          },
+          "id": 142,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Last rotated"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT secret AS \"Secret\", days_since_rotation AS \"Last rotated\", age_days AS \"Age\", org AS \"Organization\", kind AS \"Kind\", visibility AS \"Visibility\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_secret WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, 4, 5",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: secrets",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
+          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licenses for a product billed by license, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels below. Only an organization's owners may read its budgets.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Product"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Scope"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Stops usage"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Alerts"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 633
+          },
+          "id": 143,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_INFLUXDB}",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT org AS \"Organization\", product AS \"Product\", scope AS \"Scope\", entity AS \"Applies to\", amount AS \"Budget\", prevent_further_usage AS \"Stops usage\", alerting AS \"Alerts\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_budget WHERE $__timeFilter(time)) x WHERE time = newest AND budget \u003c\u003e '(none)' ORDER BY org, product, scope, entity",
+              "refId": "A"
+            }
+          ],
+          "title": "Organizations: budgets",
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_INFLUXDB}",
           "description": "The organizations' own bills, apart from the account's in Cost: a repository an organization owns is billed to it. What the usage would have cost at list price, what each plan covered, what was billed, and the runner minutes behind it. Only an organization's owners may read its bill.",
           "fieldConfig": {
             "defaults": {
@@ -15194,9 +16220,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 620
+            "y": 640
           },
-          "id": 140,
+          "id": 144,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -15253,9 +16279,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 624
+            "y": 644
           },
-          "id": 141,
+          "id": 145,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15313,9 +16339,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 624
+            "y": 644
           },
-          "id": 142,
+          "id": 146,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15517,9 +16543,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 632
+            "y": 652
           },
-          "id": 143,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15548,222 +16574,6 @@
           ],
           "title": "Organization usage by repo",
           "type": "table"
-        },
-        {
-          "datasource": "${DS_INFLUXDB}",
-          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licenses for a product billed by license, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels above. Only an organization's owners may read its budgets.",
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "align": "auto",
-                "cellOptions": {
-                  "type": "auto"
-                },
-                "filterable": false,
-                "minWidth": 90
-              },
-              "fieldMinMax": true
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Product"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 140
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Scope"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 120
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Budget"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 90
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Stops usage"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Alerts"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 90
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Organization"
-                },
-                "properties": [
-                  {
-                    "id": "links",
-                    "value": [
-                      {
-                        "targetBlank": true,
-                        "title": "Open on GitHub",
-                        "url": "${__data.fields.Link}"
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Link"
-                },
-                "properties": [
-                  {
-                    "id": "custom.hidden",
-                    "value": true
-                  }
-                ]
-              }
-            ]
-          },
-          "gridPos": {
-            "h": 6,
-            "w": 24,
-            "x": 0,
-            "y": 641
-          },
-          "id": 144,
-          "options": {
-            "cellHeight": "sm",
-            "footer": {
-              "countRows": false,
-              "reducer": [
-                "sum"
-              ],
-              "show": false
-            },
-            "showHeader": true,
-            "sortBy": [
-              {
-                "desc": true,
-                "displayName": "Organization"
-              }
-            ]
-          },
-          "targets": [
-            {
-              "datasource": "${DS_INFLUXDB}",
-              "format": "table",
-              "rawQuery": true,
-              "rawSql": "SELECT org AS \"Organization\", product AS \"Product\", scope AS \"Scope\", entity AS \"Applies to\", amount AS \"Budget\", prevent_further_usage AS \"Stops usage\", alerting AS \"Alerts\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_budget WHERE $__timeFilter(time)) x WHERE time = newest AND budget \u003c\u003e '(none)' ORDER BY org, product, scope, entity",
-              "refId": "A"
-            }
-          ],
-          "title": "Organizations: budgets",
-          "type": "table"
         }
       ],
       "title": "Organizations",
@@ -15775,9 +16585,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 662
       },
-      "id": 155,
+      "id": 158,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -15810,9 +16620,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 649
+            "y": 663
           },
-          "id": 146,
+          "id": 149,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -15863,9 +16673,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 649
+            "y": 663
           },
-          "id": 147,
+          "id": 150,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -15941,9 +16751,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 657
+            "y": 671
           },
-          "id": 148,
+          "id": 151,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16034,9 +16844,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 657
+            "y": 671
           },
-          "id": 149,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16097,9 +16907,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 665
+            "y": 679
           },
-          "id": 150,
+          "id": 153,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -16254,9 +17064,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 673
+            "y": 687
           },
-          "id": 151,
+          "id": 154,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16429,9 +17239,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 680
+            "y": 694
           },
-          "id": 152,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16479,9 +17289,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 689
+            "y": 703
           },
-          "id": 153,
+          "id": 156,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16642,9 +17452,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 689
+            "y": 703
           },
-          "id": 154,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16679,9 +17489,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 698
+        "y": 712
       },
-      "id": 172,
+      "id": 175,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -16705,9 +17515,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 713
           },
-          "id": 156,
+          "id": 159,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17128,9 +17938,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 713
           },
-          "id": 157,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17396,9 +18206,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 707
+            "y": 721
           },
-          "id": 158,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17492,9 +18302,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 718
+            "y": 732
           },
-          "id": 159,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17654,9 +18464,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 718
+            "y": 732
           },
-          "id": 160,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17832,9 +18642,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 718
+            "y": 732
           },
-          "id": 161,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17939,9 +18749,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 726
+            "y": 740
           },
-          "id": 162,
+          "id": 165,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18162,9 +18972,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 734
+            "y": 748
           },
-          "id": 163,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18241,9 +19051,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 742
+            "y": 756
           },
-          "id": 164,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18291,9 +19101,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 742
+            "y": 756
           },
-          "id": 165,
+          "id": 168,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18375,9 +19185,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 749
+            "y": 763
           },
-          "id": 166,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18466,9 +19276,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 749
+            "y": 763
           },
-          "id": 167,
+          "id": 170,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18641,9 +19451,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 756
+            "y": 770
           },
-          "id": 168,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18765,9 +19575,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 756
+            "y": 770
           },
-          "id": 169,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18820,9 +19630,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 768
+            "y": 782
           },
-          "id": 170,
+          "id": 173,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -18911,9 +19721,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 768
+            "y": 782
           },
-          "id": 171,
+          "id": 174,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -18950,9 +19760,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 776
+        "y": 790
       },
-      "id": 183,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -19078,9 +19888,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 777
+            "y": 791
           },
-          "id": 173,
+          "id": 176,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -19287,9 +20097,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 781
+            "y": 795
           },
-          "id": 174,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19508,9 +20318,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 781
+            "y": 795
           },
-          "id": 175,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19648,9 +20458,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 791
+            "y": 805
           },
-          "id": 176,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19793,9 +20603,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 799
+            "y": 813
           },
-          "id": 177,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19932,9 +20742,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 799
+            "y": 813
           },
-          "id": 178,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20133,9 +20943,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 809
+            "y": 823
           },
-          "id": 179,
+          "id": 182,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -20355,9 +21165,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 813
+            "y": 827
           },
-          "id": 180,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20463,9 +21273,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 820
+            "y": 834
           },
-          "id": 181,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20770,9 +21580,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 830
+            "y": 844
           },
-          "id": 182,
+          "id": 185,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -20807,9 +21617,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 839
+        "y": 853
       },
-      "id": 188,
+      "id": 191,
       "panels": [
         {
           "datasource": "${DS_INFLUXDB}",
@@ -20841,9 +21651,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 840
+            "y": 854
           },
-          "id": 184,
+          "id": 187,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -20891,9 +21701,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 840
+            "y": 854
           },
-          "id": 185,
+          "id": 188,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21020,9 +21830,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 851
+            "y": 865
           },
-          "id": 186,
+          "id": 189,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21114,9 +21924,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 851
+            "y": 865
           },
-          "id": 187,
+          "id": 190,
           "options": {
             "cellHeight": "sm",
             "footer": {

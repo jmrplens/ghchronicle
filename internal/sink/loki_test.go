@@ -1355,3 +1355,46 @@ func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
 		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
 	}
 }
+
+// TestLokiSaysWhichAppAnOrganizationInstalled: the installation is the event,
+// named by the app's slug, which is a field, since the row is keyed by the
+// installation's id.
+func TestLokiSaysWhichAppAnOrganizationInstalled(t *testing.T) {
+	ev, ok := lokiEvents["gh_org_installation"]
+	if !ok || ev.kind != "app_installed" || ev.family != "orgs" {
+		t.Fatalf("gh_org_installation renders as %+v", ev)
+	}
+	msg := ev.message(Point{
+		Measurement: "gh_org_installation",
+		Tags:        map[string]string{"org": "kleidos-dev", "installation": "184747537"},
+		Fields:      map[string]any{"installed": 1, "app": "greptile-apps", "app_id": 867647},
+	})
+	if msg != "kleidos-dev installed the GitHub App greptile-apps" {
+		t.Errorf("message = %q", msg)
+	}
+}
+
+// TestARenamedAppGivesLokiASecondLineOnlyInsideItsLookback: an installation's
+// line is dated when the app was installed, so a rename read by a pass inside
+// the stream's lookback writes a second line at that instant, and one read
+// days later writes nothing, the old line keeping the name the app had.
+func TestARenamedAppGivesLokiASecondLineOnlyInsideItsLookback(t *testing.T) {
+	l := NewLoki("", "", nil, 0, time.Hour, 0)
+	l.Lookback = map[string]time.Duration{"app_installed": time.Hour + time.Hour}
+	installed := func(app string, ago time.Duration) Point {
+		return Point{
+			Measurement: "gh_org_installation",
+			Tags:        map[string]string{"org": "acme", "installation": "184747537"},
+			Fields:      map[string]any{"installed": 1, "app": app, "app_id": 867647},
+			Time:        time.Now().Add(-ago),
+		}
+	}
+	lines, dropped := l.eventsByStream([]Point{installed("greptile-apps", 90*time.Minute)})
+	if len(lines["app_installed"]) != 1 || dropped != 0 {
+		t.Errorf("a rename inside the lookback gave %v, dropped %d, want a line", lines, dropped)
+	}
+	lines, dropped = l.eventsByStream([]Point{installed("greptile-apps", 3*24*time.Hour)})
+	if len(lines["app_installed"]) != 0 || dropped != 1 {
+		t.Errorf("a rename three days after the installation gave %v, dropped %d, want no line", lines, dropped)
+	}
+}

@@ -6,11 +6,11 @@ importer to choose their own.
 
 | File | Panels | Store |
 |---|---|---|
-| `ghchronicle-influxdb.json` | 170 | InfluxDB 3, queried with SQL |
-| `ghchronicle-prometheus.json` | 170 | Prometheus |
-| `ghchronicle-postgres.json` | 170 | PostgreSQL or TimescaleDB, from either PostgreSQL sink |
-| `ghchronicle-graphite.json` | 170 | Graphite, from the Graphite sink |
-| `ghchronicle-elasticsearch.json` | 170 | Elasticsearch or OpenSearch, from the Elasticsearch sink |
+| `ghchronicle-influxdb.json` | 173 | InfluxDB 3, queried with SQL |
+| `ghchronicle-prometheus.json` | 173 | Prometheus |
+| `ghchronicle-postgres.json` | 173 | PostgreSQL or TimescaleDB, from either PostgreSQL sink |
+| `ghchronicle-graphite.json` | 173 | Graphite, from the Graphite sink |
+| `ghchronicle-elasticsearch.json` | 173 | Elasticsearch or OpenSearch, from the Elasticsearch sink |
 
 ## Importing
 

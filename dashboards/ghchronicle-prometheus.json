@@ -14697,11 +14697,11 @@
         "x": 0,
         "y": 609
       },
-      "id": 145,
+      "id": 148,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Who is in each organization, newest row in the range: its members and how many of them own it, its teams, the outside collaborators given a repository, the invitations not yet answered, and the Copilot seats it pays for against the ones used this cycle. Two-factor says whether the organization requires it of its members. The outside collaborators, the invitations, Copilot and two-factor answer an owner alone, and are empty for an organization the account is only a member of. Prometheus draws seven counts, a query each, and leaves out Two-factor. The exporter carries numbers alone, so there is no Plan column. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Who is in each organization, newest row in the range: its members and how many of them own it, its teams, the outside collaborators given a repository, the invitations not yet answered, and the Copilot seats it pays for against the ones used this cycle. Two-factor says whether the organization requires it of its members. The outside collaborators, the invitations, Copilot and two-factor answer an owner alone, and are empty for an organization the account is only a member of. Prometheus draws seven numbers, a query each, and leaves out Two-factor. The exporter carries numbers alone, so there is no Plan column. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -14715,54 +14715,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Two-factor"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -14844,6 +14796,54 @@
                   {
                     "id": "custom.width",
                     "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
                   }
                 ]
               },
@@ -15002,7 +15002,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "What the organization's owners set up, newest row in the range: its repositories, its self-hosted runners, the Actions secrets and variables shared by its repositories, its webhooks, the GitHub Apps installed on it, its projects, and what all its repositories hold in the Actions cache together. Each repository's own are in their sections. Every column but the repositories and the projects answers an owner alone. Prometheus draws seven counts, a query each, and leaves out Projects and Actions cache. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "What the organization's owners set up, newest row in the range: its repositories, its self-hosted runners, the Actions secrets and variables shared by its repositories, its webhooks, the GitHub Apps installed on it, its projects, and what all its repositories hold in the Actions cache together. Each repository's own are in their sections. Every column but the repositories and the projects answers an owner alone. Prometheus draws seven numbers, a query each, and leaves out Projects and Actions cache. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -15283,6 +15283,1204 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
+          "description": "What each organization allows, newest row in the range: which of its repositories may run Actions and which actions, whether an action has to be pinned to a full commit SHA, what a workflow's token may do and whether it may approve a pull request, whose pull requests from a fork wait for approval and whether a private repository's fork gets its secrets, how many days logs and artifacts are kept, which repositories' releases are immutable, which repositories Dependabot may reach by default, and the code security configuration a new repository gets. GitHub dates none of these changes, so the row is a daily snapshot. Every part answers an owner alone, and an organization the account is only a member of has no row. The exporter carries numbers alone, so there is no Actions in or Allowed actions or Workflow token or Fork approval or Immutable releases or Dependabot access or Security default column. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Actions in"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Allowed actions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SHA pinning"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Workflow token"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can approve pull requests"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork approval"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fork secrets"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Retention"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Immutable releases"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 160
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Dependabot access"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Security default"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 620
+          },
+          "id": 140,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org) (github_org_policy_sha_pinning_required)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org) (github_org_policy_can_approve_pr)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org) (github_org_policy_fork_pr_secrets)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org) (github_org_policy_retention_days)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "D"
+            }
+          ],
+          "title": "Organizations: policy",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #A": "SHA pinning",
+                  "Value #B": "Can approve pull requests",
+                  "Value #C": "Fork secrets",
+                  "Value #D": "Retention",
+                  "org": "Organization"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Can approve pull requests": 2,
+                  "Fork secrets": 3,
+                  "Organization": 0,
+                  "Retention": 4,
+                  "SHA pinning": 1
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
+          "description": "The GitHub Apps installed on each organization and what each may do now: whether it reaches every repository or a selected few, and how many that is, how many permissions it holds and how many of them write, how many webhook events it subscribes to, whether it is suspended, how many days since it was installed and since its installation last changed. GitHub changes an installation in place when its app asks for more, so the row is a daily snapshot, and the day each app was installed is a row of its own, gh_org_installation, and a line in Loki. The exporter carries numbers alone, so there is no Selection column: as a label it would leave a second row of the app, its numbers frozen, once an owner moved it between every repository and a selected few. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Selection"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repositories"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Permissions"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Can write"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Events"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Suspended"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last changed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 625
+          },
+          "id": 141,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Can write"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_permissions_write)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_permissions)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_webhook_events)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_repositories)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "D"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_suspended)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "E"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_age_days)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "F"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, app) (github_org_app_days_since_update)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "G"
+            }
+          ],
+          "title": "Organizations: apps",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #A": "Can write",
+                  "Value #B": "Permissions",
+                  "Value #C": "Events",
+                  "Value #D": "Repositories",
+                  "Value #E": "Suspended",
+                  "Value #F": "Age",
+                  "Value #G": "Last changed",
+                  "app": "App",
+                  "org": "Organization"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Age": 7,
+                  "App": 0,
+                  "Can write": 1,
+                  "Events": 3,
+                  "Last changed": 8,
+                  "Organization": 6,
+                  "Permissions": 2,
+                  "Repositories": 4,
+                  "Suspended": 5
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
+          "description": "The secrets each organization shares with its repositories, Actions and Dependabot, and when each was last rotated: Last rotated equals Age until somebody replaces the value, so the gap between the two is the only sign a credential was ever rotated. Visibility says which of its repositories may read it: all, the private ones, or a selected few. The names are public already; the values never leave GitHub. An owner's to read alone. The exporter carries numbers alone, so there is no Visibility column. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 180
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Last rotated"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Kind"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Visibility"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 633
+          },
+          "id": 142,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Last rotated"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, kind, secret) (github_org_secret_age_days)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, kind, secret) (github_org_secret_days_since_rotation)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            }
+          ],
+          "title": "Organizations: secrets",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #A": "Age",
+                  "Value #B": "Last rotated",
+                  "kind": "Kind",
+                  "org": "Organization",
+                  "secret": "Secret"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Age": 2,
+                  "Kind": 4,
+                  "Last rotated": 1,
+                  "Organization": 3,
+                  "Secret": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
+          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licenses for a product billed by license, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels below. Only an organization's owners may read its budgets. Prometheus holds each budget's last value pushed, and the exporter drops a deleted budget a day after the last sweep that listed it. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Product"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Scope"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Stops usage"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Alerts"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 633
+          },
+          "id": 143,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Organization"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_amount)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_prevent_further_usage)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (org, product, scope, entity) (github_org_budget_alerting)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            }
+          ],
+          "title": "Organizations: budgets",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #A": "Budget",
+                  "Value #B": "Stops usage",
+                  "Value #C": "Alerts",
+                  "entity": "Applies to",
+                  "org": "Organization",
+                  "product": "Product",
+                  "scope": "Scope"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Alerts": 6,
+                  "Applies to": 3,
+                  "Budget": 4,
+                  "Organization": 0,
+                  "Product": 1,
+                  "Scope": 2,
+                  "Stops usage": 5
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
           "description": "The organizations' own bills, apart from the account's in Cost: a repository an organization owns is billed to it. What the usage would have cost at list price, what each plan covered, what was billed, and the runner minutes behind it. Only an organization's owners may read its bill. In Prometheus this counts the collector's last sweep, not the dashboard range.",
           "fieldConfig": {
             "defaults": {
@@ -15417,9 +16615,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 620
+            "y": 640
           },
-          "id": 140,
+          "id": 144,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -15504,9 +16702,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 624
+            "y": 644
           },
-          "id": 141,
+          "id": 145,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15568,9 +16766,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 624
+            "y": 644
           },
-          "id": 142,
+          "id": 146,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -15747,9 +16945,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 632
+            "y": 652
           },
-          "id": 143,
+          "id": 147,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -15851,257 +17049,6 @@
             }
           ],
           "type": "table"
-        },
-        {
-          "datasource": "${DS_PROMETHEUS}",
-          "description": "Each organization's budgets as they are now, from its newest daily snapshot in the range: the product or SKU each one limits, whether it covers the organization, a repository or a cost center and which, the amount, in dollars or in licenses for a product billed by license, whether GitHub stops the spending when it is reached, and whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the only record of when one was raised or lowered. What was spent against it is in the organization's cost panels above. Only an organization's owners may read its budgets. Prometheus holds each budget's last value pushed, and the exporter drops a deleted budget a day after the last sweep that listed it. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "align": "auto",
-                "cellOptions": {
-                  "type": "auto"
-                },
-                "filterable": false,
-                "minWidth": 90
-              },
-              "fieldMinMax": true
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Product"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 140
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Scope"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 120
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Budget"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 90
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Stops usage"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Alerts"
-                },
-                "properties": [
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-text"
-                    }
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "color": "text",
-                            "index": 1,
-                            "text": "off"
-                          },
-                          "1": {
-                            "color": "green",
-                            "index": 0,
-                            "text": "on"
-                          },
-                          "false": {
-                            "color": "text",
-                            "index": 3,
-                            "text": "off"
-                          },
-                          "true": {
-                            "color": "green",
-                            "index": 2,
-                            "text": "on"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 90
-                  }
-                ]
-              }
-            ]
-          },
-          "gridPos": {
-            "h": 6,
-            "w": 24,
-            "x": 0,
-            "y": 641
-          },
-          "id": 144,
-          "options": {
-            "cellHeight": "sm",
-            "footer": {
-              "countRows": false,
-              "reducer": [
-                "sum"
-              ],
-              "show": false
-            },
-            "showHeader": true,
-            "sortBy": [
-              {
-                "desc": true,
-                "displayName": "Organization"
-              }
-            ]
-          },
-          "targets": [
-            {
-              "datasource": "${DS_PROMETHEUS}",
-              "editorMode": "code",
-              "expr": "max by (org, product, scope, entity) (github_org_budget_amount)",
-              "format": "table",
-              "instant": true,
-              "range": false,
-              "refId": "A"
-            },
-            {
-              "datasource": "${DS_PROMETHEUS}",
-              "editorMode": "code",
-              "expr": "max by (org, product, scope, entity) (github_org_budget_prevent_further_usage)",
-              "format": "table",
-              "instant": true,
-              "range": false,
-              "refId": "B"
-            },
-            {
-              "datasource": "${DS_PROMETHEUS}",
-              "editorMode": "code",
-              "expr": "max by (org, product, scope, entity) (github_org_budget_alerting)",
-              "format": "table",
-              "instant": true,
-              "range": false,
-              "refId": "C"
-            }
-          ],
-          "title": "Organizations: budgets",
-          "transformations": [
-            {
-              "id": "merge",
-              "options": {}
-            },
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true,
-                  "__name__": true,
-                  "full_name": true,
-                  "instance": true,
-                  "job": true,
-                  "owner": true
-                },
-                "indexByName": {},
-                "renameByName": {
-                  "Value #A": "Budget",
-                  "Value #B": "Stops usage",
-                  "Value #C": "Alerts",
-                  "entity": "Applies to",
-                  "org": "Organization",
-                  "product": "Product",
-                  "scope": "Scope"
-                }
-              }
-            },
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {},
-                "indexByName": {
-                  "Alerts": 6,
-                  "Applies to": 3,
-                  "Budget": 4,
-                  "Organization": 0,
-                  "Product": 1,
-                  "Scope": 2,
-                  "Stops usage": 5
-                },
-                "renameByName": {}
-              }
-            }
-          ],
-          "type": "table"
         }
       ],
       "title": "Organizations",
@@ -16113,9 +17060,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 648
+        "y": 662
       },
-      "id": 155,
+      "id": 158,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -16147,9 +17094,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 649
+            "y": 663
           },
-          "id": 146,
+          "id": 149,
           "interval": "1h",
           "maxDataPoints": 100,
           "options": {
@@ -16206,9 +17153,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 649
+            "y": 663
           },
-          "id": 147,
+          "id": 150,
           "options": {
             "displayLabels": [],
             "legend": {
@@ -16291,9 +17238,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 657
+            "y": 671
           },
-          "id": 148,
+          "id": 151,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the ten repositories with the most events in the range.\n\nThe exporter keeps only `type` on events: a repository label would multiply the series by every repository the feed touches, including other people's.",
             "mode": "markdown"
@@ -16363,9 +17310,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 657
+            "y": 671
           },
-          "id": 149,
+          "id": 152,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16460,9 +17407,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 665
+            "y": 679
           },
-          "id": 150,
+          "id": 153,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -16505,9 +17452,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 673
+            "y": 687
           },
-          "id": 151,
+          "id": 154,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nThe exporter reduces notifications to a count per reason and subject type; no thread survives, and the title and the url are strings.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16689,9 +17636,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 680
+            "y": 694
           },
-          "id": 152,
+          "id": 155,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -16808,9 +17755,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 689
+            "y": 703
           },
-          "id": 153,
+          "id": 156,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -16963,9 +17910,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 689
+            "y": 703
           },
-          "id": 154,
+          "id": 157,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17034,9 +17981,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 698
+        "y": 712
       },
-      "id": 172,
+      "id": 175,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -17060,9 +18007,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 699
+            "y": 713
           },
-          "id": 156,
+          "id": 159,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -17475,9 +18422,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 699
+            "y": 713
           },
-          "id": 157,
+          "id": 160,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -17816,9 +18763,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 707
+            "y": 721
           },
-          "id": 158,
+          "id": 161,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18002,9 +18949,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 718
+            "y": 732
           },
-          "id": 159,
+          "id": 162,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18167,9 +19114,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 718
+            "y": 732
           },
-          "id": 160,
+          "id": 163,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18390,9 +19337,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 718
+            "y": 732
           },
-          "id": 161,
+          "id": 164,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18497,9 +19444,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 726
+            "y": 740
           },
-          "id": 162,
+          "id": 165,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows every tagged package version, dated when it was published.\n\nThe exporter skips `gh_package_version`: a publication date is history, and the count of versions is already a field on `gh_package`, shown in the Packages table.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18674,9 +19621,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 734
+            "y": 748
           },
-          "id": 163,
+          "id": 166,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18814,9 +19761,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 742
+            "y": 756
           },
-          "id": 164,
+          "id": 167,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -18935,9 +19882,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 742
+            "y": 756
           },
-          "id": 165,
+          "id": 168,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -19023,9 +19970,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 749
+            "y": 763
           },
-          "id": 166,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19093,9 +20040,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 749
+            "y": 763
           },
-          "id": 167,
+          "id": 170,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the repositories whose visibility, archived flag, default branch, license or main language changed inside the range, counted as distinct values per repository.\n\nThose are labels on a gauge, and a change of label is a new series rather than a value: counting distinct label values over a range is `count(count by (visibility) (...))`, which cannot be grouped per repository and per label at once.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -19222,9 +20169,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 756
+            "y": 770
           },
-          "id": 168,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19396,9 +20343,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 756
+            "y": 770
           },
-          "id": 169,
+          "id": 172,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -19488,9 +20435,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 768
+            "y": 782
           },
-          "id": 170,
+          "id": 173,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -19600,9 +20547,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 768
+            "y": 782
           },
-          "id": 171,
+          "id": 174,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -19653,9 +20600,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 776
+        "y": 790
       },
-      "id": 183,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -19781,9 +20728,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 777
+            "y": 791
           },
-          "id": 173,
+          "id": 176,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -20037,9 +20984,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 781
+            "y": 795
           },
-          "id": 174,
+          "id": 177,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20299,9 +21246,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 781
+            "y": 795
           },
-          "id": 175,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20480,9 +21427,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 791
+            "y": 805
           },
-          "id": 176,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20631,9 +21578,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 799
+            "y": 813
           },
-          "id": 177,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20812,9 +21759,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 799
+            "y": 813
           },
-          "id": 178,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21059,9 +22006,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 809
+            "y": 823
           },
-          "id": 179,
+          "id": 182,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -21259,9 +22206,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 813
+            "y": 827
           },
-          "id": 180,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21408,9 +22355,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 820
+            "y": 834
           },
-          "id": 181,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21719,9 +22666,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 830
+            "y": 844
           },
-          "id": 182,
+          "id": 185,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -21838,9 +22785,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 839
+        "y": 853
       },
-      "id": 188,
+      "id": 191,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -21871,9 +22818,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 840
+            "y": 854
           },
-          "id": 184,
+          "id": 187,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -21926,9 +22873,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 840
+            "y": 854
           },
-          "id": 185,
+          "id": 188,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22114,9 +23061,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 851
+            "y": 865
           },
-          "id": 186,
+          "id": 189,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22259,9 +23206,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 851
+            "y": 865
           },
-          "id": 187,
+          "id": 190,
           "options": {
             "cellHeight": "sm",
             "footer": {
