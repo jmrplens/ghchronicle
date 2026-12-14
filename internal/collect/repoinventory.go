@@ -90,11 +90,11 @@ func (inv RepoInventory) Collect(ctx context.Context, c *ghapi.Client, repo Repo
 	points = append(points, setup...)
 
 	if repo.HasPages {
-		site, err := pagesOf(ctx, c, inv.Refusals, repo, base, day)
-		if err != nil {
-			return points, err
-		}
+		site, pagesErr := pagesOf(ctx, c, inv.Refusals, repo, base, day)
 		points = append(points, site...)
+		if pagesErr != nil {
+			return points, pagesErr
+		}
 	}
 	return points, nil
 }
@@ -155,11 +155,11 @@ func environmentSecrets(ctx context.Context, c *ghapi.Client, m *Refusals, repo 
 			Secrets []repoSecret `json:"secrets"`
 		}
 		path := repoPathPrefix + repo.FullName + "/environments/" + url.PathEscape(e.Name) + "/secrets?per_page=100"
-		if _, _, err := m.GetJSON(ctx, c, path, &body, ""); err != nil {
-			if isSkippable(err) {
+		if _, _, askErr := m.GetJSON(ctx, c, path, &body, ""); askErr != nil {
+			if isSkippable(askErr) {
 				continue
 			}
-			return points, err
+			return points, askErr
 		}
 		for _, s := range body.Secrets {
 			if s.Name == "" {

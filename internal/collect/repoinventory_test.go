@@ -544,7 +544,7 @@ func TestRepoInventoryAsksPagesOnlyWhereThereIsASite(t *testing.T) {
 	if sites := pagesRows(points); len(sites) != 0 {
 		t.Errorf("a site switched off wrote %v", sites)
 	}
-	if _, err := (RepoInventory{Refusals: refusals}).Collect(ctx(t), f.Client, repo, testNow); err != nil {
+	if _, err = (RepoInventory{Refusals: refusals}).Collect(ctx(t), f.Client, repo, testNow); err != nil {
 		t.Fatal(err)
 	}
 	if calls := f.calls("/repos/octocat/hello-world/pages"); len(calls) != 1 {
