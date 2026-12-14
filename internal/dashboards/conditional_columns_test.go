@@ -56,6 +56,7 @@ var conditionalColumns = []conditionalColumn{
 	{"age_days_at_archive", "gh_repo_archived", "totals.go", "the archived repository has a creation date to subtract from"},
 	{"amount_cents", "gh_sponsorship", "account.go", "the sponsorship names a tier"},
 	{"author_association", "gh_pull_request", "pulls.go", "GitHub sent one"},
+	{"cert_days_left", "gh_pages", "repoinventory.go", "a Pages site has a certificate GitHub names an expiry for, which a site under github.io, served on GitHub's own certificate, never has"},
 	{"commits", "gh_contribution_repo", "account.go", "the contribution kind is commits"},
 	{"cvss", "gh_dependabot_alert_item", "security.go", "the advisory carries a v3 score, a zero not being a score the scale gives out"},
 	{"cvss_v4", "gh_dependabot_alert_item", "security.go", "the advisory carries a v4 score"},

@@ -764,7 +764,7 @@ var defaultEvery = map[string]family{
 	},
 	"inventory": {
 		every: 24 * time.Hour, group: "repos",
-		why: "four core requests per repository, for settings that change only when somebody changes them",
+		why: "five core requests per repository, one more per environment and one more for each repository with a Pages site, for settings that change only when somebody changes them; the environments' secrets and the Pages site answer a free 304 until they move",
 	},
 	"deployments": {
 		every: 30 * time.Minute, group: "ci",

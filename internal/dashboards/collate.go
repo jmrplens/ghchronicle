@@ -112,7 +112,7 @@ var (
 		"environment_url", "name", "oid", "referrer_url", "repo_language", "title", "url",
 	}
 	numberFields = []string{
-		"answers", "blocks", "bypass_always", "churn", "comments",
+		"answers", "blocks", "bypass_always", "cert_days_left", "churn", "comments",
 		"commits", "contributions", "count", "days_since_change", "days_since_commit",
 		"days_since_rotation", "days_since_update", "days_since_use", "downloads",
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",

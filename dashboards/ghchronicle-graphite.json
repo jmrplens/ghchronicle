@@ -16438,7 +16438,7 @@
         "x": 0,
         "y": 692
       },
-      "id": 170,
+      "id": 171,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18037,6 +18037,229 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left. Graphite has no rows: each series is reduced over the range to one number, Expires in, so Domain, Certificate, HTTPS and Build are not in this table. Graphite keeps numbers alone, so of each site it keeps the days its certificate has left: the domain, the certificate's state and how the site is built are text it does not hold, and a site switched off keeps its last row. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Expires in"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Certificate"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "orange",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "(none)": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "none"
+                          },
+                          "approved": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "approved"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "HTTPS"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Build"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 736
+          },
+          "id": 162,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": false,
+                "displayName": "Expires in"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(keepLastValue(github.pages.*.*.$repo.cert_days_left), 4))",
+              "textEditor": true
+            }
+          ],
+          "title": "Pages sites",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Repository",
+                  "Last *": "Expires in"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Expires in": 1,
+                  "Repository": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
           "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. All of them are managed in one place, the keys settings, which is where every row links. Graphite has no rows: each series is reduced over the range to one number, Days since use, so Never used and Days to expiry are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
@@ -18056,9 +18279,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 743
           },
-          "id": 162,
+          "id": 163,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18140,9 +18363,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 743
           },
-          "id": 163,
+          "id": 164,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18229,9 +18452,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 750
           },
-          "id": 164,
+          "id": 165,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18299,9 +18522,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 750
           },
-          "id": 165,
+          "id": 166,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nEach combination is its own path in Graphite, and counting how many paths a repository has is not something the function list does.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18428,9 +18651,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 757
           },
-          "id": 166,
+          "id": 167,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18586,9 +18809,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 757
           },
-          "id": 167,
+          "id": 168,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18675,9 +18898,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 769
           },
-          "id": 168,
+          "id": 169,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18788,9 +19011,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 769
           },
-          "id": 169,
+          "id": 170,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -18835,9 +19058,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 777
       },
-      "id": 179,
+      "id": 180,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18963,9 +19186,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 778
           },
-          "id": 171,
+          "id": 172,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -19160,9 +19383,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 782
           },
-          "id": 172,
+          "id": 173,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19385,9 +19608,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 782
           },
-          "id": 173,
+          "id": 174,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19539,9 +19762,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 792
           },
-          "id": 174,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19694,9 +19917,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 792
           },
-          "id": 175,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19909,9 +20132,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 802
           },
-          "id": 176,
+          "id": 177,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20021,9 +20244,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 809
           },
-          "id": 177,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20332,9 +20555,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 819
           },
-          "id": 178,
+          "id": 179,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20403,9 +20626,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 828
       },
-      "id": 184,
+      "id": 185,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20436,9 +20659,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 829
           },
-          "id": 180,
+          "id": 181,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20488,9 +20711,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 829
           },
-          "id": 181,
+          "id": 182,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20651,9 +20874,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 840
           },
-          "id": 182,
+          "id": 183,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20779,9 +21002,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 840
           },
-          "id": 183,
+          "id": 184,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

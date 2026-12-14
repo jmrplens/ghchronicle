@@ -14,11 +14,11 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 166 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 166 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 166 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 166 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 166 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 167 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 167 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 167 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 167 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 167 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty six panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty seven panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and sixty six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and sixty seven panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1024,7 +1024,9 @@ Open Dependabot and code scanning alerts, the breakdowns by severity and by
 ecosystem, open alerts over time, the feature table, and the time taken to
 resolve an alert by severity. Under those, the oldest open alerts, the security
 settings, the default code scanning setup, the workflow token permissions and
-the secrets with when each was last rotated. At the foot, the security
+the secrets with when each was last rotated, a deployment environment's among
+them as kind `environment`, named `environment:secret` since one name can be
+held by two environments. At the foot, the security
 advisories in both directions: the ones of these repositories, reports received
 and the maintainers' own, and the ones this account reported in other people's.
 
@@ -1271,8 +1273,8 @@ Reads `gh_event`, `gh_notification`, `gh_external_contribution`,
 
 Code by language, the community profile score per repository, the repository
 table, the topics, the packages, the gists, and the container tags with the
-moment each was published. Under those, the repository settings, the account
-keys, the social accounts, the configuration changes, the policy files, the
+moment each was published. Under those, the repository settings, the Pages
+sites, the account keys, the social accounts, the configuration changes, the policy files, the
 Dependabot ecosystems, and the dependencies by licence, by ecosystem and as
 they changed.
 
@@ -1295,7 +1297,12 @@ the InfluxDB, PostgreSQL and Prometheus dashboards; Graphite and Elasticsearch
 cannot join two measurements in one panel and keep the API's flag, saying so.
 The settings table is the same idea for what a repository allows, and
 `codeowners_errors` is the entry in it that fails silently, since a broken
-CODEOWNERS file stops requesting reviews and says nothing. The account keys
+CODEOWNERS file stops requesting reviews and says nothing. "Pages sites" lists
+each repository's GitHub Pages site by how soon its certificate expires: a
+project site is served under the account site's domain and repeats its
+certificate, so one renewal GitHub cannot make shows on every site under it,
+which on 2026-12-14 was the account site's, in state `bad_authz` with 29 days
+left. The account keys
 table is where an SSH key that has never been used shows up, and where the
 expiry of the key that signs every commit is written down.
 
@@ -1306,7 +1313,7 @@ counts distinct `repo_id` values, which is the only way to tell a rename from a
 new repository, because GitHub publishes no rename history at all.
 
 Reads `gh_repo`, `gh_repo_language`, `gh_repo_community`, `gh_repo_topic`,
-`gh_repo_policy`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
+`gh_repo_policy`, `gh_pages`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
 `gh_social_account`, `gh_policy_file`, `gh_dependabot_ecosystem`,
 `gh_dependency`, `gh_dependency_license` and `gh_dependency_change`.
 

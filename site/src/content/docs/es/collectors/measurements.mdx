@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento cuatro medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento cinco medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento cuatro, y cada enlace cae en la tabla en la que está.
+Ciento cinco, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -271,7 +271,8 @@ Ciento cuatro, y cada enlace cae en la tabla en la que está.
 [`gh_notification`](#actividad) · [`gh_org`](#organizaciones) ·
 [`gh_org_ai_credit_usage`](#organizaciones) ·
 [`gh_org_billing_usage`](#organizaciones) · [`gh_package`](#cuenta) ·
-[`gh_package_version`](#cuenta) · [`gh_pinned_item`](#cuenta) ·
+[`gh_package_version`](#cuenta) · [`gh_pages`](#configuración-y-entrega) ·
+[`gh_pinned_item`](#cuenta) ·
 [`gh_policy_file`](#configuración-y-entrega) · [`gh_profile_flag`](#cuenta) ·
 [`gh_pull_request`](#desarrollo) · [`gh_pull_request_review`](#desarrollo) ·
 [`gh_rate_limit`](#configuración-y-entrega) · [`gh_release`](#repositorios) ·
@@ -917,11 +918,22 @@ los dos casos.
 | `gh_security_feature`         | ahora                                                           | `feature`                                                       | `enabled`, `open_alerts`, `alerts`, `url`                                                                                                                                                                                                                                                             |
 | `gh_security_setting`         | ahora                                                           | `setting`, `status`                                             | `enabled`                                                                                                                                                                                                                                                                                             |
 | `gh_code_scanning_setup`      | diario                                                          | `state`, `query_suite`, `schedule`                              | `setups`, `languages`, `days_since_change`                                                                                                                                                                                                                                                            |
-| `gh_secret`                   | diario                                                          | `kind` (actions, dependabot), `secret`                          | `secrets`, `age_days`, `days_since_rotation`                                                                                                                                                                                                                                                          |
+| `gh_secret`                   | diario                                                          | `kind` (actions, dependabot, environment), `secret`             | `secrets`, `age_days`, `days_since_rotation`, `environment`                                                                                                                                                                                                                                           |
 | `gh_actions_policy`           | diario                                                          | `permissions`                                                   | `policies`, `can_approve_pr`                                                                                                                                                                                                                                                                          |
 | `gh_repo_advisory`            | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`                                                          | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                                                                                  |
 | `gh_advisory_reported`        | fechado, al publicarse o cerrarse; diario mientras está abierto | `ghsa`, `user`                                                  | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                                                                     |
 | `gh_advisory_fix`             | fechado, al mergearse o cerrarse; diario mientras está abierto  | `ghsa`, `number`, `user`                                        | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url`                                                                                                                                                                                                                |
+
+`gh_secret` es cada secreto que guarda un repositorio recogido, en sus almacenes
+de Actions y de Dependabot y en cada uno de sus entornos de despliegue, que solo
+llegan a un job que despliega en ese entorno. El secreto de un entorno tiene
+`kind` `environment` y se llama `<entorno>:<secreto>`, porque dos entornos de un
+mismo repositorio pueden guardar el mismo nombre: el 2026-12-14 un repositorio
+de aquí guardaba `CLOUDFLARE_API_TOKEN` en dos, creados con tres días de
+diferencia. El nombre de un secreto solo lleva letras, dígitos y guiones bajos,
+así que los dos puntos finales siempre separan las dos partes. El entorno es
+también el campo `environment`, solo en esas filas, para que un almacén SQL
+agrupe por él sin partir el nombre.
 
 Dos análisis de una misma herramienta, versión, ref y categoría en el mismo
 segundo son una fila de `gh_code_scanning_analysis`, `analyses` contándolos,
@@ -1494,6 +1506,7 @@ adivinarla, así que buena parte de las filas no llevan enlace.
 | `gh_policy_file`          | fechado, cuando la ruta cambió por última vez        | `file` (dependabot, codeowners, security, funding)                 | `present`, `bytes`, `changes`, `path`, `blocks`, `ecosystems`, `url`                                                                                                                                                                                                                                                                                                                                                                                              |
 | `gh_dependabot_ecosystem` | fechado, cuando dependabot.yml cambió por última vez | `ecosystem`, `interval`                                            | `blocks`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_environment`          | diario                                               | `environment`                                                      | `environments`, `days_since_change`, `age_days`, `protection_rules`, `has_branch_policy`, `protected_branches`, `custom_branch_policies`, `can_admins_bypass`, `url`                                                                                                                                                                                                                                                                                              |
+| `gh_pages`                | diario                                               |                                                                    | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `url`                                                                                                                                                                                                                                                                                                          |
 | `gh_deploy_key`           | diario                                               | `key`, `read_only`                                                 | `keys`, `days_since_use`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_repo_policy`          | ahora                                                |                                                                    | `security_policy`, `forking_allowed`, `discussions`, `issues`, `wiki`, `sponsorships`, `blank_issues`, `auto_merge`, `delete_branch_on_merge`, `merge_commit`, `rebase_merge`, `squash_merge`, `funding_links`, `issue_templates`, `pull_request_templates`, `branch_protection_rules`, `codeowners`, `codeowners_errors`, `vulnerability_alerts`, `url`                                                                                                          |
 | `gh_repo_total`           | ahora                                                | `visibility`, `archived`, `fork`                                   | `commits`, `stars`, `forks`, `watchers`, `issues`, `issues_open`, `issues_closed`, `pulls`, `pulls_open`, `pulls_merged`, `pulls_closed`, `releases`, `discussions`, `labels`, `milestones`, `branches`, `tags`, `size_kb`, `repo_id`, `age_days`, `days_since_push`, `url`                                                                                                                                                                                       |
@@ -1502,6 +1515,23 @@ adivinarla, así que buena parte de las filas no llevan enlace.
 | `gh_dependency_change`    | ahora                                                | `change`, `ecosystem`                                              | `packages`, `vulnerable`, `base`, `head`                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_rate_limit`           | ahora                                                | `resource`                                                         | `limit`, `used`, `remaining`, `used_ratio`, `seconds_to_reset`, `own_cost`, `own_queries`                                                                                                                                                                                                                                                                                                                                                                         |
 | `gh_collector_family`     | ahora                                                | `family`, `scope` (family, repo), `reason`                         | `repos`, `failed`, `points`, `error`                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+`gh_pages` es el sitio de GitHub Pages de cada repositorio recogido, que solo
+se lee donde el listado de repositorios dice que lo hay, como foto diaria: todo
+valor es un campo, porque un dominio añadido, una compilación cambiada o un
+certificado renovado lo cambian en su lugar. `domain` es el host en el que
+se sirve, `cname` su dominio propio cuando lo tiene y `build_type` `workflow` o
+`legacy`. `cert_state` es el estado del certificado que GitHub emite para un
+dominio propio, `approved` una vez emitido, y `(none)` en un sitio bajo
+github.io, que GitHub sirve con su propio certificado; `cert_domain` son los
+dominios que cubre y `cert_days_left` los días enteros desde el día de la
+lectura hasta que caduca, negativos una vez caducado. Un sitio de proyecto se
+sirve bajo el dominio del sitio de la cuenta y GitHub repite en él el
+certificado de ese sitio, así que una renovación que falla se ve en todos los
+sitios que cuelgan de él: el 2026-12-14 el certificado del sitio de la cuenta de
+aquí estaba en `bad_authz`, un estado del que GitHub no renueva, con 29 días por
+delante, y diez sitios de proyecto decían lo mismo. `status` solo se escribe
+cuando GitHub lo envía, que solo hizo con el sitio de la cuenta.
 
 Los webhooks fallan en silencio. Medido, un hook llevaba respondiendo 403 en
 setenta y ocho de sus últimas cien entregas y no había nada en ningún sitio que
@@ -1908,7 +1938,9 @@ trabajo fuera que es una pull request, que una cuenta que solo ha abierto
 issues en repositorios ajenos no ha escrito nunca, `state_reason` y
 `seconds_to_answer` en una discusión de fuera que se cerró, se reabrió o tuvo
 respuesta, y `language` en un
-repositorio de fuera en el que GitHub detectó uno. Dos más conviene
+repositorio de fuera en el que GitHub detectó uno, `environment` en un secreto
+de un entorno de despliegue, y `cert_days_left` y `cert_domain` en un sitio de
+Pages con certificado, que un sitio bajo github.io no tiene nunca. Dos más conviene
 nombrarlas, porque las tablas de arriba las listan junto a campos que sí están
 siempre: `gh_dependabot_alert_item.dismissed_comment`, que solo se escribe
 cuando quien descartó una alerta tecleó un motivo, y `gh_event.commits`, que

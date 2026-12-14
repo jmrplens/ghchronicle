@@ -380,6 +380,11 @@ var promRules = map[string]rule{
 	"gh_branch_protection":    {mode: keepLast, keep: []string{"owner", "repo", "full_name", "pattern"}},
 	"gh_ruleset_rule":         {mode: keepLast, keep: []string{"owner", "repo", "full_name", "ruleset", "rule"}},
 
+	// A Pages site is one row a day per repository with every value of it a
+	// field, and the certificate's state and how the site is built are what
+	// a reader filters by, so both are labels beside the three names.
+	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}, labels: []string{"cert_state", "build_type"}},
+
 	// Dated items, the same reduction their siblings get.
 	//
 	// A deployment reduces like a workflow run, and for the same reason: the

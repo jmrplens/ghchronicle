@@ -1487,9 +1487,12 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 	case "deps":
 		return r.dependencies(ctx, repo, now)
 	case "inventory":
-		// Four core requests a repository a day: what a workflow's own token
-		// may do, both secret stores, and whether GitHub's default code
-		// scanning is set up.
+		// Five core requests a repository a day: what a workflow's own token
+		// may do, both secret stores, the environments, and whether GitHub's
+		// default code scanning is set up; then one more per environment, for
+		// its secrets, and one for the Pages site of a repository that has
+		// one. The environments and the site answer a free 304 until they
+		// move.
 		return collect.RepoInventory{Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
 	case "settings":
 		return r.settings().Collect(ctx, r.API, repo, now)

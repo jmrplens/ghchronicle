@@ -194,6 +194,25 @@ func TestGraphiteNodeKeepsExactlyTheCharactersAPathAllows(t *testing.T) {
 	}
 }
 
+// TestGraphiteKeepsAnEnvironmentSecretInOneNode is why an environment's
+// secret is named `<environment>:<NAME>` and not with a slash: the colon stays
+// in the node, so the two environments of kleidos that hold one name are two
+// paths a reader can still read the environment off, where a slash would have
+// become an underscore that a secret name may hold as well.
+func TestGraphiteKeepsAnEnvironmentSecretInOneNode(t *testing.T) {
+	p := Point{
+		Measurement: "gh_secret", Tags: map[string]string{
+			"owner": "jmrplens", "repo": "kleidos", "full_name": "jmrplens/kleidos",
+			"kind": "environment", "secret": "kleidos-dev:CLOUDFLARE_API_TOKEN",
+		},
+		Fields: map[string]any{"days_since_rotation": 15},
+	}
+	want := "github.secret.jmrplens_kleidos.environment.jmrplens.kleidos.kleidos-dev:CLOUDFLARE_API_TOKEN.days_since_rotation"
+	if got := graphitePath("github", p, "days_since_rotation"); got != want {
+		t.Errorf("path = %q\nwant %q", got, want)
+	}
+}
+
 // TestNewGraphiteFillsInOnlyWhatWasLeftOut gives a zero prefix, batch and
 // timeout their documented values and keeps the ones that were set.
 func TestNewGraphiteFillsInOnlyWhatWasLeftOut(t *testing.T) {

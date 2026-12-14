@@ -232,7 +232,7 @@ func TestDiscoverTakesANamedRepositoryFromTheListing(t *testing.T) {
 		},
 		"someone/a-fork-i-maintain": {
 			ID: 99, Owner: "someone", Name: "a-fork-i-maintain", FullName: "someone/a-fork-i-maintain",
-			Fork: true, Archived: true, HasDiscussions: true,
+			Fork: true, Archived: true, HasDiscussions: true, HasPages: true,
 		},
 	}
 	for _, r := range found.Repos {
@@ -300,6 +300,35 @@ func TestDiscoverReadsWhetherDiscussionsAreOn(t *testing.T) {
 		if on, known := want[r.FullName]; known && r.HasDiscussions != on {
 			t.Errorf("%s: HasDiscussions = %v, want %v", r.FullName, r.HasDiscussions, on)
 		}
+	}
+}
+
+// TestDiscoverReadsWhetherAPagesSiteIsPublished is what keeps the inventory's
+// read of a Pages site to the repositories that have one, 12 of the account's
+// on 2026-12-14: the flag comes from the same listing and the same one-off
+// read of a named repository as the forum's.
+func TestDiscoverReadsWhetherAPagesSiteIsPublished(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/user/repos", "user_repos.json")
+	f.file("/repos/someone/a-fork-i-maintain", "repo_named_elsewhere.json")
+	found, err := Discover(ctx(t), f.Client, &Filter{User: "octocat", Repos: []string{"someone/a-fork-i-maintain"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"octocat/hello-world":       true,
+		"octocat/experiment-1":      false,
+		"someone/a-fork-i-maintain": true,
+	}
+	for _, r := range found.Repos {
+		if on, known := want[r.FullName]; known && r.HasPages != on {
+			t.Errorf("%s: HasPages = %v, want %v", r.FullName, r.HasPages, on)
+		}
+		delete(want, r.FullName)
+	}
+	if len(want) != 0 {
+		t.Errorf("not discovered: %v", want)
 	}
 }
 

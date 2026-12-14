@@ -45,7 +45,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 104               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 105               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -319,6 +319,11 @@ push to the repository, and a fine-grained token also needs the
 a token that lacks either gets a 403 for that repository. The collector records
 that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
+
+Secrets are the same kind of grant. GitHub lists a repository's secrets, and
+those of each of its deployment environments, only to a collaborator, and a
+classic token needs `repo` for them and for the Pages site. A repository that
+refuses them writes no secret row, and is asked again a day later.
 
 > **Unavailable is not an error**
 >

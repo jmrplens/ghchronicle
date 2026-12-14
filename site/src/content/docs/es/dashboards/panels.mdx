@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y siete paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y siete paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -738,7 +738,9 @@ por ecosistema, las alertas abiertas en el tiempo, la tabla de funciones y el
 tiempo que se tarda en resolver una alerta según su severidad. Debajo, las
 alertas abiertas más antiguas, los ajustes de seguridad, la configuración por
 defecto de code scanning, los permisos del token de los workflows y los
-secretos con cuándo se rotó cada uno por última vez. Al pie, los advisories de
+secretos con cuándo se rotó cada uno por última vez, los de un entorno de
+despliegue entre ellos como kind `environment`, con el nombre
+`entorno:secreto` porque dos entornos pueden guardar el mismo nombre. Al pie, los advisories de
 seguridad en las dos direcciones: los de estos repositorios, reportes recibidos
 y los de los propios mantenedores, y los que esta cuenta reportó en repositorios
 ajenos.
@@ -1001,7 +1003,7 @@ Lee `gh_event`, `gh_notification`, `gh_external_contribution`,
 Código por lenguaje, la puntuación del perfil de comunidad de cada repositorio,
 la tabla de repositorios, los temas, los paquetes, los gists y las etiquetas de
 contenedor con el momento en que se publicó cada una. Debajo, los ajustes del
-repositorio, las claves de la cuenta, las cuentas sociales, los cambios de
+repositorio, los sitios de Pages, las claves de la cuenta, las cuentas sociales, los cambios de
 configuración, los ficheros de política, los ecosistemas de Dependabot, y las
 dependencias por licencia, por ecosistema y según cambiaron.
 
@@ -1025,7 +1027,12 @@ los dashboards de InfluxDB, PostgreSQL y Prometheus; Graphite y Elasticsearch no
 pueden unir dos medidas en un panel y conservan la bandera de la API,
 diciéndolo. La tabla de ajustes es la misma idea para lo que permite un repositorio, y
 `codeowners_errors` es la entrada que falla en silencio, porque un fichero
-CODEOWNERS roto deja de pedir revisiones y no dice nada. La tabla de claves de la
+CODEOWNERS roto deja de pedir revisiones y no dice nada. "Pages sites" lista el
+sitio de GitHub Pages de cada repositorio según lo pronto que caduca su
+certificado: un sitio de proyecto se sirve bajo el dominio del sitio de la
+cuenta y repite su certificado, así que una renovación que GitHub no puede hacer
+se ve en todos los sitios que cuelgan de él, que el 2026-12-14 era la del sitio
+de la cuenta, en estado `bad_authz` con 29 días por delante. La tabla de claves de la
 cuenta es donde aparece una clave SSH que no se ha usado nunca, y donde queda
 apuntada la caducidad de la que firma todos los commits.
 
@@ -1037,7 +1044,7 @@ defecto. La columna de identidad cuenta valores distintos de `repo_id`, que es l
 publica ningún historial de renombrados.
 
 Lee `gh_repo`, `gh_repo_language`, `gh_repo_community`, `gh_repo_topic`,
-`gh_repo_policy`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
+`gh_repo_policy`, `gh_pages`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
 `gh_social_account`, `gh_policy_file`, `gh_dependabot_ecosystem`,
 `gh_dependency`, `gh_dependency_license` y `gh_dependency_change`.
 

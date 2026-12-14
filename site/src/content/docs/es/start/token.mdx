@@ -62,6 +62,12 @@ un token al que le falte cualquiera de los dos recibe un 403 en ese
 repositorio. El colector lo anota como "no disponible" y sigue, que es por lo
 que el síntoma es un panel de tráfico vacío y no una pasada fallida.
 
+Los secretos son el mismo tipo de permiso. GitHub solo lista los secretos de un
+repositorio, y los de cada uno de sus entornos de despliegue, a un colaborador,
+y un token clásico necesita `repo` para ellos y para el sitio de Pages. Un
+repositorio que los rechaza no escribe ninguna fila de secretos, y se le vuelve
+a preguntar un día después.
+
 <Aside type="tip" title="No disponible no es un error">
   Todo lo que el token no puede ver se anota como no disponible y se salta. Un
   repositorio con una función apagada no debe detener la pasada de los otros

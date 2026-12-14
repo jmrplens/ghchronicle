@@ -61,6 +61,11 @@ a token that lacks either gets a 403 for that repository. The collector records
 that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
 
+Secrets are the same kind of grant. GitHub lists a repository's secrets, and
+those of each of its deployment environments, only to a collaborator, and a
+classic token needs `repo` for them and for the Pages site. A repository that
+refuses them writes no secret row, and is asked again a day later.
+
 <Aside type="tip" title="Unavailable is not an error">
   Anything the token cannot see is recorded as unavailable and skipped. A
   repository with a feature switched off must not stop the sweep for the other

@@ -29,6 +29,10 @@ type Repo struct {
 	// hasDiscussionsEnabled false, so asking them was a third of the daily
 	// GraphQL spend for two hundred and eighteen bytes each.
 	HasDiscussions bool
+	// HasPages is whether the repository publishes a GitHub Pages site, read
+	// from the same listing, so the inventory asks for the site only where
+	// there is one: 12 of the account's repositories on 2026-12-14.
+	HasPages bool
 	// CreatedAt is when the repository was created, read from the same
 	// listing. For a fork it is when the account forked it, before which
 	// nothing in it is the account's work: see Commits.Author.

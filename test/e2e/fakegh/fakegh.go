@@ -160,6 +160,8 @@ var rest = map[string]string{
 	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
 	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",
 	repoPath + "/environments":                           "environments.json",
+	repoPath + "/environments/production/secrets":        "environment_secrets.json",
+	repoPath + "/pages":                                  "pages.json",
 	repoPath + "/keys":                                   "deploy_keys.json",
 	"/users/octocat/events":                              "events.json",
 	"/notifications":                                     "notifications.json",

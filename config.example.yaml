@@ -298,7 +298,7 @@ every:
   #   outbound: 1h      # stars given, work in other people's repositories, answers accepted there
   #   settings: 6h      # webhooks and their deliveries, rulesets, environments, keys: changed by hand
   #   branches: 24h     # one row per live branch, and which are stale is a daily question
-  #   inventory: 24h    # workflow token policy, secret ages, code scanning setup: changed by hand
+  #   inventory: 24h    # workflow token policy, secret ages, code scanning setup, Pages sites: changed by hand
   #   deployments: 30m  # deployments and their outcome, one GraphQL point per five repositories
   #   policyfiles: 24h  # SECURITY.md, CODEOWNERS, dependabot.yml, FUNDING.yml move about once a quarter
   #   rulesets: 24h     # every saved version of every ruleset, edited a few times a year

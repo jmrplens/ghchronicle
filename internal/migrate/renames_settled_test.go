@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -71,11 +72,14 @@ func TestAStartSaysARenameRecordedBeforeAMeasurementWasListed(t *testing.T) {
 	in.State.Stores["sql"].MarkRenamed(key, lookedAtFirst(), renamedAt)
 	p := Make(t.Context(), in)
 
+	// Counted and not written out: every measurement a release adds with a
+	// full_name is one more the record names, 81 when 2.11.0 shipped.
+	first := len(lookedAtFirst())
 	influx := renameOf(t, p, "influxdb")
 	if influx.Status != Pending || influx.Recorded || !slices.Equal(influx.Unsettled, missedAtFirst) ||
-		!strings.Contains(influx.Evidence, "removed on 2026-12-06 in 81 measurements with a full_name tag, and "+
+		!strings.Contains(influx.Evidence, fmt.Sprintf("removed on 2026-12-06 in %d measurements with a full_name tag, and ", first)+
 			"gh_contribution_day_repo, gh_issue_event, gh_repo_archived, gh_repo_created were not among them") {
-		t.Errorf("the rename settled in 81 is %s, unsettled %v: %s", influx.Status, influx.Unsettled, influx.Evidence)
+		t.Errorf("the rename settled in %d is %s, unsettled %v: %s", first, influx.Status, influx.Unsettled, influx.Evidence)
 	}
 	if pg := renameOf(t, p, "postgres"); pg.Status != Pending || !slices.Equal(pg.Unsettled, missedAtFirst) ||
 		!strings.Contains(pg.Evidence, "without the measurements they were looked for in, as only builds of "+
@@ -89,7 +93,7 @@ func TestAStartSaysARenameRecordedBeforeAMeasurementWasListed(t *testing.T) {
 	sql := renameOf(t, p, "sql")
 	if sql.Status != Pending || !slices.Equal(sql.In, missedAtFirst) ||
 		!strings.Contains(sql.Action, "for each of the 4 measurements with a full_name tag") {
-		t.Errorf("the SQL file settled in 81 is %s, in %v: %s", sql.Status, sql.In, sql.Action)
+		t.Errorf("the SQL file settled in %d is %s, in %v: %s", first, sql.Status, sql.In, sql.Action)
 	}
 	for _, name := range []string{"influxdb", "postgres", "elasticsearch"} {
 		if asked := stores[name].doubledAsked; len(asked) > 0 {
