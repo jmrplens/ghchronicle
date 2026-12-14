@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -260,7 +262,9 @@ func locationKind(loc map[string]any) string {
 	case has("workflow_run_id"), has("job_id"):
 		return "actions_log"
 	}
-	for k := range loc {
+	// Sorted, so an answer that ever named two such urls reads the same kind
+	// on every pass rather than whichever the map hands out first.
+	for _, k := range slices.Sorted(maps.Keys(loc)) {
 		if kind, ok := strings.CutSuffix(k, "_url"); ok && k != "html_url" && k != "blob_url" && k != "commit_url" {
 			return kind
 		}

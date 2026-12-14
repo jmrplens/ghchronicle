@@ -32,6 +32,7 @@ var lokiKinds = map[string]bool{
 	"event": true, "notification": true, "discussion": true, "webhook": true,
 	"job_log": true, "external_contribution": true, "advisory": true, "advisory_reported": true, "advisory_fix": true,
 	"deployment": true, "review_thread": true, "ruleset": true, "rule_suite": true,
+	"secret_alert": true,
 }
 
 func decodeLoki(t *testing.T, body []byte) lokiBody {
@@ -86,7 +87,16 @@ func TestLokiSinkPushesEventsAsLogLines(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{"workflow_run", "star", "commit", "event", "release"} {
+	// A secret scanning alert's line names the kind of credential and never
+	// the secret or where it was found.
+	for _, r := range reqs {
+		for _, leak := range []string{fakegh.Secret, ".env.example", "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"} {
+			if strings.Contains(string(r.Body), leak) {
+				t.Errorf("a push to Loki carries %q", leak)
+			}
+		}
+	}
+	for _, want := range []string{"workflow_run", "star", "commit", "event", "release", "secret_alert"} {
 		if kinds[want] == 0 {
 			t.Errorf("no %s entries were pushed; kinds seen: %v", want, sortedNames(kinds))
 		}
