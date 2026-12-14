@@ -84,7 +84,7 @@ func TestElasticsearchKeepsTheDateOfTheEvent(t *testing.T) {
 	esRefresh(ctx, t, s)
 
 	t.Run("a dated event keeps the day it happened", func(t *testing.T) {
-		doc := esOne(ctx, t, s, "gh_star", esTerm("user.keyword", "alice"))
+		doc := esOne(ctx, t, s, "gh_star", esTerm("stargazer.keyword", "alice"))
 		esWantTime(t, doc, starGivenAt)
 		esWantString(t, doc, "full_name", "octocat/hello-world")
 		esWantString(t, doc, "url", "https://github.com/octocat/hello-world/stargazers")

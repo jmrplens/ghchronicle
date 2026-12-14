@@ -80,7 +80,10 @@ func TestThePlanFindsTheOldShapeInEveryStoreAndChangesNothing(t *testing.T) {
 			if it.Status != want {
 				t.Errorf("%s in %s is %s (%s), want %s", it.Migration.ID, st.Name, it.Status, it.Evidence, want)
 			}
-			if want == migrate.Pending && (!it.Safe || it.Since.Format(time.DateOnly) != "2023-11-14") {
+			// The reshape of the author, which 2.12.0 made a field, is
+			// pending too, and never applied on its own.
+			if want == migrate.Pending && it.Migration.Kind != migrate.Reshape &&
+				(!it.Safe || it.Since.Format(time.DateOnly) != "2023-11-14") {
 				t.Errorf("%s in %s: safe %v %v, since %s", it.Migration.ID, st.Name, it.Safe, it.Unsafe, it.Since)
 			}
 		}

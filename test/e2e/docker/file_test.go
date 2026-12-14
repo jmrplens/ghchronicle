@@ -32,7 +32,7 @@ func TestFileSinkWritesTheDateOfTheEvent(t *testing.T) {
 	points := pushPointsByMeasurement(t, sweep)
 
 	t.Run("a dated event keeps the day it happened", func(t *testing.T) {
-		p := pushPointAt(t, points["gh_star"], "gh_star", starGivenAt, map[string]string{"user": "alice"})
+		p := pushPointAt(t, points["gh_star"], "gh_star", starGivenAt, nil)
 		if p.Fields["starred"] != float64(1) {
 			t.Errorf("starred = %#v, want 1", p.Fields["starred"])
 		}
@@ -108,7 +108,7 @@ func TestFileSinkWritesTheSamePointsInBothFormats(t *testing.T) {
 	t.Run("with the values the fixtures pin", func(t *testing.T) {
 		// Three named, so that a fixture that stopped writing them fails here
 		// rather than leaving the comparison above with less to compare.
-		fileWantValue(t, twin, "gh_star", starGivenAt, map[string]string{"user": "alice"}, "starred", int64(1))
+		fileWantValue(t, twin, "gh_star", starGivenAt, nil, "starred", int64(1))
 		fileWantValue(t, twin, "gh_traffic", trafficDayAt(), map[string]string{"kind": "views"}, "count", int64(120))
 		fileWantValue(t, twin, "gh_workflow_run", runFinishedAt(),
 			map[string]string{"conclusion": "success"}, "duration_seconds", int64(220))
