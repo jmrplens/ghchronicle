@@ -1,8 +1,11 @@
 package collect
 
 import (
+	"errors"
+
 	"encoding/json"
 	"fmt"
+	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"net/http"
 	"strings"
 	"sync"
@@ -484,5 +487,28 @@ func TestCreationPagesAreFollowedOnce(t *testing.T) {
 	}
 	if len(asked) != 1 || asked[0]["after"] != "MQ" || len(got.Nodes) != 2 {
 		t.Errorf("asked %v, read %d creations, want one page after MQ and both", asked, len(got.Nodes))
+	}
+}
+
+// TestACommitPageThatAlwaysTimesOutIsHandedUp: a page GitHub gives up on at
+// every size is asked smaller down to the floor and the timeout handed up
+// with the first page, never read as the end of the days.
+func TestACommitPageThatAlwaysTimesOutIsHandedUp(t *testing.T) {
+	t.Parallel()
+	first := []any{commitRepoJSON("octocat/busy", 160, pagedStart, 100, true, "MTAw")}
+	p := newPagedAccount(t, first, func(map[string]any) (string, int) { return "", http.StatusBadGateway })
+	points, err := Account{Login: "octocat"}.Collect(ctx(t), p.f.Client, testNow)
+	if _, tooLarge := errors.AsType[*ghapi.TooLargeError](err); !tooLarge {
+		t.Fatalf("err = %v, want GitHub's timeout handed up", err)
+	}
+	var sizes []string
+	for _, v := range p.pageVars {
+		sizes = append(sizes, fmt.Sprint(v["first"]))
+	}
+	if strings.Join(sizes, " ") != "100 50 25 12 6" {
+		t.Errorf("asked at %v, want each half down to the floor", sizes)
+	}
+	if got := len(dayRowsOf(points, "octocat/busy")); got != 100 {
+		t.Errorf("%d days written, want the first page's 100", got)
 	}
 }

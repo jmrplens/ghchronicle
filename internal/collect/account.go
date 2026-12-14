@@ -788,7 +788,7 @@ func privateFields(p profileREST, fields map[string]any) {
 // gh_account.packages beside four gh_package rows. Six requests an hour, and
 // GitHub answers an unchanged list with a free 304.
 //
-// A failure keeps GraphQL's count, for the reason followingCount gives: the
+// A failure keeps GraphQL's count, for the reason profile gives: the
 // calendar is already in hand and a flaky listing must not cost the sweep
 // the one thing that exists nowhere else. The larger of the two wins, so a
 // registry that GraphQL can count is never under-counted by a listing that
