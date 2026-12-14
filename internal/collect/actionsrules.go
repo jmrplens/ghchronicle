@@ -124,12 +124,12 @@ func (ar ActionsRules) Collect(ctx context.Context, c *ghapi.Client, repo Repo, 
 		})
 
 		var detail actionsPolicyDetail
-		if _, _, err := ar.Refusals.GetJSON(ctx, c, prefix+"/"+id, &detail, ""); err != nil {
+		if _, _, readErr := ar.Refusals.GetJSON(ctx, c, prefix+"/"+id, &detail, ""); readErr != nil {
 			// A policy deleted between the two reads, or one this endpoint
 			// does not serve, is a ruleset without rules today, not a
 			// failure. Anything else is, and the ruleset row still stands.
-			if !isSkippable(err) {
-				failed = append(failed, fmt.Errorf("actions policy %s: %w", id, err))
+			if !isSkippable(readErr) {
+				failed = append(failed, fmt.Errorf("actions policy %s: %w", id, readErr))
 			}
 			continue
 		}

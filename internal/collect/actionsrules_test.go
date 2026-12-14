@@ -167,7 +167,11 @@ func TestEveryPageOfPoliciesIsRead(t *testing.T) {
 				"source_type": "Organization", "updated_at": "2026-08-08T00:00:00Z",
 			})
 		}
-		b, _ := json.Marshal(listed)
+		// Called from the server's goroutine, where only Error may report.
+		b, err := json.Marshal(listed)
+		if err != nil {
+			t.Error(err)
+		}
 		return b
 	}
 	f.handle(actionsPoliciesPath, func(w http.ResponseWriter, r *http.Request) {
