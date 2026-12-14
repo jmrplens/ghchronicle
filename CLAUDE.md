@@ -299,7 +299,9 @@ reshape is recorded applied there, whoever first wrote them, as for a move
 record is held back (`Undecided`, `AskInstants`). Every store that keeps rows
 is built in the old shape (`oldShaped`), the dumps in the new. A pinned entry
 naming a tag a reshape made a field is asked of the field where that reshape is
-settled (`askedAs`), and the tag table of Graphite keeps the reshaped tags.
+settled (`askedAs`), which is only done for its `Author` and which
+`TestTheRegistryHoldsTogether` takes from a later release's reshape
+(`reshapedLater`), and the tag table of Graphite keeps the reshaped tags.
 
 InfluxDB 3's rewrite engine (`internal/teardown/move_influx.go`) is the one way
 rows leave or move there: every kept row of the table is spooled as gzipped
