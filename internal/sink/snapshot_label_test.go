@@ -13,7 +13,7 @@ import (
 // reading kept, a value of its series and not its key. A milestone read open
 // and then, in the next batch, closed leaves one series in the OTLP sink's
 // republished state and one sample of each metric on the exporter's page,
-// labelled closed under the label's old name, state. A count keeps one series
+// labeled closed under the label's old name, state. A count keeps one series
 // per label value on purpose: the Dependabot alerts by state stay two.
 func TestASnapshotLabelIsAValueNotASeries(t *testing.T) {
 	t.Parallel()

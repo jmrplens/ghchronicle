@@ -664,6 +664,19 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 	refilledAfterTheDrops(t, sql, earlier, 6)
 }
 
+// afterTheReshape is what a SQL file holds after the one DO block that
+// reshapes the milestones, which it starts with.
+func afterTheReshape(t *testing.T, sql string) string {
+	t.Helper()
+	reshape, after, reshaped := strings.Cut(sql, "\n$ghchronicle_reshape$;\n")
+	if !reshaped || !strings.HasPrefix(reshape, "DO $ghchronicle_reshape$\n") ||
+		strings.Count(reshape, `TABLE "`) != strings.Count(reshape, `TABLE "gh_milestone"`) ||
+		!strings.Contains(reshape, `DROP COLUMN IF EXISTS "state"`) {
+		t.Fatalf("the moves are not followed by the one reshape of the milestones:\n%.2400s", sql)
+	}
+	return after
+}
+
 // refilledAfterTheDrops is refilledAfterTheDrop for a file that held
 // earlier and gets comments back. The drops come in the registry's order,
 // and every statement after them is about one of the three tables.
@@ -680,13 +693,7 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	if !dropped {
 		t.Fatalf("the SQL file does not hold what it held followed by the three drops and the two moves:\n%.1600s", sql)
 	}
-	reshape, afterReshape, reshaped := strings.Cut(after, "\n$ghchronicle_reshape$;\n")
-	if !reshaped || !strings.HasPrefix(reshape, "DO $ghchronicle_reshape$\n") ||
-		strings.Count(reshape, `TABLE "`) != strings.Count(reshape, `TABLE "gh_milestone"`) ||
-		!strings.Contains(reshape, `DROP COLUMN IF EXISTS "state"`) {
-		t.Fatalf("the moves are not followed by the one reshape of the milestones:\n%.2400s", after)
-	}
-	after = afterReshape
+	after = afterTheReshape(t, after)
 	const pruneEnd = "\n$ghchronicle_prune$;\n"
 	block, rest, pruned := strings.Cut(after, pruneEnd)
 	if !pruned || !strings.HasPrefix(block, "DO $ghchronicle_prune$\n") ||
