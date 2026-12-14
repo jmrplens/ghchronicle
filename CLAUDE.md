@@ -131,15 +131,18 @@ row stays for ever. `state` on the alert rows became the field `alert_state`,
 `prerelease` is a field on `gh_release_published` because a pre-release is
 promoted in place, and since 2.6.1 whether a discussion comment is the
 accepted answer is only the `answers` field, where `is_answer` was also a
-tag. A tag moved to a field takes a new name or an existing field that says
-the same, because a store that holds the tag column refuses a field of that
-name: since 2.12.0 `gh_commit`'s `author`, the account GitHub matched the
-commit's email to or the name git recorded, is `commit_author`, since GitHub
-changes the match after the commit (one commit of jmrplens/gitlab-mcp-server
-was stored as `bfs2021` and again as `zgy`), and `branch` is `default_branch`.
-The exporter can keep the old name as the label, a rule's `labelAs`, so a
-series does not change name at the upgrade: `commit_author` is the label
-`author`. Until `-migrate -yes` reshapes a store, its rows from before the
+tag. A daily snapshot is no exception: its row is rewritten all day, so a tag
+that changes within the day doubles that day; `gh_milestone.state` did on 7
+days of 9 closes and is the field `milestone_state` since 2.12.0. A tag moved
+to a field takes a new name or an existing field that says the same, because a
+store that holds the tag column refuses a field of that name: since 2.12.0
+`gh_commit`'s `author`, the account GitHub matched the commit's email to or the
+name git recorded, is `commit_author`, since GitHub changes the match after the
+commit (one commit of jmrplens/gitlab-mcp-server was stored as `bfs2021` and
+again as `zgy`), and `branch` is `default_branch`. The exporter can keep the
+old name as the label, a rule's `labelAs`, so a series does not change name at
+the upgrade: `commit_author` is the label `author` and `milestone_state` the
+label `state`. Until `-migrate -yes` reshapes a store, its rows from before the
 upgrade hold the old tag alone and the table may lack the new field, so a SQL
 panel reads the two together (`commitsRead` and `commitAuthor`, as `runsRead`
 does for `jobless`), and Elasticsearch's terms, which read one field, leave
@@ -806,7 +809,14 @@ Elasticsearch buckets a missing url under.
 and Elasticsearch are all pushed to. The Prometheus exporter still exists for the
 dashboard checker, but production feeds Prometheus through its OTLP receiver.
 A gauge pushed once is invisible to an instant query five minutes later, so
-the OTLP sink republishes the current state on `repeat`. The
+the OTLP sink republishes the current state on `repeat`. A label on a
+snapshot rule (`keepLast`) is a value of the series, not its key
+(`sink.currentKey`): a milestone that closes, or a contributor renamed,
+replaces its series in the republished state and on the exporter's page,
+where up to 2.11.0 the old one stayed beside it, for a day on the exporter's
+page (`Prom.Stale`) and until a restart in the OTLP sink's state; `labelAs`
+publishes a field under the label the tag it replaced had, `milestone_state`
+as `state`, so no series changes at the upgrade. The
 Reducer also publishes `total`, a running distinct-item count per series,
 which is what lets a Prometheus dashboard say "per day" through `increase()`.
 

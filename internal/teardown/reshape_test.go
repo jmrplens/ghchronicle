@@ -133,6 +133,61 @@ func TestTheOrderOfAnOldTagRanksBeforeItSortsAsAString(t *testing.T) {
 	}
 }
 
+// The 3.5.0 milestone's day of 2026-11-14 as production held it: read open
+// by the day's first pass and closed by a later one at 14:48:01, both kept at
+// the day's 00:00. The closed row equals the next day's field by field.
+var (
+	milestoneOpen = map[string]any{
+		"state": "OPEN", "progress": 62.264150943396224, "issues": int64(125), "pull_requests": int64(87),
+	}
+	milestoneClosed = map[string]any{
+		"state": "CLOSED", "progress": 100.0, "issues": int64(49), "pull_requests": int64(87),
+		"seconds_to_close": int64(1373999),
+	}
+)
+
+// milestoneDay is one of those two rows, with the tags 2.11.0 wrote.
+func milestoneDay(fields map[string]any) Row {
+	cols := map[string]any{
+		"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+		"milestone": "3.5.0",
+	}
+	maps.Copy(cols, fields)
+	return reshapeRow(time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC), cols)
+}
+
+// TestADoubledMilestoneDayKeepsItsClosedReading: the registry's order ranks
+// CLOSED over OPEN, which as strings sort the other way, so the day keeps
+// the closed row, its progress, its issues and the close time only it
+// carries, whichever of the two the store hands over first.
+func TestADoubledMilestoneDayKeepsItsClosedReading(t *testing.T) {
+	t.Parallel()
+	spec := ReshapeSpec{
+		Measurement: "gh_milestone", OldTags: []string{"state"}, Carry: map[string]string{"state": "milestone_state"},
+		Order: map[string][]string{"state": {"OPEN", "CLOSED"}},
+		Tags:  []string{"full_name", "milestone", "owner", "repo"},
+	}
+	want := map[string]any{
+		"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+		"milestone": "3.5.0", "milestone_state": "CLOSED", "progress": 100.0, "issues": int64(49),
+		"pull_requests": int64(87), "seconds_to_close": int64(1373999),
+	}
+	for _, rows := range [][]Row{
+		{milestoneDay(milestoneOpen), milestoneDay(milestoneClosed)},
+		{milestoneDay(milestoneClosed), milestoneDay(milestoneOpen)},
+	} {
+		got, err := reshapeFold(spec, rows, spec.Tags)
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Columns, want) {
+			t.Errorf("the doubled day became %v (%v), want %v", got, err, want)
+		}
+	}
+	spec.Order = nil
+	if got, _ := reshapeFold(spec, []Row{milestoneDay(milestoneOpen), milestoneDay(milestoneClosed)},
+		spec.Tags); got[0].Columns["milestone_state"] != "OPEN" {
+		t.Errorf("without the order the day kept %v, and the order would be needed for nothing", got[0].Columns)
+	}
+}
+
 func TestAFoldOfStoredRowsSumsCountsAndJoinsValues(t *testing.T) {
 	t.Parallel()
 	spec := ReshapeSpec{
@@ -296,6 +351,7 @@ func agreementRows(spec ReshapeSpec) []Row {
 			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "milestone": "2", "state": "OPEN", "n": int64(4)}),
 			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "milestone": "3", "state": "A", "n": int64(5)}),
 			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "milestone": "3", "state": "B", "n": int64(6)}),
+			milestoneDay(milestoneOpen), milestoneDay(milestoneClosed),
 		}
 	case "gh_star":
 		return []Row{
@@ -440,6 +496,8 @@ func createOldTable(ctx context.Context, conn *pgx.Conn, table string, rows []Ro
 			switch v.(type) {
 			case int64:
 				types[k] = "BIGINT"
+			case float64:
+				types[k] = "DOUBLE PRECISION"
 			case bool:
 				types[k] = "BOOLEAN"
 			default:

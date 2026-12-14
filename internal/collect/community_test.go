@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -356,8 +357,9 @@ func TestPlanning(t *testing.T) {
 	}
 
 	open := find(t, points, "gh_milestone", map[string]string{"milestone": "v2.0"})
-	if open.Tags["state"] != "OPEN" || !open.Time.Equal(day) {
-		t.Errorf("open milestone = %v at %s", open.Tags, open.Time)
+	if fmt.Sprint(open.Tags) != "map[full_name:octocat/hello-world milestone:v2.0 owner:octocat repo:hello-world]" ||
+		open.Fields["milestone_state"] != "OPEN" || !open.Time.Equal(day) {
+		t.Errorf("open milestone = %v %v at %s, want its state a field and no tag", open.Tags, open.Fields, open.Time)
 	}
 	due := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	if fieldInt(t, open, "days_to_due") != int64(due.Sub(testNow).Hours()/24) || open.Fields["progress"] != 37.5 {
@@ -367,10 +369,54 @@ func TestPlanning(t *testing.T) {
 		t.Error("an open milestone has no close time")
 	}
 	closed := find(t, points, "gh_milestone", map[string]string{"milestone": "v1.2"})
+	if _, tagged := closed.Tags["state"]; tagged || closed.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("closed milestone = %v %v, want its state the field milestone_state", closed.Tags, closed.Fields)
+	}
 	created := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	closedAt := time.Date(2026, 8, 10, 9, 30, 0, 0, time.UTC)
 	if fieldInt(t, closed, "seconds_to_close") != int64(closedAt.Sub(created).Seconds()) {
 		t.Errorf("seconds_to_close = %v", closed.Fields["seconds_to_close"])
+	}
+}
+
+// TestAMilestoneClosedInTheDayIsOneRow: the day's row of a milestone is
+// rewritten by every pass of the day, and a milestone closed between two of
+// them is the same row, closed, never a second row beside the open one, which
+// is what a state tag made of 7 of the 9 closes stored in production.
+func TestAMilestoneClosedInTheDayIsOneRow(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	var closed atomic.Bool
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		state, closedAt := "OPEN", "null"
+		if closed.Load() {
+			state = "CLOSED"
+			closedAt = `"2026-11-14T14:48:01Z"`
+		}
+		_, _ = fmt.Fprintf(w, `{"data":{"repository":{"labels":{"nodes":[]},"milestones":{"nodes":[{
+			"title":"3.5.0","state":%q,"createdAt":"2026-10-29T13:08:22Z","closedAt":%s,
+			"progressPercentage":62.26,"issues":{"totalCount":125},"pullRequests":{"totalCount":87}}]}}}}`,
+			state, closedAt)
+	})
+	morning := time.Date(2026, 11, 14, 6, 0, 0, 0, time.UTC)
+	first, err := Planning{}.Collect(ctx(t), f.Client, testRepo, morning)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Store(true)
+	second, err := Planning{}.Collect(ctx(t), f.Client, testRepo, morning.Add(12*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("the two passes wrote %d and %d milestones, want one each", len(first), len(second))
+	}
+	if a, b := sink.Identity(first[0]), sink.Identity(second[0]); a != b {
+		t.Errorf("the milestone closed in the day is two rows:\n%s\n%s", a, b)
+	}
+	if first[0].Fields["milestone_state"] != "OPEN" || second[0].Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the two passes say %v and %v, want OPEN and then CLOSED",
+			first[0].Fields["milestone_state"], second[0].Fields["milestone_state"])
 	}
 }
 

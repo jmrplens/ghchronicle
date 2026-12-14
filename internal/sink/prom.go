@@ -104,7 +104,7 @@ func (p *Prom) Write(_ context.Context, points []Point) (int, error) {
 				continue // a string field has no place in an exposition page
 			}
 			name := metricName(pt.Measurement, field)
-			key := name + "|" + labelKey(pt.Tags)
+			key := name + "|" + currentKey(pt)
 			p.samples[key] = sample{name: name, labels: pt.Tags, value: v, seen: now}
 		}
 	}

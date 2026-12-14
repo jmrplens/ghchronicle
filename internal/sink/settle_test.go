@@ -384,3 +384,81 @@ func TestAJoinedFieldOfAFoldIsEveryMembersValue(t *testing.T) {
 		t.Errorf("a joined fold is %v, want every login but (none), sorted, and the count", row.Fields)
 	}
 }
+
+// TestAMilestoneGoesToAStoreNotYetReshapedWithItsStateTag: a store that
+// still holds gh_milestone keyed by its state is handed each milestone with
+// the tag put back from milestone_state and the field kept, so the day's row
+// a 2.12.0 sweep rewrites is the row 2.11.0 wrote there, not a second one
+// beside it; a store reshaped is handed the four tags alone.
+func TestAMilestoneGoesToAStoreNotYetReshapedWithItsStateTag(t *testing.T) {
+	t.Parallel()
+	milestone := Point{
+		Measurement: "gh_milestone", Time: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
+		Tags: map[string]string{
+			"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+			"milestone": "3.5.0",
+		},
+		Fields: map[string]any{"milestone_state": "CLOSED", "progress": 100.0, "issues": 49},
+	}
+	old, reshaped := &recorder{name: "influxdb"}, &recorder{name: "postgres"}
+	held := Settle(old, nil).(*Settled)
+	held.Shape(map[string]map[string]string{"gh_milestone": {"state": "milestone_state"}})
+	for _, s := range []Sink{held, Settle(reshaped, nil)} {
+		if _, err := s.Write(context.Background(), []Point{milestone}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := old.writes[0][0]; got.Tags["state"] != "CLOSED" || got.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the store not reshaped got %v %v, want the state tag back and the field kept", got.Tags, got.Fields)
+	}
+	if got := reshaped.writes[0][0]; len(got.Tags) != 4 || got.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the store reshaped got %v %v, want the four tags and the field", got.Tags, got.Fields)
+	}
+	if milestone.Tags["state"] != "" {
+		t.Error("putting the tag back changed the point the other sinks are handed")
+	}
+}
+
+// TestAStoreNotYetReshapedStillDoublesAMilestoneClosedInTheDay: the tag put
+// back makes a 2.12.0 row the row 2.11.0 wrote, and so it makes the day a
+// milestone closes after the day's first pass two rows there, open and
+// closed, as 2.11.0 did, until -migrate -yes folds them; a store reshaped
+// rewrites one. The upgrading page says so, and this is what it rests on.
+func TestAStoreNotYetReshapedStillDoublesAMilestoneClosedInTheDay(t *testing.T) {
+	t.Parallel()
+	pass := func(state string) Point {
+		return Point{
+			Measurement: "gh_milestone", Time: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
+			Tags: map[string]string{
+				"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+				"milestone": "3.5.0",
+			},
+			Fields: map[string]any{"milestone_state": state},
+		}
+	}
+	old, reshaped := &recorder{name: "influxdb"}, &recorder{name: "postgres"}
+	held := Settle(old, nil).(*Settled)
+	held.Shape(map[string]map[string]string{"gh_milestone": {"state": "milestone_state"}})
+	for _, s := range []Sink{held, Settle(reshaped, nil)} {
+		for _, state := range []string{"OPEN", "CLOSED"} {
+			if _, err := s.Write(context.Background(), []Point{pass(state)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	identities := func(r *recorder) map[string]bool {
+		out := map[string]bool{}
+		for _, batch := range r.writes {
+			for _, p := range batch {
+				out[Key(p)] = true
+			}
+		}
+		return out
+	}
+	if got := identities(old); len(got) != 2 {
+		t.Errorf("the store not reshaped got %d identities for the day, want 2, open and closed: %v", len(got), got)
+	}
+	if got := identities(reshaped); len(got) != 1 {
+		t.Errorf("the store reshaped got %d identities for the day, want 1: %v", len(got), got)
+	}
+}

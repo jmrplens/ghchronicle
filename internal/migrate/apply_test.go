@@ -105,23 +105,25 @@ func TestApplyingRecordsEachItemAndRefillsOnlyWhatItCleared(t *testing.T) {
 		"influxdb:" + scanning, "influxdb:" + comments, "telegraf:" + comments, "telegraf:" + alerts,
 		"telegraf:" + stars, "telegraf:" + jobsMoved, "telegraf:" + runsMoved,
 		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars,
-		"telegraf:" + commitReshape.ID, "telegraf:" + daysShaped, "telegraf:" + runsPruned,
+		"telegraf:" + commitReshape.ID, "telegraf:" + daysShaped, "telegraf:" + milestones,
+		"telegraf:" + runsPruned,
 	}
 	wantFailed := []string{
 		"sql:" + comments, "sql:" + alerts, "sql:" + stars, "sql:" + jobsMoved, "sql:" + runsMoved,
-		"postgres:" + scanning, "sql:" + commitReshape.ID, "sql:" + daysShaped, "sql:" + runsPruned,
+		"postgres:" + scanning, "sql:" + commitReshape.ID, "sql:" + daysShaped, "sql:" + milestones,
+		"sql:" + runsPruned,
 	}
 	if !slices.Equal(ok, wantOK) || !slices.Equal(failed, wantFailed) {
 		t.Errorf("applied %v and failed %v, want %v and %v", ok, failed, wantOK, wantFailed)
 	}
 	// Once after each item a store was handed, once more before each of
-	// those that owes a refill, which is every one but Telegraf's eight, its
-	// two moves, its two reshapes and its prune among them since none reads
-	// anything again, and once when the refill ended and was no longer owed. The SQL
-	// file's are handed to no store: this build has no way to bring it
-	// along.
+	// those that owes a refill, which is every one but Telegraf's nine, its
+	// two moves, its three reshapes and its prune among them since none reads
+	// anything again, and once when the refill ended and was no longer
+	// owed. The SQL file's are handed to no store: this build has no way to
+	// bring it along.
 	handed := len(wantOK) + 1
-	if want := handed + (handed - 8) + 1; saves != want {
+	if want := handed + (handed - 9) + 1; saves != want {
 		t.Errorf("the state file was saved %d times, want %d", saves, want)
 	}
 	for _, id := range wantOK {

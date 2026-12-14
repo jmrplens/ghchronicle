@@ -390,6 +390,28 @@ var Registry = []Migration{
 			"deleted, beside the new fields listed and hidden, and the rows of forks deleted before the " +
 			"upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them",
 	},
+	// A daily snapshot is rewritten all day, so a tag that changes within
+	// the day doubles that day. Measured on 2026-12-14 against production:
+	// 620 rows over 88 days of one repository's 12 milestones, and 7
+	// (full_name, milestone, day) keys held an OPEN and a CLOSED row at one
+	// 00:00, 7 of the 9 closes stored. On all 7 the CLOSED row equals the
+	// next day's row field by field, and no milestone ever reopened, so the
+	// closed row is the day's last reading; but CLOSED sorts before OPEN, so
+	// the fold is told the order. GitHub serves today's state of a
+	// milestone and no day's progress, so a clear and a refill would lose
+	// the 88 days.
+	{
+		ID: "2.12.0/gh_milestone/state", Release: release2120,
+		Measurement: "gh_milestone", Kind: Reshape,
+		OldTags: []string{"state"}, Families: []string{"planning"},
+		Account: "owner", Item: []string{"full_name", "milestone"}, Reach: Current,
+		Carry: map[string]string{"state": "milestone_state"},
+		Order: map[string][]string{"state": {"OPEN", "CLOSED"}},
+		Why: "state was a tag on a row rewritten all day, so a milestone closed after the day's first " +
+			"pass was written under both states at one 00:00 (7 days here); it is the field " +
+			"milestone_state now, each row rewritten where it is and a doubled day kept as closed, " +
+			"since GitHub serves today's state and no day's",
+	},
 }
 
 // MigrationFold is the fold a Reshape entry declares of its own.

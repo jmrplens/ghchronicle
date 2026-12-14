@@ -259,13 +259,15 @@ const (
 	runsMoved  = "2.10.0/gh_workflow_run/instant"
 	runsPruned = "2.11.0/gh_workflow_run/superseded"
 	daysShaped = "2.12.0/gh_contribution_day_repo/private"
+	milestones = "2.12.0/gh_milestone/state"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
 // history. Nothing is pending in a store that can be asked. The move of runs
-// and jobs, the prune of runs and the reshapes of the commits and of the
-// commit days stay pending in the SQL file and Telegraf, which cannot be asked:
+// and jobs, the prune of runs and the reshapes of the commits, the commit
+// days and the milestones stay pending in the SQL file and Telegraf, which
+// cannot be asked:
 // a new state file and a new file say nothing of the store they are replayed
 // into or feed, and the Action starts every run on both. Graphite keeps the
 // old shape of a reshape for good, which the plan only notes.
@@ -299,7 +301,7 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "10 pending, 2 noted. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "12 pending, 3 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }

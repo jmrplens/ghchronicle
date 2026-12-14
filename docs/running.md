@@ -2935,7 +2935,7 @@ rewrites each stored row where it is: each old tag is written as the field
 that replaces it, and two rows the new identity makes one are folded into
 one. The row already in the new shape is kept, and otherwise the row whose
 old tags sort last, or rank last where the change names an order of their
-values; a measurement whose rows count several items is summed, and the
+values, as a milestone's state names closed over open; a measurement whose rows count several items is summed, and the
 values it joins are joined. Nothing is read again from GitHub, so a reshape
 keeps what GitHub no longer serves, the checks of older commits among them.
 
@@ -3866,6 +3866,40 @@ repository since deleted is in no year GitHub lists, so it keeps the private
 row. "Commits the profile hides" reads the field, and the tag of a row that
 lacks it, in InfluxDB, PostgreSQL and Elasticsearch in either shape. Graphite's
 panel is unchanged.
+
+#### A milestone's state is a field
+
+`gh_milestone` is a daily snapshot, its row rewritten by every `planning` pass
+of the day, and its `state` was a tag, so a milestone closed after the day's
+first pass was written that day twice, open and closed, both kept. Production
+held 620 rows over 88 days on 2026-12-14, and of the 9 milestones closed while
+stored, 7 were written twice on the day they closed. Since 2.12.0 the state is the field
+`milestone_state`, and the stored rows are rewritten in place by
+`2.12.0/gh_milestone/state`, a reshape: 620 rows become 613. A doubled day
+keeps its closed row, which on every one of the 7 equalled the next day's row
+field by field, the day's last reading. A milestone closed and reopened in one
+UTC day, which none here was, would keep that day as closed.
+
+Like every reshape it is never applied on its own: stop the service, run
+`-migrate` to see it pending, `-migrate -yes` to apply it, and start again.
+Until then a store that still holds the old shape is sent `state` back as a
+tag beside the field, so a 2.12.0 row is the row 2.11.0 wrote there and not a
+second one beside it; a milestone closed after the day's first pass is still
+written that day twice there, open and closed, which the reshape folds. The
+Milestones table of InfluxDB 3 and of PostgreSQL fails until a 2.12.0
+`planning` pass writes the column `milestone_state`: up to six hours, the
+family's cadence, after its last 2.11.0 pass, and up to two and a half hours
+more while it waits its turn behind the other slow families. Where no
+milestone is written again, its repository no longer collected or its
+milestones deleted, it fails until `-migrate -yes`. The stop, `-migrate -yes`,
+start order avoids it, since the rewrite writes the column on every row. A row
+2.11.0 wrote that no reshape has rewritten shows an empty State in InfluxDB 3,
+PostgreSQL and Elasticsearch when it is its milestone's newest in the range.
+Prometheus keeps the
+label `state`, now a value of each milestone's one series, so a milestone that
+closes while the process runs replaces its open series rather than being
+listed twice. Graphite and InfluxDB 2 keep the old shape, as for every
+reshape, and their doubled days with it.
 
 > **What else changed**
 >

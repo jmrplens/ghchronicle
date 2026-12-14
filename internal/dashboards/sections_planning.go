@@ -33,7 +33,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		" WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
 	miles := `SELECT milestone AS "Milestone", progress AS "Progress", repo AS "Repository",` +
-		` state AS "State", issues AS "Issues",` +
+		` milestone_state AS "State", issues AS "Issues",` +
 		` pull_requests AS "Pull requests", url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
 		" FROM gh_milestone WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
@@ -74,17 +74,23 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 	milesGR, milesGRtf := gTbl(topRows(rp(ms, "progress"), 25,
 		gn(ms, "repo"), gn(ms, "milestone"), gn(ms, "state")),
 		"Milestone", []col{{"lastNotNull", "Progress"}})
-	milesES, milesEStf := esTbl(ms, append(b.tmRepo(50), b.tm("milestone", 25), b.tm("state", 5), b.tmURL()),
+	// Each milestone, then its newest document, whose state is read below
+	// it, as Work elsewhere reads an item's: bucketed by state, a range
+	// holding a close listed the milestone twice, once open and once
+	// closed. A document 2.11.0 wrote carries no milestone_state and stays
+	// in the table with an empty State.
+	milesES, milesEStf := esTbl(ms, append(b.tmRepo(50), b.tm("milestone", 25), b.newestDoc(),
+		b.tmURL("milestone_state"), b.tmURL()),
 		[]any{b.mNewest("progress", "issues", "pull_requests")},
 		[]named{
 			{panelRepoField, "Repository"},
 			{"milestone.keyword", "Milestone"},
-			{"state.keyword", "State"},
+			{"milestone_state.keyword", "State"},
 			{"url.keyword", "Link"},
 			{"progress", "Progress"},
 			{"issues", "Issues"},
 			{"pull_requests", planningPullRequests},
-		}, []string{ESF}, hideColumns(panelFullNameField))
+		}, []string{ESF}, hideColumns(panelFullNameField, panelESTime))
 
 	// Neither store can subtract the row's own date from now, so both show
 	// the static number instead: how long after the fork its last push came.
