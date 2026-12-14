@@ -17,8 +17,10 @@ import (
 // Account collects everything about the person rather than a repository.
 //
 // It is two GraphQL queries, a point each, beside the REST requests for the
-// follow count, which GraphQL gets wrong (see followingCount), and for the
-// packages, which GraphQL does not see (see packageCount). The first is the
+// profile, whose follow count GraphQL gets wrong and whose private numbers it
+// does not serve (see profile), and for the packages, which GraphQL does not
+// see (see packageCount); and one more point for each further hundred commit
+// days a repository has in the trailing year (see moreCommitDays). The first is the
 // contribution calendar, every contribution total, the per-repository
 // breakdown, the pinned items, the profile flags and the whole sponsors block:
 // measured against the live API, one point out of 5000, where the same data
@@ -27,6 +29,12 @@ import (
 // year the calendar spans (see shadesQuery).
 type Account struct {
 	Login string
+	// Walk is how far the sponsors activity log is read: its newest hundred,
+	// which the account query carries, unless a backfill walks it all.
+	Walk Walk
+	// Warn is told what is missing with nothing failing: a window whose
+	// commit breakdown met GitHub's hundred repositories.
+	Warn func(msg string, args ...any)
 }
 
 // accountQuery is one query for everything the account family reads, in parts
@@ -35,7 +43,10 @@ type Account struct {
 // four parts, each its own contributionsCollection, which GraphQL merges into
 // one field when they are asked together.
 var accountQuery = partedQuery{
-	decls: map[string]string{"login": gqlString},
+	// Named so a fake can tell it from the history query, which also asks a
+	// contributionsCollection of a range.
+	name:  "account",
+	decls: map[string]string{"login": gqlString, "from": gqlDateTime, "to": gqlDateTime},
 	open:  "  user(login: $login) {", close: "  }", shared: []string{"login"},
 	parts: []queryPart{
 		{selection: `    login createdAt
@@ -89,6 +100,9 @@ var accountQuery = partedQuery{
         sponsorEntity { ... on User { login } ... on Organization { login } }
         tier { name monthlyPriceInCents }
       }
+    }
+    sponsorsActivities(` + sponsorsActivityArgs + `first: 100) {
+      ` + sponsorsActivitySelection + `
     }`},
 		{selection: `    lists(first: 100) {
       totalCount
@@ -110,15 +124,26 @@ var accountQuery = partedQuery{
       totalRepositoriesWithContributedPullRequests
       totalRepositoriesWithContributedPullRequestReviews
     }`},
-		{selection: `    contributionsCollection {
+		// The commit days are asked of an explicit window, the trailing year
+		// to the second in UTC, and not of the default collection the other
+		// parts read, which ends on the viewer's local date: a repository's
+		// days come a hundred at a time, and the cursor of the next hundred
+		// is an offset into this window's list (see moreCommitDays), so the
+		// page after it has to ask the very same bounds. The alias keeps it
+		// apart from the default collection, which GraphQL refuses to merge
+		// with arguments that differ, and the commit totals of
+		// gh_contribution_repo are read from it so that they and the days
+		// they are compared with count one window.
+		{selection: `    commitDays: contributionsCollection(from: $from, to: $to) {
       commitContributionsByRepository(maxRepositories: 100) {
         repository { nameWithOwner isPrivate }
         contributions(first: 100) {
           totalCount
+          pageInfo { hasNextPage endCursor }
           nodes { occurredAt commitCount }
         }
       }
-    }`},
+    }`, vars: []string{"from", "to"}},
 		{selection: `    contributionsCollection {
       issueContributionsByRepository(maxRepositories: 100) {
         repository { nameWithOwner }
@@ -133,12 +158,16 @@ var accountQuery = partedQuery{
         contributions { totalCount }
       }
     }`},
-		{selection: `    contributionsCollection {
+		// The repositories created, of the same window as the commit days and
+		// for the same reason: past a hundred, the next page's cursor is an
+		// offset into it (see moreCreated).
+		{selection: `    created: contributionsCollection(from: $from, to: $to) {
       repositoryContributions(first: 100) {
         totalCount
+        pageInfo { hasNextPage endCursor }
         nodes { occurredAt repository { nameWithOwner isFork isPrivate } }
       }
-    }`},
+    }`, vars: []string{"from", "to"}},
 	},
 }
 
@@ -298,25 +327,37 @@ type contributionRepos []struct {
 // The sub-connection is one node per repository per day, and it is what turns
 // the account-wide green calendar into "which repository was that green
 // square". Asking for it changed nothing about the cost: measured against the
-// live API on 2026-09-10, cost 1, 39 repositories, 534 daily rows, hasNextPage
-// false on every one.
+// live API on 2026-09-10, cost 1, 39 repositories, 534 daily rows.
+//
+// It comes a hundred days at a time, the largest page GraphQL serves, and a
+// busy repository has more: on 2026-12-14 five repositories of this account
+// had more than a hundred commit days in the trailing year, and every year
+// from 2022 to 2025 had one or two, so moreCommitDays reads the rest.
 //
 // The repository's own owner comes back as the prefix of nameWithOwner in
 // every one of those 39, so ownership is cut out of the name rather than
 // asked for a second time.
-type commitContributionRepos []struct {
+type commitContributionRepos []commitContributionRepo
+
+// commitContributionRepo is one repository's commit days in a window, as many
+// of them as the pages read so far.
+type commitContributionRepo struct {
 	Repository struct {
 		NameWithOwner string `json:"nameWithOwner"`
 		IsPrivate     bool   `json:"isPrivate"`
 	} `json:"repository"`
 	Contributions struct {
-		TotalCount int `json:"totalCount"`
-		Nodes      []struct {
-			// A string, not a time.Time, on purpose. See commitDayPoints.
-			OccurredAt  string `json:"occurredAt"`
-			CommitCount int    `json:"commitCount"`
-		} `json:"nodes"`
+		TotalCount int         `json:"totalCount"`
+		PageInfo   pageInfo    `json:"pageInfo"`
+		Nodes      []commitDay `json:"nodes"`
 	} `json:"contributions"`
+}
+
+// commitDay is one repository's commits of one day.
+type commitDay struct {
+	// A string, not a time.Time, on purpose. See commitDayPoints.
+	OccurredAt  string `json:"occurredAt"`
+	CommitCount int    `json:"commitCount"`
 }
 
 // repoTotal is one repository and one number, which is all
@@ -325,18 +366,16 @@ type repoTotal struct {
 	name  string
 	total int
 	// days is how many distinct days the breakdown returned, and only the
-	// commit connection is asked for it. The daily rows stop at a hundred,
-	// the largest page GraphQL serves, so a repository with commits on more
-	// than a hundred days in the window would lose the tail with nothing to
-	// show for it. This is what makes that ceiling visible.
+	// commit connection is asked for it.
 	days int
 	// dated is how many of those commits reached a dated row.
 	//
 	// contributions.totalCount counts commits and the nodes count days:
 	// measured on all 39 repositories of this account, the node counts sum
-	// exactly to totalCount. So total minus dated is precisely what the
-	// hundred-day page dropped, which is zero today and would otherwise be a
-	// silent loss on the backfill, where the window is a whole year.
+	// exactly to totalCount, and on 2026-12-14 the pages of every year from
+	// 2022 to 2026 added up to it too. So total minus dated is what a page
+	// that failed, or the hundred repositories GitHub lists of a window at
+	// most, left undated, and 0 otherwise.
 	dated int
 }
 
@@ -482,6 +521,15 @@ type accountUser struct {
 		Nodes      []starList `json:"nodes"`
 	} `json:"lists"`
 	Contributions contributionsCollection `json:"contributionsCollection"`
+	// CommitDays and Created are the trailing year asked by its bounds (see
+	// accountQuery), each under its own alias.
+	CommitDays struct {
+		ByRepository commitContributionRepos `json:"commitContributionsByRepository"`
+	} `json:"commitDays"`
+	Created struct {
+		RepositoryContributions createdRepos `json:"repositoryContributions"`
+	} `json:"created"`
+	SponsorsActivities sponsorsActivities `json:"sponsorsActivities"`
 }
 
 // sponsorsListing is the sponsors page an account publishes. It is null until
@@ -532,60 +580,74 @@ type contributionsCollection struct {
 	ReposWithPulls   int `json:"totalRepositoriesWithContributedPullRequests"`
 	ReposWithReviews int `json:"totalRepositoriesWithContributedPullRequestReviews"`
 
-	ByRepository        commitContributionRepos `json:"commitContributionsByRepository"`
-	IssuesByRepository  contributionRepos       `json:"issueContributionsByRepository"`
-	PullsByRepository   contributionRepos       `json:"pullRequestContributionsByRepository"`
-	ReviewsByRepository contributionRepos       `json:"pullRequestReviewContributionsByRepository"`
+	IssuesByRepository  contributionRepos `json:"issueContributionsByRepository"`
+	PullsByRepository   contributionRepos `json:"pullRequestContributionsByRepository"`
+	ReviewsByRepository contributionRepos `json:"pullRequestReviewContributionsByRepository"`
+}
 
-	RepositoryContributions struct {
-		TotalCount int `json:"totalCount"`
-		Nodes      []struct {
-			OccurredAt time.Time `json:"occurredAt"`
-			Repository struct {
-				NameWithOwner string `json:"nameWithOwner"`
-				IsFork        bool   `json:"isFork"`
-				IsPrivate     bool   `json:"isPrivate"`
-			} `json:"repository"`
-		} `json:"nodes"`
-	} `json:"repositoryContributions"`
+// createdRepos is the repositories an account created in a window, as the
+// account query and the history query both ask for them.
+type createdRepos struct {
+	TotalCount int           `json:"totalCount"`
+	PageInfo   pageInfo      `json:"pageInfo"`
+	Nodes      []createdNode `json:"nodes"`
+}
+
+// createdNode is one repository created, when it was.
+type createdNode struct {
+	OccurredAt time.Time `json:"occurredAt"`
+	Repository struct {
+		NameWithOwner string `json:"nameWithOwner"`
+		IsFork        bool   `json:"isFork"`
+		IsPrivate     bool   `json:"isPrivate"`
+	} `json:"repository"`
 }
 
 func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
+	from, to := trailingYear(now)
 	var res struct {
 		User accountUser `json:"user"`
 	}
-	if err := accountQuery.ask(ctx, c, map[string]any{"login": a.Login}, &res); err != nil {
+	vars := map[string]any{"login": a.Login, "from": from.Format(time.RFC3339), "to": to.Format(time.RFC3339)}
+	if err := accountQuery.ask(ctx, c, vars, &res); err != nil {
 		return nil, err
 	}
 	u := &res.User
 	base := map[string]string{"user": u.Login}
 	shade, shadeErr := shadesOf(ctx, c, a.Login, calendarYears(u))
 	days, unshaded := contributionDayPoints(u, shade, base)
+	commits, beyond, commitsErr := commitDaysOf(ctx, c, a.Login, from, to, u.CommitDays.ByRepository,
+		"trailing year", a.Warn)
+	created, createdErr := moreCreated(ctx, c, a.Login, from, to, u.Created.RepositoryContributions)
+	activities, activitiesErr := moreSponsorsActivities(ctx, c, a.Login, a.Walk, u.SponsorsActivities)
 
 	points := []sink.Point{
-		accountPoint(u, a.followingCount(ctx, c, u), packageCount(ctx, c, u), base, now),
+		accountPoint(u, a.profile(ctx, c, u), packageCount(ctx, c, u), base, now),
 		contributionsTotalPoint(u, base, now),
 	}
 	points = append(points, days...)
-	points = append(points, contributionRepoPoints(u, base, now)...)
-	points = append(points, commitDayPoints(u.Contributions.ByRepository, u.Login)...)
-	points = append(points, repoCreatedPoints(u, base)...)
+	points = append(points, contributionRepoPoints(u, commits, base, now)...)
+	points = append(points, commitDayPoints(slices.Concat(commits, beyond), u.Login)...)
+	points = append(points, repoCreatedPoints(created, base)...)
 	points = append(points, pinnedItemPoints(u, base, now)...)
 	points = append(points, profileFlagPoints(u, base, now)...)
 	points = append(points, sponsorshipPoints(u, base)...)
+	points = append(points, sponsorsActivityPoints(u.Login, activities, base)...)
 	points = append(points, sponsorsListingPoints(u, base, now)...)
 	points = append(points, starListPoints(u, base, now)...)
 	// Every point goes out with the failure, the days without a shade with
 	// their count: the runner writes what a failed family returned and the
 	// next pass, an hour later, asks again. Until then InfluxDB and the SQL
 	// stores keep the level they had, and Elasticsearch, which replaces the
-	// whole document, has none.
+	// whole document, has none. The same holds for a page of commit days, of
+	// creations or of the sponsors log that failed: every row is dated, so
+	// the next pass writes what this one left out.
 	var unshadedErr error
 	if len(unshaded) > 0 {
 		unshadedErr = fmt.Errorf("contribution calendar: no shade answered for %d days, %s to %s",
 			len(unshaded), unshaded[0], unshaded[len(unshaded)-1])
 	}
-	return points, errors.Join(shadeErr, unshadedErr)
+	return points, errors.Join(shadeErr, unshadedErr, commitsErr, createdErr, activitiesErr)
 }
 
 // starListPoints is the lists the account files its stars into, one row per
@@ -628,30 +690,82 @@ func starListPoints(u *accountUser, base map[string]string, now time.Time) []sin
 	return points
 }
 
-// followingCount is how many accounts the profile follows, people and
-// organizations both.
+// profileREST is the profile as REST serves it: the follow count, and the
+// numbers GitHub gives only the account itself.
 //
 // GraphQL's User.following is a connection of User, so it counts people and
 // silently drops the organizations the account follows. Measured in the same
 // minute with the same token: GraphQL says 4, GET /users/{login} says 9, and
 // GET /user/following lists those 9 as 4 users and 5 organizations. The
-// profile's own number is the REST one, and it costs a single request out of
-// five thousand an hour.
+// profile's own number is the REST one.
 //
-// Any failure of that request keeps the connection's count rather than
-// returning an error. The GraphQL answer is already in hand, and the runner
-// drops every point of a family whose collector fails: a flaky profile request
-// would otherwise cost the sweep the contribution calendar, which is the one
-// thing here that exists nowhere else. When the fallback happens, following
-// equals following_users, which is the tell that the profile was not reached.
-func (a Account) followingCount(ctx context.Context, c *ghapi.Client, u *accountUser) int {
-	var profile struct {
+// The private numbers are pointers, so a field the token's scopes do not
+// serve is left out of the row rather than written as 0.
+type profileREST struct {
+	Login             string `json:"login"`
+	Following         int    `json:"following"`
+	PrivateRepos      *int   `json:"total_private_repos"`
+	OwnedPrivateRepos *int   `json:"owned_private_repos"`
+	PrivateGists      *int   `json:"private_gists"`
+	DiskUsage         *int   `json:"disk_usage"`
+	Collaborators     *int   `json:"collaborators"`
+	TwoFactor         *bool  `json:"two_factor_authentication"`
+	Plan              *struct {
+		Name string `json:"name"`
+	} `json:"plan"`
+}
+
+// profile is the account's REST profile, one request a pass.
+//
+// GET /user is asked first: it is the token's own account, and when that is
+// the configured login it carries everything GET /users/{login} does and the
+// private numbers beside it (2026-12-14: 19 private repositories, one private
+// gist, 3,741,012 KB of disk). A token of another account, or one GET /user
+// refuses, is asked GET /users/{login} as before, which carries no private
+// field, so a second request is spent only when targets.user is not the
+// token's account.
+//
+// Any failure of both keeps the connection's count rather than returning an
+// error. The GraphQL answer is already in hand, and the runner drops every
+// point of a family whose collector fails: a flaky profile request would
+// otherwise cost the sweep the contribution calendar, which is the one thing
+// here that exists nowhere else. When the fallback happens, following equals
+// following_users, which is the tell that the profile was not reached.
+func (a Account) profile(ctx context.Context, c *ghapi.Client, u *accountUser) profileREST {
+	var own profileREST
+	if _, _, err := c.GetJSON(ctx, "/user", &own, ""); err == nil && strings.EqualFold(own.Login, a.Login) {
+		return own
+	}
+	var public struct {
 		Following int `json:"following"`
 	}
-	if _, _, err := c.GetJSON(ctx, "/users/"+url.PathEscape(a.Login), &profile, ""); err != nil {
-		return u.Following.TotalCount
+	if _, _, err := c.GetJSON(ctx, "/users/"+url.PathEscape(a.Login), &public, ""); err != nil {
+		return profileREST{Following: u.Following.TotalCount}
 	}
-	return profile.Following
+	return profileREST{Following: public.Following}
+}
+
+// privateFields is the numbers only the account's own token is served, each
+// left out when GitHub did not serve it. Never a personal string: no email,
+// no name, nothing a dashboard shared with others should not show.
+func (p profileREST) privateFields(fields map[string]any) {
+	for name, v := range map[string]*int{
+		"private_repos":       p.PrivateRepos,
+		"owned_private_repos": p.OwnedPrivateRepos,
+		"private_gists":       p.PrivateGists,
+		"disk_usage_kb":       p.DiskUsage,
+		"collaborators":       p.Collaborators,
+	} {
+		if v != nil {
+			fields[name] = *v
+		}
+	}
+	if p.TwoFactor != nil {
+		fields["two_factor"] = *p.TwoFactor
+	}
+	if p.Plan != nil {
+		setNonEmpty(fields, "plan", p.Plan.Name)
+	}
 }
 
 // packageCount is how many packages the account has, counted the way the
@@ -689,14 +803,15 @@ func packageCount(ctx context.Context, c *ghapi.Client, u *accountUser) int {
 	return max(total, u.Packages.TotalCount)
 }
 
-// accountPoint is the headline row: what the profile page shows about itself.
+// accountPoint is the headline row: what the profile page shows about itself,
+// and the private numbers when the token is the account's own.
 //
 // The pronouns ride on it as a field, absent when the profile shows none. A
 // field and never a tag: it is free text the owner can edit, and as a tag
 // every edit would fork the account's one series.
-func accountPoint(u *accountUser, following, packages int, base map[string]string, now time.Time) sink.Point {
+func accountPoint(u *accountUser, profile profileREST, packages int, base map[string]string, now time.Time) sink.Point {
 	fields := withURL(map[string]any{
-		"followers": u.Followers.TotalCount, "following": following,
+		"followers": u.Followers.TotalCount, "following": profile.Following,
 		"starred": u.StarredRepositories.TotalCount, "watching": u.Watching.TotalCount,
 		"following_users": u.Following.TotalCount,
 		"gists":           u.Gists.TotalCount, "public_repos": u.Repositories.TotalCount,
@@ -705,6 +820,7 @@ func accountPoint(u *accountUser, following, packages int, base map[string]strin
 		"account_age_days": int(now.Sub(u.CreatedAt).Hours() / 24),
 	}, githubPage(u.Login))
 	setNonEmpty(fields, "pronouns", strings.TrimSpace(u.Pronouns))
+	profile.privateFields(fields)
 	return sink.Point{
 		Measurement: "gh_account",
 		Tags:        base,
@@ -781,10 +897,15 @@ func contributionDayPoints(u *accountUser, shade, base map[string]string) (point
 // Four kinds, one row per repository per kind, so a repository where the only
 // contribution was an issue is no longer invisible. They arrive in the query
 // that was already being paid for.
-func contributionRepoPoints(u *accountUser, base map[string]string, now time.Time) []sink.Point {
+//
+// The commit totals are the trailing year's to the second, the window the
+// commit days are read from (see accountQuery), so commits_dated is compared
+// with a total of the same days; the other three kinds are the default
+// collection's, which ends on the viewer's local date.
+func contributionRepoPoints(u *accountUser, commits commitContributionRepos, base map[string]string, now time.Time) []sink.Point {
 	var points []sink.Point
 	for kind, byRepo := range map[string][]repoTotal{
-		"commits": u.Contributions.ByRepository.totals(),
+		"commits": commits.totals(),
 		"issues":  u.Contributions.IssuesByRepository.totals(),
 		"pulls":   u.Contributions.PullsByRepository.totals(),
 		"reviews": u.Contributions.ReviewsByRepository.totals(),
@@ -871,10 +992,16 @@ func calendarDay(ts string) (time.Time, error) {
 // repoCreatedPoints is repositories created, dated when they were created.
 //
 // Forks and private repositories included, which is the point: those are
-// exactly the ones a sweep with include_forks off never discovers.
-func repoCreatedPoints(u *accountUser, base map[string]string) []sink.Point {
+// exactly the ones a sweep with include_forks off never discovers. The
+// account writes the trailing year's and History every year's, from the same
+// connection of their own windows, so one creation is one row whichever wrote
+// it.
+func repoCreatedPoints(created createdRepos, base map[string]string) []sink.Point {
 	var points []sink.Point
-	for _, r := range u.Contributions.RepositoryContributions.Nodes {
+	for _, r := range created.Nodes {
+		if r.Repository.NameWithOwner == "" || r.OccurredAt.IsZero() {
+			continue
+		}
 		points = append(points, sink.Point{
 			Measurement: "gh_repo_created",
 			Tags: merge(base, fullNameTags(r.Repository.NameWithOwner),
@@ -1127,11 +1254,14 @@ type History struct {
 	Login string
 	// From is the first year to fetch. Zero means the account's creation year.
 	From int
+	// Warn is told what is missing with nothing failing: a year whose
+	// commit breakdown met GitHub's hundred repositories.
+	Warn func(msg string, args ...any)
 }
 
-// historyQuery is a year of contributions, in two parts that answer on their
-// own: the totals and the calendar, and the commits by repository, which is
-// the heavy one. Asked whole, and in parts when GitHub gives up on the whole
+// historyQuery is a year of contributions, in three parts that answer on
+// their own: the totals and the calendar, the commits by repository, which is
+// the heavy one, and the repositories created. Asked whole, and in parts when GitHub gives up on the whole
 // (see partedQuery).
 var historyQuery = partedQuery{
 	decls: map[string]string{"login": gqlString, "from": gqlDateTime, "to": gqlDateTime},
@@ -1156,8 +1286,18 @@ var historyQuery = partedQuery{
         repository { nameWithOwner isPrivate }
         contributions(first: 100) {
           totalCount
+          pageInfo { hasNextPage endCursor }
           nodes { occurredAt commitCount }
         }
+      }`},
+		// The repositories created that year: one more part of the same
+		// point (each year asked on 2026-12-14 with it cost 1), and the only
+		// way back past the account's trailing year, which held 64 of this
+		// account's 85.
+		{selection: `      repositoryContributions(first: 100) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes { occurredAt repository { nameWithOwner isFork isPrivate } }
       }`},
 	},
 }
@@ -1185,8 +1325,10 @@ type yearContributions struct {
 	// The per-repository daily breakdown of a past year, in the same query,
 	// for the same one point: measured against the live API, 2023 came back
 	// cost 1 with its 32 daily rows summing exactly to
-	// totalCommitContributions.
+	// totalCommitContributions. A busy repository's days past the first
+	// hundred are read by moreCommitDays.
 	ByRepository commitContributionRepos `json:"commitContributionsByRepository"`
+	Created      createdRepos            `json:"repositoryContributions"`
 }
 
 func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
@@ -1215,6 +1357,7 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	today := now.UTC().Format(dayLayout)
 	thisYear := now.UTC().Year()
 	var points []sink.Point
+	var pageErrs []error
 	for year := first; year <= thisYear; year++ {
 		// Every year is asked whole, the one in progress too, because the
 		// level of a day is a step whose thresholds GitHub sets over the range
@@ -1240,7 +1383,21 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 			return points, err
 		}
 		cc := res.User.ContributionsCollection
-		points = append(points, commitDayPoints(cc.ByRepository, h.Login)...)
+		// The pages past each first hundred, of commit days and of
+		// creations, of the year's own bounds, which the cursor is an offset
+		// into. A page that fails ends the walk with the year's rows read so
+		// far and goes on to the next year, since each year's pages are its
+		// own; the failure is handed up with every year's rows.
+		commits, beyond, commitsErr := commitDaysOf(ctx, c, h.Login, from, to, cc.ByRepository,
+			strconv.Itoa(year), h.Warn)
+		created, createdErr := moreCreated(ctx, c, h.Login, from, to, cc.Created)
+		points = append(points, commitDayPoints(slices.Concat(commits, beyond), h.Login)...)
+		// As with the calendar's days, a creation is written from its own
+		// year's answer only, so none is written twice by two years.
+		created.Nodes = slices.DeleteFunc(created.Nodes, func(n createdNode) bool {
+			return n.OccurredAt.Before(from) || n.OccurredAt.After(to)
+		})
+		points = append(points, repoCreatedPoints(created, map[string]string{"user": h.Login})...)
 		// GitHub lists only the year's own dates; the prefix holds that
 		// rather than trusting it, so no day is written from another year's
 		// range.
@@ -1283,6 +1440,7 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 			},
 			Time: stamp,
 		})
+		pageErrs = append(pageErrs, commitsErr, createdErr)
 	}
-	return points, nil
+	return points, errors.Join(pageErrs...)
 }

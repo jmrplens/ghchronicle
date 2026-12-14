@@ -161,10 +161,13 @@ var rest = map[string]string{
 	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",
 	repoPath + "/environments":                           "environments.json",
 	repoPath + "/keys":                                   "deploy_keys.json",
-	"/users/octocat/events":                              "events.json",
-	"/notifications":                                     "notifications.json",
-	"/users/octocat/settings/billing/usage":              "billing_usage.json",
-	"/organizations/" + Org + "/settings/billing/usage":  "billing_usage_org.json",
+	// The token's own account, which the account family reads its follow
+	// count and its private numbers from.
+	"/user":                                 "user.json",
+	"/users/octocat/events":                 "events.json",
+	"/notifications":                        "notifications.json",
+	"/users/octocat/settings/billing/usage": "billing_usage.json",
+	"/organizations/" + Org + "/settings/billing/usage": "billing_usage_org.json",
 	// Asked about each day the bill above charged AI credits on.
 	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
 	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
@@ -269,6 +272,11 @@ var graphQL = []struct{ marker, fixture string }{
 	// history query does, so the operation's name is the marker and has to
 	// come before the history's.
 	{"query contributionShades(", "graphql_contribution_shades.json"},
+	// The account query asks its commit days and creations of a range too,
+	// and so does the page after a busy repository's first hundred days,
+	// so both are told from the history query by their names.
+	{"query commitPages(", "graphql_commit_pages.json"},
+	{"query account(", "graphql_account.json"},
 	{"contributionsCollection(from:", "graphql_history.json"},
 	{"user(login: $login) { createdAt } }", "graphql_created_at.json"},
 	{"contributionCalendar", "graphql_account.json"},

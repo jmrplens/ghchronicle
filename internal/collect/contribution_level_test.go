@@ -155,7 +155,7 @@ func (c *calendarFake) answer(w http.ResponseWriter, _ *http.Request, query stri
 		c.shades = append(c.shades, maps.Clone(vars))
 		c.parts = append(c.parts, len(aliases))
 		c.mu.Unlock()
-	case strings.Contains(query, "contributionsCollection(from:"):
+	case isHistoryQuery(query):
 		from, to := dateOf(t, vars["from"]), dateOf(t, vars["to"])
 		cal := calendar(c.days(from, to, false, true, true))
 		c.mu.Lock()

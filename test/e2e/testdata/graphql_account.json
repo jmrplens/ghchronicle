@@ -60,6 +60,11 @@
         {"createdAt": "2021-08-31T12:00:00Z", "isActive": false, "isOneTimePayment": true, "privacyLevel": "PUBLIC", "sponsorEntity": {"login": "mona"}, "tier": {"name": "Coffee", "monthlyPriceInCents": 1000}},
         {"createdAt": "@TODAY@", "isActive": true, "isOneTimePayment": false, "privacyLevel": "PRIVATE", "sponsorEntity": null, "tier": {"name": "Backer", "monthlyPriceInCents": 500}}
       ]},
+      "sponsorsActivities": {"totalCount": 3, "pageInfo": {"hasNextPage": false, "endCursor": "Mw"}, "nodes": [
+        {"id": "SA_kwDOe2e00003", "action": "TIER_CHANGE", "timestamp": "@DAYS_AGO_3@T14:05:00Z", "sponsor": {"login": "octocat", "databaseId": 583231}, "sponsorable": {"login": "curl", "databaseId": 2142787}, "sponsorsTier": {"name": "Supporter", "monthlyPriceInCents": 2000, "isOneTime": false}, "previousSponsorsTier": {"name": "Friend", "monthlyPriceInCents": 1000, "isOneTime": false}, "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false},
+        {"id": "SA_kwDOe2e00002", "action": "CANCELLED_SPONSORSHIP", "timestamp": "@DAYS_AGO_9@T08:30:00Z", "sponsor": null, "sponsorable": {"login": "octocat", "databaseId": 583231}, "sponsorsTier": {"name": "Backer", "monthlyPriceInCents": 500, "isOneTime": false}, "previousSponsorsTier": null, "paymentSource": "GITHUB", "currentPrivacyLevel": "PRIVATE", "viaBulkSponsorship": false},
+        {"id": "SA_kwDOe2e00001", "action": "NEW_SPONSORSHIP", "timestamp": "2021-08-31T12:00:13Z", "sponsor": {"login": "mona", "databaseId": 2001}, "sponsorable": {"login": "octocat", "databaseId": 583231}, "sponsorsTier": {"name": "Coffee", "monthlyPriceInCents": 1000, "isOneTime": true}, "previousSponsorsTier": null, "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false}
+      ]},
       "lists": {"totalCount": 2, "nodes": [
         {"name": "Self-Hosted", "slug": "self-hosted", "isPrivate": false, "createdAt": "2024-02-03T08:55:02Z", "lastAddedAt": "@DAYS_AGO_10@T01:27:12Z", "items": {"totalCount": 6}},
         {"name": "To Check", "slug": "to-check", "isPrivate": true, "createdAt": "2024-12-11T10:23:58Z", "lastAddedAt": "2024-12-11T10:23:59Z", "items": {"totalCount": 1}}
@@ -87,10 +92,12 @@
               {"date": "@DAYS_AGO_4@", "contributionCount": 9}
             ]}
           ]
-        },
+        }
+      },
+      "commitDays": {
         "commitContributionsByRepository": [
-          {"repository": {"nameWithOwner": "octocat/hello-world"}, "contributions": {"totalCount": 500}},
-          {"repository": {"nameWithOwner": "someone/else"}, "contributions": {"totalCount": 12}}
+          {"repository": {"nameWithOwner": "octocat/hello-world"}, "contributions": {"totalCount": 500, "pageInfo": {"hasNextPage": false, "endCursor": null}}},
+          {"repository": {"nameWithOwner": "someone/else"}, "contributions": {"totalCount": 12, "pageInfo": {"hasNextPage": false, "endCursor": null}}}
         ]
       }
     }

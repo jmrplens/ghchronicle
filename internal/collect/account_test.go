@@ -286,6 +286,13 @@ func isShadesQuery(query string) bool {
 	return strings.Contains(query, "query contributionShades(")
 }
 
+// isHistoryQuery tells a year of the history family from the account query,
+// which asks a range of its own too, by the account query's name.
+func isHistoryQuery(query string) bool {
+	return strings.Contains(query, "contributionsCollection(from:") &&
+		!strings.Contains(query, "query account(") && !isShadesQuery(query)
+}
+
 // answerAccount answers either query of the account family from its fixture.
 func answerAccount(f *fixtureServer, w http.ResponseWriter, query string) {
 	if isShadesQuery(query) {
@@ -511,7 +518,7 @@ func historyServer(t *testing.T, f *fixtureServer, record *[]map[string]any) {
 	t.Helper()
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		*record = append(*record, vars)
-		if strings.Contains(query, "contributionsCollection(from:") {
+		if isHistoryQuery(query) {
 			f.write(w, "graphql_history.json")
 			return
 		}
@@ -713,11 +720,11 @@ func checkHistoryDays(t *testing.T, points []sink.Point) {
 // records what the account created, not what it owns.
 func TestARepositoryCreatedElsewhereKeepsItsOwner(t *testing.T) {
 	t.Parallel()
-	u := accountUserFrom(t, `{"login":"octocat","contributionsCollection":{
+	u := accountUserFrom(t, `{"login":"octocat","created":{
 		"repositoryContributions":{"nodes":[
 			{"occurredAt":"2026-09-01T10:00:00Z","repository":{"nameWithOwner":"acme/telemetry","isFork":false,"isPrivate":true}},
 			{"occurredAt":"2026-09-02T10:00:00Z","repository":{"nameWithOwner":"octocat/hello-world","isFork":true,"isPrivate":false}}]}}}`)
-	points := repoCreatedPoints(u, map[string]string{"user": "octocat"})
+	points := repoCreatedPoints(u.Created.RepositoryContributions, map[string]string{"user": "octocat"})
 	if len(points) != 2 {
 		t.Fatalf("got %d rows, want one per repository created", len(points))
 	}

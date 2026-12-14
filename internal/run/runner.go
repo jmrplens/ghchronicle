@@ -686,7 +686,7 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 		r.Log.Debug("no targets.user, account-wide families skipped")
 	}
 	r.family(ctx, "account", now, func() ([]sink.Point, error) {
-		return collect.Account{Login: user}.Collect(ctx, r.API, now)
+		return collect.Account{Login: user, Walk: r.walk(), Warn: r.warnOnce}.Collect(ctx, r.API, now)
 	})
 	// The lifetime numbers, asked of GitHub rather than added up here, so a
 	// tile that wants "ever" reads one row instead of scanning a table.
@@ -761,7 +761,7 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// past years are there after the first sweep, and a daily cadence is what
 	// keeps this year's row current.
 	r.family(ctx, "history", now, func() ([]sink.Point, error) {
-		return collect.History{Login: user}.Collect(ctx, r.API, now)
+		return collect.History{Login: user, Warn: r.warnOnce}.Collect(ctx, r.API, now)
 	})
 	// The badges on the public profile page, which no API lists. The page
 	// is read as an anonymous visitor beside the API, and a page GitHub has

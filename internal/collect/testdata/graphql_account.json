@@ -110,6 +110,89 @@
           }
         ]
       },
+      "commitDays": {
+        "commitContributionsByRepository": [
+          {
+            "repository": {"nameWithOwner": "octocat/hello-world", "isPrivate": false},
+            "contributions": {
+              "totalCount": 500,
+              "pageInfo": {"hasNextPage": false, "endCursor": "Mw"},
+              "nodes": [
+                {"occurredAt": "2026-09-07T07:00:00Z", "commitCount": 8},
+                {"occurredAt": "2026-09-06T07:00:00Z", "commitCount": 3},
+                {"occurredAt": "2026-01-15T08:00:00Z", "commitCount": 489}
+              ]
+            }
+          },
+          {
+            "repository": {"nameWithOwner": "someone/else", "isPrivate": false},
+            "contributions": {
+              "totalCount": 12,
+              "pageInfo": {"hasNextPage": false, "endCursor": "MQ"},
+              "nodes": [
+                {"occurredAt": "2026-08-31T07:00:00Z", "commitCount": 12}
+              ]
+            }
+          },
+          {
+            "repository": {"nameWithOwner": "octocat/secret-thing", "isPrivate": true},
+            "contributions": {
+              "totalCount": 40,
+              "pageInfo": {"hasNextPage": false, "endCursor": "MQ"},
+              "nodes": [
+                {"occurredAt": "2026-09-07T07:00:00Z", "commitCount": 40}
+              ]
+            }
+          }
+        ]
+      },
+      "created": {
+        "repositoryContributions": {
+          "totalCount": 1,
+          "pageInfo": {"hasNextPage": false, "endCursor": "MQ"},
+          "nodes": [
+            {"occurredAt": "2026-03-10T09:12:00Z", "repository": {"nameWithOwner": "octocat/new-thing", "isFork": false, "isPrivate": true}}
+          ]
+        }
+      },
+      "sponsorsActivities": {
+        "totalCount": 4,
+        "pageInfo": {"hasNextPage": false, "endCursor": "Y3Vyc29yOnYyOjQ="},
+        "nodes": [
+          {
+            "id": "SA_kwDOtierchange", "action": "TIER_CHANGE", "timestamp": "2026-09-20T10:00:00Z",
+            "sponsor": {"login": "octocat", "databaseId": 583231},
+            "sponsorable": {"login": "unifiedjs", "databaseId": 21332676},
+            "sponsorsTier": {"name": "$10 a month", "monthlyPriceInCents": 1000, "isOneTime": false},
+            "previousSponsorsTier": {"name": "$5 a month", "monthlyPriceInCents": 500, "isOneTime": false},
+            "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false
+          },
+          {
+            "id": "SA_kwDOnew0001", "action": "NEW_SPONSORSHIP", "timestamp": "2026-09-03T20:42:00Z",
+            "sponsor": {"login": "octocat", "databaseId": 583231},
+            "sponsorable": {"login": "unifiedjs", "databaseId": 21332676},
+            "sponsorsTier": {"name": "$5 one time", "monthlyPriceInCents": 500, "isOneTime": true},
+            "previousSponsorsTier": null,
+            "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false
+          },
+          {
+            "id": "SA_kwDOcancel01", "action": "CANCELLED_SPONSORSHIP", "timestamp": "2022-01-15T12:00:00Z",
+            "sponsor": null,
+            "sponsorable": {"login": "octocat", "databaseId": 583231},
+            "sponsorsTier": {"name": "$3 a month", "monthlyPriceInCents": 300, "isOneTime": false},
+            "previousSponsorsTier": null,
+            "paymentSource": "GITHUB", "currentPrivacyLevel": "PRIVATE", "viaBulkSponsorship": false
+          },
+          {
+            "id": "SA_kwDOnew0000", "action": "NEW_SPONSORSHIP", "timestamp": "2021-08-31T06:43:01Z",
+            "sponsor": {"login": "mwp4444", "databaseId": 44610845},
+            "sponsorable": {"login": "octocat", "databaseId": 583231},
+            "sponsorsTier": {"name": "$10 one time", "monthlyPriceInCents": 1000, "isOneTime": true},
+            "previousSponsorsTier": null,
+            "paymentSource": "GITHUB", "currentPrivacyLevel": "PUBLIC", "viaBulkSponsorship": false
+          }
+        ]
+      },
       "lists": {
         "totalCount": 2,
         "nodes": [
@@ -138,37 +221,6 @@
             ]}
           ]
         },
-        "commitContributionsByRepository": [
-          {
-            "repository": {"nameWithOwner": "octocat/hello-world", "isPrivate": false},
-            "contributions": {
-              "totalCount": 500,
-              "nodes": [
-                {"occurredAt": "2026-09-07T07:00:00Z", "commitCount": 8},
-                {"occurredAt": "2026-09-06T07:00:00Z", "commitCount": 3},
-                {"occurredAt": "2026-01-15T08:00:00Z", "commitCount": 489}
-              ]
-            }
-          },
-          {
-            "repository": {"nameWithOwner": "someone/else", "isPrivate": false},
-            "contributions": {
-              "totalCount": 12,
-              "nodes": [
-                {"occurredAt": "2026-08-31T07:00:00Z", "commitCount": 12}
-              ]
-            }
-          },
-          {
-            "repository": {"nameWithOwner": "octocat/secret-thing", "isPrivate": true},
-            "contributions": {
-              "totalCount": 40,
-              "nodes": [
-                {"occurredAt": "2026-09-07T07:00:00Z", "commitCount": 40}
-              ]
-            }
-          }
-        ],
         "issueContributionsByRepository": [
           {"repository": {"nameWithOwner": "someone/else"}, "contributions": {"totalCount": 7}}
         ],

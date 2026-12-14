@@ -1,0 +1,18 @@
+{
+  "data": {
+    "user": {
+      "contributionsCollection": {
+        "commitContributionsByRepository": [
+          {
+            "repository": {"nameWithOwner": "octocat/hello-world", "isPrivate": false},
+            "contributions": {
+              "totalCount": 500,
+              "pageInfo": {"hasNextPage": false, "endCursor": "Mg"},
+              "nodes": [{"occurredAt": "@DAYS_AGO_6@T07:00:00Z", "commitCount": 2}]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
