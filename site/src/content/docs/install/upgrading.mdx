@@ -1164,12 +1164,20 @@ UTC day, which none here was, would keep that day as closed.
 
 Like every reshape it is never applied on its own: stop the service, run
 `-migrate` to see it pending, `-migrate -yes` to apply it, and start again.
-Until then each store is sent `state` back as a tag beside the field, so
-nothing doubles. In a store no 2.12.0 `planning` pass has written yet, the
-InfluxDB 3 Milestones table fails until that pass writes the column, up to
-two and a half hours; the stop, `-migrate -yes`, start order avoids it, since
-the rewrite writes the column on every row. Elasticsearch shows an empty State
-for a document 2.11.0 wrote that no reshape has rewritten. Prometheus keeps the
+Until then a store that still holds the old shape is sent `state` back as a
+tag beside the field, so a 2.12.0 row is the row 2.11.0 wrote there and not a
+second one beside it; a milestone closed after the day's first pass is still
+written that day twice there, open and closed, which the reshape folds. The
+Milestones table of InfluxDB 3 and of PostgreSQL fails until a 2.12.0
+`planning` pass writes the column `milestone_state`: up to six hours, the
+family's cadence, after its last 2.11.0 pass, and up to two and a half hours
+more while it waits its turn behind the other slow families. Where no
+milestone is written again, its repository no longer collected or its
+milestones deleted, it fails until `-migrate -yes`. The stop, `-migrate -yes`,
+start order avoids it, since the rewrite writes the column on every row. A row
+2.11.0 wrote that no reshape has rewritten shows an empty State in InfluxDB 3,
+PostgreSQL and Elasticsearch when it is its milestone's newest in the range.
+Prometheus keeps the
 label `state`, now a value of each milestone's one series, so a milestone that
 closes while the process runs replaces its open series rather than being
 listed twice. Graphite and InfluxDB 2 keep the old shape, as for every

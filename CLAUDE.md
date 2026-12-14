@@ -803,7 +803,8 @@ the OTLP sink republishes the current state on `repeat`. A label on a
 snapshot rule (`keepLast`) is a value of the series, not its key
 (`sink.currentKey`): a milestone that closes, or a contributor renamed,
 replaces its series in the republished state and on the exporter's page,
-where up to 2.11.0 the old one stayed beside it until a restart; `labelAs`
+where up to 2.11.0 the old one stayed beside it, for a day on the exporter's
+page (`Prom.Stale`) and until a restart in the OTLP sink's state; `labelAs`
 publishes a field under the label the tag it replaced had, `milestone_state`
 as `state`, so no series changes at the upgrade. The
 Reducer also publishes `total`, a running distinct-item count per series,
