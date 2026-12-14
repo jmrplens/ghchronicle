@@ -59,11 +59,11 @@ func profileSection(b *builder) []Panel {
 // beside it says which exist and since when; this says when each moved.
 func sponsorsActivity(b *builder) Panel {
 	sa := "gh_sponsors_activity"
-	// previous_tier is not a column of the table: only a tier change writes
-	// it, the column exists once one has, and InfluxDB and PostgreSQL refuse
-	// a statement naming a column that does not, so an account that never
-	// changed a tier, as the one this was measured against had not in its
-	// four activities (2026-12-14), would lose the whole table to it.
+	// previous_tier is left out: only a tier change writes it, the column
+	// exists once one has, and InfluxDB and PostgreSQL refuse a statement
+	// naming a column that does not. The account this was measured against
+	// had four activities and no tier change (2026-12-14), so naming it
+	// would lose the whole table there.
 	rows := `SELECT time AS "Date", action AS "Action", direction AS "Direction",` +
 		` party AS "Other party", tier AS "Tier", amount_cents / 100.0 AS "Amount",` +
 		` url AS "Link"` +
@@ -97,8 +97,8 @@ func sponsorsActivity(b *builder) Panel {
 			"Amount is the price of the tier the activity left it at, a rate per month " +
 			"unless the tier is one-time; on a tier change the row also keeps the tier " +
 			"it moved from, in the fields previous_tier and previous_amount_cents, which " +
-			"this table leaves out because no other activity writes them. Other party is the literal word private when the sponsor hides, with " +
-			"no link then; it is the party's login as last read, so a rename or a sponsor " +
+			"this table leaves out because no other activity writes them. Other party " +
+			"is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor " +
 			"who hides later rewrites the row rather than adding one. Two activities of one " +
 			"action in one second, a bulk sponsorship, are one row whose amount is their " +
 			"sum. It names its own window rather than taking the dashboard's, like the " +
@@ -143,9 +143,9 @@ func privateSide(b *builder) Panel {
 			"account's private numbers, read only with a token of the account itself; a " +
 			"dashboard shared with others shows them too, so share it knowing that. Each is " +
 			"the newest reading of it in the range. With a token of another account, or " +
-			"one whose scopes do not serve a number, that number is never written: it reads " +
-			"not read, and InfluxDB and PostgreSQL, which have no column for a field never " +
-			"written, refuse its query alone, which leaves the other numbers drawn.",
+			"one whose scopes do not serve a number, that number is never written and " +
+			"shows not read; InfluxDB and PostgreSQL, which have no column for a field " +
+			"never written, refuse that number's query alone and still draw the others.",
 		Overrides: []any{
 			unitOf("Disk usage", "deckbytes", 0),
 			override("Two-factor", []any{map[string]any{"id": "mappings", "value": []any{map[string]any{

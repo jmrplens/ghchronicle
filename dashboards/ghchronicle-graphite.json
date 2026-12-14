@@ -19908,7 +19908,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. Each is the newest reading of it in the range. With a token of another account, or one whose scopes do not serve a number, that number is never written: it reads not read, and InfluxDB and PostgreSQL, which have no column for a field never written, refuse its query alone, which leaves the other numbers drawn.",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. Each is the newest reading of it in the range. With a token of another account, or one whose scopes do not serve a number, that number is never written and shows not read; InfluxDB and PostgreSQL, which have no column for a field never written, refuse that number's query alone and still draw the others.",
           "fieldConfig": {
             "defaults": {
               "color": {
