@@ -194,6 +194,13 @@ in its own series, and removing its directory by hand would also remove the
 history only that name holds: [what a renamed repository
 leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+A reshape, tags a release made fields, is not applied here: Graphite keeps the
+old shape of every reshape (see [what a reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)). The
+sink is handed each old tag back from the field it became, so a path keeps its
+depth and every panel its history. What a reshape fixes stays here: an item
+whose old tag changed is a second path, as before.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Graphite with the others,

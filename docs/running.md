@@ -2836,7 +2836,8 @@ inputs](https://docs.jmrp.io/ghchronicle/install/actions/#inputs).
 
 A move of 2.10.0 is not a clear: see [what moving does in each
 store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-moving-does-in-each-store). Nor is a prune: see [what a prune does
-in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store).
+in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-prune-does-in-each-store), nor a reshape: see [what a
+reshape does in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store).
 
 Each store touches that one measurement and nothing else: the table, index or
 paths named exactly, in the database, bucket, schema or prefix the sink writes
@@ -2926,6 +2927,49 @@ and the plan lists each as `the rewrite of <measurement> left unfinished`;
 every start warns of it until then. The prune stays pending there, a rename
 stays pending, and a move or any other change of that table stays undecided,
 whatever the table holds, until the file is written back.
+
+#### What a reshape does in each store
+
+A reshape is the fifth kind of change. A release that makes tags fields
+rewrites each stored row where it is: each old tag is written as the field
+that replaces it, and two rows the new identity makes one are folded into
+one. The row already in the new shape is kept, and otherwise the row whose
+old tags sort last, or rank last where the change names an order of their
+values; a measurement whose rows count several items is summed, and the
+values it joins are joined. Nothing is read again from GitHub, so a reshape
+keeps what GitHub no longer serves, the checks of older commits among them.
+
+Like a move and a prune, a reshape is never applied by a start, whatever
+`migrate` says, nor by the Action's ordinary runs: a start says at every run
+that it is pending, and `-migrate -yes` applies it, which the Action runs in
+`mode: migrate`. Until then each store keeps receiving the shape it holds:
+every row of the measurement is sent with each old tag put back from its
+field, so a release that runs for weeks before `-migrate -yes` doubles
+nothing. A store that did not answer at a start, and that the state file
+says nothing of, is sent nothing of the measurement until it answers, as for
+a move.
+
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [InfluxDB 3](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Writes every row of the table, in its new shape and folded, to `<state>-reshape-<measurement>.lp.gz` beside the state file, a day at a time, each day held to the rows the server counts in it; sets the table aside, which InfluxDB keeps 72 hours by default; writes the file back, each day held to the lines it holds, asks the table again for any column of an old tag, and only then removes the file |
+| InfluxDB 2                                                                    | Nothing: a note. It keeps no copy of a table and cannot rewrite a row, so it keeps the old shape, and the store keeps receiving the old tags                                                                                                                                                                                                                                                                 |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then in one transaction writes each old tag into its field, keeps one row of each new identity, drops the old tags' columns and keys the table by the new identity, checked before the commit to hold one row for each identity the copy holds; ghchronicle drops the copy 24 hours later                                                                     |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes the one document of each new identity before it deletes the documents it came from, by the `_id` each was read with, and counts that none holds an old tag; ghchronicle deletes the clone 24 hours later                                                                                                                                                     |
+| SQL file                                                                      | Writes one `DO` block into the file that rewrites the table where it is replayed, and does nothing where the table, or every old tag's column, is not there                                                                                                                                                                                                                                                  |
+| [Graphite](https://docs.jmrp.io/ghchronicle/sinks/graphite/#what-a-migration-does-here)           | Nothing: a note. It keeps the old shape, whose paths every panel and its history read, so the store keeps receiving the old tags                                                                                                                                                                                                                                                                             |
+| Telegraf                                                                      | Prints the block that rewrites a PostgreSQL behind it, and records the reshape as applied as soon as it runs: run it there first                                                                                                                                                                                                                                                                             |
+
+`-migrate -yes` applies the reshapes after the clears and the moves and before
+the prunes and the removal of a renamed repository's doubles, which compare
+rows by the identity the reshape leaves. A reshape that relies on a move's
+instants to keep two items apart waits for that move in each store, and is
+applied in the same run once the move is. A `-migrate -yes` stopped after
+InfluxDB 3's table was set aside keeps the file, and the next one writes it
+back first, never as a move or a prune: each of the three keeps a file of its
+own, and each waits while another's waits for the same table. The [write
+ledger](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written) forgets the
+measurement in a store reshaped, so its rows are sent again once in the new
+shape.
 
 #### What a renamed repository leaves
 

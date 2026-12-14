@@ -232,6 +232,27 @@ desde el mismo clon que cualquier poda del índice. Un arranque pregunta por los
 nombres de cada id en los últimos treinta días solo con GET: [lo que deja un
 repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
 
+**Una reforma escribe antes de borrar.** Cuando una versión convierte
+etiquetas en campos (ver [qué hace una reforma en cada
+almacén](/ghchronicle/es/install/upgrading/#qué-hace-una-reforma-en-cada-almacén)),
+solo `-migrate -yes`, nunca un arranque, cuenta los documentos que guardan una
+etiqueta antigua, y un índice que no guarda ninguno no se clona; si no, se
+clona a `<índice>-<instante>`, y cada documento se lee desde un punto en el
+tiempo, en el orden de su instante. Los documentos de cada identidad nueva que
+guardan una etiqueta antigua se pliegan en el único documento del `_id` nuevo
+de la identidad, escrito con `create`, donde un 409 es un documento que una
+pasada escribió ahí después, o escrito encima donde el documento que ya está
+tiene la forma nueva y el plegado cuenta o junta lo que guardaba otro; solo
+entonces se borra cada documento antiguo, por el `_id` con el que se leyó. El
+índice se vuelve a contar, y ningún documento puede guardar una etiqueta
+antigua. Una ejecución cortada entre una escritura y su borrado deja las dos
+formas de esas identidades, que la siguiente vuelve a plegar; donde las filas
+cuentan varios elementos, un documento escrito encima cuenta entonces los
+antiguos una segunda vez hasta que se vuelven a leer, y el clon los guarda como
+estaban. ghchronicle borra el clon 24 horas después. Hasta que el índice se
+reforma, al sink se le entrega cada etiqueta antigua devuelta desde su campo,
+así que un documento conserva el `_id` que tenía.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Elasticsearch con los demás, y

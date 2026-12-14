@@ -50,8 +50,9 @@ internal/teardown   what -uninstall drops from each store, what a migration
                     asks it and sets aside there, found by asking the store,
                     the Movers that move runs and jobs to their own instants,
                     the Finders that read the rows a prune or a rename names,
-                    the Pruners that remove them, and InfluxDB 3's rewrite
-                    engine both share. Destructive by design, and the caller confirms
+                    the Pruners that remove them, the Reshapers that rewrite
+                    each row with tags made fields, and InfluxDB 3's rewrite
+                    engine all three share. Destructive by design, and the caller confirms
 internal/migrate    the registry of every change to what a stored row is keyed
                     by, the prune rules, the renames found in the stores and
                     on GitHub, the plan -migrate prints, what a start applies
@@ -256,6 +257,44 @@ Every store refuses an identity that names two rows before it changes anything.
 `storesOf` says for each store whether a Pruner, the record or a note removes
 them, which `TestEverySinkIsAStoreThePlannerKnows` holds.
 
+A reshape is the fifth kind, `Reshape` (2.12.0): tags became fields. No tag is
+added and nothing is read from GitHub; each row is rewritten where it is, each
+old tag written as the field `Carry` names (a boolean where `CarryBool` says),
+and the rows the new identity makes one are folded by one rule, written once in
+Go (`teardown.reshapeFold`) and once in SQL (`reshapeStatements`), held to
+agree against a PostgreSQL whose collation is not "C" by
+`TestTheReshapeFoldAgreesInGoAndSQL`, which needs `GHC_TEST_POSTGRES` and which
+the containerised suite runs: the row already in the new shape wins, otherwise
+the row whose old tags sort last, or, where the entry names an `Order`, rank
+last; a measurement `Settle` folds (`sink.FoldRuleOf`) is summed and its
+`joined` fields joined, sorted bytewise, and an entry may declare its own
+`Fold`. Every comparison of an old tag or a joined value in SQL says
+`COLLATE "C"`. An entry keeps two items apart in exactly one way, `Item`, the
+fold, or `After`, a move of the same measurement it waits for, which
+`TestTheRegistryHoldsTogether` holds; one that did none would fold distinct
+items into one row with nothing to count them. Its `Reach` is `Current`, and
+like a move and a prune it is never applied on its own nor by the Action's
+ordinary runs, only by `-migrate -yes`, after the clears and the moves and
+before the prunes and renames, whose `dropSets` then read the new shape. A
+`teardown.Reshaper` applies it: InfluxDB 3 through the rewrite engine with a
+spool of its own, `<state>-reshape-<measurement>.lp.gz` (`config.ReshapeFile`),
+whose state records its kind, so a move or a prune never finishes it; PostgreSQL
+in one transaction after a copy, held to one row per new identity of the copy;
+Elasticsearch writing each identity's one document before it deletes the ones
+it came from; the SQL file and Telegraf one guarded `teardown.ReshapeBlock`.
+InfluxDB 2 and Graphite keep the old shape for good, a note. Until a store is
+reshaped it holds the old shape, and `sink.Settled.Shape` hands it each old tag
+back from its field, before the fold, so two items of one second stay two rows
+there and a binary run before `-migrate -yes` doubles nothing:
+`migrate.Shapes`, decided per store at each start as `migrate.Instants` is,
+from the store's answer or the record, the new shape only once the store holds
+no old tag or the record says the reshape was applied or found not needed there,
+never while its `After` move is not; a store that neither answered nor has a
+record is held back (`Undecided`, `AskInstants`). Every store that keeps rows
+is built in the old shape (`oldShaped`), the dumps in the new. A pinned entry
+naming a tag a reshape made a field is asked of the field where that reshape is
+settled (`askedAs`), and the tag table of Graphite keeps the reshaped tags.
+
 InfluxDB 3's rewrite engine (`internal/teardown/move_influx.go`) is the one way
 rows leave or move there: every kept row of the table is spooled as gzipped
 line protocol beside the state file, read a day at a time against the server's
@@ -266,8 +305,8 @@ the lines spooled, and removed only once every day is back; then the rows
 removed are asked for again. A prune's spool is `<state>-rewrite-<measurement>.lp.gz`
 (`config.RewriteFile`), its state records the steps it applies, so a resumed
 rewrite records exactly those whatever is pending now, and a table holding none
-of the rows named is never spooled. A move and a prune of one table refuse
-each other while the other's spool waits (`teardown.Unfinished`). The table is
+of the rows named is never spooled. A move, a prune and a reshape of one table
+refuse each other while another's spool waits (`teardown.Unfinished`). The table is
 short until it is written back, so nothing is decided on what it answers, and
 the next `-migrate -yes` writes back every table a rewrite left set aside,
 whether or not anything pending still names it (`StorePlan.Unwritten`, chosen

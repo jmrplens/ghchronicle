@@ -122,6 +122,16 @@ una vez que GitHub dice que el
 nombre antiguo sigue llevando al mismo repositorio: [lo que deja un repositorio
 renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
 
+Una reforma, etiquetas que una versión convierte en campos, se dice igual (ver
+[qué hace una reforma en cada
+almacén](/ghchronicle/es/install/upgrading/#qué-hace-una-reforma-en-cada-almacén)):
+`-migrate -yes` imprime el bloque `DO` que reescribe la tabla en un PostgreSQL
+que tenga detrás, y registra la reforma como aplicada en cuanto corre, tomándolo
+como tu palabra. Hasta entonces a Telegraf se le envía cada etiqueta antigua
+devuelta desde su campo, así que el almacén que tiene detrás sigue recibiendo
+las filas con la forma que guarda. Ejecuta antes el bloque allí, con el
+servicio parado.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Telegraf con los demás, y
