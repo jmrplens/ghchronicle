@@ -68,6 +68,18 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isFork": false, "isPrivate": false},
 		}},
 	}
+	// A repository's commit days in a past year, which the history family
+	// writes to gh_contribution_day_repo, in the shape the account writes it.
+	dig(tb, history, "data", "user", "contributionsCollection")["commitContributionsByRepository"] = []any{
+		map[string]any{
+			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isPrivate": false},
+			"contributions": map[string]any{
+				"totalCount": 1,
+				"pageInfo":   map[string]any{"hasNextPage": false, "endCursor": nil},
+				"nodes":      []any{map[string]any{"occurredAt": "2024-04-02T07:00:00Z", "commitCount": 2}},
+			},
+		},
+	}
 	writeJSON(tb, filepath.Join(dir, "graphql_history.json"), history)
 
 	// A labeled issue, which is gh_issue_event: the timeline query is

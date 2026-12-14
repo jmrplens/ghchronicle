@@ -3270,7 +3270,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT CASE WHEN private = 'true' AND own = 'true' THEN 'Yours, private' WHEN private = 'true' THEN 'Somebody else''s, private' WHEN own = 'true' THEN 'Yours, public' ELSE 'Somebody else''s, public' END COLLATE \"C\" AS \"Where\", SUM(commits) AS \"Commits\" FROM gh_contribution_day_repo WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1",
+              "rawSql": "SELECT CASE WHEN COALESCE((to_jsonb(gh_contribution_day_repo) -\u003e\u003e 'repo_private')::boolean, to_jsonb(gh_contribution_day_repo) -\u003e\u003e 'private' = 'true') AND own = 'true' THEN 'Yours, private' WHEN COALESCE((to_jsonb(gh_contribution_day_repo) -\u003e\u003e 'repo_private')::boolean, to_jsonb(gh_contribution_day_repo) -\u003e\u003e 'private' = 'true') THEN 'Somebody else''s, private' WHEN own = 'true' THEN 'Yours, public' ELSE 'Somebody else''s, public' END COLLATE \"C\" AS \"Where\", SUM(commits) AS \"Commits\" FROM gh_contribution_day_repo AS gh_contribution_day_repo WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1",
               "refId": "A"
             }
           ],

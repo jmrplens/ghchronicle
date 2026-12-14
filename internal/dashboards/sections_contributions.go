@@ -339,6 +339,24 @@ const yearsDesc = "Every year, backfilled at one GraphQL point per year, reachin
 	"daily until it ends. A table rather than a chart because the past years sit " +
 	"outside any dashboard time range you would pick for the rest of the page."
 
+// dayRepoRead is gh_contribution_day_repo as "Commits the profile hides"
+// reads it: with both repo_private, the field 2.12.0 writes, and private, the
+// tag it replaced, whether or not the table has either. InfluxDB 3 and
+// PostgreSQL refuse a whole query that names a column the table lacks, and
+// the table holds repo_private only once 2.12.0 has written to it and private
+// only until -migrate -yes reshapes it (2.12.0/gh_contribution_day_repo/private),
+// while a store not reshaped yet holds days 2.12.0 has not read again with the
+// tag alone. The union by name is runsRead's; measured against production's
+// InfluxDB 3 (DataFusion 52.5.0) on 2026-12-14, over a table holding the tag
+// and no field, it answered the same four sums as the query on the tag.
+// PostgreSQL reads both through to_jsonb of the row (pgDayRepoRead).
+const dayRepoRead = "(SELECT * FROM gh_contribution_day_repo UNION ALL BY NAME" +
+	" SELECT CAST(NULL AS BOOLEAN) AS repo_private, CAST(NULL AS VARCHAR) AS private WHERE false)"
+
+// dayRepoPrivate is whether a row of dayRepoRead is of a private repository:
+// the field where the row has it, and the tag of a row written before it.
+const dayRepoPrivate = "COALESCE(repo_private, private = 'true')"
+
 // commitsPerRepository is gh_contribution_day_repo: the green calendar split
 // per repository per day, and the only surface that sees the private and
 // third-party repositories a per-repository sweep never touches.
@@ -353,22 +371,22 @@ const yearsDesc = "Every year, backfilled at one GraphQL point per year, reachin
 // with the same tags, in Elasticsearch too, which derives a document id from
 // the point's identity, so a plain date_bin plus SUM is exact and none of the
 // newest-row-per-series machinery above applies here. What would end that is a
-// tag changing value: a repository renamed, transferred or turned public
-// writes its whole window again under a second tag set, and both sets survive
-// at the same timestamps. The row carries no collection time to prefer the
-// newer set by, so that is a property of the measurement rather than something
-// a query can undo.
+// tag changing value: a repository renamed or transferred writes its whole
+// window again under a second name, and both survive at the same timestamps
+// until -migrate removes the old name's doubles (see migrate's relisted).
+// Whether the repository is private is the field repo_private since 2.12.0,
+// so a repository turned public rewrites its days where they are.
 func commitsPerRepository(b *builder) []Panel {
 	dayRepo := "gh_contribution_day_repo"
 	// Named in full: these rows are third-party and private repositories as
 	// much as the account's own, and a bare name would stack two owners'
 	// repositories of the same name into one series.
 	perRepoDay := topSeries(dayRepo, "full_name", "commits", "commits", "commits > 0")
-	hidden := `SELECT CASE WHEN private = 'true' AND own = 'true' THEN 'Yours, private'` +
-		` WHEN private = 'true' THEN 'Somebody else''s, private'` +
+	hidden := `SELECT CASE WHEN ` + dayRepoPrivate + ` AND own = 'true' THEN 'Yours, private'` +
+		` WHEN ` + dayRepoPrivate + ` THEN 'Somebody else''s, private'` +
 		` WHEN own = 'true' THEN 'Yours, public'` +
 		` ELSE 'Somebody else''s, public' END AS "Where",` +
-		` SUM(commits) AS "Commits" FROM ` + dayRepo +
+		` SUM(commits) AS "Commits" FROM ` + dayRepoRead + " AS " + dayRepo +
 		" WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1"
 
 	why := "The exporter skips `gh_contribution_day_repo` for the reason it skips " +
@@ -387,9 +405,26 @@ func commitsPerRepository(b *builder) []Panel {
 	// One bucket, because a bar's label in Elasticsearch is a bucket's key and
 	// a second bucket is a second column rather than part of that label. So
 	// this store answers the half of the split the panel is named after, and
-	// says so in its own description.
-	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.tm("private", 2)}, []any{b.mSum("commits")},
-		[]named{{"private.keyword", "Private"}, {"commits", "Commits"}}, nil)
+	// says so in its own description. A boolean is mapped as itself, with no
+	// keyword sub-field to ask for, and its bucket key comes back a number,
+	// which a bar chart cannot take for its axis ("Bar charts require a
+	// string or time field"), so it is made text and the text a word.
+	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.terms("repo_private", 2)}, []any{b.mSum("commits")},
+		[]named{{"repo_private", "Private"}, {"commits", "Commits"}}, nil,
+		map[string]any{"id": "convertFieldType", "options": map[string]any{
+			"fields": map[string]any{},
+			"conversions": []any{map[string]any{
+				"targetField": "Private", "destinationType": "string",
+			}},
+		}})
+	privateWords := override("Private", []any{map[string]any{"id": "mappings", "value": []any{
+		map[string]any{"type": "value", "options": map[string]any{
+			"1":     map[string]any{"text": "private", "index": 0},
+			"0":     map[string]any{"text": "public", "index": 1},
+			"true":  map[string]any{"text": "private", "index": 2},
+			"false": map[string]any{"text": "public", "index": 3},
+		}},
+	}}})
 
 	return []Panel{
 		panel("timeseries", "Commits by repository, dated", box{W: 16, H: 8, X: 0, Y: 34},
@@ -426,10 +461,13 @@ func commitsPerRepository(b *builder) []Panel {
 				GR: hiddenGR, GRTF: hiddenGRtf,
 				GRDesc: "Graphite labels each bar from the path nodes it grouped by, so the " +
 					"two tag values arrive joined by a dot, `own` first.",
-				ES: hiddenES, ESTF: hiddenEStf,
+				ES: hiddenES, ESTF: hiddenEStf, ESOver: []any{privateWords},
 				ESDesc: "In Elasticsearch a bar is labeled by a bucket key, and a second " +
 					"bucket would be a second column rather than part of the label, so this " +
-					"is the private split alone with both owners added together.",
+					"is the private split alone with both owners added together. A day " +
+					"written before 2.12.0 that no pass has read again since, in a store " +
+					"`-migrate -yes` has not reshaped, carries no `repo_private` and is " +
+					"in neither bar.",
 			}),
 	}
 }

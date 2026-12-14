@@ -787,8 +787,9 @@ func starLists(b *builder) Panel {
 	//
 	// No Private column here. The datasource asks every aggregation of the
 	// whole `ghchronicle-*` pattern, and `private` is a tag, so text, on
-	// gh_notification and gh_contribution_day_repo: a max over it is refused
-	// on those shards and the panel answers with no rows at all, which is how
+	// gh_notification, and on gh_contribution_day_repo in a store its 2.12.0
+	// reshape has not rewritten: a max over it is refused on those shards and
+	// the panel answers with no rows at all, which is how
 	// the Social accounts panel was blank before the containerised suite
 	// measured it. The boolean is the store's to show the other four ways.
 	listES, listEStf := esTbl(sl, []any{b.tm("list", 100), b.newestDoc(), b.tm("url", 5)},

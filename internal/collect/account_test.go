@@ -163,13 +163,14 @@ func TestAccountSplitsTheCalendarByRepository(t *testing.T) {
 	if len(days) != 5 {
 		t.Fatalf("got %d daily rows, want one per repository per day", len(days))
 	}
-	// Every row carries all four tags, whatever its values: a tag written
+	// Every row carries all five tags, whatever its values: a tag written
 	// under an `if` would give the measurement two path depths.
-	checkEveryRowTagged(t, days, "user", "owner", "repo", "full_name", "private", "own")
+	checkEveryRowTagged(t, days, "user", "owner", "repo", "full_name", "own")
+	checkVisibilityIsAField(t, days)
 
 	own := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/hello-world"})
-	if own.Tags["own"] != "true" || own.Tags["private"] != "false" || own.Tags["user"] != "octocat" {
-		t.Errorf("own repository row = %v", own.Tags)
+	if own.Tags["own"] != "true" || own.Fields["repo_private"] != false || own.Tags["user"] != "octocat" {
+		t.Errorf("own repository row = %v %v", own.Tags, own.Fields)
 	}
 	// The date is the day the commits belong to, taken from occurredAt, and
 	// occurredAt is not the day boundary it looks like: see calendarDay.
@@ -193,15 +194,59 @@ func TestAccountSplitsTheCalendarByRepository(t *testing.T) {
 	}
 
 	private := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/secret-thing"})
-	if private.Tags["private"] != "true" || private.Tags["own"] != "true" {
-		t.Errorf("private repository row = %v", private.Tags)
+	if private.Fields["repo_private"] != true || private.Tags["own"] != "true" {
+		t.Errorf("private repository row = %v %v", private.Tags, private.Fields)
 	}
 	third := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "someone/else"})
-	if third.Tags["own"] != "false" || third.Tags["private"] != "false" {
-		t.Errorf("third party row = %v", third.Tags)
+	if third.Tags["own"] != "false" || third.Fields["repo_private"] != false {
+		t.Errorf("third party row = %v %v", third.Tags, third.Fields)
 	}
 
 	checkDailyCommitsAddUp(t, points)
+}
+
+// TestARepositoryMadePublicKeepsOneRowADay is the defect 2.12.0 fixed: a
+// commit day read while its repository was private and read again once it is
+// public is one identity, the visibility the newer read's field. Measured on
+// 2026-12-14, production held 20 days twice, once under each value of the
+// tag private, 19 of them of one repository.
+func TestARepositoryMadePublicKeepsOneRowADay(t *testing.T) {
+	t.Parallel()
+	read := func(private bool) sink.Point {
+		var r commitContributionRepo
+		r.Repository.NameWithOwner, r.Repository.IsPrivate = "octocat/secret-thing", private
+		r.Contributions.Nodes = []commitDay{{OccurredAt: "2026-02-25T08:00:00Z", CommitCount: 11}}
+		points := commitDayPoints(commitContributionRepos{r}, "octocat")
+		if len(points) != 1 {
+			t.Fatalf("one day read as %d rows", len(points))
+		}
+		return points[0]
+	}
+	before, after := read(true), read(false)
+	if sink.Identity(before) != sink.Identity(after) {
+		t.Errorf("the day read private and then public is two rows:\n%s\n%s", sink.Identity(before),
+			sink.Identity(after))
+	}
+	if before.Fields["repo_private"] != true || after.Fields["repo_private"] != false {
+		t.Errorf("repo_private reads %v and then %v, want true and then false", before.Fields["repo_private"],
+			after.Fields["repo_private"])
+	}
+}
+
+// checkVisibilityIsAField reports a commit day that carries whether its
+// repository is private as a tag, or lacks the field: a repository made public
+// after the day would write the day again under the other tag value, both kept
+// at one instant, which is why 2.12.0 made it the field repo_private.
+func checkVisibilityIsAField(t *testing.T, rows []sink.Point) {
+	t.Helper()
+	for _, p := range rows {
+		if _, tagged := p.Tags["private"]; tagged {
+			t.Errorf("%v carries private as a tag", p.Tags)
+		}
+		if _, ok := p.Fields["repo_private"].(bool); !ok {
+			t.Errorf("%v: repo_private = %#v, want a boolean on every row", p.Tags, p.Fields["repo_private"])
+		}
+	}
 }
 
 // checkEveryRowTagged reports every row that leaves one of the tags out.
@@ -578,9 +623,10 @@ func TestHistoryWalksEveryPastYearFromCreation(t *testing.T) {
 	if len(byRepo) != 6 {
 		t.Fatalf("got %d per-repository daily rows, want 2 per year", len(byRepo))
 	}
+	checkVisibilityIsAField(t, byRepo)
 	row := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/hello-world"})
-	if row.Tags["user"] != "octocat" || row.Tags["own"] != "true" || row.Tags["private"] != "false" {
-		t.Errorf("backfilled row = %v", row.Tags)
+	if row.Tags["user"] != "octocat" || row.Tags["own"] != "true" || row.Fields["repo_private"] != false {
+		t.Errorf("backfilled row = %v %v", row.Tags, row.Fields)
 	}
 	if row.Time.Year() > 2025 {
 		t.Errorf("a backfilled row is dated in its own year, got %s", row.Time)

@@ -388,6 +388,16 @@ func pgRunsRead(s string) string {
 	})
 }
 
+// pgDayRepoRead reads gh_contribution_day_repo as dayRepoRead does, for
+// PostgreSQL: the table itself, and repo_private and private through to_jsonb
+// of the row, NULL where the table has no such column.
+func pgDayRepoRead(s string) string {
+	s = strings.ReplaceAll(s, dayRepoRead, "gh_contribution_day_repo")
+	row := "to_jsonb(gh_contribution_day_repo)"
+	return strings.ReplaceAll(s, dayRepoPrivate,
+		"COALESCE(("+row+" ->> 'repo_private')::boolean, "+row+" ->> 'private' = 'true')")
+}
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -398,7 +408,7 @@ func pgRunsRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgRunsRead(q)
+	s := pgDayRepoRead(pgRunsRead(q))
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")

@@ -3237,7 +3237,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT CASE WHEN private = 'true' AND own = 'true' THEN 'Yours, private' WHEN private = 'true' THEN 'Somebody else''s, private' WHEN own = 'true' THEN 'Yours, public' ELSE 'Somebody else''s, public' END AS \"Where\", SUM(commits) AS \"Commits\" FROM gh_contribution_day_repo WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1",
+              "rawSql": "SELECT CASE WHEN COALESCE(repo_private, private = 'true') AND own = 'true' THEN 'Yours, private' WHEN COALESCE(repo_private, private = 'true') THEN 'Somebody else''s, private' WHEN own = 'true' THEN 'Yours, public' ELSE 'Somebody else''s, public' END AS \"Where\", SUM(commits) AS \"Commits\" FROM (SELECT * FROM gh_contribution_day_repo UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS repo_private, CAST(NULL AS VARCHAR) AS private WHERE false) AS gh_contribution_day_repo WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1",
               "refId": "A"
             }
           ],

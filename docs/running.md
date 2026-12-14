@@ -3789,6 +3789,27 @@ new salt for it, the service's too, where up to 2.10.0 the service sent the new
 store only what changed. See [only what changed is
 written](https://docs.jmrp.io/ghchronicle/sinks/#only-what-changed-is-written).
 
+### To 2.12.0
+
+#### A repository's visibility on its commit days is a field
+
+`gh_contribution_day_repo` tagged each day with whether its repository was
+private, so a repository whose visibility changed wrote every day it held again
+under the other value and the store kept both rows at one instant: production
+held 20 such days on 2026-12-14, 19 of them of one repository, of 2,294 rows.
+2.12.0 writes it as the boolean field `repo_private` and the change is the
+reshape `2.12.0/gh_contribution_day_repo/private`. Until `-migrate -yes`
+applies it, each store keeps receiving `private` as a tag beside the field, so
+nothing doubles. Applied, each row is rewritten where it is, and a doubled day
+keeps its private row, which the next pass that reads the day again rewrites
+with today's value: `account` reads the trailing year and `history` every year.
+A day of a repository since deleted is in no year GitHub lists, so it keeps
+the private row. "Commits the profile hides" reads the field, and the tag of a
+row that lacks it, in InfluxDB and PostgreSQL in either shape; in
+Elasticsearch a day written before 2.12.0 that no pass has read again carries
+no field until the store is reshaped, and is in neither bar. Graphite keeps the
+old shape, and its panel is unchanged.
+
 > **What else changed**
 >
 > Every release's own notes, with what was measured and what was not, are in

@@ -273,9 +273,9 @@ func TestMigrateIsADryRunThatChangesNothing(t *testing.T) {
 }
 
 // TestMigrateOnAFreshInstallHasNothingToDo: no state file, no SQL file yet
-// and a store with no table. Nothing is pending but the move of runs and jobs
-// and the prune of runs in the SQL file, which says nothing of the database it
-// is replayed into, and nothing is created.
+// and a store with no table. Nothing is pending but the move of runs and jobs,
+// the prune of runs and the reshape of the commit days in the SQL file, which
+// says nothing of the database it is replayed into, and nothing is created.
 func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	t.Parallel()
 	gh := newFakeGitHub(t)
@@ -288,15 +288,19 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 		t.Fatalf("-migrate failed: %v\n%s", err, out)
 	}
 	plan := string(out)
-	if !strings.Contains(plan, "\n3 pending. Nothing was changed.\n") ||
+	// And Graphite's note that it keeps the old shape of the reshape.
+	if !strings.Contains(plan, "\n4 pending, 1 noted. Nothing was changed.\n") ||
 		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
 		strings.Count(plan, "  pending     2.11.0/gh_workflow_run/superseded\n") != 1 ||
-		strings.Count(plan, "  pending     ") != 3 {
-		t.Errorf("a fresh install's plan, want the SQL file's two moves and prune pending and nothing else:\n%s", out)
+		strings.Count(plan, "  pending     2.12.0/gh_contribution_day_repo/private\n") != 1 ||
+		strings.Count(plan, "  pending     ") != 4 {
+		t.Errorf("a fresh install's plan, want the SQL file's two moves, prune and reshape pending and nothing "+
+			"else:\n%s", out)
 	}
 	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 ||
-		!strings.Contains(sqlFile, "  pending     2.11.0/gh_workflow_run/superseded\n") {
-		t.Errorf("the moves and the prune pending are not the SQL file's:\n%s", out)
+		!strings.Contains(sqlFile, "  pending     2.11.0/gh_workflow_run/superseded\n") ||
+		!strings.Contains(sqlFile, "  pending     2.12.0/gh_contribution_day_repo/private\n") {
+		t.Errorf("the moves, the prune and the reshape pending are not the SQL file's:\n%s", out)
 	}
 	if after := snapshot(t, dir); !maps.Equal(before, after) {
 		t.Errorf("a dry run created %v", fileNames(after))
@@ -477,10 +481,11 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)
 		}
 	}
-	// The two moves of 2.10.0 and the prune of 2.11.0 as well, each said and
-	// recorded the same way.
-	if !strings.HasSuffix(stdout, "\n6 applied.\n") ||
-		!strings.Contains(stdout, "  applied     2.11.0/gh_workflow_run/superseded in telegraf: ") {
+	// The two moves of 2.10.0, the prune of 2.11.0 and the reshape of 2.12.0
+	// as well, each said and recorded the same way.
+	if !strings.HasSuffix(stdout, "\n7 applied.\n") ||
+		!strings.Contains(stdout, "  applied     2.11.0/gh_workflow_run/superseded in telegraf: ") ||
+		!strings.Contains(stdout, "  applied     2.12.0/gh_contribution_day_repo/private in telegraf: ") {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -491,7 +496,8 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 		!strings.Contains(stdout, "applied     2.6.1/gh_discussion_comment/is_answer: applied on ") ||
 		!strings.Contains(stdout, "applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope: applied on ") ||
 		!strings.Contains(stdout, "applied     2.10.0/gh_star_given/language: applied on ") ||
-		!strings.Contains(stdout, "applied     2.11.0/gh_workflow_run/superseded: applied on ") {
+		!strings.Contains(stdout, "applied     2.11.0/gh_workflow_run/superseded: applied on ") ||
+		!strings.Contains(stdout, "applied     2.12.0/gh_contribution_day_repo/private: applied on ") {
 		t.Errorf("the second -migrate -yes: %v\n%s\n%s", err, stdout, stderr)
 	}
 }
@@ -558,9 +564,11 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
 		"  reconciled  gh_discussion_comment in influxdb: 2 items in " + aside + ", 6 now; " +
 			"1 GitHub no longer serves, whose rows are only in the copy until it is purged: 999999\n",
-		// And the prune of 2.11.0, one DO block, for the same reason.
+		// And the reshape of 2.12.0 and the prune of 2.11.0, one DO block
+		// each, for the same reason.
+		"  applied     2.12.0/gh_contribution_day_repo/private in sql: wrote into " + sqlPath + " one DO block",
 		"  applied     2.11.0/gh_workflow_run/superseded in sql: wrote into " + sqlPath + " one DO block",
-		"\n7 applied.\n",
+		"\n8 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -661,9 +669,10 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 // and every statement after them is about one of the three tables.
 func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	t.Helper()
-	// The moves of 2.10.0 follow, each one DO block naming its table, and
-	// the prune of 2.11.0 after them, one DO block that deletes from runs
-	// alone, before any row read again.
+	// The moves of 2.10.0 follow, each one DO block naming its table, the
+	// reshape of 2.12.0, one DO block naming the commit days alone, and the
+	// prune of 2.11.0 after them, one DO block that deletes from runs alone,
+	// before any row read again.
 	after, dropped := strings.CutPrefix(sql, earlier+"DROP TABLE IF EXISTS \"gh_discussion_comment\";\n"+
 		"DROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\nDROP TABLE IF EXISTS \"gh_star_given\";\n"+
 		teardown.MoveBlock(teardown.MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"})+"\n"+
@@ -671,12 +680,18 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	if !dropped {
 		t.Fatalf("the SQL file does not hold what it held followed by the three drops and the two moves:\n%.1600s", sql)
 	}
+	const reshapeEnd = "\n$ghchronicle_reshape$;\n"
+	reshape, rest, reshaped := strings.Cut(after, reshapeEnd)
+	if !reshaped || !strings.HasPrefix(reshape, "DO $ghchronicle_reshape$\n") ||
+		strings.Count(reshape, `"gh_`) != strings.Count(reshape, `"gh_contribution_day_repo"`) {
+		t.Fatalf("the moves are not followed by the one reshape of the commit days:\n%.2400s", after)
+	}
 	const pruneEnd = "\n$ghchronicle_prune$;\n"
-	block, rest, pruned := strings.Cut(after, pruneEnd)
+	block, rest, pruned := strings.Cut(rest, pruneEnd)
 	if !pruned || !strings.HasPrefix(block, "DO $ghchronicle_prune$\n") ||
 		strings.Count(block, `FROM "`) != strings.Count(block, `FROM "gh_workflow_run"`) ||
 		strings.Count(block, "DELETE FROM") != 1 {
-		t.Fatalf("the moves are not followed by the one prune of runs:\n%.2400s", after)
+		t.Fatalf("the reshape is not followed by the one prune of runs:\n%.2400s", rest)
 	}
 	after = rest
 	for line := range strings.SplitSeq(strings.TrimSpace(after), "\n") {

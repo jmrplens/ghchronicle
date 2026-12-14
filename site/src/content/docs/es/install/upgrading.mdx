@@ -1222,6 +1222,29 @@ registro para él, también al servicio, donde hasta 2.10.0 el servicio solo le
 mandaba al almacén nuevo lo que cambiaba. Mira [solo se escribe lo que ha
 cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
 
+## A la 2.12.0
+
+### La visibilidad del repositorio en sus días de commits es un campo
+
+`gh_contribution_day_repo` etiquetaba cada día con si su repositorio era
+privado, así que un repositorio que cambiaba de visibilidad volvía a escribir
+cada día que tenía con el otro valor y el almacén guardaba las dos filas en un
+mismo instante: producción tenía 20 días así el 2026-12-14, 19 de ellos de un
+mismo repositorio, de 2.294 filas. 2.12.0 lo escribe como el campo booleano
+`repo_private` y el cambio es la reforma
+`2.12.0/gh_contribution_day_repo/private`. Hasta que `-migrate -yes` la
+aplica, cada almacén sigue recibiendo `private` como etiqueta junto al campo,
+así que nada se duplica. Aplicada, cada fila se reescribe en su sitio, y un día
+doble se queda con su fila privada, que la siguiente pasada que vuelve a leer
+el día reescribe con el valor de hoy: `account` lee el último año e `history`
+todos los años. Un día de un repositorio borrado después no está en ningún año
+que GitHub liste, así que conserva la fila privada. "Commits the profile hides"
+lee el campo, y la etiqueta de una fila que no lo tiene, en InfluxDB y
+PostgreSQL con cualquiera de las dos formas; en Elasticsearch un día escrito
+antes de 2.12.0 que ninguna pasada ha vuelto a leer no lleva el campo hasta que
+se reforma el almacén, y no está en ninguna barra. Graphite conserva la forma
+antigua, y su panel no cambia.
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

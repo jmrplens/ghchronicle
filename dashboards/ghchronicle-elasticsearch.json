@@ -5274,7 +5274,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. In Elasticsearch a bar is labeled by a bucket key, and a second bucket would be a second column rather than part of the label, so this is the private split alone with both owners added together.",
+          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. In Elasticsearch a bar is labeled by a bucket key, and a second bucket would be a second column rather than part of the label, so this is the private split alone with both owners added together. A day written before 2.12.0 that no pass has read again since, in a store `-migrate -yes` has not reshaped, carries no `repo_private` and is in neither bar.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5289,7 +5289,42 @@
               "decimals": 0,
               "unit": "none"
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 1,
+                            "text": "public"
+                          },
+                          "1": {
+                            "index": 0,
+                            "text": "private"
+                          },
+                          "false": {
+                            "index": 3,
+                            "text": "public"
+                          },
+                          "true": {
+                            "index": 2,
+                            "text": "private"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
@@ -5319,7 +5354,7 @@
             {
               "bucketAggs": [
                 {
-                  "field": "private.keyword",
+                  "field": "repo_private",
                   "id": "111",
                   "settings": {
                     "min_doc_count": "1",
@@ -5352,8 +5387,20 @@
                 "indexByName": {},
                 "renameByName": {
                   "Sum": "Commits",
-                  "private.keyword": "Private"
+                  "repo_private": "Private"
                 }
+              }
+            },
+            {
+              "id": "convertFieldType",
+              "options": {
+                "conversions": [
+                  {
+                    "destinationType": "string",
+                    "targetField": "Private"
+                  }
+                ],
+                "fields": {}
               }
             }
           ],
