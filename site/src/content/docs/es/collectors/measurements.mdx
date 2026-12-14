@@ -1111,7 +1111,10 @@ sitios donde se encontró. El secreto en sí nunca se pide: cada petición de la
 lista lleva `hide_secret=true`, que lo quita de la respuesta de GitHub (medido
 el 2026-12-14). Tampoco se escribe dónde se encontró, ni su fichero, ni su
 línea, ni su commit, ni su blob, porque en un historial público eso señala una
-credencial que funciona; `first_location` guarda solo el tipo del primer sitio
+credencial que funciona, ni se guarda en el fichero de caché junto al fichero de
+estado, que la Action conserva en la caché de Actions: la respuesta de la lista
+se guarda como aquello en lo que se decodificó, que tiene los nombres de las
+claves del primer sitio y ninguno de sus valores; `first_location` guarda solo el tipo del primer sitio
 (`commit`, `wiki_commit`, `issue_body`, `pull_request_comment`, `actions_log`,
 etcétera, leído de las claves que envía GitHub, que ahí no llevan tipo), y la
 `url` abre la alerta, cuya página muestra los sitios a los administradores del

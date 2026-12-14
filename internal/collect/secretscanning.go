@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -20,7 +21,10 @@ import (
 // (every list request carries hide_secret=true, which measured on 2026-12-14
 // drops the key from the answer altogether) and, were GitHub to send it
 // anyway, it would have nowhere to be decoded into. Nor is any part of the
-// first location kept but its kind: see secretScanningItems.
+// first location kept but the names of its keys (locationKeys), and this
+// matters beyond the points: an answer with an ETag is kept in the cache file
+// as the value it was decoded into, encoded again, and the Action keeps that
+// file in the repository's Actions cache.
 type secretRow struct {
 	Number            int          `json:"number"`
 	HTMLURL           string       `json:"html_url"`
@@ -42,15 +46,42 @@ type secretRow struct {
 	BypassReviewer    *secretActor `json:"push_protection_bypass_request_reviewer"`
 	AssignedTo        *secretActor `json:"assigned_to"`
 	// Only the names of the keys are read, to tell the kind of the location
-	// apart: GitHub sends no type here, unlike the locations endpoint.
-	FirstLocation map[string]any `json:"first_location_detected"`
-	MoreLocations bool           `json:"has_more_locations"`
+	// apart: GitHub sends no type here, unlike the locations endpoint. Nil
+	// where GitHub sent none.
+	FirstLocation *locationKeys `json:"first_location_detected"`
+	MoreLocations bool          `json:"has_more_locations"`
 }
 
 // secretActor is whoever resolved, bypassed, reviewed or was assigned an
 // alert. Only the login is kept.
 type secretActor struct {
 	Login string `json:"login"`
+}
+
+// locationKeys is an alert's first location reduced to the names of its keys,
+// sorted, which is all locationKind needs. Its values, the path, the lines,
+// the commit and the blob, are dropped as it is decoded, so nothing that holds
+// the decoded answer, the client's kept answers above all, ever holds them.
+type locationKeys []string
+
+// UnmarshalJSON keeps the names of an object's keys and none of its values.
+func (k *locationKeys) UnmarshalJSON(b []byte) error {
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(b, &object); err != nil {
+		return err
+	}
+	*k = slices.Sorted(maps.Keys(object))
+	return nil
+}
+
+// MarshalJSON writes the keys back with null values, so a kept answer decodes
+// to the same keys when it is replayed after a 304.
+func (k locationKeys) MarshalJSON() ([]byte, error) {
+	object := make(map[string]any, len(k))
+	for _, name := range k {
+		object[name] = nil
+	}
+	return json.Marshal(object)
 }
 
 func (a *secretActor) login() string {
@@ -249,11 +280,11 @@ func secretAlertFields(a *secretRow, locations int) map[string]any {
 // blob and the commit alone, an Actions log a path with no blob, and every
 // other kind one url named after it ("issue_body_url" is issue_body), beside
 // at most an html_url.
-func locationKind(loc map[string]any) string {
-	if len(loc) == 0 {
+func locationKind(loc *locationKeys) string {
+	if loc == nil || len(*loc) == 0 {
 		return noneTag
 	}
-	has := func(k string) bool { _, ok := loc[k]; return ok }
+	has := func(k string) bool { return slices.Contains(*loc, k) }
 	switch {
 	case has("page_url"):
 		return "wiki_commit"
@@ -262,9 +293,9 @@ func locationKind(loc map[string]any) string {
 	case has("workflow_run_id"), has("job_id"):
 		return "actions_log"
 	}
-	// Sorted, so an answer that ever named two such urls reads the same kind
-	// on every pass rather than whichever the map hands out first.
-	for _, k := range slices.Sorted(maps.Keys(loc)) {
+	// Sorted as decoded, so an answer that ever named two such urls reads the
+	// same kind on every pass.
+	for _, k := range *loc {
 		if kind, ok := strings.CutSuffix(k, "_url"); ok && k != "html_url" && k != "blob_url" && k != "commit_url" {
 			return kind
 		}

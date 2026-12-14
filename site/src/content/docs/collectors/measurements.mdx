@@ -1049,7 +1049,10 @@ can come later), the logins, and `locations`, the number of places it was
 found. The secret itself is never asked for: every list request carries
 `hide_secret=true`, which drops it from GitHub's answer (measured on
 2026-12-14). Nor is where it was found written, not its file, line, commit or
-blob, since in a public history those point at a working credential;
+blob, since in a public history those point at a working credential, and nor
+is it kept in the cache file beside the state file, which the Action keeps in
+the Actions cache: the list's answer is kept as what it was decoded into,
+which holds the names of the first location's keys and none of their values;
 `first_location` keeps only the kind of the first place (`commit`,
 `wiki_commit`, `issue_body`, `pull_request_comment`, `actions_log` and so on,
 read from the keys GitHub sends, which carry no type there), and the `url`

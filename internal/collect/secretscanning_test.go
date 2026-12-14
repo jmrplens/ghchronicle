@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -222,10 +223,20 @@ func TestSecretScanningWritesNoLocation(t *testing.T) {
 		"pull_request_review_comment": {"pull_request_review_comment_url": "https://api.github.com/p"},
 		noneTag:                       nil,
 	} {
-		if got := locationKind(loc); got != want {
+		var row secretRow
+		answer, err := json.Marshal(map[string]any{"number": 9, "state": "open", "first_location_detected": loc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(answer, &row); err != nil {
+			t.Fatal(err)
+		}
+		if got := locationKind(row.FirstLocation); got != want {
 			t.Errorf("locationKind(%v) = %q, want %q", loc, got, want)
 		}
-		row := secretRow{Number: 9, State: "open", FirstLocation: loc}
+		if (loc == nil) != (row.FirstLocation == nil) {
+			t.Errorf("a location %v decoded as %v", loc, row.FirstLocation)
+		}
 		for k, v := range secretAlertFields(&row, 1) {
 			text := fmt.Sprint(v)
 			for _, leak := range []string{"a/b.go", "Home.md", "build/3_test.txt", "b10b", "c0ff33", "/wiki/", "api.github.com"} {
@@ -250,6 +261,66 @@ func TestSecretScanningWritesNoLocation(t *testing.T) {
 			if strings.Contains(line, leak) {
 				t.Errorf("alert %s leaks %q: %s", p.Tags["number"], leak, line)
 			}
+		}
+	}
+}
+
+// TestSecretScanningKeepsNoLocationInTheCache holds the client's kept answers,
+// which the cache file writes to disk and the Action keeps in the repository's
+// Actions cache, to holding no part of a location but the names of its keys,
+// and a list answered 304 to rendering the same rows from what was kept.
+func TestSecretScanningKeepsNoLocationInTheCache(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	dependabotAndCodeScanningOff(f)
+	const etag = `"secret-list"`
+	var replayed atomic.Int32
+	f.handle(secretAlertsPath, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			replayed.Add(1)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		f.write(w, "secret_scanning_alerts.json")
+	})
+	f.file(secretLocationsPath, "secret_scanning_locations.json")
+
+	first, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := 0
+	for _, a := range f.Client.Answers() {
+		if !strings.Contains(a.URL, "/secret-scanning/alerts?") {
+			continue
+		}
+		kept++
+		for _, leak := range []string{"notify.yml", ".env.example", "af5626b4", "f14d7deb", "0d1c2b3a", "1a2b3c4d", "/git/blobs/", "/git/commits/"} {
+			if strings.Contains(string(a.Body), leak) {
+				t.Errorf("the kept answer of %s holds %q", a.URL, leak)
+			}
+		}
+	}
+	if kept == 0 {
+		t.Fatal("the list was not kept, so the test proves nothing")
+	}
+
+	second, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed.Load() == 0 {
+		t.Fatal("the second pass was not answered from the kept list")
+	}
+	want := only(t, first, "gh_secret_scanning_alert_item")
+	got := only(t, second, "gh_secret_scanning_alert_item")
+	if len(got) != len(want) {
+		t.Fatalf("the replayed list wrote %d alerts, the first %d", len(got), len(want))
+	}
+	for i := range want {
+		if sink.LineProtocol(got[i]) != sink.LineProtocol(want[i]) {
+			t.Errorf("replayed %s\nfirst    %s", sink.LineProtocol(got[i]), sink.LineProtocol(want[i]))
 		}
 	}
 }

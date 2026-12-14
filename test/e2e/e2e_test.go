@@ -9,6 +9,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -247,7 +248,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
 	assertDiscussionsSayWhetherTheyTakeAnAnswer(t, points)
-	assertNoSecretLeftGitHub(t, points, gh.Requests(), filepath.Join(dir, "points.jsonl"))
+	assertNoSecretLeftGitHub(t, points, gh.Requests(), filepath.Join(dir, "points.jsonl"), filepath.Join(dir, "state-cache.bin"))
 	assertAchievementProgressAgreesWithThePage(t, points, out)
 	assertStateRecordsTheSweep(t, readState(t, filepath.Join(dir, "state.json")))
 
@@ -1188,11 +1189,36 @@ func truncate(b []byte) string {
 	return string(b)
 }
 
+// cacheContents is the cache file inside its gzip stream: the gob messages
+// keep each answer's body as raw bytes, so a value in a body can be looked
+// for there as it is.
+func cacheContents(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("cache file not written: %v", err)
+	}
+	_, stream, found := bytes.Cut(raw, []byte("\n"))
+	if !found {
+		t.Fatalf("the cache file %s has no magic line", path)
+	}
+	z, err := gzip.NewReader(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatalf("the cache file %s is not gzip after its magic: %v", path, err)
+	}
+	out, err := io.ReadAll(z)
+	if err != nil {
+		t.Fatalf("the cache file %s: %v", path, err)
+	}
+	return out
+}
+
 // assertNoSecretLeftGitHub holds the secret scanning alerts to what reaches a
 // store: every list request hid the secret, which the fake sends otherwise,
-// the file holds neither it nor where the alert was found, and both alerts
-// were written, the one in two places counted from its locations.
-func assertNoSecretLeftGitHub(t *testing.T, points []point, reqs []recorded, file string) {
+// neither the points file nor the cache file holds it or where the alert was
+// found, and both alerts were written, the one in two places counted from
+// its locations.
+func assertNoSecretLeftGitHub(t *testing.T, points []point, reqs []recorded, file, cache string) {
 	t.Helper()
 	asked := 0
 	for _, r := range reqs {
@@ -1211,9 +1237,19 @@ func assertNoSecretLeftGitHub(t *testing.T, points []point, reqs []recorded, fil
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The cache file keeps each answer with an ETag as the value it was
+	// decoded into, and the Action keeps the file in the repository's
+	// Actions cache, so it is held to the same as a store.
+	kept := cacheContents(t, cache)
+	if !bytes.Contains(kept, []byte("/secret-scanning/alerts?")) {
+		t.Error("the cache file keeps no secret scanning list, so it proves nothing about one")
+	}
 	for _, leak := range []string{fakegh.Secret, ".env.example", "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", "0d1c2b3a4f5e6d7c8b9a"} {
 		if bytes.Contains(raw, []byte(leak)) {
 			t.Errorf("the points file holds %q, which no store may", leak)
+		}
+		if bytes.Contains(kept, []byte(leak)) {
+			t.Errorf("the cache file holds %q, which no store may", leak)
 		}
 	}
 	alerts := map[string]point{}

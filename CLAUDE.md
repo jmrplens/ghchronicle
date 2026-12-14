@@ -503,7 +503,11 @@ has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
 state file, never here. An answer is keyed by its URL and a digest of the shape
 of the type it was decoded into (`decodingName`), so a struct that gains a field
-asks again unconditionally rather than replaying a body stored without it. Three
+asks again unconditionally rather than replaying a body stored without it.
+The body kept is that value encoded again, not what GitHub sent, so what
+must never reach the disk is never decoded: a secret scanning alert's first
+location is decoded as the names of its keys alone (`locationKeys`), since
+the Action keeps the file in the repository's Actions cache. Three
 versions are raised by hand, since nothing derives them: `cacheMagic` for the
 file's layout, `ledgerMagic` for the write ledger's record, and `coauthoredRule`
 for what the Pair Extraordinaire tally counts, raised with any change to its
