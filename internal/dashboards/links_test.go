@@ -256,7 +256,10 @@ func TestOwnerOnlyPagesSaySo(t *testing.T) {
 			statement, _ := target["rawSql"].(string)
 			statements = append(statements, statement)
 		}
-		sql := strings.Join(statements, "\n")
+		// A table read through a union by name, which gives it a column it
+		// may lack, is that table: the subquery's own parentheses would
+		// otherwise hide it from the side a qualifier closes.
+		sql := strings.NewReplacer(commitsRead, "gh_commit", runsRead, ciRun).Replace(strings.Join(statements, "\n"))
 		owner := false
 		if q := qualified.FindStringSubmatch(sql); q != nil {
 			side := regexp.MustCompile(`FROM (gh_[a-z_]+)\b[^()]*(?:\([^()]*\)[^()]*)*\) ` + q[1] + `\b`)

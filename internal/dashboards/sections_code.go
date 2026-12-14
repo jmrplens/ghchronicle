@@ -21,6 +21,28 @@ const (
 	codeNoCommits      = "no commits"
 )
 
+// commitsRead is gh_commit as a query that names the author reads it: with
+// both commit_author and author whatever the table holds. A table gains
+// commit_author only once 2.12.0 has written a commit to it, and until
+// -migrate -yes reshapes it (migrate.Shapes) every row written before holds
+// the author in the tag author alone, which a reshaped table no longer has;
+// InfluxDB 3 refuses a whole query that names a column the table lacks, so
+// "Commits by author" was refused in a store 2.12.0 had not written to yet,
+// and drew the whole history under an empty author once it had. A union by
+// name gives each column a typed NULL where the table has none, as runsRead
+// does for jobless (measured against InfluxDB 3.12.3 Enterprise on
+// 2026-12-14: a tag, a string field and a missing column each take the NULL
+// of the empty side, and the time filter stays on the scan). PostgreSQL has
+// no union by name: toPG reads the table itself and both columns through
+// to_jsonb of the row.
+const commitsRead = "(SELECT * FROM gh_commit UNION ALL BY NAME" +
+	" SELECT CAST(NULL AS VARCHAR) AS commit_author, CAST(NULL AS VARCHAR) AS author WHERE false)"
+
+// commitAuthor is a commit's author in either shape: the field where the row
+// has it, and otherwise the tag of a row written before 2.12.0 in a store not
+// yet reshaped.
+const commitAuthor = "COALESCE(commit_author, author)"
+
 // ── Code ────────────────────────────────────────────────────────────────────
 
 // code is the commit record and then the gates the commits went through.
@@ -39,10 +61,10 @@ func commitsAndChurn(b *builder) []Panel {
 		" GROUP BY 1 ORDER BY 1"
 	// commit_author is a field: GitHub matches a commit's email to an account
 	// after the commit, and as the tag `author` one commit was two rows.
-	perAuthor := `SELECT commit_author AS "Author", COUNT(*) AS "Commits",` +
+	perAuthor := codeSelect + commitAuthor + ` AS "Author", COUNT(*) AS "Commits",` +
 		` SUM(additions) AS "Added", SUM(deletions) AS "Removed",` +
 		` median(CAST(churn AS DOUBLE)) AS "Lines per commit"` +
-		" FROM gh_commit WHERE $__timeFilter(time) AND " + RF +
+		" FROM " + commitsRead + " AS gh_commit WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20"
 	sigs := `SELECT signature AS "Signature", COUNT(*) AS "Commits" FROM gh_commit` +
 		codeInRange + RF + " GROUP BY 1 ORDER BY 2 DESC, 1"
@@ -233,6 +255,11 @@ func commitsAndChurn(b *builder) []Panel {
 				"The author is a node of the path there, as it was before 2.12.0, so a commit GitHub " +
 				"stops matching is counted under both authors. " + grRows,
 			ES: authorES, ESTF: authorEStf,
+			// A terms aggregation reads one field, and Grafana's takes no
+			// script that could fall back to the tag.
+			ESDesc: "Elasticsearch counts a commit under its commit_author field, which a store " +
+				"-migrate -yes has not yet reshaped holds only on the commits written since the upgrade " +
+				"to 2.12.0: until then the commits written before it are left out of this table.",
 		}),
 		panel("barchart", "Commits by signature", box{W: 6, H: 8, X: 12, Y: 12}, []Target{sqlT(sigs)}, &P{
 			Opts:     bounded(),
@@ -405,8 +432,8 @@ func commitChecks(b *builder) []Panel {
 				// Matched in the repository of the same full name: a fork and
 				// the repository it came from hold the same commits, and two
 				// owners' repositories of one name met on the short name.
-				"SELECT full_name, repo, commit_author, time, oid, headline, url FROM gh_commit" +
-				codeInRange + RF + " AND gate = 'FAILURE') c" +
+				"SELECT full_name, repo, " + commitAuthor + " AS commit_author, time, oid, headline, url" +
+				" FROM " + commitsRead + " AS gh_commit" + codeInRange + RF + " AND gate = 'FAILURE') c" +
 				" JOIN (" + failedRunsPerCommit() + ") r" +
 				" ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1" +
 				// Newest first: the cap is 25 rows, and ordered by the first
