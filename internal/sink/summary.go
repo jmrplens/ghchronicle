@@ -791,6 +791,23 @@ func promote(tags map[string]string, fields map[string]any, labels []string, as 
 	}
 }
 
+// LabelFields is, for a measurement, the field each label its rule
+// publishes from a field is read from, by label: a field under its own name,
+// or under the one labelAs gives it. The dashboards' checker feeds the
+// exporter the fields a panel's labels come from through it.
+func LabelFields(measurement string) map[string]string {
+	r := promRules[measurement]
+	out := map[string]string{}
+	for _, f := range slices.Concat(r.labels, r.flags) {
+		label := f
+		if as := r.labelAs[f]; as != "" {
+			label = as
+		}
+		out[label] = f
+	}
+	return out
+}
+
 // currentKey is what a reduced point replaces in a sink that keeps the
 // current state, the OTLP sink's republished series and the exporter's page:
 // the measurement and its labels, less those a reading kept holds as values

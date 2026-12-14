@@ -116,10 +116,16 @@ func exporterLabels(named map[string]bool) map[string]map[string]bool {
 		for _, k := range keys {
 			p.Tags[k] = "v"
 		}
+		from := sink.LabelFields(m)
 		for l := range named {
-			if _, isTag := p.Tags[l]; !isTag {
-				// true, which a rule reading the field as a label of its
-				// value and one reading it as a flag both keep.
+			// true, which a rule reading the field as a label of its value
+			// and one reading it as a flag both keep, under the field the
+			// label is read from: a tag the tag table still lists for
+			// Graphite, which keeps the old shape of a reshape, is a field
+			// everywhere else, gh_milestone's state among them.
+			if f, fromField := from[l]; fromField {
+				p.Fields[f] = true
+			} else if _, isTag := p.Tags[l]; !isTag {
 				p.Fields[l] = true
 			}
 		}
