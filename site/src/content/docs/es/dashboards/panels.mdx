@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento sesenta y siete paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y siete paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -733,10 +733,11 @@ Lee `gh_release` y `gh_release_asset`.
 
 ## Security
 
-Alertas abiertas de Dependabot y de code scanning, los desgloses por severidad y
-por ecosistema, las alertas abiertas en el tiempo, la tabla de funciones y el
-tiempo que se tarda en resolver una alerta según su severidad. Debajo, las
-alertas abiertas más antiguas, los ajustes de seguridad, la configuración por
+Alertas abiertas de Dependabot, de code scanning y de secret scanning, los
+desgloses por severidad y por ecosistema, las alertas abiertas en el tiempo, la
+tabla de funciones y el tiempo que se tarda en resolver una alerta según su
+severidad. Debajo, las alertas abiertas más antiguas, las alertas de secret
+scanning, los ajustes de seguridad, la configuración por
 defecto de code scanning, los permisos del token de los workflows y los
 secretos con cuándo se rotó cada uno por última vez. Al pie, los advisories de
 seguridad en las dos direcciones: los de estos repositorios, reportes recibidos
@@ -805,6 +806,30 @@ sigue listada. Una alerta de code scanning arreglada mientras estaba detrás de
 las cien más recientes sigue listada como abierta, hasta que un relleno
 histórico lee la lista entera.
 
+"Secret scanning alerts" lista cada alerta de secret scanning que sigue
+abierta, sea cual sea el rango del dashboard, y cada una abierta dentro del
+rango, las abiertas primero: el tipo de credencial, cuándo se abrió, si la
+última comprobación de GitHub la encontró aún válida (Validity), si también se
+encontró filtrada en público, si alguien la empujó saltándose la protección de
+push y cómo se resolvió. El secreto nunca se pide y dónde se encontró no se
+guarda, así que el enlace, en el nombre del secreto, abre la alerta, que GitHub
+muestra solo a los administradores del repositorio. Es una tabla propia y no
+parte de "Oldest open alerts": esa es una sola sentencia sobre las otras dos
+tablas de alertas, y una rama sobre una tabla de la que GitHub nunca dio una
+fila, que es la de la mayoría de las cuentas, haría fallar la sentencia entera
+en InfluxDB y PostgreSQL. El tercer valor del recuadro de alertas abiertas es
+su recuento, leído de la fila de `gh_security_feature` más reciente de cada
+repositorio para secret scanning, que un repositorio con la función apagada
+escribe como 0. Prometheus cuenta las alertas por estado y validez, Graphite
+lista cada alerta desde su ruta con el número de sitios donde se encontró, y
+Elasticsearch lista solo las alertas abiertas dentro del rango.
+
+La tabla de ajustes de seguridad lista siete ajustes por repositorio: las cinco
+claves del bloque de seguridad del propio repositorio, el reporte privado de
+vulnerabilidades y las releases inmutables. El reporte privado de
+vulnerabilidades dice `unavailable` en un repositorio privado o archivado,
+donde GitHub no lo ofrece.
+
 "Security advisories" y "Advisories reported" listan cada advisory una vez, su
 fila más reciente, sea cual sea el rango del dashboard: uno aún en triage o en
 borrador es una fila al día, y uno publicado o cerrado se fecha cuando ocurrió,
@@ -843,7 +868,8 @@ destinos.
 
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
-`gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
+`gh_code_scanning_analysis`, `gh_secret_scanning_alert_item`,
+`gh_security_feature`, `gh_security_setting`,
 `gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
 `gh_advisory_reported`, `gh_advisory_fix` y
 `gh_rule_failure`.

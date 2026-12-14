@@ -285,7 +285,7 @@ change of the tag key there is unreachable until then.
 A renamed repository's rows are not a registry entry: a rename changes a tag
 value, not a key, and happens to any repository at any time, so the registry
 and its tests are not involved. `identity.json` is: every measurement it gives
-a `full_name` tag (`migrate.Named`, 85) is where a rename is looked for, and its
+a `full_name` tag (`migrate.Named`, 86) is where a rename is looked for, and its
 tags are what two rows are compared by. Builds of 2.11.0 before its release
 looked in 81, and in production recorded a rename removed with 9 of its rows
 still under both names in `gh_repo_created` and `gh_contribution_day_repo`.
@@ -699,7 +699,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 76 of the 105 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -996,6 +996,24 @@ Verified, so nobody spends an afternoon on it again:
   "identical" is merged, anything else `unknown`, since a head rewritten after
   the last read ends the same way as one never merged. A closed advisory keeps
   its fork.
+- A secret scanning alert's secret, unless asked for. The list sends each
+  alert's `secret` unless the request carries `hide_secret=true`, which drops
+  the key from the answer (measured 2026-12-14), and `state=all` answers 400
+  "State needs to be either 'open' or 'resolved'": every state is listed by
+  leaving `state` off. `sort=updated` is honoured with `page=`. Its
+  `first_location_detected` carries the details of the first location and no
+  `type`, which only the locations endpoint names, so the kind is read from
+  the keys. A repository with the feature off answers 404 "Secret scanning is
+  disabled on this repository.", one the token does not administer a plain
+  404, neither with an ETag (38 and 1 of production's 73); the list and an
+  alert's locations answer 304 at no charge.
+- Private vulnerability reporting on a repository that is private or archived.
+  `GET /repos/{r}/private-vulnerability-reporting` answered 404 on all 23
+  private repositories of production and 422 "Repository must be public and
+  not archived" on all 15 archived ones, neither with an ETag (2026-12-14), so
+  neither is asked. `immutable-releases` answers 200 on an archived
+  repository too, and 404 only to a token without admin, though its
+  documentation says 404 means not enabled.
 - The SBOM in one call, for much longer. GitHub said `dependency-graph/sbom`
   would not be accessible after 2026-11-13; on 2026-12-02 it still answered,
   with a Sunset header. `generate-report` answers 201 with a new report's

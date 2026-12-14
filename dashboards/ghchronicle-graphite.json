@@ -13586,7 +13586,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "What the repository itself says about the five security_and_analysis keys, which have three states and not two: `unavailable` is GitHub omitting the whole block on a private repository, and that is not `disabled`. Read it against the Security features panel above, where one is the repository's own setting and the other is whether the listing answered at all: a row where the two disagree is the row worth reading. Graphite names each row repository, setting and status from the path, so a setting whose status changed inside the range is two rows, the old status and the new, each with its last reading.",
+          "description": "What the repository itself says about the five security_and_analysis keys, private vulnerability reporting and immutable releases, which have three states and not two: `unavailable` is GitHub omitting the whole block on a private repository, or not offering private vulnerability reporting on a private or archived one, and that is not `disabled`. Read it against the Security features panel above, where one is the repository's own setting and the other is whether the listing answered at all: a row where the two disagree is the row worth reading. Graphite names each row repository, setting and status from the path, so a setting whose status changed inside the range is two rows, the old status and the new, each with its last reading.",
           "fieldConfig": {
             "defaults": {
               "custom": {

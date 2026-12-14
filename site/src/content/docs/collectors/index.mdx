@@ -6,7 +6,7 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, one hundred and four measurements. This page is what each family
+Thirty-six families, one hundred and five measurements. This page is what each family
 is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -222,10 +222,12 @@ than plain numbers.
 
 ## Security
 
-**`security`** counts open alerts by severity and state, and records
-**explicitly which features are switched on**. That last part is why no data
-and no alerts are distinguishable: without it, a repository with Dependabot off
-looks exactly like one with nothing to fix.
+**`security`** counts open alerts by severity and state, from the Dependabot,
+code scanning and secret scanning lists, and records **explicitly which
+features are switched on**. That last part is why no data and no alerts are
+distinguishable: without it, a repository with Dependabot off looks exactly
+like one with nothing to fix. A secret scanning alert is written without its
+secret, which is never asked for, and without where it was found.
 
 **`analyses`** collects the code scanning analyses themselves, not just the
 alerts. An alert says what is wrong now. An analysis says the scan ran, when,

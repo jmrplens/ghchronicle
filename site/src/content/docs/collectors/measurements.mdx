@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-One hundred and four measurements. Each row says how a point is dated, because that is
+One hundred and five measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ## How to read the tables
@@ -220,7 +220,7 @@ panel, which is the place to copy from.
 
 ### Every measurement, alphabetically
 
-One hundred and four, each link landing on the table it is in.
+One hundred and five, each link landing on the table it is in.
 
 [`gh_account`](#account) · [`gh_account_total`](#account) ·
 [`gh_achievement`](#account) · [`gh_achievement_progress`](#account) ·
@@ -279,6 +279,7 @@ One hundred and four, each link landing on the table it is in.
 [`gh_ruleset`](#configuration-and-delivery) ·
 [`gh_ruleset_rule`](#configuration-and-delivery) ·
 [`gh_ruleset_version`](#configuration-and-delivery) · [`gh_secret`](#security) ·
+[`gh_secret_scanning_alert_item`](#security) ·
 [`gh_security_feature`](#security) · [`gh_security_setting`](#security) ·
 [`gh_social_account`](#account) · [`gh_sponsors_listing`](#account) ·
 [`gh_sponsors_tier`](#account) · [`gh_sponsorship`](#account) ·
@@ -397,7 +398,7 @@ partition.
 | `gh_repo_archived`     | dated, when the repository was archived |                                                                           | `archived`, `age_days_at_archive`, `url`                                                                                                                                                                                                                         |
 | `gh_release`           | now                                     | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                                                                                                                                         |
 | `gh_release_asset`     | daily                                   | `tag`, `asset`                                                            | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url`                                                                                                                                                                               |
-| `gh_release_published` | dated, when published                   | `tag`                                                                     | `published`, `prerelease`, `url`                                                                                                                                                                                                                                 |
+| `gh_release_published` | dated, when published                   | `tag`                                                                     | `published`, `prerelease`, `immutable`, `url`                                                                                                                                                                                                                                 |
 
 `open_issues` is GitHub's field and GitHub counts pull requests in it. Use
 `gh_issue` to count issues.
@@ -414,7 +415,10 @@ pre-release is promoted by unticking the box on the published release, and as a 
 keeps the publication's date would write a second row at the same instant,
 which the sum would count twice. A release taken back to a draft and published
 again writes a second row if GitHub gives it a new `published_at`, so the exact
-count is the distinct `tag` values of each repository. A draft has no
+count is the distinct `tag` values of each repository. `immutable` is whether
+GitHub published the release immutable, its assets and tag locked, which it
+fixes at publication: the repository's `immutable_releases` setting reaches
+the releases that come after it, and switching it off undoes none. A draft has no
 publication, so it writes no row here, and its `gh_release` row carries no
 `age_days`: GitHub sends a draft with `published_at` null, and the age measured
 from nothing held 106751 days on every draft row. The first sweep after an
@@ -860,12 +864,13 @@ listing, is written either way.
 | Measurement                   | Dated                                             | Tags                                                            | Fields                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_dependabot_alert`         | now                                               | `severity`, `ecosystem`                                         | `open`, `url`                                                                                                                                                                                                                                                                                         |
-| `gh_dependabot_alert_item`    | dated, when raised                                | `number`, `ecosystem`, `package`, `ghsa`, `manifest`            | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
+| `gh_dependabot_alert_item`    | dated, when raised                                | `number`, `ecosystem`, `package`, `ghsa`, `manifest`            | `alert_state`, `alert_severity`, `alert_relationship`, `alert_scope`, `alerts`, `cvss`, `cvss_v4`, `epss`, `epss_percentile`, `cve`, `cwe`, `summary`, `vulnerable_range`, `version_requirement`, `first_patched`, `dismissed_reason`, `dismissed_by`, `dismissed_comment`, `seconds_to_detect`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_alert`      | now                                               | `severity`, `tool`                                              | `open`, `url`                                                                                                                                                                                                                                                                                         |
 | `gh_code_scanning_alert_item` | dated, when raised                                | `number`, `severity`, `tool`, `rule`, `path`, `category`, `ref` | `alert_state`, `resolution`, `alerts`, `commit`, `line`, `cwe`, `seconds_to_resolve`, `url`                                                                                                                                                                                                           |
+| `gh_secret_scanning_alert_item` | dated, when raised | `number`, `secret_type` | `alert_state`, `resolution`, `validity`, `publicly_leaked`, `multi_repo`, `push_protection_bypassed`, `locations`, `first_location`, `secret_name`, `provider`, `alerts`, `resolved_by`, `resolution_comment`, `bypassed_by`, `bypass_reviewer`, `assignee`, `seconds_to_resolve`, `url` |
 | `gh_code_scanning_analysis`   | dated, when the scan ran                          | `tool`, `version`, `ref`, `category`                            | `analyses`, `results`, `rules`, `commit`                                                                                                                                                                                                                                                              |
 | `gh_security_feature`         | now                                               | `feature`                                                       | `enabled`, `open_alerts`, `alerts`, `url`                                                                                                                                                                                                                                                             |
-| `gh_security_setting`         | now                                               | `setting`, `status`                                             | `enabled`                                                                                                                                                                                                                                                                                             |
+| `gh_security_setting`         | now                                               | `setting`, `status`                                             | `enabled`, `enforced_by_owner`                                                                                                                                                                                                                                                                                             |
 | `gh_code_scanning_setup`      | daily                                             | `state`, `query_suite`, `schedule`                              | `setups`, `languages`, `days_since_change`                                                                                                                                                                                                                                                            |
 | `gh_secret`                   | daily                                             | `kind` (actions, dependabot), `secret`                          | `secrets`, `age_days`, `days_since_rotation`                                                                                                                                                                                                                                                          |
 | `gh_actions_policy`           | daily                                             | `permissions`                                                   | `policies`, `can_approve_pr`                                                                                                                                                                                                                                                                          |
@@ -1002,7 +1007,10 @@ is above zero; a panel that wants one number per alert reads
 `COALESCE(cvss_v4, cvss)`.
 
 `summary` is the advisory's title, `vulnerable_range` the range it covers,
-which next to `first_patched` is the action to take, and `dismissed_reason`,
+which next to `first_patched` is the action to take, `version_requirement`
+what the manifest asks for, read against that range (`= 12.3.0`, `8.21.0`),
+which moves when the manifest does while the alert stays open and is
+written only when GitHub sends it, and `dismissed_reason`,
 `dismissed_by` and `dismissed_comment` say why a person closed an alert without
 fixing it; they exist only on an alert in state `dismissed`.
 
@@ -1029,11 +1037,58 @@ parquet file in the partition of the alert's original date. Measured on
 2026-09-17, the two alert families were writing about 234 files a day between
 them for 1,700 rows, whether or not GitHub had anything new to say.
 
+`gh_secret_scanning_alert_item` is each secret scanning alert GitHub raised on
+a repository, in any state, dated when it was raised. `secret_type` is the
+pattern that matched, which GitHub never changes on an alert, and
+`secret_name` its readable name. Everything that can move after the alert was
+raised is a field: `alert_state` (`open`, `resolved`), `resolution` (why it
+was resolved, `open` until then, as on the code scanning item), `validity`
+(`active`, `inactive` or `unknown`, which GitHub checks again),
+`publicly_leaked` (set when the same secret is found leaked in public, which
+can come later), the logins, and `locations`, the number of places it was
+found. The secret itself is never asked for: every list request carries
+`hide_secret=true`, which drops it from GitHub's answer (measured on
+2026-12-14). Nor is where it was found written, not its file, line, commit or
+blob, since in a public history those point at a working credential;
+`first_location` keeps only the kind of the first place (`commit`,
+`wiki_commit`, `issue_body`, `pull_request_comment`, `actions_log` and so on,
+read from the keys GitHub sends, which carry no type there), and the `url`
+opens the alert, whose page shows the locations to the repository's admins. An
+alert found in more than one place has its `locations` counted from their own
+list, a request that answers 304 at no charge while nothing moved; a failure
+of that read writes no row for that alert in that pass, so the stores keep the
+last whole one. The list is read by update rather than by creation, newest
+first, so a sweep's page sees an old alert resolved behind a hundred newer
+ones. `resolved_by`, `resolution_comment`, `bypassed_by`, `bypass_reviewer`,
+`assignee` and `seconds_to_resolve` are written only when there is something
+to say. A repository with the feature off answers 404 "Secret scanning is
+disabled on this repository.", and one the token does not administer a plain
+404; both are remembered for a day, so each is charged once a day.
+
 `gh_security_feature` exists so that no data and no alerts are distinguishable.
 Without it, a repository with Dependabot switched off looks exactly like one
-with nothing to fix. `enabled` is read from the first full page of the listing,
+with nothing to fix. `feature` is `dependabot`, `code_scanning` or
+`secret_scanning`. `enabled` is read from the first full page of the listing,
 which answers 403 when the feature is off and, for code scanning, 404 when
-nothing has been analysed yet.
+nothing has been analysed yet; secret scanning's answers 404 when it is off.
+Its `open_alerts` is the one count of secret scanning alerts, the list having
+no group to count by: when the read of the open ones behind a full page fails,
+no row is written, rather than one that counts the open alerts among the
+newest hundred alone.
+
+`gh_security_setting` is seven settings of the repository: the five keys of
+`security_and_analysis` in the repository's own body (`secret_scanning`,
+`secret_scanning_push_protection`, `secret_scanning_non_provider_patterns`,
+`secret_scanning_validity_checks`, `dependabot_security_updates`), and two
+that are endpoints of their own, `private_vulnerability_reporting` and
+`immutable_releases`, the second with `enforced_by_owner`, whether the owner's
+own setting forces it on. `status` is `enabled`, `disabled` or `unavailable`,
+GitHub declining to say: the block is missing on a private repository,
+private vulnerability reporting exists only on a public repository that is not
+archived and is written `unavailable` elsewhere without asking (measured on
+2026-12-14, the 23 private repositories of one account answered 404 and the 15
+archived ones 422), and immutable releases answer 404 to a token that does not
+administer the repository, which is remembered for a day.
 
 `open_alerts`, and `open` on `gh_dependabot_alert` and `gh_code_scanning_alert`,
 count every alert of the repository that is still open, however old. A sweep

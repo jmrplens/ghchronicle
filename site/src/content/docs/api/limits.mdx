@@ -112,8 +112,9 @@ ago. The collector records what it is told.
   Several of the entries above have the same shape: an endpoint that answers
   nothing is indistinguishable from a feature that is switched off, which is
   indistinguishable from a repository with nothing to report.
-  `gh_security_feature` records explicitly which features are enabled, so "no
-  alerts" and "no data" stop looking alike on a dashboard.
+  `gh_security_feature` records explicitly which of the three alert lists,
+  Dependabot, code scanning and secret scanning, each repository hands over,
+  so "no alerts" and "no data" stop looking alike on a dashboard.
 </Aside>
 
 ## What this means for a sweep
