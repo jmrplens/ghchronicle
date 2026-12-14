@@ -1340,7 +1340,9 @@ func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
 // account GitHub hides keeps its line, a fork made, and its series in the
 // exporter carries hidden="true" so a panel can leave it out, while a counted
 // fork's series gains no label at all. A row that says a fork is gone is no
-// fork made: Loki sends nothing for it.
+// fork made: Loki sends nothing for it, and the exporter does not count it,
+// or a process that never saw the fork listed, after a restart or in a -once,
+// would count its deletion as a fork gained.
 func TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent(t *testing.T) {
 	at := time.Now().Add(-time.Minute)
 	fork := func(by string, fields map[string]any) Point {
@@ -1361,6 +1363,14 @@ func TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent(t *testing.T) {
 	}
 	if len(gauges) != 2 || !labels[""] || !labels["true"] {
 		t.Errorf("a counted and a hidden fork reduced to %v, want one series unmarked and one hidden=\"true\"", gauges)
+	}
+	gauges, taken := NewReducer().Reduce([]Point{gone})
+	if len(gauges) != 0 || taken != 0 {
+		t.Errorf("a gone fork alone reduced to %v, taken %d, want nothing counted", gauges, taken)
+	}
+	gauges, _ = NewReducer().Reduce([]Point{counted, gone})
+	if len(gauges) != 1 || fmt.Sprint(gauges[0].Fields["count"]) != "1" || fmt.Sprint(gauges[0].Fields["total"]) != "1" {
+		t.Errorf("a counted and a gone fork reduced to %v, want the one counted", gauges)
 	}
 
 	rec, url := newLokiRecorder(t, 0)

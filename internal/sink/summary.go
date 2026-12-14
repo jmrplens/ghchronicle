@@ -82,6 +82,12 @@ type rule struct {
 	// never pushed to does not have; the dashboards read the mean of each as
 	// a share of every contribution and of every fork.
 	absentIsZero []string
+	// unless leaves out a point that says the item is no longer there, which
+	// counted would be one more item: gh_fork's row of a fork gone, listed
+	// false, would add the fork to the count of a process that never saw it
+	// listed, after a restart or in every -once, as a fork gained the day it
+	// was deleted.
+	unless func(Point) bool
 	// highest lists the fields a sum takes the largest of rather than adding
 	// up: a rate that each row repeats rather than a quantity each row adds
 	// to. The billing report prices every row of a SKU, one row per
@@ -292,11 +298,13 @@ var promRules = map[string]rule{
 	"gh_code_scanning_analysis": {mode: count, as: "gh_code_scanning_analyses", keep: []string{"owner", "repo", "full_name", "tool"}},
 	// A fork of an account GitHub hides is listed by REST and not counted by
 	// GitHub: marked, so a panel can leave it out, and nothing else gains a
-	// label. A fork deleted stays counted by the exporter that saw it, which
-	// cannot take a count back.
+	// label. The row of a fork gone is no fork and is left out; a fork deleted
+	// stays counted by the exporter that saw it listed, which cannot take a
+	// count back.
 	"gh_fork": {
 		mode: count, as: "gh_forks_seen", keep: []string{"owner", "repo", "full_name"},
 		flags: []string{"hidden"}, absentIsZero: []string{"advanced"},
+		unless: func(p Point) bool { return p.Fields["listed"] == false },
 	},
 	// The language is kept because "Languages starred" groups by it, and
 	// without it the grouping was one series with no label, which the bar
@@ -562,7 +570,7 @@ func (rd *Reducer) Reduce(points []Point) (gauges []Point, taken int) {
 func rows(points []Point) (out []Point, taken int) {
 	at := map[string]int{}
 	for _, p := range points {
-		if r, known := promRules[p.Measurement]; !known || r.mode == skip || p.Past {
+		if r, known := promRules[p.Measurement]; !known || r.mode == skip || p.Past || r.unless != nil && r.unless(p) {
 			continue
 		}
 		taken++
