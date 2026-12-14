@@ -621,10 +621,13 @@ según la propia lista de contribuidores de GitHub: los commits de cada cuenta e
 la rama por defecto en toda la vida del repositorio, en la lectura diaria más
 reciente de cada repositorio dentro del rango, los veinticinco con más. Quedan
 fuera las apps de GitHub y la propia cuenta, y también los forks, cuya lista es
-la de su upstream. Una fila es el id de GitHub del contribuidor, así que una
-cuenta que cambia de nombre sigue siendo una fila con su login más reciente. En
-Graphite, que no guarda cadenas, una fila nombra ese id en vez del login, y las
-apps y la cuenta están en ella.
+la de su upstream. Una fila es el id de GitHub del contribuidor, así que en los
+almacenes que guardan filas una cuenta que cambia de nombre sigue siendo una
+fila con su login más reciente. Prometheus guarda el login como etiqueta, así
+que allí una cuenta renombrada aparece con los dos logins hasta que la serie
+antigua caduca: un día en el exportador, y hasta que el proceso se reinicia con
+OTLP. En Graphite, que no guarda cadenas, una fila nombra ese id en vez del
+login, y las apps y la cuenta están en ella.
 
 <Aside type="caution" title="Esta sección tiene su propio rango">
   Los seis paneles sobre `gh_commit` están fijados a noventa días diga lo que

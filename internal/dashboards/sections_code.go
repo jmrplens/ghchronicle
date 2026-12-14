@@ -438,9 +438,10 @@ func contributorsTable(b *builder) Panel {
 	// The rows every store keeps, the contributors with the most commits.
 	const outsideContributors = 25
 	gc := "gh_contributor"
-	// Keyed by the contributor's id, with the login a field, so a renamed
-	// account is one row under its newest login. The account itself and
-	// GitHub's apps are fields too, and left out here.
+	// Keyed by the contributor's id, with the login a field, so in the stores
+	// that keep rows a renamed account is one row under its newest login;
+	// Prometheus holds the login as a label, which PromDesc owns up to. The
+	// account itself and GitHub's apps are fields too, and left out here.
 	people := `SELECT login AS "Contributor", contributions AS "Commits",` +
 		` repo AS "Repository", url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, contributor ORDER BY time DESC) AS rn," +
@@ -480,7 +481,9 @@ func contributorsTable(b *builder) Panel {
 			"account is in nobody's count. The twenty five with the most commits.",
 		PromDesc: "A contributor a later list no longer names is never pushed again: the " +
 			"exporter drops it a day after the last sweep that listed it, and the OTLP sink " +
-			"sends it again until the process restarts, so until then it is still here.",
+			"sends it again until the process restarts, so until then it is still here. " +
+			"The login is a label here, so a renamed account is listed under both logins " +
+			"for as long, until the series of the old one ages out the same way.",
 		Overrides: []any{
 			width("Contributor", 200), repoColumn(), barCell("Commits", "short", 130),
 			linkOn("Contributor"),
