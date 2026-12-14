@@ -307,6 +307,22 @@ func agreementSpecs() []ReshapeSpec {
 		},
 		joinedCarrySpec(),
 		concatSpec(),
+		absentFoldSpec(),
+	}
+}
+
+// absentFoldSpec is a fold of fields no stored row carries, as a gh_fork
+// table 2.11.0 wrote holds no listed and may hold no forks: Go folds them into
+// nothing, and the SQL into NULL in a column it declares, which is the same.
+func absentFoldSpec() ReshapeSpec {
+	return ReshapeSpec{
+		Measurement: "gh_fork_absent", OldTags: []string{"by"},
+		Carry: map[string]string{"by": "forked_by"},
+		Fold: ReshapeFold{
+			Count: "forked", Summed: []string{"forks"}, Largest: []string{"stars", "rank"},
+			AnyTrue: []string{"listed"}, Joined: []string{"forked_by"},
+		},
+		Tags: []string{"full_name"},
 	}
 }
 
@@ -400,6 +416,12 @@ func agreementRows(spec ReshapeSpec) []Row {
 			reshapeRow(second, map[string]any{
 				"full_name": "o/r", "activity": "push", "actor": "abc", "events": int64(1), "ref_name": "main",
 			}),
+		}
+	case "gh_fork_absent":
+		return []Row{
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "by": "santo-git-glitch", "stars": int64(1)}),
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "by": "arifulislamsanto", "stars": int64(3)}),
+			reshapeRow(second, map[string]any{"full_name": "o/r", "by": "solo", "stars": int64(2)}),
 		}
 	case "gh_star_login":
 		return []Row{

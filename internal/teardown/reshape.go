@@ -485,6 +485,19 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	if spec.Fold.Count != "" {
 		add(spec.Fold.Count, "BIGINT")
 	}
+	// Every field the fold reads is declared, since a table holds a column
+	// only for a field some row of it once carried, and the fold names each
+	// whatever the table holds: a gh_fork table no row of which had forks
+	// refused the whole reshape with "column m.forks does not exist", where
+	// Go folds an absent field into nothing. Declared and empty, the column
+	// folds into NULL, which is no value, as in Go. Every field a fold adds
+	// up or keeps the largest of is an integer, as sink.foldRules writes it.
+	for _, n := range slices.Concat(spec.Fold.Summed, spec.Fold.Largest) {
+		add(n, "BIGINT")
+	}
+	for _, b := range spec.Fold.AnyTrue {
+		add(b, "BOOLEAN")
+	}
 	for _, j := range slices.Concat(spec.Fold.Joined, spec.Fold.Concat) {
 		add(j, "TEXT")
 	}
