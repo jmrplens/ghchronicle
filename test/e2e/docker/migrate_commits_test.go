@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+	"github.com/jmrplens/ghchronicle/v2/test/e2e/fakegh"
 )
 
 // What 2.12.0's reshape of the commits does to the real stores, through the
@@ -82,6 +83,8 @@ func TestTheCommitsAreReshapedInEveryStore(t *testing.T) {
 	n.replay(ctx, t, n.sqlBefore(t))
 	gh := newSQLStoresGitHub(t)
 	cfg := n.configWith(t, dir, gh.URL(), "every:\n  default: 0\n  families:\n    commits: 1m\n")
+	// The stores as 2.11.0 left them: no table has commit_author yet.
+	commitsByAuthorBeforeTheReshape(ctx, t, n, "before the first sweep")
 
 	stdout, stderr, err := panelsExec(ctx, t, binary, cfg, "-once")
 	if err != nil {
@@ -89,6 +92,8 @@ func TestTheCommitsAreReshapedInEveryStore(t *testing.T) {
 	}
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+commitsNamespace+"-*/_refresh", "", "")
 	commitsHeldInTheOldShape(ctx, t, n)
+	// The sweep gave the tables the field and the seeded rows still lack it.
+	commitsByAuthorBeforeTheReshape(ctx, t, n, "after a sweep in the old shape")
 
 	before := n.holds(ctx, t)
 	stdout, stderr, err = panelsExec(ctx, t, binary, cfg, "-migrate")
@@ -269,24 +274,7 @@ func commitsByAuthor(ctx context.Context, t *testing.T, n *panelsNS) {
 	t.Helper()
 	requireTheSuiteDay(t, "the range Commits by author is asked over")
 	for _, store := range n.stores(true) {
-		pics := n.drawnPanels(ctx, t, store, []string{"Commits by author"}, "commit", nil)
-		authors := map[string]float64{}
-		pic := pics["Commits by author"]
-		var names, counts []any
-		for _, col := range pic.Columns {
-			switch firstNonEmpty(col.Display, col.Name) {
-			case "Author":
-				names = col.Values
-			case "Commits":
-				counts = col.Values
-			}
-		}
-		for i := range names {
-			name, _ := names[i].(string)
-			if i < len(counts) {
-				authors[name], _ = number(counts[i])
-			}
-		}
+		authors := commitsByAuthorIn(ctx, t, n, store)
 		want := map[string]float64{"zgy": 1, "Jose Manuel Requena Plens": 1}
 		if store == "graphite" {
 			// A node holds no space, and the old shape keeps both authors.
@@ -302,4 +290,175 @@ func commitsByAuthor(ctx context.Context, t *testing.T, n *panelsNS) {
 			t.Errorf("%s's Commits by author still lists bfs2021: %v", store, authors)
 		}
 	}
+}
+
+// commitsByAuthorIn is what "Commits by author" draws in one store: the
+// commits it counts by author.
+func commitsByAuthorIn(ctx context.Context, t *testing.T, n *panelsNS, store string) map[string]float64 {
+	t.Helper()
+	pics := n.drawnPanels(ctx, t, store, []string{"Commits by author"}, "commit", nil)
+	authors := map[string]float64{}
+	var names, counts []any
+	for _, col := range pics["Commits by author"].Columns {
+		switch firstNonEmpty(col.Display, col.Name) {
+		case "Author":
+			names = col.Values
+		case "Commits":
+			counts = col.Values
+		}
+	}
+	for i := range names {
+		name, _ := names[i].(string)
+		if i < len(counts) {
+			authors[name], _ = number(counts[i])
+		}
+	}
+	return authors
+}
+
+// commitsByAuthorBeforeTheReshape: until -migrate -yes, InfluxDB 3, PostgreSQL
+// and the SQL file replayed draw each seeded commit under the author its tag
+// holds, whether the table has no commit_author column yet or has one the
+// seeded rows lack: a query naming the column bare was refused by the first
+// and drew every seeded row under an empty author in the second.
+// Elasticsearch counts by the field alone, so it leaves the seeded commits
+// out, which its panel says.
+func commitsByAuthorBeforeTheReshape(ctx context.Context, t *testing.T, n *panelsNS, when string) {
+	t.Helper()
+	requireTheSuiteDay(t, "the range Commits by author is asked over")
+	seeded := []string{"bfs2021", "zgy", "Jose Manuel Requena Plens"}
+	for _, store := range []string{"influxdb", "postgres", "sql", "elasticsearch"} {
+		authors := commitsByAuthorIn(ctx, t, n, store)
+		for _, author := range seeded {
+			want := 1.0
+			if store == "elasticsearch" {
+				want = 0
+			}
+			if authors[author] != want {
+				t.Errorf("%s, %s's Commits by author counts %s %v times, want %v: %v", when, store, author,
+					authors[author], want, authors)
+			}
+		}
+		if _, empty := authors[""]; empty {
+			t.Errorf("%s, %s's Commits by author draws commits under an empty author: %v", when, store, authors)
+		}
+	}
+}
+
+// What one -migrate -yes does to gh_commit in the shape 2.11.0 wrote it when a
+// renamed repository's commits are stored under both names, as production's
+// table will be: the reshape rewrites the table first, and the rename then
+// compares the rows by the identity this release writes, so the old name's
+// rows of the two commits both names hold go and the commit only the old
+// name holds stays, every row in the new shape, in InfluxDB 3, PostgreSQL,
+// Elasticsearch and the SQL file replayed.
+
+const (
+	renamedCommitsNamespace = "migrate212renamed"
+	renamedCommitsReplay    = "migrate212renamedsql"
+)
+
+// renamedOldCommits is what the stores hold of hello-world read under both
+// names by 2.11.0, each row with whether the rename removes it.
+func renamedOldCommits(at time.Time) (points []sink.Point, gone []bool) {
+	named := func(m, name string, at time.Time, tags map[string]string, fields map[string]any) sink.Point {
+		owner, repo, _ := strings.Cut(name, "/")
+		all := map[string]string{"full_name": name, "owner": owner, "repo": repo}
+		maps.Copy(all, tags)
+		return sink.Point{Measurement: m, Time: at, Tags: all, Fields: fields}
+	}
+	total := func(name string, at time.Time) sink.Point {
+		return named("gh_repo_total", name, at, map[string]string{
+			"archived": "false", "fork": "false", "visibility": "public",
+		}, map[string]any{"repo_id": int64(fakegh.RepoID), "stars": int64(3)})
+	}
+	commit := func(name, sha string, at time.Time) sink.Point {
+		return named("gh_commit", name, at, map[string]string{
+			"sha": sha, "signature": "none", "author": fakegh.Login, "branch": "main",
+		}, map[string]any{"additions": int64(len(sha))})
+	}
+	add := func(p sink.Point, removed bool) {
+		points, gone = append(points, p), append(gone, removed)
+	}
+	add(total(renameOld, at.Add(-48*time.Hour)), false)
+	add(total(renameNew, at), false)
+	for _, sha := range []string{"a1", "b22"} {
+		when := at.Add(-time.Duration(len(sha)) * time.Hour)
+		add(commit(renameOld, sha, when), true)
+		add(commit(renameNew, sha, when), false)
+	}
+	add(commit(renameOld, "only-old", at.Add(-30*24*time.Hour)), false)
+	return points, gone
+}
+
+// reshapedCommits is the points with each commit in the shape 2.12.0 writes:
+// author and branch carried into commit_author and default_branch.
+func reshapedCommits(points []sink.Point) []sink.Point {
+	out := make([]sink.Point, 0, len(points))
+	for _, p := range points {
+		if p.Measurement == "gh_commit" {
+			tags, fields := maps.Clone(p.Tags), maps.Clone(p.Fields)
+			fields["commit_author"], fields["default_branch"] = tags["author"], tags["branch"]
+			delete(tags, "author")
+			delete(tags, "branch")
+			p.Tags, p.Fields = tags, fields
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func TestARenameInCommitsOfTheOldShapeIsRemovedOnceTheyAreReshaped(t *testing.T) {
+	ctx := t.Context()
+	s := Start(t)
+	at := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	points, gone := renamedOldCommits(at)
+	seedRuns(ctx, t, s, renamedCommitsNamespace, points)
+	all, kept := pointsAsSet(t, points), pointsAsSet(t, reshapedCommits(keptOf(points, gone)))
+	if len(all)-len(kept) != 2 {
+		t.Fatalf("the seed names %d rows the rename removes, want 2", len(all)-len(kept))
+	}
+
+	dir, err := sqlStoresWorkDir("migrate-renamed-commits")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := sqlStoresBuild(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := newSQLStoresGitHub(t)
+	gh.Rename(renamedTo)
+	cfgPath := renameConfigIn(t, s, dir, gh.URL(), renamedCommitsNamespace)
+	stores := []string{"influxdb", "postgres", "elasticsearch"}
+	label := fmt.Sprintf("rename %s to %s (id %d)", renameOld, renameNew, fakegh.RepoID)
+	refresh := func() {
+		storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+renamedCommitsNamespace+"-*/_refresh", "", "")
+	}
+
+	stdout, stderr, err := collectorExec(ctx, t, binary, "-config", cfgPath, "-migrate")
+	if err != nil {
+		t.Fatalf("-migrate: %v\n%s\n%s", err, stdout, stderr)
+	}
+	for _, store := range append(slices.Clone(stores), "sql") {
+		if !strings.Contains(sectionOf(stdout, store), "  pending     "+commitsReshaped+"\n") {
+			t.Errorf("the plan does not find the reshape pending in %s:\n%s", store, stdout)
+		}
+	}
+	if n := strings.Count(stdout, "pending     "+label); n != 4 {
+		t.Errorf("the plan finds the rename pending in %d stores, want the three and the SQL file:\n%s", n, stdout)
+	}
+	holdExactly(t, "after the plan", heldSets(ctx, t, s, renamedCommitsNamespace, "", points), all, stores...)
+
+	stdout, stderr, err = collectorExec(ctx, t, binary, "-config", cfgPath, "-migrate", "-yes")
+	if err != nil {
+		t.Fatalf("-migrate -yes: %v\n%s\n%s", err, stdout, stderr)
+	}
+	t.Logf("-migrate -yes:\n%s", stdout)
+	refresh()
+	replayTheSQLFile(ctx, t, s, dir, renamedCommitsReplay, points)
+	holdExactly(t, "after -migrate -yes", heldSets(ctx, t, s, renamedCommitsNamespace, renamedCommitsReplay, points),
+		kept, append(slices.Clone(stores), "sql")...)
+	renameRecorded(t, dir, stores)
+	commitsRecorded(t, filepath.Join(dir, "state.json"))
 }
