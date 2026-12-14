@@ -41,8 +41,10 @@ func accountRenamedRows(at time.Time) (points []sink.Point, gone []bool) {
 		points, gone = append(points, p), append(gone, removed)
 	}
 	day := func(user string, d time.Time, n int64) sink.Point {
-		return sink.Point{Measurement: "gh_contribution_day", Time: d, Tags: map[string]string{"user": user},
-			Fields: map[string]any{"contributions": n}}
+		return sink.Point{
+			Measurement: "gh_contribution_day", Time: d, Tags: map[string]string{"user": user},
+			Fields: map[string]any{"contributions": n},
+		}
 	}
 	for i := range 2 {
 		d := at.Add(-time.Duration(i+2) * 24 * time.Hour).Truncate(24 * time.Hour)

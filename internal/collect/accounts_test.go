@@ -2,6 +2,7 @@ package collect
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -17,8 +18,10 @@ func TestALoginIsAFieldWithItsID(t *testing.T) {
 	at := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 	pr := &pullNode{Number: 9, State: "OPEN", CreatedAt: at, Author: &actor{Login: "carol", Typename: "User", DatabaseID: 103}}
 	pr.Reviews.Nodes = []reviewNode{
-		{Author: &actor{Login: "coderabbitai", Typename: "Bot", DatabaseID: 136622811}, State: "COMMENTED",
-			SubmittedAt: &at, URL: "https://github.com/o/r/pull/9#pullrequestreview-77", DatabaseID: 77},
+		{
+			Author: &actor{Login: "coderabbitai", Typename: "Bot", DatabaseID: 136622811}, State: "COMMENTED",
+			SubmittedAt: &at, URL: "https://github.com/o/r/pull/9#pullrequestreview-77", DatabaseID: 77,
+		},
 		{Author: nil, State: "COMMENTED", SubmittedAt: &at, URL: "https://github.com/o/r/pull/9#pullrequestreview-78", DatabaseID: 78},
 	}
 	points := Pulls{}.pullPoints([]pullNode{*pr}, map[string]string{"repo": "r"}, testNow)
@@ -116,10 +119,14 @@ func TestTwoOfOneSecondAreOneRowNamingBoth(t *testing.T) {
 	}
 	issue := &issueEventIssue{Number: 3}
 	mentions := []sink.Point{
-		issueEventPoint(base, &issueEventRow{NodeID: "a", Event: "mentioned", CreatedAt: at, Issue: issue,
-			Actor: &issueEventActor{Login: "zed", ID: 1}}),
-		issueEventPoint(base, &issueEventRow{NodeID: "b", Event: "mentioned", CreatedAt: at, Issue: issue,
-			Actor: &issueEventActor{Login: "Amy", ID: 2}}),
+		issueEventPoint(base, &issueEventRow{
+			NodeID: "a", Event: "mentioned", CreatedAt: at, Issue: issue,
+			Actor: &issueEventActor{Login: "zed", ID: 1},
+		}),
+		issueEventPoint(base, &issueEventRow{
+			NodeID: "b", Event: "mentioned", CreatedAt: at, Issue: issue,
+			Actor: &issueEventActor{Login: "Amy", ID: 2},
+		}),
 	}
 	for _, c := range []struct {
 		points       []sink.Point
@@ -137,7 +144,7 @@ func TestTwoOfOneSecondAreOneRowNamingBoth(t *testing.T) {
 			continue
 		}
 		row := folded[0]
-		if fmt.Sprint(row.Fields[c.count]) != fmt.Sprint(c.n) || row.Fields[c.login] != c.want {
+		if fmt.Sprint(row.Fields[c.count]) != strconv.Itoa(c.n) || row.Fields[c.login] != c.want {
 			t.Errorf("%s: %s %v and %s %v, want %d and %s", row.Measurement, c.count, row.Fields[c.count], c.login,
 				row.Fields[c.login], c.n, c.want)
 		}
@@ -151,8 +158,10 @@ func TestTwoOfOneSecondAreOneRowNamingBoth(t *testing.T) {
 	}
 	mixed := sink.Fold([]sink.Point{
 		issueEventPoint(base, &issueEventRow{NodeID: "a", Event: "closed", CreatedAt: at, Issue: issue}),
-		issueEventPoint(base, &issueEventRow{NodeID: "b", Event: "closed", CreatedAt: at, Issue: issue,
-			Actor: &issueEventActor{Login: "bob", ID: 102}}),
+		issueEventPoint(base, &issueEventRow{
+			NodeID: "b", Event: "closed", CreatedAt: at, Issue: issue,
+			Actor: &issueEventActor{Login: "bob", ID: 102},
+		}),
 	})
 	if len(mixed) != 1 || mixed[0].Fields["actor_login"] != "bob" {
 		t.Errorf("(none) beside a login = %v", mixed)

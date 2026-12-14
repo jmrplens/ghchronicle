@@ -904,7 +904,8 @@ func login(a *struct {
 // tags are the identities one issue carries: the number and the state, whose
 // date moves with it (the open row is the day's, the closed row is stamped
 // when it closed), so it never doubles a row. Who opened it is a field: an
-// account renamed made cs-routeros-bouncer#182 two rows while it was a tag.
+// account renamed made an issue two rows while it was a tag (one in production
+// on 2026-12-14).
 func (is *issueNode) tags() map[string]string {
 	return map[string]string{
 		"number": strconv.Itoa(is.Number),

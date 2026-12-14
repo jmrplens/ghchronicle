@@ -52,6 +52,17 @@ const commitAuthor = "COALESCE(commit_author, author)"
 
 // ── Code ────────────────────────────────────────────────────────────────────
 
+// forcePushes is the newest force pushes. ref_name is a field: a name minted
+// per pull request was a series per branch as the tag `ref`. One row can name
+// several branches, when one push moved them all in the same second, and since
+// 2.12.0 every actor of that second: who pushed is the field actor_login, read
+// in either shape (loginsRead).
+func forcePushes() string {
+	return `SELECT repo AS "Repository", time AS "When", ref_name AS "Branch",` +
+		` ` + loginOf("gh_repo_activity", actorLogin) + ` AS "By" FROM ` + loginsRead("gh_repo_activity", actorLogin) +
+		" WHERE $__timeFilter(time) AND " + RF + ` AND activity = 'force_push' ORDER BY time DESC, full_name, "By" LIMIT 25`
+}
+
 // code is the commit record and then the gates the commits went through.
 func code(b *builder) []Panel {
 	return append(append(commitsAndChurn(b), commitChecks(b)...), contributorsTable(b))
@@ -78,14 +89,7 @@ func commitsAndChurn(b *builder) []Panel {
 	activity := codeSelect + timeBin + ", activity AS series," +
 		" SUM(events) AS n FROM gh_repo_activity WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1, 2 ORDER BY 1"
-	// ref_name is a field: a name minted per pull request was a series per
-	// branch as the tag `ref`. One row here can name several branches, when
-	// one push moved them all in the same second, and since 2.12.0 every
-	// actor of that second: who pushed is the field actor_login, read in
-	// either shape (loginsRead).
-	force := `SELECT repo AS "Repository", time AS "When", ref_name AS "Branch",` +
-		` ` + loginOf("gh_repo_activity", actorLogin) + ` AS "By" FROM ` + loginsRead("gh_repo_activity", actorLogin) +
-		" WHERE $__timeFilter(time) AND " + RF + ` AND activity = 'force_push' ORDER BY time DESC, full_name, "By" LIMIT 25`
+	force := forcePushes()
 
 	totalM := fmt.Sprintf("github_commits_total{%s}", PF)
 	// The exporter serves a mean per commit and a count per sweep. Their

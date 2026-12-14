@@ -273,29 +273,8 @@ func (p *postgres) Doubled(ctx context.Context, measurement string, tags []strin
 		return nil, nil, 0, countErr
 	}
 	if n.Account {
-		// Every tag of an account's row may hold the login, so the two
-		// logins' rows of the instants both hold are read and compared in
-		// Go, as InfluxDB's are.
-		var fromAll, toAll []Row
-		q := "SELECT a.* FROM " + table + " a WHERE a." + name + " = $1 AND EXISTS (SELECT 1 FROM " + table +
-			" b WHERE b." + name + ` = $2 AND b."time" = a."time") ORDER BY a."time"`
-		for _, pair := range [][2]string{{from, to}, {to, from}} {
-			rows, queryErr := conn.Query(ctx, q, pair[0], pair[1])
-			if queryErr != nil {
-				return nil, nil, 0, queryErr
-			}
-			read, readErr := postgresRows(rows)
-			if readErr != nil {
-				return nil, nil, 0, readErr
-			}
-			if pair[0] == from {
-				fromAll = read
-			} else {
-				toAll = read
-			}
-		}
-		fromRows, toRows = doubled(fromAll, toAll, tags, n)
-		return fromRows, toRows, held, nil
+		fromRows, toRows, err = accountDoubled(ctx, conn, table, tags, n)
+		return fromRows, toRows, held, err
 	}
 	same := []string{`b."time" = a."time"`}
 	for _, t := range tags {
@@ -321,6 +300,36 @@ func (p *postgres) Doubled(ctx context.Context, measurement string, tags []strin
 		}
 	}
 	return fromRows, toRows, held, nil
+}
+
+// accountDoubled is Doubled for an account's rename: every tag of an
+// account's row may hold the login, the owner and the full name's owner among
+// them, so the two logins' rows of the instants both hold are read and
+// compared in Go, as InfluxDB's are.
+func accountDoubled(ctx context.Context, conn *pgx.Conn, table string, tags []string, n Naming) (fromRows,
+	toRows []Row, err error,
+) {
+	name := quoteIdent(n.Tag)
+	var fromAll, toAll []Row
+	q := "SELECT a.* FROM " + table + " a WHERE a." + name + " = $1 AND EXISTS (SELECT 1 FROM " + table +
+		" b WHERE b." + name + ` = $2 AND b."time" = a."time") ORDER BY a."time"`
+	for _, pair := range [][2]string{{n.From, n.To}, {n.To, n.From}} {
+		rows, queryErr := conn.Query(ctx, q, pair[0], pair[1])
+		if queryErr != nil {
+			return nil, nil, queryErr
+		}
+		read, readErr := postgresRows(rows)
+		if readErr != nil {
+			return nil, nil, readErr
+		}
+		if pair[0] == n.From {
+			fromAll = read
+		} else {
+			toAll = read
+		}
+	}
+	fromRows, toRows = doubled(fromAll, toAll, tags, n)
+	return fromRows, toRows, nil
 }
 
 // Renamed asks each table that holds a repository's id beside its name for

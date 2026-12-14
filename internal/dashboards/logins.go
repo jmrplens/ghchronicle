@@ -62,7 +62,9 @@ func loginOf(row string, c loginCol) string {
 // row, NULL where the table has no such column.
 func pgLoginsRead(s string) string {
 	pgLogins.Range(func(k, v any) bool {
-		s = strings.ReplaceAll(s, k.(string), v.(string))
+		key, _ := k.(string)
+		value, _ := v.(string)
+		s = strings.ReplaceAll(s, key, value)
 		return true
 	})
 	return s

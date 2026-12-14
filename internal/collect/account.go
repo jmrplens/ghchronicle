@@ -432,7 +432,7 @@ type sponsorship struct {
 
 // other names the account that is not ours, whichever direction this is,
 // and its id.
-func (s sponsorship) other() (string, int64) {
+func (s sponsorship) other() (login string, id int64) {
 	for _, party := range []*sponsorParty{s.Sponsorable, s.SponsorEntity} {
 		if party != nil && party.Login != "" {
 			return party.Login, party.DatabaseID

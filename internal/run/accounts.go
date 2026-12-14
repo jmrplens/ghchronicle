@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/collect"
@@ -113,22 +114,24 @@ type accountAnswer struct {
 // account's node id, its GitHub id and the login GitHub spells it with. One
 // point, which replaces the node id question a fork's commits asked.
 func accountCheckQuery(all []configured) string {
-	q := "query accountCheck("
+	var q strings.Builder
+	q.WriteString("query accountCheck(")
 	for i, c := range all {
 		if i > 0 {
-			q += ", "
+			q.WriteString(", ")
 		}
-		q += "$" + c.alias + ": String!"
+		q.WriteString("$" + c.alias + ": String!")
 	}
-	q += ") {"
+	q.WriteString(") {")
 	for _, c := range all {
 		if c.tag == "user" {
-			q += " " + c.alias + ": user(login: $" + c.alias + ") { id databaseId login }"
+			q.WriteString(" " + c.alias + ": user(login: $" + c.alias + ") { id databaseId login }")
 			continue
 		}
-		q += " " + c.alias + ": organization(login: $" + c.alias + ") { databaseId login }"
+		q.WriteString(" " + c.alias + ": organization(login: $" + c.alias + ") { databaseId login }")
 	}
-	return q + " }"
+	q.WriteString(" }")
+	return q.String()
 }
 
 // lookup is where GitHub names an account by its id: /user/{id} for a user,
@@ -206,12 +209,12 @@ func (r *Runner) CheckAccounts(ctx context.Context) error {
 		a := answers[c.alias]
 		switch {
 		case a != nil && a.DatabaseID > 0:
-			if err := r.answered(c, a, now); err != nil {
-				return err
+			if refused := r.answered(c, a, now); refused != nil {
+				return refused
 			}
 		case missing[c.alias]:
-			if err := r.follow(ctx, c, now); err != nil {
-				return err
+			if refused := r.follow(ctx, c, now); refused != nil {
+				return refused
 			}
 		default:
 			// An answer that names neither the account nor its absence

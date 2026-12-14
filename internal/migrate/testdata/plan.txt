@@ -262,7 +262,7 @@ $ghchronicle_reshape$;
               nothing is changed
   pending     2.12.0/gh_issue/author
               this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_issue that carry author, whoever first wrote it: only the reshape recorded as applied says otherwise
-              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (cs-routeros-bouncer#182 here); the number names the issue, and the login is the field author_login
+              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (one here); the number names the issue, and the login is the field author_login
               nothing is sent: in the store behind Telegraf, rewrite gh_issue with author as author_login (two rows of one new identity are one, the one whose old tags sort last), which in PostgreSQL is the block below, then apply this to record it:
                 DO $ghchronicle_reshape$
 BEGIN
@@ -674,7 +674,7 @@ graphite  addr=graphite:2003 prefix=github
               nothing is changed
   note        2.12.0/gh_issue/author
               Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
-              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (cs-routeros-bouncer#182 here); the number names the issue, and the login is the field author_login
+              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (one here); the number names the issue, and the login is the field author_login
               nothing is changed: it keeps receiving author back from author_login as tags, so what the reshape fixes stays there
   note        2.12.0/gh_issue_event/logins
               Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
@@ -832,7 +832,7 @@ sql  path=<dir>/points.sql
               nothing is changed
   pending     2.12.0/gh_issue/author
               this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_issue that carry author, whoever first wrote it: only the reshape recorded as applied says otherwise
-              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (cs-routeros-bouncer#182 here); the number names the issue, and the login is the field author_login
+              why: author was a tag, and an issue whose author renamed the account is two rows at one instant (one here); the number names the issue, and the login is the field author_login
               write into the file one DO block that rewrites gh_issue with author as author_login wherever the file is replayed (two rows of one new identity are one, the one whose old tags sort last)
               needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   pending     2.12.0/gh_issue_event/logins

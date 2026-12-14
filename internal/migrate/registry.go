@@ -434,7 +434,7 @@ var Registry = []Migration{
 		Item: []string{"full_name", "number"}, Reach: Current,
 		Carry: map[string]string{"author": "author_login"},
 		Why: "author was a tag, and an issue whose author renamed the account is two rows at one instant " +
-			"(cs-routeros-bouncer#182 here); the number names the issue, and the login is the field author_login",
+			"(one here); the number names the issue, and the login is the field author_login",
 	},
 	// Measured on 2026-12-14: 182 seconds of 371 rows where one comment
 	// mentions or subscribes two accounts, which fold into 182 rows whose

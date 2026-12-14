@@ -55,7 +55,8 @@ var LoginFields = map[string][]LoginField{
 	"gh_discussion":          {{Login: "author_login", ID: "author_id"}},
 	"gh_discussion_comment":  {{Login: "author_login", ID: "author_id"}},
 	"gh_issue_event": {
-		{Login: "actor_login", ID: "actor_id"}, {Login: "mentioned_login", ID: "mentioned_id"},
+		{Login: "actor_login", ID: "actor_id"},
+		{Login: "mentioned_login", ID: "mentioned_id"},
 		{Login: "requested_reviewer_login", ID: "requested_reviewer_id"},
 		{Login: "review_requester_login", ID: "review_requester_id"},
 	},

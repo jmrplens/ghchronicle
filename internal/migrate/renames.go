@@ -209,17 +209,7 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 		}
 		found[key] = &renameFound{Rename: rn, found: []string{how}, tied: tied}
 	}
-	for _, rn := range in.State.Renames {
-		add(rn, fmt.Sprintf("the state file records it, found by the %s on %s", rn.By,
-			rn.Found.UTC().Format(time.DateOnly)), false)
-	}
-	// The configured account's own renames, and its organizations', which
-	// only the start finds: GitHub answers an old login 404, and no store
-	// row carries the account's id beside the Account tag.
-	for _, ar := range in.State.AccountRenames {
-		add(ar.Rename(), fmt.Sprintf("the state file records it, found at a start on %s, %s naming %s",
-			ar.Found.UTC().Format(time.DateOnly), configuredSetting(ar.Tag), ar.From), false)
-	}
+	in.recorded(add)
 	askErrs := map[string]error{}
 	for i, st := range stores {
 		sp := &p.Stores[i]
@@ -250,6 +240,21 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 		for _, key := range keys {
 			sp.Renames = append(sp.Renames, in.renameIn(ctx, st, sp, byName[st.name], found[key], askErrs[st.name]))
 		}
+	}
+}
+
+// recorded adds every rename the state file records: the repositories' the
+// listing found, and the configured account's own and its organizations',
+// which only the start finds, since GitHub answers an old login 404 and no
+// stored row carries the account's id beside the Account tag.
+func (in *Input) recorded(add func(run.Rename, string, bool)) {
+	for _, rn := range in.State.Renames {
+		add(rn, fmt.Sprintf("the state file records it, found by the %s on %s", rn.By,
+			rn.Found.UTC().Format(time.DateOnly)), false)
+	}
+	for _, ar := range in.State.AccountRenames {
+		add(ar.Rename(), fmt.Sprintf("the state file records it, found at a start on %s, %s naming %s",
+			ar.Found.UTC().Format(time.DateOnly), configuredSetting(ar.Tag), ar.From), false)
 	}
 }
 

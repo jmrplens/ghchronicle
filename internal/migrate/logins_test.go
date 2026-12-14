@@ -457,7 +457,7 @@ func TestAnAccountRenameReadsTheRepositoriesUnderTheNewLogin(t *testing.T) {
 }
 
 // TestAnAccountRenameIsPlannedFromTheStateFile: a rename of the configured
-// account the start recorded is a rename in -migrate's plan, labelled as an
+// account the start recorded is a rename in -migrate's plan, labeled as an
 // account's, looked for in every measurement with an account tag, and
 // checked with GitHub by the account's id.
 func TestAnAccountRenameIsPlannedFromTheStateFile(t *testing.T) {
@@ -484,7 +484,7 @@ func TestAnAccountRenameIsPlannedFromTheStateFile(t *testing.T) {
 			}
 			found = true
 			if ri.Label() != "account rename octocat to octocat-new (id 583231)" {
-				t.Errorf("%s: the rename is labelled %q", st.Name, ri.Label())
+				t.Errorf("%s: the rename is labeled %q", st.Name, ri.Label())
 			}
 			if st.Name == "influxdb" && (!slices.Contains(ri.In, "gh_account") || slices.Contains(ri.In, "gh_star")) {
 				t.Errorf("%s: looked for in %v", st.Name, ri.In)
@@ -651,8 +651,10 @@ func activityCase(t *testing.T, at time.Time, repo map[string]string) foldCase {
 	tags := maps.Clone(repo)
 	tags["activity"] = "force_push"
 	row := func(actor, refs string, events int) sink.Point {
-		return sink.Point{Measurement: "gh_repo_activity", Tags: maps.Clone(tags), Time: at,
-			Fields: map[string]any{"events": events, "ref_name": refs, "actor_login": actor, "id": int64(events)}}
+		return sink.Point{
+			Measurement: "gh_repo_activity", Tags: maps.Clone(tags), Time: at,
+			Fields: map[string]any{"events": events, "ref_name": refs, "actor_login": actor, "id": int64(events)},
+		}
 	}
 	return foldCase{
 		measurement: "gh_repo_activity", now: now,
