@@ -395,6 +395,16 @@ func pgRunsRead(s string) string {
 // gh_commit under its own name.
 const pgCommitAuthor = "COALESCE(to_jsonb(gh_commit) ->> 'commit_author', to_jsonb(gh_commit) ->> 'author')"
 
+// pgDayRepoRead reads gh_contribution_day_repo as dayRepoRead does, for
+// PostgreSQL: the table itself, and repo_private and private through to_jsonb
+// of the row, NULL where the table has no such column.
+func pgDayRepoRead(s string) string {
+	s = strings.ReplaceAll(s, dayRepoRead, "gh_contribution_day_repo")
+	row := "to_jsonb(gh_contribution_day_repo)"
+	return strings.ReplaceAll(s, dayRepoPrivate,
+		"COALESCE(("+row+" ->> 'repo_private')::boolean, "+row+" ->> 'private' = 'true')")
+}
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -405,7 +415,7 @@ const pgCommitAuthor = "COALESCE(to_jsonb(gh_commit) ->> 'commit_author', to_jso
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgRunsRead(q)
+	s := pgDayRepoRead(pgRunsRead(q))
 	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
@@ -1038,6 +1048,27 @@ func (b *builder) tm(tag string, size int, order ...string) any {
 	return b.terms(tag+".keyword", size, order...)
 }
 
+// esFilterColumn is the column the datasource answers a filters bucket in,
+// whatever its queries read: measured on Grafana 13.3.2 against
+// Elasticsearch 9.5.7, a string field called filter holding each label.
+const esFilterColumn = "filter"
+
+// filters is a filters bucket, one bucket per query in the order given, each
+// keyed by its label, so a bar is named by a word of the panel's own rather
+// than by a key the store chose: a terms bucket on a boolean answers its keys
+// as the numbers 1 and 0, which a bar chart cannot take for its axis. Each
+// pair is the query and then its label.
+func (b *builder) filters(queries ...[2]string) any {
+	list := make([]any, 0, len(queries))
+	for _, q := range queries {
+		list = append(list, map[string]any{"query": q[0], "label": q[1]})
+	}
+	return map[string]any{
+		"type": "filters", "id": b.nextESID(),
+		"settings": map[string]any{"filters": list},
+	}
+}
+
 // terms is a terms bucket on a field as it is mapped, keeping `size` values.
 // It orders by document count, largest first, unless `order` names what to
 // order by and, after that, the direction.
@@ -1262,6 +1293,9 @@ func settingStrings(m map[string]any, key string) []string {
 // always name one, and the table renames its column by that name.
 func bucketField(raw any) string {
 	b := agg(raw)
+	if b["type"] == "filters" {
+		return esFilterColumn
+	}
 	field, ok := b["field"].(string)
 	if !ok {
 		panic(fmt.Sprintf("a %v bucket names no field to group by", b["type"]))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -257,16 +258,17 @@ const (
 	jobsMoved  = "2.10.0/gh_workflow_job/instant"
 	runsMoved  = "2.10.0/gh_workflow_run/instant"
 	runsPruned = "2.11.0/gh_workflow_run/superseded"
+	daysShaped = "2.12.0/gh_contribution_day_repo/private"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
 // history. Nothing is pending in a store that can be asked. The move of runs
-// and jobs, the prune of runs and the reshape of commits stay pending in the
-// SQL file and Telegraf, which cannot be asked:
+// and jobs, the prune of runs and the reshapes of the commits and of the
+// commit days stay pending in the SQL file and Telegraf, which cannot be asked:
 // a new state file and a new file say nothing of the store they are replayed
 // into or feed, and the Action starts every run on both. Graphite keeps the
-// old shape of the reshape, which is only spoken about.
+// old shape of a reshape for good, which the plan only notes.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -285,19 +287,8 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			kind := it.Migration.Kind
-			blind := (kind == Instant || kind == Prune || kind == Reshape) && (st.Name == "sql" || st.Name == "telegraf")
-			byYes := map[Kind]string{Instant: movedOnlyByYes, Prune: prunedOnlyByYes, Reshape: reshapedOnlyByYes}[kind]
-			switch {
-			case kind == Reshape && st.Name == "graphite":
-				if it.Status != Noted {
-					t.Errorf("%s in graphite is %s (%s) on a fresh install, want a note", it.Migration.ID, it.Status, it.Evidence)
-				}
-			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
-				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
-					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
-			case !blind && it.Status != NotNeeded:
-				t.Errorf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, st.Name, it.Status, it.Evidence)
+			if problem := freshProblem(st.Name, it); problem != "" {
+				t.Error(problem)
 			}
 		}
 	}
@@ -308,9 +299,33 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "8 pending, 1 noted. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "10 pending, 2 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
+}
+
+// freshProblem is what is wrong with one item of a fresh install's plan in a
+// store, or nothing: a move, a prune and a reshape are pending by somebody's
+// word in the SQL file and Telegraf, which cannot be asked, a reshape is a
+// note in Graphite, which keeps the old shape, and every other item is not
+// needed.
+func freshProblem(store string, it Item) string {
+	kind := it.Migration.Kind
+	blind := (kind == Instant || kind == Prune || kind == Reshape) && (store == "sql" || store == "telegraf")
+	byYes := map[Kind]string{Instant: movedOnlyByYes, Prune: prunedOnlyByYes, Reshape: reshapedOnlyByYes}[kind]
+	switch {
+	case kind == Reshape && store == "graphite":
+		if it.Status != Noted {
+			return fmt.Sprintf("%s in graphite is %s (%s) on a fresh install, want a note: it keeps the old shape",
+				it.Migration.ID, it.Status, it.Evidence)
+		}
+	case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
+		return fmt.Sprintf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
+			"somebody's word", it.Migration.ID, store, it.Status, it.Evidence)
+	case !blind && it.Status != NotNeeded:
+		return fmt.Sprintf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, store, it.Status, it.Evidence)
+	}
+	return ""
 }
 
 // TestTheAlertsOfTwoEightAreBroughtAlong is the store 2.8.1 left: the

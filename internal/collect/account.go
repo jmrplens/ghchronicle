@@ -980,20 +980,24 @@ func commitDayPoints(repos commitContributionRepos, login string) []sink.Point {
 		// One map for every day of a repository: the tag set is the identity
 		// of the series and does not vary within it.
 		tags := merge(fullNameTags(name), map[string]string{
-			"user":    login,
-			"private": boolTag(r.Repository.IsPrivate),
-			"own":     boolTag(isOwn(name, login)),
+			"user": login,
+			"own":  boolTag(isOwn(name, login)),
 		})
 		for _, d := range r.Contributions.Nodes {
 			day, err := calendarDay(d.OccurredAt)
 			if err != nil {
 				continue
 			}
+			// Whether the repository is private is a field: a repository
+			// made public after the day wrote every day it held again
+			// under the other tag value, both kept at one instant, until
+			// 2.12.0 (2.12.0/gh_contribution_day_repo/private).
 			points = append(points, sink.Point{
 				Measurement: "gh_contribution_day_repo",
 				Tags:        tags,
-				Fields: withURL(map[string]any{"commits": d.CommitCount},
-					githubPage(name)),
+				Fields: withURL(map[string]any{
+					"commits": d.CommitCount, "repo_private": r.Repository.IsPrivate,
+				}, githubPage(name)),
 				Time: day,
 			})
 		}

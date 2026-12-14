@@ -1281,6 +1281,32 @@ state" dibuja un commit sin puerta como `unknown` en los dashboards de InfluxDB,
 PostgreSQL y Elasticsearch; Prometheus y Graphite lo dejan fuera de ese
 gráfico.
 
+### La visibilidad del repositorio en sus días de commits es un campo
+
+`gh_contribution_day_repo` etiquetaba cada día con si su repositorio era
+privado, así que un repositorio que cambiaba de visibilidad volvía a escribir
+cada día que tenía con el otro valor y el almacén guardaba las dos filas en un
+mismo instante: producción tenía 20 días así el 2026-12-14, 19 de ellos de un
+mismo repositorio, de 2.294 filas. 2.12.0 lo escribe como el campo booleano
+`repo_private` y el cambio es la reforma
+`2.12.0/gh_contribution_day_repo/private`. La actualización por sí sola no
+duplica nada: un almacén que guarda la forma antigua sigue recibiendo `private`
+como etiqueta junto al campo, como hasta ahora. Por eso mismo ese almacén sigue
+duplicando los días de un repositorio que cambia de visibilidad, como antes:
+cada almacén al que se le puede preguntar hasta que `-migrate -yes` aplica la
+reforma en él, el archivo SQL y Telegraf hasta que consta aplicada en ellos, y
+Graphite e InfluxDB 2 para siempre, porque conservan la forma antigua de toda
+reforma (ver [qué hace una reforma en cada
+almacén](#qué-hace-una-reforma-en-cada-almacén)). Un almacén al que se le
+puede preguntar y que no tiene ninguna fila de la tabla toma la forma nueva
+desde su primera escritura. Una vez aplicada la reforma, cada fila se reescribe en su sitio, y un día doble se queda con su
+fila privada, que la siguiente pasada que vuelve a leer el día reescribe con el
+valor de hoy: `account` lee el último año e `history` todos los años. Un día de
+un repositorio borrado después no está en ningún año que GitHub liste, así que
+conserva la fila privada. "Commits the profile hides" lee el campo, y la
+etiqueta de una fila que no lo tiene, en InfluxDB, PostgreSQL y Elasticsearch
+con cualquiera de las dos formas. El panel de Graphite no cambia.
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

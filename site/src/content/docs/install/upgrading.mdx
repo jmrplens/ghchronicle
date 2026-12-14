@@ -1201,6 +1201,30 @@ Elasticsearch, which replaces a document whole, still loses it to a backfill.
 InfluxDB, PostgreSQL and Elasticsearch dashboards; Prometheus and Graphite
 leave it out of that chart.
 
+### A repository's visibility on its commit days is a field
+
+`gh_contribution_day_repo` tagged each day with whether its repository was
+private, so a repository whose visibility changed wrote every day it held again
+under the other value and the store kept both rows at one instant: production
+held 20 such days on 2026-12-14, 19 of them of one repository, of 2,294 rows.
+2.12.0 writes it as the boolean field `repo_private` and the change is the
+reshape `2.12.0/gh_contribution_day_repo/private`. The upgrade alone doubles
+nothing: a store that holds the old shape keeps receiving `private` as a tag
+beside the field, as it did. That is also why such a store still doubles the
+days of a repository whose visibility changes, as before: every store that can
+be asked until `-migrate -yes` applies the reshape there, the SQL file and
+Telegraf until it is recorded applied there, and Graphite and InfluxDB 2 for
+good, since they keep the old shape of every reshape (see [what a reshape does
+in each store](#what-a-reshape-does-in-each-store)). A store that can be asked
+and holds no row of the table takes the new shape from its first write. Once
+the reshape is applied, each row is rewritten where it is, and a doubled day
+keeps its private row, which the next pass that reads the day again rewrites with today's value:
+`account` reads the trailing year and `history` every year. A day of a
+repository since deleted is in no year GitHub lists, so it keeps the private
+row. "Commits the profile hides" reads the field, and the tag of a row that
+lacks it, in InfluxDB, PostgreSQL and Elasticsearch in either shape. Graphite's
+panel is unchanged.
+
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
   [the changelog](/ghchronicle/reference/changelog/).

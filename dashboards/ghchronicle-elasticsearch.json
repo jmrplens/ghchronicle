@@ -5319,15 +5319,20 @@
             {
               "bucketAggs": [
                 {
-                  "field": "private.keyword",
                   "id": "111",
                   "settings": {
-                    "min_doc_count": "1",
-                    "order": "desc",
-                    "orderBy": "_count",
-                    "size": "2"
+                    "filters": [
+                      {
+                        "label": "private",
+                        "query": "repo_private:true OR (private.keyword:\"true\" AND NOT _exists_:repo_private)"
+                      },
+                      {
+                        "label": "public",
+                        "query": "repo_private:false OR (private.keyword:\"false\" AND NOT _exists_:repo_private)"
+                      }
+                    ]
                   },
-                  "type": "terms"
+                  "type": "filters"
                 }
               ],
               "datasource": "${DS_ELASTICSEARCH}",
@@ -5352,7 +5357,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Sum": "Commits",
-                  "private.keyword": "Private"
+                  "filter": "Where"
                 }
               }
             }

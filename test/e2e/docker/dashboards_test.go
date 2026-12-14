@@ -776,28 +776,26 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 //     ordinary case for most accounts. Cache entries were a fourth until the
 //     fake answered the cache listing, with three CodeQL caches on one ref
 //     that the collector sums into one row;
-//   - gh_contribution_day_repo is the fourth missing table and the one case
-//     where the fixture rather than the account is thin. graphql_account.json
-//     carries commitContributionsByRepository with a totalCount per repository
-//     and no `contributions.nodes`, so the collector has no day to date a row
-//     at and writes none, while the per-repository totals it does write reach
-//     gh_contribution_repo and answer the panels above. Nothing but the two
-//     panels here reads the daily split, so a real account has both and this
-//     sweep has neither.
-//   - gh_repo_created is the fifth, and the fixture is thin in the same way:
-//     graphql_account.json carries totalRepositoryContributions as a number
+//   - gh_contribution_day_repo was the fourth missing table until 2.12.0,
+//     when graphql_account.json gained `contributions.nodes`: a public day of
+//     the account's repository, a private one of another of its repositories
+//     and a public one of somebody else's, so "Commits the profile hides" is
+//     run over the field repo_private, Elasticsearch's boolean bucket key
+//     included;
+//   - gh_repo_created is the fourth, and the fixture is thin in the way the
+//     commit days were: graphql_account.json carries totalRepositoryContributions as a number
 //     and no `repositoryContributions.nodes`, so the collector has neither a
 //     repository to name nor a date to stamp it at, and writes no row at all.
 //     Any account that created a repository inside GitHub's trailing year has
 //     them.
-//   - gh_repo_archived is the sixth and is not the fixture at all. The
+//   - gh_repo_archived is the fifth and is not the fixture at all. The
 //     measurement is written from the repository list the sweep discovers, so
 //     it needs `targets.include_archived`, and this sweep's config leaves it
 //     off. The fixture does hold an archived repository, octocat/linguist,
 //     archived a fortnight back, and with that setting off it is never asked
 //     about. An account running the default filter is in exactly the same
 //     position, which is why the panel's own description names the setting.
-//   - gh_dependency and gh_dependency_change are the seventh and eighth, beside
+//   - gh_dependency and gh_dependency_change are the sixth and seventh, beside
 //     gh_dependency_license above and for one reason shared by all three:
 //     `deps` is the one family fakegh.NotCollected leaves out, so no sweep here
 //     creates the tables, which is what a default configuration's store looks
@@ -813,8 +811,6 @@ var dashboardMissing = map[string]map[int]string{
 	"influxdb": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
-		30:  "gh_contribution_day_repo",
-		31:  "gh_contribution_day_repo",
 		51:  "gh_workflow.url",
 		55:  "gh_workflow.url",
 		58:  "gh_workflow.url",
@@ -836,8 +832,6 @@ var dashboardMissing = map[string]map[int]string{
 	"postgres": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
-		30:  "gh_contribution_day_repo",
-		31:  "gh_contribution_day_repo",
 		77:  "gh_issue_event",
 		105: "gh_code_scanning_alert_item.seconds_to_resolve",
 		154: "gh_key",

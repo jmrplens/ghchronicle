@@ -135,6 +135,18 @@ var dashboardsDiffer = []dashboardDiffer{
 		reason: "Named in full here, for the reason Graphite gives: the label summed by is the label shown",
 		only:   []string{"Repository"},
 	},
+	// The fixture's commit days are a public day of hello-world, a private
+	// one of dotfiles and a public one of someone/else: three bars in the SQL
+	// stores, named by both splits in words, three named by the two path
+	// nodes in Graphite, and two, private and public, in Elasticsearch.
+	{
+		title: "Commits the profile hides", stores: []string{"graphite"},
+		reason: "Graphite labels each bar from the path nodes it grouped by, so the two tag values arrive joined by a dot",
+	},
+	{
+		title: "Commits the profile hides", stores: []string{"elasticsearch"},
+		reason: "this is the private split alone with both owners added together",
+	},
 	// The two years before this one are outside the thirty days.
 	{
 		title: "Contributions by year", stores: []string{"graphite", "elasticsearch"},

@@ -11,11 +11,14 @@ import (
 // repository's rows are looked for in and what the registry's gate compares
 // every tag set with.
 //
-// The base fixtures leave five of them unwritten on purpose. An account with
-// no repository created in the window, no commit dated by repository, no
-// archived repository, no issue transition and no key is the ordinary
-// account, and the suites that assert on the stores hold the dashboards to
-// it (Unanswered says why for the last two). Up to 2.11.0 identity.json was
+// The base fixtures leave four of them unwritten on purpose. An account with
+// no repository created in the window, no archived repository, no issue
+// transition and no key is the ordinary account, and the suites that assert
+// on the stores hold the dashboards to it (Unanswered says why for the last
+// two). Commit days by repository were a fifth until 2.12.0, when the base
+// fixture gained them so that the containerised suite runs "Commits the
+// profile hides" over a private and a public repository; what is added here
+// for them is a page past the first. Up to 2.11.0 identity.json was
 // made from that account alone, so it lacked gh_repo_created,
 // gh_contribution_day_repo, gh_repo_archived and gh_issue_event, and a rename
 // was never looked for in them: production kept nine rows of
@@ -40,9 +43,9 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 		}},
 	}}
 	// The days of the commits by repository, which is
-	// gh_contribution_day_repo: the base fixture carries the totals alone.
-	// The first repository has more days than its first page, which
-	// graphql_commit_pages.json answers.
+	// gh_contribution_day_repo: the first repository has more days than its
+	// first page, which graphql_commit_pages.json answers, so the walk that
+	// pages them writes as well.
 	byRepo, _ := dig(tb, user, "commitDays")["commitContributionsByRepository"].([]any)
 	if len(byRepo) == 0 {
 		tb.Fatal("graphql_account.json carries no commitContributionsByRepository to give days to")
@@ -67,6 +70,18 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 			"occurredAt": "2024-04-02T10:20:00Z",
 			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isFork": false, "isPrivate": false},
 		}},
+	}
+	// A repository's commit days in a past year, which the history family
+	// writes to gh_contribution_day_repo, in the shape the account writes it.
+	dig(tb, history, "data", "user", "contributionsCollection")["commitContributionsByRepository"] = []any{
+		map[string]any{
+			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isPrivate": false},
+			"contributions": map[string]any{
+				"totalCount": 1,
+				"pageInfo":   map[string]any{"hasNextPage": false, "endCursor": nil},
+				"nodes":      []any{map[string]any{"occurredAt": "2024-04-02T07:00:00Z", "commitCount": 2}},
+			},
+		},
 	}
 	writeJSON(tb, filepath.Join(dir, "graphql_history.json"), history)
 

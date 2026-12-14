@@ -78,7 +78,8 @@ func TestARefillAndItsCarryAreWrittenInTheShapeTheStoreHoldsNow(t *testing.T) {
 	state.Stores["influxdb"].MarkApplied("2.12.0/gh_commit/author_branch", time.Now())
 	plan := migrate.Plan{Stores: []migrate.StorePlan{{Name: "influxdb"}, {Name: "postgres"}}}
 	settleStores(sinks, plan, state, slog.New(slog.DiscardHandler))()
-	if old := sinks[0].(*sink.Settled).OldShape(); len(old) > 0 {
+	// Only gh_commit: the registry's own reshapes are applied nowhere here.
+	if old := sinks[0].(*sink.Settled).OldShape(); old["gh_commit"] != nil {
 		t.Errorf("the store reshaped is handed %v", old)
 	}
 	if old := sinks[1].(*sink.Settled).OldShape(); old["gh_commit"]["author"] != "commit_author" {

@@ -43,6 +43,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
   not needed  2.12.0/gh_commit/author_branch: the store holds no gh_commit
+  not needed  2.12.0/gh_contribution_day_repo/private: the store holds no gh_contribution_day_repo
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
@@ -139,6 +140,30 @@ ALTER TABLE "gh_commit" ADD PRIMARY KEY ("time", "full_name", "owner", "repo", "
 END
 $ghchronicle_reshape$;
               needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
+  pending     2.12.0/gh_contribution_day_repo/private
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_contribution_day_repo that carry private, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: private was a tag, and a repository whose visibility changes writes every day it holds again under the other value, both kept at one instant (20 days of jmrplens/portainer-mcp and kleidos-dev/meter here); it is the field repo_private now, each row rewritten where it is, since no year lists the days of a repository since deleted
+              nothing is sent: in the store behind Telegraf, rewrite gh_contribution_day_repo with private as repo_private (two rows of one new identity are one, the one whose old tags sort last), which in PostgreSQL is the block below, then apply this to record it:
+                DO $ghchronicle_reshape$
+BEGIN
+IF to_regclass('"gh_contribution_day_repo"') IS NULL THEN RETURN; END IF;
+IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'gh_contribution_day_repo' AND column_name IN ('private')) THEN RETURN; END IF;
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "private" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "full_name" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "own" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "owner" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "repo" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "user" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_contribution_day_repo" ADD COLUMN IF NOT EXISTS "repo_private" BOOLEAN;
+IF EXISTS (SELECT 1 FROM "gh_contribution_day_repo" WHERE COALESCE("private", '') NOT IN ('', 'true', 'false') LIMIT 1) THEN RAISE EXCEPTION 'a reshape of gh_contribution_day_repo found a value a boolean field cannot carry'; END IF;
+UPDATE "gh_contribution_day_repo" SET "repo_private" = COALESCE("repo_private", CASE "private" WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE END);
+DELETE FROM "gh_contribution_day_repo" d WHERE EXISTS (SELECT 1 FROM "gh_contribution_day_repo" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."own" IS NOT DISTINCT FROM d."own" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b."user" IS NOT DISTINCT FROM d."user" AND ROW((COALESCE(b."private", '') = ''), COALESCE(b."private", '') COLLATE "C") > ROW((COALESCE(d."private", '') = ''), COALESCE(d."private", '') COLLATE "C"));
+IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('"gh_contribution_day_repo"') AND contype = 'p') THEN EXECUTE (SELECT 'ALTER TABLE ' || '"gh_contribution_day_repo"' || ' DROP CONSTRAINT ' || quote_ident(conname) FROM pg_constraint WHERE conrelid = to_regclass('"gh_contribution_day_repo"') AND contype = 'p'); END IF;
+ALTER TABLE "gh_contribution_day_repo" DROP COLUMN IF EXISTS "private";
+ALTER TABLE "gh_contribution_day_repo" ADD PRIMARY KEY ("time", "full_name", "own", "owner", "repo", "user");
+END
+$ghchronicle_reshape$;
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -213,6 +238,10 @@ graphite  addr=graphite:2003 prefix=github
               Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
               why: author was a tag holding the account GitHub matched a commit's email to, or the name git recorded when it matched none, and GitHub changes the match after the commit (one commit of jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's name, which a rename or a switch changes; both are fields now, and every row is rewritten where it is, since GitHub no longer serves the checks of older commits the rows hold
               nothing is changed: it keeps receiving author and branch back from commit_author and default_branch as tags, so what the reshape fixes stays there
+  note        2.12.0/gh_contribution_day_repo/private
+              Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
+              why: private was a tag, and a repository whose visibility changes writes every day it holds again under the other value, both kept at one instant (20 days of jmrplens/portainer-mcp and kleidos-dev/meter here); it is the field repo_private now, each row rewritten where it is, since no year lists the days of a repository since deleted
+              nothing is changed: it keeps receiving private back from repo_private as tags, so what the reshape fixes stays there
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -289,6 +318,11 @@ sql  path=<dir>/points.sql
               why: author was a tag holding the account GitHub matched a commit's email to, or the name git recorded when it matched none, and GitHub changes the match after the commit (one commit of jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's name, which a rename or a switch changes; both are fields now, and every row is rewritten where it is, since GitHub no longer serves the checks of older commits the rows hold
               write into the file one DO block that rewrites gh_commit with author as commit_author and branch as default_branch wherever the file is replayed (two rows of one new identity are one, the one whose old tags sort last)
               needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
+  pending     2.12.0/gh_contribution_day_repo/private
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_contribution_day_repo that carry private, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: private was a tag, and a repository whose visibility changes writes every day it holds again under the other value, both kept at one instant (20 days of jmrplens/portainer-mcp and kleidos-dev/meter here); it is the field repo_private now, each row rewritten where it is, since no year lists the days of a repository since deleted
+              write into the file one DO block that rewrites gh_contribution_day_repo with private as repo_private wherever the file is replayed (two rows of one new identity are one, the one whose old tags sort last)
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -330,10 +364,11 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
   not needed  2.11.0/gh_workflow_run/superseded: no row of gh_workflow_run is replaced by a later row of the same run
   not needed  2.12.0/gh_commit/author_branch: the store holds no gh_commit
+  not needed  2.12.0/gh_contribution_day_repo/private: the store holds no gh_contribution_day_repo
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
   not needed  rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730): no row of jmrplens/cxxward is also stored under jmrplens/safekeel
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-26 pending, 26 noted, elasticsearch did not answer. Nothing was changed.
+28 pending, 27 noted, elasticsearch did not answer. Nothing was changed.

@@ -25,7 +25,7 @@
   "gh_commit_punchcard": ["full_name","hour","owner","repo","weekday"],
   "gh_commits_week": ["full_name","owner","repo"],
   "gh_contribution_day": ["user"],
-  "gh_contribution_day_repo": ["full_name","own","owner","private","repo","user"],
+  "gh_contribution_day_repo": ["full_name","own","owner","repo","user"],
   "gh_contribution_repo": ["full_name","kind","owner","repo","user"],
   "gh_contribution_year": ["user","year"],
   "gh_contributions_total": ["user"],

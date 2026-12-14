@@ -29,7 +29,8 @@ import (
 // TestExecuteMigratePlansWhatItCannotCompareToo: a GitHub that refuses the
 // token, or no token at all, still gives a plan, which says what it could
 // not compare, and the move of runs and jobs, the prune of runs and the
-// reshape of commits, which a SQL file owes until somebody applies them; the plan exits 0, since a dry run that found work to do has
+// reshapes of the commits and of the commit days, which a SQL file owes until
+// somebody applies them; the plan exits 0, since a dry run that found work to do has
 // not failed; and the state file is neither created nor written. -migrate
 // -yes with no token refuses before it touches anything.
 func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
@@ -39,7 +40,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.Contains(got.stdout, "\n4 pending. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n5 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
@@ -707,9 +708,9 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
 	// The comments of 2.6.1, the alerts of 2.9.0, the stars and the two
-	// moves of 2.10.0, the prune of 2.11.0 and the reshape of 2.12.0, all
-	// owed by a file 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n7 applied.\n") {
+	// moves of 2.10.0, the prune of 2.11.0 and the two reshapes of 2.12.0,
+	// all owed by a file 2.6.0 wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n8 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||

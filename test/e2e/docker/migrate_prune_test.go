@@ -76,6 +76,12 @@ func supersededRows(at time.Time) []sink.Point {
 // is not taken as this release's.
 func pruneYesConfig(t *testing.T, s *Stack, dir, github string) string {
 	t.Helper()
+	return yesConfig(t, s, dir, github, pruneYesNamespace)
+}
+
+// yesConfig is pruneYesConfig for the namespace ns.
+func yesConfig(t *testing.T, s *Stack, dir, github, ns string) string {
+	t.Helper()
 	state := filepath.Join(dir, "state.json")
 	if err := os.WriteFile(state, []byte(`{"last_run":{"repo":"2026-09-27T10:00:00Z"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -102,8 +108,8 @@ sinks:
 state_file: %s
 log:
   level: debug
-`, github, sqlStoresLogin, s.InfluxURL, s.InfluxToken, pruneYesNamespace,
-		pgSinkDSN(s)+"&search_path="+pruneYesNamespace, s.ElasticsearchURL, pruneYesNamespace,
+`, github, sqlStoresLogin, s.InfluxURL, s.InfluxToken, ns,
+		pgSinkDSN(s)+"&search_path="+ns, s.ElasticsearchURL, ns,
 		filepath.Join(dir, "points.sql"), state)
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

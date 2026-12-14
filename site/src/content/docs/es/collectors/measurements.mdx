@@ -167,7 +167,16 @@ de `gh_pull_request` son `is_draft` y `decision`, `gh_discussion.answered` es
 desde 2.12.0 `author` y `branch` de `gh_commit` son `commit_author` y
 `default_branch`: GitHub cambia después del commit a qué cuenta pertenece su
 correo, y un commit de jmrplens/gitlab-mcp-server se guardó como `bfs2021` y
-otra vez como `zgy`.
+otra vez como `zgy`. También desde 2.12.0 si el repositorio de un día de
+commits es privado es `gh_contribution_day_repo.repo_private`, donde `private`
+era una etiqueta y un repositorio hecho público volvía a escribir cada día que
+tenía (20 días en producción el 2026-12-14, 19 de ellos de un mismo
+repositorio). `-migrate -yes` reescribe las filas guardadas en su sitio,
+quedándose con la fila privada de un día doble, y la siguiente pasada que
+vuelve a leer el día lo reescribe con el valor de hoy. Un almacén que conserva
+la forma antigua, Graphite e InfluxDB 2 para siempre y cualquier otro hasta que
+la reforma se aplica en él, sigue recibiendo la etiqueta y sigue duplicando
+esos días.
 `gh_discussion_comment.is_answer`, que 2.6.1 dejó de escribir, no necesitó
 nombre nuevo: es el campo `answers` que ya traía cada fila de esa medida, 1
 para la respuesta aceptada y 0 para cualquier otro comentario.
@@ -1300,7 +1309,7 @@ en ambos casos, y quedan completas tras un backfill.
 | `gh_contribution_day`      | fechado, un punto por día del calendario       |                                                  | `contributions`, `level`, `url`                                                                                                                                                                                                                                                                       |
 | `gh_contribution_year`     | fechado, fin del año; el año en curso a diario | `year`                                           | `contributions`, `commits`, `issues`, `pull_requests`, `reviews`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `partial`                                                                                                        |
 | `gh_contribution_repo`     | ahora                                          | `kind` (commits, issues, pulls, reviews)         | `contributions`, `commits`, `days`, `commits_dated`, `url`                                                                                                                                                                                                                                            |
-| `gh_contribution_day_repo` | fechado, el día al que pertenecen los commits  | `private`, `own`                                 | `commits`, `url`                                                                                                                                                                                                                                                                                      |
+| `gh_contribution_day_repo` | fechado, el día al que pertenecen los commits  | `own`                                            | `commits`, `repo_private`, `url`                                                                                                                                                                                                                                                                      |
 | `gh_commits_week`          | fechado, el domingo de su semana               |                                                  | `commits`, `owner_commits`                                                                                                                                                                                                                                                                            |
 | `gh_commit_punchcard`      | ahora                                          | `weekday`, `hour`                                | `commits`                                                                                                                                                                                                                                                                                             |
 | `gh_package`               | ahora                                          | `package`, `type`, `visibility`                  | `versions`, `tagged_versions`, `age_days`, `days_since_update`, `url`                                                                                                                                                                                                                                 |

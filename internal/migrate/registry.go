@@ -357,6 +357,25 @@ var Registry = []Migration{
 			"name, which a rename or a switch changes; both are fields now, and every row is rewritten " +
 			"where it is, since GitHub no longer serves the checks of older commits the rows hold",
 	},
+	// Measured on 2026-12-14 against production: of the table's 2,294 rows
+	// (2021-04-03 to 2026-12-14), 20 (full_name, day) pairs held two rows,
+	// one under each value of private, 19 of jmrplens/portainer-mcp and 1 of
+	// kleidos-dev/meter. Current, because no year lists the days of a
+	// repository since deleted, so the rows are rewritten where they are; the
+	// next history pass rewrites every day GitHub still lists with today's
+	// visibility. true sorts after false, so a doubled day keeps the private
+	// row.
+	{
+		ID: "2.12.0/gh_contribution_day_repo/private", Release: release2120,
+		Measurement: "gh_contribution_day_repo", Kind: Reshape,
+		OldTags: []string{"private"}, Families: []string{"account", "history"},
+		Account: "user", Item: []string{"full_name"}, Reach: Current,
+		Carry: map[string]string{"private": "repo_private"}, CarryBool: []string{"repo_private"},
+		Why: "private was a tag, and a repository whose visibility changes writes every day it holds " +
+			"again under the other value, both kept at one instant (20 days of jmrplens/portainer-mcp and " +
+			"kleidos-dev/meter here); it is the field repo_private now, each row rewritten where it is, " +
+			"since no year lists the days of a repository since deleted",
+	},
 	// No tag changes: forks keeps its name and its key, and what it counts
 	// changes. Measured on 2026-12-14 against production: 131 fork rows over
 	// 17 repositories, 22 above GitHub's counts over six of them, 14 of
