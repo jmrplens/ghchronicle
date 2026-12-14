@@ -387,30 +387,7 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 			vars["issueAfter"] = issueAfter
 		}
 		if err := c.GraphQL(ctx, p.query(), vars, &res); err != nil {
-			if !p.NoStatus && ghapi.UndefinedField(err, "Issue", "status") {
-				// The same page at once without the field, so a server
-				// without issue statuses costs one refused query, and the
-				// caller is told so that the next read does not ask it.
-				p.NoStatus = true
-				if p.StatusRefused != nil {
-					p.StatusRefused()
-				}
-				page--
-				continue
-			}
-			var tooLarge *ghapi.TooLargeError
-			if errors.As(err, &tooLarge) && first > 10 {
-				// Same cursor, half the page. A pull request carries its
-				// reviews, its timeline and now its review threads, so a
-				// hundred of them is more than the gateway will finish for a
-				// busy repository. Measured on 2026-09-10, three attempts out
-				// of three: First=100 with Threads=10 on
-				// jmrplens/gitlab-mcp-server is an HTML 502 after 10.8 s,
-				// where the same query at 50 answers in 7.6 to 9.5 s. The
-				// backfill therefore asks for 50 as well, and this path is
-				// the safety net for a repository busier than the one it was
-				// measured on rather than the normal way a backfill runs.
-				first /= 2
+			if statusRefused(&p, err) || halved(err, &first) {
 				vars["first"] = first
 				page--
 				continue
@@ -433,6 +410,39 @@ func (p Pulls) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time
 		res.Repository.Issues.Nodes = nil
 	}
 	return points, nil
+}
+
+// statusRefused reports whether err is a server refusing an issue's status,
+// and if so leaves it out of every later page and tells the caller: the same
+// page is asked again at once, so a server without issue statuses costs one
+// refused query, and the next read the caller builds does not ask it at all.
+func statusRefused(p *Pulls, err error) bool {
+	if p.NoStatus || !ghapi.UndefinedField(err, "Issue", "status") {
+		return false
+	}
+	p.NoStatus = true
+	if p.StatusRefused != nil {
+		p.StatusRefused()
+	}
+	return true
+}
+
+// halved reports whether err is the gateway giving up on the page, and if so
+// halves it, down to ten, for the same cursor to be asked again. A pull
+// request carries its reviews, its timeline and now its review threads, so a
+// hundred of them is more than the gateway will finish for a busy repository.
+// Measured on 2026-09-10, three attempts out of three: First=100 with
+// Threads=10 on jmrplens/gitlab-mcp-server is an HTML 502 after 10.8 s, where
+// the same query at 50 answers in 7.6 to 9.5 s. The backfill therefore asks
+// for 50 as well, and this path is the safety net for a repository busier
+// than the one it was measured on rather than the normal way a backfill runs.
+func halved(err error, first *int) bool {
+	var tooLarge *ghapi.TooLargeError
+	if !errors.As(err, &tooLarge) || *first <= 10 {
+		return false
+	}
+	*first /= 2
+	return true
 }
 
 // query is the document a page asks: every item or the open ones, with an
