@@ -292,14 +292,14 @@ func isGone(err error) bool {
 func confirmGone(ctx context.Context, c *ghapi.Client, owner, kind, name string, read *versionWalk,
 	memory map[string]time.Time,
 ) (map[string]bool, error) {
+	gone := map[string]bool{}
 	if !read.ended || len(memory) == 0 {
-		return nil, nil
+		return gone, nil
 	}
 	reached := map[string]bool{}
 	for _, v := range read.read {
 		reached[strconv.FormatInt(v.ID, 10)] = true
 	}
-	gone := map[string]bool{}
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(memory)) {
 		if reached[id] {
