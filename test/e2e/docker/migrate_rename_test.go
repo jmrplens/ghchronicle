@@ -64,11 +64,12 @@ func renamedRows(at time.Time) (points []sink.Point, gone []bool) {
 	}
 	add(total(renameOld, at.Add(-48*time.Hour)), false)
 	add(total(renameNew, at), false)
+	// In the shape 2.12.0 writes, the author and branch fields, so the
+	// reshape of commits finds nothing to rewrite here and the rename is all
+	// this test applies.
 	commit := func(name, sha string, at time.Time) sink.Point {
-		return named("gh_commit", name, at, map[string]string{
-			"sha": sha, "author": fakegh.Login, "branch": "main",
-			"signature": "none",
-		}, map[string]any{"additions": int64(len(sha))})
+		return named("gh_commit", name, at, map[string]string{"sha": sha, "signature": "none"},
+			map[string]any{"additions": int64(len(sha)), "commit_author": fakegh.Login, "default_branch": "main"})
 	}
 	for _, sha := range []string{"a1", "b22"} {
 		when := at.Add(-time.Duration(len(sha)) * time.Hour)

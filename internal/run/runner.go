@@ -2077,17 +2077,9 @@ func (r *Runner) commits(now time.Time) collect.Commits {
 	return collect.Commits{Since: since}
 }
 
-// pushReach is how far back the commits of a push are read: thirty days.
-//
-// history(since:) filters by when each commit was made, and GitHub dates no
-// commit by its push, so the bound is a guess at how old a commit may be when
-// it is pushed. Of the 295 commits of two repositories the two hour window
-// missed in production between 2026-11-22 and 2026-12-02, half had waited under
-// seven hours in one and under thirteen in the other; thirty days is what a
-// first sweep reads, and it holds a branch that took a month to merge. A commit
-// older than that when it reaches the default branch needs a backfill of
-// commits.
-func pushReach(now time.Time) time.Time { return now.AddDate(0, 0, -30) }
+// pushReach is how far back the commits of a push are read: thirty days,
+// collect.PushReach, which says why.
+func pushReach(now time.Time) time.Time { return collect.PushReach(now) }
 
 // commitHistory reads the commits of one repository, and nothing for one the
 // movement query says has none this pass has to read.

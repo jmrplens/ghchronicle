@@ -745,6 +745,36 @@ func TestLokiNamesAStarredRepositorysLanguageByItsField(t *testing.T) {
 	}
 }
 
+// TestLokiNamesACommitsAuthorByItsField: the author is the field
+// commit_author since 2.12.0, and a point handed to Loki carries no author
+// tag, so the sentence reads the field.
+func TestLokiNamesACommitsAuthorByItsField(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{{
+		Measurement: "gh_commit",
+		Tags:        map[string]string{"owner": "o", "repo": "r", "full_name": "o/r", "sha": "3fa2df962b9d", "signature": "VALID"},
+		Fields: map[string]any{
+			"commit_author": "zgy", "default_branch": "main", "headline": "fix: a thing", "additions": 3, "deletions": 1,
+		},
+		Time: time.Now(),
+	}})
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(got.Streams) != 1 || len(got.Streams[0].Values) != 1 {
+		t.Fatalf("pushed %+v, want one line", got.Streams)
+	}
+	if line := got.Streams[0].Values[0][1]; !strings.HasPrefix(line, "3fa2df962b9d zgy: fix: a thing (+3 -1)") {
+		t.Errorf("the line reads %q", line)
+	}
+}
+
 // TestLokiSaysWhatHappenedToAnExternalContribution walks every kind, state and
 // merged flag an outbound item can carry, through Write, since what matters is
 // the line Loki is sent or that none is. Every line used to read "USER merged

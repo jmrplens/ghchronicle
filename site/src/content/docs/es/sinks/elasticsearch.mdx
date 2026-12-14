@@ -78,6 +78,14 @@ misma ventana de tráfico de catorce días cada seis horas reemplaza catorce
 documentos en vez de añadir otros catorce, que es la misma convergencia que
 InfluxDB da de balde.
 
+La única diferencia es que `index` sustituye un documento entero, donde InfluxDB
+y PostgreSQL funden los campos de una fila posterior en la que ya tienen. Un
+campo que una escritura posterior no lleva se pierde aquí: un relleno histórico
+de `commits` no escribe puerta en un commit antiguo cuyas comprobaciones GitHub
+ya no sirve, así que InfluxDB y PostgreSQL conservan la puerta que tenían y
+Elasticsearch la pierde, y el dashboard cuenta la puerta de ese commit como
+`unknown`.
+
 <Aside
   type="caution"
   title="Una petición bulk responde 200 aunque fallen elementos"

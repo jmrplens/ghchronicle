@@ -454,7 +454,9 @@ func (st *sqlScan) textual(expr string, seen []string) bool {
 		return false
 	case strings.HasPrefix(m, "CASE ") && strings.HasSuffix(m, " END"):
 		return st.caseTextual(e, m, seen)
-	case topLevel(m, " || "):
+	case topLevel(m, " || "), topLevel(m, " ->> "):
+		// ->> is PostgreSQL's text of a JSON key, which pgCommitAuthor reads
+		// a column through where the table may lack it.
 		return true
 	case topLevel(m, " + "), topLevel(m, " - "), topLevel(m, " * "), topLevel(m, " / "):
 		return false

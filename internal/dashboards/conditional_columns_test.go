@@ -78,6 +78,7 @@ var conditionalColumns = []conditionalColumn{
 	{"environment_url", "gh_deployment", "deployments.go", "the deployment status carried one"},
 	{"fork_pr_approval", "gh_org_policy", "orgs.go", "the organization answers its fork pull request approval policy, which an owner alone may read"},
 	{"fork_pr_secrets", "gh_org_policy", "orgs.go", "the organization answers the private fork settings, which a plan without private repositories may not"},
+	{"gate", "gh_commit", "commits.go", "GitHub answers the commit's checks, or it was made within the thirty days a sweep reads; GitHub forgets the checks of older commits, so a backfill of them writes none"},
 	{"headline", "gh_workflow_run", "actions.go", "the run carries its head commit's message"},
 	{"image", "gh_achievement_progress", "achievement_progress.go", "the badge card has an image and its tiers agree with the count"},
 	{"immutable_releases", "gh_org_policy", "orgs.go", "the organization answers its immutable releases setting, which an owner alone may read"},

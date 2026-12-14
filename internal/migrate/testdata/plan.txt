@@ -42,6 +42,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               kept: 1 row that waited for approval with no later row; each is the only record of its run
               left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  not needed  2.12.0/gh_commit/author_branch: the store holds no gh_commit
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
@@ -113,6 +114,31 @@ telegraf  url=http://telegraf:8186/telegraf
               nothing is sent: in the store behind Telegraf, delete the rows of gh_workflow_run a later row of the same run replaces, which in PostgreSQL is the statement below, then apply this to record it:
                 DELETE FROM "gh_workflow_run" o WHERE ((coalesce(o.conclusion, '') = 'action_required' AND EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) = coalesce(o.attempt, 0) AND coalesce(n.conclusion, '') <> 'action_required' AND date_trunc('second', n."time") > date_trunc('second', o."time"))) OR (coalesce(o.conclusion, '') = 'action_required' AND EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) > coalesce(o.attempt, 0) AND date_trunc('second', n."time") > date_trunc('second', o."time"))) OR (EXISTS (SELECT 1 FROM "gh_workflow_run" n WHERE n.run_id = o.run_id AND coalesce(n.attempt, 0) = coalesce(o.attempt, 0) AND coalesce(n.conclusion, '') = coalesce(o.conclusion, '') AND date_trunc('second', n."time") < date_trunc('second', o."time")))) AND NOT EXISTS (SELECT 1 FROM "gh_workflow_run" u WHERE u.run_id = o.run_id AND coalesce(u.conclusion, '') <> 'action_required' GROUP BY coalesce(u.attempt, 0) HAVING count(DISTINCT coalesce(u.conclusion, '')) > 1)
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  pending     2.12.0/gh_commit/author_branch
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_commit that carry author or branch, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: author was a tag holding the account GitHub matched a commit's email to, or the name git recorded when it matched none, and GitHub changes the match after the commit (one commit of jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's name, which a rename or a switch changes; both are fields now, and every row is rewritten where it is, since GitHub no longer serves the checks of older commits the rows hold
+              nothing is sent: in the store behind Telegraf, rewrite gh_commit with author as commit_author and branch as default_branch (two rows of one new identity are one, the one whose old tags sort last), which in PostgreSQL is the block below, then apply this to record it:
+                DO $ghchronicle_reshape$
+BEGIN
+IF to_regclass('"gh_commit"') IS NULL THEN RETURN; END IF;
+IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'gh_commit' AND column_name IN ('author', 'branch')) THEN RETURN; END IF;
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "author" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "branch" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "full_name" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "owner" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "repo" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "sha" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "signature" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "commit_author" TEXT;
+ALTER TABLE "gh_commit" ADD COLUMN IF NOT EXISTS "default_branch" TEXT;
+UPDATE "gh_commit" SET "commit_author" = COALESCE(NULLIF("commit_author", ''), NULLIF("author", '')), "default_branch" = COALESCE(NULLIF("default_branch", ''), NULLIF("branch", ''));
+DELETE FROM "gh_commit" d WHERE EXISTS (SELECT 1 FROM "gh_commit" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b."sha" IS NOT DISTINCT FROM d."sha" AND b."signature" IS NOT DISTINCT FROM d."signature" AND ROW((COALESCE(b."author", '') = '' AND COALESCE(b."branch", '') = ''), COALESCE(b."author", '') COLLATE "C", COALESCE(b."branch", '') COLLATE "C") > ROW((COALESCE(d."author", '') = '' AND COALESCE(d."branch", '') = ''), COALESCE(d."author", '') COLLATE "C", COALESCE(d."branch", '') COLLATE "C"));
+IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('"gh_commit"') AND contype = 'p') THEN EXECUTE (SELECT 'ALTER TABLE ' || '"gh_commit"' || ' DROP CONSTRAINT ' || quote_ident(conname) FROM pg_constraint WHERE conrelid = to_regclass('"gh_commit"') AND contype = 'p'); END IF;
+ALTER TABLE "gh_commit" DROP COLUMN IF EXISTS "author", DROP COLUMN IF EXISTS "branch";
+ALTER TABLE "gh_commit" ADD PRIMARY KEY ("time", "full_name", "owner", "repo", "sha", "signature");
+END
+$ghchronicle_reshape$;
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -183,6 +209,10 @@ graphite  addr=graphite:2003 prefix=github
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.11.0; this store cannot be asked; whisper deletes no point, so the rows a prune names stay in their series
               why: a run waiting for approval was written as concluded action_required beside the row of its real end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, and a row is removed only where the store holds the row that replaces it
               nothing is changed: the rows of gh_workflow_run a later row of the same run replaces stay where they are
+  note        2.12.0/gh_commit/author_branch
+              Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
+              why: author was a tag holding the account GitHub matched a commit's email to, or the name git recorded when it matched none, and GitHub changes the match after the commit (one commit of jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's name, which a rename or a switch changes; both are fields now, and every row is rewritten where it is, since GitHub no longer serves the checks of older commits the rows hold
+              nothing is changed: it keeps receiving author and branch back from commit_author and default_branch as tags, so what the reshape fixes stays there
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -254,6 +284,11 @@ sql  path=<dir>/points.sql
               why: a run waiting for approval was written as concluded action_required beside the row of its real end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, and a row is removed only where the store holds the row that replaces it
               write into the file one DO block that deletes the rows of gh_workflow_run a later row of the same run replaces wherever the file is replayed, as the rule reads in SQL
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
+  pending     2.12.0/gh_commit/author_branch
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_commit that carry author or branch, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: author was a tag holding the account GitHub matched a commit's email to, or the name git recorded when it matched none, and GitHub changes the match after the commit (one commit of jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's name, which a rename or a switch changes; both are fields now, and every row is rewritten where it is, since GitHub no longer serves the checks of older commits the rows hold
+              write into the file one DO block that rewrites gh_commit with author as commit_author and branch as default_branch wherever the file is replayed (two rows of one new identity are one, the one whose old tags sort last)
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   note        2.12.0/gh_fork/forks
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
@@ -294,10 +329,11 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_workflow_job/instant: the store holds no gh_workflow_job
   not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
   not needed  2.11.0/gh_workflow_run/superseded: no row of gh_workflow_run is replaced by a later row of the same run
+  not needed  2.12.0/gh_commit/author_branch: the store holds no gh_commit
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
   not needed  rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730): no row of jmrplens/cxxward is also stored under jmrplens/safekeel
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-24 pending, 25 noted, elasticsearch did not answer. Nothing was changed.
+26 pending, 26 noted, elasticsearch did not answer. Nothing was changed.

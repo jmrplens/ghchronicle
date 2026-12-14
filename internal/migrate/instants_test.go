@@ -272,7 +272,9 @@ func TestAStoreFoundNotNeededStaysMovedWhenItDoesNotAnswer(t *testing.T) {
 // TestAStoreThatDoesNotAnswerIsHeldNotGuessed is the Action's start on a new
 // state file against a store that does not answer, at all or about the runs:
 // nothing on record says whether it was moved, so it is sent neither instant
-// and Undecided names it, with why. Asked again, it is decided as the plan
+// and Undecided names it, with why; a store that answers nothing at all is
+// not asked about the commits' shape either, which holds them back too.
+// Asked again, it is decided as the plan
 // would have decided it: moved when it holds no run on the second, not moved
 // when it does, and still an error while it does not answer.
 func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
@@ -290,9 +292,12 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	Stamp(in.State, in.Config, in.Release)
 	p := Make(t.Context(), in)
 	moved, held, why := Instants(p, in.State), Undecided(p, in.State), Unanswered(p, in.State)
-	for _, store := range []string{"postgres", "elasticsearch"} {
-		if !slices.Equal(held[store], []string{"gh_workflow_job", "gh_workflow_run"}) {
-			t.Errorf("%s, which did not answer, holds back %v, want runs and jobs", store, held[store])
+	for store, want := range map[string][]string{
+		"postgres":      {"gh_commit", "gh_workflow_job", "gh_workflow_run"},
+		"elasticsearch": {"gh_workflow_job", "gh_workflow_run"},
+	} {
+		if got := slices.Sorted(slices.Values(held[store])); !slices.Equal(got, want) {
+			t.Errorf("%s, which did not answer, holds back %v, want %v", store, got, want)
 		}
 		if moved[store]["gh_workflow_run"] || moved[store]["gh_workflow_job"] {
 			t.Errorf("%s, which did not answer, is moved %v", store, moved[store])

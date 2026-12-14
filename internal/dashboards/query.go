@@ -388,6 +388,13 @@ func pgRunsRead(s string) string {
 	})
 }
 
+// pgCommitAuthor is commitAuthor for PostgreSQL, read as commitsRead reads it
+// in InfluxDB: each column through to_jsonb of the row, NULL where the table
+// has no such column, so a table 2.12.0 has not written to and a table a
+// reshape has taken author from both answer. The queries that name it read
+// gh_commit under its own name.
+const pgCommitAuthor = "COALESCE(to_jsonb(gh_commit) ->> 'commit_author', to_jsonb(gh_commit) ->> 'author')"
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -399,6 +406,7 @@ func pgRunsRead(s string) string {
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
 	s := pgRunsRead(q)
+	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")

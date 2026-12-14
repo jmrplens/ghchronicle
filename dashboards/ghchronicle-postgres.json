@@ -7240,7 +7240,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "The twenty authors with the most commits in the window. The repository picker holds the repositories the sweeps collect: forks too when `include_forks` is on, and archived ones when `include_archived` is on and for a while after a backfill, which collects them either way. A count here is over every repository the picker holds until it is narrowed. On an account with forks of busy projects the upstream authors are the top of this table, which is the honest answer to the question as asked: narrow the picker to read it as the account's own work. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
+          "description": "The twenty authors with the most commits in the window. The repository picker holds the repositories the sweeps collect: forks too when `include_forks` is on, and archived ones when `include_archived` is on and for a while after a backfill, which collects them either way. A count here is over every repository the picker holds until it is narrowed. On an account with forks of busy projects the upstream authors are the top of this table, which is the honest answer to the question as asked: narrow the picker to read it as the account's own work. An author is the account GitHub matched the commit's email to when it was last read, or the name git recorded when it matched none, so a commit GitHub stops matching moves from one row to another instead of counting in both. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7361,7 +7361,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT author COLLATE \"C\" AS \"Author\", COUNT(*) AS \"Commits\", SUM(additions) AS \"Added\", SUM(deletions) AS \"Removed\", percentile_cont(0.5) WITHIN GROUP (ORDER BY churn) AS \"Lines per commit\" FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
+              "rawSql": "SELECT COALESCE(to_jsonb(gh_commit) -\u003e\u003e 'commit_author', to_jsonb(gh_commit) -\u003e\u003e 'author') COLLATE \"C\" AS \"Author\", COUNT(*) AS \"Commits\", SUM(additions) AS \"Added\", SUM(deletions) AS \"Removed\", percentile_cont(0.5) WITHIN GROUP (ORDER BY churn) AS \"Lines per commit\" FROM gh_commit AS gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -7637,7 +7637,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), gate AS metric, COUNT(*) AS commits FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate \u003c\u003e 'none' GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), COALESCE(gate, 'unknown') AS metric, COUNT(*) AS commits FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND COALESCE(gate, 'unknown') \u003c\u003e 'none' GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -7917,7 +7917,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required', 'neutral', 'stale') OR (r.conclusion = 'failure' AND (to_jsonb(r) -\u003e\u003e 'jobless')::boolean IS TRUE) THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT c.repo AS \"Repository\", c.time AS \"When\", c.commit_author AS \"Author\", c.headline AS \"Commit\", r.failures AS \"Failed runs\", r.run_number AS \"Run number\", c.url AS \"Link\", r.url AS \"Run\" FROM (SELECT full_name, repo, COALESCE(to_jsonb(gh_commit) -\u003e\u003e 'commit_author', to_jsonb(gh_commit) -\u003e\u003e 'author') AS commit_author, time, oid, headline, url FROM gh_commit AS gh_commit WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND gate = 'FAILURE') c JOIN (SELECT full_name, head_sha, url, run_number, COUNT(*) OVER (PARTITION BY full_name, head_sha) AS failures, ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time, ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest FROM gh_workflow_run r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM gh_workflow_job WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND conclusion IN ('failure', 'timed_out')) j ON j.full_name = r.full_name AND j.run_id = r.run_id WHERE $__timeFilter(time) AND r.repo IN (${repo:sqlstring}) AND CASE WHEN r.conclusion IN ('success', 'cancelled', 'skipped', 'action_required', 'neutral', 'stale') OR (r.conclusion = 'failure' AND (to_jsonb(r) -\u003e\u003e 'jobless')::boolean IS TRUE) THEN r.conclusion = 'cancelled' AND j.run_id IS NOT NULL ELSE true END) f WHERE newest = 1) r ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1 ORDER BY 2 DESC, c.full_name COLLATE \"C\", c.oid COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],

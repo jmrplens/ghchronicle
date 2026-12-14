@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"strings"
@@ -59,8 +60,8 @@ func TestCommitsPaginateByCursor(t *testing.T) {
 		t.Errorf("null signature: tags %v fields %v", unsigned.Tags, unsigned.Fields)
 	}
 	// An author without a GitHub account keeps the name from the commit.
-	if unsigned.Tags["author"] != "Alice Example" {
-		t.Errorf("author without user = %q", unsigned.Tags["author"])
+	if unsigned.Fields["commit_author"] != "Alice Example" {
+		t.Errorf("author without user = %v", unsigned.Fields["commit_author"])
 	}
 	if hasField(unsigned, "pull_request") {
 		t.Error("a commit with no associated pull request must not carry the field")
@@ -94,8 +95,15 @@ func checkCommitQueries(t *testing.T, calls []map[string]any, since time.Time) {
 func checkSignedCommit(t *testing.T, points []sink.Point) {
 	t.Helper()
 	signed := find(t, points, "gh_commit", map[string]string{"sha": "a1b2c3d4e5f6"})
-	if signed.Tags["author"] != "octocat" || signed.Tags["branch"] != "main" || signed.Tags["signature"] != "VALID" {
-		t.Errorf("signed commit tags = %v", signed.Tags)
+	if want := map[string]string{
+		"owner": "octocat", "repo": "hello-world", "full_name": "octocat/hello-world",
+		"sha": "a1b2c3d4e5f6", "signature": "VALID",
+	}; !reflect.DeepEqual(signed.Tags, want) {
+		t.Errorf("signed commit tags = %v, want exactly %v", signed.Tags, want)
+	}
+	if signed.Fields["commit_author"] != "octocat" || signed.Fields["default_branch"] != "main" {
+		t.Errorf("signed commit author and branch = %v and %v, want octocat and main",
+			signed.Fields["commit_author"], signed.Fields["default_branch"])
 	}
 	if signed.Fields["signed"] != true || fieldInt(t, signed, "churn") != 45 || fieldInt(t, signed, "pull_request") != 42 || signed.Fields["headline"] != "feat: add thing" {
 		t.Errorf("signed commit fields = %v", signed.Fields)
@@ -395,5 +403,74 @@ func TestABranchDeletedMidWalkEndsIt(t *testing.T) {
 	}
 	if n := len(only(t, points, "gh_commit")); asked != 2 || n != 2 {
 		t.Errorf("%d queries and %d commits, want the page that answered and the one that ended it", asked, n)
+	}
+}
+
+// oneCommit is a page of one commit made at when, by the author given as
+// GraphQL's author object, with the rollup given or null.
+func oneCommit(t *testing.T, when time.Time, author, rollup string) commitRef {
+	t.Helper()
+	var ref commitRef
+	page := `{"name":"main","target":{"oid":"3fa2df962b9d00","history":{"nodes":[{"oid":"3fa2df962b9d00",` +
+		`"committedDate":"` + when.UTC().Format(time.RFC3339) + `","author":` + author +
+		`,"statusCheckRollup":` + rollup + `}]}}}`
+	if err := json.Unmarshal([]byte(page), &ref); err != nil {
+		t.Fatal(err)
+	}
+	return ref
+}
+
+// TestACommitGitHubStopsMatchingIsOneRow reads one commit as GitHub answered
+// it when its email matched an account and again once it matched none:
+// 3fa2df962b9d of jmrplens/gitlab-mcp-server was stored as bfs2021 and as zgy
+// while the author was a tag. The two readings are one row whose author
+// changed.
+func TestACommitGitHubStopsMatchingIsOneRow(t *testing.T) {
+	t.Parallel()
+	base := repoTags("o", "r")
+	at := testNow.Add(-time.Hour)
+	matched, _ := commitPoints(oneCommit(t, at, `{"name":"zgy","user":{"login":"bfs2021"}}`, "null"), base, PushReach(testNow))
+	unmatched, _ := commitPoints(oneCommit(t, at, `{"name":"zgy","user":null}`, "null"), base, PushReach(testNow))
+	if len(matched) != 1 || len(unmatched) != 1 {
+		t.Fatalf("got %d and %d points, want one commit each", len(matched), len(unmatched))
+	}
+	if sink.Key(matched[0]) != sink.Key(unmatched[0]) {
+		t.Errorf("one commit is two rows:\n%s\n%s", sink.Key(matched[0]), sink.Key(unmatched[0]))
+	}
+	if matched[0].Fields["commit_author"] != "bfs2021" || unmatched[0].Fields["commit_author"] != "zgy" {
+		t.Errorf("commit_author = %v then %v, want the login and then the name git recorded",
+			matched[0].Fields["commit_author"], unmatched[0].Fields["commit_author"])
+	}
+}
+
+// TestAnOldCommitWithNoChecksKeepsTheGateItHad reads a commit older than the
+// push reach that GitHub answers with no rollup, as it answers every gated
+// commit from before March 2026 now: the row carries no gate and no check
+// count, so a store that merges fields keeps what it held.
+func TestAnOldCommitWithNoChecksKeepsTheGateItHad(t *testing.T) {
+	t.Parallel()
+	old := PushReach(testNow).Add(-time.Second)
+	points, _ := commitPoints(oneCommit(t, old, `{"name":"a"}`, "null"), repoTags("o", "r"), PushReach(testNow))
+	for _, f := range []string{"gate", "checks_total", "checks_failed"} {
+		if hasField(points[0], f) {
+			t.Errorf("an old commit with no rollup carries %s = %v", f, points[0].Fields[f])
+		}
+	}
+	// A rollup GitHub still answers is written however old the commit.
+	points, _ = commitPoints(oneCommit(t, old, `{"name":"a"}`,
+		`{"state":"SUCCESS","contexts":{"totalCount":2}}`), repoTags("o", "r"), PushReach(testNow))
+	if points[0].Fields["gate"] != "SUCCESS" || fieldInt(t, points[0], "checks_total") != 2 {
+		t.Errorf("an old commit with a rollup = %v", points[0].Fields)
+	}
+}
+
+// TestARecentCommitWithNoChecksIsNone reads a commit inside the push reach
+// with no rollup: nothing ran on it, which is a fact, and it is written.
+func TestARecentCommitWithNoChecksIsNone(t *testing.T) {
+	t.Parallel()
+	recent := PushReach(testNow).Add(time.Second)
+	points, _ := commitPoints(oneCommit(t, recent, `{"name":"a"}`, "null"), repoTags("o", "r"), PushReach(testNow))
+	if points[0].Fields["gate"] != "none" || hasField(points[0], "checks_total") || hasField(points[0], "checks_failed") {
+		t.Errorf("a recent commit with no rollup = %v", points[0].Fields)
 	}
 }

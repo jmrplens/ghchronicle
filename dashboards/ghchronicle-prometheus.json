@@ -7076,7 +7076,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The twenty authors with the most commits in the window. The repository picker holds the repositories the sweeps collect: forks too when `include_forks` is on, and archived ones when `include_archived` is on and for a while after a backfill, which collects them either way. A count here is over every repository the picker holds until it is narrowed. On an account with forks of busy projects the upstream authors are the top of this table, which is the honest answer to the question as asked: narrow the picker to read it as the account's own work. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The exporter keeps the mean lines a commit added and removed and not their sum, so there is no Added or Removed column.",
+          "description": "The twenty authors with the most commits in the window. The repository picker holds the repositories the sweeps collect: forks too when `include_forks` is on, and archived ones when `include_archived` is on and for a while after a backfill, which collects them either way. A count here is over every repository the picker holds until it is narrowed. On an account with forks of busy projects the upstream authors are the top of this table, which is the honest answer to the question as asked: narrow the picker to read it as the account's own work. An author is the account GitHub matched the commit's email to when it was last read, or the name git recorded when it matched none, so a commit GitHub stops matching moves from one row to another instead of counting in both. This panel keeps its own range of ninety days whatever the page is set to. Every commit is a row of its own in the store, and at about ten months of them the query is refused for opening too many files, which the reader would see as an empty panel rather than as an error. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The exporter keeps the mean lines a commit added and removed and not their sum, so there is no Added or Removed column. A commit GitHub stops matching while the exporter runs is counted once under each author.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -7611,7 +7611,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (gate) (increase(github_commits_total{gate!=\"none\",repo=~\"$repo\"}[$__interval]))",
+              "expr": "sum by (gate) (increase(github_commits_total{gate=~\".+\",gate!=\"none\",repo=~\"$repo\"}[$__interval]))",
               "instant": false,
               "interval": "1d",
               "legendFormat": "{{gate}}",
