@@ -134,8 +134,11 @@ deployed are asked with their statuses, three to a query, and the ones that
 never have without them, five to a query: in production, 17 points for the 17
 that have deployed and 12 for the other 56, about 29 a pass against 15 before,
 about 670 points a day more. The first pass after the upgrade walks every
-repository's whole list once: 46 points in 19 queries of 0.7 to 5.2 seconds
-for 3,532 deployments.
+list of a repository that has deployed to its end once, 46 points in 19
+queries of 0.7 to 5.2 seconds for the 3,532 deployments of 17 repositories,
+and since no cache file an earlier release wrote says which repositories have
+never deployed, it asks each of those with its statuses once too, a point each:
+56 more here, about 102 in all.
 
 ## Asking first what moved
 

@@ -140,8 +140,11 @@ desplegado se les pregunta con sus estados, tres por consulta, y a los que
 nunca lo han hecho sin ellos, cinco por consulta: en producción, 17 puntos por
 los 17 que han desplegado y 12 por los otros 56, unos 29 por pasada frente a 15
 antes, unos 670 puntos más al día. La primera pasada tras la actualización
-recorre una vez la lista entera de cada repositorio: 46 puntos en 19 consultas
-de 0,7 a 5,2 segundos para 3.532 despliegues.
+recorre una vez hasta el final la lista de cada repositorio que ha desplegado,
+46 puntos en 19 consultas de 0,7 a 5,2 segundos para los 3.532 despliegues de
+17 repositorios, y como ningún fichero de caché de una versión anterior dice
+qué repositorios no han desplegado nunca, pregunta también una vez a cada uno
+de esos con sus estados, a un punto cada uno: 56 más aquí, unos 102 en total.
 
 ## Preguntar primero qué se movió
 

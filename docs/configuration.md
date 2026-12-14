@@ -319,7 +319,8 @@ state file's. It holds six things:
 - the page sizes the `totals` family gave the pull request query;
 - the repositories whose last answer said they have never deployed, which the
   `deployments` family asks without their statuses, five to a point rather
-  than a point each.
+  than a point each; lost, each of them is asked with its statuses once, a
+  point each.
 
 The first four used to live in the process, and every restart paid for them
 again. Measured on the author's service on 2026-09-26, the first 38 minutes
