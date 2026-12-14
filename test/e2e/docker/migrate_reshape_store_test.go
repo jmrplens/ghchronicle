@@ -125,7 +125,11 @@ func TestTheReshaperRewritesEveryRowInItsNewShape(t *testing.T) {
 // against this suite's PostgreSQL, through the teardown package's own tests.
 func TestTheReshapeFoldAgreesAgainstTheSuitesPostgres(t *testing.T) {
 	s := Start(t)
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-run",
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), goTool, "test", "-count=1", "-run",
 		"TestTheReshapeFoldAgreesInGoAndSQL|TestAPostgreSQLReshapeIsOneTransactionAfterACopy|"+
 			"TestTheReshapeBlockRunsWhereTheFileIsReplayed", "-v", "./internal/teardown")
 	cmd.Dir = filepath.Join("..", "..", "..")

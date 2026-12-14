@@ -868,12 +868,16 @@ func (in *Input) recall(it *Item, st store, rec *run.StoreRecord, retargeted boo
 func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string) {
 	m := it.Migration
 	on, off := in.families(m)
+	// A move or a reshape that set the table aside and has not written it
+	// back is finished whatever writes the measurement now: the table is
+	// short of what its spool holds.
+	freezes := !it.Unfinished
 	switch {
-	case slices.Contains(st.exclude, m.Measurement):
+	case freezes && slices.Contains(st.exclude, m.Measurement):
 		it.Status, it.Action = Frozen, "this sink is told not to write "+m.Measurement+
 			", so its rows are history and are left as they are"
 		return
-	case len(on) == 0:
+	case freezes && len(on) == 0:
 		it.Status, it.Action = Frozen, fmt.Sprintf("nothing this configuration runs writes %s any more "+
 			"(%s off), so its rows are history and are left as they are", m.Measurement, quoted(off))
 		return

@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
@@ -466,5 +468,38 @@ func TestAPinnedTagAReshapeMovedIsAskedAsItsField(t *testing.T) {
 	if lost := itemOf(t, p, "influxdb", comments).Lost; len(lost) != 1 {
 		t.Errorf("a store not reshaped, asked of the tag it does not hold, loses %v, want the comment on octocat/gone",
 			lost)
+	}
+}
+
+// TestAReshapeLeftUnfinishedIsNeverFrozen: InfluxDB 3's table that a
+// reshape set aside and has not written back is pending, to be written back,
+// even when nothing this configuration runs writes the measurement any more,
+// and the store holds the new shape meanwhile: the table holds only rows
+// written back.
+func TestAReshapeLeftUnfinishedIsNeverFrozen(t *testing.T) {
+	withEntries(t, commitReshape)
+	in, _ := reshapeInput(t, oldCommits, oldCommits, nil)
+	in.Config.Every = config.Every{Families: map[string]string{"commits": "0"}}
+	if err := in.Config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if it := itemOf(t, Make(t.Context(), in), "influxdb", commitReshape.ID); it.Status != Frozen {
+		t.Fatalf("with commits off the reshape is %s, want frozen", it.Status)
+	}
+	spool := in.Config.ReshapeFile("gh_commit")
+	if err := os.WriteFile(spool, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := []byte(`{"measurement":"gh_commit","kind":"reshape","rows":3,"days":{},"clear_sent":"2026-12-14T09:00:00Z"}`)
+	if err := os.WriteFile(spool+".json", state, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := Make(t.Context(), in)
+	it := itemOf(t, p, "influxdb", commitReshape.ID)
+	if it.Status != Pending || !it.Unfinished || !strings.Contains(it.Evidence, "has not written all of") {
+		t.Errorf("a reshape left unfinished with commits off is %s: %s", it.Status, it.Evidence)
+	}
+	if old := Shapes(p, in.State)["influxdb"]["gh_commit"]; len(old) > 0 {
+		t.Errorf("a table written back from a reshape's spool is handed the old shape %v", old)
 	}
 }
