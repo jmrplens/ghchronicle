@@ -11,10 +11,11 @@ import (
 
 // Commits collects the commit history with its size and its signature.
 //
-// This is what replaces `stats/code_frequency`, which answers 202 with an
-// empty body forever on a personal account. GraphQL gives lines added and
-// removed per commit, which is the same number aggregated, and gives it
-// attributed to an author and dated to the commit rather than to a week.
+// This is what replaces `stats/code_frequency`, which is not called: it
+// answered 202 on every ask on 2026-09-07, and answers 200 since, once a 202
+// has started the computation (measured 2026-12-14), but GraphQL gives lines
+// added and removed per commit, which is the same number aggregated, and gives
+// it attributed to an author and dated to the commit rather than to a week.
 //
 // The signature comes with it. Nothing else in the project records whether the
 // history is signed, and it is one query either way.

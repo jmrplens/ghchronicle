@@ -16,7 +16,12 @@ three hundred events, and none older than thirty days. The
 [notification inbox](https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications#notification-retention-policy)
 drops every notification after three months, read or not, unless it was saved.
 [Job logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
-are deleted after ninety days by default. The star list will tell
+are deleted after ninety days by default, and since October 2026 the workflow
+runs go with them. GitHub has announced that a
+[Dependabot alert closed two years ago](https://github.blog/changelog/2026-06-30-cloud-data-retention-policy-for-closed-security-alerts)
+leaves the API, and from January 2027 the
+[billing report](https://github.blog/changelog/2026-12-02-billing-usage-report-api-limited-to-the-past-24-months)
+serves the past 24 months only. The star list will tell
 you when each star was given, but since July 2026 only to a repository's
 [admins and collaborators](https://docs.github.com/en/rest/activity/starring#new-access-restrictions),
 and only if you ask before the list gets long enough to be expensive to walk.
@@ -605,7 +610,10 @@ and, stopped half way, carries on from its checkpoint when run again. Three
 things no backfill reaches: traffic older than fourteen days, the event feed
 past its three hundred events or thirty days, and job logs older than ninety
 days, joined from 1 October 2026 by workflow runs past the repository's
-retention period.
+retention period. Nor will it reach, from 1 January 2027, the billing usage
+report past its last 24 months, or a Dependabot alert closed two or more years
+before once GitHub archives it out of the API, as it announced from
+25 September 2026 (not seen yet on 2026-12-14).
 
 The walk, its checkpoint and its bound are on [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/).
 
@@ -665,17 +673,17 @@ arrangement: a history store for the charts, Prometheus for alerts.
 Each store is weighed on [choosing a store](https://docs.jmrp.io/ghchronicle/sinks/), and the
 dashboards are on [importing](https://docs.jmrp.io/ghchronicle/dashboards/).
 
-### Why does stats/code_frequency always return 202?
+### Why does ghchronicle not call stats/code_frequency?
 
-On a personal account, GitHub answers `stats/code_frequency` and
-`stats/contributors` with 202 and an empty body indefinitely. A 202 normally
-means the numbers are still being computed and a later request will get them;
-for these two, the next answer is another 202. ghchronicle does not call them:
-lines added and removed come from the commits collector instead, per commit,
-attributed to an author and dated to the commit.
+Because it has the same numbers per commit. `stats/code_frequency` and
+`stats/contributors` answered 202 with an empty body on every ask in September
+2026; since then a 202 starts the computation and a later ask answers 200
+(measured on 2026-12-14). Either way ghchronicle does not call them: lines
+added and removed come from the commits collector, per commit, attributed to
+an author and dated to the commit rather than to a week.
 
-The ten-second check and the other endpoints that do not answer are on [what
-GitHub will not give](https://docs.jmrp.io/ghchronicle/api/limits/).
+The ten-second check and the endpoints that do not answer are on [what GitHub
+will not give](https://docs.jmrp.io/ghchronicle/api/limits/).
 
 ### Why does the GitHub traffic API return 403 with my token?
 

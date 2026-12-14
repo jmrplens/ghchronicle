@@ -180,6 +180,13 @@ var Registry = []Migration{
 		// alert_state is in the first public commit, under a new name so a
 		// store that already held the tag kept accepting writes: only builds
 		// before 1.0.0 wrote these tags.
+		//
+		// Whole is true today, but GitHub has announced for the other alert
+		// types the archiving it announced for Dependabot's closed alerts (see
+		// the entry below), each with sixty days' notice. Once code scanning's
+		// is applied, a refill no longer reads back an alert closed two years
+		// before, and this entry, pinned, cannot gain the Carry that would
+		// keep it.
 		Why: "a build before 1.0.0 tagged each code scanning alert with its state and the reason it closed, " +
 			"so an alert fixed after it was first read is two rows at one instant",
 	},
@@ -188,6 +195,19 @@ var Registry = []Migration{
 		Measurement: "gh_dependabot_alert_item", Kind: Identity,
 		OldTags: []string{"state"}, Families: []string{"security"},
 		Account: "owner", Item: []string{"full_name", "number"}, Reach: Whole,
+		// This entry predates GitHub's archiving, and Whole stops holding for
+		// it once that reaches an account. GitHub announced that from
+		// 2026-09-25 an alert closed two or more years before is in no list
+		// and answers no read, which is not seen yet: on 2026-12-14
+		// jmrplens/phonometry's alert 2, fixed on 2022-11-08, was still listed
+		// and answered 200. And since 2026-12-08 a repository with no push in
+		// a year has its alerts switched off and archived until the next push.
+		// A refill would read neither back, and with no Carry they would leave
+		// a store with its old rows. The fields stay as pinned,
+		// since a pinned entry never changes: a state file that recorded this
+		// ID settled it for good, and only a store a build before 1.0.0 wrote,
+		// none known, can still owe it. The 2.9.0 entry below carries, so its
+		// refill keeps them.
 		Why: "a build before 1.0.0 tagged each Dependabot alert with its state, " +
 			"so an alert fixed after it was first read is two rows at one instant",
 	},

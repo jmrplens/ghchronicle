@@ -24,10 +24,18 @@ func deliveryIdlestFirst(identity string) string { return " ORDER BY 2 DESC, " +
 // newestBranchList is what "Stale branches" says in the stores that find each
 // repository's newest list, the two SQL stores and Elasticsearch. Graphite and
 // the exporter cannot, and their own descriptions say what they show instead.
-const newestBranchList = "Each repository's newest list in the range, so a branch deleted before " +
-	"the last daily pass of `branches` is gone; one deleted since stays until " +
-	"the next day's list, and a repository no longer collected keeps its last " +
-	"list until that leaves the range."
+//
+// The newest list is the newest day, and a day's rows are every branch any read
+// of that day listed: the family is daily, but a restart past its cadence, a
+// -once or a backfill reads it again, and on 2026-12-14 one repository's day
+// named four branches where GitHub listed two, from the service's read at
+// 02:31 UTC and a backfill's at 08:36. A later read of the same day rewrites
+// only the branches it lists, so what it no longer lists goes only when a read
+// on a later day moves the repository's newest day.
+const newestBranchList = "Each repository's newest day in the range, which holds every branch any " +
+	"read of that day listed. A branch deleted since the day's read, or listed by an " +
+	"earlier read of the same day, stays until a read on a later day, and a repository " +
+	"no longer collected keeps its last list until that leaves the range."
 
 // listedLately is the Graphite twin of a daily list's newest day: each series
 // that has a point in the two days before the end of the range, reading the

@@ -50,10 +50,11 @@ GitHub no había terminado a los quince segundos. No se pierde nada: la siguient
 pasada de la familia pide el mismo informe, y las filas de cambios del
 repositorio esperan con él.
 
-Dos de los endpoints `stats/*` no responden nunca. En una cuenta personal
-`stats/code_frequency` y `stats/contributors` devuelven 202 con cuerpo vacío
-indefinidamente, que es por lo que este proyecto no los llama: las líneas
-añadidas y quitadas salen del colector de commits.
+Dos de los endpoints `stats/*` no se piden nunca, así que nunca aparecen aquí.
+`stats/code_frequency` y `stats/contributors` devolvían 202 con cuerpo vacío a
+cada pregunta en septiembre de 2026, y responden 200 desde entonces cuando un
+202 ha puesto en marcha el cálculo (medido el 2026-12-14); en cualquier caso
+las líneas añadidas y quitadas salen del colector de commits, por commit.
 
 **`pagination is limited for this resource` (422).** El final de un feed de
 actividad, no un fallo. GitHub sirve tres páginas del feed de eventos y rechaza

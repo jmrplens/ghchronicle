@@ -1046,7 +1046,8 @@ one hundred and seventy seven days.
 written once a day, and until 2.9.0 the table kept every branch any day of the
 range had held, so a deleted branch stayed until its last row left the range:
 over thirty days, 560 rows where the newest lists held 178. A branch deleted
-since the day's pass stays until the next one. Elasticsearch reads the same
+since the day's pass stays until a later day's pass, and a day read twice
+holds every branch either read listed. Elasticsearch reads the same
 newest list; Graphite cannot find it and keeps the branches listed in the two
 days before the end of the range; Prometheus keeps a deleted branch until the
 exporter drops it a day later, or, through the OTLP sink, until the collector

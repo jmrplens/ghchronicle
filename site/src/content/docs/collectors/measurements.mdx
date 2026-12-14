@@ -563,8 +563,10 @@ is the one kind with no row.
 | `gh_external_contribution` | dated                                              | `user`, `number`, `kind`, `state`            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `upvotes`, `has_answer`, `answerable`, `category`, `state_reason`, `seconds_to_answer`, `url`, `repo_id`                                                                                                                                                                                                                                        |
 | `gh_upstream_repo`         | now                                                |                                              | `stars`, `forks`, `private`, `language`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-`gh_commit` is what replaces `stats/code_frequency`, which returns 202 with an
-empty body forever on a personal account. `signature` is `unsigned` when there
+`gh_commit` is what replaces `stats/code_frequency`, which is not called: it
+returned 202 with an empty body on every ask in September 2026, and though it
+answers 200 since once a 202 has started the computation (measured on
+2026-12-14), `gh_commit` holds the same lines per commit. `signature` is `unsigned` when there
 is no signature at all, which is a different fact from one that failed to
 verify. `commit_author` is the account GitHub matched the commit's email to
 when it was last read, or the name git recorded when it matched none, and
@@ -1280,6 +1282,22 @@ neither does any group of a repository past a hundred alerts in a sweep where
 GitHub refuses the list of open ones. Their last count stays until it leaves the
 range or, through OTLP with `repeat`, until the next restart.
 
+GitHub switches a feature off on its own too. Since 2026-12-08 it turns
+Dependabot alerts off on a repository with no push in a year and archives its
+alerts until the next push turns them back on (none paused here yet,
+2026-12-14). Its list is taken to answer as any switched off, so
+`gh_security_feature` is written with `enabled` false and 0 open, each
+`gh_dependabot_alert` group keeps its last count as its newest row until that
+leaves the range, and the alert items stay as they were stored. GitHub has
+also announced that from 2026-09-25 a Dependabot alert closed two or more years
+before is archived out of every list and every read, open ones and those closed
+since being kept. It is not seen yet: on 2026-12-14 an alert here fixed in
+November 2022 was still listed and read. Once it is, a store holds such an
+alert only if it was read before; a migration's refill does not read it back,
+and only an entry that carries its rows over from the copy it set aside keeps
+it. GitHub has announced the same archiving for the other alert types, each
+with sixty days' notice.
+
 `alerts` is not the same number for both features. For code scanning it is the
 repository's total: when the page comes back full it is the last page GitHub
 declares for a page of one alert, which on one repository read 1,393 where the
@@ -1804,6 +1822,13 @@ seventy-eight of its last hundred deliveries and nothing anywhere said so.
 A 404 from branch protection does not mean unprotected: a repository can be
 governed entirely by rulesets, which that endpoint knows nothing about.
 
+A day's `gh_branch` row means the branch was listed by a read made that day:
+the rows of one day are every branch any of that day's reads listed, and a
+branch deleted after a read keeps its row of that day. The family is daily, so
+that is normally one read, and two or more after a restart past its cadence, a
+`-once` or a backfill: on 2026-12-14 one repository's day named four branches
+where GitHub listed two.
+
 A `gh_ruleset` of target `actions` is an Actions policy: which events and which
 actors may start which workflows. GitHub keeps them apart from every other
 ruleset: the ruleset list answers `targets=actions` with a 422 and GraphQL lists
@@ -2107,7 +2132,10 @@ This is the account's own bill, `/users/LOGIN/settings/billing/usage`, and
 organisation and never appears here; each organisation in `targets.orgs` has
 its bill read into [`gh_org_billing_usage`](#organizations), which the Cost
 panels do not add to this one, since somebody else pays it. There is no `org`
-tag: this report never carries `organizationName`.
+tag: this report never carries `organizationName`. From 1 January 2027 GitHub
+serves the past 24 months of it and no further, as it already does for the AI
+credit report, so a month older than that is in a store only if a sweep or a
+backfill read it before.
 
 `repo` is `(none)` on a charge that belongs to no repository, which is what a
 Copilot seat is. That is a real row of the bill and not a repository, so the

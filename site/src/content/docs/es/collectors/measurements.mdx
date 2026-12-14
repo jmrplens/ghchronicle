@@ -590,8 +590,11 @@ de forks por omisión es el único tipo sin fila.
 | `gh_external_contribution` | fechado                                              | `user`, `number`, `kind`, `state`            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `upvotes`, `has_answer`, `answerable`, `category`, `state_reason`, `seconds_to_answer`, `url`, `repo_id`                                                                                                                                                                                                                                        |
 | `gh_upstream_repo`         | ahora                                                |                                              | `stars`, `forks`, `private`, `language`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-`gh_commit` es lo que sustituye a `stats/code_frequency`, que devuelve 202 con
-cuerpo vacío para siempre en una cuenta personal. `signature` vale `unsigned`
+`gh_commit` es lo que sustituye a `stats/code_frequency`, que no se llama:
+devolvía 202 con cuerpo vacío a cada pregunta en septiembre de 2026, y aunque
+responde 200 desde entonces cuando un 202 ha puesto en marcha el cálculo
+(medido el 2026-12-14), `gh_commit` guarda las mismas líneas por commit.
+`signature` vale `unsigned`
 cuando no hay firma alguna, que es un hecho distinto de una que no se pudo
 verificar. `commit_author` es la cuenta con la que GitHub asoció el correo del
 commit la última vez que se leyó, o el nombre que guardó git cuando no lo
@@ -1360,6 +1363,23 @@ repositorio con más de cien alertas en una pasada en la que GitHub rechaza la
 lista de las abiertas. Su último recuento se queda hasta que sale del rango o,
 por OTLP con `repeat`, hasta el siguiente reinicio.
 
+GitHub también apaga una función por su cuenta. Desde el 2026-12-08 apaga las
+alertas de Dependabot de un repositorio sin un push en un año y archiva sus
+alertas hasta que el siguiente push las vuelve a encender (ninguno pausado aquí
+todavía, 2026-12-14). Se supone que su lista responde como cualquiera apagada,
+así que `gh_security_feature` se escribe con `enabled` a false y 0 abiertas,
+cada grupo de `gh_dependabot_alert` conserva su último recuento como fila más
+reciente hasta que sale del rango, y los elementos de alerta se quedan como se
+guardaron. GitHub también ha anunciado que desde el 2026-09-25 una alerta de
+Dependabot cerrada hace dos años o más se archiva fuera de toda lista y de toda
+lectura, mientras las abiertas y las cerradas después se conservan. Todavía no
+se ve: el 2026-12-14 una alerta de aquí corregida en noviembre de 2022 seguía
+listándose y leyéndose. Cuando se aplique, un almacén tendrá esa alerta solo si
+se leyó antes; el rellenado de una migración no la vuelve a leer, y solo una
+entrada que trae sus filas desde la copia que apartó la conserva. GitHub ha
+anunciado el mismo archivado para los demás tipos de alerta, cada uno con
+sesenta días de aviso.
+
 `alerts` no es el mismo número en las dos funciones. En code scanning es el
 total del repositorio: cuando la página vuelve llena es la última página que
 GitHub declara para una página de una sola alerta, que en un repositorio dio
@@ -1908,6 +1928,13 @@ lo dijera.
 Un 404 de la protección de rama no significa desprotegido: un repositorio puede
 estar gobernado enteramente por rulesets, de los que ese endpoint no sabe nada.
 
+La fila de un día de `gh_branch` significa que una lectura hecha ese día listó
+la rama: las filas de un día son cada rama que listó cualquiera de las lecturas
+de ese día, y una rama borrada después de una lectura conserva su fila de ese
+día. La familia es diaria, así que normalmente es una lectura, y dos o más tras
+un reinicio pasada su cadencia, un `-once` o un backfill: el 2026-12-14 el día
+de un repositorio nombraba cuatro ramas donde GitHub listaba dos.
+
 Un `gh_ruleset` de target `actions` es una política de Actions: qué eventos y
 qué actores pueden lanzar qué workflows. GitHub las guarda aparte de todos los
 demás rulesets: el listado de rulesets responde a `targets=actions` con un 422
@@ -2227,7 +2254,10 @@ y `user` es el login. Un repositorio de una organización se factura a la
 organización y nunca aparece aquí; la factura de cada organización de
 `targets.orgs` se lee en [`gh_org_billing_usage`](#organizaciones), que los
 paneles de Coste no suman a esta, porque la paga otro. No hay etiqueta `org`:
-este informe nunca trae `organizationName`.
+este informe nunca trae `organizationName`. Desde el 1 de enero de 2027 GitHub
+sirve sus últimos 24 meses y nada más, como ya hace con el informe de créditos
+de IA, así que un mes más antiguo está en un almacén solo si una pasada o un
+relleno lo leyó antes.
 
 `repo` es `(none)` en un cargo que no pertenece a ningún repositorio, que es lo
 que es un asiento de Copilot. Eso es una fila real de la factura y no un

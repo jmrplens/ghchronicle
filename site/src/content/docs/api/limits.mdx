@@ -14,24 +14,26 @@ should return rather than what it does. It is written down so nobody
 spends an afternoon finding it out again, and so that a missing panel can be
 told apart from a broken collector.
 
-## Why do two statistics endpoints never answer?
+## Two statistics endpoints are not called
 
-`stats/code_frequency` and `stats/contributors` answer **202 with an empty body,
-indefinitely**, on a personal account. A 202 normally means "still being
-computed, ask again", and for these two the next answer is another 202. They
-are deliberately not called.
+`stats/code_frequency` and `stats/contributors` are deliberately not called.
+When this page was first written, on 2026-09-07, they answered **202 with an
+empty body on every ask**, on a personal account. They answer now: a 202
+starts the computation, as GitHub documents it, and a later ask answers 200.
+Measured on 2026-12-14, a repository of 5,269 commits answered 202 twice and
+then 200 twenty seconds later, and three others answered 200 at once.
 
-The lines added and removed that `code_frequency` would have given come from
-the commits collector instead, per commit rather than per week, attributed to
-an author and dated to the commit. `stats/participation` and `stats/punch_card`
-do work and are used.
+They are still not needed. The lines added and removed that `code_frequency`
+would give come from the commits collector, per commit rather than per week,
+attributed to an author and dated to the commit. `stats/participation` and
+`stats/punch_card` are the two statistics endpoints that are used.
 
-Ten seconds is all it takes to see it on your own account:
+Ten seconds is all it takes to see what your own account answers:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer $GITHUB_TOKEN" \
-  https://api.github.com/repos/OWNER/REPO/stats/code_frequency   # 202, for ever
+  https://api.github.com/repos/OWNER/REPO/stats/code_frequency   # 202, then 200
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer $GITHUB_TOKEN" \
   https://api.github.com/repos/OWNER/REPO/stats/participation    # 200

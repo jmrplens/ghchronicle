@@ -59,7 +59,11 @@ saltarse nada y, parado a medias, sigue desde su punto de control al volver a
 lanzarlo. Ningún relleno alcanza el tráfico de más de catorce días, el feed de
 eventos pasados sus trescientos eventos o sus treinta días, los logs de jobs de
 más de noventa días ni, desde el 1 de octubre de 2026, las ejecuciones de
-workflows pasado el periodo de retención del repositorio.
+workflows pasado el periodo de retención del repositorio. Tampoco alcanzará,
+desde el 1 de enero de 2027, el informe de uso de facturación más allá de sus
+últimos 24 meses, ni una alerta de Dependabot cerrada hace dos años o más una
+vez que GitHub la archive fuera de la API, como anunció desde el 25 de
+septiembre de 2026 (todavía no se ve el 2026-12-14).
 
 El recorrido, su punto de control y su límite están en [relleno
 histórico](/ghchronicle/es/how/backfill/).
@@ -123,17 +127,18 @@ normal: un almacén de historia para los gráficos, Prometheus para las alertas.
 Cada almacén se sopesa en [elegir almacén](/ghchronicle/es/sinks/), y los
 dashboards están en [importar](/ghchronicle/es/dashboards/).
 
-## ¿Por qué stats/code_frequency devuelve siempre 202?
+## ¿Por qué ghchronicle no llama a stats/code_frequency?
 
-En una cuenta personal, GitHub responde a `stats/code_frequency` y a
-`stats/contributors` con 202 y un cuerpo vacío indefinidamente. Un 202 suele
-significar que los números aún se están calculando y que una petición posterior
-los obtendrá; para estos dos, la siguiente respuesta es otro 202. ghchronicle
-no los llama: las líneas añadidas y quitadas salen del colector de commits, por
-commit, atribuidas a un autor y fechadas en el commit.
+Porque tiene los mismos números por commit. `stats/code_frequency` y
+`stats/contributors` respondían 202 con un cuerpo vacío a cada pregunta en
+septiembre de 2026; desde entonces un 202 pone en marcha el cálculo y una
+pregunta posterior responde 200 (medido el 2026-12-14). En cualquier caso
+ghchronicle no los llama: las líneas añadidas y quitadas salen del colector de
+commits, por commit, atribuidas a un autor y fechadas en el commit y no en una
+semana.
 
-La comprobación de diez segundos y los demás endpoints que no responden están en
-[lo que GitHub no da](/ghchronicle/es/api/limits/).
+La comprobación de diez segundos y los endpoints que no responden están en [lo
+que GitHub no da](/ghchronicle/es/api/limits/).
 
 ## ¿Por qué la API de tráfico de GitHub devuelve 403 con mi token?
 

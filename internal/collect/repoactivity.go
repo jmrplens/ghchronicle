@@ -14,9 +14,11 @@ import (
 // RepoActivity collects the shape of work in a repository: commits per week,
 // the hour-of-week distribution, the workflows that exist and the discussions.
 //
-// The two `stats` endpoints used here are the ones that actually answer for
-// this account. `stats/code_frequency` and `stats/contributors` return 202 with
-// an empty body indefinitely and are deliberately not called.
+// Of the `stats` endpoints only these two are called. `stats/code_frequency`
+// and `stats/contributors` are not: on 2026-09-07 they answered 202 on every
+// ask, and though since then a 202 starts the computation and a later ask
+// answers 200 (measured 2026-12-14), Commits already holds what they would
+// give, per commit and dated to it rather than to a week.
 //
 // The contributors list, `GET /repos/{r}/contributors`, is read: GitHub's own
 // count of commits on the default branch per account over the repository's
