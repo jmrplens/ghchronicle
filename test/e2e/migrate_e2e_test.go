@@ -491,29 +491,36 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 	// The two moves of 2.10.0, the prune of 2.11.0, the three reshapes and
 	// the package versions of 2.12.0 as well, each said and recorded the
 	// same way.
-	if !strings.HasSuffix(stdout, "\n10 applied.\n") ||
-		!strings.Contains(stdout, "  applied     2.11.0/gh_workflow_run/superseded in telegraf: ") ||
-		!strings.Contains(stdout, "  applied     2.12.0/gh_commit/author_branch in telegraf: ") ||
-		!strings.Contains(stdout, "  applied     2.12.0/gh_contribution_day_repo/private in telegraf: ") ||
-		!strings.Contains(stdout, "  applied     2.12.0/gh_milestone/state in telegraf: ") ||
-		!strings.Contains(stdout, "  applied     2.12.0/gh_package_version/tag_visibility in telegraf: ") {
+	later := []string{
+		"2.11.0/gh_workflow_run/superseded", "2.12.0/gh_commit/author_branch",
+		"2.12.0/gh_contribution_day_repo/private", "2.12.0/gh_milestone/state",
+		"2.12.0/gh_package_version/tag_visibility",
+	}
+	if !strings.HasSuffix(stdout, "\n10 applied.\n") || !saysEach(stdout, "  applied     %s in telegraf: ", later) {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
 		t.Errorf("Telegraf was sent %d requests", n)
 	}
 	stdout, stderr, err = runSplit(t, time.Minute, "-config", cfg, "-migrate", "-yes")
+	every := append([]string{
+		"2.6.1/gh_discussion_comment/is_answer", "2.9.0/gh_dependabot_alert_item/severity_relationship_scope",
+		"2.10.0/gh_star_given/language",
+	}, later...)
 	if err != nil || !strings.HasSuffix(stdout, "\nNothing to migrate.\n") ||
-		!strings.Contains(stdout, "applied     2.6.1/gh_discussion_comment/is_answer: applied on ") ||
-		!strings.Contains(stdout, "applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope: applied on ") ||
-		!strings.Contains(stdout, "applied     2.10.0/gh_star_given/language: applied on ") ||
-		!strings.Contains(stdout, "applied     2.11.0/gh_workflow_run/superseded: applied on ") ||
-		!strings.Contains(stdout, "applied     2.12.0/gh_commit/author_branch: applied on ") ||
-		!strings.Contains(stdout, "applied     2.12.0/gh_contribution_day_repo/private: applied on ") ||
-		!strings.Contains(stdout, "applied     2.12.0/gh_milestone/state: applied on ") ||
-		!strings.Contains(stdout, "applied     2.12.0/gh_package_version/tag_visibility: applied on ") {
+		!saysEach(stdout, "applied     %s: applied on ", every) {
 		t.Errorf("the second -migrate -yes: %v\n%s\n%s", err, stdout, stderr)
 	}
+}
+
+// saysEach reports whether out holds the line format makes of every id.
+func saysEach(out, format string, ids []string) bool {
+	for _, id := range ids {
+		if !strings.Contains(out, fmt.Sprintf(format, id)) {
+			return false
+		}
+	}
+	return true
 }
 
 // clearedConfig is a configuration with the InfluxDB given, a SQL file and a

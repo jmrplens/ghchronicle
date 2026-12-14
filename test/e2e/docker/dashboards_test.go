@@ -780,7 +780,7 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 //     when graphql_account.json gained `contributions.nodes`: a public day of
 //     the account's repository, a private one of another of its repositories
 //     and a public one of somebody else's, so "Commits the profile hides" is
-//     run over the field repo_private, Elasticsearch's boolean bucket key
+//     run over the field repo_private, Elasticsearch's filters bucket
 //     included;
 //   - gh_repo_created is the fourth, and the fixture is thin in the way the
 //     commit days were: graphql_account.json carries totalRepositoryContributions as a number
