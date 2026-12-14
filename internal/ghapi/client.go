@@ -1334,19 +1334,88 @@ func (c *Client) GraphQLPartial(ctx context.Context, query string, vars map[stri
 // GraphQLError is one entry of a GraphQL answer's errors: what failed and the
 // path of the field it failed in, whose first element is the alias in an
 // aliased batch.
+//
+// Type and Extensions are two vocabularies GitHub uses for two kinds of
+// failure, and an error carries one or the other. A failure while the query
+// ran (NOT_FOUND, FORBIDDEN, RESOURCE_LIMITS_EXCEEDED) names its Type and no
+// extensions; a query the schema refuses before it runs names no Type and
+// says what in Extensions: measured on 2026-12-14, a field Issue does not
+// have answered HTTP 200, no data and
+// {"extensions":{"code":"undefinedField","typeName":"Issue","fieldName":"statusx"},
+// "message":"Field 'statusx' doesn't exist on type 'Issue'"}, and the same
+// with the field under @include(if: false).
 type GraphQLError struct {
-	Type    string `json:"type"`
-	Message string `json:"message"`
-	Path    []any  `json:"path"`
+	Type       string `json:"type"`
+	Message    string `json:"message"`
+	Path       []any  `json:"path"`
+	Extensions struct {
+		Code      string `json:"code"`
+		TypeName  string `json:"typeName"`
+		FieldName string `json:"fieldName"`
+	} `json:"extensions"`
 }
+
+// QueryError is an answer that carried errors and whose data, if it carried
+// any, GraphQL hands back none of. Its text is the first error's, exactly as
+// it read before the errors were kept, so isSkippableGraphQL and every test
+// of a message read it unchanged; the errors themselves are for a caller that
+// has to tell one kind of refusal from another without reading text.
+type QueryError struct{ Errors []GraphQLError }
+
+func (e *QueryError) Error() string { return errorsText(e.Errors) }
 
 // PartialError is an answer that carried errors, whose data GraphQLPartial
 // has unmarshalled all the same. Its text is the one GraphQL gives the same
 // answer, so a test of the message reads both alike.
 type PartialError struct{ Errors []GraphQLError }
 
-func (e *PartialError) Error() string {
-	return fmt.Sprintf("graphql: %s: %s", e.Errors[0].Type, e.Errors[0].Message)
+func (e *PartialError) Error() string { return errorsText(e.Errors) }
+
+func errorsText(errs []GraphQLError) string {
+	return fmt.Sprintf("graphql: %s: %s", errs[0].Type, errs[0].Message)
+}
+
+// graphQLErrors is the errors an answer carried, whichever of the two ways it
+// was handed up, and nil for any other failure.
+func graphQLErrors(err error) []GraphQLError {
+	if q, ok := errors.AsType[*QueryError](err); ok {
+		return q.Errors
+	}
+	if p, ok := errors.AsType[*PartialError](err); ok {
+		return p.Errors
+	}
+	return nil
+}
+
+// UndefinedField reports whether GitHub refused the query because the schema
+// it serves has no field of that name on that type, which a GitHub Enterprise
+// Server older than a field answers and github.com does not. The schema
+// validates a document whole, so one such field fails the query with no data
+// at all, and @include(if: false) does not keep it out: the caller asks
+// again without it.
+func UndefinedField(err error, typeName, field string) bool {
+	for _, e := range graphQLErrors(err) {
+		if e.Extensions.Code == "undefinedField" && e.Extensions.TypeName == typeName && e.Extensions.FieldName == field {
+			return true
+		}
+	}
+	return false
+}
+
+// ResourceLimited reports whether any error of the answer is GitHub's
+// RESOURCE_LIMITS_EXCEEDED, which it sends with HTTP 200, the fields it gave
+// up on null and an error for each, about a query that asks too much at once:
+// measured on 2026-12-14, the movement gate's fragment for a hundred busy
+// repositories answered 164 such errors in 6.6 s, each with a path into one
+// alias and every alias null. Like GitHub's timeout it is about the query and
+// not about any one repository in it, and a smaller query is the way past it.
+func ResourceLimited(err error) bool {
+	for _, e := range graphQLErrors(err) {
+		if e.Type == "RESOURCE_LIMITS_EXCEEDED" {
+			return true
+		}
+	}
+	return false
 }
 
 // GraphQLRate reads the GraphQL budget with a query that is not charged for it.
@@ -1450,7 +1519,7 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	// nothing. A missing field on one repository must not fail the sweep.
 	if len(envelope.Errors) > 0 {
 		if !partial {
-			return fmt.Errorf("graphql: %s: %s", envelope.Errors[0].Type, envelope.Errors[0].Message)
+			return &QueryError{Errors: envelope.Errors}
 		}
 		if out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
 			if bad := json.Unmarshal(envelope.Data, out); bad != nil {

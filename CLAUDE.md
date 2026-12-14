@@ -435,8 +435,15 @@ and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
 co-authored commits and `collect.FollowNames`) halves the batch down to one.
-`FollowNames` reads an alias's NOT_FOUND or FORBIDDEN beside the others' data
-(`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
+An aliased batch halves the same way on `RESOURCE_LIMITS_EXCEEDED`
+(`ghapi.ResourceLimited`, `collect.askedTooMuch`), which GitHub sends with HTTP
+200, the fields it gave up on null and an error for each, about a query and not
+about any one repository in it; one repository that still meets it alone is a
+failure. It is read off the errors' `Type`, never their text: a query's errors
+come back as `ghapi.QueryError` (or `PartialError`), whose text is the first
+error's as it always was, and a refusal by the schema, which names no type, is
+`ghapi.UndefinedField` from its extensions. `FollowNames` reads an alias's
+NOT_FOUND or FORBIDDEN beside the others' data (`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
 most of its names are somebody else's and a few of each batch can be gone, and
 halves only on an error that names no alias, where `aliasBatch` asks such a
 batch again one name at a time. A query that pages nothing
@@ -864,7 +871,14 @@ Verified, so nobody spends an afternoon on it again:
   `RESOURCE_LIMITS_EXCEEDED` for every alias past the sixty-fifth; fifty
   movement aliases took up to 7.8 s on busy repositories, and fifty archived
   lifetime rows met the 502 twice at 10.7 and 11.1 s. Both batch 25
-  (2026-09-26 and 27).
+  (2026-09-26 and 27). Asked again on 2026-12-14 of the same search's
+  hundred, it answered 164 such errors in 6.6 s with every alias null. Nested
+  connections meet it sooner: five repositories by a hundred deployments with
+  their statuses answered HTTP 200 with 1,483 of them, `state`, `latestStatus`
+  and `creator` null on every node, in 2 of 3 tries, while 3 repositories
+  answered in 5.3 s at cost 3 every time; asked again the same day with
+  `statuses(last: 10)`, the five answered all three times, in 8.0 to 9.4 s at
+  cost 5, so the limit comes and goes with GitHub's load.
 - GitHub's GraphQL timeout is not always the 502 or 504 it documents. The
   production proxy's log from 2026-09-11 to 2026-12-09, 205,250 queries, holds
   ten answers of status 200 after 11.13 to 11.19 seconds, nine with an empty
