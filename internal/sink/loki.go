@@ -241,8 +241,10 @@ var lokiEvents = map[string]lokiEvent{
 		return fmt.Sprintf("issue %s#%s %s by %s", tagOf(p, "full_name"),
 			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), tagOf(p, "author"))
 	}},
+	// The author is a field: GitHub matches a commit's email to an account
+	// after the commit, so as a tag it made one commit two rows.
 	"gh_commit": {kind: "commit", family: "commits", message: func(p Point) string {
-		return fmt.Sprintf("%s %s: %s (+%s -%s)", tagOf(p, "sha"), tagOf(p, "author"),
+		return fmt.Sprintf("%s %s: %s (+%s -%s)", tagOf(p, "sha"), fieldOf(p, "commit_author"),
 			fieldOf(p, "headline"), fieldOf(p, "additions"), fieldOf(p, "deletions"))
 	}},
 	// The workflow tag is the file path now, not the human name, and the

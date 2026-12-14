@@ -65,7 +65,7 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 // of the same hash, in the columns the panel reads. Every commit came out
 // FAILURE, as GitHub says of a canceled check too, and its message is its hash.
 const redBranchRows = `
-CREATE TABLE gh_commit (full_name, repo, author, time, oid, headline, url, gate);
+CREATE TABLE gh_commit (full_name, repo, commit_author, time, oid, headline, url, gate);
 CREATE TABLE gh_workflow_run (full_name, repo, time, conclusion, run_id, run_number, head_sha, url, jobless);
 CREATE TABLE gh_workflow_job (full_name, repo, time, conclusion, run_id);
 INSERT INTO gh_commit VALUES

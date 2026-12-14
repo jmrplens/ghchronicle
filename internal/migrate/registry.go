@@ -335,6 +335,29 @@ var Registry = []Migration{
 			"end, and a run whose end GitHub moved months later was written at both ends; 2.11.0 writes neither, " +
 			"and a row is removed only where the store holds the row that replaces it",
 	},
+	// Reshaped in place and not cleared and read again: every gated commit
+	// sampled from before March 2026 (25 of 25, measured on 2026-12-14) now
+	// answers no rollup and no check suite, so a refill would write each of
+	// their gates as none, and 34 such rows were stored in production, among
+	// 25,831 in 67 repositories, 23 of them no longer collected. Of 1,603
+	// stored commits asked again, none had another author today, and the one
+	// stored twice keeps zgy, which sorts last and is what GitHub answers.
+	// signature stays a tag: none of 1,595 served commits had another one,
+	// 868 unverified among them.
+	{
+		ID: "2.12.0/gh_commit/author_branch", Release: release2120,
+		Measurement: "gh_commit", Kind: Reshape,
+		OldTags:  []string{"author", "branch"},
+		Families: []string{"commits"},
+		Account:  "owner", Item: []string{"full_name", "sha"},
+		Reach: Current,
+		Carry: map[string]string{"author": "commit_author", "branch": "default_branch"},
+		Why: "author was a tag holding the account GitHub matched a commit's email to, or the name git " +
+			"recorded when it matched none, and GitHub changes the match after the commit (one commit of " +
+			"jmrplens/gitlab-mcp-server is two rows, bfs2021 and zgy); branch held the default branch's " +
+			"name, which a rename or a switch changes; both are fields now, and every row is rewritten " +
+			"where it is, since GitHub no longer serves the checks of older commits the rows hold",
+	},
 	// No tag changes: forks keeps its name and its key, and what it counts
 	// changes. Measured on 2026-12-14 against production: 131 fork rows over
 	// 17 repositories, 22 above GitHub's counts over six of them, 14 of

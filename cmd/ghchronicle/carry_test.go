@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 	"time"
 
@@ -70,19 +69,13 @@ func TestTheCarryWritesIntoItsOwnStoreOnGitHubsWord(t *testing.T) {
 // before the refill, hands that store the new shape, and a row carried back
 // from a copy, which holds the old shape, goes in with each old tag in its
 // field. A store the reshape is not applied in keeps the old shape, and the
-// carried row its tag. Not parallel: it puts a reshape in the registry.
+// carried row its tag.
 func TestARefillAndItsCarryAreWrittenInTheShapeTheStoreHoldsNow(t *testing.T) {
-	saved := migrate.Registry
-	migrate.Registry = append(slices.Clone(saved), migrate.Migration{
-		ID: "2.12.0/gh_commit/test_author", Release: "2.12.0", Measurement: "gh_commit", Kind: migrate.Reshape,
-		OldTags: []string{"author"}, Families: []string{"commits"}, Account: "owner", Reach: migrate.Current,
-		Item: []string{"full_name", "sha"}, Carry: map[string]string{"author": "commit_author"},
-	})
-	t.Cleanup(func() { migrate.Registry = saved })
+	t.Parallel()
 	influx, pg := &written{name: "influxdb"}, &written{name: "postgres"}
 	sinks := []sink.Sink{oldShaped(sink.Settle(influx, nil)), oldShaped(sink.Settle(pg, nil))}
 	state := &run.State{Stores: map[string]*run.StoreRecord{"influxdb": {}, "postgres": {}}}
-	state.Stores["influxdb"].MarkApplied("2.12.0/gh_commit/test_author", time.Now())
+	state.Stores["influxdb"].MarkApplied("2.12.0/gh_commit/author_branch", time.Now())
 	plan := migrate.Plan{Stores: []migrate.StorePlan{{Name: "influxdb"}, {Name: "postgres"}}}
 	settleStores(sinks, plan, state, slog.New(slog.DiscardHandler))()
 	if old := sinks[0].(*sink.Settled).OldShape(); len(old) > 0 {

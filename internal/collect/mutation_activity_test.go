@@ -751,8 +751,8 @@ func TestCommitsStopAtAPageAlreadyPastTheWalkBound(t *testing.T) {
 		t.Errorf("made %d queries, want 1: the first page is already older than the bound", n)
 	}
 	commit := only(t, points, "gh_commit")[0]
-	if commit.Tags["author"] != "Octo Cat" {
-		t.Errorf("author = %q, want the name when there is no login", commit.Tags["author"])
+	if commit.Fields["commit_author"] != "Octo Cat" {
+		t.Errorf("commit_author = %v, want the name when there is no login", commit.Fields["commit_author"])
 	}
 	if fieldInt(t, commit, "checks_failed") != 0 {
 		t.Errorf("a passing rollup has checks_failed %v", commit.Fields["checks_failed"])

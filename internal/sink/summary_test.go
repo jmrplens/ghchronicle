@@ -884,7 +884,7 @@ func TestIdentifiersAreNeverAveraged(t *testing.T) {
 		},
 		{
 			"gh_commit", "gh_commits",
-			map[string]string{"repo": "a", "author": "octocat", "signature": "VALID"},
+			map[string]string{"repo": "a", "signature": "VALID"},
 			"pull_request",
 			[2]any{494, 496},
 			"additions",
@@ -1219,10 +1219,35 @@ func TestPromoteWritesEachKindOfFieldAsItsText(t *testing.T) {
 	promote(tags, map[string]any{
 		"parent": 12345, "share": 0.25, "answered": false, "state": "open",
 		"empty": "", "when": time.Unix(1, 0),
-	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"})
+	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"}, nil)
 	want := map[string]string{"parent": "12345", "share": "0.25", "answered": "false", "state": "open"}
 	if !maps.Equal(tags, want) {
 		t.Errorf("labels = %v, want %v", tags, want)
+	}
+}
+
+// TestACommitsAuthorKeepsItsLabel: commit_author is a field of gh_commit
+// since 2.12.0, where author was a tag, and the exporter still labels each
+// series author, so no series changes name at the upgrade. A commit whose
+// author GitHub stops matching moves from one series to the other, counted
+// once in each over a range that holds the move, which is the exporter's
+// limit and not a row.
+func TestACommitsAuthorKeepsItsLabel(t *testing.T) {
+	at := time.Date(2026, 11, 9, 0, 6, 59, 0, time.UTC)
+	out := Summarize([]Point{{
+		Measurement: "gh_commit",
+		Tags:        map[string]string{"owner": "o", "repo": "r", "full_name": "o/r", "sha": "3fa2df962b9d", "signature": "VALID"},
+		Fields:      map[string]any{"commit_author": "zgy", "default_branch": "main", "gate": "SUCCESS", "additions": 3},
+		Time:        at,
+	}})
+	if len(out) != 1 {
+		t.Fatalf("one commit reduces to %d points", len(out))
+	}
+	want := map[string]string{
+		"owner": "o", "repo": "r", "full_name": "o/r", "signature": "VALID", "gate": "SUCCESS", "author": "zgy",
+	}
+	if !maps.Equal(out[0].Tags, want) {
+		t.Errorf("labels = %v, want %v", out[0].Tags, want)
 	}
 }
 

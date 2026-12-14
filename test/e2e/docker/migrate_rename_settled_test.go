@@ -85,9 +85,8 @@ func TestARenameRecordedBeforeEveryMeasurementWasListedIsLookedForAgain(t *testi
 	first := []sink.Point{
 		total(renameOld, at.Add(-48*time.Hour)), total(renameNew, at),
 		{Measurement: "gh_commit", Time: at.Add(-30 * 24 * time.Hour), Tags: map[string]string{
-			"full_name": renameOld, "owner": owner, "repo": repo, "sha": "only-old", "author": sqlStoresLogin,
-			"branch": "main", "signature": "none",
-		}, Fields: map[string]any{"additions": int64(8)}},
+			"full_name": renameOld, "owner": owner, "repo": repo, "sha": "only-old", "signature": "none",
+		}, Fields: map[string]any{"additions": int64(8), "commit_author": sqlStoresLogin, "default_branch": "main"}},
 	}
 	seedRuns(ctx, t, s, renameSettledNamespace, first)
 

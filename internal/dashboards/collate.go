@@ -109,7 +109,7 @@ const collateC = ` COLLATE "C"`
 // unnoticed.
 var (
 	textFields = []string{
-		"environment_url", "login", "name", "oid", "referrer_url", "repo_language", "title", "url",
+		"commit_author", "environment_url", "login", "name", "oid", "referrer_url", "repo_language", "title", "url",
 	}
 	numberFields = []string{
 		"answers", "blocks", "bypass_always", "cert_days_left", "churn", "comments",

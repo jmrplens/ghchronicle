@@ -71,6 +71,13 @@ type rule struct {
 	// none (TestAReadingKeptCarriesNoLabelThatMoves), but gh_contributor,
 	// whose login and markers are what its panel names and filters by.
 	labels []string
+	// labelAs names, of a field in labels, the label it is read as when that
+	// is not its own name: a tag a reshape made a field takes a new name in
+	// the stores, since a store that holds the tag column refuses a field of
+	// that name, and keeps its old one here, where the series it labelled
+	// would otherwise change name at the upgrade and every panel reading it
+	// lose its history. gh_commit's commit_author is the label author.
+	labelAs map[string]string
 	// flags lists boolean fields read as a label only when true, a marker on
 	// the few rows it sets apart: false and absent are one series. As a label
 	// of each value, the field a release adds would give every series it
@@ -330,7 +337,10 @@ var promRules = map[string]rule{
 	"gh_pull_request_review": {mode: count, as: "gh_reviews", keep: []string{"owner", "repo", "full_name", "reviewer", "bot", "self"}, labels: []string{"review_state"}},
 	// The gate's verdict is a field, since it lands after the commit's own
 	// date; the dashboard's "commits by gate state" reads it as a label.
-	"gh_commit":                 {mode: count, as: "gh_commits", keep: []string{"owner", "repo", "full_name", "author", "signature"}, labels: []string{"gate"}},
+	"gh_commit": {
+		mode: count, as: "gh_commits", keep: []string{"owner", "repo", "full_name", "signature"},
+		labels: []string{"gate", "commit_author"}, labelAs: map[string]string{"commit_author": "author"},
+	},
 	"gh_repo_activity":          {mode: count, as: "gh_repo_activities", keep: []string{"owner", "repo", "full_name", "activity"}},
 	"gh_code_scanning_analysis": {mode: count, as: "gh_code_scanning_analyses", keep: []string{"owner", "repo", "full_name", "tool"}},
 	// A fork of an account GitHub hides is listed by REST and not counted by
@@ -702,7 +712,7 @@ func (rd *Reducer) fold(s *series, p Point) {
 		name = r.as
 	}
 	tags := keptTags(p.Tags, r.keep)
-	promote(tags, p.Fields, r.labels)
+	promote(tags, p.Fields, r.labels, r.labelAs)
 	for _, k := range r.flags {
 		if p.Fields[k] == true {
 			tags[k] = "true"
@@ -737,11 +747,27 @@ func keptTags(tags map[string]string, keep []string) map[string]string {
 	return out
 }
 
+// LabelsRenamed is, by measurement, each label the exporter reads from a
+// field of another name and that field: what a panel grouping by the label
+// needs a point to carry.
+func LabelsRenamed() map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for m, r := range promRules {
+		for field, label := range r.labelAs {
+			if out[m] == nil {
+				out[m] = map[string]string{}
+			}
+			out[m][label] = field
+		}
+	}
+	return out
+}
+
 // promote copies the fields a rule names into the reduced label set, as
-// text: a string as it is, a boolean as true or false, a number in decimal.
-// A field the point does not carry, or carries empty, adds no label, the
-// same way keptTags treats a tag.
-func promote(tags map[string]string, fields map[string]any, labels []string) {
+// text: a string as it is, a boolean as true or false, a number in decimal,
+// each under the name labelAs gives it or its own. A field the point does not
+// carry, or carries empty, adds no label, the same way keptTags treats a tag.
+func promote(tags map[string]string, fields map[string]any, labels []string, labelAs map[string]string) {
 	for _, k := range labels {
 		v, ok := fields[k]
 		if !ok {
@@ -758,9 +784,13 @@ func promote(tags map[string]string, fields map[string]any, labels []string) {
 				text = strconv.FormatFloat(n, 'g', -1, 64)
 			}
 		}
-		if text != "" {
-			tags[k] = text
+		if text == "" {
+			continue
 		}
+		if as := labelAs[k]; as != "" {
+			k = as
+		}
+		tags[k] = text
 	}
 }
 

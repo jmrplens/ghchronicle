@@ -20,19 +20,11 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
-// No release before 2.12.0 has a Reshape entry, and the entries 2.12.0 ships
-// are other items' to register: these are made for the tests alone, under
-// IDs no release uses, and put in the registry only by withEntries.
-
-// commitReshape is a reshape of gh_commit's author and branch, whose new
-// identity names one commit.
-var commitReshape = Migration{
-	ID: "2.12.0/gh_commit/test_author", Release: release2120, Measurement: "gh_commit", Kind: Reshape,
-	OldTags: []string{"author", "branch"}, Families: []string{"commits"}, Account: "owner",
-	Item: []string{"full_name", "sha"}, Reach: Current,
-	Carry: map[string]string{"author": "commit_author", "branch": "default_branch"},
-	Why:   "a test's reshape of the commit author",
-}
+// commitReshape is the reshape 2.12.0 ships, of gh_commit's author and
+// branch, whose new identity names one commit. The other entries below are
+// made for the tests alone, under IDs no release uses, and put in the
+// registry only by withEntries.
+var commitReshape, _ = registered("2.12.0/gh_commit/author_branch")
 
 // runsReshape is a reshape of the run's actor that waits for the move of the
 // runs, whose instants are what keeps two runs of one second apart.
@@ -54,11 +46,17 @@ var commentReshape = Migration{
 
 // withEntries is the registry with the entries given, for the length of a
 // test that is not parallel: the parallel tests of the package run once the
-// sequential ones are done, so none of them sees these.
+// sequential ones are done, so none of them sees these. An entry the
+// registry already holds is not added twice.
 func withEntries(t *testing.T, entries ...Migration) {
 	t.Helper()
 	saved := Registry
-	Registry = append(slices.Clone(saved), entries...)
+	Registry = slices.Clone(saved)
+	for _, m := range entries {
+		if !slices.ContainsFunc(saved, func(r Migration) bool { return r.ID == m.ID }) {
+			Registry = append(Registry, m)
+		}
+	}
 	t.Cleanup(func() { Registry = saved })
 }
 

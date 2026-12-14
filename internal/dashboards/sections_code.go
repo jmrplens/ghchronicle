@@ -37,7 +37,9 @@ func commitsAndChurn(b *builder) []Panel {
 		" SELECT " + timeBin + ", 'removed' AS series," +
 		" -SUM(deletions) AS lines FROM gh_commit WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1 ORDER BY 1"
-	perAuthor := `SELECT author AS "Author", COUNT(*) AS "Commits",` +
+	// commit_author is a field: GitHub matches a commit's email to an account
+	// after the commit, and as the tag `author` one commit was two rows.
+	perAuthor := `SELECT commit_author AS "Author", COUNT(*) AS "Commits",` +
 		` SUM(additions) AS "Added", SUM(deletions) AS "Removed",` +
 		` median(CAST(churn AS DOUBLE)) AS "Lines per commit"` +
 		" FROM gh_commit WHERE $__timeFilter(time) AND " + RF +
@@ -74,15 +76,17 @@ func commitsAndChurn(b *builder) []Panel {
 		map[string]any{"color": "green", "value": 90},
 	}
 
+	// Graphite keeps the old shape of every reshape, so the author is still
+	// a node of the commit's path there.
 	authorGR, authorGRtf := gTbl(fmt.Sprintf(
 		`limit(sortBy(groupByNode(%s, %d, "avg"), "count", true), 20)`,
 		cpath("churn"), gn(c, "author"),
 	), "Author",
 		[]col{{"count", "Commits"}, {"median", codeLinesPerCommit}})
-	authorES, authorEStf := esTbl(c, []any{b.tm("author", 20)},
+	authorES, authorEStf := esTbl(c, []any{b.tm("commit_author", 20)},
 		[]any{b.mCount(), b.mSum("additions"), b.mSum("deletions"), b.mPct("churn", 50)},
 		[]named{
-			{"author.keyword", "Author"},
+			{"commit_author.keyword", "Author"},
 			{"n", "Commits"},
 			{"a", "Added"},
 			{"r", "Removed"},
@@ -214,16 +218,21 @@ func commitsAndChurn(b *builder) []Panel {
 				forksIncluded + " On an account with forks of busy projects the upstream " +
 				"authors are the top of this table, which is the honest answer to the " +
 				"question as asked: narrow the picker to read it as the account's own work. " +
-				commitBound,
+				"An author is the account GitHub matched the commit's email to when it was last read, " +
+				"or the name git recorded when it matched none, so a commit GitHub stops matching moves " +
+				"from one row to another instead of counting in both. " + commitBound,
 			PromDesc: sinceStart + " " + lastSweep + " The exporter keeps the mean lines a " +
-				"commit added and removed and not their sum, so there is no Added or Removed column.",
+				"commit added and removed and not their sum, so there is no Added or Removed column. " +
+				"A commit GitHub stops matching while the exporter runs is counted once under each author.",
 			Overrides: []any{
 				barCell("Commits", "short", 130), width("Added", 110),
 				width("Removed", 110), width(codeLinesPerCommit, 130),
 			},
 			GR: authorGR, GRTF: authorGRtf,
-			GRDesc: "Graphite reduces the churn of each author: how many commits, and the median. " + grRows,
-			ES:     authorES, ESTF: authorEStf,
+			GRDesc: "Graphite reduces the churn of each author: how many commits, and the median. " +
+				"The author is a node of the path there, as it was before 2.12.0, so a commit GitHub " +
+				"stops matching is counted under both authors. " + grRows,
+			ES: authorES, ESTF: authorEStf,
 		}),
 		panel("barchart", "Commits by signature", box{W: 6, H: 8, X: 12, Y: 12}, []Target{sqlT(sigs)}, &P{
 			Opts:     bounded(),
@@ -299,9 +308,12 @@ func commitChecks(b *builder) []Panel {
 	cc := "gh_commit_check"
 	// gate is a field: the verdict lands after the commit's own date, and as
 	// the tag `checks` a commit seen PENDING and then FAILURE was two rows.
-	gate := codeSelect + timeBin + ", gate AS series," +
+	// A commit older than a month that GitHub answered without checks carries
+	// no gate (collect.gateOf), since GitHub forgets the checks of older
+	// commits; one no store held before is unknown, not ungated.
+	gate := codeSelect + timeBin + ", COALESCE(gate, 'unknown') AS series," +
 		" COUNT(*) AS commits FROM gh_commit WHERE $__timeFilter(time) AND " + RF +
-		" AND gate <> 'none' GROUP BY 1, 2 ORDER BY 1"
+		" AND COALESCE(gate, 'unknown') <> 'none' GROUP BY 1, 2 ORDER BY 1"
 	otherChecks := `SELECT app AS "App", COUNT(*) AS "Runs", check AS "Check",` +
 		` SUM(failed) AS "Failed"` +
 		" FROM gh_commit_check WHERE $__timeFilter(time) AND " + RF +
@@ -322,10 +334,17 @@ func commitChecks(b *builder) []Panel {
 			{"f", "Failed"},
 		}, []string{ESF})
 
+	// A document without a gate is the SQL stores' unknown, where a terms
+	// aggregation would leave it out of the chart.
+	gateTerms := b.tm("gate", esDailyTerms)
+	if settings, ok := agg(gateTerms)["settings"].(map[string]any); ok {
+		settings["missing"] = "unknown"
+	}
+
 	return []Panel{
 		panel("timeseries", "Commits by gate state", box{W: 12, H: 7, X: 0, Y: 20}, []Target{sqlTS(gate)}, &P{
 			Prom: []Target{daily(fmt.Sprintf(
-				`sum by (gate) (increase(github_commits_total{gate!="none",%s}[1d]))`, PF,
+				`sum by (gate) (increase(github_commits_total{gate=~".+",gate!="none",%s}[1d]))`, PF,
 			), "{{gate}}")},
 			Opts:    mergeOpts(mergeOpts(Opts{"bars": true, "stack": true}, dayBins), bounded()),
 			SQLOpts: seriesOpts,
@@ -353,8 +372,8 @@ func commitChecks(b *builder) []Panel {
 			},
 			GRDesc: "Graphite keeps no strings, so the split is red against not red: " +
 				"the commits whose gate failed, and the other commits a gate ran on.",
-			ES: []Target{b.esDaily("gh_commit", b.mCount(), "gate", "",
-				[]string{ESF, "NOT gate:none"}, "")},
+			ES: []Target{esq("gh_commit", []any{b.mCount()}, []any{gateTerms, b.dh("1d")}, "A",
+				[]string{ESF, "NOT gate:none"}, "{{term gate.keyword}}")},
 		}),
 		panel("table", "Checks that are not Actions", box{W: 12, H: 7, X: 12, Y: 20}, []Target{sqlT(otherChecks)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
@@ -377,7 +396,7 @@ func commitChecks(b *builder) []Panel {
 		}),
 		panel("table", "Commits behind a red branch", box{W: 24, H: 8, X: 0, Y: 27}, []Target{sqlT(
 			`SELECT c.repo AS "Repository", c.time AS "When",` +
-				` c.author AS "Author", c.headline AS "Commit",` +
+				` c.commit_author AS "Author", c.headline AS "Commit",` +
 				// The run's url beside the commit's: the commit is what went in,
 				// the run is the page that says why it went red. Its number is
 				// the "#1483" a person names a run by.
@@ -386,7 +405,7 @@ func commitChecks(b *builder) []Panel {
 				// Matched in the repository of the same full name: a fork and
 				// the repository it came from hold the same commits, and two
 				// owners' repositories of one name met on the short name.
-				"SELECT full_name, repo, author, time, oid, headline, url FROM gh_commit" +
+				"SELECT full_name, repo, commit_author, time, oid, headline, url FROM gh_commit" +
 				codeInRange + RF + " AND gate = 'FAILURE') c" +
 				" JOIN (" + failedRunsPerCommit() + ") r" +
 				" ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1" +

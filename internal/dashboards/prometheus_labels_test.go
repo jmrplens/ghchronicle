@@ -108,6 +108,7 @@ func prometheusExprs(t *testing.T) []string {
 // measurement starts with, the labels the exporter serves it with.
 func exporterLabels(named map[string]bool) map[string]map[string]bool {
 	var points []sink.Point
+	renamed := sink.LabelsRenamed()
 	for m, keys := range tags {
 		p := sink.Point{
 			Measurement: m, Tags: map[string]string{}, Fields: map[string]any{"value": 1.0},
@@ -117,6 +118,12 @@ func exporterLabels(named map[string]bool) map[string]map[string]bool {
 			p.Tags[k] = "v"
 		}
 		for l := range named {
+			if field := renamed[m][l]; field != "" {
+				// A label read from a field of another name, which a tag
+				// a reshape made a field keeps.
+				p.Fields[field] = true
+				continue
+			}
 			if _, isTag := p.Tags[l]; !isTag {
 				// true, which a rule reading the field as a label of its
 				// value and one reading it as a flag both keep.

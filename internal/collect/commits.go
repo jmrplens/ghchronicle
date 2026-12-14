@@ -167,7 +167,7 @@ type commitAuthor struct {
 	} `json:"user"`
 }
 
-func (cm Commits) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) ([]sink.Point, error) {
+func (cm Commits) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
 	first := cm.First
 	if first <= 0 || first > 100 {
 		first = 100
@@ -231,7 +231,7 @@ func (cm Commits) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ tim
 		if after == "" {
 			head = res.Repository.DefaultBranchRef.Target.OID
 		}
-		pts, next := commitPoints(res.Repository.DefaultBranchRef, base)
+		pts, next := commitPoints(res.Repository.DefaultBranchRef, base, PushReach(now))
 		points = append(points, pts...)
 		// The since argument already bounds the server side; this stops the
 		// walk once a page has clearly gone past it, which saves the request.
@@ -281,12 +281,34 @@ func (cm Commits) floor(repo Repo) time.Time {
 	return cm.Since
 }
 
+// PushReach is how far back the commits of a push are read: thirty days.
+//
+// history(since:) filters by when each commit was made, and GitHub dates no
+// commit by its push, so the bound is a guess at how old a commit may be when
+// it is pushed. Of the 295 commits of two repositories the two hour window
+// missed in production between 2026-11-22 and 2026-12-02, half had waited under
+// seven hours in one and under thirteen in the other; thirty days is what a
+// first sweep reads, and it holds a branch that took a month to merge. A commit
+// older than that when it reaches the default branch needs a backfill of
+// commits.
+//
+// It is also how far back a commit GitHub answers without checks is written as
+// gated by nothing: only a backfill reads further, and there no rollup is not
+// a fact about the commit (see commitPoints).
+func PushReach(now time.Time) time.Time { return now.AddDate(0, 0, -30) }
+
 // commitPoints renders one page and returns the cursor of the next, or empty
-// when the history ends.
-func commitPoints(ref commitRef, base map[string]string) (points []sink.Point, next string) {
+// when the history ends. A commit made before reach that GitHub answers with
+// no rollup is written without a gate.
+func commitPoints(ref commitRef, base map[string]string, reach time.Time) (points []sink.Point, next string) {
 	branch := ref.Name
 	for i := range ref.Target.History.Nodes {
 		cmt := &ref.Target.History.Nodes[i]
+		// Who wrote it and on which branch it was read are fields, never
+		// tags: GitHub matches a commit's email to an account after the
+		// commit, so 3fa2df962b9d of jmrplens/gitlab-mcp-server was stored
+		// once as bfs2021 and again as zgy, and a default branch renamed or
+		// switched would have been a second row of every commit read again.
 		author := cmt.Author.Name
 		if cmt.Author.User != nil && cmt.Author.User.Login != "" {
 			author = cmt.Author.User.Login
@@ -303,33 +325,20 @@ func commitPoints(ref commitRef, base map[string]string) (points []sink.Point, n
 			"churn": cmt.Additions + cmt.Deletions, "changed_files": cmt.ChangedFiles,
 			"commits": 1, "signed": valid, "oid": cmt.OID,
 			"headline": cmt.MessageHeadline, "url": cmt.URL,
+			"commit_author": author, "default_branch": branch,
 		}
 		if n := cmt.AssociatedPullRequests.Nodes; len(n) > 0 {
 			fields["pull_request"] = n[0].Number
 		}
-		// Whether the commit itself came out green. A workflow run that failed
-		// says one job failed; this says the gate did, which is the number a
-		// reader means by "how often is main red". A field and not a tag: the
-		// row is dated when the commit was made and the gate finishes later,
-		// so as the tag `checks` a commit seen PENDING by one sweep and
-		// FAILURE by the next was two rows at the same instant for ever.
-		// Under a new name so a database that already holds the tag column
-		// keeps accepting writes.
-		gate := "none"
-		if r := cmt.StatusCheckRollup; r != nil {
-			gate = r.State
-			fields["checks_total"] = r.Contexts.TotalCount
-			fields["checks_failed"] = boolInt(r.State == "FAILURE")
-		}
-		fields["gate"] = gate
+		gateOf(fields, cmt.StatusCheckRollup, cmt.CommittedDate.Before(reach))
 		sha := cmt.OID[:min(12, len(cmt.OID))]
 		points = append(points, sink.Point{
 			Measurement: "gh_commit",
 			Tags: merge(base, map[string]string{
 				// The hash is the identity of the fact. Two commits in the same
 				// second by the same author would otherwise share a row.
-				"sha":    sha,
-				"author": author, "branch": branch, "signature": sigState,
+				"sha":       sha,
+				"signature": sigState,
 			}),
 			Fields: fields,
 			Time:   cmt.CommittedDate,
@@ -340,6 +349,32 @@ func commitPoints(ref commitRef, base map[string]string) (points []sink.Point, n
 		return points, ref.Target.History.PageInfo.EndCursor
 	}
 	return points, ""
+}
+
+// gateOf writes whether the commit itself came out green. A workflow run that
+// failed says one job failed; this says the gate did, which is the number a
+// reader means by "how often is main red". A field and not a tag: the row is
+// dated when the commit was made and the gate finishes later, so as the tag
+// `checks` a commit seen PENDING by one sweep and FAILURE by the next was two
+// rows at the same instant for ever. Under a new name so a database that
+// already holds the tag column keeps accepting writes.
+//
+// A commit GitHub answers with no rollup is gated by nothing only while it is
+// recent. GitHub forgets the checks of older commits: every gated commit
+// sampled from before March 2026, 25 of 25, answered no rollup and no check
+// suite on 2026-12-14, exactly as a commit nothing ran on, while 180 of 180
+// from April on still answered. So past the push reach, which only a backfill
+// reads, no rollup writes none of the three fields, and a store that merges a
+// row's fields keeps the gate it holds.
+func gateOf(fields map[string]any, r *checkRollup, old bool) {
+	switch {
+	case r != nil:
+		fields["gate"] = r.State
+		fields["checks_total"] = r.Contexts.TotalCount
+		fields["checks_failed"] = boolInt(r.State == "FAILURE")
+	case !old:
+		fields["gate"] = "none"
+	}
 }
 
 // checkPoints records the checks that are not GitHub Actions.
