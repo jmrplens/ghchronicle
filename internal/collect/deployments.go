@@ -476,14 +476,19 @@ func (w *deploymentWalk) take(repo Repo, node deploymentPage) {
 	w.points = append(w.points, w.d.points(repo, conn.Nodes)...)
 	w.lists.Deployed[repo.FullName] = conn.TotalCount > 0
 	nodes, info := conn.Nodes, conn.PageInfo
-	whole := !bare && w.d.Whole != nil && w.d.Whole(repo.FullName)
+	most := w.d.Walk.limit(1)
+	if !bare && w.d.Whole != nil && w.d.Whole(repo.FullName) {
+		// Past Walk's own bound, and not past the ceiling every unbounded
+		// walk keeps.
+		most = max(most, Unbounded.limit(1))
+	}
 	switch {
 	case !info.HasNextPage:
 		if !bare {
 			w.lists.Read = append(w.lists.Read, repo.FullName)
 		}
 	case len(nodes) == 0, w.d.Walk.past(nodes[len(nodes)-1].CreatedAt):
-	case whole || w.page < w.d.Walk.limit(1):
+	case w.page < most:
 		w.after[repo.FullName] = info.EndCursor
 		w.next = append(w.next, repo)
 	}
@@ -606,7 +611,11 @@ func (n *deploymentNode) phases(fields map[string]any, state string, statusAt ti
 	if n.CreatedAt.IsZero() {
 		return
 	}
-	chain := n.chain()
+	// INACTIVE is what a newer deployment did to this one, not a step of its
+	// own progress: auto_inactive marks one still held at an approval or in
+	// the queue too, and as the status after a WAITING it would close a wait
+	// that never ended. latestStatus answers for it below.
+	chain := slices.DeleteFunc(n.chain(), func(s statusNode) bool { return s.State == "INACTIVE" })
 	end := slices.IndexFunc(chain, func(s statusNode) bool { return concludes(s.State) })
 	if end >= 0 {
 		fields["seconds_to_status"] = seconds(n.CreatedAt, chain[end].CreatedAt)

@@ -153,3 +153,53 @@ func TestTheConcludingStatusIsTheFirst(t *testing.T) {
 			"seconds_to_status": 60, "seconds_waiting": 0, "seconds_queued": 5, "seconds_running": 50,
 		})
 }
+
+// TestADeploymentSupersededWhileHeldHasNoPhase: auto_inactive marks every
+// earlier deployment of an environment INACTIVE once a newer one succeeds,
+// one still held at an approval or queued for a runner included. INACTIVE is
+// no part of a deployment's own progress, so it ends no phase: such a
+// deployment never concluded, and gets only how long it stayed live, as the
+// panel's description says ("a deployment held at an approval that never
+// concluded has neither").
+func TestADeploymentSupersededWhileHeldHasNoPhase(t *testing.T) {
+	t.Parallel()
+	wantSeconds(t, deploymentAt("INACTIVE", at{"INACTIVE", 900}, at{"WAITING", 1}), map[string]int{"seconds_live": 900})
+	wantSeconds(t, deploymentAt("INACTIVE", at{"INACTIVE", 900}, at{"QUEUED", 1}), map[string]int{"seconds_live": 900})
+	// Approved and then superseded in the queue: the wait ended at the queue,
+	// the queue never did.
+	wantSeconds(t, deploymentAt("INACTIVE", at{"INACTIVE", 900}, at{"QUEUED", 61}, at{"WAITING", 1}), map[string]int{
+		"seconds_waiting": 60, "seconds_live": 900,
+	})
+}
+
+// TestAWholeWalkStopsAtTheUnboundedCeiling: a list walked whole on a sweep
+// pages past Walk's own bound, but not past the ceiling every unbounded walk
+// keeps, since an API that answers hasNextPage for ever is a bug on its side
+// and would be an endless loop on ours.
+func TestAWholeWalkStopsAtTheUnboundedCeiling(t *testing.T) {
+	t.Parallel()
+	repo := Repo{Owner: "o", Name: "n", FullName: "o/n"}
+	page := deploymentPage{}
+	page.Deployments.TotalCount = 1
+	page.Deployments.PageInfo = pageInfo{HasNextPage: true, EndCursor: "c"}
+	page.Deployments.Nodes = []deploymentNode{{DatabaseID: 1, CreatedAt: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}}
+	for _, tc := range []struct {
+		name  string
+		whole bool
+		page  int
+		goes  bool
+	}{
+		{"a sweep's newest page", false, 1, false},
+		{"a whole walk deep in", true, 500, true},
+		{"a whole walk below the ceiling", true, Unbounded.limit(1) - 1, true},
+		{"a whole walk at the ceiling", true, Unbounded.limit(1), false},
+	} {
+		d := Deployments{Repos: []Repo{repo}, Whole: func(string) bool { return tc.whole }}
+		w := d.walker()
+		w.page = tc.page
+		w.take(repo, page)
+		if goes := len(w.next) > 0; goes != tc.goes {
+			t.Errorf("%s: goes on = %v, want %v", tc.name, goes, tc.goes)
+		}
+	}
+}
