@@ -127,6 +127,10 @@ is not.
         (`internal/collect/profile.go`), `days_since_use` in "Deploy keys"
         (`internal/collect/settings.go`), `environment_url` in "Deployments by
         environment" (`internal/collect/deployments.go`).
+      - `cert_days_left` in "Pages sites"
+        (`internal/collect/repoinventory.go`): a site under github.io is
+        served on GitHub's own certificate and its answer names none, so an
+        account whose every site is one loses the table.
 
       None of them has an unconditional column that says the same thing, the way
       `alert_state` replaced `dismissed_reason`, so they stay. If this check

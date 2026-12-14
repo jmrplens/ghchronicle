@@ -111,6 +111,7 @@ var tags = map[string][]string{
 	"gh_notification":               {"full_name", "owner", "private", "reason", "repo", "subject_type"},
 	"gh_package":                    {"full_name", "owner", "package", "repo", "type", "user", "visibility"},
 	"gh_package_version":            {"full_name", "owner", "package", "repo", "tag", "type", "user", "visibility"},
+	"gh_pages":                      {"full_name", "owner", "repo"},
 	"gh_pinned_item":                {"full_name", "owner", "repo", "user"},
 	"gh_policy_file":                {"file", "full_name", "owner", "repo"},
 	"gh_profile_flag":               {"flag", "user"},

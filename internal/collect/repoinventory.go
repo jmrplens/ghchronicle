@@ -2,18 +2,23 @@ package collect
 
 import (
 	"context"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// RepoInventory collects the three per-repository policy surfaces that are one
-// REST call each and change on a scale of months: what the GITHUB_TOKEN of a
-// workflow is allowed to do, how old every stored secret is, and whether code
-// scanning is switched on by GitHub rather than by a workflow of its own.
+// RepoInventory collects the per-repository policy surfaces that change on a
+// scale of months, five of them a REST call each: what the GITHUB_TOKEN of a
+// workflow is allowed to do, how old every secret of the two repository stores
+// is, the environments whose own secrets follow at one call per environment,
+// and whether code scanning is switched on by GitHub rather than by a workflow
+// of its own. Last, for a repository whose listing says it has one, the Pages
+// site: how it is built, its domain and its certificate.
 //
-// All three are settings, not events. They are stamped at the start of the UTC
+// All of them are settings, not events. They are stamped at the start of the UTC
 // day so a re-run converges on the row it already wrote, and so a change shows
 // as the day the value moved.
 //
@@ -68,30 +73,104 @@ func (inv RepoInventory) Collect(ctx context.Context, c *ghapi.Client, repo Repo
 			if s.Name == "" {
 				continue
 			}
-			points = append(points, sink.Point{
-				Measurement: "gh_secret",
-				// The name is public already: it is written in the workflow
-				// file that reads it. The value is not, and the API never
-				// returns it. Bounded too, at 96 names across the account.
-				Tags: merge(base, map[string]string{"kind": kind, "secret": s.Name}),
-				Fields: map[string]any{
-					"secrets":  1,
-					"age_days": int(now.Sub(s.CreatedAt).Hours() / 24),
-					// Equal to age_days until somebody rotates the secret,
-					// which is the point: the gap between the two is the only
-					// evidence a credential was ever replaced.
-					"days_since_rotation": int(now.Sub(s.UpdatedAt).Hours() / 24),
-				},
-				Time: day,
-			})
+			points = append(points, secretPoint(base, kind, s.Name, s, now, day))
 		}
+	}
+
+	envSecrets, err := environmentSecrets(ctx, c, inv.Refusals, repo, base, now, day)
+	points = append(points, envSecrets...)
+	if err != nil {
+		return points, err
 	}
 
 	setup, err := codeScanningSetup(ctx, c, inv.Refusals, repo, base, now, day)
 	if err != nil {
 		return points, err
 	}
-	return append(points, setup...), nil
+	points = append(points, setup...)
+
+	if repo.HasPages {
+		site, pagesErr := pagesOf(ctx, c, inv.Refusals, repo, base, day)
+		points = append(points, site...)
+		if pagesErr != nil {
+			return points, pagesErr
+		}
+	}
+	return points, nil
+}
+
+// secretPoint is one secret of any of the three stores as a gh_secret row.
+func secretPoint(base map[string]string, kind, name string, s repoSecret, now, day time.Time) sink.Point {
+	return sink.Point{
+		Measurement: "gh_secret",
+		// The name is public already: it is written in the workflow file
+		// that reads it. The value is not, and the API never returns it.
+		// Bounded too, at 96 names across the account.
+		Tags: merge(base, map[string]string{"kind": kind, "secret": name}),
+		Fields: map[string]any{
+			"secrets":  1,
+			"age_days": int(now.Sub(s.CreatedAt).Hours() / 24),
+			// Equal to age_days until somebody rotates the secret, which is
+			// the point: the gap between the two is the only evidence a
+			// credential was ever replaced.
+			"days_since_rotation": int(now.Sub(s.UpdatedAt).Hours() / 24),
+		},
+		Time: day,
+	}
+}
+
+// environmentSecrets reads the secrets each deployment environment holds,
+// which reach only a job that deploys to that environment.
+//
+// The environment is part of the secret's name on the row, as
+// `<environment>:<NAME>`, because one name can be held by two environments of
+// one repository: measured on 2026-12-14, jmrplens/kleidos holds
+// CLOUDFLARE_API_TOKEN in both kleidos-dev and api-reference, created three
+// days apart. An environment tag would have been a tag added to an existing
+// measurement, which changes every row's identity. A secret's name holds only
+// letters, digits and underscores, so the last colon always separates the two
+// whatever the environment is called; a colon and not a slash because Graphite
+// keeps a colon in a path node and turns a slash into an underscore. The
+// environment is a field as well, so a SQL store groups by it without
+// splitting the tag.
+//
+// The list of environments is the one Settings reads, decoded into the same
+// type, so the two families share one cached answer. Each environment's
+// secrets are one page, as secretsOf reads a repository's: the longest list
+// measured holds two.
+func environmentSecrets(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base map[string]string, now, day time.Time) ([]sink.Point, error) {
+	envs, err := environmentsOf(ctx, c, m, repo)
+	if err != nil {
+		if isSkippable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var points []sink.Point
+	for _, e := range envs.Environments {
+		if e.Name == "" {
+			continue
+		}
+		var body struct {
+			Secrets []repoSecret `json:"secrets"`
+		}
+		path := repoPathPrefix + repo.FullName + "/environments/" + url.PathEscape(e.Name) + "/secrets?per_page=100"
+		if _, _, askErr := m.GetJSON(ctx, c, path, &body, ""); askErr != nil {
+			if isSkippable(askErr) {
+				continue
+			}
+			return points, askErr
+		}
+		for _, s := range body.Secrets {
+			if s.Name == "" {
+				continue
+			}
+			p := secretPoint(base, "environment", e.Name+":"+s.Name, s, now, day)
+			p.Fields["environment"] = e.Name
+			points = append(points, p)
+		}
+	}
+	return points, nil
 }
 
 type repoSecret struct {
@@ -178,4 +257,104 @@ func codeScanningSetup(ctx context.Context, c *ghapi.Client, m *Refusals, repo R
 		Fields: fields,
 		Time:   day,
 	}}, nil
+}
+
+// pagesOf reads a repository's GitHub Pages site as a daily snapshot.
+//
+// A site's state has no date of its own, a domain added, a build switched, a
+// certificate renewed, so it is stamped at the start of the UTC day and
+// rewritten through it, and everything but the repository is a field: as a
+// tag, a renewal would open a second row on the day it happened.
+//
+// It is asked only of a repository whose listing says it has a site, which 12
+// of the account's repositories did on 2026-12-14, and it carries a validator:
+// a day on which nothing moved is a 304. A 404 is a site switched off since
+// the listing was read, and through the family's refusals it is not asked
+// again that day. pages/health, GitHub's verdict on the domain's DNS, answered
+// 202 with every field null and is not read.
+//
+// The certificate is the reason the row exists. A project site is served under
+// the account site's domain and GitHub repeats that site's certificate on it:
+// on 2026-12-14 the account site's was in state bad_authz ("The ACME
+// authorization is in a bad state. We need to start over.") with 29 days
+// left, and the ten project sites under it said the same. A certificate GitHub
+// cannot renew keeps serving until the day it expires, and nothing else says
+// so before then.
+func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base map[string]string, day time.Time) ([]sink.Point, error) {
+	var site struct {
+		// A null decodes as the empty string, which setNonEmpty leaves out.
+		Status          string `json:"status"`
+		CNAME           string `json:"cname"`
+		HTMLURL         string `json:"html_url"`
+		BuildType       string `json:"build_type"`
+		Public          bool   `json:"public"`
+		HTTPSEnforced   bool   `json:"https_enforced"`
+		ProtectedDomain string `json:"protected_domain_state"`
+		Certificate     *struct {
+			State     string   `json:"state"`
+			Domains   []string `json:"domains"`
+			ExpiresAt string   `json:"expires_at"`
+		} `json:"https_certificate"`
+	}
+	if _, _, err := m.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/pages", &site, ""); err != nil {
+		if isSkippable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	// The certificate's state, the build and the domain are written on every
+	// row, (none) where GitHub names nothing, so the columns a panel reads
+	// exist from the first row a store keeps: a site under github.io is
+	// served on GitHub's own certificate and its answer has no
+	// https_certificate at all (octocat/octocat.github.io, 2026-12-14).
+	certState := noneTag
+	if site.Certificate != nil {
+		certState = orNone(site.Certificate.State)
+	}
+	fields := map[string]any{
+		"pages":          1,
+		"https_enforced": site.HTTPSEnforced,
+		"public":         site.Public,
+		"cert_state":     certState,
+		"build_type":     orNone(site.BuildType),
+		// The host the site is served at, which every answer names: a
+		// project site has no cname of its own, and a site under github.io
+		// no certificate to name a domain, so neither of those can be what
+		// a panel lists the sites by.
+		"domain": orNone(hostOf(site.HTMLURL)),
+	}
+	// status is null on every workflow-built project site measured and
+	// "built" only on the account site, so it is written only when sent.
+	setNonEmpty(fields, "status", site.Status)
+	setNonEmpty(fields, "cname", site.CNAME)
+	setNonEmpty(fields, "protected_domain", site.ProtectedDomain)
+	if cert := site.Certificate; cert != nil {
+		setNonEmpty(fields, "cert_domain", strings.Join(cert.Domains, ","))
+		// Whole days from the day of the read to the day it expires,
+		// negative once it has: GitHub names the expiry as a date.
+		if expires, ok := expiryDay(cert.ExpiresAt); ok {
+			fields["cert_days_left"] = int(expires.Sub(day).Hours() / 24)
+		}
+	}
+	p := sink.Point{
+		Measurement: "gh_pages",
+		Tags:        merge(base),
+		// GitHub's own address of the site: http:// for one that does not
+		// enforce HTTPS, which is still absolute.
+		Fields: withURL(fields, site.HTMLURL),
+		Time:   day,
+	}
+	return []sink.Point{p}, nil
+}
+
+// expiryDay reads a certificate's expiry, which GitHub sends as a date and is
+// read as a full timestamp too, as the start of its UTC day.
+func expiryDay(s string) (time.Time, bool) {
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t, true
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC().Truncate(24 * time.Hour), true
+	}
+	return time.Time{}, false
 }

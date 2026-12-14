@@ -136,6 +136,45 @@ func TestOTLPRepublishesTheCurrentState(t *testing.T) {
 	}
 }
 
+// TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed writes one
+// Pages site on two days, its certificate bad_authz with 29 days left and then
+// renewed, approved with 89. What the republish sends is the newest reading
+// alone: a series per certificate state kept the alarm of the first day on
+// the table until the process restarted.
+func TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed(t *testing.T) {
+	_, url := newOTLPCollector(t, http.StatusOK)
+	o := NewOTLP(url, "test", nil, false, 0, 0)
+	site := func(day int, state string, left int) Point {
+		return Point{
+			Measurement: "gh_pages",
+			Tags:        map[string]string{"owner": "jmrplens", "repo": "jmrplens.github.io", "full_name": "jmrplens/jmrplens.github.io"},
+			Fields: map[string]any{
+				"pages": 1, "https_enforced": true, "public": true, "cert_state": state,
+				"build_type": "workflow", "domain": "docs.jmrp.io", "cert_days_left": left,
+			},
+			Time: time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	for _, p := range []Point{site(14, "bad_authz", 29), site(15, "approved", 89)} {
+		if _, err := o.Write(context.Background(), []Point{p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.state) != 1 {
+		t.Fatalf("the republish holds %d series of one site, want 1: %v", len(o.state), o.state)
+	}
+	for _, p := range o.state {
+		if n, _ := numeric(p.Fields["cert_days_left"]); n != 89 {
+			t.Errorf("the series republished says %v days left, want the renewal's 89", p.Fields["cert_days_left"])
+		}
+		if _, isLabel := p.Tags["cert_state"]; isLabel {
+			t.Errorf("the certificate's state is a label of the gauge: %v", p.Tags)
+		}
+	}
+}
+
 // otlpCollector is a metrics endpoint that counts requests, keeps the service
 // name each one reported, and answers every request with status.
 type otlpCollector struct {

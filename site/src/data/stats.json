@@ -1,11 +1,11 @@
 {
-  "measurements": 114,
+  "measurements": 115,
   "families": 37,
   "groups": 8,
   "sinks": 11,
   "dashboards": 5,
-  "panels": 174,
+  "panels": 175,
   "promUnanswered": 29,
-  "renamedIn": 86,
+  "renamedIn": 87,
   "accountWide": 20
 }

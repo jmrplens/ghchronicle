@@ -1410,7 +1410,9 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 // owner can change in place, would leave the series of its old value beside
 // the new one with its numbers frozen: gh_org_app with its selection of
 // repositories as a label drew the app twice once it moved from selected to
-// all. A count may carry one, since its running total is the history.
+// all, and gh_pages with its certificate's state would have listed a renewed
+// site twice, once with its old alarm. A count may carry one, since its
+// running total is the history.
 func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
 	for m, r := range promRules {
 		if r.mode == keepLast && (len(r.labels) > 0 || len(r.flags) > 0) {

@@ -45,7 +45,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 113               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 115               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -288,10 +288,11 @@ handful of scopes are worth understanding rather than just granting.
 
     - **Fine-grained**
 
-      Read access to the repositories, including the repository permission
-      Administration, which traffic needs, plus the account permissions for
-      followers, gists, packages, plan, Git SSH keys, SSH signing keys and
-      GPG keys.
+      Read access to the repositories, including the repository permissions
+      Administration, which traffic needs, and Secrets, Dependabot secrets,
+      Environments and Pages, which the inventory needs, plus the account
+      permissions for followers, gists, packages, plan, Git SSH keys, SSH
+      signing keys and GPG keys.
 
 3. Put it where the process can read it, and nowhere else.
 
@@ -321,6 +322,16 @@ push to the repository, and a fine-grained token also needs the
 a token that lacks either gets a 403 for that repository. The collector records
 that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
+
+Secrets are the same kind of grant. GitHub lists a repository's secrets, and
+those of each of its deployment environments, only to a collaborator. A classic
+token needs `repo` for them and for the Pages site, and a fine-grained token
+needs, each read, the
+[repository permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+Secrets and Dependabot secrets for the repository's own, Actions to list its
+environments, Environments for their secrets, and Pages for the site. A token
+without one gets a 403, which writes no row of what it refused and is asked
+again a day later.
 
 > **Unavailable is not an error**
 >

@@ -993,7 +993,9 @@ func posture(b *builder) []Panel {
 					"age_days until somebody rotates the secret, so the gap between the two " +
 					"columns is the only evidence a credential was ever replaced. The names " +
 					"are public already, written in the workflow that reads them; the values " +
-					"never leave GitHub.",
+					"never leave GitHub. An environment's secrets are kind environment and " +
+					"named environment:secret, since one name can be held by two environments; " +
+					"they reach only a job that deploys to that environment.",
 				Overrides: []any{
 					width("Kind", 110), width("Secret", 160),
 					unitOf("Age", "d", 100), unitOf(securityLastRotated, "d", 120),

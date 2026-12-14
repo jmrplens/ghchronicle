@@ -13585,7 +13585,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub.",
+          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub. An environment's secrets are kind environment and named environment:secret, since one name can be held by two environments; they reach only a job that deploys to that environment.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -18308,7 +18308,7 @@
         "x": 0,
         "y": 718
       },
-      "id": 176,
+      "id": 177,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -20067,6 +20067,253 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left. Prometheus keeps each site's numbers alone: the Domain, the Certificate's state and the Build are text that changes in place, which as labels would list a renewed site twice, once with the old state. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Expires in"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Certificate"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "orange",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "(none)": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "none"
+                          },
+                          "approved": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "approved"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "HTTPS"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "off"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "on"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "off"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "on"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Build"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 762
+          },
+          "id": 168,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": false,
+                "displayName": "Expires in"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (full_name, repo) (github_pages_pages{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (full_name, repo) (github_pages_cert_days_left{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (full_name, repo) (github_pages_https_enforced{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            }
+          ],
+          "title": "Pages sites",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value #A": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value #B": "Expires in",
+                  "Value #C": "HTTPS",
+                  "repo": "Repository"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Expires in": 1,
+                  "HTTPS": 2,
+                  "Repository": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
           "description": "The keys that sign and open everything. Two of the SSH keys here have never been used at all, and the expiry of the GPG key is the kind of date nobody remembers until the signatures stop verifying. An SSH signing key has no use to show, since GitHub serves no last use for one. All of them are managed in one place, the keys settings, which is where every row links. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
@@ -20086,9 +20333,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 769
           },
-          "id": 168,
+          "id": 169,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20207,9 +20454,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 769
           },
-          "id": 169,
+          "id": 170,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -20295,9 +20542,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 769
+            "y": 776
           },
-          "id": 170,
+          "id": 171,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20365,9 +20612,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 769
+            "y": 776
           },
-          "id": 171,
+          "id": 172,
           "options": {
             "content": "**Not available from Prometheus.** In the InfluxDB dashboard this panel shows the repositories whose visibility, archived flag, default branch, license or main language changed inside the range, counted as distinct values per repository.\n\nThose are labels on a gauge, and a change of label is a new series rather than a value: counting distinct label values over a range is `count(count by (visibility) (...))`, which cannot be grouped per repository and per label at once.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -20494,9 +20741,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 776
+            "y": 783
           },
-          "id": 172,
+          "id": 173,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20668,9 +20915,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 776
+            "y": 783
           },
-          "id": 173,
+          "id": 174,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20760,9 +21007,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 788
+            "y": 795
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "legend": {
               "displayMode": "list",
@@ -20872,9 +21119,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 788
+            "y": 795
           },
-          "id": 175,
+          "id": 176,
           "interval": "1d",
           "maxDataPoints": 100,
           "options": {
@@ -20925,9 +21172,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 796
+        "y": 803
       },
-      "id": 187,
+      "id": 188,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -21053,9 +21300,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 797
+            "y": 804
           },
-          "id": 177,
+          "id": 178,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -21309,9 +21556,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 801
+            "y": 808
           },
-          "id": 178,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21571,9 +21818,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 801
+            "y": 808
           },
-          "id": 179,
+          "id": 180,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21752,9 +21999,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 811
+            "y": 818
           },
-          "id": 180,
+          "id": 181,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21903,9 +22150,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 819
+            "y": 826
           },
-          "id": 181,
+          "id": 182,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22084,9 +22331,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 819
+            "y": 826
           },
-          "id": 182,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22331,9 +22578,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 829
+            "y": 836
           },
-          "id": 183,
+          "id": 184,
           "options": {
             "colorMode": "none",
             "graphMode": "none",
@@ -22531,9 +22778,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 833
+            "y": 840
           },
-          "id": 184,
+          "id": 185,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22680,9 +22927,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 840
+            "y": 847
           },
-          "id": 185,
+          "id": 186,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -22991,9 +23238,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 850
+            "y": 857
           },
-          "id": 186,
+          "id": 187,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -23110,9 +23357,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 859
+        "y": 866
       },
-      "id": 192,
+      "id": 193,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -23143,9 +23390,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 860
+            "y": 867
           },
-          "id": 188,
+          "id": 189,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -23198,9 +23445,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 860
+            "y": 867
           },
-          "id": 189,
+          "id": 190,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23386,9 +23633,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 871
+            "y": 878
           },
-          "id": 190,
+          "id": 191,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -23531,9 +23778,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 871
+            "y": 878
           },
-          "id": 191,
+          "id": 192,
           "options": {
             "cellHeight": "sm",
             "footer": {

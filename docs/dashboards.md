@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 173 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 173 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 173 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 173 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 173 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 175 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 175 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 175 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 175 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 175 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 173 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 175 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -38,14 +38,14 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
 | Releases | 4 | 4 | 3 | 4 | 2 | 4 |
-| Security | 18 | 18 | 18 | 14 | 14 | 18 |
+| Security | 19 | 19 | 19 | 15 | 15 | 19 |
 | Cost | 8 | 8 | 8 | 8 | 7 | 8 |
 | Organizations | 10 | 10 | 10 | 7 | 10 | 10 |
 | Activity | 9 | 9 | 9 | 7 | 7 | 9 |
-| Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
+| Inventory | 17 | 17 | 16 | 16 | 15 | 17 |
 | Profile and sponsorship | 10 | 10 | 10 | 10 | 10 | 10 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **171** | **171** | **165** | **157** | **142** | **171** |
+| **Total** | **173** | **173** | **167** | **159** | **144** | **173** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and seventy four panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and seventy five panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy four panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy five panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1023,8 +1023,11 @@ Reads `gh_release` and `gh_release_asset`.
 Open Dependabot, code scanning and secret scanning alerts, the breakdowns by
 severity and by ecosystem, open alerts over time, the feature table, and the
 time taken to resolve an alert by severity. Under those, the oldest open
-alerts, the secret scanning alerts, the security settings, the default code scanning setup, the workflow token permissions and
-the secrets with when each was last rotated. At the foot, the security
+alerts, the secret scanning alerts, the security settings, the default code
+scanning setup, the workflow token permissions and the secrets with when each
+was last rotated, a deployment environment's among them as kind `environment`,
+named `environment:secret` since one name can be held by two environments. At
+the foot, the security
 advisories in both directions: the ones of these repositories, reports received
 and the maintainers' own, and the ones this account reported in other people's.
 
@@ -1347,8 +1350,8 @@ Reads `gh_event`, `gh_notification`, `gh_external_contribution`,
 
 Code by language, the community profile score per repository, the repository
 table, the topics, the packages, the gists, and the container tags with the
-moment each was published. Under those, the repository settings, the account
-keys, the social accounts, the configuration changes, the policy files, the
+moment each was published. Under those, the repository settings, the Pages
+sites, the account keys, the social accounts, the configuration changes, the policy files, the
 Dependabot ecosystems, and the dependencies by licence, by ecosystem and as
 they changed.
 
@@ -1371,7 +1374,12 @@ the InfluxDB, PostgreSQL and Prometheus dashboards; Graphite and Elasticsearch
 cannot join two measurements in one panel and keep the API's flag, saying so.
 The settings table is the same idea for what a repository allows, and
 `codeowners_errors` is the entry in it that fails silently, since a broken
-CODEOWNERS file stops requesting reviews and says nothing. The account keys
+CODEOWNERS file stops requesting reviews and says nothing. "Pages sites" lists
+each repository's GitHub Pages site by how soon its certificate expires: a
+project site is served under the account site's domain and repeats its
+certificate, so one renewal GitHub cannot make shows on every site under it,
+which on 2026-12-14 was the account site's, in state `bad_authz` with 29 days
+left. The account keys
 table is where an SSH key that has never been used shows up, and where the
 expiry of the key that signs every commit is written down; an SSH signing key
 is listed with neither, since GitHub serves no last use for one. Graphite,
@@ -1387,7 +1395,7 @@ counts distinct `repo_id` values, which is the only way to tell a rename from a
 new repository, because GitHub publishes no rename history at all.
 
 Reads `gh_repo`, `gh_repo_language`, `gh_repo_community`, `gh_repo_topic`,
-`gh_repo_policy`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
+`gh_repo_policy`, `gh_pages`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
 `gh_social_account`, `gh_policy_file`, `gh_dependabot_ecosystem`,
 `gh_dependency`, `gh_dependency_license` and `gh_dependency_change`.
 

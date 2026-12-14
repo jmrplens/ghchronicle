@@ -1,0 +1,24 @@
+{
+  "url": "https://api.github.com/repos/jmrplens/arcane-mcp/pages",
+  "status": null,
+  "cname": null,
+  "custom_404": false,
+  "html_url": "http://docs.jmrp.io/arcane-mcp/",
+  "build_type": "workflow",
+  "source": {
+    "branch": "main",
+    "path": "/"
+  },
+  "public": true,
+  "protected_domain_state": null,
+  "pending_domain_unverified_at": null,
+  "https_certificate": {
+    "state": "bad_authz",
+    "description": "The ACME authorization is in a bad state. We need to start over.",
+    "domains": [
+      "docs.jmrp.io"
+    ],
+    "expires_at": "2027-01-12"
+  },
+  "https_enforced": false
+}

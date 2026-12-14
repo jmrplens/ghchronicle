@@ -504,6 +504,8 @@ func settingsAndKeys(b *builder) []Panel {
 			{"m", "Present"},
 		}, nil)
 
+	pagesGR, pagesGRtf, pagesES, pagesEStf := pagesSiteQueries(b)
+
 	return []Panel{
 		panel("table", "Repository settings", box{W: 24, H: 8, X: 0, Y: 35}, []Target{sqlT(
 			// Each repository's newest row, not the largest of each column over
@@ -547,7 +549,8 @@ func settingsAndKeys(b *builder) []Panel {
 			GRDesc: grRows,
 			ES:     polES, ESTF: polEStf,
 		}),
-		panel("table", "Account keys", box{W: 12, H: 7, X: 0, Y: 43}, []Target{sqlT(
+		pagesSites(pagesGR, pagesGRtf, pagesES, pagesEStf),
+		panel("table", "Account keys", box{W: 12, H: 7, X: 0, Y: 50}, []Target{sqlT(
 			// Each key's newest row. The row is a daily snapshot, so the least
 			// days since use over the range was the reading of the range's
 			// first day, a month short on a key nobody uses, and the most
@@ -589,7 +592,7 @@ func settingsAndKeys(b *builder) []Panel {
 		}),
 		// Eight bars and the rest folded: a license name can be a whole SPDX
 		// expression, and twelve of them in seven units of height were cut off.
-		panel("barchart", "Dependencies by license", box{W: 12, H: 7, X: 12, Y: 43}, []Target{sqlT(
+		panel("barchart", "Dependencies by license", box{W: 12, H: 7, X: 12, Y: 50}, []Target{sqlT(
 			otherRows(`SELECT license AS "License", SUM(packages) AS "Packages",`+
 				" ROW_NUMBER() OVER (ORDER BY SUM(packages) DESC, license) AS rn FROM ("+
 				"SELECT license, packages, ROW_NUMBER() OVER (PARTITION BY full_name, license"+
@@ -611,7 +614,7 @@ func settingsAndKeys(b *builder) []Panel {
 			GR: licGR, GRTF: licGRtf,
 			ES: licES, ESTF: licEStf, ESDesc: esUnfolded(12, "licenses", "bar"),
 		}),
-		panel("table", "Social accounts", box{W: 12, H: 7, X: 0, Y: 50}, []Target{sqlT(
+		panel("table", "Social accounts", box{W: 12, H: 7, X: 0, Y: 57}, []Target{sqlT(
 			`SELECT provider AS "Provider", url AS "URL" FROM (` +
 				"SELECT provider, url, ROW_NUMBER() OVER (PARTITION BY provider" +
 				" ORDER BY time DESC) AS rn FROM gh_social_account" +
@@ -630,7 +633,7 @@ func settingsAndKeys(b *builder) []Panel {
 			GRDesc: "Graphite has no strings either, so this is presence by provider.",
 			ES:     socES, ESTF: socEStf,
 		}),
-		panel("table", "Configuration changes", box{W: 12, H: 7, X: 12, Y: 50}, []Target{sqlT(
+		panel("table", "Configuration changes", box{W: 12, H: 7, X: 12, Y: 57}, []Target{sqlT(
 			`SELECT repo AS "Repository",` +
 				` COUNT(DISTINCT visibility) AS "Visibility",` +
 				` COUNT(DISTINCT archived) AS "Archived",` +
@@ -667,6 +670,110 @@ func settingsAndKeys(b *builder) []Panel {
 			Overrides: []any{repoColumn(), linkOn("Repository")},
 		}),
 	}
+}
+
+// What the Pages table calls the two columns its overrides and its sort match.
+const (
+	inventoryCertificate = "Certificate"
+	inventoryExpiresIn   = "Expires in"
+)
+
+// pagesSiteQueries is the Pages table in the two stores that cannot run its
+// SQL.
+func pagesSiteQueries(b *builder) (gr []Target, grTF []any, es []Target, esTF []any) {
+	const pg = "gh_pages"
+	grT, grTF := gTbl(rowsOf(inventoryKeepLast+rp(pg, "cert_days_left")+")", gn(pg, "repo")),
+		"Repository", []col{{"lastNotNull", inventoryExpiresIn}})
+	// Each repository's newest document, its strings as buckets under it and
+	// its numbers as a max inside it, for the reasons Repository settings
+	// gives: a top_metrics panics the plugin over a string or a boolean and
+	// fails the frame over a field the document lacks, which cert_days_left
+	// is on a site with no certificate.
+	daysLeft := b.mMax("cert_days_left")
+	esT, esTF := esTbl(pg, append(b.tmRepo(500), b.newestDoc(), b.tmURL(),
+		b.tmNewest("domain", daysLeft), b.tmNewest("cert_state", daysLeft), b.tmNewest("build_type", daysLeft)),
+		[]any{daysLeft, b.mMax("https_enforced")},
+		[]named{
+			{inventoryRepoTerm, "Repository"},
+			{inventoryURLTerm, "Link"},
+			{"domain.keyword", "Domain"},
+			{"cert_state.keyword", inventoryCertificate},
+			{"build_type.keyword", "Build"},
+			{"d", inventoryExpiresIn},
+			{"h", "HTTPS"},
+		}, []string{ESF}, hideColumns(panelFullNameField, panelESTime))
+	return grT, grTF, esT, esTF
+}
+
+// pagesSites is each repository's GitHub Pages site as the newest daily read
+// found it, the certificate that expires soonest first.
+//
+// A row is a daily snapshot, so the SQL stores keep each repository's newest
+// row only when it is of the newest day the selection holds: a site switched
+// off stops being read and leaves the table the next day, where the newest
+// row in the range would have listed it for the rest of the range. The other
+// stores read each repository's newest row and say so.
+func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
+	return panel("table", "Pages sites", box{W: 24, H: 7, X: 0, Y: 43}, []Target{sqlT(
+		`SELECT repo AS "Repository", domain AS "Domain",` +
+			` cert_state AS "Certificate", cert_days_left AS "Expires in",` +
+			` CAST(https_enforced AS INT) AS "HTTPS", build_type AS "Build",` +
+			` url AS "Link" FROM (` +
+			"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn," +
+			" MAX(time) OVER () AS newest FROM gh_pages" + ciInRange + RF +
+			") x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name",
+	)}, &P{
+		Prom: []Target{
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_pages{%s})", PF), "A"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_cert_days_left{%s})", PF), "B"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_https_enforced{%s})", PF), "C"),
+		},
+		// The first query is the one gauge every site has, asked for and
+		// hidden, so a site with no certificate keeps its row with the
+		// expiry empty, as the SQL stores draw it.
+		PromTF: merged(map[string]string{
+			"repo":                  "Repository",
+			inventoryValueCol + "B": inventoryExpiresIn, inventoryValueCol + "C": "HTTPS",
+		}, []string{"owner", "full_name", "instance", "job", "__name__", inventoryValueCol + "A"}),
+		PromDesc: "Prometheus keeps each site's numbers alone: the Domain, the Certificate's " +
+			"state and the Build are text that changes in place, which as labels would list a " +
+			"renewed site twice, once with the old state.",
+		Opts: Opts{"sort_leading": inventoryExpiresIn},
+		Desc: "Each GitHub Pages site of these repositories as the newest daily read found it, " +
+			"the certificate that expires soonest first. A project site is served under the " +
+			"account site's domain and carries its certificate, so one renewal that fails shows " +
+			"on every site under it. A certificate GitHub cannot renew stays valid until it " +
+			"expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left.",
+		Overrides: []any{
+			unitOf(inventoryExpiresIn, "d", 110), certificateStates(), onOff("HTTPS", 90),
+			width("Build", 100), rowLinkOn("Repository", "Open the site"),
+		},
+		GR: gr, GRTF: grTF,
+		GRDesc: grRows + " Graphite keeps numbers alone, so of each site it keeps the days " +
+			"its certificate has left: the domain, the certificate's state and how the site " +
+			"is built are text it does not hold, and a site switched off keeps its last row.",
+		ES: es, ESTF: esTF,
+		ESDesc: "Elasticsearch reads each repository's newest document, so a site switched off " +
+			"keeps its last row for the range.",
+	})
+}
+
+// certificateStates colors a Pages certificate's state: approved is the one
+// GitHub renews by itself, none is a site under github.io, served on GitHub's
+// own certificate, and every other state is one to look at, since the
+// certificate stops being renewed while it lasts.
+func certificateStates() any {
+	return override(inventoryCertificate, []any{
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": "color", "value": map[string]any{"mode": "fixed", "fixedColor": "orange"}},
+		map[string]any{"id": "mappings", "value": []any{map[string]any{
+			"type": "value", "options": map[string]any{
+				"approved": map[string]any{"text": "approved", "color": "green", "index": 0},
+				noneValue:  map[string]any{"text": "none", "color": "text", "index": 1},
+			},
+		}}},
+		map[string]any{"id": panelWidthField, "value": 120},
+	})
 }
 
 // policyAndDependencies is the configuration files a repository carries and
@@ -812,7 +919,7 @@ func policyAndDependencies(b *builder) []Panel {
 	})
 
 	return []Panel{
-		panel("table", "Policy files", box{W: 12, H: 12, X: 0, Y: 57}, []Target{sqlT(policy)}, &P{
+		panel("table", "Policy files", box{W: 12, H: 12, X: 0, Y: 64}, []Target{sqlT(policy)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf("max by (full_name, repo, file) (github_policy_file_present{%s})", PF), "A"),
 				promTbl(fmt.Sprintf("max by (full_name, repo, file) (github_policy_file_changes{%s})", PF), "B"),
@@ -845,7 +952,7 @@ func policyAndDependencies(b *builder) []Panel {
 			ESDesc: "A url is written only for a file that is there, so the absent rows are " +
 				"kept by bucketing them under an empty one. " + esRange,
 		}),
-		panel("table", "Dependabot ecosystems", box{W: 12, H: 12, X: 12, Y: 57}, []Target{sqlT(ecosystems)}, &P{
+		panel("table", "Dependabot ecosystems", box{W: 12, H: 12, X: 12, Y: 64}, []Target{sqlT(ecosystems)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"max by (full_name, repo, ecosystem, interval) (github_dependabot_ecosystem_blocks{%s})", PF,
 			))},
@@ -875,7 +982,7 @@ func policyAndDependencies(b *builder) []Panel {
 			ES: ecoES, ESTF: ecoEStf,
 			ESDesc: esRange,
 		}),
-		panel("barchart", "Dependencies by ecosystem", box{W: 12, H: 7, X: 0, Y: 69},
+		panel("barchart", "Dependencies by ecosystem", box{W: 12, H: 7, X: 0, Y: 76},
 			[]Target{sqlT(packages)}, &P{
 				Prom: []Target{promTbl(fmt.Sprintf(
 					"topk(12, sum by (ecosystem) (github_dependency_packages{%s}))", PF,
@@ -890,7 +997,7 @@ func policyAndDependencies(b *builder) []Panel {
 				GR: packGR, GRTF: packGRtf,
 				ES: packES, ESTF: packEStf,
 			}),
-		panel("timeseries", "Dependency changes", box{W: 12, H: 7, X: 12, Y: 69},
+		panel("timeseries", "Dependency changes", box{W: 12, H: 7, X: 12, Y: 76},
 			[]Target{sqlTS(changes)}, &P{
 				Prom: []Target{
 					promq(fmt.Sprintf(`sum by (change) (github_dependency_change_packages{%s, change!=%q})`, PF, noneValue),

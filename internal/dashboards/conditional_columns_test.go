@@ -60,6 +60,7 @@ var conditionalColumns = []conditionalColumn{
 	{"amount_cents", "gh_sponsorship", "account.go", "the sponsorship names a tier"},
 	{"author_association", "gh_pull_request", "pulls.go", "GitHub sent one"},
 	{"can_approve_pr", "gh_org_policy", "orgs.go", "the organization answers its workflow token settings, which an owner alone may read"},
+	{"cert_days_left", "gh_pages", "repoinventory.go", "a Pages site has a certificate GitHub names an expiry for, which a site under github.io, served on GitHub's own certificate, never has"},
 	{"commits", "gh_contribution_repo", "account.go", "the contribution kind is commits"},
 	{"copilot_active", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
 	{"copilot_seats", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},

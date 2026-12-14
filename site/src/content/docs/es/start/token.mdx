@@ -25,10 +25,11 @@ cuantos permisos que conviene entender en vez de limitarse a concederlos.
         que esto recoge.
       </TabItem>
       <TabItem label="Fine-grained">
-        Acceso de lectura a los repositorios, incluido el permiso de
-        repositorio Administration, que es el que pide el tráfico, más los
-        permisos de cuenta para seguidores, gists, paquetes, plan, claves SSH de
-        Git, claves de firma SSH y claves GPG.
+        Acceso de lectura a los repositorios, incluidos los permisos de
+        repositorio Administration, que es el que pide el tráfico, y Secrets,
+        Dependabot secrets, Environments y Pages, que pide el inventario, más
+        los permisos de cuenta para seguidores, gists, paquetes, plan, claves
+        SSH de Git, claves de firma SSH y claves GPG.
       </TabItem>
     </Tabs>
 
@@ -62,6 +63,16 @@ un token fine-grained necesita además el
 un token al que le falte cualquiera de los dos recibe un 403 en ese
 repositorio. El colector lo anota como "no disponible" y sigue, que es por lo
 que el síntoma es un panel de tráfico vacío y no una pasada fallida.
+
+Los secretos son el mismo tipo de permiso. GitHub solo lista los secretos de un
+repositorio, y los de cada uno de sus entornos de despliegue, a un colaborador.
+Un token clásico necesita `repo` para ellos y para el sitio de Pages, y un token
+fine-grained necesita, todos de lectura, los
+[permisos de repositorio](https://docs.github.com/es/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+Secrets y Dependabot secrets para los del propio repositorio, Actions para
+listar sus entornos, Environments para los secretos de estos, y Pages para el
+sitio. Un token al que le falte uno recibe un 403, que no escribe ninguna fila
+de lo que rechazó y se vuelve a preguntar un día después.
 
 <Aside type="tip" title="No disponible no es un error">
   Todo lo que el token no puede ver se anota como no disponible y se salta. Un

@@ -117,32 +117,48 @@ func (s Settings) webhookPoints(ctx context.Context, c *ghapi.Client, repo Repo,
 	return points, nil
 }
 
+// environmentList is a repository's environments as GitHub lists them, the
+// one type both families that read the list decode it into. The client keeps
+// an answer under its URL and the shape of the type it was decoded into, so
+// Settings and RepoInventory asking the same URL into one type share one
+// cached answer and its validator, and the second of them is a free 304
+// until an environment changes.
+type environmentList struct {
+	TotalCount   int `json:"total_count"`
+	Environments []struct {
+		Name      string    `json:"name"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		HTMLURL   string    `json:"html_url"`
+		// An admin can deploy past every rule below unless this is off.
+		CanAdminsBypass bool `json:"can_admins_bypass"`
+		// Reviewers, wait timers and branch policies all arrive here.
+		// The count is what says whether an environment guards anything
+		// at all; the dedicated subendpoints repeat it for two requests
+		// per environment, which is why they are not called.
+		ProtectionRules []struct {
+			Type string `json:"type"`
+		} `json:"protection_rules"`
+		BranchPolicy *struct {
+			ProtectedBranches    bool `json:"protected_branches"`
+			CustomBranchPolicies bool `json:"custom_branch_policies"`
+		} `json:"deployment_branch_policy"`
+	} `json:"environments"`
+}
+
+// environmentsOf reads the list, through m when the caller remembers
+// refusals and straight to the client when m is nil.
+func environmentsOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo) (environmentList, error) {
+	var envs environmentList
+	_, _, err := m.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/environments", &envs, "")
+	return envs, err
+}
+
 // environmentPoints reads the environments, which are a standing grant of
 // access and worth seeing go stale.
 func environmentPoints(ctx context.Context, c *ghapi.Client, repo Repo, base map[string]string, now time.Time) ([]sink.Point, error) {
-	var envs struct {
-		TotalCount   int `json:"total_count"`
-		Environments []struct {
-			Name      string    `json:"name"`
-			CreatedAt time.Time `json:"created_at"`
-			UpdatedAt time.Time `json:"updated_at"`
-			HTMLURL   string    `json:"html_url"`
-			// An admin can deploy past every rule below unless this is off.
-			CanAdminsBypass bool `json:"can_admins_bypass"`
-			// Reviewers, wait timers and branch policies all arrive here.
-			// The count is what says whether an environment guards anything
-			// at all; the dedicated subendpoints repeat it for two requests
-			// per environment, which is why they are not called.
-			ProtectionRules []struct {
-				Type string `json:"type"`
-			} `json:"protection_rules"`
-			BranchPolicy *struct {
-				ProtectedBranches    bool `json:"protected_branches"`
-				CustomBranchPolicies bool `json:"custom_branch_policies"`
-			} `json:"deployment_branch_policy"`
-		} `json:"environments"`
-	}
-	if _, _, err := c.GetJSON(ctx, repoPathPrefix+repo.FullName+"/environments", &envs, ""); err != nil {
+	envs, err := environmentsOf(ctx, c, nil, repo)
+	if err != nil {
 		return nil, err
 	}
 	day := now.UTC().Truncate(24 * time.Hour)

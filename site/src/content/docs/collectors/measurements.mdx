@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-One hundred and fourteen measurements. Each row says how a point is dated, because that is
+One hundred and fifteen measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ## How to read the tables
@@ -221,7 +221,7 @@ panel, which is the place to copy from.
 
 ### Every measurement, alphabetically
 
-One hundred and fourteen, each link landing on the table it is in.
+One hundred and fifteen, each link landing on the table it is in.
 
 [`gh_account`](#account) · [`gh_account_total`](#account) ·
 [`gh_achievement`](#account) · [`gh_achievement_progress`](#account) ·
@@ -265,6 +265,7 @@ One hundred and fourteen, each link landing on the table it is in.
 [`gh_org_premium_request_usage`](#organizations) ·
 [`gh_org_secret`](#organizations) ·
 [`gh_package`](#account) · [`gh_package_version`](#account) ·
+[`gh_pages`](#configuration-and-delivery) ·
 [`gh_pinned_item`](#account) · [`gh_policy_file`](#configuration-and-delivery) ·
 [`gh_premium_request_usage`](#cost) · [`gh_profile_flag`](#account) · [`gh_pull_request`](#development) ·
 [`gh_pull_request_review`](#development) ·
@@ -878,11 +879,21 @@ listing, is written either way.
 | `gh_security_feature`         | now                                               | `feature`                                                       | `enabled`, `open_alerts`, `alerts`, `url`                                                                                                                                                                                                                                                             |
 | `gh_security_setting`         | now                                               | `setting`, `status`                                             | `enabled`, `enforced_by_owner`                                                                                                                                                                                                                                                                                             |
 | `gh_code_scanning_setup`      | daily                                             | `state`, `query_suite`, `schedule`                              | `setups`, `languages`, `days_since_change`                                                                                                                                                                                                                                                            |
-| `gh_secret`                   | daily                                             | `kind` (actions, dependabot), `secret`                          | `secrets`, `age_days`, `days_since_rotation`                                                                                                                                                                                                                                                          |
+| `gh_secret`                   | daily                                             | `kind` (actions, dependabot, environment), `secret`             | `secrets`, `age_days`, `days_since_rotation`, `environment`                                                                                                                                                                                                                                           |
 | `gh_actions_policy`           | daily                                             | `permissions`                                                   | `policies`, `can_approve_pr`                                                                                                                                                                                                                                                                          |
 | `gh_repo_advisory`            | dated, when published or closed; daily while open | `ghsa`                                                          | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `submitted`, `reporter`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                                                                                  |
 | `gh_advisory_reported`        | dated, when published or closed; daily while open | `ghsa`, `user`                                                  | `advisory_state`, `severity`, `cvss`, `cvss_v4`, `comments`, `credits`, `authored`, `credit`, `credit_state`, `seconds_open`, `seconds_to_publish`, `seconds_to_close`, `summary`, `cve`, `cwes`, `ecosystems`, `packages`, `url`                                                                     |
 | `gh_advisory_fix`             | dated, when merged or closed; daily while open    | `ghsa`, `number`, `user`                                        | `fix_state`, `merged`, `seconds_open`, `seconds_to_merge`, `read_from`, `title`, `url`                                                                                                                                                                                                                |
+
+`gh_secret` is every secret a collected repository holds, in its Actions and
+Dependabot stores and in each of its deployment environments, which reach only
+a job that deploys to that environment. An environment's secret has `kind`
+`environment` and is named `<environment>:<secret>`, because one name can be held
+by two environments of one repository: on 2026-12-14 one repository here held
+`CLOUDFLARE_API_TOKEN` in two, created three days apart. A secret's name holds
+only letters, digits and underscores, so the last colon always separates the
+two. The environment is the field `environment` as well, on those rows only,
+so a SQL store groups by it without splitting the name.
 
 Two analyses of one tool, version, ref and category in the same second are one
 `gh_code_scanning_analysis` row, `analyses` counting them, `results` their sum
@@ -1553,6 +1564,7 @@ guessed at, so a good part of the rows carry no link.
 | `gh_policy_file`          | dated, when the path last changed       | `file` (dependabot, codeowners, security, funding)                 | `present`, `bytes`, `changes`, `path`, `blocks`, `ecosystems`, `url`                                                                                                                                                                                                                                                                                                                                                                                              |
 | `gh_dependabot_ecosystem` | dated, when dependabot.yml last changed | `ecosystem`, `interval`                                            | `blocks`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_environment`          | daily                                   | `environment`                                                      | `environments`, `days_since_change`, `age_days`, `protection_rules`, `has_branch_policy`, `protected_branches`, `custom_branch_policies`, `can_admins_bypass`, `url`                                                                                                                                                                                                                                                                                              |
+| `gh_pages`                | daily                                   |                                                                    | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `url`                                                                                                                                                                                                                                                                                                          |
 | `gh_deploy_key`           | daily                                   | `key`, `read_only`                                                 | `keys`, `days_since_use`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_repo_policy`          | now                                     |                                                                    | `security_policy`, `forking_allowed`, `discussions`, `issues`, `wiki`, `sponsorships`, `blank_issues`, `auto_merge`, `delete_branch_on_merge`, `merge_commit`, `rebase_merge`, `squash_merge`, `funding_links`, `issue_templates`, `pull_request_templates`, `branch_protection_rules`, `codeowners`, `codeowners_errors`, `vulnerability_alerts`, `url`                                                                                                          |
 | `gh_repo_total`           | now                                     | `visibility`, `archived`, `fork`                                   | `commits`, `stars`, `forks`, `watchers`, `issues`, `issues_open`, `issues_closed`, `pulls`, `pulls_open`, `pulls_merged`, `pulls_closed`, `releases`, `discussions`, `labels`, `milestones`, `branches`, `tags`, `size_kb`, `repo_id`, `age_days`, `days_since_push`, `url`                                                                                                                                                                                       |
@@ -1561,6 +1573,22 @@ guessed at, so a good part of the rows carry no link.
 | `gh_dependency_change`    | now                                     | `change`, `ecosystem`                                              | `packages`, `vulnerable`, `base`, `head`                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_rate_limit`           | now                                     | `resource`                                                         | `limit`, `used`, `remaining`, `used_ratio`, `seconds_to_reset`, `own_cost`, `own_queries`                                                                                                                                                                                                                                                                                                                                                                         |
 | `gh_collector_family`     | now                                     | `family`, `scope` (family, repo), `reason`                         | `repos`, `failed`, `points`, `error`                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+`gh_pages` is each collected repository's GitHub Pages site, read only where
+the repository listing says there is one, as a daily snapshot: every value is a
+field, since a domain added, a build switched or a certificate renewed changes
+the site in place. `domain` is the host the site is served at, `cname` its own
+custom domain where it has one, and `build_type` `workflow` or `legacy`.
+`cert_state` is the state of the certificate GitHub provisions for a custom
+domain, `approved` once issued, and `(none)` for a site under github.io, which
+GitHub serves on its own certificate; `cert_domain` is the domains it covers and
+`cert_days_left` the whole days from the day of the read to its expiry, negative
+once it has expired. A project site is served under the account site's domain
+and GitHub repeats that site's certificate on it, so one renewal that fails
+shows on every site under it: on 2026-12-14 the account site's certificate here
+was `bad_authz`, a state GitHub does not renew from, with 29 days left, and
+ten project sites said the same. `status` is written only when GitHub sends it,
+which it did only for the account site.
 
 Webhooks fail silently. Measured, one hook had been answering 403 for
 seventy-eight of its last hundred deliveries and nothing anywhere said so.
@@ -2059,7 +2087,9 @@ merged and `additions`, `deletions` and `changed_files` on work elsewhere that
 is a pull request, which an account that has only opened issues in other
 people's repositories has never written, `state_reason` and `seconds_to_answer`
 on a discussion elsewhere that was closed, reopened or answered, and `language` on an upstream
-repository GitHub detected one in. Two more are worth naming, because the
+repository GitHub detected one in, `environment` on a secret of a deployment
+environment, and `cert_days_left` and `cert_domain` on a Pages site with a
+certificate, which a site under github.io never has. Two more are worth naming, because the
 tables above list them beside fields that are always there:
 `gh_dependabot_alert_item.dismissed_comment`, written only when whoever
 dismissed an alert typed a reason, and `gh_event.commits`, written only on a
