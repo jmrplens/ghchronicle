@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -286,26 +287,8 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			kind := it.Migration.Kind
-			blind := (kind == Instant || kind == Prune || kind == Reshape) && (st.Name == "sql" || st.Name == "telegraf")
-			byYes := movedOnlyByYes
-			switch kind {
-			case Prune:
-				byYes = prunedOnlyByYes
-			case Reshape:
-				byYes = reshapedOnlyByYes
-			}
-			switch {
-			case kind == Reshape && st.Name == "graphite":
-				if it.Status != Noted {
-					t.Errorf("%s in graphite is %s (%s) on a fresh install, want a note: it keeps the old shape",
-						it.Migration.ID, it.Status, it.Evidence)
-				}
-			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
-				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
-					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
-			case !blind && it.Status != NotNeeded:
-				t.Errorf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, st.Name, it.Status, it.Evidence)
+			if problem := freshProblem(st.Name, it); problem != "" {
+				t.Error(problem)
 			}
 		}
 	}
@@ -319,6 +302,30 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	if !strings.HasSuffix(out.String(), "8 pending, 1 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
+}
+
+// freshProblem is what is wrong with one item of a fresh install's plan in a
+// store, or nothing: a move, a prune and a reshape are pending by somebody's
+// word in the SQL file and Telegraf, which cannot be asked, a reshape is a
+// note in Graphite, which keeps the old shape, and every other item is not
+// needed.
+func freshProblem(store string, it Item) string {
+	kind := it.Migration.Kind
+	blind := (kind == Instant || kind == Prune || kind == Reshape) && (store == "sql" || store == "telegraf")
+	byYes := map[Kind]string{Instant: movedOnlyByYes, Prune: prunedOnlyByYes, Reshape: reshapedOnlyByYes}[kind]
+	switch {
+	case kind == Reshape && store == "graphite":
+		if it.Status != Noted {
+			return fmt.Sprintf("%s in graphite is %s (%s) on a fresh install, want a note: it keeps the old shape",
+				it.Migration.ID, it.Status, it.Evidence)
+		}
+	case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
+		return fmt.Sprintf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
+			"somebody's word", it.Migration.ID, store, it.Status, it.Evidence)
+	case !blind && it.Status != NotNeeded:
+		return fmt.Sprintf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, store, it.Status, it.Evidence)
+	}
+	return ""
 }
 
 // TestTheAlertsOfTwoEightAreBroughtAlong is the store 2.8.1 left: the
