@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento cuatro medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento cinco medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -231,7 +231,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento cuatro, y cada enlace cae en la tabla en la que está.
+Ciento cinco, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -290,7 +290,8 @@ Ciento cuatro, y cada enlace cae en la tabla en la que está.
 [`gh_ruleset_version`](#configuración-y-entrega) · [`gh_secret`](#seguridad) ·
 [`gh_security_feature`](#seguridad) · [`gh_security_setting`](#seguridad) ·
 [`gh_social_account`](#cuenta) · [`gh_sponsors_listing`](#cuenta) ·
-[`gh_sponsors_tier`](#cuenta) · [`gh_sponsorship`](#cuenta) ·
+[`gh_sponsors_activity`](#cuenta) · [`gh_sponsors_tier`](#cuenta) ·
+[`gh_sponsorship`](#cuenta) ·
 [`gh_star`](#estrellas-y-forks) · [`gh_star_day`](#estrellas-y-forks) ·
 [`gh_star_given`](#estrellas-y-forks) · [`gh_star_list`](#cuenta) ·
 [`gh_traffic`](#audiencia) ·
@@ -1127,7 +1128,7 @@ en ambos casos, y quedan completas tras un backfill.
 
 | Medida                     | Fechado                                        | Etiquetas                                        | Campos                                                                                                                                                                                                                                                                                    |
 | -------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_account`               | ahora                                          |                                                  | `followers`, `following`, `following_users`, `public_repos`, `gists`, `packages`, `projects`, `starred`, `watching`, `sponsors`, `sponsoring`, `account_age_days`, `pronouns`, `url`                                                                                                      |
+| `gh_account`               | ahora                                          |                                                  | `followers`, `following`, `following_users`, `public_repos`, `gists`, `packages`, `projects`, `starred`, `watching`, `sponsors`, `sponsoring`, `account_age_days`, `pronouns`, `private_repos`, `owned_private_repos`, `private_gists`, `disk_usage_kb`, `collaborators`, `two_factor`, `plan`, `url`                                                                                                      |
 | `gh_contributions_total`   | ahora                                          |                                                  | `calendar_total`, `commits`, `pull_requests`, `reviews`, `issues`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `url`                                                                                               |
 | `gh_contribution_day`      | fechado, un punto por día del calendario       |                                                  | `contributions`, `level`, `url`                                                                                                                                                                                                                                                           |
 | `gh_contribution_year`     | fechado, fin del año; el año en curso a diario | `year`                                           | `contributions`, `commits`, `issues`, `pull_requests`, `reviews`, `repositories`, `restricted`, `repos_with_commits`, `repos_with_issues`, `repos_with_pulls`, `repos_with_reviews`, `partial`                                                                                            |
@@ -1145,6 +1146,7 @@ en ambos casos, y quedan completas tras un backfill.
 | `gh_profile_flag`          | ahora                                          | `flag`                                           | `enabled`, `message`, `age_days`, `url`                                                                                                                                                                                                                                                   |
 | `gh_sponsorship`           | fechado, cuando se hizo el patrocinio          | `direction` (sponsor, maintainer), `sponsorable` | `sponsorship`, `active`, `one_time`, `privacy`, `tier`, `amount_cents`, `url`                                                                                                                                                                                                             |
 | `gh_sponsors_listing`      | ahora                                          |                                                  | `has_listing`, `listing_name`, `listing_public`, `listing_age_days`, `tiers`, `monthly_income_cents`, `next_payout_cents`, `next_payout_date`, `sponsor_spend_cents`, `lifetime_received_cents`, `sponsorships_received`, `goal_kind`, `goal_title`, `goal_target`, `goal_percent`, `url` |
+| `gh_sponsors_activity`     | fechado, cuando ocurrió la actividad           | `direction` (sponsor, maintainer), `action`      | `activities`, `party`, `party_id`, `tier`, `amount_cents`, `one_time`, `previous_tier`, `previous_amount_cents`, `privacy`, `payment_source`, `via_bulk`, `url` |
 | `gh_sponsors_tier`         | diario                                         | `tier`                                           | `tiers`, `price_cents`, `one_time`, `retired`, `age_days`, `url`                                                                                                                                                                                                                          |
 | `gh_star_list`             | diario                                         | `list`                                           | `lists`, `items`, `private`, `name`, `age_days`, `days_since_add`, `url`                                                                                                                                                                                                                  |
 | `gh_account_total`         | ahora                                          |                                                  | `pulls_opened`, `pulls_merged`, `pulls_open_now`, `pulls_merged_elsewhere`, `pulls_reviewed`, `issues_opened`, `issues_closed`, `issues_elsewhere`, `commented_elsewhere`, `commits`, `repositories`, `url`                                                                               |
@@ -1160,6 +1162,15 @@ invisible. Se guardan las dos: `following` es lo que enseña la página del
 perfil, `following_users` es el recuento de personas de la conexión. Cuando la
 petición del perfil falla, el recuento de la conexión rellena las dos, que es la
 señal de que no se llegó al perfil.
+
+`private_repos`, `owned_private_repos`, `private_gists`, `disk_usage_kb`,
+`collaborators`, `two_factor` y `plan` son privados: GitHub solo se los da a la
+propia cuenta, por `GET /user`, que la familia account pregunta en lugar de
+`GET /users/{login}` y de la que solo los lee cuando responde con el login
+configurado. Con un token de otra cuenta, o uno cuyos permisos no sirven un
+campo, ese campo falta, nunca es 0. `two_factor` es 1 o 0 y `plan` es el nombre
+del plan. No se escribe ningún correo, nombre ni otro texto personal. Un panel
+que los dibuja, el grupo _Private side_, se los enseña a quien pueda abrirlo.
 
 `versions` en un paquete es el recuento que declara el propio elemento del
 paquete, con el recorrido como respaldo. `tagged_versions` cuenta solo
@@ -1197,6 +1208,21 @@ recupera un patrocinio caducado. `sponsorable` es la otra parte, y es
 literalmente la palabra `private` cuando el patrocinio la oculta, en cuyo caso
 no se escribe URL en vez de inventarse una.
 
+`gh_sponsors_activity` fecha lo que le pasó a un patrocinio: `gh_sponsorship`
+dice si uno está activo y desde cuándo, y esta medida dice cuándo empezó, acabó
+y cambió. `action` es la actividad de GitHub en minúsculas: `new_sponsorship`,
+`cancelled_sponsorship`, `tier_change`, `refund`, `pending_change` y
+`sponsor_match_disabled`. Cada fila está en el instante de su actividad, y
+`previous_tier` y `previous_amount_cents` se escriben en un cambio de nivel. La
+otra parte es el campo `party`, literalmente la palabra `private` cuando el
+patrocinador se oculta, con el id de su cuenta en `party_id` y sin url en ese
+caso; un campo y nunca una etiqueta, así que un cambio de nombre o un
+patrocinador que se oculta después reescribe la fila en vez de añadir otra. Dos
+actividades de una misma acción en el mismo segundo, que es lo que hace un
+patrocinio en bloque, son una fila: `activities` las cuenta y `amount_cents` es
+su suma. Una pasada lee las cien más recientes, y un backfill el registro
+entero.
+
 `gh_sponsors_tier` es inventario estable, igual que una clave SSH. Fechar un
 nivel en su creación pondría los ocho en 2021, fuera de todo rango de dashboard,
 donde se leerían como "sin niveles"; anclados al inicio del día UTC convergen en
@@ -1213,6 +1239,24 @@ direcciona la página de la lista; el nombre visible es un campo. Si el slug
 sobrevive a un cambio de nombre no está verificado, porque comprobarlo exige
 renombrar una lista. Viaja en la consulta de cuenta que ya se pagaba: medido el
 2026-09-11, once listas con sus recuentos no añadieron nada a un coste de uno.
+
+`gh_contribution_day_repo` es el calendario partido por repositorio y día, y
+`gh_contribution_repo` de tipo `commits` el total de cada repositorio en el
+mismo último año. GraphQL da los días con commits de un repositorio de cien en
+cien, y el recolector lee todas las páginas: hasta 2.11.0 leía solo las cien
+primeras, lo que en esta cuenta dejó sin fecha 547, 317, 1.032 y 472 commits de
+2022 a 2025. `days` es cuántos días se leyeron y `commits_dated` cuántos commits
+llevan, igual a `commits` salvo que fallara una página. GraphQL además da como
+mucho cien repositorios por ventana, y deja fuera los menos activos sin error;
+una ventana que responde cien se vuelve a pedir en mitades, hasta un mes, así
+que los días de un repositorio más allá de los cien quedan fechados, y su
+total, que la ventana entera no da, falta, y se avisa una vez. Un día que
+GitHub deja de dar para un repositorio, porque su recuento bajó a 0, no se
+retira nunca.
+
+`gh_repo_created` lo escribe la pasada de la cuenta para su último año, y
+`history` para cada año desde la creación de la cuenta, de la misma conexión de
+cada año, así que una creación es una fila la escriba quien la escriba.
 
 `gh_contribution_day` es el único sitio donde los cuadrados verdes existen como
 datos. Con `every.families.history` puesto, llega hasta el año en que se creó

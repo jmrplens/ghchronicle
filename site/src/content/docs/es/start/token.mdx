@@ -50,7 +50,7 @@ cuantos permisos que conviene entender en vez de limitarse a concederlos.
 | Acceso de escritura al repositorio, y Administration (lectura) en un token fine-grained | El tráfico es un 403. GitHub solo muestra visitas y clones a quien puede hacer push al repositorio |
 | `security_events`                  | Las alertas de Dependabot y de code scanning parecen exactamente un repositorio con la función apagada |
 | `read:packages`                    | El registro de contenedores es invisible. Las versiones de paquete cuestan una llamada por paquete     |
-| `read:user`                        | Faltan seguidores, contribuciones, gists y cuentas sociales                                            |
+| `read:user`                        | Faltan seguidores, contribuciones, gists y cuentas sociales. Los números privados de `gh_account` (repositorios y gists privados, uso de disco, colaboradores, doble factor, plan) necesitan además un token de la propia cuenta; no está verificado cuál de `read:user` y los permisos de un token de grano fino sirve `plan` y `two_factor`, y un campo que no se sirve falta |
 | `read:org`                         | Los repositorios de una organización no se descubren                                                   |
 | `read:public_key`, `read:gpg_key`  | La familia `keys` no escribe nada, y no lo dice. Ningún otro permiso implica ninguno de los dos        |
 

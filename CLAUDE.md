@@ -699,7 +699,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 76 of the 105 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -1030,6 +1030,26 @@ Verified, so nobody spends an afternoon on it again:
   error. The default window ends on the viewer's local date. Bounds at other
   times than midnight answered inconsistently. Nor is the level the profile
   page's: 6 of 367 days, and 45 of the 365 of the 2025 view, differ.
+- A repository's commit days past the first hundred in one answer, or more
+  than a hundred repositories of one window. `commitContributionsByRepository`
+  lists a repository's days a hundred at a time, and its cursor is an offset,
+  base64 of the count of days before it, shared by every repository at that
+  depth: on 2026-12-14 the trailing year's first page ended at `"MTAw"`
+  ("100") for all five repositories with more, and asked again after it each
+  answered its own days 101 to 200, or none, at one point; two aliases of
+  `contributionsCollection` with two `after` values answered in one query at
+  cost 1. So `moreCommitDays` asks one page for every repository at once, of
+  the very window the first page was asked for, and stops on two cursors that
+  disagree. The repositories are not pageable: `maxRepositories` is 100 at
+  most and the least active past it are left out without an error (2026
+  answered 74), so a window at a hundred is asked again in halves that meet at
+  a UTC midnight, which shared no day on 2026-12-14 (32 repositories, 1 to 15
+  and 16 to 30 November, every total and day the sum of the halves').
+- The private numbers of `GET /user` to anyone but the account itself:
+  `total_private_repos`, `owned_private_repos`, `private_gists`, `disk_usage`
+  (KB), `collaborators`, `two_factor_authentication` and `plan` come only with
+  the account's own token, `GET /users/{login}` never carries them, and which
+  scopes serve `plan` and `two_factor_authentication` is not measured.
 - A ruleset's history past about 180 days. `rulesets/{id}/history` served a
   version 142 days old and not one 190 days old (2026-12-08), and the
   documentation of Enterprise Cloud says 180; 15 of production's 67 stored

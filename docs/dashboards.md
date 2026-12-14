@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 166 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 166 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 166 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 166 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 166 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 168 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 168 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 168 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 168 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 168 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 166 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 168 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -43,9 +43,9 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Organizations | 6 | 6 | 6 | 4 | 6 | 6 |
 | Activity | 9 | 9 | 9 | 7 | 7 | 9 |
 | Inventory | 16 | 16 | 15 | 15 | 14 | 16 |
-| Profile and sponsorship | 8 | 8 | 8 | 8 | 8 | 8 |
+| Profile and sponsorship | 10 | 10 | 10 | 10 | 10 | 10 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **164** | **164** | **158** | **151** | **136** | **164** |
+| **Total** | **166** | **166** | **160** | **153** | **138** | **166** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and sixty six panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and sixty eight panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and sixty six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and sixty eight panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
