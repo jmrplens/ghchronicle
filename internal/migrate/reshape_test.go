@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -480,6 +481,7 @@ func TestAReshapeLeftUnfinishedIsNeverFrozen(t *testing.T) {
 	withEntries(t, commitReshape)
 	in, _ := reshapeInput(t, oldCommits, oldCommits, nil)
 	in.Config.Every = config.Every{Families: map[string]string{"commits": "0"}}
+	in.Config.StateFile = filepath.Join(t.TempDir(), "state.json")
 	if err := in.Config.Validate(); err != nil {
 		t.Fatal(err)
 	}
