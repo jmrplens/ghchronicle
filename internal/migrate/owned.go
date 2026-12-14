@@ -88,9 +88,10 @@ func (in *Input) checkAccount(ctx context.Context, f *renameFound) {
 	case err != nil:
 		f.verdict, f.check = silent, fmt.Sprintf("GitHub did not answer for account %d, which is asked before "+
 			"anything is removed: %s", f.AccountID, oneLine(err.Error()))
-	case login == f.To:
+	// GitHub's logins are case-insensitive, and so is the comparison.
+	case strings.EqualFold(login, f.To):
 		f.verdict, f.check = confirmed, fmt.Sprintf("GitHub answers account %d as %s", f.AccountID, f.To)
-	case login == f.From:
+	case strings.EqualFold(login, f.From):
 		f.verdict, f.check = refused, fmt.Sprintf("GitHub serves account %d as %s again, so the rename went back "+
 			"and its rows are left as they are", f.AccountID, f.From)
 	default:

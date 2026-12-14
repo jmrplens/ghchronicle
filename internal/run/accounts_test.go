@@ -193,3 +193,55 @@ func TestAnAccountRenameChainReadsToTheLatestLogin(t *testing.T) {
 		}
 	}
 }
+
+// TestALoginInAnotherCaseIsTheSameAccount: GitHub's logins are
+// case-insensitive, so a configuration that spells the account's login in
+// another case names the same account: no rename is recorded, nothing is
+// refused, and the id is kept under GitHub's spelling, which is how the
+// account families tag the rows a rename would leave. A configuration edited
+// to follow a rename records it in GitHub's spelling too.
+func TestALoginInAnotherCaseIsTheSameAccount(t *testing.T) {
+	t.Parallel()
+	for _, recorded := range []string{"o", "O"} {
+		r, _ := accountGitHub(t, foundAs7, nil)
+		r.Cfg.Targets.User = "O"
+		r.State.AccountIDs[recorded] = 7
+		if err := r.CheckAccounts(t.Context()); err != nil {
+			t.Fatalf("recorded as %s: %v", recorded, err)
+		}
+		if len(r.State.AccountRenames) != 0 || len(r.State.AccountIDs) != 1 || r.State.AccountIDs["o"] != 7 {
+			t.Errorf("recorded as %s, configured as O: renames %+v, ids %v, want none and o", recorded,
+				r.State.AccountRenames, r.State.AccountIDs)
+		}
+	}
+
+	r, _ := accountGitHub(t, `{"data":{"u":{"id":"U_7","databaseId":7,"login":"o-new"}}}`, nil)
+	r.Cfg.Targets.User = "O-NEW"
+	r.State.AccountIDs["o"] = 7
+	if err := r.CheckAccounts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.State.AccountRenames) != 1 || r.State.AccountRenames[0].From != "o" ||
+		r.State.AccountRenames[0].To != "o-new" || r.State.AccountIDs["o-new"] != 7 {
+		t.Errorf("a configuration edited to follow a rename recorded %+v, ids %v, want o to o-new as GitHub "+
+			"spells it", r.State.AccountRenames, r.State.AccountIDs)
+	}
+
+	// Followed by its id under a configured login in another case: the
+	// rename is from the spelling on record.
+	r, _ = accountGitHub(t, notFoundAt, map[string]string{"7": "o-new"})
+	r.Cfg.Targets.User = "O"
+	r.State.AccountIDs["o"] = 7
+	if err := r.CheckAccounts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.State.AccountRenames) != 1 || r.State.AccountRenames[0].Key() != "account/7/o" {
+		t.Errorf("followed under another case: %+v", r.State.AccountRenames)
+	}
+
+	var s State
+	s.RecordAccountRename(AccountRename{Tag: "user", ID: 7, From: "o", To: "O"})
+	if len(s.AccountRenames) != 0 {
+		t.Errorf("a change of case alone was recorded as a rename: %+v", s.AccountRenames)
+	}
+}

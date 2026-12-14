@@ -210,7 +210,8 @@ type State struct {
 	// B to C.
 	Renames []Rename `json:"renames,omitempty"`
 	// AccountIDs is the GitHub id of the configured account and of each
-	// configured organization, by the login as configured: what the start
+	// configured organization, by the login as GitHub spells it, which a
+	// configured login matches whatever its case: what the start
 	// check holds GitHub's answer to (Runner.CheckAccounts). Kept at once,
 	// since it claims nothing about a store.
 	AccountIDs map[string]int64 `json:"account_ids,omitempty"`

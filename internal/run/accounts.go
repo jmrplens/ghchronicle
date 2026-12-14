@@ -72,9 +72,9 @@ func (r AccountRename) Rename() Rename {
 // of the round trip.
 func (s *State) RecordAccountRename(rn AccountRename) {
 	s.AccountRenames = slices.DeleteFunc(s.AccountRenames, func(old AccountRename) bool {
-		return old.ID == rn.ID && old.From == rn.To
+		return old.ID == rn.ID && strings.EqualFold(old.From, rn.To)
 	})
-	if rn.From == rn.To {
+	if strings.EqualFold(rn.From, rn.To) {
 		return
 	}
 	known := false
@@ -88,6 +88,23 @@ func (s *State) RecordAccountRename(rn AccountRename) {
 	if !known {
 		s.AccountRenames = append(s.AccountRenames, rn)
 	}
+}
+
+// recordedAccount is the id on record for a login, and the spelling it is
+// recorded under. GitHub's logins are case-insensitive (it answered
+// JMRPLENS/GHCHRONICLE as jmrplens/ghchronicle), so a configuration that
+// spells the login otherwise names the same account: the spelling recorded
+// first, then any other.
+func (s *State) recordedAccount(login string) (spelled string, id int64, known bool) {
+	if id, known = s.AccountIDs[login]; known {
+		return login, id, true
+	}
+	for _, k := range slices.Sorted(maps.Keys(s.AccountIDs)) {
+		if strings.EqualFold(k, login) {
+			return k, s.AccountIDs[k], true
+		}
+	}
+	return "", 0, false
 }
 
 // AccountRefusedError is a start refused because a configured login does not
@@ -241,7 +258,15 @@ func (r *Runner) answered(c configured, a *accountAnswer, now time.Time) error {
 	if c.tag == "user" && a.ID != "" {
 		r.accountNodeID = a.ID
 	}
-	recorded, known := r.State.AccountIDs[c.login]
+	// Recorded, and compared, as GitHub spells the login, which is how the
+	// rows a rename leaves are tagged by the account families that read the
+	// account itself; a configuration that spells it in another case names
+	// the same account, and changing only that is no rename.
+	login := a.Login
+	if login == "" {
+		login = c.login
+	}
+	spelled, recorded, known := r.State.recordedAccount(c.login)
 	switch {
 	case known && recorded != a.DatabaseID:
 		return &AccountRefusedError{fmt.Sprintf("%s %s is now account %d, not %d whose history this state file "+
@@ -249,26 +274,30 @@ func (r *Runner) answered(c configured, a *accountAnswer, now time.Time) error {
 			"series: set %s to that login, or start from another state file and stores to collect the new account",
 			setting(c.tag), c.login, a.DatabaseID, recorded, lookup(c.tag, recorded), recorded, setting(c.tag))}
 	case known:
+		if spelled != login {
+			delete(r.State.AccountIDs, spelled)
+			r.State.AccountIDs[login] = recorded
+		}
 		return nil
 	}
 	// Recorded under an older login: the configuration was edited to follow a
 	// rename the record has not seen, and the rows under the older login are
 	// that account's history.
 	for _, old := range slices.Sorted(maps.Keys(r.State.AccountIDs)) {
-		if r.State.AccountIDs[old] == a.DatabaseID && old != c.login {
+		if r.State.AccountIDs[old] == a.DatabaseID && !strings.EqualFold(old, login) {
 			r.State.RecordAccountRename(AccountRename{
-				Tag: c.tag, ID: a.DatabaseID, From: old, To: c.login, Found: now, By: "configured",
+				Tag: c.tag, ID: a.DatabaseID, From: old, To: login, Found: now, By: "configured",
 			})
 		}
 	}
-	r.State.AccountIDs[c.login] = a.DatabaseID
+	r.State.AccountIDs[login] = a.DatabaseID
 	return nil
 }
 
 // follow is a configured login GitHub no longer knows: followed by its id
 // when the record holds one.
 func (r *Runner) follow(ctx context.Context, c configured, now time.Time) error {
-	recorded, known := r.State.AccountIDs[c.login]
+	spelled, recorded, known := r.State.recordedAccount(c.login)
 	if !known {
 		return &AccountRefusedError{fmt.Sprintf("%s %s is no account GitHub knows; a renamed account keeps no "+
 			"redirect from its old login, and GET /user/{id}, or /organizations/{id}, with the account's id names the "+
@@ -292,7 +321,7 @@ func (r *Runner) follow(ctx context.Context, c configured, now time.Time) error 
 	r.Log.Warn(fmt.Sprintf("%s names %s, which GitHub now calls %s (id %d); set %s: %s", setting(c.tag), c.login,
 		current.Login, recorded, setting(c.tag), current.Login))
 	r.State.RecordAccountRename(AccountRename{
-		Tag: c.tag, ID: recorded, From: c.login, To: current.Login, Found: now, By: "configured",
+		Tag: c.tag, ID: recorded, From: spelled, To: current.Login, Found: now, By: "configured",
 	})
 	r.State.AccountIDs[current.Login] = recorded
 	if c.tag == "user" {
