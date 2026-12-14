@@ -1402,15 +1402,18 @@ range or, through OTLP with `repeat`, until the next restart.
 GitHub switches a feature off on its own too. Since 2026-12-08 it turns
 Dependabot alerts off on a repository with no push in a year and archives its
 alerts until the next push turns them back on (none paused here yet,
-2026-12-14). The list then answers as any switched off, so `gh_security_feature`
-is written with `enabled` false and 0 open, each `gh_dependabot_alert` group
-keeps its last count as its newest row until that leaves the range, and the
-alert items stay as they were stored. And since 2026-09-25 a Dependabot alert
-closed two or more years before is archived out of every list and every read,
-open ones and those closed since being kept, so a store holds it only if it was
-read before; a migration's refill does not read it back, and only an entry that
-carries its rows over from the copy it set aside keeps it. GitHub has announced
-the same archiving for the other alert types, each with sixty days' notice.
+2026-12-14). Its list is taken to answer as any switched off, so
+`gh_security_feature` is written with `enabled` false and 0 open, each
+`gh_dependabot_alert` group keeps its last count as its newest row until that
+leaves the range, and the alert items stay as they were stored. GitHub has
+also announced that from 2026-09-25 a Dependabot alert closed two or more years
+before is archived out of every list and every read, open ones and those closed
+since being kept. It is not seen yet: on 2026-12-14 an alert here fixed in
+November 2022 was still listed and read. Once it is, a store holds such an
+alert only if it was read before; a migration's refill does not read it back,
+and only an entry that carries its rows over from the copy it set aside keeps
+it. GitHub has announced the same archiving for the other alert types, each
+with sixty days' notice.
 
 `alerts` is not the same number for both features. For code scanning it is the
 repository's total: when the page comes back full it is the last page GitHub

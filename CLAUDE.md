@@ -16,10 +16,12 @@ The reason it exists: GitHub keeps almost nothing. Traffic is a rolling
 fourteen days, the event feed is the last three hundred events of the past
 thirty days, inbox notifications go after three months unless saved, job logs
 after the repository's retention period (ninety days by default), and from
-1 October 2026 workflow runs follow that same retention. A Dependabot alert
-closed two years before leaves the API from 25 September 2026, and from
-1 January 2027 the billing usage report serves the past 24 months only. If it
-is not collected while it is there, it is gone.
+1 October 2026 workflow runs follow that same retention. GitHub announced
+that a Dependabot alert closed two years before leaves the API from
+25 September 2026 (not seen yet: one fixed in November 2022 was still listed
+and read on 2026-12-14), and from 1 January 2027 the billing usage report
+serves the past 24 months only. If it is not collected while it is there, it
+is gone.
 
 ## Layout
 
@@ -185,14 +187,14 @@ only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
 left it as it was. Whole is about what GitHub lists, and GitHub lists no
 item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
-in any state, and since 2026-09-25 neither is one closed two years before,
-which GitHub moves to an archive the API does not serve. So an entry whose
-items GitHub can withdraw names in `Carry` the field each old tag became, and
-after the refill every row of an item it did not write again is read from the
-copy the clear set aside (`teardown.RowReader`, which reads only a copy named
-the way the clear names one) and written in the new shape through that store's
-sink alone. A carry that fails leaves the refill
-owed, and no copy is purged while its store owes the refill it backs. An entry
+in any state, and once GitHub's announced archiving reaches an account,
+neither is one closed two years before, which then goes to an archive the API
+does not serve. So an entry whose items GitHub can withdraw names in `Carry`
+the field each old tag became, and after the refill every row of an item it
+did not write again is read from the copy the clear set aside
+(`teardown.RowReader`, which reads only a copy named the way the clear names
+one) and written in the new shape through that store's sink alone. A carry
+that fails leaves the refill owed, and no copy is purged while its store owes the refill it backs. An entry
 whose items GitHub stops listing in the ordinary course, a star taken back,
 sets `CarryAll` as well: every row of the copy is written back before the walk,
 each copy recorded in the refill's `carried` once written, so a resumed refill
@@ -759,12 +761,14 @@ switched off as on. So a count that can reach zero owes a row of 0 when it does
 (`openByGroup`): a group of alerts that wrote nothing once its last one was
 fixed left its last count as the newest row. And a 0 is written only when what
 it counts was read to its end (`openAlerts`), or a refusal overwrites a true
-count. The one count a refusal leaves standing is GitHub's doing: since
-2026-12-08 it switches Dependabot alerts off on a repository with no push in a
-year, archiving them until the next push, and a list switched off answers 403
-(none paused here yet, 2026-12-14), so each group's last open count stays the
-newest row until the range passes it, and `gh_security_feature`, written
-`enabled` false with 0 open, is what says the feature went off. Archived
+count. So any refusal leaves each group's last open count standing as the
+newest row until the range passes it: a list of open alerts refused part way,
+and a feature switched off, by its owner or by GitHub, which since 2026-12-08
+switches Dependabot alerts off on a repository with no push in a year,
+archiving them until the next push. A list its owner switched off answers 403,
+and a paused one is taken to answer the same (none paused here yet,
+2026-12-14); either way `gh_security_feature`, written `enabled` false with 0
+open, is what says the feature went off. Archived
 repositories are the other trap. One set aside by the filter gets two rows
 from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL

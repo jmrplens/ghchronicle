@@ -17,7 +17,7 @@ three hundred events, and none older than thirty days. The
 drops every notification after three months, read or not, unless it was saved.
 [Job logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
 are deleted after ninety days by default, and since October 2026 the workflow
-runs go with them. A
+runs go with them. GitHub has announced that a
 [Dependabot alert closed two years ago](https://github.blog/changelog/2026-06-30-cloud-data-retention-policy-for-closed-security-alerts)
 leaves the API, and from January 2027 the
 [billing report](https://github.blog/changelog/2026-12-02-billing-usage-report-api-limited-to-the-past-24-months)
@@ -587,9 +587,10 @@ and, stopped half way, carries on from its checkpoint when run again. Three
 things no backfill reaches: traffic older than fourteen days, the event feed
 past its three hundred events or thirty days, and job logs older than ninety
 days, joined from 1 October 2026 by workflow runs past the repository's
-retention period. Nor does it reach a Dependabot alert closed two or more years
-before, which GitHub archives out of the API since 25 September 2026, or, from
-1 January 2027, the billing usage report past its last 24 months.
+retention period. Nor will it reach, from 1 January 2027, the billing usage
+report past its last 24 months, or a Dependabot alert closed two or more years
+before once GitHub archives it out of the API, as it announced from
+25 September 2026 (not seen yet on 2026-12-14).
 
 The walk, its checkpoint and its bound are on [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/).
 

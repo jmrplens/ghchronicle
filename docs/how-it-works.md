@@ -460,7 +460,7 @@ service name. Workflow jobs are therefore tagged `job_name`.
 
 ## Backfill
 
-One deliberate walk to the end of every surface, how far back it goes, and the five things no backfill can reach.
+One deliberate walk to the end of every surface, how far back it goes, the three things no backfill can reach, and two more GitHub has announced.
 
 Source: <https://docs.jmrp.io/ghchronicle/how/backfill/>
 
@@ -821,7 +821,7 @@ out of time on, and [the client asks it once
 more](https://docs.jmrp.io/ghchronicle/api/#an-answer-github-could-not-finish-is-asked-once-more)
 at the same size.
 
-> **Five things cannot be backfilled at any price**
+> **Three things cannot be backfilled at any price, and two soon will not be**
 >
 > No amount of waiting changes these, and they are the reason the project exists
 > at all.
@@ -838,11 +838,13 @@ at the same size.
 >   default, at most ninety on a public repository and up to four hundred on a
 >   private one, so a backfill after that date reaches only as far back as
 >   that setting.
-> - **A Dependabot alert closed two or more years ago is archived**, out of the
->   list and the API, since 25 September 2026. Open alerts and those closed
->   within two years stay; an administrator can download the archive as a CSV,
->   which ghchronicle does not read. GitHub has announced the same policy for the
->   other alert types, each with sixty days' notice.
+> - **A Dependabot alert closed two or more years ago is to be archived**, out of
+>   the list and the API, which GitHub announced from 25 September 2026. It is
+>   not seen yet: on 2026-12-14 an alert fixed in November 2022 was still listed
+>   and read here, so a backfill run now still reads it. Open alerts and those
+>   closed within two years stay; an administrator can download the archive as a
+>   CSV, which ghchronicle does not read. GitHub has announced the same policy
+>   for the other alert types, each with sixty days' notice.
 > - **The billing usage report serves the past 24 months** from 1 January 2027,
 >   as the AI credit report already does. A backfill of `billing` run before then
 >   keeps any older month GitHub still answers.

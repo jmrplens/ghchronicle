@@ -70,9 +70,18 @@ func TestStaleBranchesListsEachRepositorysNewestList(t *testing.T) {
 	// Only the stores that find each repository's newest list may say they do,
 	// and that list is a day's, which holds whatever every read of it listed.
 	newest := "Each repository's newest day in the range, which holds every branch any read of that day listed"
+	// A later read of the same day rewrites only what it lists, so what it no
+	// longer lists stays until a read on a later day moves the newest day:
+	// "until the next read" is wrong whenever that read is the same day's.
+	later := "stays until a read on a later day"
 	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
-		if desc, _ := mustPanel(t, rendered(t, store), "Stale branches")["description"].(string); !strings.Contains(desc, newest) {
+		desc, _ := mustPanel(t, rendered(t, store), "Stale branches")["description"].(string)
+		if !strings.Contains(desc, newest) {
 			t.Errorf("%s: Stale branches does not say it lists each repository's newest list: %q", store, desc)
+		}
+		if !strings.Contains(desc, later) || strings.Contains(desc, "until the next read") {
+			t.Errorf("%s: Stale branches does not say a branch the day's read no longer lists "+
+				"stays until a read on a later day: %q", store, desc)
 		}
 	}
 	for _, store := range []string{"graphite", "prometheus"} {

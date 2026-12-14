@@ -1120,17 +1120,19 @@ por OTLP con `repeat`, hasta el siguiente reinicio.
 GitHub también apaga una función por su cuenta. Desde el 2026-12-08 apaga las
 alertas de Dependabot de un repositorio sin un push en un año y archiva sus
 alertas hasta que el siguiente push las vuelve a encender (ninguno pausado aquí
-todavía, 2026-12-14). La lista responde entonces como cualquiera apagada, así
-que `gh_security_feature` se escribe con `enabled` a false y 0 abiertas, cada
-grupo de `gh_dependabot_alert` conserva su último recuento como fila más
+todavía, 2026-12-14). Se supone que su lista responde como cualquiera apagada,
+así que `gh_security_feature` se escribe con `enabled` a false y 0 abiertas,
+cada grupo de `gh_dependabot_alert` conserva su último recuento como fila más
 reciente hasta que sale del rango, y los elementos de alerta se quedan como se
-guardaron. Y desde el 2026-09-25 una alerta de Dependabot cerrada hace dos años
-o más se archiva fuera de toda lista y de toda lectura, mientras las abiertas y
-las cerradas después se conservan, así que un almacén la tiene solo si se leyó
-antes; el rellenado de una migración no la vuelve a leer, y solo una entrada que
-trae sus filas desde la copia que apartó la conserva. GitHub ha anunciado el
-mismo archivado para los demás tipos de alerta, cada uno con sesenta días de
-aviso.
+guardaron. GitHub también ha anunciado que desde el 2026-09-25 una alerta de
+Dependabot cerrada hace dos años o más se archiva fuera de toda lista y de toda
+lectura, mientras las abiertas y las cerradas después se conservan. Todavía no
+se ve: el 2026-12-14 una alerta de aquí corregida en noviembre de 2022 seguía
+listándose y leyéndose. Cuando se aplique, un almacén tendrá esa alerta solo si
+se leyó antes; el rellenado de una migración no la vuelve a leer, y solo una
+entrada que trae sus filas desde la copia que apartó la conserva. GitHub ha
+anunciado el mismo archivado para los demás tipos de alerta, cada uno con
+sesenta días de aviso.
 
 `alerts` no es el mismo número en las dos funciones. En code scanning es el
 total del repositorio: cuando la página vuelve llena es la última página que
