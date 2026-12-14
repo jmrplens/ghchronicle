@@ -1880,7 +1880,7 @@ misma forma.
 | `gh_org_billing_usage`   | fechado, por día | `org`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                                                            |
 | `gh_org_ai_credit_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
 | `gh_org_premium_request_usage` | fechado, por día | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
-| `gh_org_budget` | diario | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `url` |
+| `gh_org_budget` | diario | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `budgets`, `url` |
 
 Las cinco se escriben para cada organización de `targets.orgs` y para nada más:
 una organización en la que la cuenta solo trabaja no tiene fila, y sus
@@ -1936,7 +1936,11 @@ presupuesto de ámbito de repositorio le da una segunda fila ese único día.
 `amount` va en dólares enteros, o en licencias para un producto que se factura
 por licencia, `prevent_further_usage` es 1 cuando GitHub corta el gasto al llegar
 al importe, `alerting` es 1 cuando se avisa a alguien, y `alert_recipients` es a
-cuántos. Solo los propietarios de una organización pueden leerlo: a cualquier
+cuántos. Una organización cuya lista se lee hasta el final y no tiene ningún
+presupuesto escribe una fila ese día, todas las etiquetas `(none)`, `budgets` a 0
+y sin importe, para que el día en que se borra su último presupuesto siga siendo
+el más reciente, y los dashboards dejan fuera esa fila. Solo los propietarios
+de una organización pueden leerlo: a cualquier
 otro le responde 404, que se recuerda un día para que no se cobre cada hora, y la
 forma de la lista para la propia cuenta no existe en una cuenta personal (404,
 2026-12-14), así que nunca se pregunta. El 2026-12-14 kleidos-dev tenía cuatro,

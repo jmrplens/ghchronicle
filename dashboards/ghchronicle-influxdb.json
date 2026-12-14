@@ -15758,7 +15758,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT org AS \"Organization\", product AS \"Product\", scope AS \"Scope\", entity AS \"Applies to\", amount AS \"Budget\", prevent_further_usage AS \"Stops usage\", alerting AS \"Alerts\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_budget WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY org, product, scope, entity",
+              "rawSql": "SELECT org AS \"Organization\", product AS \"Product\", scope AS \"Scope\", entity AS \"Applies to\", amount AS \"Budget\", prevent_further_usage AS \"Stops usage\", alerting AS \"Alerts\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_budget WHERE $__timeFilter(time)) x WHERE time = newest AND budget \u003c\u003e '(none)' ORDER BY org, product, scope, entity",
               "refId": "A"
             }
           ],

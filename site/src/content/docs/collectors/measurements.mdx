@@ -1780,7 +1780,7 @@ per-model AI credits of days older than a sweep's two months, the same way.
 | `gh_org_billing_usage`   | dated, per day | `org`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                                                            |
 | `gh_org_ai_credit_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
 | `gh_org_premium_request_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
-| `gh_org_budget` | daily | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `url` |
+| `gh_org_budget` | daily | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `budgets`, `url` |
 
 All five are written for each organisation in `targets.orgs` and for nothing else:
 an organisation the account only works in has no row, and its repositories are
@@ -1834,7 +1834,11 @@ the budget is made; a repository renamed under a budget of repository scope
 gives it a second row for that one day. `amount` is in whole dollars, or in
 licences for a product billed by licence, `prevent_further_usage` is 1 when
 GitHub stops the spending at the amount, `alerting` is 1 when somebody is
-alerted, and `alert_recipients` is how many. Only an organisation's owners may
+alerted, and `alert_recipients` is how many. An organisation whose list is read
+to its end and holds no budget writes one row that day, every tag `(none)`,
+`budgets` 0 and no amount, so that the day its last budget is deleted is still
+its newest, and the dashboards leave that row out. Only an organisation's
+owners may
 read it: to anyone else it answers 404, remembered for a day so that it is not
 charged every hour, and the account's own form of the list does not exist for a
 personal account (404, 2026-12-14), so it is never asked. On 2026-12-14

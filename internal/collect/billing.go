@@ -590,6 +590,13 @@ const budgetPages = 50
 // cost no series of their own, and let a panel group by product without
 // reading a UUID. The entity is a name, so a repository renamed under a budget
 // of repository scope opens a second row for the one day.
+//
+// A list read to its end that holds no budget writes one row of its own, every
+// tag (none) and the field budgets at 0, so the day has a row: the panel reads
+// each organization's newest day as what it has now, and with nothing written
+// once the last budget was deleted, that newest day stayed the last one that
+// had budgets, drawn as current for good. The row carries no amount, so a store
+// that reads each budget's own newest amount never draws it.
 func (b Billing) budgets(ctx context.Context, c *ghapi.Client, org string, now time.Time) ([]sink.Point, error) {
 	day := now.UTC().Truncate(24 * time.Hour)
 	base := "/organizations/" + org + "/settings/billing/budgets"
@@ -638,6 +645,17 @@ func (b Billing) budgets(ctx context.Context, c *ghapi.Client, org string, now t
 		if !res.HasNextPage || len(res.Budgets) == 0 {
 			break
 		}
+	}
+	if len(seen) == 0 {
+		points = append(points, sink.Point{
+			Measurement: "gh_org_budget",
+			Tags: map[string]string{
+				"org": org, "budget": noneTag, "product": noneTag, "scope": noneTag, "entity": noneTag,
+			},
+			Fields: withURL(map[string]any{"budgets": 0},
+				githubPage("organizations", org, "settings", "billing", "budgets")),
+			Time: day,
+		})
 	}
 	return points, nil
 }

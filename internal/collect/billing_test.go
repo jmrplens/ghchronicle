@@ -2,6 +2,7 @@ package collect
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -481,6 +482,70 @@ func TestARefusedBudgetListWritesNothing(t *testing.T) {
 				t.Errorf("asked the refused list %d times in two passes, want once", n)
 			}
 		})
+	}
+}
+
+// TestAnOrganizationWithNoBudgetLeftWritesARowOfNone: the panel reads each
+// organization's newest day as its budgets now, so the day the last budget is
+// deleted owes a row, or the day before stays newest and its budgets are drawn
+// as current for good. The row says none, carries no amount for a store that
+// reads each budget's own newest amount, and is written only for a list read
+// to its end: a refusal says nothing about what the organization holds.
+func TestAnOrganizationWithNoBudgetLeftWritesARowOfNone(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	f.file("/organizations/acme/settings/billing/usage", "billing_usage_org.json")
+	f.file("/organizations/zeta/settings/billing/usage", "billing_usage_org.json")
+	f.handle("/organizations/acme/settings/billing/budgets", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"budgets":[],"has_next_page":false,"total_count":0}`))
+	})
+	f.status("/organizations/zeta/settings/billing/budgets", http.StatusNotFound, "Not Found")
+	points, err := Billing{Login: "octocat", Orgs: []string{"acme", "zeta"}, Months: 1}.Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	rows := only(t, points, "gh_org_budget")
+	if len(rows) != 1 {
+		t.Fatalf("got %d rows, want the one of the organization whose list was empty: %v", len(rows), rows)
+	}
+	none := rows[0]
+	want := map[string]string{"org": "acme", "budget": "(none)", "product": "(none)", "scope": "(none)", "entity": "(none)"}
+	if !maps.Equal(none.Tags, want) {
+		t.Errorf("tags = %v, want %v", none.Tags, want)
+	}
+	if day := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC); !none.Time.Equal(day) {
+		t.Errorf("stamped %s, want the day's snapshot instant %s", none.Time, day)
+	}
+	if none.Fields["budgets"] != 0 {
+		t.Errorf("budgets = %v, want 0", none.Fields["budgets"])
+	}
+	for _, field := range []string{"amount", "prevent_further_usage", "alerting", "alert_recipients"} {
+		if v, ok := none.Fields[field]; ok {
+			t.Errorf("the row of none carries %s = %v, which a store reading each budget's newest value would draw", field, v)
+		}
+	}
+
+	// A list with budgets writes no row of none beside them.
+	g := newFixtureServer(t)
+	g.file("/users/octocat/settings/billing/usage", "billing_usage.json")
+	g.file("/organizations/acme/settings/billing/usage", "billing_usage_org.json")
+	g.handle("/organizations/acme/settings/billing/budgets", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			g.write(w, "org_budgets_page2.json")
+			return
+		}
+		g.write(w, "org_budgets.json")
+	})
+	points, err = Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), g.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, points, "gh_org_budget") {
+		if p.Tags["budget"] == "(none)" {
+			t.Errorf("a row of none beside the budgets: %v", p)
+		}
 	}
 }
 

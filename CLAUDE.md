@@ -755,7 +755,10 @@ switched off as on. So a count that can reach zero owes a row of 0 when it does
 (`openByGroup`): a group of alerts that wrote nothing once its last one was
 fixed left its last count as the newest row. And a 0 is written only when what
 it counts was read to its end (`openAlerts`), or a refusal overwrites a true
-count. Archived repositories are the other trap. One set aside by the filter
+count. A table that reads an owner's newest snapshot day as its list owes the
+same when the list empties: an organization's budget list read to its end with
+none writes one row of `(none)` that the table leaves out (`gh_org_budget`).
+Archived repositories are the other trap. One set aside by the filter
 gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL
 stores let the first through with `RFA`, under All and only when it has a row

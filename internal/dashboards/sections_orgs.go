@@ -304,6 +304,12 @@ func orgPromByRepo(field, aggregation string) string {
 // under each organization. Graphite and Prometheus cannot find the newest day:
 // they read each budget's own newest value, and say so.
 //
+// An organization whose last budget was deleted writes one row of none that
+// day, every tag (none) and no amount, so its newest day is that row and the
+// table leaves it out: the SQL stores by its tag, Elasticsearch by the empty
+// Budget its bucket answers. Graphite and Prometheus read only the amounts,
+// which the row does not carry.
+//
 // The table does not join the bill. gh_org_billing_usage holds no table until
 // an organization's bill has a line, and a join naming a table that does not
 // exist would refuse the whole panel, so what was spent against a budget is
@@ -315,7 +321,8 @@ func orgBudgets(b *builder) Panel {
 		` entity AS "Applies to", amount AS "Budget", prevent_further_usage AS "Stops usage",` +
 		` alerting AS "Alerts", url AS "Link" FROM (` +
 		"SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + m +
-		" WHERE $__timeFilter(time)) x WHERE time = newest ORDER BY org, product, scope, entity"
+		" WHERE $__timeFilter(time)) x WHERE time = newest AND budget <> '" + noneValue + "'" +
+		" ORDER BY org, product, scope, entity"
 	grT, grTF := gTbl(rowsOf(gp(m, "amount"), gn(m, "org"), gn(m, "product"), gn(m, "scope"), gn(m, "entity")),
 		"Organization, product, scope, applies to", []col{{"lastNotNull", "Budget"}})
 	esT, esTF := esTbl(m, []any{
@@ -330,7 +337,7 @@ func orgBudgets(b *builder) Panel {
 		{"amount", "Budget"},
 		{"prevent_further_usage", "Stops usage"},
 		{"alerting", "Alerts"},
-	}, nil, hideColumns(panelESTime, "budget.keyword"))
+	}, nil, hideColumns(panelESTime, "budget.keyword"), keepsValue("Budget"))
 	return panel("table", "Organizations: budgets", box{W: 24, H: 6, X: 0, Y: 31}, []Target{sqlT(query)}, &P{
 		Desc: "Each organization's budgets as they are now, from its newest daily snapshot in the " +
 			"range: the product or SKU each one limits, whether it covers the organization, a " +
