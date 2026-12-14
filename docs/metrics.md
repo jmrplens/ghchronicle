@@ -64,13 +64,15 @@ other repository has its stars counted per day and nobody named (see
 [what GitHub will not give](https://docs.jmrp.io/ghchronicle/api/limits/)).
 
 **`forks`** collects who forked and when. The repository snapshot carries a
-fork count, which says how many but never when or by whom. The list is walked
-through REST on the first sweep of a fresh install and in a backfill; after
-that the newest hundred of every repository ride in the same kind of batch
-the stars do. A fork row is not static the way a star is: it carries the
-fork's own stars and how long since it was pushed, so a repository the batch
-reports holding more than a hundred forks is walked through REST as well,
-which refreshes those on up to five hundred forks as it always did.
+fork count, which says how many but never when or by whom. Only a repository
+whose listing counts a fork, or with forks remembered, is asked. GraphQL's list
+of each rides in the same kind of batch the stars do, and the REST list is read
+beside it on every pass, conditionally, up to five hundred forks: REST also
+names the forks of accounts GitHub hides, which GitHub's count, like GraphQL's
+list, leaves out. So each row says whether GitHub counts the fork, and a fork
+the state file remembers that a whole read of the REST list no longer finds is
+written once as gone (see
+[`gh_fork`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks)).
 
 ### Repositories
 
@@ -760,7 +762,7 @@ under the new name and gets a row there; the row under the old name, which
 deletion is seen only by a process whose state file listed the fork before,
 which the Action's does only when it is cached, and not in a repository past
 the walk's 500 forks, whose list is never read to its end: there no fork is
-written gone and none is remembered.
+written gone, and nothing new is remembered.
 
 ### Repositories
 

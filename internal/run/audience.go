@@ -118,7 +118,13 @@ func (r *Runner) forks(ctx context.Context, repo collect.Repo, now time.Time) ([
 		return pass.Points, err
 	}
 	// Kept at once, since remembering a fork claims nothing about a store.
-	r.State.ForkLists[key] = collect.ForkList{Read: now, Forks: pass.Memory}
+	// A list not read to its end leaves the memory as it was, and is still
+	// on record, which is what stops forksOwed asking about it again.
+	if pass.Whole {
+		list.Forks = pass.Memory
+	}
+	list.Read = now
+	r.State.ForkLists[key] = list
 	if len(pass.Gone) > 0 {
 		// A fork written as gone leaves the memory only once every sink took
 		// that row, so one a sink refused is written as gone again.

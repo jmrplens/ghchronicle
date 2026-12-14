@@ -237,8 +237,8 @@ func TestAForkOnlyGraphQLListsIsWritten(t *testing.T) {
 // deleted or renamed with its owner, and is written once with listed false and
 // every field it was last written with, since Elasticsearch replaces a
 // document whole. Only once the REST list was read to its end: a fork missing
-// from a list read in part is not known to be gone, and such a list keeps no
-// memory at all.
+// from a list read in part is not known to be gone, and such a list offers no
+// memory to keep, so the runner keeps the one it had.
 func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	t.Parallel()
 	notHidden := false
@@ -265,7 +265,7 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	if !gone.Time.Equal(erin.CreatedAt) {
 		t.Errorf("the gone fork is dated %s, want when it was made, %s", gone.Time, erin.CreatedAt)
 	}
-	if !slices.Equal(pass.Gone, []string{"erin/hello-world"}) || len(pass.Memory) != 4 {
+	if !slices.Equal(pass.Gone, []string{"erin/hello-world"}) || len(pass.Memory) != 4 || !pass.Whole {
 		t.Errorf("gone %v, memory %d, want erin gone and still remembered beside the three", pass.Gone, len(pass.Memory))
 	}
 
@@ -276,9 +276,9 @@ func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pass.Points) != 200 || len(pass.Gone) != 0 || len(pass.Memory) != 0 {
-		t.Errorf("a list past its bound wrote %d rows, %v gone and kept %d, want 200, none and nothing",
-			len(pass.Points), pass.Gone, len(pass.Memory))
+	if len(pass.Points) != 200 || len(pass.Gone) != 0 || len(pass.Memory) != 0 || pass.Whole {
+		t.Errorf("a list past its bound wrote %d rows, %v gone and kept %d, whole %v; want 200, none, nothing and not whole",
+			len(pass.Points), pass.Gone, len(pass.Memory), pass.Whole)
 	}
 }
 

@@ -95,11 +95,13 @@ func TestStarsAreBatchedOnceWalkedAndEveryForkListIsRead(t *testing.T) {
 // forkGitHub answers the forks family of the repositories of owner o: the
 // batch with the forks GraphQL lists of each, or a 500 when batchFails, and
 // each REST list with the forks REST lists of it. Every request is counted by
-// path, and the batch's query text kept.
+// path, and the batch's query text kept. restStatus, when set, is what every
+// REST list answers instead.
 type forkGitHub struct {
 	graphQL    map[string][]string
 	rest       map[string][]string
 	batchFails bool
+	restStatus int
 
 	mu      sync.Mutex
 	asked   map[string]int
@@ -156,6 +158,10 @@ func (g *forkGitHub) handler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if full, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/repos/"), "/forks"); ok {
+		if g.restStatus != 0 {
+			http.Error(w, `{"message":"refused"}`, g.restStatus)
+			return
+		}
 		var rows []string
 		for _, f := range g.rest[full] {
 			rows = append(rows, forkJSON(f, false))
@@ -295,6 +301,32 @@ func TestAGoneForkIsRememberedUntilEverySinkTookItsRow(t *testing.T) {
 	}
 	if remembers() {
 		t.Error("a fork whose gone row every sink took is still remembered")
+	}
+}
+
+// TestAForkListReadInPartKeepsWhatWasRemembered: a REST list GitHub refused
+// to show, or one past the walk's bound, says nothing of the forks it does not
+// hold, so the forks remembered of it stay, and the repository is on record.
+func TestAForkListReadInPartKeepsWhatWasRemembered(t *testing.T) {
+	t.Parallel()
+	// The REST list answers 404, so it is never read to its end.
+	g := &forkGitHub{graphQL: map[string][]string{"o/n": {"alice/n"}}, restStatus: http.StatusNotFound}
+	r := forksRunner(t, g, collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1})
+	erin := collect.ForkSeen{FullName: "erin/n", By: "erin", CreatedAt: time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)}
+	r.State.ForkLists["7"] = collect.ForkList{Forks: []collect.ForkSeen{erin}}
+	store := &kept{}
+	r.Sinks = []sink.Sink{store}
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	list, ok := r.State.ForkLists["7"]
+	if !ok || list.Read.IsZero() || len(list.Forks) != 1 || list.Forks[0].FullName != "erin/n" {
+		t.Errorf("fork list after a list read in part = %+v, want erin still remembered and the read on record", list)
+	}
+	for _, p := range store.rows("gh_fork") {
+		if p.Tags["by"] == "erin" {
+			t.Errorf("a list read in part wrote erin's fork as %v", p.Fields)
+		}
 	}
 }
 

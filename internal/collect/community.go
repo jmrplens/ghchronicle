@@ -75,9 +75,9 @@ type ForkSeen struct {
 }
 
 // ForkList is what the state file keeps of one repository's forks: when they
-// were last read, and every fork of a REST list read to its end. A list past
-// the walk's bound keeps no forks, since a fork missing from a list read in
-// part is not known to be gone.
+// were last read, and every fork of the last REST list read to its end. A list
+// read in part changes no fork of it, since a fork missing from such a list is
+// not known to be gone.
 type ForkList struct {
 	Read  time.Time  `json:"read"`
 	Forks []ForkSeen `json:"forks,omitempty"`
@@ -88,9 +88,15 @@ type ForkPass struct {
 	Points []sink.Point
 	// Memory is what the state file keeps of the repository from now on:
 	// every fork either list held, and every fork this pass wrote as gone,
-	// which leaves only once the row saying so reached every sink. Empty
-	// when the REST list was not read to its end.
+	// which leaves only once the row saying so reached every sink. Set only
+	// when Whole is.
 	Memory []ForkSeen
+	// Whole says the REST list was read to its end. A list that was not
+	// says nothing of a fork it does not hold, so the memory stays as the
+	// last whole read left it: a repository past the walk's 500 forks is
+	// never read whole and remembers nothing it did not before, and a list
+	// GitHub refused once does not cost the forks remembered of it.
+	Whole bool
 	// Gone is the full name of every remembered fork this pass wrote with
 	// listed false.
 	Gone []string
@@ -228,7 +234,7 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 		pass.Gone = append(pass.Gone, m.FullName)
 		pass.Points = append(pass.Points, forkPoint(m, repo, false))
 	}
-	pass.Memory = seen
+	pass.Memory, pass.Whole = seen, true
 	return pass, nil
 }
 

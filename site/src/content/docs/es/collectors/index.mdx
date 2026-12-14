@@ -64,14 +64,16 @@ administra; cualquier otro repositorio tiene sus estrellas contadas por día y a
 nadie nombrado (ver [lo que GitHub no da](/ghchronicle/es/api/limits/)).
 
 **`forks`** recoge quién hizo fork y cuándo. La instantánea del repositorio
-lleva un contador de forks, que dice cuántos pero nunca cuándo ni de quién. La
-lista se recorre por REST en la primera pasada de una instalación nueva y en un
-backfill; después los cien más nuevos de cada repositorio viajan en el mismo
-tipo de lote que las estrellas. Una fila de fork no es estática como una
-estrella: lleva las estrellas del propio fork y cuánto hace que recibió un push,
-así que un repositorio del que el lote informa que tiene más de cien forks se
-recorre también por REST, que refresca eso en hasta quinientos forks como
-siempre hizo.
+lleva un contador de forks, que dice cuántos pero nunca cuándo ni de quién. Solo
+se pregunta por un repositorio cuyo listado cuenta algún fork, o con forks
+recordados. La lista de GraphQL de cada uno viaja en el mismo tipo de lote que
+las estrellas, y la lista REST se lee a su lado en cada pasada, de forma
+condicional, hasta quinientos forks: REST nombra también los forks de cuentas
+que GitHub oculta, que la cuenta de GitHub, como la lista de GraphQL, deja
+fuera. Así cada fila dice si GitHub cuenta el fork, y un fork que el fichero de
+estado recuerda y que una lectura entera de la lista REST ya no encuentra se
+escribe una vez como desaparecido (ver
+[`gh_fork`](/ghchronicle/es/collectors/measurements/#estrellas-y-forks)).
 
 ## Repositorios
 
@@ -120,9 +122,9 @@ actualizaciones de dependencias por alguna de las dos vías?" en una pregunta qu
 los datos pueden responder.
 
 <Aside type="caution" title="Los webhooks fallan en silencio">
-  Medido, un hook llevaba respondiendo 403 en setenta y ocho de sus últimas
-  cien entregas y no había nada en ningún sitio que lo dijera. Solo se guarda
-  el host de la URL del webhook; la ruta suele llevar un secreto.
+  Medido, un hook llevaba respondiendo 403 en setenta y ocho de sus últimas cien
+  entregas y no había nada en ningún sitio que lo dijera. Solo se guarda el host
+  de la URL del webhook; la ruta suele llevar un secreto.
 </Aside>
 
 ## Desarrollo
