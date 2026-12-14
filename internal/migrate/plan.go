@@ -110,6 +110,9 @@ type Item struct {
 	// record it: the store answered a start's narrower question, or kept rows
 	// a later row of the same item can still come to replace.
 	provisional bool
+	// afterSettled says, of a Reshape entry that waits for a move, that the
+	// plan found the move applied or not needed in the store.
+	afterSettled bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -335,6 +338,7 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 		}
 		sp.Items = append(sp.Items, in.item(ctx, st, asker, sp.Server, m))
 	}
+	markAfterSettled(sp.Items)
 	if st.name == "influxdb" && st.reach == asked {
 		sp.Unwritten = in.unwritten()
 	}
@@ -492,6 +496,8 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 		held = in.instant(ctx, &it, st, asker, server, rec)
 	case m.Kind == Prune:
 		held = in.prune(ctx, &it, st, asker, server, rec, retargeted)
+	case m.Kind == Reshape:
+		held = in.reshape(ctx, &it, st, asker, server, rec, retargeted)
 	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
 	default:
@@ -578,13 +584,13 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 	}
 	when, applied := appliedOn(rec, m.ID)
 	if st.name == "influxdb" && in.Config != nil {
-		// Whole reads the move's own spool. A prune's or a rename's rewrite
-		// of the same table that set it aside leaves it short, or missing,
-		// and the rows its spool still holds come back where they were,
-		// on the second where nothing moved them: read as holding no row
-		// to move, a start would record the move not needed and send each
-		// item at its own instant beside them.
-		why, err := teardown.Unfinished(in.Config.RewriteFile(m.Measurement), m.Measurement)
+		// Whole reads the move's own spool. A prune's, a rename's or a
+		// reshape's rewrite of the same table that set it aside leaves it
+		// short, or missing, and the rows its spool still holds come back
+		// where they were, on the second where nothing moved them: read as
+		// holding no row to move, a start would record the move not needed
+		// and send each item at its own instant beside them.
+		why, err := otherRewrite(in.Config, m.Measurement)
 		switch {
 		case err != nil:
 			it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
@@ -739,14 +745,26 @@ func (in *Input) prune(ctx context.Context, it *Item, st store, asker teardown.I
 }
 
 // unfinishedRewrite says why InfluxDB 3's table of the measurement is short of
-// rows: a prune's rewrite or a move set it aside and has not written all of
-// its spool back. Empty when neither did, or there is no state file to spool
-// beside.
+// rows: a prune's rewrite, a move or a reshape set it aside and has not
+// written all of its spool back. Empty when none did, or there is no state
+// file to spool beside.
 func unfinishedRewrite(cfg *config.Config, measurement string) (string, error) {
 	if cfg == nil {
 		return "", nil
 	}
-	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement)} {
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement), cfg.ReshapeFile(measurement)} {
+		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
+			return why, err
+		}
+	}
+	return "", nil
+}
+
+// otherRewrite says why InfluxDB 3's table of the measurement is short of the
+// rows a rewrite other than a move set aside: a prune's, a rename's or a
+// reshape's.
+func otherRewrite(cfg *config.Config, measurement string) (string, error) {
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.ReshapeFile(measurement)} {
 		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
 			return why, err
 		}
@@ -881,6 +899,19 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 		it.AccountsChecked = true
 		it.Unsafe = []string{prunedOnlyByYes}
 		return
+	case m.Kind == Reshape:
+		// Before Reach, which would make it a note, as for a prune: a
+		// reshape reads nothing again and rewrites every row where it is,
+		// whoever's. Never on its own, for the reason a move never is.
+		it.Status = Pending
+		it.Action, it.Commands = reshapeAction(in.Config, st, server, m)
+		if m.After != "" && !in.moveSettledIn(st, m.After) {
+			it.Action += "; it waits for " + m.After + ", which -migrate -yes applies first, and is applied in the " +
+				"same run once that move is"
+		}
+		it.AccountsChecked = true
+		it.Unsafe = []string{reshapedOnlyByYes}
+		return
 	case m.Kind == Value:
 		it.Status, it.Action = Noted, "nothing is changed"
 		return
@@ -908,7 +939,7 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 	// and the plan did not say so.
 	if st.reach == asked {
 		it.Since = dayOf(it.Oldest)
-		in.whose(ctx, it, asker)
+		in.whose(ctx, it, st, asker)
 	}
 	it.Unsafe = unsafe(st, server, it)
 	it.Safe = len(it.Unsafe) == 0
@@ -938,7 +969,11 @@ func (in *Input) families(m Migration) (on, off []string) {
 // gh_discussion_comment, written by discussions and by outbound, was never
 // asked about its repositories at all, and a store holding other people's
 // comments on a repository no longer covered was set aside as safe.
-func (in *Input) whose(ctx context.Context, it *Item, asker teardown.Inspector) {
+//
+// The tag that names who wrote a row is asked under the name the store holds
+// it as: a pinned entry names the tags of its own release, and in a store
+// where a later reshape made that tag a field, the field is what holds it.
+func (in *Input) whose(ctx context.Context, it *Item, st store, asker teardown.Inspector) {
 	m := it.Migration
 	user := in.Config.Targets.User
 	questions := []teardown.Distinct{{Tag: m.Account}}
@@ -946,7 +981,11 @@ func (in *Input) whose(ctx context.Context, it *Item, asker teardown.Inspector) 
 	if perRepo {
 		repo := teardown.Distinct{Tag: "full_name"}
 		if m.Author != "" {
-			repo.ExceptTag, repo.Except = m.Author, user
+			rec := in.State.Stores[st.name]
+			if rec != nil && rec.Destination != st.destination {
+				rec = nil
+			}
+			repo.ExceptTag, repo.Except = askedAs(rec, m.Measurement, m.Author), user
 		}
 		questions = append(questions, repo)
 	}

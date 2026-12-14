@@ -1,0 +1,470 @@
+package migrate
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/run"
+	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
+)
+
+// No release before 2.12.0 has a Reshape entry, and the entries 2.12.0 ships
+// are other items' to register: these are made for the tests alone, under
+// IDs no release uses, and put in the registry only by withEntries.
+
+// commitReshape is a reshape of gh_commit's author and branch, whose new
+// identity names one commit.
+var commitReshape = Migration{
+	ID: "2.12.0/gh_commit/test_author", Release: release2120, Measurement: "gh_commit", Kind: Reshape,
+	OldTags: []string{"author", "branch"}, Families: []string{"commits"}, Account: "owner",
+	Item: []string{"full_name", "sha"}, Reach: Current,
+	Carry: map[string]string{"author": "commit_author", "branch": "default_branch"},
+	Why:   "a test's reshape of the commit author",
+}
+
+// runsReshape is a reshape of the run's actor that waits for the move of the
+// runs, whose instants are what keeps two runs of one second apart.
+var runsReshape = Migration{
+	ID: "2.12.0/gh_workflow_run/test_actor", Release: release2120, Measurement: "gh_workflow_run", Kind: Reshape,
+	OldTags: []string{"actor"}, Families: []string{"actions"}, Account: "owner", Reach: Current,
+	Carry: map[string]string{"actor": "actor_login"}, After: runsMoved,
+	Why: "a test's reshape of the run's actor",
+}
+
+// commentReshape makes the author of a discussion comment a field, which
+// the pinned 2.6.1 entry names as the tag that says who wrote a row.
+var commentReshape = Migration{
+	ID: "2.12.0/gh_discussion_comment/test_author", Release: release2120, Measurement: "gh_discussion_comment",
+	Kind: Reshape, OldTags: []string{"author"}, Families: []string{"discussions", "outbound"}, Account: "user",
+	Author: "user", Item: []string{"comment"}, Reach: Current, Carry: map[string]string{"author": "author_login"},
+	Why: "a test's reshape of the comment author",
+}
+
+// withEntries is the registry with the entries given, for the length of a
+// test that is not parallel: the parallel tests of the package run once the
+// sequential ones are done, so none of them sees these.
+func withEntries(t *testing.T, entries ...Migration) {
+	t.Helper()
+	saved := Registry
+	Registry = append(slices.Clone(saved), entries...)
+	t.Cleanup(func() { Registry = saved })
+}
+
+// newTags is a measurement's tags without the old ones of an entry, which is
+// its identity once the entry's release writes it.
+func newTags(m Migration) []string {
+	tags, _ := Tags(m.Measurement)
+	return slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return slices.Contains(m.OldTags, t) })
+}
+
+// TestTheReshapeRulesAcceptAndRefuse holds reshapeProblems and carryProblems
+// to every rule, an entry that keeps each and one that breaks it.
+func TestTheReshapeRulesAcceptAndRefuse(t *testing.T) {
+	t.Parallel()
+	folded := Migration{
+		ID: "2.12.0/gh_notification/test_reason", Release: release2120, Measurement: "gh_notification", Kind: Reshape,
+		OldTags: []string{"reason"}, Families: []string{"notifs"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"reason": "thread_reason"}, Why: "a fold",
+	}
+	ordered := commitReshape
+	ordered.Order = map[string][]string{"branch": {"master", "main"}}
+	for _, ok := range []Migration{commitReshape, runsReshape, folded, ordered} {
+		if problems := reshapeProblems(ok, newTags(ok)); len(problems) > 0 {
+			t.Errorf("%s is refused: %v", ok.ID, problems)
+		}
+	}
+	change := func(f func(*Migration)) Migration {
+		m := commitReshape
+		m.Carry = maps.Clone(m.Carry)
+		f(&m)
+		return m
+	}
+	for _, c := range []struct {
+		m    Migration
+		want string
+	}{
+		{change(func(m *Migration) { m.Item = nil }), "in 0 ways"},
+		{change(func(m *Migration) { m.Measurement, m.Families = "gh_notification", []string{"notifs"} }), "in 2 ways"},
+		{change(func(m *Migration) { m.Item = []string{"full_name", "author"} }), `item tag "author"`},
+		{change(func(m *Migration) { m.Item, m.After = nil, jobsMoved }), "no move of gh_commit"},
+		{change(func(m *Migration) { m.Reach = Whole }), "whole history"},
+		{change(func(m *Migration) { m.CarryAll = true }), "whole copy"},
+		{change(func(m *Migration) { m.Rule = ruleSupersededRun }), "prune rule"},
+		{change(func(m *Migration) { delete(m.Carry, "branch") }), "want every old tag"},
+		{change(func(m *Migration) { m.Carry["branch"] = "sha" }), "no field of its own"},
+		{change(func(m *Migration) { m.Carry["branch"] = "commit_author" }), "no field of its own"},
+		{change(func(m *Migration) { m.CarryBool = []string{"signature"} }), "written as a boolean"},
+		{change(func(m *Migration) { m.Order = map[string][]string{"sha": {"a", "b"}} }), "no old tag"},
+		{change(func(m *Migration) { m.Order = map[string][]string{"branch": {"main"}} }), "two values or more"},
+		{change(func(m *Migration) { m.Order = map[string][]string{"branch": {"main", "main"}} }), "each once"},
+		{change(func(m *Migration) { m.Order = map[string][]string{"branch": {"main", "it's"}} }), "no value an order"},
+		{change(func(m *Migration) { m.OldTags, m.Carry = nil, nil }), "names no old tag"},
+	} {
+		problems := reshapeProblems(c.m, newTags(c.m))
+		if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, c.want) }) {
+			t.Errorf("%+v: refused as %v, want a refusal saying %q", c.m, problems, c.want)
+		}
+	}
+	notReshape := commitReshape
+	notReshape.Kind, notReshape.Reach = Identity, Whole
+	for _, f := range []func(*Migration){
+		func(m *Migration) { m.Order = map[string][]string{"author": {"a", "b"}} },
+		func(m *Migration) { m.After = runsMoved },
+		func(m *Migration) { m.CarryBool = []string{"commit_author"} },
+		func(m *Migration) { m.Fold = MigrationFold{Summed: []string{"n"}} },
+	} {
+		m := notReshape
+		f(&m)
+		if problems := reshapeProblems(m, newTags(m)); len(problems) != 1 {
+			t.Errorf("an identity change naming what only a reshape names is refused as %v", problems)
+		}
+	}
+	// checkCarry, as it was: an identity change read back carries, a value
+	// change does not, and a reshape does.
+	if problems := carryProblems(notReshape, newTags(notReshape)); len(problems) > 0 {
+		t.Errorf("an identity change read back with a carry is refused: %v", problems)
+	}
+	value := notReshape
+	value.Kind, value.Item = Value, nil
+	if problems := carryProblems(value, newTags(value)); len(problems) == 0 {
+		t.Error("a value change carrying tags over is not refused")
+	}
+}
+
+// reshapeInput is a plan of commitReshape in every kind of store, with the
+// shapes InfluxDB 3, PostgreSQL and Elasticsearch answer.
+func reshapeInput(t *testing.T, influx, postgres teardown.Shape, elasticErr error) (Input, map[string]*fakeStore) {
+	t.Helper()
+	in := upgradeInput(t, nil, nil, nil)
+	stores := map[string]*fakeStore{}
+	for _, i := range in.Inspectors {
+		f, _ := i.(*fakeStore)
+		stores[f.name] = f
+	}
+	stores["influxdb"].shapes = map[string]teardown.Shape{"gh_commit": influx}
+	stores["postgres"].shapes = map[string]teardown.Shape{"gh_commit": postgres}
+	stores["elasticsearch"].err = elasticErr
+	Stamp(in.State, in.Config, "2.12.0")
+	in.Release = "2.12.0"
+	return in, stores
+}
+
+var oldCommits = teardown.Shape{
+	Exists: true, Old: []string{"author", "branch"}, Rows: 25831,
+	Oldest: time.Date(2017, 9, 13, 0, 0, 0, 0, time.UTC),
+}
+
+// TestThePlanSaysAReshapeInEveryStore: pending where the store holds the old
+// tags, with what each store's way does and never safe; not needed where it
+// holds none; Graphite and InfluxDB 2 a note, keeping the old shape; the SQL
+// file and Telegraf decided by the record, Telegraf with the block to run.
+func TestThePlanSaysAReshapeInEveryStore(t *testing.T) {
+	withEntries(t, commitReshape)
+	in, stores := reshapeInput(t, oldCommits, teardown.Shape{Exists: true, Rows: 3}, nil)
+	stores["elasticsearch"].shapes = map[string]teardown.Shape{"gh_commit": oldCommits}
+	p := Make(t.Context(), in)
+	var out bytes.Buffer
+	p.Print(&out)
+	plan := out.String()
+	for store, want := range map[string]Status{
+		"influxdb": Pending, "postgres": NotNeeded, "elasticsearch": Pending, "sql": Pending, "telegraf": Pending,
+		"graphite": Noted,
+	} {
+		if it := itemOf(t, p, store, commitReshape.ID); it.Status != want || it.Safe {
+			t.Errorf("%s: %s is %s (safe %v), want %s", store, commitReshape.ID, it.Status, it.Safe, want)
+		}
+	}
+	for _, want := range []string{
+		"rows of gh_commit carry author and branch as tags: 25831 rows, the oldest dated 2017-09-13",
+		"reshape: every row of gh_commit is first written, with author as commit_author and branch as " +
+			"default_branch, to ",
+		"state-reshape-gh_commit.lp.gz",
+		"two rows of one new identity are one, the one whose old tags sort last",
+		"reshape: the index is cloned, kept for 24 hours",
+		"no row of gh_commit carries author or branch",
+		"needs your word: " + reshapedOnlyByYes,
+		"Graphite keeps the old shape of every reshape",
+		"DO $ghchronicle_reshape$",
+		"Nothing was changed.",
+	} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the plan lacks %q:\n%s", want, plan)
+		}
+	}
+	var item bytes.Buffer
+	printItem(&item, itemOf(t, p, "postgres", commitReshape.ID))
+	printItem(&item, itemOf(t, p, "influxdb", commitReshape.ID))
+	if strings.Contains(item.String(), "carried over: ") || strings.Contains(item.String(), notComingBack) {
+		t.Errorf("a reshape is said as a carry from a copy:\n%s", item.String())
+	}
+	if pg, _ := reshapeAction(in.Config, storeNamed(storesOf(in.Config), "postgres"), "PostgreSQL 18.6",
+		commitReshape); !strings.Contains(pg, "reshape in place: one transaction copies the table") {
+		t.Errorf("PostgreSQL would %s", pg)
+	}
+	if it := itemOf(t, p, "telegraf", commitReshape.ID); len(it.Commands) != 1 {
+		t.Errorf("Telegraf is handed %v, want the block", it.Commands)
+	}
+
+	stores["influxdb"].server = "InfluxDB 2.7.12 OSS"
+	if it := itemOf(t, Make(t.Context(), in), "influxdb", commitReshape.ID); it.Status != Noted ||
+		!strings.Contains(it.Evidence, "keeps the old shape") {
+		t.Errorf("InfluxDB 2 is %s: %s", it.Status, it.Evidence)
+	}
+}
+
+// TestAReshapeIsNeverAppliedOnItsOwn: under migrate: auto, a start warns of a
+// reshape in every store that holds the old shape, with both commands, and
+// applies none.
+func TestAReshapeIsNeverAppliedOnItsOwn(t *testing.T) {
+	withEntries(t, commitReshape)
+	for _, service := range []bool{true, false} {
+		in, _ := reshapeInput(t, oldCommits, oldCommits, nil)
+		in.TrustRecord = true
+		var log bytes.Buffer
+		s := Start{
+			Plan: Make(t.Context(), in), Auto: true, CanApply: func(string) bool { return true },
+			DryRun: "ghchronicle -migrate", Apply: "ghchronicle -migrate -yes", Service: service, State: in.State,
+			Now: in.Now, Log: slog.New(slog.NewTextHandler(&log, nil)),
+		}
+		if chosen := s.Decide(t.Context()); slices.ContainsFunc(chosen, func(c Chosen) bool {
+			return c.Item.Migration.Kind == Reshape
+		}) {
+			t.Errorf("service %v: a start applies %v", service, chosenIDs(chosen))
+		}
+		lines := linesOf(log.String(), "level=WARN", `msg="migration pending"`, "migration="+commitReshape.ID,
+			`plan="ghchronicle -migrate"`, `apply="ghchronicle -migrate -yes"`, "only -migrate -yes applies one")
+		// InfluxDB 3 and PostgreSQL hold it, and the SQL file and Telegraf
+		// may; Elasticsearch holds no gh_commit, and Graphite keeps the old
+		// shape.
+		if len(lines) != 4 {
+			t.Errorf("service %v: the reshape is warned of %d times, want once per store that holds it:\n%s",
+				service, len(lines), log.String())
+		}
+	}
+}
+
+// TestShapesInEveryKindOfStore: the old shape goes back where the store holds
+// it, the record has not settled it, or the store keeps it for good, and the
+// new shape where the store holds none or the record says it was reshaped; a
+// store that did not answer and has no record is held back.
+func TestShapesInEveryKindOfStore(t *testing.T) {
+	withEntries(t, commitReshape)
+	in, _ := reshapeInput(t, oldCommits, teardown.Shape{Exists: true}, errors.New("connection refused"))
+	p := Make(t.Context(), in)
+	shapes := Shapes(p, in.State)
+	carries := commitReshape.Carry
+	for store, old := range map[string]bool{
+		"influxdb": true, "postgres": false, "elasticsearch": true, "sql": true, "telegraf": true, "graphite": true,
+	} {
+		got, named := shapes[store]
+		if !named {
+			t.Errorf("%s is not named by Shapes", store)
+			continue
+		}
+		if held := maps.Equal(got["gh_commit"], carries); held != old {
+			t.Errorf("%s holds the old shape: %v, want %v (%v)", store, held, old, got)
+		}
+	}
+	if _, quiet := shapes["loki"]; quiet {
+		t.Error("Loki is given a shape")
+	}
+	undecided := Undecided(p, in.State)
+	if !slices.Contains(undecided["elasticsearch"], "gh_commit") || len(undecided["influxdb"]) > 0 {
+		t.Errorf("held back: %v, want Elasticsearch's gh_commit alone", undecided)
+	}
+	if why := Unanswered(p, in.State)["elasticsearch"]; why == nil || !strings.Contains(why.Error(), "refused") {
+		t.Errorf("Elasticsearch is held for %v", why)
+	}
+
+	// Recorded: applied in the SQL file and Telegraf, and found not needed
+	// by a start in Elasticsearch, whose answer is then not needed.
+	at := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	in.State.Stores["sql"].MarkApplied(commitReshape.ID, at)
+	in.State.Stores["telegraf"].MarkApplied(commitReshape.ID, at)
+	in.State.Stores["elasticsearch"].MarkNotNeeded(commitReshape.ID, at)
+	in.State.Stores["graphite"].MarkApplied(commitReshape.ID, at)
+	p = Make(t.Context(), in)
+	shapes = Shapes(p, in.State)
+	for store, old := range map[string]bool{"sql": false, "telegraf": false, "elasticsearch": false, "graphite": true} {
+		if held := len(shapes[store]["gh_commit"]) > 0; held != old {
+			t.Errorf("recorded, %s holds the old shape: %v, want %v", store, held, old)
+		}
+	}
+	if slices.Contains(Undecided(p, in.State)["elasticsearch"], "gh_commit") {
+		t.Error("a store the record settles is still held back")
+	}
+
+	// A SQL file first written by this release holds nothing of the old.
+	fresh, _ := reshapeInput(t, oldCommits, oldCommits, nil)
+	fresh.State.Stores["sql"].FirstWrittenBy = "2.12.0"
+	if old := Shapes(Make(t.Context(), fresh), fresh.State)["sql"]["gh_commit"]; len(old) > 0 {
+		t.Errorf("a SQL file this release first wrote is handed the old shape %v", old)
+	}
+}
+
+// TestAReshapeWaitsForItsMove: a store that holds no actor any more gets the
+// old shape still while the move the reshape waits for is pending there, and
+// the new one once the record says the move was applied; -migrate -yes
+// refuses the reshape, the store untouched, until then.
+func TestAReshapeWaitsForItsMove(t *testing.T) {
+	withEntries(t, runsReshape)
+	in, stores := reshapeInput(t, teardown.Shape{Exists: true}, teardown.Shape{Exists: true}, nil)
+	stores["influxdb"].wholes = map[string]teardown.Whole{"gh_workflow_run": {Exists: true, Movable: true}}
+	p := Make(t.Context(), in)
+	if old := Shapes(p, in.State)["influxdb"]["gh_workflow_run"]; old["actor"] != "actor_login" {
+		t.Errorf("a store whose runs wait for their move is handed %v, want the actor back", old)
+	}
+	if old := Shapes(p, in.State)["postgres"]["gh_workflow_run"]; len(old) > 0 {
+		t.Errorf("a store whose runs hold no row to move is handed %v", old)
+	}
+	in.State.Stores["influxdb"].MarkApplied(runsMoved, time.Now())
+	if old := Shapes(Make(t.Context(), in), in.State)["influxdb"]["gh_workflow_run"]; len(old) > 0 {
+		t.Errorf("once the move is applied the store is handed %v", old)
+	}
+
+	store := &fakeReshaper{}
+	store.name = "influxdb"
+	a, _, _ := applyingPrune(t, &store.fakePruner)
+	a.Appliers["influxdb"] = Clearing{Store: store, Config: a.Config, Now: time.Now}
+	dest := a.State.Stores["influxdb"].Destination
+	done, _ := a.Apply(t.Context(), []Chosen{{
+		Store: "influxdb", Destination: dest,
+		Item: Item{Migration: runsReshape, Status: Pending},
+	}})
+	if len(done.Results) != 1 || !errors.Is(done.Results[0].Err, teardown.ErrUntouched) || len(store.reshaped) > 0 {
+		t.Errorf("a reshape before its move = %+v, and the store reshaped %v", done.Results, store.reshaped)
+	}
+}
+
+// fakeReshaper is a store that moves, prunes and reshapes, and keeps the order
+// it was handed them in.
+type fakeReshaper struct {
+	fakePruner
+	reshaped []teardown.ReshapeSpec
+	failMove error
+}
+
+func (f *fakeReshaper) Reshape(_ context.Context, spec teardown.ReshapeSpec, at time.Time) (teardown.Aside, error) {
+	f.order = append(f.order, "reshape "+spec.Measurement)
+	f.reshaped = append(f.reshaped, spec)
+	// A second later than the copy a prune of the same table makes, as the
+	// stores name two copies of one table in one run.
+	at = at.Add(time.Second)
+	return teardown.Aside{
+		Name:        spec.Measurement + "-" + at.UTC().Format("20060102T150405"),
+		Measurement: spec.Measurement, At: at, ByServer: true,
+	}, nil
+}
+
+func (f *fakeReshaper) Move(ctx context.Context, spec teardown.MoveSpec, at time.Time) (teardown.Aside, error) {
+	if f.failMove != nil {
+		f.order = append(f.order, "move "+spec.Measurement)
+		return teardown.Aside{}, f.failMove
+	}
+	return f.fakePruner.Move(ctx, spec, at)
+}
+
+// TestAReshapeRunsAfterTheMoveAndBeforeThePrune: whatever the order chosen,
+// -migrate -yes moves a table, then reshapes it, then prunes it, so a prune
+// or a rename compares rows by the identity the reshape left; the reshape is
+// handed its old tags, carries, the new identity and its own spool, and is
+// recorded applied with its copy.
+func TestAReshapeRunsAfterTheMoveAndBeforeThePrune(t *testing.T) {
+	t.Parallel()
+	store := &fakeReshaper{}
+	store.rows = []teardown.Row{closedRow, closedTrue}
+	store.name = "influxdb"
+	a, chosen, _ := applyingPrune(t, &store.fakePruner)
+	a.Appliers["influxdb"] = Clearing{Store: store, Config: a.Config, Now: a.Now}
+	dest := a.State.Stores["influxdb"].Destination
+	chosen = append([]Chosen{{Store: "influxdb", Destination: dest, Item: Item{Migration: runsReshape, Status: Pending}}},
+		chosen...)
+	if _, err := a.Apply(t.Context(), chosen); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(store.order, []string{"move gh_workflow_run", "reshape gh_workflow_run", "prune gh_workflow_run"}) {
+		t.Fatalf("the store was handed %v", store.order)
+	}
+	spec := store.reshaped[0]
+	if !slices.Equal(spec.OldTags, []string{"actor"}) || spec.Carry["actor"] != "actor_login" ||
+		slices.Contains(spec.Tags, "actor") || !slices.Contains(spec.Tags, "workflow") ||
+		!strings.HasSuffix(spec.Spool, "state-reshape-gh_workflow_run.lp.gz") ||
+		!slices.Equal(spec.Steps, []string{runsReshape.ID}) {
+		t.Errorf("the store was asked to reshape %+v", spec)
+	}
+	rec := a.State.Stores["influxdb"]
+	if _, ok := rec.Applied[runsReshape.ID]; !ok {
+		t.Errorf("the reshape is not recorded applied: %+v", rec.Applied)
+	}
+	if !slices.ContainsFunc(rec.SetAside, func(s run.Aside) bool { return s.Migration == runsReshape.ID }) {
+		t.Errorf("the reshape's copy is not kept on record: %+v", rec.SetAside)
+	}
+
+	// A move that fails leaves the reshape that waits for it undone.
+	failing := &fakeReshaper{failMove: fmt.Errorf("busy: %w", teardown.ErrUntouched)}
+	failing.name = "influxdb"
+	b, moves, _ := applyingPrune(t, &failing.fakePruner)
+	b.Appliers["influxdb"] = Clearing{Store: failing, Config: b.Config, Now: b.Now}
+	done, _ := b.Apply(t.Context(), append(moves[1:], Chosen{
+		Store: "influxdb", Destination: dest,
+		Item: Item{Migration: runsReshape, Status: Pending},
+	}))
+	if len(failing.reshaped) > 0 || !slices.ContainsFunc(done.Results, func(r Result) bool {
+		return r.Item.Migration.ID == runsReshape.ID && errors.Is(r.Err, teardown.ErrUntouched)
+	}) {
+		t.Errorf("a reshape whose move failed ran: %v, %+v", failing.reshaped, done.Results)
+	}
+}
+
+// TestTheSQLFileAndTelegrafAreHandedTheReshape: the SQL file is written the
+// block, and Telegraf's operator is handed it; each is recorded on that.
+func TestTheSQLFileAndTelegrafAreHandedTheReshape(t *testing.T) {
+	t.Parallel()
+	sql := &dropRecorder{}
+	it := Item{Migration: commitReshape, Status: Pending}
+	out, err := Dropping{Sink: sql, Path: "/srv/points.sql"}.Reshape(t.Context(), it)
+	if err != nil || len(sql.statements) != 1 || !strings.Contains(sql.statements[0], "DO $ghchronicle_reshape$") ||
+		!strings.Contains(out.Did, "author as commit_author") {
+		t.Errorf("the SQL file was written %v (%+v, %v)", sql.statements, out, err)
+	}
+	it.Action, it.Commands = "rewrite it", []string{"DO $x$ BEGIN END $x$;"}
+	if out, err = (Instructions{}).Reshape(t.Context(), it); err != nil || len(out.Commands) != 1 {
+		t.Errorf("Telegraf's operator was handed %+v, %v", out, err)
+	}
+}
+
+// TestAPinnedTagAReshapeMovedIsAskedAsItsField: the pinned 2.6.1 entry names
+// author as the tag that says who wrote a comment; in a store where a
+// reshape made it the field author_login, whose rows a store holds is asked
+// of the field, so the account's own comments on a repository no longer
+// covered are left out of what is lost, as they were before the reshape.
+func TestAPinnedTagAReshapeMovedIsAskedAsItsField(t *testing.T) {
+	withEntries(t, commentReshape)
+	shapes := map[string]teardown.Shape{"gh_discussion_comment": {Exists: true, Old: []string{"is_answer"}, Rows: 2}}
+	in := upgradeInput(t, shapes, shapes, shapes)
+	Stamp(in.State, in.Config, "2.12.0")
+	for _, i := range in.Inspectors {
+		f, _ := i.(*fakeStore)
+		f.rows = map[string][]map[string]string{"gh_discussion_comment": {
+			{"user": "octocat", "author_login": "octocat", "full_name": "octocat/gone"},
+			{"user": "octocat", "author_login": "hubot", "full_name": "octocat/hello-world"},
+		}}
+	}
+	in.State.Stores["postgres"].MarkApplied(commentReshape.ID, time.Now())
+	p := Make(t.Context(), in)
+	if lost := itemOf(t, p, "postgres", comments).Lost; len(lost) > 0 {
+		t.Errorf("a store reshaped loses %v, want the account's own comment left out by its field", lost)
+	}
+	if lost := itemOf(t, p, "influxdb", comments).Lost; len(lost) != 1 {
+		t.Errorf("a store not reshaped, asked of the tag it does not hold, loses %v, want the comment on octocat/gone",
+			lost)
+	}
+}

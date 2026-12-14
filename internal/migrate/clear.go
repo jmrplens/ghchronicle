@@ -100,6 +100,40 @@ func (c Clearing) Move(ctx context.Context, it Item) (Outcome, error) {
 	return out, nil
 }
 
+// Reshape rewrites the item's rows in the new shape, in a store that can: any
+// other is left as it was.
+func (c Clearing) Reshape(ctx context.Context, it Item) (Outcome, error) {
+	m := it.Migration
+	reshaper, ok := c.Store.(teardown.Reshaper)
+	if !ok {
+		return Outcome{}, fmt.Errorf("%w: %s cannot rewrite a row", teardown.ErrUntouched, c.Store.Name())
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	aside, err := reshaper.Reshape(ctx, m.reshapeSpec(c.Config), now())
+	out := Outcome{Aside: aside.Name, Kept: kept(it, aside)}
+	if err != nil {
+		return out, err
+	}
+	if c.Forget != nil {
+		c.Forget(m.Measurement)
+	}
+	switch {
+	case aside.Name == "":
+		out.Did = "the store held no row of " + m.Measurement + " in the old shape any more"
+	case aside.ByServer:
+		out.Did = everyRowOf + m.Measurement + " was written back in the new shape, with " + carriedAs(m) +
+			"; InfluxDB keeps the table as it was as " + aside.Name + " until " +
+			PurgedFrom(run.Aside{At: aside.At, ByServer: true, Until: aside.Until}).UTC().Format(timeLayout)
+	default:
+		out.Did = everyRowOf + m.Measurement + " was rewritten in the new shape, with " + carriedAs(m) +
+			"; the rows as they were are kept as " + aside.Name + ", which ghchronicle purges once 24 hours have passed"
+	}
+	return out, nil
+}
+
 // kept is the record of the copy a clear made, nil when it made none.
 func kept(it Item, aside teardown.Aside) *run.Aside {
 	if aside.Name == "" {
@@ -155,6 +189,27 @@ func (d Dropping) Move(_ context.Context, it Item) (Outcome, error) {
 	}
 	return Outcome{Did: fmt.Sprintf("wrote the move of every row of %s on a whole second to its own instant into %s",
 		m.Measurement, d.Path)}, nil
+}
+
+// Reshape writes the reshape of the measurement, one DO block that is one
+// transaction wherever the file is replayed, and does nothing where the table
+// is not there or holds no old tag's column.
+func (d Dropping) Reshape(_ context.Context, it Item) (Outcome, error) {
+	m := it.Migration
+	block, err := teardown.ReshapeBlock(m.reshapeSpec(nil))
+	if err != nil {
+		return Outcome{}, fmt.Errorf("%w: %w", teardown.ErrUntouched, err)
+	}
+	if written := d.Sink.Statement(block); written != nil {
+		return Outcome{}, written
+	}
+	// The table's key changed where the file is replayed: its next row
+	// declares it again, as the sink declares a new table.
+	if f, ok := d.Sink.(interface{ Forget(measurement string) }); ok {
+		f.Forget(m.Measurement)
+	}
+	return Outcome{Did: fmt.Sprintf("wrote into %s one DO block that rewrites %s with %s wherever the file is replayed",
+		d.Path, m.Measurement, carriedAs(m))}, nil
 }
 
 // Apply writes the drop.

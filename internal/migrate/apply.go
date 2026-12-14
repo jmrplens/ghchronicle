@@ -156,14 +156,17 @@ var ErrNoRefill = errors.New("this build cannot read the history again: run a ba
 // on, the way -uninstall goes on: stopping at the first would leave the rest
 // unapplied for no reason of their own. The error is the refill's.
 //
-// The prunes and the renames follow every other item, and the moves that wait
-// for a rewrite of their table follow them; in a store whose refill carries a
+// The reshapes follow the clears and the moves, so that a reshape waiting for
+// a move finds it applied; the prunes and the renames follow every other
+// item, since they compare rows by the identity this release writes, which
+// a reshaped table holds; and the moves and reshapes that wait for a rewrite
+// of their table follow them. In a store whose refill carries a
 // copy of a table with full_name back, all of those follow the refill (see
 // afterCarry), and a rename whose carrying change is still not applied there
 // is held back (see carryToCome).
 func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) {
 	done := Outcomes{Results: make([]Result, 0, len(chosen))}
-	var prunes, waiting []Chosen
+	var prunes, waiting, reshapes, waitingReshapes []Chosen
 	for _, c := range chosen {
 		switch {
 		case c.Rename != nil || c.Rewrite != "" || c.Item.Migration.Kind == Prune:
@@ -176,12 +179,18 @@ func (a Applying) Apply(ctx context.Context, chosen []Chosen) (Outcomes, error) 
 			// back by that rewrite's pass, which a move would be refused
 			// before, so the move follows it.
 			waiting = append(waiting, c)
+		case c.Item.Migration.Kind == Reshape && a.rewriteWaits(c):
+			waitingReshapes = append(waitingReshapes, c)
+		case c.Item.Migration.Kind == Reshape:
+			reshapes = append(reshapes, c)
 		default:
 			r := Result{Chosen: c}
 			r.Outcome, r.Err = a.one(ctx, c)
 			done.Results = append(done.Results, r)
 		}
 	}
+	done.Results = append(done.Results, a.moved(ctx, reshapes)...)
+	waiting = append(waiting, waitingReshapes...)
 	// A store whose refill writes back a copy of a table with full_name
 	// removes a rename's rows after it: the copy holds the old name's rows
 	// as they were, and removed first they would be written back.
@@ -235,7 +244,8 @@ func split(chosen []Chosen, stores map[string][]string) (rest, named []Chosen) {
 	return rest, named
 }
 
-// moved applies the moves that waited for a rewrite of their table.
+// moved applies, in the order given, the moves and reshapes that waited for
+// what had to be applied before them.
 func (a Applying) moved(ctx context.Context, waiting []Chosen) []Result {
 	out := make([]Result, 0, len(waiting))
 	for _, c := range waiting {
@@ -284,14 +294,23 @@ func (a Applying) afterCarry(later []Chosen, carried map[string][]string) (keep 
 }
 
 // rewriteWaits says a prune's or a rename's rewrite set the chosen item's
-// table aside in InfluxDB 3 and has not written it back.
+// table aside in InfluxDB 3 and has not written it back; for a move, a
+// reshape's too, which the reshapes after the moves write back.
 func (a Applying) rewriteWaits(c Chosen) bool {
 	if c.Store != "influxdb" || a.Config == nil {
 		return false
 	}
 	m := c.Item.Migration.Measurement
-	why, err := teardown.Unfinished(a.Config.RewriteFile(m), m)
-	return err == nil && why != ""
+	spools := []string{a.Config.RewriteFile(m)}
+	if c.Item.Migration.Kind == Instant {
+		spools = append(spools, a.Config.ReshapeFile(m))
+	}
+	for _, spool := range spools {
+		if why, err := teardown.Unfinished(spool, m); err == nil && why != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // one applies one item and records it.
@@ -320,6 +339,9 @@ func (a Applying) one(ctx context.Context, c Chosen) (Outcome, error) {
 	}
 	if m.Kind == Instant {
 		return a.move(ctx, c, applier, failed)
+	}
+	if m.Kind == Reshape {
+		return a.reshape(ctx, c, applier, failed)
 	}
 	rec := a.State.Stores[c.Store]
 	if rec == nil || rec.Destination != c.Destination {
@@ -382,6 +404,56 @@ func (a Applying) move(ctx context.Context, c Chosen, applier Applier, failed fu
 		return failed(err)
 	}
 	rec.MarkApplied(m.ID, a.now())
+	a.save(c, m)
+	if a.Cleared != nil {
+		a.Cleared(c)
+	}
+	a.Log.Info(migrationApplied, "sink", c.Store, "measurement", m.Measurement, "migration", m.ID,
+		"did", out.Did, "aside", out.Aside)
+	return out, nil
+}
+
+// reshape applies a Reshape entry, which only a Reshaper can: any other way of
+// bringing the store along would clear what nothing can read again. It owes
+// no refill, so nothing is recorded before the store is touched. One that
+// waits for a move is refused, the store untouched, until that move is
+// applied there or was found not needed: reshaped first, the items only the
+// move's instants keep apart would be folded into one row. A reshape an
+// earlier run left in InfluxDB 3's spool is written back first, and the
+// steps that spool recorded are recorded with it.
+func (a Applying) reshape(ctx context.Context, c Chosen, applier Applier, failed func(error) (Outcome, error)) (Outcome, error) {
+	m := c.Item.Migration
+	reshaper, ok := applier.(Reshaper)
+	if !ok {
+		return failed(fmt.Errorf("%w: this build has no way to rewrite the rows of %s in %s", teardown.ErrUntouched,
+			m.Measurement, c.Store))
+	}
+	rec := a.State.Stores[c.Store]
+	if rec == nil || rec.Destination != c.Destination {
+		rec = &run.StoreRecord{Destination: c.Destination}
+		a.State.Stores[c.Store] = rec
+	}
+	if m.After != "" && !c.Item.afterSettled && !settledOn(rec, m.After) {
+		return failed(fmt.Errorf("%w: it waits for %s, which is not applied in %s yet", teardown.ErrUntouched,
+			m.After, c.Store))
+	}
+	var resumed []string
+	if c.Store == "influxdb" && a.Config != nil {
+		resumed, _ = teardown.ReshapeSteps(a.Config.ReshapeFile(m.Measurement), m.Measurement)
+	}
+	out, err := reshaper.Reshape(ctx, c.Item)
+	if out.Kept != nil {
+		rec.KeepAside(*out.Kept)
+	}
+	if err != nil {
+		a.save(c, m)
+		return failed(err)
+	}
+	at := a.now()
+	for _, step := range resumed {
+		recordStep(rec, step, at)
+	}
+	rec.MarkApplied(m.ID, at)
 	a.save(c, m)
 	if a.Cleared != nil {
 		a.Cleared(c)

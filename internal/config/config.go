@@ -1037,6 +1037,18 @@ func (c *Config) RewriteFile(measurement string) string {
 	return strings.TrimSuffix(c.StateFile, ".json") + "-rewrite-" + measurement + ".lp.gz"
 }
 
+// ReshapeFile is where InfluxDB 3 writes every row of the measurement, each
+// already in the shape a reshape gives it, before it sets the table aside:
+// beside the state file, as MoveFile and RewriteFile, and apart from both, so
+// that a spool a run left is resumed as the kind of rewrite that wrote it.
+// Empty when there is no state file, and InfluxDB 3 is then not reshaped.
+func (c *Config) ReshapeFile(measurement string) string {
+	if c.StateFile == "" {
+		return ""
+	}
+	return strings.TrimSuffix(c.StateFile, ".json") + "-reshape-" + measurement + ".lp.gz"
+}
+
 // RefillProgressFile is where the refill of a migration keeps its checkpoint:
 // beside the state file, and apart from a backfill's. The two are different
 // walks, one of every family into every store and one of the families that

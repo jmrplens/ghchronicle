@@ -54,6 +54,12 @@ type store struct {
 	// pruneNote is why the rows stay, or what records them gone, as a
 	// clause.
 	pruneNote string
+	// reshapes is how a store that keeps rows is rewritten in a Reshape
+	// entry's new shape: a teardown.Reshaper, the record of what was written
+	// into it, or a note of why it keeps the old shape; reshapeNote says
+	// which, as a clause.
+	reshapes    prunes
+	reshapeNote string
 }
 
 // prunes is how a store that keeps rows loses the ones a prune names.
@@ -84,6 +90,8 @@ func storesOf(cfg *config.Config) []store {
 			destination: dest + " bucket=" + i.Bucket, exclude: i.Exclude, influx: i,
 			prunes: byPruner, pruneNote: "InfluxDB 3 sets the table aside and writes back every other row; " +
 				"InfluxDB 2 keeps them, since its delete takes a tag predicate but not the existence of another row",
+			reshapes: byPruner, reshapeNote: "InfluxDB 3 sets the table aside and writes every row back in the new " +
+				"shape; InfluxDB 2 keeps the old shape, since it keeps no copy of a table and cannot rewrite a row",
 		})
 	}
 	if s.Prometheus != nil {
@@ -119,6 +127,8 @@ func storesOf(cfg *config.Config) []store {
 			name: "telegraf", reach: recorded, destination: "url=" + normalURL(t.URL),
 			prunes: byRecord, pruneNote: "the plan prints the statements for the store behind it, and -migrate -yes " +
 				"records the operator's word that they were run",
+			reshapes: byRecord, reshapeNote: "the plan prints the block for the store behind it, and -migrate -yes " +
+				"records the operator's word that it was run",
 		})
 	}
 	if g := s.Graphite; g != nil {
@@ -126,6 +136,7 @@ func storesOf(cfg *config.Config) []store {
 			name: "graphite", reach: recorded,
 			destination: "addr=" + g.Addr + " prefix=" + g.Prefix, prefix: g.Prefix,
 			prunes: noted, pruneNote: "whisper deletes no point, so the rows a prune names stay in their series",
+			reshapes: noted, reshapeNote: "it keeps the old shape, whose paths every panel and its history read",
 		})
 	}
 	if q := s.SQL; q != nil {
@@ -134,12 +145,15 @@ func storesOf(cfg *config.Config) []store {
 			fresh:  neverWritten(q.Path),
 			prunes: byRecord, pruneNote: "-migrate -yes writes one DO block per measurement into the file, which " +
 				"removes the rows where it is replayed, and records it written",
+			reshapes: byRecord, reshapeNote: "-migrate -yes writes one DO block into the file, which rewrites the " +
+				"table where it is replayed, and records it written",
 		})
 	}
 	if p := s.Postgres; p != nil {
 		out = append(out, store{
 			name: "postgres", reach: asked, destination: postgresDestination(p.DSN),
 			prunes: byPruner, pruneNote: "the table is copied and the rows deleted in one transaction",
+			reshapes: byPruner, reshapeNote: "the table is copied and rewritten in one transaction",
 		})
 	}
 	if e := s.Elasticsearch; e != nil {
@@ -147,6 +161,8 @@ func storesOf(cfg *config.Config) []store {
 			name: "elasticsearch", reach: asked,
 			destination: "url=" + normalURL(e.URL) + " prefix=" + strings.ToLower(e.Prefix),
 			prunes:      byPruner, pruneNote: "the index is cloned and each document deleted by the _id it was read with",
+			reshapes: byPruner, reshapeNote: "the index is cloned, and each document written in the new shape " +
+				"before the one it came from is deleted",
 		})
 	}
 	return out

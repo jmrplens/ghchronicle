@@ -310,21 +310,21 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	// Asked again with an empty record, as the writer asks.
 	again := in
 	again.State = &run.State{}
-	if _, err := again.AskInstants(t.Context(), "postgres"); err == nil {
+	if _, _, err := again.AskInstants(t.Context(), "postgres"); err == nil {
 		t.Errorf("a store that still does not answer is decided")
 	}
 	down.err = nil
 	down.server = "PostgreSQL 18.6"
-	got, err := again.AskInstants(t.Context(), "postgres")
+	got, _, err := again.AskInstants(t.Context(), "postgres")
 	if err != nil || !got["gh_workflow_run"] || !got["gh_workflow_job"] {
 		t.Errorf("a store holding no run on the second answers %v, %v, want both moved", got, err)
 	}
 	mute.wholeErr, mute.wholes = nil, movableRuns()
-	got, err = again.AskInstants(t.Context(), "elasticsearch")
+	got, _, err = again.AskInstants(t.Context(), "elasticsearch")
 	if err != nil || got["gh_workflow_run"] || !got["gh_workflow_job"] {
 		t.Errorf("a store holding runs on the second answers %v, %v, want the jobs alone moved", got, err)
 	}
-	if _, err = again.AskInstants(t.Context(), "loki"); err == nil {
+	if _, _, err = again.AskInstants(t.Context(), "loki"); err == nil {
 		t.Errorf("a store that is not configured as one a move concerns is decided")
 	}
 }

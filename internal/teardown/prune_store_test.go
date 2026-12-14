@@ -408,9 +408,11 @@ func TestARewriteWaitsForTheOtherKind(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{StateFile: filepath.Join(t.TempDir(), "state.json")}
 	move, prune := cfg.MoveFile("gh_workflow_run"), cfg.RewriteFile("gh_workflow_run")
-	if siblingSpool(move, "gh_workflow_run") != prune || siblingSpool(prune, "gh_workflow_run") != move {
-		t.Fatalf("the spools beside %s and %s are %s and %s", move, prune, siblingSpool(move, "gh_workflow_run"),
-			siblingSpool(prune, "gh_workflow_run"))
+	reshape := cfg.ReshapeFile("gh_workflow_run")
+	for spool, want := range map[string][]string{move: {prune, reshape}, prune: {move, reshape}, reshape: {move, prune}} {
+		if got := siblingSpools(spool, "gh_workflow_run"); !slices.Equal(got, want) {
+			t.Fatalf("the spools beside %s are %v, want %v", spool, got, want)
+		}
 	}
 	s, sink := newInflux3Store(t)
 	s.waitingThenFailed()

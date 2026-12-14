@@ -155,14 +155,17 @@ func (s Start) decideOne(ctx context.Context, c Chosen) bool {
 		s.Log.Warn("migration check failed: the store did not answer", "sink", c.Store, "migration", m.ID,
 			"err", oneLine(it.Evidence), "next", askedAgain)
 	case Pending:
-		// Whatever migrate says and whatever the store: a move and a prune
-		// change the only copy of history GitHub no longer serves.
+		// Whatever migrate says and whatever the store: a move, a prune and
+		// a reshape change the only copy of history GitHub no longer serves.
 		switch m.Kind {
 		case Instant:
 			s.Pending(c, []string{movedOnlyByYes})
 			return false
 		case Prune:
 			s.Pending(c, []string{prunedOnlyByYes})
+			return false
+		case Reshape:
+			s.Pending(c, []string{reshapedOnlyByYes})
 			return false
 		}
 		if why := s.notOnItsOwn(c); len(why) > 0 {

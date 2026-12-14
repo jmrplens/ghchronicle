@@ -1,0 +1,272 @@
+package teardown
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+)
+
+// TestAPostgreSQLReshapeIsOneTransactionAfterACopy runs the PostgreSQL
+// Reshaper against the database GHC_TEST_POSTGRES names, in a schema of its
+// own: the table and its copy are the only names it makes or changes, the
+// copy holds every row as it was, the table holds one row per new identity
+// in the new shape and keyed by it, and a second reshape finds nothing. A
+// boolean carry handed a word it cannot hold is refused before anything is
+// changed.
+func TestAPostgreSQLReshapeIsOneTransactionAfterACopy(t *testing.T) {
+	t.Parallel()
+	dsn := os.Getenv("GHC_TEST_POSTGRES")
+	if dsn == "" {
+		t.Skip("GHC_TEST_POSTGRES names no PostgreSQL")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	schema := fmt.Sprintf("ghc_reshaper_%d", time.Now().UnixNano())
+	exec := func(q string) {
+		t.Helper()
+		if _, execErr := conn.Exec(ctx, q); execErr != nil {
+			t.Fatalf("%s: %v", q, execErr)
+		}
+	}
+	exec("CREATE SCHEMA " + schema)
+	t.Cleanup(func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+schema+" CASCADE") })
+	exec("CREATE TABLE " + schema + `.gh_commit ("time" TIMESTAMPTZ NOT NULL, full_name TEXT NOT NULL DEFAULT '', ` +
+		`sha TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '', branch TEXT NOT NULL DEFAULT '', ` +
+		`additions BIGINT, PRIMARY KEY ("time", full_name, sha, author, branch))`)
+	exec("CREATE TABLE " + schema + `.gh_repo ("time" TIMESTAMPTZ NOT NULL, full_name TEXT NOT NULL DEFAULT '', ` +
+		`stars BIGINT, PRIMARY KEY ("time", full_name))`)
+	exec("INSERT INTO " + schema + `.gh_commit VALUES ('2026-11-09T00:06:59Z', 'o/r', '3fa2', 'bfs2021', 'main', 1), ` +
+		`('2026-11-09T00:06:59Z', 'o/r', '3fa2', 'zgy', 'main', 2), ('2026-11-09T01:06:59Z', 'o/r', '9c1d', 'Jose', 'master', 3)`)
+	exec("INSERT INTO " + schema + `.gh_repo VALUES ('2026-11-09T00:06:59Z', 'o/r', 3)`)
+
+	store := &postgres{sink: &config.PostgresSink{DSN: withSearchPath(dsn, schema)}}
+	bad := ReshapeSpec{
+		Measurement: "gh_commit", OldTags: []string{"branch"}, Carry: map[string]string{"branch": "on_main"},
+		CarryBool: []string{"on_main"},
+	}
+	if _, err = store.Reshape(ctx, bad, clearedAt); !errors.Is(err, ErrUntouched) {
+		t.Fatalf("a boolean carried from main gave %v, want the reshape refused untouched", err)
+	}
+	aside, err := store.Reshape(ctx, authorSpec(), clearedAt)
+	if err != nil || aside.Name != "gh_commit-"+clearedAt.UTC().Format(stampLayout) {
+		t.Fatalf("Reshape = %+v, %v", aside, err)
+	}
+	var tables []string
+	if err = conn.QueryRow(ctx, "SELECT array_agg(table_name::text ORDER BY table_name) FROM information_schema.tables "+
+		"WHERE table_schema = $1", schema).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(tables, " ") != "gh_commit "+aside.Name+" gh_repo" {
+		t.Errorf("the schema holds %v after the reshape", tables)
+	}
+	var kept, copied, stars int
+	var authors, key string
+	if err = conn.QueryRow(ctx, "SELECT (SELECT count(*) FROM "+schema+".gh_commit), (SELECT count(*) FROM "+schema+
+		`."`+aside.Name+`"), (SELECT stars FROM `+schema+".gh_repo), (SELECT string_agg(commit_author || '/' || "+
+		"default_branch, ',' ORDER BY sha) FROM "+schema+".gh_commit), (SELECT string_agg(a.attname, ',' ORDER BY "+
+		"array_position(i.indkey::int2[], a.attnum)) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "+
+		"AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = to_regclass($1))", schema+".gh_commit").
+		Scan(&kept, &copied, &stars, &authors, &key); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 2 || copied != 3 || stars != 3 || authors != "zgy/main,Jose/master" || key != "time,full_name,sha" {
+		t.Errorf("after the reshape: %d rows, the copy %d, gh_repo %d stars, authors %s, key %s", kept, copied, stars,
+			authors, key)
+	}
+	if again, againErr := store.Reshape(ctx, authorSpec(), clearedAt.Add(time.Hour)); againErr != nil || again.Name != "" {
+		t.Errorf("a second reshape = %+v, %v", again, againErr)
+	}
+}
+
+// withSearchPath is a DSN whose connections land in the schema named.
+func withSearchPath(dsn, schema string) string {
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + "search_path=" + schema
+}
+
+// TestAnElasticsearchReshapeCreatesBeforeItDeletes: the index is cloned, each
+// commit stored twice is written once in the new shape before the documents
+// it came from are deleted, a document already in the new shape is kept and
+// wins, a fold that counts writes its sum over the document already there,
+// and no document holds an old tag after.
+func TestAnElasticsearchReshapeCreatesBeforeItDeletes(t *testing.T) {
+	t.Parallel()
+	c := newESCluster()
+	cfg := c.serve(t)
+	at := time.Date(2026, 11, 9, 0, 6, 59, 0, time.UTC)
+	commit := func(sha, author string, fields map[string]any) sink.Point {
+		tags := map[string]string{"full_name": "o/r", "sha": sha}
+		if author != "" {
+			tags["author"], tags["branch"] = author, "main"
+		}
+		return sink.Point{Measurement: "gh_commit", Time: at, Tags: tags, Fields: fields}
+	}
+	c.put(t, "ghchronicle-gh_commit",
+		commit("3fa2", "bfs2021", map[string]any{"additions": 1}),
+		commit("3fa2", "zgy", map[string]any{"additions": 2}),
+		commit("9c1d", "", map[string]any{"additions": 3, "commit_author": "new", "default_branch": "main"}),
+		commit("9c1d", "old", map[string]any{"additions": 4}),
+	)
+	store := &elastic{sink: cfg}
+	aside, err := store.Reshape(t.Context(), authorSpec(), clearedAt)
+	if err != nil || !strings.HasPrefix(aside.Name, "ghchronicle-gh_commit-") {
+		t.Fatalf("Reshape = %+v, %v", aside, err)
+	}
+	docs := c.docs("ghchronicle-gh_commit")
+	if len(docs) != 2 || len(c.docs(aside.Name)) != 4 {
+		t.Fatalf("after the reshape the index holds %d documents and the clone %d", len(docs), len(c.docs(aside.Name)))
+	}
+	checkReshapedCommits(t, docs)
+	firstDelete, lastCreate := -1, -1
+	for n, line := range c.bulkLines() {
+		switch line[0] {
+		case "create", "index":
+			lastCreate = n
+		case "delete":
+			if firstDelete < 0 {
+				firstDelete = n
+			}
+		}
+	}
+	if firstDelete < lastCreate {
+		t.Errorf("a document was deleted before every write of its page: %v", c.bulkLines())
+	}
+	before := len(c.bulkLines())
+	if again, againErr := store.Reshape(t.Context(), authorSpec(), clearedAt.Add(time.Hour)); againErr != nil ||
+		again.Name != "" {
+		t.Errorf("a second reshape = %+v, %v", again, againErr)
+	}
+	if len(c.bulkLines()) != before {
+		t.Error("a second reshape wrote")
+	}
+}
+
+// checkReshapedCommits holds the documents an Elasticsearch reshape left to
+// the new shape: no old tag, the commit stored twice zgy's, and the document
+// already in the new shape kept.
+func checkReshapedCommits(t *testing.T, docs map[string]map[string]any) {
+	t.Helper()
+	for _, d := range docs {
+		if d["author"] != nil || d["branch"] != nil {
+			t.Errorf("a document holds an old tag: %v", d)
+		}
+		switch d["sha"] {
+		case "3fa2":
+			if d["commit_author"] != "zgy" {
+				t.Errorf("the commit stored twice became %v", d)
+			}
+		case "9c1d":
+			if d["commit_author"] != "new" {
+				t.Errorf("a document in the new shape lost to an old one: %v", d)
+			}
+		}
+	}
+}
+
+// TestAnElasticsearchReshapeOfAFoldSumsIntoTheDocumentThere: a 409 is a
+// document taken since, and a fold that counts writes its sum over a document
+// already in the new shape.
+func TestAnElasticsearchReshapeOfAFoldSumsIntoTheDocumentThere(t *testing.T) {
+	t.Parallel()
+	c := newESCluster()
+	cfg := c.serve(t)
+	at := time.Date(2026, 11, 9, 0, 6, 59, 0, time.UTC)
+	star := func(login string, n int) sink.Point {
+		tags := map[string]string{"full_name": "o/r"}
+		if login != "" {
+			tags["stargazer"] = login
+		}
+		return sink.Point{Measurement: "gh_star", Time: at, Tags: tags, Fields: map[string]any{"starred": n}}
+	}
+	c.put(t, "ghchronicle-gh_star", star("", 1), star("zgy", 1), star("AntFi03", 2))
+	spec := ReshapeSpec{
+		Measurement: "gh_star", OldTags: []string{"stargazer"}, Carry: map[string]string{"stargazer": "stargazer_login"},
+		Fold: ReshapeFold{Count: "starred"}, Tags: []string{"full_name"},
+	}
+	if _, err := (&elastic{sink: cfg}).Reshape(t.Context(), spec, clearedAt); err != nil {
+		t.Fatal(err)
+	}
+	docs := c.docs("ghchronicle-gh_star")
+	if len(docs) != 1 {
+		t.Fatalf("the index holds %v", docs)
+	}
+	for _, d := range docs {
+		if fmt.Sprint(d["starred"]) != "4" {
+			t.Errorf("the folded second counts %v, want 4", d["starred"])
+		}
+	}
+}
+
+// TestTheReshapeBlockRunsWhereTheFileIsReplayed runs the SQL file's block in
+// the database GHC_TEST_POSTGRES names: it reshapes the table, does nothing
+// a second time or where the table is not there, and leaves another table
+// alone.
+func TestTheReshapeBlockRunsWhereTheFileIsReplayed(t *testing.T) {
+	t.Parallel()
+	dsn := os.Getenv("GHC_TEST_POSTGRES")
+	if dsn == "" {
+		t.Skip("GHC_TEST_POSTGRES names no PostgreSQL")
+	}
+	ctx := t.Context()
+	schema := fmt.Sprintf("ghc_reshape_block_%d", time.Now().UnixNano())
+	admin, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close(context.WithoutCancel(ctx)) }()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+schema+" CASCADE") })
+	conn, err := pgx.Connect(ctx, withSearchPath(dsn, schema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	block, err := ReshapeBlock(authorSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, block); err != nil {
+		t.Fatalf("the block where the table is not there: %v", err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE gh_commit ("time" TIMESTAMPTZ NOT NULL, full_name TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL ` +
+			`DEFAULT '', author TEXT NOT NULL DEFAULT '', branch TEXT NOT NULL DEFAULT '', additions BIGINT, ` +
+			`PRIMARY KEY ("time", full_name, sha, author, branch))`,
+		`CREATE TABLE gh_repo ("time" TIMESTAMPTZ NOT NULL, author TEXT NOT NULL DEFAULT '', PRIMARY KEY ("time", author))`,
+		`INSERT INTO gh_commit VALUES ('2026-11-09T00:06:59Z', 'o/r', '3fa2', 'bfs2021', 'main', 1), ` +
+			`('2026-11-09T00:06:59Z', 'o/r', '3fa2', 'zgy', 'main', 2)`,
+		`INSERT INTO gh_repo VALUES ('2026-11-09T00:06:59Z', 'kept')`,
+		block, block,
+	} {
+		if _, err = conn.Exec(ctx, q); err != nil {
+			t.Fatalf("%.80s: %v", q, err)
+		}
+	}
+	var n int
+	var author, repo string
+	if err = conn.QueryRow(ctx, "SELECT (SELECT count(*) FROM gh_commit), (SELECT commit_author FROM gh_commit), "+
+		"(SELECT author FROM gh_repo)").Scan(&n, &author, &repo); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || author != "zgy" || repo != "kept" {
+		t.Errorf("after the block: %d rows, author %s, gh_repo's %s", n, author, repo)
+	}
+}

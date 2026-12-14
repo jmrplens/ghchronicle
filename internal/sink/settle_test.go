@@ -80,12 +80,12 @@ func TestAHeldStoreIsHandedNeitherInstantUntilItAnswers(t *testing.T) {
 	s := Settle(inner, nil).(*Settled)
 	asked := 0
 	answer := errors.New("context deadline exceeded")
-	s.Hold([]string{"gh_workflow_run"}, func(context.Context) (func(string) bool, error) {
+	s.Hold([]string{"gh_workflow_run"}, func(context.Context) (Decision, error) {
 		asked++
 		if answer != nil {
-			return nil, answer
+			return Decision{}, answer
 		}
-		return func(m string) bool { return m == "gh_workflow_run" }, nil
+		return Decision{Moved: func(m string) bool { return m == "gh_workflow_run" }}, nil
 	}, time.Hour, errors.New("no answer at the start"))
 	star := Point{
 		Measurement: "gh_star", Tags: map[string]string{"user": "u"}, Fields: map[string]any{"n": 1},
@@ -272,5 +272,115 @@ func TestDistinctKeepsTwoItemsOfOneSecondApart(t *testing.T) {
 	got = Distinct([]Point{thread("1", "a", true), thread("2", "b", true)})
 	if len(got) != 2 {
 		t.Errorf("Distinct kept %d of two threads of one second", len(got))
+	}
+}
+
+// inboxThread is an inbox thread of one second, written as a collector would once
+// a login it names is a field: the login gone from the tags, and the thread
+// a member of its second.
+func inboxThread(login string, id int64) Point {
+	return Point{
+		Measurement: "gh_notification", Time: second, Member: login,
+		Tags:   map[string]string{"full_name": "o/r", "reason": "mention"},
+		Fields: map[string]any{"login": login, "is_unread": true, "id": id},
+	}
+}
+
+// TestTheShapeIsPutBackBeforeTheFold: a store that holds the measurement in
+// its old shape gets each member back under the tag the reshape made a field,
+// one row each as before, and the field beside it; a store reshaped folds the
+// two into one row that counts them and joins nothing it was not told to.
+func TestTheShapeIsPutBackBeforeTheFold(t *testing.T) {
+	t.Parallel()
+	batch := []Point{inboxThread("AntFi03", 1), inboxThread("antonfm-itx", 2)}
+	old := &recorder{name: "influxdb"}
+	s := Settle(old, nil).(*Settled)
+	s.Shape(map[string]map[string]string{"gh_notification": {"author": "login"}})
+	if _, err := s.Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	got := old.writes[0]
+	if len(got) != 2 {
+		t.Fatalf("a store in the old shape got %d rows, want one per member as before the reshape: %v", len(got), got)
+	}
+	for _, p := range got {
+		if p.Tags["author"] == "" || p.Tags["author"] != p.Fields["login"] {
+			t.Errorf("a row of the old shape is %v, want the tag put back from the field and the field kept", p)
+		}
+		if p.Fields["notifications"] != 1 {
+			t.Errorf("a row of the old shape counts %v, want 1", p.Fields["notifications"])
+		}
+	}
+	if len(batch[0].Tags) != 2 {
+		t.Errorf("putting the tag back changed the collector's point: %v", batch[0].Tags)
+	}
+
+	reshaped := &recorder{name: "postgres"}
+	if _, err := Settle(reshaped, nil).Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	if folded := reshaped.writes[0]; len(folded) != 1 || folded[0].Fields["notifications"] != 2 ||
+		folded[0].Tags["author"] != "" {
+		t.Errorf("a reshaped store got %v, want one row counting both members and no old tag", folded)
+	}
+}
+
+// TestABooleanFieldGoesBackAsTheWordTheTagHeld: a field a collector writes as
+// a boolean is put back as true or false, and a field the point lacks leaves
+// the tag out.
+func TestABooleanFieldGoesBackAsTheWordTheTagHeld(t *testing.T) {
+	t.Parallel()
+	inner := &recorder{name: "influxdb"}
+	s := Settle(inner, nil).(*Settled)
+	s.Shape(map[string]map[string]string{"gh_x": {"private": "repo_private", "kind": "repo_kind"}})
+	p := Point{
+		Measurement: "gh_x", Time: second, Tags: map[string]string{"full_name": "o/r"},
+		Fields: map[string]any{"repo_private": false, "n": 1},
+	}
+	if _, err := s.Write(context.Background(), []Point{p}); err != nil {
+		t.Fatal(err)
+	}
+	got := inner.writes[0][0]
+	if got.Tags["private"] != "false" || got.Fields["repo_private"] != false {
+		t.Errorf("a boolean field went back as %v, want the tag false and the field kept", got)
+	}
+	if _, has := got.Tags["kind"]; has {
+		t.Errorf("a field the point lacks put a tag back: %v", got.Tags)
+	}
+	if shaped := s.OldShape(); len(shaped["gh_x"]) != 2 {
+		t.Errorf("the store says it holds %v of the old shape", shaped)
+	}
+}
+
+func TestJoinedValuesAreDistinctSortedAndNameNoneOnlyAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"b", "a", "b"}, "a,b"},
+		{[]string{"(none)", "zgy"}, "zgy"},
+		{[]string{"(none)", "(none)"}, "(none)"},
+		{[]string{"a,c", "b", ""}, "a,b,c"},
+		{[]string{"antonfm-itx", "AntFi03"}, "AntFi03,antonfm-itx"},
+		{nil, ""},
+	} {
+		if got := JoinValues(c.in); got != c.want {
+			t.Errorf("JoinValues(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestAJoinedFieldOfAFoldIsEveryMembersValue(t *testing.T) {
+	t.Parallel()
+	rule := foldRule{count: "n", joined: []string{"logins"}}
+	members := map[string]Point{
+		"1": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "zgy"}},
+		"2": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "(none)"}},
+		"3": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "bfs2021"}},
+	}
+	row := foldWith(rule, members, []string{"1", "2", "3"})
+	if row.Fields["logins"] != "bfs2021,zgy" || row.Fields["n"] != 3 {
+		t.Errorf("a joined fold is %v, want every login but (none), sorted, and the count", row.Fields)
 	}
 }

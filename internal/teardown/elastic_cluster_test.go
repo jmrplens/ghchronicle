@@ -940,7 +940,7 @@ func (c *esCluster) bulk(w http.ResponseWriter, body string) {
 		for op, meta := range action {
 			index, id := meta["_index"], meta["_id"]
 			var source []byte
-			if op == "create" {
+			if op == "create" || op == "index" {
 				lines.Scan()
 				source = slices.Clone(lines.Bytes())
 			}
@@ -981,6 +981,17 @@ func (c *esCluster) apply(op, index, id string, source []byte) (status int, kind
 		}
 		c.store(index, id, doc)
 		return http.StatusCreated, "", ""
+	case "index":
+		doc, err := esDecode(source)
+		if err != nil {
+			return http.StatusBadRequest, "document_parsing_exception", err.Error()
+		}
+		answer := http.StatusCreated
+		if idx != nil && idx.docs[id] != nil {
+			answer = http.StatusOK
+		}
+		c.store(index, id, doc)
+		return answer, "", ""
 	case "delete":
 		if idx == nil || idx.docs[id] == nil {
 			return http.StatusNotFound, "", ""

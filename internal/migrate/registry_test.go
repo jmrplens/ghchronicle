@@ -1,7 +1,9 @@
 package migrate
 
 import (
+	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -68,7 +70,7 @@ func checkEntry(t *testing.T, m Migration) {
 		t.Errorf("%s: account tag %q is not a tag of %s", m.ID, m.Account, m.Measurement)
 	}
 	checkAuthor(t, m, tags)
-	if checkMove(t, m) || checkPrune(t, m) {
+	if checkOtherKinds(t, m, tags) {
 		return
 	}
 	if m.noteOnly() != (len(m.Item) == 0) {
@@ -81,7 +83,21 @@ func checkEntry(t *testing.T, m Migration) {
 				m.ID, tag, m.Measurement)
 		}
 	}
-	checkCarry(t, m, tags)
+	for _, problem := range carryProblems(m, tags) {
+		t.Error(problem)
+	}
+}
+
+// checkOtherKinds holds an entry to the rules of a move, a prune and a
+// reshape, and reports whether it is one of them, which the rules of a change
+// read back do not concern.
+func checkOtherKinds(t *testing.T, m Migration, tags []string) bool {
+	t.Helper()
+	for _, problem := range reshapeProblems(m, tags) {
+		t.Error(problem)
+	}
+	moves, prunes := checkMove(t, m), checkPrune(t, m)
+	return moves || prunes || m.Kind == Reshape
 }
 
 // checkFamilies holds an entry's families to being families, and sorted.
@@ -152,30 +168,138 @@ func checkPrune(t *testing.T, m Migration) bool {
 	return true
 }
 
-// checkCarry holds an entry's Carry to its old tags: each named once, as a
+// carryProblems holds an entry's Carry to its old tags: each named once, as a
 // field this release does not write as a tag, and only for a change whose
-// items are read back from a copy.
-func checkCarry(t *testing.T, m Migration, tags []string) {
-	t.Helper()
+// items are read back from a copy, or a reshape, which writes each old tag
+// into its field where the row is.
+func carryProblems(m Migration, tags []string) []string {
+	var out []string
 	if len(m.Carry) == 0 {
 		if m.CarryAll || m.Unserved != "" {
-			t.Errorf("%s carries the whole copy or names what is not served, and carries no tag over", m.ID)
+			out = append(out, m.ID+" carries the whole copy or names what is not served, and carries no tag over")
 		}
-		return
+		return out
 	}
-	if m.Kind != Identity || m.Reach != Whole || len(m.Item) == 0 {
-		t.Errorf("%s carries rows over, which only an identity change whose items are read back does", m.ID)
+	if m.Kind != Reshape && (m.Kind != Identity || m.Reach != Whole || len(m.Item) == 0) {
+		out = append(out, m.ID+" carries rows over, which only an identity change whose items are read back, "+
+			"or a reshape, does")
 	}
 	if got := slices.Sorted(maps.Keys(m.Carry)); !slices.Equal(got, slices.Sorted(slices.Values(m.OldTags))) {
-		t.Errorf("%s carries %v, want every old tag %v", m.ID, got, m.OldTags)
+		out = append(out, fmt.Sprintf("%s carries %v, want every old tag %v", m.ID, got, m.OldTags))
 	}
 	seen := map[string]bool{}
-	for old, field := range m.Carry {
+	for _, old := range slices.Sorted(maps.Keys(m.Carry)) {
+		field := m.Carry[old]
 		if field == "" || slices.Contains(tags, field) || slices.Contains(m.OldTags, field) || seen[field] {
-			t.Errorf("%s carries %s as %q, which is no field of its own", m.ID, old, field)
+			out = append(out, fmt.Sprintf("%s carries %s as %q, which is no field of its own", m.ID, old, field))
 		}
 		seen[field] = true
 	}
+	return out
+}
+
+// orderValue is what a value an Order lists may be: it becomes a literal of
+// the SQL the reshape writes.
+var orderValue = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// reshapeProblems holds an entry to the rules of a reshape, and every other
+// entry to naming none of what only a reshape names. A reshape changes tags
+// into fields and reads nothing back, so its reach is Current, it carries
+// every old tag, and it keeps two items apart in exactly one way: the tags
+// of its new identity that name one item, the measurement's fold, which
+// counts what one row stands for, or the move whose instants keep them apart.
+// One that did none would fold distinct items into one row with nothing to
+// count them.
+func reshapeProblems(m Migration, tags []string) []string {
+	var out []string
+	if m.Kind != Reshape {
+		if len(m.CarryBool) > 0 || len(m.Order) > 0 || m.After != "" || len(m.Fold.Summed)+len(m.Fold.Joined) > 0 {
+			out = append(out, m.ID+" names a boolean carry, an order, a fold or a move to wait for, which only a "+
+				"reshape does")
+		}
+		return out
+	}
+	if len(m.OldTags) == 0 {
+		out = append(out, m.ID+" is a reshape and names no old tag")
+	}
+	if m.Reach != Current {
+		out = append(out, m.ID+" is a reshape that says GitHub serves the whole history, which nothing it does reads")
+	}
+	if m.Moved != "" || m.MovedFrom != "" || m.Rule != "" || m.CarryAll || m.Unserved != "" {
+		out = append(out, m.ID+" is a reshape and names a field to move by, a prune rule, a whole copy to carry "+
+			"or what is not served")
+	}
+	if m.noteOnly() {
+		out = append(out, m.ID+" is a reshape that nothing can apply")
+	}
+	if len(m.Carry) == 0 {
+		out = append(out, m.ID+" is a reshape and carries no old tag into a field")
+	}
+	out = append(out, carryProblems(m, tags)...)
+	for _, field := range m.CarryBool {
+		if !slices.Contains(slices.Collect(maps.Values(m.Carry)), field) {
+			out = append(out, fmt.Sprintf("%s says %s is written as a boolean, which is no field it carries", m.ID, field))
+		}
+	}
+	out = append(out, waysProblems(m, tags)...)
+	return append(out, orderProblems(m)...)
+}
+
+// waysProblems holds a reshape to keeping two items apart in exactly one
+// way: the tags of its new identity that name one item, the measurement's
+// fold, or the move whose instants keep them apart.
+func waysProblems(m Migration, tags []string) []string {
+	var out []string
+	ways := 0
+	if len(m.Item) > 0 {
+		ways++
+		for _, tag := range m.Item {
+			if !slices.Contains(tags, tag) {
+				out = append(out, fmt.Sprintf("%s: item tag %q is not a tag of the new identity of %s", m.ID, tag,
+					m.Measurement))
+			}
+		}
+	}
+	if m.folds() {
+		ways++
+	}
+	if m.After != "" {
+		ways++
+		if !slices.ContainsFunc(Registry, func(o Migration) bool {
+			return o.ID == m.After && o.Kind == Instant && o.Measurement == m.Measurement
+		}) {
+			out = append(out, fmt.Sprintf("%s waits for %s, which is no move of %s", m.ID, m.After, m.Measurement))
+		}
+	}
+	if ways != 1 {
+		out = append(out, fmt.Sprintf("%s keeps two items apart in %d ways; a reshape names the tags of one item, "+
+			"folds the rows it makes one, or waits for the move whose instants keep them apart, and exactly one", m.ID,
+			ways))
+	}
+	return out
+}
+
+// orderProblems holds a reshape's Order to its old tags and to values a SQL
+// literal can hold as they are, two or more of each, each once.
+func orderProblems(m Migration) []string {
+	var out []string
+	for _, tag := range slices.Sorted(maps.Keys(m.Order)) {
+		values := m.Order[tag]
+		if !slices.Contains(m.OldTags, tag) {
+			out = append(out, fmt.Sprintf("%s orders %s, which is no old tag of it", m.ID, tag))
+		}
+		distinct := slices.Compact(slices.Sorted(slices.Values(values)))
+		if len(values) < 2 || len(distinct) != len(values) {
+			out = append(out, fmt.Sprintf("%s orders %s by %v, which is not two values or more, each once", m.ID, tag,
+				values))
+		}
+		for _, v := range values {
+			if !orderValue.MatchString(v) {
+				out = append(out, fmt.Sprintf("%s orders %s by %q, which is no value an order may name", m.ID, tag, v))
+			}
+		}
+	}
+	return out
 }
 
 // checkAuthor holds an entry's Author to its families: named exactly when an
