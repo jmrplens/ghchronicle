@@ -148,3 +148,16 @@ func TestAnAccountRenameWithRowsDatedAfterItIsRefusedUntouched(t *testing.T) {
 		t.Errorf("the refused rename was recorded applied: %v", rec.Renames)
 	}
 }
+
+// TestTheSQLFileSaysWhereAnAccountRenameIsLookedFor: the SQL file is handed a
+// block for every measurement the rename is looked for in, which for an
+// account's is every one with a user or org tag; the report said a
+// full_name tag, a repository's.
+func TestTheSQLFileSaysWhereAnAccountRenameIsLookedFor(t *testing.T) {
+	t.Parallel()
+	c := Chosen{Store: "sql", Rename: &RenameItem{Rename: accountRenamed.Rename(), In: ownedMeasurements()}}
+	did := renameOutcome(c, nil, nil, nil).Did
+	if !strings.Contains(did, "measurements with a user or org tag") || strings.Contains(did, "full_name") {
+		t.Errorf("the SQL file's report says %q", did)
+	}
+}

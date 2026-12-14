@@ -774,7 +774,7 @@ func renamedIn(c Chosen) []string {
 	if len(c.Rename.In) > 0 {
 		return c.Rename.In
 	}
-	return Named()
+	return lookedIn(c.Rename.Rename)
 }
 
 // settledWith is what applying a rename settles it in: the measurements it
@@ -904,9 +904,15 @@ func renameOutcome(c Chosen, removed map[string]int, asides []string, sets map[s
 			"not there:", Commands: commands}
 	}
 	if c.Store == "sql" {
+		// An account's rename is looked for where its login is a tag, not
+		// where a repository's name is.
+		tagged := "full_name"
+		if rn.Account() {
+			tagged = "user or org"
+		}
 		return Outcome{Did: fmt.Sprintf("wrote into the file a DO block for each of the %d measurements with a "+
-			"full_name tag, which removes the rows of %s that %s also holds wherever the file is replayed",
-			len(renamedIn(c)), rn.From, rn.To)}
+			"%s tag, which removes the rows of %s that %s also holds wherever the file is replayed",
+			len(renamedIn(c)), tagged, rn.From, rn.To)}
 	}
 	if len(removed) == 0 {
 		return Outcome{Did: "no row of " + rn.From + " was also stored under " + rn.To + " any more, so nothing " +
