@@ -54,9 +54,12 @@ var conditionalColumns = []conditionalColumn{
 	{"age_days", "gh_sponsors_tier", "account.go", "GitHub dated the tier"},
 	{"age_days", "gh_star_list", "account.go", "GitHub dated the list"},
 	{"age_days_at_archive", "gh_repo_archived", "totals.go", "the archived repository has a creation date to subtract from"},
+	{"amount_cents", "gh_sponsors_activity", "sponsors_activity.go", "the activity names a tier"},
 	{"amount_cents", "gh_sponsorship", "account.go", "the sponsorship names a tier"},
 	{"author_association", "gh_pull_request", "pulls.go", "GitHub sent one"},
 	{"commits", "gh_contribution_repo", "account.go", "the contribution kind is commits"},
+	{"copilot_active", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
+	{"copilot_seats", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
 	{"cvss", "gh_dependabot_alert_item", "security.go", "the advisory carries a v3 score, a zero not being a score the scale gives out"},
 	{"cvss_v4", "gh_dependabot_alert_item", "security.go", "the advisory carries a v4 score"},
 	{"days_since_add", "gh_star_list", "account.go", "something has been added to the list"},
@@ -65,6 +68,7 @@ var conditionalColumns = []conditionalColumn{
 	{"days_since_use", "gh_deploy_key", "settings.go", "the deploy key has ever been used"},
 	{"days_since_use", "gh_key", "profile.go", "the SSH key has ever been used"},
 	{"days_to_expiry", "gh_key", "profile.go", "the GPG key has an expiry"},
+	{"disk_usage_kb", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
 	{"duration_seconds", "gh_workflow_run", "actions.go", "the run lasted no longer than a run can, or GitHub answered the timing of one that seems to, which is every run but one GitHub moved whose timing it refused, and the run is not a failure that ran no job (jobless)"},
 	{"environment_url", "gh_deployment", "deployments.go", "the deployment status carried one"},
 	{"headline", "gh_workflow_run", "actions.go", "the run carries its head commit's message"},
@@ -75,12 +79,16 @@ var conditionalColumns = []conditionalColumn{
 	{"next_threshold", "gh_achievement_progress", "achievement_progress.go", "the badge's tiers agree with the count"},
 	{"owner_commits", "gh_commits_week", "repoactivity.go", "GitHub returned the owner's own series for that week"},
 	{"percent", "gh_achievement_progress", "achievement_progress.go", "the badge's tiers agree with the count"},
+	{"plan", "gh_org", "orgs.go", "the token belongs to the organization"},
+	{"private_gists", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
+	{"private_repos", "gh_account", "account.go", "GET /user is the token's own account and serves the number"},
+	{"private_repos", "gh_org", "orgs.go", "the token belongs to the organization"},
 	{"queued_seconds", "gh_workflow_job", "actions.go", "the job carries both the moment it was created and the moment it started"},
 	{"reason", "gh_rule_failure", "rulesuites.go", "GitHub gave the failed rule a reason, which every failure measured had"},
 	{"ref", "gh_rule_failure", "rulesuites.go", "the suite names its ref, which every suite measured did"},
-	{"ruleset_name", "gh_rule_failure", "rulesuites.go", "the rule came from a ruleset, which has a name: classic branch protection has none"},
 	{"referrer_url", "gh_traffic_referrer", "traffic.go", "the referrer looks like a host rather than a place"},
 	{"retired", "gh_sponsors_tier", "account.go", "GitHub sent the tier's admin block"},
+	{"ruleset_name", "gh_rule_failure", "rulesuites.go", "the rule came from a ruleset, which has a name: classic branch protection has none"},
 	{"run_number", "gh_workflow_run", "actions.go", "the run has a number"},
 	{"seconds_open", "gh_issue", "pulls.go", "the issue is still open"},
 	{"seconds_to_close", "gh_issue", "pulls.go", "the issue has closed"},
@@ -89,8 +97,20 @@ var conditionalColumns = []conditionalColumn{
 	{"seconds_to_push", "gh_fork", "community.go", "the fork has ever been pushed to"},
 	{"stars", "gh_pinned_item", "account.go", "the pinned item is a repository"},
 	{"summary", "gh_dependabot_alert_item", "security.go", "the advisory has summary text"},
+	{"tier", "gh_sponsors_activity", "sponsors_activity.go", "the activity names a tier"},
 	{"tier", "gh_sponsorship", "account.go", "the sponsorship names a tier"},
 	{"title", "gh_pull_request", "pulls.go", "GitHub sent one"},
+	{"two_factor", "gh_account", "account.go", "GET /user is the token's own account and serves the setting"},
+	{"two_factor_required", "gh_org", "orgs.go", "the token is one of the organization's owners"},
+	{"url", "gh_achievement_progress", "achievement_progress.go", "the badge has a page"},
+	{"url", "gh_deployment", "deployments.go", "the repository has a deployments page to point at"},
+	{"url", "gh_notification", "events.go", "the notification's subject has a page"},
+	{"url", "gh_policy_file", "policyfiles.go", "the policy file is present"},
+	{"url", "gh_repo_community", "repo.go", "GitHub answered the community profile"},
+	{"url", "gh_sponsors_activity", "sponsors_activity.go", "the other party is not private"},
+	{"url", "gh_sponsors_tier", "account.go", "the listing has a page"},
+	{"url", "gh_sponsorship", "account.go", "the sponsorship is not private"},
+	{"user_url", "gh_star", "stars.go", "the stargazer has a page"},
 	// The url entries are the ones a collector writes itself. Around fifty
 	// measurements carry one through `withURL` (urls.go), a helper whose
 	// callers are in other files, so the scan cannot say which measurement
@@ -100,19 +120,6 @@ var conditionalColumns = []conditionalColumn{
 	// link machinery rather than this list: cmd/check_dashboards holds every
 	// link column of a rendered dashboard to the rule that the column comes
 	// back and holds nothing but absolute urls and empty cells.
-	{"url", "gh_achievement_progress", "achievement_progress.go", "the badge has a page"},
-	{"url", "gh_deployment", "deployments.go", "the repository has a deployments page to point at"},
-	{"url", "gh_notification", "events.go", "the notification's subject has a page"},
-	{"url", "gh_policy_file", "policyfiles.go", "the policy file is present"},
-	{"url", "gh_repo_community", "repo.go", "GitHub answered the community profile"},
-	{"url", "gh_sponsors_tier", "account.go", "the listing has a page"},
-	{"url", "gh_sponsorship", "account.go", "the sponsorship is not private"},
-	{"user_url", "gh_star", "stars.go", "the stargazer has a page"},
-	{"copilot_active", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
-	{"copilot_seats", "gh_org", "orgs.go", "the token is one of the organization's owners and it has Copilot"},
-	{"plan", "gh_org", "orgs.go", "the token belongs to the organization"},
-	{"private_repos", "gh_org", "orgs.go", "the token belongs to the organization"},
-	{"two_factor_required", "gh_org", "orgs.go", "the token is one of the organization's owners"},
 }
 
 // TestEveryColumnAnAccountMightNotHaveIsOnTheList: the list above is the whole
@@ -520,6 +527,11 @@ func TestNoTopMetricsReadsAFieldSomeDocumentsLack(t *testing.T) {
 	// A query that keeps only the documents that carry the field.
 	carried := map[[2]string]string{
 		{"commits", "gh_contribution_repo"}: "kind:commits",
+		// The Private side reads each from the newest document carrying it.
+		{"private_repos", "gh_account"}: "_exists_:private_repos",
+		{"private_gists", "gh_account"}: "_exists_:private_gists",
+		{"disk_usage_kb", "gh_account"}: "_exists_:disk_usage_kb",
+		{"two_factor", "gh_account"}:    "_exists_:two_factor",
 	}
 	for _, p := range renderedPanels(t, "elasticsearch") {
 		for _, raw := range targetList(p) {

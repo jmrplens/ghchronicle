@@ -1864,7 +1864,7 @@ func accountUserFrom(t *testing.T, body string) *accountUser {
 func TestAccountRowCountsTheDaysSinceTheAccountWasMade(t *testing.T) {
 	t.Parallel()
 	u := accountUserFrom(t, `{"login":"octocat","createdAt":"2017-05-25T21:07:25Z"}`)
-	p := accountPoint(u, 0, 0, map[string]string{"user": "octocat"}, testNow)
+	p := accountPoint(u, profileREST{}, 0, map[string]string{"user": "octocat"}, testNow)
 	if got := fieldInt(t, p, "account_age_days"); got != 3392 {
 		t.Errorf("account_age_days = %d, want 3392", got)
 	}
@@ -1993,7 +1993,8 @@ func TestAccountRowsLeaveOutWhatHasNothingToStandOn(t *testing.T) {
 	u := accountUserFrom(t, `{"login":"octocat",
 		"pinnedItems":{"nodes":[{"__typename":"Repository","nameWithOwner":""},{"__typename":"Repository","nameWithOwner":"octocat/new","stargazerCount":1}]},
 		"contributionsCollection":{
-			"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"someday","contributionCount":1},{"date":"2026-09-01","contributionCount":2}]}]},
+			"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"someday","contributionCount":1},{"date":"2026-09-01","contributionCount":2}]}]}},
+		"commitDays":{
 			"commitContributionsByRepository":[
 				{"repository":{"nameWithOwner":""},"contributions":{"nodes":[{"occurredAt":"2026-09-01T07:00:00Z","commitCount":1}]}},
 				{"repository":{"nameWithOwner":"octocat/new"},"contributions":{"nodes":[{"occurredAt":"yesterday","commitCount":1},{"occurredAt":"2026-09-02T07:00:00Z","commitCount":3}]}}]}}`)
@@ -2007,7 +2008,7 @@ func TestAccountRowsLeaveOutWhatHasNothingToStandOn(t *testing.T) {
 	if len(unshaded) != 1 || unshaded[0] != "2026-09-01" {
 		t.Errorf("unshaded = %v, want the one day that reads", unshaded)
 	}
-	byRepo := commitDayPoints(u.Contributions.ByRepository, "octocat")
+	byRepo := commitDayPoints(u.CommitDays.ByRepository, "octocat")
 	if len(byRepo) != 1 || byRepo[0].Tags["full_name"] != "octocat/new" || fieldInt(t, byRepo[0], "commits") != 3 {
 		t.Errorf("daily commits = %v, want the one named repository's one dated row", byRepo)
 	}
@@ -2025,7 +2026,7 @@ func accountHistoryServer(t *testing.T, probe string) *fixtureServer {
 	f := newFixtureServer(t)
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		switch {
-		case !strings.Contains(query, "contributionsCollection(from:"):
+		case !isHistoryQuery(query):
 			_, _ = w.Write([]byte(probe))
 		case vars["from"] == "2025-01-01T00:00:00Z":
 			_, _ = w.Write([]byte(`{"data":{"user":{"contributionsCollection":{"totalCommitContributions":4,` +

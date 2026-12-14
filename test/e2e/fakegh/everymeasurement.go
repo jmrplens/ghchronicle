@@ -30,18 +30,20 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 
 	var account map[string]any
 	readJSON(tb, filepath.Join(fixtures, "graphql_account.json"), &account)
-	cc := dig(tb, account, "data", "user", "contributionsCollection")
+	user := dig(tb, account, "data", "user")
 	// A repository created in the window, which is gh_repo_created.
-	cc["repositoryContributions"] = map[string]any{
+	user["created"] = map[string]any{"repositoryContributions": map[string]any{
 		"totalCount": 1,
 		"nodes": []any{map[string]any{
 			"occurredAt": "@DAYS_AGO_40@T09:12:00Z",
 			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isFork": false, "isPrivate": false},
 		}},
-	}
+	}}
 	// The days of the commits by repository, which is
 	// gh_contribution_day_repo: the base fixture carries the totals alone.
-	byRepo, _ := cc["commitContributionsByRepository"].([]any)
+	// The first repository has more days than its first page, which
+	// graphql_commit_pages.json answers.
+	byRepo, _ := dig(tb, user, "commitDays")["commitContributionsByRepository"].([]any)
 	if len(byRepo) == 0 {
 		tb.Fatal("graphql_account.json carries no commitContributionsByRepository to give days to")
 	}
@@ -51,7 +53,22 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 		tb.Fatal("graphql_account.json's first commitContributionsByRepository has no contributions")
 	}
 	contributions["nodes"] = []any{map[string]any{"occurredAt": "@DAYS_AGO_2@T07:00:00Z", "commitCount": 3}}
+	contributions["pageInfo"] = map[string]any{"hasNextPage": true, "endCursor": "MQ"}
 	writeJSON(tb, filepath.Join(dir, "graphql_account.json"), account)
+
+	// A repository created in a past year, which the history family writes
+	// to gh_repo_created too, in the shape the account writes it.
+	var history map[string]any
+	readJSON(tb, filepath.Join(fixtures, "graphql_history.json"), &history)
+	dig(tb, history, "data", "user", "contributionsCollection")["repositoryContributions"] = map[string]any{
+		"totalCount": 1,
+		"pageInfo":   map[string]any{"hasNextPage": false, "endCursor": "MQ"},
+		"nodes": []any{map[string]any{
+			"occurredAt": "2024-04-02T10:20:00Z",
+			"repository": map[string]any{"nameWithOwner": Login + "/hello-world", "isFork": false, "isPrivate": false},
+		}},
+	}
+	writeJSON(tb, filepath.Join(dir, "graphql_history.json"), history)
 
 	// A labeled issue, which is gh_issue_event: the timeline query is
 	// answered with the pulls fixture, whose issues carry no timeline.

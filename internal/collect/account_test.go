@@ -115,14 +115,13 @@ func checkAccountHeadline(t *testing.T, points []sink.Point) {
 }
 
 // TestCommitTotalsCountTheDatedCommits pins the one number that says whether
-// the hundred-day page dropped anything.
+// a page of commit days went unread.
 //
 // contributions.totalCount counts commits and the nodes count days: measured
-// live on all 39 repositories of this account, the two agree exactly, and the
-// busiest repository used 80 of the 100 available days. A repository that goes
-// past a hundred commit days in one window has not been observed here, so it
-// is asserted against the shape rather than served from a fixture pretending
-// GitHub sent it.
+// live on all 39 repositories of this account, the two agree exactly, and on
+// 2026-12-14 the pages of every year from 2022 to 2026 added up to it too.
+// The pages are TestEveryCommitDayOfABusyRepositoryIsRead's; this is the
+// count a page that failed leaves short.
 func TestCommitTotalsCountTheDatedCommits(t *testing.T) {
 	t.Parallel()
 	var rs commitContributionRepos
@@ -141,8 +140,8 @@ func TestCommitTotalsCountTheDatedCommits(t *testing.T) {
 	if got[0].total != 9 || got[0].dated != 9 || got[0].days != 2 {
 		t.Errorf("a complete breakdown = %+v", got[0])
 	}
-	// 896 commits happened on days GitHub did not serve. Nothing else in the
-	// output would say so.
+	// 896 commits happened on days no page read. Nothing else in the output
+	// would say so.
 	if got[1].total != 900 || got[1].dated != 4 || got[1].days != 1 {
 		t.Errorf("a truncated breakdown = %+v", got[1])
 	}
@@ -284,6 +283,13 @@ func accountServer(t *testing.T) *fixtureServer {
 // operation's name, as the fake GitHub of the end-to-end suites does.
 func isShadesQuery(query string) bool {
 	return strings.Contains(query, "query contributionShades(")
+}
+
+// isHistoryQuery tells a year of the history family from the account query,
+// which asks a range of its own too, by the account query's name.
+func isHistoryQuery(query string) bool {
+	return strings.Contains(query, "contributionsCollection(from:") &&
+		!strings.Contains(query, "query account(") && !isShadesQuery(query)
 }
 
 // answerAccount answers either query of the account family from its fixture.
@@ -511,7 +517,7 @@ func historyServer(t *testing.T, f *fixtureServer, record *[]map[string]any) {
 	t.Helper()
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		*record = append(*record, vars)
-		if strings.Contains(query, "contributionsCollection(from:") {
+		if isHistoryQuery(query) {
 			f.write(w, "graphql_history.json")
 			return
 		}
@@ -713,11 +719,11 @@ func checkHistoryDays(t *testing.T, points []sink.Point) {
 // records what the account created, not what it owns.
 func TestARepositoryCreatedElsewhereKeepsItsOwner(t *testing.T) {
 	t.Parallel()
-	u := accountUserFrom(t, `{"login":"octocat","contributionsCollection":{
+	u := accountUserFrom(t, `{"login":"octocat","created":{
 		"repositoryContributions":{"nodes":[
 			{"occurredAt":"2026-09-01T10:00:00Z","repository":{"nameWithOwner":"acme/telemetry","isFork":false,"isPrivate":true}},
 			{"occurredAt":"2026-09-02T10:00:00Z","repository":{"nameWithOwner":"octocat/hello-world","isFork":true,"isPrivate":false}}]}}}`)
-	points := repoCreatedPoints(u, map[string]string{"user": "octocat"})
+	points := repoCreatedPoints(u.Created.RepositoryContributions, map[string]string{"user": "octocat"})
 	if len(points) != 2 {
 		t.Fatalf("got %d rows, want one per repository created", len(points))
 	}

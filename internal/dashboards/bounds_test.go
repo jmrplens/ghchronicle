@@ -217,6 +217,8 @@ var wholeHistoryPanels = map[string]string{
 		"gh_dependabot_ecosystem, 45 files",
 	"Sponsorships": "dated the day the sponsorship began, one of them in 2021; " +
 		"gh_sponsorship, 4 files",
+	"Sponsorship activity": "dated when each activity happened, one of them in 2021; " +
+		"gh_sponsors_activity, new in 2.12.0, a handful of rows a year",
 	// The five below joined in 2.11.0. Production's InfluxDB 3 Enterprise
 	// lists no parquet file, so each gives the files its query opened under
 	// EXPLAIN ANALYZE on a 3.12.3 Core loaded with production's rows in time

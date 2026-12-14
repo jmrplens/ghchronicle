@@ -45,7 +45,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 104               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 105               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -308,7 +308,7 @@ handful of scopes are worth understanding rather than just granting.
 | Push access to the repository, and Administration (read) on a fine-grained token | Traffic is a 403. GitHub shows views and clones only to someone who can push to the repository |
 | `security_events`             | Dependabot and code scanning alerts look exactly like a repository with the feature switched off |
 | `read:packages`               | The container registry is invisible. Package versions cost one call per package                  |
-| `read:user`                   | Followers, contributions, gists and social accounts are missing                                  |
+| `read:user`                   | Followers, contributions, gists and social accounts are missing. The private numbers on `gh_account` (private repositories and gists, disk use, collaborators, two-factor, plan) need a token of the account itself as well; which of `read:user` and a fine-grained token's permissions serves `plan` and `two_factor` is not verified, and a field not served is absent |
 | `read:org`                    | Repositories owned by an organisation are not discovered                                         |
 | `read:public_key`, `read:gpg_key` | The `keys` family writes nothing, and says nothing. No other scope implies either            |
 

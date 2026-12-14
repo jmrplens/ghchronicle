@@ -133,6 +133,7 @@ var tags = map[string][]string{
 	"gh_security_feature":         {"feature", "full_name", "owner", "repo"},
 	"gh_security_setting":         {"full_name", "owner", "repo", "setting", "status"},
 	"gh_social_account":           {"provider", "user"},
+	"gh_sponsors_activity":        {"action", "direction", "user"},
 	"gh_sponsors_listing":         {"user"},
 	"gh_sponsors_tier":            {"tier", "user"},
 	"gh_sponsorship":              {"direction", "sponsorable", "user"},

@@ -218,6 +218,10 @@ var promRules = map[string]rule{
 	// because money out and money in are not the same series; the other
 	// party does not, or every sponsor would be a series of its own.
 	"gh_sponsorship": {mode: count, as: "gh_sponsorships", keep: []string{"user", "direction"}},
+	// An activity of a sponsorship, dated when it happened: counted per
+	// action, so increase() can answer "sponsorships canceled this year".
+	// The other party is a field and is dropped, as gh_sponsorship drops it.
+	"gh_sponsors_activity": {mode: count, as: "gh_sponsors_activities", keep: []string{"user", "direction", "action"}},
 
 	// History with no current value: the calendar, the weekly commit series,
 	// the daily star history, per-day traffic paths, per-artifact rows and the
@@ -432,6 +436,9 @@ var notAveraged = map[string]bool{
 	// has a field. Averaged it is 1.0 for ever, which is what `count` already
 	// says honestly.
 	"sponsorship": true,
+	// gh_sponsors_activity's marker, 1 for every activity, and the other
+	// party's id, which names an account and measures nothing.
+	"activities": true, "party_id": true,
 
 	// Identifiers. Each is a field rather than a tag because it is unbounded,
 	// which is right, and each is there so one row can be joined to another:

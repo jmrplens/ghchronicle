@@ -381,6 +381,9 @@ var foldRules = map[string]foldRule{
 	// second, and one bypass to whoever reads the row.
 	"gh_rule_suite":   {count: "suites"},
 	"gh_rule_failure": {count: "failures"},
+	// Sponsorships a bulk sponsorship started in one second, whose other
+	// party is a field and so no part of the identity: the amounts add up.
+	"gh_sponsors_activity": {count: "activities", summed: []string{"amount_cents"}},
 }
 
 // Fold folds the members of each identity into one row by foldRules, and
