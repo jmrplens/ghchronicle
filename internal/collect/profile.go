@@ -1,9 +1,13 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,10 +27,58 @@ import (
 // organization: the namespace that owns a package is what tells an account's
 // package from an organization's of the same name and type, which would
 // otherwise be one row, since a package attached to no repository names none.
+//
+// Tagged is the state file's memory of the versions an earlier pass wrote
+// carrying a tag, read and never changed; Seen, when set, is handed what this
+// pass learned of them. See PackagesSeen.
 type Profile struct {
-	Login string
-	Orgs  []string
-	Walk  Walk
+	Login  string
+	Orgs   []string
+	Walk   Walk
+	Tagged map[string]map[string]time.Time
+	Seen   *PackagesSeen
+}
+
+// PackagesSeen is what a profile pass learned of each package's versions, by
+// PackageKey.
+//
+// A container tag moves: latest goes to each new release, and a tag such as
+// nightly leaves a version that carries no other. GitHub dates nothing when
+// it does (none of 1,695 versions measured on 2026-12-14 had an updated_at
+// other than its created_at), and an untagged version is never a row, so only
+// a memory of the versions written tagged says which to write again with
+// tag_count 0. Tagged is every version written tagged, which the runner keeps
+// at once, since that claims nothing a store lacks; Untagged is every
+// remembered version written with tag_count 0, untagged now or deleted, which
+// it forgets only once every sink took that row.
+type PackagesSeen struct {
+	Tagged   map[string]map[string]time.Time
+	Untagged map[string][]string
+}
+
+// PackageKey names a package in the memory: its owner, which is the account
+// or an organization (the `user` tag), its type and its name.
+func PackageKey(owner, kind, name string) string {
+	return owner + "/" + kind + "/" + name
+}
+
+// learn records what one package's walk wrote.
+func (s *PackagesSeen) learn(key string, tagged map[string]time.Time, untagged []string) {
+	if s == nil {
+		return
+	}
+	if len(tagged) > 0 {
+		if s.Tagged == nil {
+			s.Tagged = map[string]map[string]time.Time{}
+		}
+		s.Tagged[key] = tagged
+	}
+	if len(untagged) > 0 {
+		if s.Untagged == nil {
+			s.Untagged = map[string][]string{}
+		}
+		s.Untagged[key] = untagged
+	}
 }
 
 func (p Profile) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
@@ -68,7 +120,8 @@ func (p Profile) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 var packageKinds = []string{"container", "npm", "maven", "rubygems", "docker", "nuget"}
 
 // packagePoints is one point per package with its version count and
-// visibility, plus a point per tagged version. owner is the path the
+// visibility, plus a point per version that carries a tag or that an earlier
+// pass wrote carrying one (see renderVersions). owner is the path the
 // namespace's packages are listed under, /user/packages for the account and
 // /orgs/{org}/packages for an organization, and every other path of a package
 // hangs from it.
@@ -111,11 +164,14 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 				"days_since_update": int(now.Sub(pk.UpdatedAt).Hours() / 24),
 				"url":               pk.HTMLURL,
 			}
-			versions, tagged, vpts, err := p.versionsOf(ctx, c, owner, pk.Type, pk.Name, tags)
+			key := PackageKey(base["user"], pk.Type, pk.Name)
+			read, err := p.versionsOf(ctx, c, owner, pk.Type, pk.Name)
 			if err != nil {
 				return points, err
 			}
-			fields["versions"] = versions
+			vpts, tagged, learned := renderVersions(read, p.Tagged[key], tags)
+			p.Seen.learn(key, learned.tagged, learned.untagged)
+			fields["versions"] = read.total
 			fields["tagged_versions"] = tagged
 			points = append(points, sink.Point{
 				Measurement: "gh_package", Tags: tags, Fields: fields, Time: now,
@@ -126,7 +182,7 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 	return points, nil
 }
 
-// versionsOf counts a package's versions and renders the tagged ones.
+// versionsOf walks a package's version list and counts its versions.
 //
 // The version list is walked for the publication dates, which exist nowhere
 // else, and the walk also counts what it saw. That count is a floor, not the
@@ -140,21 +196,19 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 // /user/packages/container/{name} answers 105 for a package whose version list
 // declares rel="last" at page 35 with per_page=3. One request, and it is the
 // only authoritative number.
-func (p Profile) versionsOf(ctx context.Context, c *ghapi.Client, owner, kind, name string,
-	tags map[string]string,
-) (versions, tagged int, points []sink.Point, err error) {
-	versions, tagged, points, err = p.versions(ctx, c, owner, kind, name, tags)
+func (p Profile) versionsOf(ctx context.Context, c *ghapi.Client, owner, kind, name string) (versionWalk, error) {
+	read, err := p.versions(ctx, c, owner, kind, name)
 	if err != nil {
-		return 0, 0, nil, err
+		return versionWalk{}, err
 	}
 	declared, err := p.versionCount(ctx, c, owner, kind, name)
 	if err != nil {
-		return 0, 0, nil, err
+		return versionWalk{}, err
 	}
 	if declared > 0 {
-		versions = declared
+		read.total = declared
 	}
-	return versions, tagged, points, nil
+	return read, nil
 }
 
 // gistPoints counts the gists and what is in them.
@@ -336,56 +390,179 @@ type packageMetadata struct {
 	} `json:"container"`
 }
 
-// versions walks a package's version list.
-//
-// Each tagged version becomes a point stamped when it was published, which is
-// the only record of when a container image was actually released. Untagged
-// versions are counted but not kept: a build that produced fifty untagged
-// layers would otherwise dominate the chart with rows nobody can name. The
-// OCI referrers fallback tag is dropped for the same reason; see
-// isReferrerTag.
-func (p Profile) versions(ctx context.Context, c *ghapi.Client, owner, kind, name string,
-	base map[string]string,
-) (total, tagged int, points []sink.Point, err error) {
+// packageVersion is one version as the list serves it.
+type packageVersion struct {
+	ID        int64           `json:"id"`
+	Name      string          `json:"name"`
+	CreatedAt time.Time       `json:"created_at"`
+	HTMLURL   string          `json:"html_url"`
+	Metadata  packageMetadata `json:"metadata"`
+}
+
+// versionWalk is what one walk of a version list read: the versions on the
+// pages it reached, how many there are, and whether it reached the end of the
+// list, which is the only walk that says a version it did not find is gone.
+type versionWalk struct {
+	total int
+	read  []packageVersion
+	ended bool
+}
+
+// versions walks a package's version list, newest created first, to a page
+// shorter than a hundred or to the pages its walk allows. A 403 or 404 ends
+// it with what it read, and says nothing of the end of the list.
+func (p Profile) versions(ctx context.Context, c *ghapi.Client, owner, kind, name string) (versionWalk, error) {
+	var out versionWalk
 	most := p.Walk.limit(5)
 	for page := 1; page <= most; page++ {
-		var vs []struct {
-			Name      string          `json:"name"`
-			CreatedAt time.Time       `json:"created_at"`
-			HTMLURL   string          `json:"html_url"`
-			Metadata  packageMetadata `json:"metadata"`
-		}
+		var vs []packageVersion
 		path := fmt.Sprintf("%s/%s/%s/versions?per_page=100&page=%d",
 			owner, kind, url.PathEscape(name), page)
 		if _, _, e := c.GetJSON(ctx, path, &vs, ""); e != nil {
 			if isSkippable(e) {
-				return total, tagged, points, nil
+				return out, nil
 			}
-			return total, tagged, points, e
+			return out, e
 		}
-		if len(vs) == 0 {
-			break
-		}
-		total += len(vs)
-		for _, v := range vs {
-			for _, tag := range v.Metadata.Container.Tags {
-				if isReferrerTag(tag) {
-					continue
-				}
-				tagged++
-				points = append(points, sink.Point{
-					Measurement: "gh_package_version",
-					Tags:        merge(base, map[string]string{"tag": tag}),
-					Fields:      map[string]any{"digest": v.Name, "published": 1, "url": v.HTMLURL},
-					Time:        v.CreatedAt,
-				})
-			}
-		}
+		out.total += len(vs)
+		out.read = append(out.read, vs...)
 		if len(vs) < 100 {
+			out.ended = true
 			break
 		}
 	}
-	return total, tagged, points, nil
+	return out, nil
+}
+
+// namedTags is a version's container tags a person can name, sorted bytewise
+// so that GitHub answering one set in another order is not a new value for
+// the write ledger. The OCI referrers fallback tag is left out: see
+// isReferrerTag.
+func namedTags(tags []string) []string {
+	var named []string
+	for _, tag := range tags {
+		if !isReferrerTag(tag) {
+			named = append(named, tag)
+		}
+	}
+	slices.Sort(named)
+	return slices.Compact(named)
+}
+
+// versionsLearned is what renderVersions wrote of the versions it was told to
+// remember: every one written tagged, with its created_at, and every
+// remembered one written with tag_count 0.
+type versionsLearned struct {
+	tagged   map[string]time.Time
+	untagged []string
+}
+
+// versionRow is one version on its way to a row.
+type versionRow struct {
+	id     int64
+	at     time.Time
+	tags   []string
+	digest string
+	url    string
+}
+
+// renderVersions is one row per version of a package that carries a tag now,
+// or that the memory holds, dated when it was published, and the count of
+// versions that carry a tag.
+//
+// A version is the row and its tags are a value: version_tags, every tag it
+// carries when read, and tag_count, how many, on every row. A tag that moves,
+// latest to each new release, is then on the version it names when read and
+// no longer on each version it once named, and a version tagged twice is one
+// row. Untagged versions are counted but not kept: a build that produced fifty
+// untagged layers would otherwise bury the releases nobody can name. A
+// remembered version that carries no tag now is written with tag_count 0, and
+// so is one the walk did not find once it reached the end of the list, which
+// GitHub deleted, at its remembered instant and with nothing but the count and
+// the package's visibility, since nothing else of it is served; a walk that
+// stopped before the end says nothing of a version it did not reach, which
+// tagged_versions counts as it was remembered, so that a sweep and a backfill
+// agree once the state file has seen the whole list.
+//
+// Versions of one second are one row, as a batch carries each row once: their
+// tags joined, and the digest and url of the newest id. None of 1,695
+// versions measured on 2026-12-14 shared a second with another tagged one;
+// the 460 shared seconds were an image and its attestation manifest.
+func renderVersions(read versionWalk, memory map[string]time.Time, tags map[string]string,
+) (points []sink.Point, tagged int, learned versionsLearned) {
+	base := maps.Clone(tags)
+	visibility := base["visibility"]
+	delete(base, "visibility")
+	learned.tagged = map[string]time.Time{}
+	reached := map[string]bool{}
+	var rows []versionRow
+	for _, v := range read.read {
+		id := strconv.FormatInt(v.ID, 10)
+		if reached[id] {
+			continue // a version pushed during the walk moves the others a place down
+		}
+		reached[id] = true
+		named := namedTags(v.Metadata.Container.Tags)
+		_, remembered := memory[id]
+		switch {
+		case len(named) > 0:
+			tagged++
+			learned.tagged[id] = v.CreatedAt
+		case remembered:
+			learned.untagged = append(learned.untagged, id)
+		default:
+			continue
+		}
+		rows = append(rows, versionRow{id: v.ID, at: v.CreatedAt, tags: named, digest: v.Name, url: v.HTMLURL})
+	}
+	for _, id := range slices.Sorted(maps.Keys(memory)) {
+		switch {
+		case reached[id]:
+		case read.ended:
+			learned.untagged = append(learned.untagged, id)
+			n, _ := strconv.ParseInt(id, 10, 64)
+			rows = append(rows, versionRow{id: n, at: memory[id]})
+		default:
+			tagged++
+		}
+	}
+	return versionPoints(rows, base, visibility), tagged, learned
+}
+
+// versionPoints folds the rows of one second into one point and renders it.
+func versionPoints(rows []versionRow, base map[string]string, visibility string) []sink.Point {
+	bySecond := map[time.Time][]versionRow{}
+	for _, row := range rows {
+		at := row.at.Truncate(time.Second)
+		bySecond[at] = append(bySecond[at], row)
+	}
+	var points []sink.Point
+	for _, at := range slices.SortedFunc(maps.Keys(bySecond), func(a, b time.Time) int { return b.Compare(a) }) {
+		group := bySecond[at]
+		slices.SortFunc(group, func(a, b versionRow) int { return cmp.Compare(a.id, b.id) })
+		var union []string
+		var newest versionRow
+		for _, row := range group {
+			union = append(union, row.tags...)
+			if row.digest != "" {
+				newest = row
+			}
+		}
+		slices.Sort(union)
+		union = slices.Compact(union)
+		fields := map[string]any{"tag_count": len(union)}
+		setNonEmpty(fields, "version_tags", strings.Join(union, ","))
+		setNonEmpty(fields, "package_visibility", visibility)
+		if newest.digest != "" {
+			fields["digest"] = newest.digest
+			fields["published"] = 1
+			setNonEmpty(fields, "url", newest.url)
+		}
+		points = append(points, sink.Point{
+			Measurement: "gh_package_version", Tags: maps.Clone(base), Fields: fields, Time: at,
+		})
+	}
+	return points
 }
 
 // Keys collects the account's own SSH, SSH signing and GPG keys.

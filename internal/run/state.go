@@ -20,8 +20,8 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Fifteen things, and deleting the file costs a different thing for each of
-// them. Seven of the fifteen cost only rate limit, because what is collected
+// Seventeen things, and deleting the file costs a different thing for each of
+// them. Seven of the seventeen cost only rate limit, because what is collected
 // again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
@@ -36,7 +36,9 @@ import (
 // So does held_runs: a run waiting for approval that is approved or closed
 // while the file is gone, or a failure still waiting for its job listing to
 // answer, once it has left the newest page of its listing, is never asked
-// about again. repo_ids and renames cost what a rename cost before
+// about again. So does package_tags: a container version whose tags all
+// leave it, or that is deleted, while the file is gone keeps on its row the
+// tags it last carried. repo_ids and renames cost what a rename cost before
 // they were kept: a repository renamed while the file is gone is read under
 // its new name as a new one, its marks left under the old name, and an
 // exclude entry naming the old name no longer excludes it.
@@ -118,6 +120,12 @@ import (
 //     fork a later whole read no longer finds is written once as gone. Absent
 //     keeps nothing, which is every repository after an upgrade to 2.12.0: a
 //     fork deleted before it keeps its row as it was. See collect.ForkList.
+//   - package_tags: every container version a pass wrote carrying a tag a
+//     person can name, by package, so that one whose tags all leave it, or
+//     that is deleted, is written once more with tag_count 0. Absent keeps
+//     nothing, which is every package after an upgrade to 2.12.0: a version
+//     that loses its last tag before a pass has seen it tagged keeps the tags
+//     its row last carried. See PackageTags.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -187,6 +195,16 @@ type State struct {
 	// file, since losing it loses that row of every fork deleted meanwhile.
 	// A repository no longer collected keeps its entry, which nothing reads.
 	ForkLists map[string]collect.ForkList `json:"fork_lists,omitempty"`
+	// PackageTags is, per package ("<owner>/<type>/<name>", see
+	// collect.PackageKey), every version a pass wrote carrying a tag a person
+	// can name, by version id, with its created_at: the versions to write
+	// again with tag_count 0 when the tag leaves them or they are deleted,
+	// which no untagged version GitHub lists can say by itself. In the state
+	// file and not the cache file, since losing it leaves such a version's
+	// row carrying a tag it no longer has. A version is added once a pass
+	// writes it tagged and forgotten once every sink took its row with
+	// tag_count 0: see Runner.notePackageTags.
+	PackageTags map[string]map[string]time.Time `json:"package_tags,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -533,6 +551,9 @@ func decodeState(b []byte) *State {
 	}
 	if s.ForkLists == nil {
 		s.ForkLists = map[string]collect.ForkList{}
+	}
+	if s.PackageTags == nil {
+		s.PackageTags = map[string]map[string]time.Time{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}

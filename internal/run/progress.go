@@ -730,6 +730,13 @@ func (p *Progress) Restore(s *State) {
 			s.ForkLists = map[string]collect.ForkList{}
 		}
 		maps.Copy(s.ForkLists, p.Learned.ForkLists)
+		// And of each package's tagged versions, a package at a time: the
+		// stopped walk's is the newer, and holds what it forgot as well as
+		// what it added.
+		if s.PackageTags == nil {
+			s.PackageTags = map[string]map[string]time.Time{}
+		}
+		maps.Copy(s.PackageTags, p.Learned.PackageTags)
 		if p.Learned.LastNotified.After(s.LastNotified) {
 			s.LastNotified = p.Learned.LastNotified
 		}

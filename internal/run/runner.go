@@ -296,6 +296,10 @@ type Runner struct {
 	// forgetFixes drops from the state file the advisory fixes the reported
 	// pass settled, once every sink took their rows: see settleFixes.
 	forgetFixes func()
+	// forgetVersions drops from the state file the container versions the
+	// profile pass wrote with tag_count 0, once every sink took their rows:
+	// see notePackageTags.
+	forgetVersions func()
 
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
@@ -335,10 +339,11 @@ type pendingMark struct {
 // Not every mark in State is held. commit_head, the runs whose jobs were
 // listed and the open Dependabot alerts are settled by their own rules
 // (settleHeads, settleExpanded, settleAlerts), and so are the advisory fixes
-// a pass settled (settleFixes) and the forks a pass wrote as gone
-// (settleGoneForks), which are stricter. coauthored is a running total the state file
-// itself holds, rewritten whole by every pass, so a pass whose row was refused
-// leaves nothing for the next to read back. reported's repositories only widen
+// a pass settled (settleFixes), the forks a pass wrote as gone
+// (settleGoneForks) and the container versions written with tag_count 0
+// (settleVersions), which are stricter. coauthored is a running total the
+// state file itself holds, rewritten whole by every pass, so a pass whose row
+// was refused leaves nothing for the next to read back. reported's repositories only widen
 // a read, and are kept at once.
 func (r *Runner) later(repo string, apply func()) {
 	r.pending = append(r.pending, pendingMark{repo: repo, apply: apply})
@@ -465,7 +470,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
 	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
-	r.forgetFixes, r.released = nil, nil
+	r.forgetFixes, r.forgetVersions, r.released = nil, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -755,7 +760,12 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// The organizations' packages are read here and not by orgs: one family
 	// writes gh_package, so the measurement keeps one writer and one shape.
 	r.family(ctx, "profile", now, func() ([]sink.Point, error) {
-		return collect.Profile{Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk()}.Collect(ctx, r.API, now)
+		seen := &collect.PackagesSeen{}
+		points, err := collect.Profile{
+			Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk(), Tagged: r.State.PackageTags, Seen: seen,
+		}.Collect(ctx, r.API, now)
+		r.notePackageTags(seen)
+		return points, err
 	})
 	// The advisories the account reported in other people's repositories,
 	// found without a list: see collect.Reported and Runner.reported.
@@ -2326,6 +2336,54 @@ func (r *Runner) settleFixes(delivered bool) {
 	r.forgetFixes = nil
 }
 
+// notePackageTags keeps what the profile pass learned of each package's
+// tagged versions. A version written tagged is remembered at once, since that
+// claims nothing a store lacks: a row a sink refused is written again by the
+// next pass while the version is tagged, and once it is not, as untagged,
+// which no panel shows. A version written with tag_count 0 is forgotten only
+// once every sink took that row (settleVersions), for the reason a gone fork
+// is: the memory is the only record that the version carried a tag, and one
+// forgotten before a store held its untagged row lists it there with that
+// tag for good. Kept, it costs one row a pass, which the ledger sends only to
+// the stores that lack it.
+func (r *Runner) notePackageTags(seen *collect.PackagesSeen) {
+	if r.State.PackageTags == nil {
+		r.State.PackageTags = map[string]map[string]time.Time{}
+	}
+	for key, versions := range seen.Tagged {
+		kept := r.State.PackageTags[key]
+		if kept == nil {
+			kept = map[string]time.Time{}
+			r.State.PackageTags[key] = kept
+		}
+		maps.Copy(kept, versions)
+	}
+	if len(seen.Untagged) == 0 {
+		return
+	}
+	untagged := seen.Untagged
+	r.forgetVersions = func() {
+		for key, ids := range untagged {
+			for _, id := range ids {
+				delete(r.State.PackageTags[key], id)
+			}
+			if len(r.State.PackageTags[key]) == 0 {
+				delete(r.State.PackageTags, key)
+			}
+		}
+	}
+}
+
+// settleVersions forgets the versions the profile pass wrote with tag_count
+// 0 only when every sink took their rows, never on the day taken gives a sink
+// that keeps refusing: see notePackageTags.
+func (r *Runner) settleVersions(delivered bool) {
+	if delivered && r.forgetVersions != nil {
+		r.forgetVersions()
+	}
+	r.forgetVersions = nil
+}
+
 // settleHead records the head one repository was read up to, for a walk that
 // delivers a repository at a time, or drops it when its rows did not arrive.
 // The security pass's open alerts are settled here on the same terms.
@@ -2597,6 +2655,7 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	taken := r.taken(name, len(points) > 0, delivered, now)
 	r.settleMarks(taken)
 	r.settleFixes(delivered)
+	r.settleVersions(delivered)
 	// An account-wide family asks about no repository, so it fails as one
 	// thing or not at all.
 	failed := 0
