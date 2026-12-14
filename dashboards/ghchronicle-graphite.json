@@ -1131,7 +1131,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "A trailing year at a time, whatever the row above is called: GitHub's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. Graphite answers only inside the dashboard range, so years outside it are missing. Graphite has no way to list by date either, so each repository created inside the range is one row named from the path, and the column counts the creation itself, which is one on every row. A row is one number, so the Fork and Private flags are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every year back to the account's creation with the `history` family on; without it, a trailing year at a time, whatever the row above is called: the account's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. Graphite answers only inside the dashboard range, so years outside it are missing. Graphite has no way to list by date either, so each repository created inside the range is one row named from the path, and the column counts the creation itself, which is one on every row. A row is one number, so the Fork and Private flags are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -3369,7 +3369,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Where the green came from, for the part of it that is commits. The eight repositories with the most commits in the range are named; the rest are `other`. \"Contributions over time\" at the top of this section counts issues, pull requests and reviews as well, so this stack sits under that curve rather than repeating it: a whole year of these days sums to `gh_contributions_total.commits`, the Commits of the totals above. The repositories include the private and third-party ones, which \"Commits by repository\" lists too, undated and unflagged. GraphQL caps the daily breakdown at a hundred repositories per window and, inside each, a hundred distinct commit days returned newest first, so a busier repository loses its oldest days silently: `gh_contribution_repo.commits` minus `commits_dated` is exactly how many commits never got a date. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "Where the green came from, for the part of it that is commits. The eight repositories with the most commits in the range are named; the rest are `other`. \"Contributions over time\" at the top of this section counts issues, pull requests and reviews as well, so this stack sits under that curve rather than repeating it: a whole year of these days sums to `gh_contributions_total.commits`, the Commits of the totals above. The repositories include the private and third-party ones, which \"Commits by repository\" lists too, undated and unflagged. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -3430,7 +3430,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL caps the daily breakdown at a hundred repositories per window and, inside each, a hundred distinct commit days returned newest first, so a busier repository loses its oldest days silently: `gh_contribution_repo.commits` minus `commits_dated` is exactly how many commits never got a date. Graphite labels each bar from the path nodes it grouped by, so the two tag values arrive joined by a dot, `own` first.",
+          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. Graphite labels each bar from the path nodes it grouped by, so the two tag values arrive joined by a dot, `own` first.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -18837,7 +18837,7 @@
         "x": 0,
         "y": 770
       },
-      "id": 179,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -19453,6 +19453,145 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
+          "description": "Every sponsorship started, cancelled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time, and Previous tier is filled on a tier change alone. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table. Graphite has no way to list by date, and the other party is a field rather than a node of the path, so this is a row per direction and action with the amount of the newest. Graphite has no rows: each series is reduced over the range to one number, Amount, so Date, Other party, Tier and Previous tier are not in this table. Graphite answers only inside the dashboard range, so years outside it are missing. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Date"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Action"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 190
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Direction"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Amount"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "currencyUSD"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 785
+          },
+          "id": 174,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(sortByMaxima(scale(github.sponsors_activity.*.*.*.amount_cents, 0.01)), 3, 2))",
+              "textEditor": true
+            }
+          ],
+          "title": "Sponsorship activity",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Direction, action",
+                  "Last *": "Amount"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Amount": 1,
+                  "Direction, action": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
           "description": "What the profile shows first, in the order it shows it. The row worth seeing is a pinned repository nobody has pushed to in two years. Position is a field and not a tag on purpose: a repository that moves from slot two to slot three is the same pin, and as a tag every rearrangement would fork the series. The repository filter at the top of the dashboard does not reach this panel, because a pin can be a gist, which is named by its hash and is in no repository the filter knows. Graphite has no strings either, so this is the slot each pin sits in. Graphite has no rows: each series is reduced over the range to one number, Position, so Kind, Stars and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
@@ -19539,9 +19678,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 793
           },
-          "id": 174,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19694,9 +19833,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 793
           },
-          "id": 175,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19766,6 +19905,227 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. With a token of another account, or one whose scopes do not serve a number, that number is not read.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "fixedColor": "text",
+                "mode": "fixed"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "deckbytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private repositories"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private gists"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 803
+          },
+          "id": 177,
+          "maxDataPoints": 5000,
+          "options": {
+            "colorMode": "none",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "value_and_name"
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "alias(fallbackSeries(keepLastValue(github.account.*.private_repos), removeBelowValue(constantLine(0), 1)), \"Private repositories\")",
+              "textEditor": true
+            },
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "B",
+              "target": "alias(fallbackSeries(keepLastValue(github.account.*.private_gists), removeBelowValue(constantLine(0), 1)), \"Private gists\")",
+              "textEditor": true
+            },
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "C",
+              "target": "alias(fallbackSeries(keepLastValue(github.account.*.disk_usage_kb), removeBelowValue(constantLine(0), 1)), \"Disk usage\")",
+              "textEditor": true
+            },
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "D",
+              "target": "alias(fallbackSeries(keepLastValue(github.account.*.two_factor), removeBelowValue(constantLine(0), 1)), \"Two-factor\")",
+              "textEditor": true
+            }
+          ],
+          "title": "Private side",
+          "type": "stat"
         },
         {
           "datasource": "${DS_GRAPHITE}",
@@ -19909,9 +20269,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 807
           },
-          "id": 176,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20021,9 +20381,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 814
           },
-          "id": 177,
+          "id": 179,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20332,9 +20692,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 824
           },
-          "id": 178,
+          "id": 180,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20403,9 +20763,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 833
       },
-      "id": 184,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20436,9 +20796,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 834
           },
-          "id": 180,
+          "id": 182,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20488,9 +20848,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 834
           },
-          "id": 181,
+          "id": 183,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20651,9 +21011,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 845
           },
-          "id": 182,
+          "id": 184,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20779,9 +21139,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 845
           },
-          "id": 183,
+          "id": 185,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

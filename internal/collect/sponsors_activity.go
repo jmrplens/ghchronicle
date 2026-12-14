@@ -141,13 +141,18 @@ func sponsorsActivityPoints(login string, acts []sponsorsActivity, base map[stri
 		if a.Sponsorable != nil && strings.EqualFold(a.Sponsorable.Login, login) {
 			direction, party = "maintainer", a.Sponsor
 		}
-		fields := map[string]any{"activities": 1, "via_bulk": a.ViaBulk, "party": "private"}
+		// A hidden party is the word private, as on gh_sponsorship, with no
+		// link and no id rather than one guessed at.
+		name, id := "private", 0
 		if party != nil && party.Login != "" {
-			fields["party"] = party.Login
-			setNonEmpty(fields, "url", githubPage(party.Login))
-			if party.DatabaseID != 0 {
-				fields["party_id"] = party.DatabaseID
-			}
+			name, id = party.Login, party.DatabaseID
+		}
+		fields := map[string]any{"activities": 1, "via_bulk": a.ViaBulk, "party": name}
+		if name != "private" {
+			setNonEmpty(fields, "url", githubPage(name))
+		}
+		if id != 0 {
+			fields["party_id"] = id
 		}
 		setNonEmpty(fields, "privacy", a.Privacy)
 		setNonEmpty(fields, "payment_source", a.PaymentSource)

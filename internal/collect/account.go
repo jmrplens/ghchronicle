@@ -748,20 +748,33 @@ func (a Account) profile(ctx context.Context, c *ghapi.Client, u *accountUser) p
 // privateFields is the numbers only the account's own token is served, each
 // left out when GitHub did not serve it. Never a personal string: no email,
 // no name, nothing a dashboard shared with others should not show.
-func (p profileREST) privateFields(fields map[string]any) {
-	for name, v := range map[string]*int{
-		"private_repos":       p.PrivateRepos,
-		"owned_private_repos": p.OwnedPrivateRepos,
-		"private_gists":       p.PrivateGists,
-		"disk_usage_kb":       p.DiskUsage,
-		"collaborators":       p.Collaborators,
-	} {
-		if v != nil {
-			fields[name] = *v
-		}
+func privateFields(p profileREST, fields map[string]any) {
+	// One statement a field, each under its own condition, so the dashboard
+	// test that lists the columns written under a condition can see them.
+	if p.PrivateRepos != nil {
+		fields["private_repos"] = *p.PrivateRepos
 	}
+	if p.OwnedPrivateRepos != nil {
+		fields["owned_private_repos"] = *p.OwnedPrivateRepos
+	}
+	if p.PrivateGists != nil {
+		fields["private_gists"] = *p.PrivateGists
+	}
+	if p.DiskUsage != nil {
+		fields["disk_usage_kb"] = *p.DiskUsage
+	}
+	if p.Collaborators != nil {
+		fields["collaborators"] = *p.Collaborators
+	}
+	// 1 or 0 rather than a boolean: the Private side panel reads it as the
+	// newest document's value in Elasticsearch, whose top_metrics hands a
+	// boolean back as text that Grafana's plugin cannot convert, which
+	// fails the whole panel (see newestDoc in internal/dashboards).
 	if p.TwoFactor != nil {
-		fields["two_factor"] = *p.TwoFactor
+		fields["two_factor"] = 0
+		if *p.TwoFactor {
+			fields["two_factor"] = 1
+		}
 	}
 	if p.Plan != nil {
 		setNonEmpty(fields, "plan", p.Plan.Name)
@@ -820,7 +833,7 @@ func accountPoint(u *accountUser, profile profileREST, packages int, base map[st
 		"account_age_days": int(now.Sub(u.CreatedAt).Hours() / 24),
 	}, githubPage(u.Login))
 	setNonEmpty(fields, "pronouns", strings.TrimSpace(u.Pronouns))
-	profile.privateFields(fields)
+	privateFields(profile, fields)
 	return sink.Point{
 		Measurement: "gh_account",
 		Tags:        base,

@@ -15,14 +15,15 @@ const (
 // repositoriesCreatedDesc leads with the window the panel has rather than
 // explaining it in the middle, and is out here for the reason
 // everyRepositoryDesc is.
-const repositoriesCreatedDesc = "A trailing year at a time, whatever the row above is " +
-	"called: GitHub's contributions collection offers twelve months of them per sweep, so " +
-	"a fresh install sees one year here and the table reaches further back with every year " +
-	"the rows are kept. Each repository the account created, dated when it was created " +
-	"rather than when a sweep noticed it. Forks and private repositories are included, " +
-	"which is the point: those are exactly the ones a sweep with `include_forks` off never " +
-	"discovers. It names its own window rather than taking the dashboard's, so narrowing " +
-	"the range at the top of the page does not narrow this table."
+const repositoriesCreatedDesc = "Every year back to the account's creation with the " +
+	"`history` family on; without it, a trailing year at a time, whatever the row above " +
+	"is called: the account's contributions collection offers twelve months of them per " +
+	"sweep, so a fresh install sees one year here and the table reaches further back with " +
+	"every year the rows are kept. Each repository the account created, dated when it was " +
+	"created rather than when a sweep noticed it. Forks and private repositories are " +
+	"included, which is the point: those are exactly the ones a sweep with " +
+	"`include_forks` off never discovers. It names its own window rather than taking the " +
+	"dashboard's, so narrowing the range at the top of the page does not narrow this table."
 
 // everyRepositoryDesc is what the widest table on the dashboard says about
 // itself, out here rather than at its call site so that the function building
@@ -300,8 +301,9 @@ func lifetime(b *builder) []Panel {
 				"Prometheus can say how many repositories were created and how many of " +
 				"them were forks, and can name none of them: the repository is not a " +
 				"label on that gauge, and whether one is private is not either, so the " +
-				"Private column is not in this table. It is the last sweep's count, so it " +
-				"is that one trailing year and never the years the other stores have kept.",
+				"Private column is not in this table. It is the rows of the last sweep: a " +
+				"trailing year, or every year when `history` ran in it, and never the years " +
+				"the other stores have kept.",
 			Desc: repositoriesCreatedDesc,
 			Overrides: []any{
 				when("Created"), width("Fork", 70), width("Private", 80), linkOn("Repository"),

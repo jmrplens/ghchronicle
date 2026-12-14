@@ -296,7 +296,10 @@
         "Achievements",
         "Achievement progress"
       ],
-      "missing": []
+      "missing": [
+        {"title": "Sponsorship activity", "why": "added in 2.12.0, after the image was taken"},
+        {"title": "Private side", "why": "added in 2.12.0, after the image was taken"}
+      ]
     },
     {
       "section": "The collector itself",

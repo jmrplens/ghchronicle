@@ -48,8 +48,121 @@ const (
 // fall back: `enabled` on a flag somebody switches off, and `days_since_push`
 // on a pin somebody pushes to.
 func profileSection(b *builder) []Panel {
-	out := append(sponsorship(b), profileStanding(b)...)
-	return append(out, starLists(b), achievements(b), achievementProgress(b))
+	out := append(sponsorship(b), sponsorsActivity(b))
+	out = append(out, profileStanding(b)...)
+	return append(out, privateSide(b), starLists(b), achievements(b), achievementProgress(b))
+}
+
+// sponsorsActivity is every thing that happened to a sponsorship, in either
+// direction, at its own instant: started, cancelled, moved to another tier,
+// refunded, a change scheduled, a match switched off. The Sponsorships table
+// beside it says which exist and since when; this says when each moved.
+func sponsorsActivity(b *builder) Panel {
+	sa := "gh_sponsors_activity"
+	rows := `SELECT time AS "Date", action AS "Action", direction AS "Direction",` +
+		` party AS "Other party", tier AS "Tier", amount_cents / 100.0 AS "Amount",` +
+		` previous_tier AS "Previous tier", url AS "Link"` +
+		profileFrom + sa + " WHERE " + wholeHistory + " ORDER BY time DESC, direction, action LIMIT 200"
+
+	// Graphite has neither the dates nor the other party, which is a field:
+	// a row per direction and action, with the amount of the newest.
+	grT, grTF := gTbl(rowsOf(fmt.Sprintf("sortByMaxima(scale(%s, 0.01))", gp(sa, "amount_cents")),
+		gn(sa, "direction"), gn(sa, "action")),
+		"Direction, action", []col{{"lastNotNull", "Amount"}})
+	esT, esTF := b.esRaw(sa, 200, []named{
+		{"@timestamp", "Date"},
+		{"action", "Action"},
+		{"direction", "Direction"},
+		{"party", "Other party"},
+		{"tier", "Tier"},
+		{"amount_cents", "Amount (cents)"},
+		{"previous_tier", "Previous tier"},
+		{"url", "Link"},
+	}, nil)
+
+	return panel("table", "Sponsorship activity", box{W: 24, H: 8, X: 0, Y: 14}, []Target{sqlT(rows)}, &P{
+		Prom: []Target{promTbl("sum by (direction, action) (github_sponsors_activities_count)")},
+		PromTF: []any{organize(map[string]string{
+			"direction": "Direction", "action": "Action", "Value": "Activities",
+		}, []string{"user"})},
+		PromAt: map[string]string{"Activities": "Other party"},
+		Desc: "Every sponsorship started, cancelled, moved to another tier, refunded or " +
+			"changed, in either direction, dated when it happened, newest first. The " +
+			"Sponsorships table says whether a sponsorship is active and since when; " +
+			"this says when it started, stopped and changed, which nothing else dates. " +
+			"Amount is the price of the tier the activity left it at, a rate per month " +
+			"unless the tier is one-time, and Previous tier is filled on a tier change " +
+			"alone. Other party is the literal word private when the sponsor hides, with " +
+			"no link then; it is the party's login as last read, so a rename or a sponsor " +
+			"who hides later rewrites the row rather than adding one. Two activities of one " +
+			"action in one second, a bulk sponsorship, are one row whose amount is their " +
+			"sum. It names its own window rather than taking the dashboard's, like the " +
+			"Sponsorships table.",
+		PromDesc: "Prometheus counts the activities per direction and action and drops the " +
+			"other party, the date, the tier, the amount and the previous tier, for the " +
+			"reason it drops them from sponsorships: Amount and Previous tier are not in " +
+			"this table. " + sweepCount,
+		Overrides: []any{
+			when("Date"), width("Action", 190), width("Direction", 100),
+			unitOf("Amount", "currencyUSD", 90), linkOn("Other party"),
+		},
+		GR: grT, GRTF: grTF,
+		GRDesc: "Graphite has no way to list by date, and the other party is a field rather " +
+			"than a node of the path, so this is a row per direction and action with the " +
+			"amount of the newest. " + grRows + " " + grRange,
+		ES: esT, ESTF: esTF,
+		ESDesc: "Elasticsearch lists the documents themselves, newest first. " + esCents + " " + esRange,
+	})
+}
+
+// privateSide is the numbers GitHub gives only the account itself, read from
+// GET /user when the token is the account's own, and absent otherwise.
+//
+// Each is written only when GitHub served it, so Elasticsearch reads each
+// from the newest document that carries it, one query a field: a
+// top_metrics over a document that lacks its field appends nothing, and the
+// frame fails whole (see TestNoTopMetricsReadsAFieldSomeDocumentsLack).
+func privateSide(b *builder) Panel {
+	fields := []named{
+		{"private_repos", "Private repositories"},
+		{"private_gists", "Private gists"},
+		{"disk_usage_kb", "Disk usage"},
+		{"two_factor", "Two-factor"},
+	}
+	cols := make([]string, len(fields))
+	p := &P{
+		Desc: "Private repositories and gists, the disk the account uses on GitHub, and " +
+			"whether it signs in with two factors, as of the last sweep. These are the " +
+			"account's private numbers, read only with a token of the account itself; a " +
+			"dashboard shared with others shows them too, so share it knowing that. With a " +
+			"token of another account, or one whose scopes do not serve a number, that " +
+			"number is not read.",
+		Overrides: []any{
+			unitOf("Disk usage", "deckbytes", 0),
+			override("Two-factor", []any{map[string]any{"id": "mappings", "value": []any{map[string]any{
+				"type": "value", "options": flagWords("no", "red"),
+			}}}}),
+		},
+	}
+	rename := map[string]any{}
+	for i, f := range fields {
+		cols[i] = fmt.Sprintf("%s AS %q", f.From, f.To)
+		p.Prom = append(p.Prom, promNewest(ref(i), f.To, "github_account_"+f.From))
+		p.GR = append(p.GR, grNewest(ref(i), f.To, gp("gh_account", f.From)))
+		p.Overrides = append(p.Overrides, noValueOf(f.To, notRead))
+		bucket := b.dh(esWholeRange)
+		settings, _ := agg(bucket)["settings"].(map[string]any)
+		settings["min_doc_count"] = "1"
+		p.ES = append(p.ES, esq("gh_account", []any{b.mNewest(f.From)}, []any{bucket}, ref(i),
+			[]string{"_exists_:" + f.From}, ""))
+		rename["Top Metrics "+f.From] = f.To
+	}
+	p.ESTF = []any{map[string]any{"id": "organize", "options": map[string]any{
+		"excludeByName": map[string]any{}, "indexByName": map[string]any{}, "renameByName": rename,
+	}}}
+	return statGroup("Private side", box{W: 24, H: 4, X: 0, Y: 32}, []Target{sqlT(alwaysARow(
+		"SELECT " + strings.Join(cols, ", ") + " FROM gh_account WHERE $__timeFilter(time) ORDER BY time DESC LIMIT 1",
+	))}, p)
 }
 
 // achievements is the badge shelf of the profile: one row per badge, its
@@ -75,7 +188,7 @@ func achievements(b *builder) Panel {
 	// and a shelf that scrolls inside a six-row table hides half of them.
 	// Nine was measured at 1920 and at 430 to show seven of the eight, the
 	// eighth reached only by a scroll inside the table.
-	return panel("table", "Achievements", box{W: 24, H: 10, X: 0, Y: 31}, []Target{sqlT(rows)}, &P{
+	return panel("table", "Achievements", box{W: 24, H: 10, X: 0, Y: 43}, []Target{sqlT(rows)}, &P{
 		Prom:   []Target{promTbl("max by (achievement) (github_achievement_tier_number)")},
 		PromTF: []any{organize(map[string]string{"achievement": "Achievement", "Value": "Tier"}, []string{"user"})},
 		Opts:   Opts{"sort": "Tier"},
@@ -149,7 +262,7 @@ func achievementProgress(b *builder) Panel {
 	}
 	// Eight rows high: four badges drawn at the larger cell height the badge
 	// image needs to be a badge and not a dot.
-	return panel("table", "Achievement progress", box{W: 24, H: 8, X: 0, Y: 41}, []Target{sqlT(rows)}, &P{
+	return panel("table", "Achievement progress", box{W: 24, H: 8, X: 0, Y: 53}, []Target{sqlT(rows)}, &P{
 		Prom: prom,
 		PromTF: merged(map[string]string{
 			"achievement": "Achievement", panelValueA: "Progress", panelValueB: "Count",
@@ -580,7 +693,7 @@ func profileStanding(b *builder) []Panel {
 		// table. The pair above is the same height because the tier list of
 		// the profile this was written against has eight rows, which eight
 		// showed six of.
-		panel("table", "Pinned items", box{W: 12, H: 10, X: 0, Y: 14}, []Target{sqlT(pins)}, &P{
+		panel("table", "Pinned items", box{W: 12, H: 10, X: 0, Y: 22}, []Target{sqlT(pins)}, &P{
 			Prom: []Target{
 				promTbl("max by (full_name, repo) (github_pinned_item_position)", "A"),
 				promTbl("max by (full_name, repo) (github_pinned_item_stars)", "B"),
@@ -609,7 +722,7 @@ func profileStanding(b *builder) []Panel {
 			GRDesc: "Graphite has no strings either, so this is the slot each pin sits in. " + grRows,
 			ES:     pinES, ESTF: pinEStf,
 		}),
-		panel("table", "Profile flags", box{W: 12, H: 10, X: 12, Y: 14}, []Target{sqlT(flags)}, &P{
+		panel("table", "Profile flags", box{W: 12, H: 10, X: 12, Y: 22}, []Target{sqlT(flags)}, &P{
 			Prom: []Target{promTbl("max by (flag) (github_profile_flag_enabled)")},
 			PromTF: []any{organize(map[string]string{
 				"flag": "Flag", "Value": "Enabled",
@@ -680,7 +793,7 @@ func starLists(b *builder) Panel {
 		}, nil, hideColumns(panelESTime))
 
 	// No repository filter: a list is the account's, not a repository's.
-	return panel("table", "Star lists", box{W: 24, H: 7, X: 0, Y: 24}, []Target{sqlT(lists)}, &P{
+	return panel("table", "Star lists", box{W: 24, H: 7, X: 0, Y: 36}, []Target{sqlT(lists)}, &P{
 		Prom: []Target{
 			promTbl("max by (list) (github_star_list_items)", "A"),
 			promTbl("max by (list) (github_star_list_private)", "B"),

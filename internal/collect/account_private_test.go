@@ -40,7 +40,7 @@ func TestTheAccountsOwnTokenReadsItsPrivateNumbers(t *testing.T) {
 	})
 	for name, want := range map[string]any{
 		"private_repos": 19, "owned_private_repos": 18, "private_gists": 1, "disk_usage_kb": 3741012,
-		"collaborators": 1, "two_factor": true, "plan": "pro", "following": 9,
+		"collaborators": 1, "two_factor": 1, "plan": "pro", "following": 9,
 	} {
 		if acc.Fields[name] != want {
 			t.Errorf("%s = %v, want %v", name, acc.Fields[name], want)

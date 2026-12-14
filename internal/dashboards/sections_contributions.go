@@ -374,11 +374,10 @@ func commitsPerRepository(b *builder) []Panel {
 	why := "The exporter skips `gh_contribution_day_repo` for the reason it skips " +
 		"`gh_contribution_day`: it is history with no current value, and counting it would " +
 		"mint a series per repository per day. There is no such metric to look for."
-	cap100 := "GraphQL caps the daily breakdown at a hundred repositories per window " +
-		"and, inside each, a hundred distinct commit days returned newest first, so a " +
-		"busier repository loses its oldest days silently: " +
-		"`gh_contribution_repo.commits` minus `commits_dated` is exactly how many " +
-		"commits never got a date."
+	cap100 := "GraphQL lists at most a hundred repositories per window, which the " +
+		"collector splits the window around, and a hundred commit days of each at a " +
+		"time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` " +
+		"is what a failed page left undated, normally 0."
 
 	// Graphite names each bar from the path nodes it grouped by, so the label
 	// is the two tag values joined by a dot, `own` first.

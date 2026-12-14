@@ -1737,7 +1737,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "A trailing year at a time, whatever the row above is called: GitHub's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
+          "description": "Every year back to the account's creation with the `history` family on; without it, a trailing year at a time, whatever the row above is called: the account's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -5182,7 +5182,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Where the green came from, for the part of it that is commits. The eight repositories with the most commits in the range are named; the rest are `other`. \"Contributions over time\" at the top of this section counts issues, pull requests and reviews as well, so this stack sits under that curve rather than repeating it: a whole year of these days sums to `gh_contributions_total.commits`, the Commits of the totals above. The repositories include the private and third-party ones, which \"Commits by repository\" lists too, undated and unflagged. GraphQL caps the daily breakdown at a hundred repositories per window and, inside each, a hundred distinct commit days returned newest first, so a busier repository loses its oldest days silently: `gh_contribution_repo.commits` minus `commits_dated` is exactly how many commits never got a date. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch each of the first fifty repositories is a series of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
+          "description": "Where the green came from, for the part of it that is commits. The eight repositories with the most commits in the range are named; the rest are `other`. \"Contributions over time\" at the top of this section counts issues, pull requests and reviews as well, so this stack sits under that curve rather than repeating it: a whole year of these days sums to `gh_contributions_total.commits`, the Commits of the totals above. The repositories include the private and third-party ones, which \"Commits by repository\" lists too, undated and unflagged. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch each of the first fifty repositories is a series of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -5274,7 +5274,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL caps the daily breakdown at a hundred repositories per window and, inside each, a hundred distinct commit days returned newest first, so a busier repository loses its oldest days silently: `gh_contribution_repo.commits` minus `commits_dated` is exactly how many commits never got a date. In Elasticsearch a bar is labeled by a bucket key, and a second bucket would be a second column rather than part of the label, so this is the private split alone with both owners added together.",
+          "description": "Commits the public profile cannot see. A visitor sees none of the private half: a private repository is not on the profile at all, and its commits reach the green calendar only as the anonymous count the totals above call Private. The half somebody else owns is public work that no list of this account's repositories carries. Measured on this account, 8 of the 39 repositories with commits are private and 6 belong to somebody else. GraphQL lists at most a hundred repositories per window, which the collector splits the window around, and a hundred commit days of each at a time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` is what a failed page left undated, normally 0. In Elasticsearch a bar is labeled by a bucket key, and a second bucket would be a second column rather than part of the label, so this is the private split alone with both owners added together.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -30645,7 +30645,7 @@
         "x": 0,
         "y": 770
       },
-      "id": 179,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -31508,6 +31508,207 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
+          "description": "Every sponsorship started, cancelled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time, and Previous tier is filled on a tier change alone. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table. Elasticsearch lists the documents themselves, newest first. Elasticsearch hands the stored field back as it is. The arithmetic in the stats above is a server-side expression, and those reduce a series to one number, which is not a shape a table of rows has: so the money column here keeps cents and its heading says so rather than reading as a hundredfold overcharge. Elasticsearch answers only inside the dashboard range, so years outside it are missing.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Date"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Action"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 190
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Direction"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Amount"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "currencyUSD"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Other party"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "Open on GitHub",
+                        "url": "${__data.fields.Link}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Link"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 785
+          },
+          "id": 174,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "bucketAggs": [],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "737",
+                  "settings": {
+                    "order": "desc",
+                    "size": "200",
+                    "useTimeRange": true
+                  },
+                  "type": "raw_data"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_sponsors_activity",
+              "refId": "A",
+              "timeField": "@timestamp"
+            }
+          ],
+          "title": "Sponsorship activity",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "includeByName": {
+                  "@timestamp": true,
+                  "action": true,
+                  "amount_cents": true,
+                  "direction": true,
+                  "party": true,
+                  "previous_tier": true,
+                  "tier": true,
+                  "url": true
+                },
+                "indexByName": {
+                  "@timestamp": 0,
+                  "action": 1,
+                  "amount_cents": 5,
+                  "direction": 2,
+                  "party": 3,
+                  "previous_tier": 6,
+                  "tier": 4,
+                  "url": 7
+                },
+                "renameByName": {
+                  "@timestamp": "Date",
+                  "action": "Action",
+                  "amount_cents": "Amount (cents)",
+                  "direction": "Direction",
+                  "party": "Other party",
+                  "previous_tier": "Previous tier",
+                  "tier": "Tier",
+                  "url": "Link"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Action": 1,
+                  "Amount (cents)": 5,
+                  "Date": 0,
+                  "Direction": 2,
+                  "Link": 7,
+                  "Other party": 3,
+                  "Previous tier": 6,
+                  "Tier": 4
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_ELASTICSEARCH}",
           "description": "What the profile shows first, in the order it shows it. The row worth seeing is a pinned repository nobody has pushed to in two years. Position is a field and not a tag on purpose: a repository that moves from slot two to slot three is the same pin, and as a tag every rearrangement would fork the series. The repository filter at the top of the dashboard does not reach this panel, because a pin can be a gist, which is named by its hash and is in no repository the filter knows.",
           "fieldConfig": {
             "defaults": {
@@ -31624,9 +31825,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 793
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31644,7 +31845,7 @@
               "bucketAggs": [
                 {
                   "field": "full_name.keyword",
-                  "id": "737",
+                  "id": "738",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31655,7 +31856,7 @@
                 },
                 {
                   "field": "repo.keyword",
-                  "id": "738",
+                  "id": "739",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31666,7 +31867,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "739",
+                  "id": "740",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31677,7 +31878,7 @@
                 },
                 {
                   "field": "kind.keyword",
-                  "id": "740",
+                  "id": "741",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31688,7 +31889,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "741",
+                  "id": "742",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31701,7 +31902,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "742",
+                  "id": "743",
                   "settings": {
                     "metrics": [
                       "position"
@@ -31713,12 +31914,12 @@
                 },
                 {
                   "field": "stars",
-                  "id": "743",
+                  "id": "744",
                   "type": "max"
                 },
                 {
                   "field": "days_since_push",
-                  "id": "744",
+                  "id": "745",
                   "type": "max"
                 }
               ],
@@ -31897,9 +32098,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 793
           },
-          "id": 175,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -31917,7 +32118,7 @@
               "bucketAggs": [
                 {
                   "field": "flag.keyword",
-                  "id": "745",
+                  "id": "746",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -31928,7 +32129,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "746",
+                  "id": "747",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -31939,7 +32140,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "747",
+                  "id": "748",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -31954,7 +32155,7 @@
               "metrics": [
                 {
                   "field": "enabled",
-                  "id": "748",
+                  "id": "749",
                   "type": "max"
                 }
               ],
@@ -32001,6 +32202,341 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_ELASTICSEARCH}",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. With a token of another account, or one whose scopes do not serve a number, that number is not read.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "fixedColor": "text",
+                "mode": "fixed"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "deckbytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private repositories"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private gists"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 803
+          },
+          "id": 177,
+          "options": {
+            "colorMode": "none",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "value_and_name"
+          },
+          "targets": [
+            {
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "750",
+                  "settings": {
+                    "interval": "36500d",
+                    "min_doc_count": "1",
+                    "trimEdges": "0"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "751",
+                  "settings": {
+                    "metrics": [
+                      "private_repos"
+                    ],
+                    "order": "desc",
+                    "orderBy": "@timestamp"
+                  },
+                  "type": "top_metrics"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_account AND _exists_:private_repos",
+              "refId": "A",
+              "timeField": "@timestamp"
+            },
+            {
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "752",
+                  "settings": {
+                    "interval": "36500d",
+                    "min_doc_count": "1",
+                    "trimEdges": "0"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "753",
+                  "settings": {
+                    "metrics": [
+                      "private_gists"
+                    ],
+                    "order": "desc",
+                    "orderBy": "@timestamp"
+                  },
+                  "type": "top_metrics"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_account AND _exists_:private_gists",
+              "refId": "B",
+              "timeField": "@timestamp"
+            },
+            {
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "754",
+                  "settings": {
+                    "interval": "36500d",
+                    "min_doc_count": "1",
+                    "trimEdges": "0"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "755",
+                  "settings": {
+                    "metrics": [
+                      "disk_usage_kb"
+                    ],
+                    "order": "desc",
+                    "orderBy": "@timestamp"
+                  },
+                  "type": "top_metrics"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_account AND _exists_:disk_usage_kb",
+              "refId": "C",
+              "timeField": "@timestamp"
+            },
+            {
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "756",
+                  "settings": {
+                    "interval": "36500d",
+                    "min_doc_count": "1",
+                    "trimEdges": "0"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": "${DS_ELASTICSEARCH}",
+              "metrics": [
+                {
+                  "id": "757",
+                  "settings": {
+                    "metrics": [
+                      "two_factor"
+                    ],
+                    "order": "desc",
+                    "orderBy": "@timestamp"
+                  },
+                  "type": "top_metrics"
+                }
+              ],
+              "query": "_index:ghchronicle-gh_account AND _exists_:two_factor",
+              "refId": "D",
+              "timeField": "@timestamp"
+            }
+          ],
+          "title": "Private side",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Top Metrics disk_usage_kb": "Disk usage",
+                  "Top Metrics private_gists": "Private gists",
+                  "Top Metrics private_repos": "Private repositories",
+                  "Top Metrics two_factor": "Two-factor"
+                }
+              }
+            }
+          ],
+          "type": "stat"
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -32174,9 +32710,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 807
           },
-          "id": 176,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32199,7 +32735,7 @@
               "bucketAggs": [
                 {
                   "field": "list.keyword",
-                  "id": "749",
+                  "id": "758",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32210,7 +32746,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "750",
+                  "id": "759",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32221,7 +32757,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "751",
+                  "id": "760",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32234,7 +32770,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "752",
+                  "id": "761",
                   "settings": {
                     "metrics": [
                       "items"
@@ -32246,12 +32782,12 @@
                 },
                 {
                   "field": "age_days",
-                  "id": "753",
+                  "id": "762",
                   "type": "max"
                 },
                 {
                   "field": "days_since_add",
-                  "id": "754",
+                  "id": "763",
                   "type": "max"
                 }
               ],
@@ -32379,9 +32915,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 814
           },
-          "id": 177,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -32404,7 +32940,7 @@
               "bucketAggs": [
                 {
                   "field": "achievement.keyword",
-                  "id": "755",
+                  "id": "764",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -32415,7 +32951,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "756",
+                  "id": "765",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32429,7 +32965,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "757",
+                  "id": "766",
                   "settings": {
                     "metrics": [
                       "tier_number"
@@ -32749,9 +33285,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 824
           },
-          "id": 178,
+          "id": 180,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -32769,7 +33305,7 @@
               "bucketAggs": [
                 {
                   "field": "achievement.keyword",
-                  "id": "758",
+                  "id": "767",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "asc",
@@ -32780,7 +33316,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "759",
+                  "id": "768",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32791,7 +33327,7 @@
                 },
                 {
                   "field": "image.keyword",
-                  "id": "760",
+                  "id": "769",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32803,7 +33339,7 @@
                 },
                 {
                   "field": "url.keyword",
-                  "id": "761",
+                  "id": "770",
                   "settings": {
                     "min_doc_count": "1",
                     "missing": "",
@@ -32818,27 +33354,27 @@
               "metrics": [
                 {
                   "field": "percent",
-                  "id": "762",
+                  "id": "771",
                   "type": "max"
                 },
                 {
                   "field": "count",
-                  "id": "763",
+                  "id": "772",
                   "type": "max"
                 },
                 {
                   "field": "next_threshold",
-                  "id": "764",
+                  "id": "773",
                   "type": "max"
                 },
                 {
                   "field": "tier_number",
-                  "id": "765",
+                  "id": "774",
                   "type": "max"
                 },
                 {
                   "field": "agrees",
-                  "id": "766",
+                  "id": "775",
                   "type": "max"
                 }
               ],
@@ -32906,9 +33442,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 833
       },
-      "id": 184,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_ELASTICSEARCH}",
@@ -32939,9 +33475,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 834
           },
-          "id": 180,
+          "id": 182,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -32965,7 +33501,7 @@
               "bucketAggs": [
                 {
                   "field": "resource.keyword",
-                  "id": "768",
+                  "id": "777",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -32976,7 +33512,7 @@
                 },
                 {
                   "field": "@timestamp",
-                  "id": "769",
+                  "id": "778",
                   "settings": {
                     "interval": "auto",
                     "min_doc_count": "0",
@@ -32989,7 +33525,7 @@
               "metrics": [
                 {
                   "field": "used_ratio",
-                  "id": "767",
+                  "id": "776",
                   "type": "max"
                 }
               ],
@@ -33022,9 +33558,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 834
           },
-          "id": 181,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -33047,7 +33583,7 @@
               "bucketAggs": [
                 {
                   "field": "resource.keyword",
-                  "id": "770",
+                  "id": "779",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -33061,17 +33597,17 @@
               "metrics": [
                 {
                   "field": "limit",
-                  "id": "771",
+                  "id": "780",
                   "type": "max"
                 },
                 {
                   "field": "remaining",
-                  "id": "772",
+                  "id": "781",
                   "type": "min"
                 },
                 {
                   "field": "used",
-                  "id": "773",
+                  "id": "782",
                   "type": "max"
                 }
               ],
@@ -33208,9 +33744,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 845
           },
-          "id": 182,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -33233,7 +33769,7 @@
               "bucketAggs": [
                 {
                   "field": "family.keyword",
-                  "id": "774",
+                  "id": "783",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -33244,7 +33780,7 @@
                 },
                 {
                   "field": "reason.keyword",
-                  "id": "775",
+                  "id": "784",
                   "settings": {
                     "min_doc_count": "1",
                     "order": "desc",
@@ -33258,16 +33794,16 @@
               "metrics": [
                 {
                   "field": "failed",
-                  "id": "776",
+                  "id": "785",
                   "type": "sum"
                 },
                 {
-                  "id": "777",
+                  "id": "786",
                   "type": "count"
                 },
                 {
                   "field": "repos",
-                  "id": "778",
+                  "id": "787",
                   "type": "max"
                 }
               ],
@@ -33371,9 +33907,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 845
           },
-          "id": 183,
+          "id": 185,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -33392,7 +33928,7 @@
               "datasource": "${DS_ELASTICSEARCH}",
               "metrics": [
                 {
-                  "id": "779",
+                  "id": "788",
                   "settings": {
                     "order": "desc",
                     "size": "100",

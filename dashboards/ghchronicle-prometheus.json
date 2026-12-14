@@ -1265,7 +1265,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "A trailing year at a time, whatever the row above is called: GitHub's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. The exporter reduces `gh_repo_created` to a count by user and fork, so Prometheus can say how many repositories were created and how many of them were forks, and can name none of them: the repository is not a label on that gauge, and whether one is private is not either, so the Private column is not in this table. It is the last sweep's count, so it is that one trailing year and never the years the other stores have kept. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every year back to the account's creation with the `history` family on; without it, a trailing year at a time, whatever the row above is called: the account's contributions collection offers twelve months of them per sweep, so a fresh install sees one year here and the table reaches further back with every year the rows are kept. Each repository the account created, dated when it was created rather than when a sweep noticed it. Forks and private repositories are included, which is the point: those are exactly the ones a sweep with `include_forks` off never discovers. It names its own window rather than taking the dashboard's, so narrowing the range at the top of the page does not narrow this table. The exporter reduces `gh_repo_created` to a count by user and fork, so Prometheus can say how many repositories were created and how many of them were forks, and can name none of them: the repository is not a label on that gauge, and whether one is private is not either, so the Private column is not in this table. It is the rows of the last sweep: a trailing year, or every year when `history` ran in it, and never the years the other stores have kept. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19359,7 +19359,7 @@
         "x": 0,
         "y": 770
       },
-      "id": 179,
+      "id": 181,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -20108,6 +20108,147 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
+          "description": "Every sponsorship started, cancelled, moved to another tier, refunded or changed, in either direction, dated when it happened, newest first. The Sponsorships table says whether a sponsorship is active and since when; this says when it started, stopped and changed, which nothing else dates. Amount is the price of the tier the activity left it at, a rate per month unless the tier is one-time, and Previous tier is filled on a tier change alone. Other party is the literal word private when the sponsor hides, with no link then; it is the party's login as last read, so a rename or a sponsor who hides later rewrites the row rather than adding one. Two activities of one action in one second, a bulk sponsorship, are one row whose amount is their sum. It names its own window rather than taking the dashboard's, like the Sponsorships table. Prometheus counts the activities per direction and action and drops the other party, the date, the tier, the amount and the previous tier, for the reason it drops them from sponsorships: Amount and Previous tier are not in this table. In Prometheus this counts the collector's last sweep, not the dashboard range. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Date"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Action"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 190
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Direction"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Amount"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "currencyUSD"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 785
+          },
+          "id": 174,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "sum by (direction, action) (github_sponsors_activities_count)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Sponsorship activity",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "full_name": true,
+                  "instance": true,
+                  "job": true,
+                  "owner": true,
+                  "user": true
+                },
+                "indexByName": {},
+                "renameByName": {
+                  "Value": "Activities",
+                  "action": "Action",
+                  "direction": "Direction"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Action": 0,
+                  "Activities": 2,
+                  "Direction": 1
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
           "description": "What the profile shows first, in the order it shows it. The row worth seeing is a pinned repository nobody has pushed to in two years. Position is a field and not a tag on purpose: a repository that moves from slot two to slot three is the same pin, and as a tag every rearrangement would fork the series. The repository filter at the top of the dashboard does not reach this panel, because a pin can be a gist, which is named by its hash and is in no repository the filter knows. Prometheus keeps the numbers; the kind is a string and does not survive as a metric. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
@@ -20194,9 +20335,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 793
           },
-          "id": 174,
+          "id": 175,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20375,9 +20516,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 793
           },
-          "id": 175,
+          "id": 176,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20447,6 +20588,238 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": "${DS_PROMETHEUS}",
+          "description": "Private repositories and gists, the disk the account uses on GitHub, and whether it signs in with two factors, as of the last sweep. These are the account's private numbers, read only with a token of the account itself; a dashboard shared with others shows them too, so share it knowing that. With a token of another account, or one whose scopes do not serve a number, that number is not read.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "fixedColor": "text",
+                "mode": "fixed"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "deckbytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private repositories"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Private gists"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk usage"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Two-factor"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "not read"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 803
+          },
+          "id": 177,
+          "options": {
+            "colorMode": "none",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "value_and_name"
+          },
+          "targets": [
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "(max(github_account_private_repos)) or vector(NaN)",
+              "instant": true,
+              "legendFormat": "Private repositories",
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "(max(github_account_private_gists)) or vector(NaN)",
+              "instant": true,
+              "legendFormat": "Private gists",
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "(max(github_account_disk_usage_kb)) or vector(NaN)",
+              "instant": true,
+              "legendFormat": "Disk usage",
+              "range": false,
+              "refId": "C"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "(max(github_account_two_factor)) or vector(NaN)",
+              "instant": true,
+              "legendFormat": "Two-factor",
+              "range": false,
+              "refId": "D"
+            }
+          ],
+          "title": "Private side",
+          "type": "stat"
         },
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -20590,9 +20963,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 807
           },
-          "id": 176,
+          "id": 178,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -20739,9 +21112,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 814
           },
-          "id": 177,
+          "id": 179,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21050,9 +21423,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 824
           },
-          "id": 178,
+          "id": 180,
           "options": {
             "cellHeight": "lg",
             "footer": {
@@ -21169,9 +21542,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 833
       },
-      "id": 184,
+      "id": 186,
       "panels": [
         {
           "datasource": "${DS_PROMETHEUS}",
@@ -21202,9 +21575,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 834
           },
-          "id": 180,
+          "id": 182,
           "interval": "5m",
           "maxDataPoints": 100,
           "options": {
@@ -21257,9 +21630,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 834
           },
-          "id": 181,
+          "id": 183,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21445,9 +21818,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 845
           },
-          "id": 182,
+          "id": 184,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -21590,9 +21963,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 845
           },
-          "id": 183,
+          "id": 185,
           "options": {
             "cellHeight": "sm",
             "footer": {
