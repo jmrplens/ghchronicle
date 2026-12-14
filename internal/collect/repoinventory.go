@@ -302,10 +302,11 @@ func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base 
 		}
 		return nil, err
 	}
-	// Both written on every row, so the columns exist from the first row a
-	// store keeps: a site under github.io is served on GitHub's own
-	// certificate and its answer has no https_certificate at all
-	// (octocat/octocat.github.io, 2026-12-14).
+	// The certificate's state, the build and the domain are written on every
+	// row, (none) where GitHub names nothing, so the columns a panel reads
+	// exist from the first row a store keeps: a site under github.io is
+	// served on GitHub's own certificate and its answer has no
+	// https_certificate at all (octocat/octocat.github.io, 2026-12-14).
 	certState := noneTag
 	if site.Certificate != nil {
 		certState = orNone(site.Certificate.State)
