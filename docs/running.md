@@ -2967,8 +2967,9 @@ earlier release keyed by the old tags.
 the prunes and the removal of a renamed repository's doubles, which compare
 rows by the identity the reshape leaves. What a clear of the same run reads
 again from GitHub, and what it carries back from its copy, is written after
-them, in the shape each store holds once they are applied. A reshape that relies on a move's
-instants to keep two items apart waits for that move in each store, and is
+them, in the shape each store holds once they are applied. A reshape that
+relies on a move's instants to keep two items apart waits for that move in
+each store, and is
 applied in the same run once the move is. A `-migrate -yes` stopped after
 InfluxDB 3's table was set aside keeps the file, and the next one writes it
 back first, never as a move or a prune: each of the three keeps a file of its
