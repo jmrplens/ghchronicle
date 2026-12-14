@@ -534,15 +534,6 @@ func TestSecuritySettingsReportingAndImmutable(t *testing.T) {
 		reporting = "/repos/octocat/hello-world/private-vulnerability-reporting"
 		immutable = "/repos/octocat/hello-world/immutable-releases"
 	)
-	setting := func(t *testing.T, points []sink.Point, name string) *sink.Point {
-		t.Helper()
-		for i := range points {
-			if points[i].Measurement == "gh_security_setting" && points[i].Tags["setting"] == name {
-				return &points[i]
-			}
-		}
-		return nil
-	}
 	for _, tc := range []struct {
 		name               string
 		reporting          func(*fixtureServer)
@@ -606,36 +597,57 @@ func TestSecuritySettingsReportingAndImmutable(t *testing.T) {
 			// The community profile and the releases are read whatever the
 			// two settings answered.
 			wantMeasurements(t, points, "gh_repo", "gh_repo_community", "gh_release", "gh_release_published", "gh_security_setting")
-			for name, want := range map[string]string{
-				"private_vulnerability_reporting": tc.wantReporting,
-				"immutable_releases":              tc.wantImmutable,
-			} {
-				got := setting(t, points, name)
-				switch {
-				case want == "" && got != nil:
-					t.Errorf("%s = %v after a failure, want no row rather than a false reading", name, got.Tags)
-				case want != "" && got == nil:
-					t.Errorf("%s has no row, want %s", name, want)
-				case want != "" && (got.Tags["status"] != want || got.Fields["enabled"] != (want == "enabled")):
-					t.Errorf("%s = %v %v, want %s", name, got.Tags, got.Fields, want)
-				}
-			}
-			if got := setting(t, points, "immutable_releases"); got != nil {
-				_, has := got.Fields["enforced_by_owner"]
-				if has != (tc.wantImmutable != "unavailable") {
-					t.Errorf("immutable releases enforced_by_owner present %v on %s", has, tc.wantImmutable)
-				}
-			}
-			for path, remembers := range map[string]bool{reporting: tc.reportingRemembers, immutable: tc.immutableRemembers} {
-				want := 2
-				if remembers {
-					want = 1
-				}
-				if n := len(f.calls(path)); n != want {
-					t.Errorf("%s asked %d times in two passes, want %d", path, n, want)
-				}
-			}
+			wantSetting(t, points, "private_vulnerability_reporting", tc.wantReporting)
+			wantSetting(t, points, "immutable_releases", tc.wantImmutable)
+			wantAsked(t, f, reporting, tc.reportingRemembers)
+			wantAsked(t, f, immutable, tc.immutableRemembers)
 		})
+	}
+}
+
+// settingOf is the gh_security_setting row of one setting, or nil.
+func settingOf(points []sink.Point, name string) *sink.Point {
+	for i := range points {
+		if points[i].Measurement == "gh_security_setting" && points[i].Tags["setting"] == name {
+			return &points[i]
+		}
+	}
+	return nil
+}
+
+// wantSetting holds one setting's row to a status, or to having no row where
+// want is empty, and enforced_by_owner to riding on an answered immutable
+// releases row alone.
+func wantSetting(t *testing.T, points []sink.Point, name, want string) {
+	t.Helper()
+	got := settingOf(points, name)
+	switch {
+	case want == "" && got != nil:
+		t.Errorf("%s = %v after a failure, want no row rather than a false reading", name, got.Tags)
+	case want != "" && got == nil:
+		t.Errorf("%s has no row, want %s", name, want)
+	case want != "" && (got.Tags["status"] != want || got.Fields["enabled"] != (want == "enabled")):
+		t.Errorf("%s = %v %v, want %s", name, got.Tags, got.Fields, want)
+	}
+	if got == nil {
+		return
+	}
+	_, has := got.Fields["enforced_by_owner"]
+	if has != (name == "immutable_releases" && want != "unavailable") {
+		t.Errorf("%s %s carries enforced_by_owner: %v", name, want, has)
+	}
+}
+
+// wantAsked holds a path to being asked on both of two passes, or once where
+// its refusal is remembered.
+func wantAsked(t *testing.T, f *fixtureServer, path string, remembered bool) {
+	t.Helper()
+	want := 2
+	if remembered {
+		want = 1
+	}
+	if n := len(f.calls(path)); n != want {
+		t.Errorf("%s asked %d times in two passes, want %d", path, n, want)
 	}
 }
 

@@ -3,6 +3,7 @@ package collect
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -39,8 +40,15 @@ func secretAlerts(f *fixtureServer) {
 				a["secret"] = fakeSecret
 			}
 		}
-		_ = json.NewEncoder(w).Encode(alerts)
+		encodeJSON(w, alerts)
 	})
+}
+
+// encodeJSON writes v as an answer, or a 500 where it cannot be encoded.
+func encodeJSON(w http.ResponseWriter, v any) {
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 // dependabotAndCodeScanningOff answers the other two lists the way a
@@ -67,70 +75,76 @@ func TestSecretScanningRows(t *testing.T) {
 		t.Fatalf("got %d alert rows, want one per alert in any state", len(items))
 	}
 	for _, p := range items {
-		keys := slices.Sorted(func(yield func(string) bool) {
-			for k := range p.Tags {
-				if !yield(k) {
-					return
-				}
-			}
-		})
-		if !slices.Equal(keys, []string{"full_name", "number", "owner", "repo", "secret_type"}) {
-			t.Errorf("alert %s tagged %v, want exactly the five", p.Tags["number"], keys)
-		}
-		if u, _ := p.Fields["url"].(string); !strings.HasPrefix(u, "https://github.com/octocat/hello-world/security/secret-scanning/") {
-			t.Errorf("alert %s url = %v, want the alert's own page", p.Tags["number"], p.Fields["url"])
-		}
-		if fieldInt(t, p, "alerts") != 1 {
-			t.Errorf("alert %s alerts = %v", p.Tags["number"], p.Fields["alerts"])
-		}
+		checkSecretRowShape(t, p)
 	}
 
 	bypassed := find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "4"})
 	if !bypassed.Time.Equal(time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)) {
 		t.Errorf("alert 4 dated %s, want when it was raised", bypassed.Time)
 	}
-	for k, want := range map[string]any{
+	wantSecretFields(t, bypassed, map[string]any{
 		"alert_state": "open", "resolution": "open", "validity": "active",
 		"push_protection_bypassed": true, "bypassed_by": "monalisa", "bypass_reviewer": "hubot",
 		"assignee": "octocat", "publicly_leaked": false, "multi_repo": false,
 		"first_location": "issue_body", "secret_name": "GitHub Personal Access Token", "provider": "GitHub",
-	} {
-		if bypassed.Fields[k] != want {
-			t.Errorf("alert 4 %s = %v, want %v", k, bypassed.Fields[k], want)
-		}
-	}
+	}, "seconds_to_resolve")
 	if fieldInt(t, bypassed, "locations") != 1 {
 		t.Errorf("alert 4 locations = %v, want the one it was first found in", bypassed.Fields["locations"])
 	}
-	if _, ok := bypassed.Fields["seconds_to_resolve"]; ok {
-		t.Error("an open alert carries a time to resolve")
-	}
 
 	resolved := find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "3"})
-	for k, want := range map[string]any{
+	wantSecretFields(t, resolved, map[string]any{
 		"alert_state": "resolved", "resolution": "revoked", "validity": "inactive",
 		"resolved_by": "octocat", "resolution_comment": "rotated the webhook",
 		"push_protection_bypassed": false, "first_location": "commit",
-	} {
-		if resolved.Fields[k] != want {
-			t.Errorf("alert 3 %s = %v, want %v", k, resolved.Fields[k], want)
-		}
-	}
+	}, "bypassed_by", "bypass_reviewer", "assignee")
 	if fieldInt(t, resolved, "seconds_to_resolve") != 24*3600 {
 		t.Errorf("alert 3 seconds_to_resolve = %v, want a day", resolved.Fields["seconds_to_resolve"])
 	}
-	for _, k := range []string{"bypassed_by", "bypass_reviewer", "assignee"} {
-		if _, ok := resolved.Fields[k]; ok {
-			t.Errorf("alert 3 carries %s, which GitHub sent null", k)
+	wantSecretFields(t, find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "1"}),
+		map[string]any{"validity": "unknown", "publicly_leaked": true})
+
+	checkSecretFeature(t, find(t, points, "gh_security_feature", map[string]string{"feature": "secret_scanning"}), 2, 3)
+}
+
+// checkSecretRowShape holds one alert row to its five tags, its own page and
+// its count of one.
+func checkSecretRowShape(t *testing.T, p sink.Point) {
+	t.Helper()
+	keys := slices.Sorted(maps.Keys(p.Tags))
+	if !slices.Equal(keys, []string{"full_name", "number", "owner", "repo", "secret_type"}) {
+		t.Errorf("alert %s tagged %v, want exactly the five", p.Tags["number"], keys)
+	}
+	if u, _ := p.Fields["url"].(string); !strings.HasPrefix(u, "https://github.com/octocat/hello-world/security/secret-scanning/") {
+		t.Errorf("alert %s url = %v, want the alert's own page", p.Tags["number"], p.Fields["url"])
+	}
+	if fieldInt(t, p, "alerts") != 1 {
+		t.Errorf("alert %s alerts = %v", p.Tags["number"], p.Fields["alerts"])
+	}
+}
+
+// wantSecretFields holds an alert row to the fields given and to carrying
+// none of the ones absent names.
+func wantSecretFields(t *testing.T, p sink.Point, want map[string]any, absent ...string) {
+	t.Helper()
+	for k, v := range want {
+		if p.Fields[k] != v {
+			t.Errorf("alert %s %s = %v, want %v", p.Tags["number"], k, p.Fields[k], v)
 		}
 	}
-	if leaked := find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "1"}); leaked.Fields["validity"] != "unknown" || leaked.Fields["publicly_leaked"] != true {
-		t.Errorf("alert 1 = %v", leaked.Fields)
+	for _, k := range absent {
+		if _, ok := p.Fields[k]; ok {
+			t.Errorf("alert %s carries %s, which GitHub had nothing for", p.Tags["number"], k)
+		}
 	}
+}
 
-	feature := find(t, points, "gh_security_feature", map[string]string{"feature": "secret_scanning"})
-	if feature.Fields["enabled"] != true || fieldInt(t, feature, "open_alerts") != 2 || fieldInt(t, feature, "alerts") != 3 {
-		t.Errorf("secret scanning feature = %v", feature.Fields)
+// checkSecretFeature holds the secret scanning feature row to its counts, its
+// page and the sweep's instant.
+func checkSecretFeature(t *testing.T, feature sink.Point, open, read int64) {
+	t.Helper()
+	if feature.Fields["enabled"] != true || fieldInt(t, feature, "open_alerts") != open || fieldInt(t, feature, "alerts") != read {
+		t.Errorf("secret scanning feature = %v, want %d open of %d read", feature.Fields, open, read)
 	}
 	if feature.Fields["url"] != "https://github.com/octocat/hello-world/security/secret-scanning" {
 		t.Errorf("feature url = %v", feature.Fields["url"])
@@ -146,9 +160,9 @@ func TestSecretScanningRows(t *testing.T) {
 func TestSecretScanningNeverAsksForTheSecret(t *testing.T) {
 	t.Parallel()
 	typ := reflect.TypeFor[secretRow]()
-	for i := range typ.NumField() {
-		if name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); name == "secret" {
-			t.Errorf("secretRow.%s decodes the secret", typ.Field(i).Name)
+	for field := range typ.Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("json"), ","); name == "secret" {
+			t.Errorf("secretRow.%s decodes the secret", field.Name)
 		}
 	}
 
@@ -295,7 +309,7 @@ func TestSecretScanningOpenCount(t *testing.T) {
 		want int
 	}{
 		{"read to its end", func(w http.ResponseWriter) {
-			_ = json.NewEncoder(w).Encode(secretPage(30, 3, "open", testNow.AddDate(0, -6, 0)))
+			encodeJSON(w, secretPage(30, 3, "open", testNow.AddDate(0, -6, 0)))
 		}, 3},
 		{"refused", func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusForbidden)
@@ -313,7 +327,7 @@ func TestSecretScanningOpenCount(t *testing.T) {
 				case r.URL.Query().Get("state") == "open":
 					_, _ = w.Write([]byte("[]"))
 				default:
-					_ = json.NewEncoder(w).Encode(full)
+					encodeJSON(w, full)
 				}
 			})
 			points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
@@ -323,12 +337,7 @@ func TestSecretScanningOpenCount(t *testing.T) {
 			if n := len(only(t, points, "gh_secret_scanning_alert_item")); n != 100 {
 				t.Errorf("got %d rows, want the hundred read", n)
 			}
-			var feature *sink.Point
-			for i := range points {
-				if points[i].Measurement == "gh_security_feature" && points[i].Tags["feature"] == "secret_scanning" {
-					feature = &points[i]
-				}
-			}
+			feature := secretFeatureOf(points)
 			switch {
 			case tc.want < 0 && feature != nil:
 				t.Errorf("a count the open walk could not finish was written: %v", feature.Fields)
@@ -341,67 +350,75 @@ func TestSecretScanningOpenCount(t *testing.T) {
 	}
 }
 
+// secretFeatureOf is the secret scanning feature row among points, or nil.
+func secretFeatureOf(points []sink.Point) *sink.Point {
+	for i := range points {
+		if points[i].Measurement == "gh_security_feature" && points[i].Tags["feature"] == "secret_scanning" {
+			return &points[i]
+		}
+	}
+	return nil
+}
+
 // TestSecretScanningLocations counts an alert's places from its own list when
-// it has more than one, asks nothing when it has one, and writes no row for an
-// alert whose count could not be read, keeping the others and the feature.
+// it has more than one, walked to a short page, and asks nothing when it has
+// one.
 func TestSecretScanningLocations(t *testing.T) {
 	t.Parallel()
-	t.Run("walked to a short page", func(t *testing.T) {
-		t.Parallel()
-		f := newFixtureServer(t)
-		dependabotAndCodeScanningOff(f)
-		secretAlerts(f)
-		var many []map[string]any
-		for i := range 101 {
-			many = append(many, map[string]any{"type": "commit", "details": map[string]any{"path": fmt.Sprintf("f%d", i)}})
+	f := newFixtureServer(t)
+	dependabotAndCodeScanningOff(f)
+	secretAlerts(f)
+	many := make([]map[string]any, 0, 101)
+	for i := range 101 {
+		many = append(many, map[string]any{"type": "commit", "details": map[string]any{"path": fmt.Sprintf("f%d", i)}})
+	}
+	f.handle(secretLocationsPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			encodeJSON(w, many[:100])
+			return
 		}
-		f.handle(secretLocationsPath, func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Query().Get("page") == "1" {
-				_ = json.NewEncoder(w).Encode(many[:100])
-				return
-			}
-			_ = json.NewEncoder(w).Encode(many[100:])
-		})
-		points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n := fieldInt(t, find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "1"}), "locations"); n != 101 {
-			t.Errorf("alert 1 locations = %d, want 101", n)
-		}
-		if n := len(f.calls(secretLocationsPath)); n != 2 {
-			t.Errorf("the locations were asked %d times, want two pages", n)
-		}
-		for _, other := range []string{"3", "4"} {
-			if n := len(f.calls("/repos/octocat/hello-world/secret-scanning/alerts/" + other + "/locations")); n != 0 {
-				t.Errorf("alert %s, in one place, had its locations asked %d times", other, n)
-			}
-		}
+		encodeJSON(w, many[100:])
 	})
-	t.Run("a failure writes no row for that alert", func(t *testing.T) {
-		t.Parallel()
-		f := newFixtureServer(t)
-		dependabotAndCodeScanningOff(f)
-		secretAlerts(f)
-		f.status(secretLocationsPath, http.StatusBadRequest, "Bad Request")
-		points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
-		if err == nil {
-			t.Fatal("a failed read of the locations must be returned")
+	points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := fieldInt(t, find(t, points, "gh_secret_scanning_alert_item", map[string]string{"number": "1"}), "locations"); n != 101 {
+		t.Errorf("alert 1 locations = %d, want 101", n)
+	}
+	if n := len(f.calls(secretLocationsPath)); n != 2 {
+		t.Errorf("the locations were asked %d times, want two pages", n)
+	}
+	for _, other := range []string{"3", "4"} {
+		if n := len(f.calls("/repos/octocat/hello-world/secret-scanning/alerts/" + other + "/locations")); n != 0 {
+			t.Errorf("alert %s, in one place, had its locations asked %d times", other, n)
 		}
-		items := only(t, points, "gh_secret_scanning_alert_item")
-		if len(items) != 2 {
-			t.Fatalf("got %d rows, want the two alerts whose count is known", len(items))
+	}
+}
+
+// TestSecretScanningLocationsFailedWritesNoRowForThatAlert writes no row for
+// an alert whose count could not be read, and keeps the others and the
+// feature.
+func TestSecretScanningLocationsFailedWritesNoRowForThatAlert(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	dependabotAndCodeScanningOff(f)
+	secretAlerts(f)
+	f.status(secretLocationsPath, http.StatusBadRequest, "Bad Request")
+	points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Fatal("a failed read of the locations must be returned")
+	}
+	items := only(t, points, "gh_secret_scanning_alert_item")
+	if len(items) != 2 {
+		t.Fatalf("got %d rows, want the two alerts whose count is known", len(items))
+	}
+	for _, p := range items {
+		if p.Tags["number"] == "1" {
+			t.Error("the alert whose locations failed has a row")
 		}
-		for _, p := range items {
-			if p.Tags["number"] == "1" {
-				t.Error("the alert whose locations failed has a row")
-			}
-		}
-		feature := find(t, points, "gh_security_feature", map[string]string{"feature": "secret_scanning"})
-		if fieldInt(t, feature, "open_alerts") != 2 {
-			t.Errorf("feature = %v, want the open count whatever the locations answered", feature.Fields)
-		}
-	})
+	}
+	checkSecretFeature(t, find(t, points, "gh_security_feature", map[string]string{"feature": "secret_scanning"}), 2, 3)
 }
 
 // TestSecretScanningReadsByUpdate orders the list by update, so a sweep sees
@@ -417,10 +434,10 @@ func TestSecretScanningReadsByUpdate(t *testing.T) {
 		}
 		switch r.URL.Query().Get("page") {
 		case "1":
-			_ = json.NewEncoder(w).Encode(secretPage(300, 100, "resolved", testNow))
+			encodeJSON(w, secretPage(300, 100, "resolved", testNow))
 		case "2":
 			// The second page reaches past the bound, which a third would not.
-			_ = json.NewEncoder(w).Encode(secretPage(200, 100, "resolved", testNow.Add(-100*time.Hour)))
+			encodeJSON(w, secretPage(200, 100, "resolved", testNow.Add(-100*time.Hour)))
 		default:
 			t.Errorf("page %s asked, past the bound", r.URL.Query().Get("page"))
 			_, _ = w.Write([]byte("[]"))

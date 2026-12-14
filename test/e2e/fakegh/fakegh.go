@@ -599,12 +599,7 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		if name == outboundSearchFixture {
 			a.body = s.narrowSearch(a.body, graphQLVariable(body, "query"))
 		}
-		if strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN") {
-			a.body = s.openOnly(a.body)
-		}
-		if strings.HasSuffix(name, secretAlertsFixture) {
-			a.body = secretAlertsAnswer(a.body, r.URL.Query())
-		}
+		a.body = s.narrowed(name, query, r.URL.Query(), a.body)
 		switch {
 		case OffAPI(r.URL.Path):
 			// Off the API: nothing to charge and nothing to validate.
@@ -702,13 +697,26 @@ const outboundSearchFixture = "graphql_search_issues.json"
 // the day's read of every open item.
 const pullsFixture = "graphql_pulls.json"
 
+// narrowed is a fixture's body as GitHub answers the request's own filters:
+// the open items of the pulls answer to a query that asks for those alone,
+// and the secret scanning list as secretAlertsAnswer says.
+func (s *Server) narrowed(name, query string, q map[string][]string, body []byte) []byte {
+	switch {
+	case strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN"):
+		return s.openOnly(body)
+	case strings.HasSuffix(name, secretAlertsFixture):
+		return secretAlertsAnswer(body, q)
+	}
+	return body
+}
+
 // secretAlertsFixture answers a repository's secret scanning alert list.
 const secretAlertsFixture = "secret_scanning_alerts.json"
 
 // Secret is the value the fake hands back as each alert's secret to a
 // request that does not hide it, as GitHub does; no suite may find it in a
 // store.
-const Secret = "ghp_FAKEGHSECRETTHATNOSTOREMAYHOLD000000"
+const Secret = "ghp_FAKEGHSECRETTHATNOSTOREMAYHOLD000000" //nolint:gosec // made up, so a leak of it can be looked for
 
 // secretAlertsAnswer is the secret scanning list as GitHub answers it, which
 // the collector depends on in two ways: a `state` filters the alerts, and
