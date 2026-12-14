@@ -265,6 +265,23 @@ func repositoryList(b *builder) []Panel {
 	}
 }
 
+// packageVersions is the table of container versions.
+const packageVersions = "gh_package_version"
+
+// versionsRead is gh_package_version as a query that names version_tags and
+// tag_count reads it: with both columns whether or not the table has them, as
+// runsRead reads the runs and for the same reason. 2.12.0 adds both, and a
+// table holds them only once a profile pass of 2.12.0 has written a version to
+// it, so a store holding only the rows 2.11.0 wrote one per tag refused
+// "Container tags published" whole: after the upgrade until the first profile
+// pass, twelve hours at the built-in cadence, in a store migrate: auto does
+// not bring along, and for good in one 2.12.0 no longer writes to. A carried
+// row brings version_tags without tag_count, so a refill that fails after
+// the carry left the table without the second. PostgreSQL reads both through
+// to_jsonb of the row instead: see pgVersionsRead.
+const versionsRead = "(SELECT * FROM " + packageVersions + " UNION ALL BY NAME SELECT CAST(NULL AS BIGINT) AS tag_count," +
+	" CAST(NULL AS VARCHAR) AS version_tags WHERE false)"
+
 // whatTheyPublish is everything the account puts out under those
 // repositories: the topics they are filed under, the packages and gists, and
 // the container tags each release pushed.
@@ -291,12 +308,14 @@ func whatTheyPublish(b *builder) []Panel {
 	// version is one row with every tag it carries now, and tag_count, which
 	// every row 2.12.0 writes carries, leaves out a version whose tags all
 	// left it, a deleted one, and the rows 2.11.0 wrote one per tag, which a
-	// store not yet brought along still holds beside the new ones.
+	// store not yet brought along still holds beside the new ones. Read
+	// through versionsRead, since such a store's table may hold neither
+	// column.
 	tags := `SELECT package AS "Package", time AS "Published", version_tags AS "Tags",` +
 		` user AS "Owner", url AS "Link"` +
-		" FROM gh_package_version WHERE $__timeFilter(time) AND tag_count > 0" +
+		" FROM " + versionsRead + " AS " + packageVersions + " WHERE $__timeFilter(time) AND tag_count > 0" +
 		" ORDER BY time DESC, package LIMIT 30"
-	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", "gh_package_version"
+	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", packageVersions
 
 	topicsGR, topicsGRtf := gTbl(fmt.Sprintf(
 		`limit(sortByMaxima(groupByNode(keepLastValue(%s), %d, "sum")), 30)`,

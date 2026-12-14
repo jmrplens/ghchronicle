@@ -84,6 +84,14 @@ func TestAStartBringsTheContainerVersionsAlong(t *testing.T) {
 		if got := packageVersionRows(ctx, t, ns, store); len(got) != 5 {
 			t.Fatalf("%s holds %v before the start, want 2.11.0's five rows", store, got)
 		}
+		// A table of 2.11.0's rows alone holds neither version_tags nor
+		// tag_count, and InfluxDB 3 and PostgreSQL refuse a query naming a
+		// column the table lacks: the panel reads them through versionsRead,
+		// and answers no row rather than an error (drawnPanels fails on one).
+		pic := ns.drawnPanels(ctx, t, store, []string{"Container tags published"}, "package_version", nil)["Container tags published"]
+		if got := tagsDrawn(pic); len(got) != 0 {
+			t.Errorf("%s's Container tags published lists %v over 2.11.0's rows, want none", store, got)
+		}
 	}
 
 	gh := newSuiteGitHub(t)

@@ -19212,7 +19212,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", version_tags AS \"Tags\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) AND tag_count \u003e 0 ORDER BY time DESC, package LIMIT 30",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", version_tags AS \"Tags\", \"user\" AS \"Owner\", url AS \"Link\" FROM (SELECT * FROM gh_package_version UNION ALL BY NAME SELECT CAST(NULL AS BIGINT) AS tag_count, CAST(NULL AS VARCHAR) AS version_tags WHERE false) AS gh_package_version WHERE $__timeFilter(time) AND tag_count \u003e 0 ORDER BY time DESC, package LIMIT 30",
               "refId": "A"
             }
           ],

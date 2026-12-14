@@ -388,6 +388,34 @@ func pgRunsRead(s string) string {
 	})
 }
 
+// pgVersionColumns is how pgVersionsRead reads each column 2.12.0 added to
+// the container versions.
+var pgVersionColumns = []struct {
+	re   *regexp.Regexp
+	cast string
+}{
+	{regexp.MustCompile(`\btag_count\b`), "(to_jsonb(" + packageVersions + ") ->> 'tag_count')::numeric"},
+	{regexp.MustCompile(`\bversion_tags\b`), "(to_jsonb(" + packageVersions + ") ->> 'version_tags')"},
+}
+
+// pgVersionsRead reads the container versions as versionsRead does, for
+// PostgreSQL: the table itself, and version_tags and tag_count through
+// to_jsonb of the row, NULL where the table has no such column. Only a query
+// that reads versionsRead is touched, and that query reads the table alone.
+func pgVersionsRead(s string) string {
+	read := versionsRead + " AS " + packageVersions
+	if !strings.Contains(s, read) {
+		return s
+	}
+	s = strings.ReplaceAll(s, read, packageVersions)
+	return outsideQuotes(s, func(run string) string {
+		for _, c := range pgVersionColumns {
+			run = c.re.ReplaceAllString(run, c.cast)
+		}
+		return run
+	})
+}
+
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
 //
 // The SQL sink writes the same facts as one table per measurement with the
@@ -398,7 +426,7 @@ func pgRunsRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgRunsRead(q)
+	s := pgVersionsRead(pgRunsRead(q))
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")

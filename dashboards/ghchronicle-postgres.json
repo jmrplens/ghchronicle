@@ -19378,7 +19378,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", version_tags AS \"Tags\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) AND tag_count \u003e 0 ORDER BY time DESC, package COLLATE \"C\" LIMIT 30",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", (to_jsonb(gh_package_version) -\u003e\u003e 'version_tags') AS \"Tags\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) AND (to_jsonb(gh_package_version) -\u003e\u003e 'tag_count')::numeric \u003e 0 ORDER BY time DESC, package COLLATE \"C\" LIMIT 30",
               "refId": "A"
             }
           ],
