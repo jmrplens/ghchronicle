@@ -547,8 +547,8 @@ func TestARewriteNeedsAStateFileAndAMeasurementOfOurs(t *testing.T) {
 	}
 	elsewhere := waitingPrune(t)
 	elsewhere.Spool = filepath.Join(t.TempDir(), "spool.lp.gz")
-	if siblingSpool(elsewhere.Spool, elsewhere.Measurement) != "" {
-		t.Fatalf("a spool named some other way has a sibling, %s", siblingSpool(elsewhere.Spool, elsewhere.Measurement))
+	if got := siblingSpools(elsewhere.Spool, elsewhere.Measurement); len(got) > 0 {
+		t.Fatalf("a spool named some other way has siblings, %v", got)
 	}
 	aside, err := store.Prune(t.Context(), elsewhere, clearedAt)
 	if err != nil || !strings.HasPrefix(aside.Name, "gh_workflow_run-") || len(s.tables["gh_workflow_run"]) != 2 {

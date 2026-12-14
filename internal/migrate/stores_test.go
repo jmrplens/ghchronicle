@@ -87,6 +87,27 @@ func TestEverySinkIsAStoreThePlannerKnows(t *testing.T) {
 	}
 }
 
+// TestEveryStoreSaysHowAReshapeRewritesIt: each store that keeps rows says
+// how a reshape rewrites it, or why it keeps the old shape, and the stores a
+// teardown.Reshaper reaches are exactly the ones that say one does.
+func TestEveryStoreSaysHowAReshapeRewritesIt(t *testing.T) {
+	t.Parallel()
+	cfg := everySink(t, t.TempDir())
+	stores := storesOf(cfg)
+	reshapers := teardown.Reshapers(teardown.Clearers(cfg))
+	for _, s := range stores {
+		switch {
+		case s.reach == untouched && s.reshapes != 0:
+			t.Errorf("%s keeps no rows, and says how a reshape rewrites them", s.name)
+		case s.reach != untouched && (s.reshapes == 0 || s.reshapeNote == ""):
+			t.Errorf("%s keeps rows, and says nothing of how a reshape rewrites them, or why it does not", s.name)
+		}
+		if _, ok := reshapers[s.name]; ok != (s.reshapes == byPruner) {
+			t.Errorf("%s is reshaped by a teardown.Reshaper: %v, and says so: %v", s.name, ok, s.reshapes == byPruner)
+		}
+	}
+}
+
 func storeNamed(stores []store, name string) store {
 	for _, s := range stores {
 		if s.name == name {

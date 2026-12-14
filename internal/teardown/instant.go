@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -28,10 +29,34 @@ type MoveSpec struct {
 	Spool string
 }
 
-// jobInURL is the end of a url that names a job, in the regular expression
-// both SQL dialects here read: what a gh_workflow_job row written before
-// job_id existed carries its id in.
-const jobInURL = `/job/[0-9]+$`
+// idMarkers is, by measurement, what stands before the id at the end of the
+// url a row older than its id field carries the id in: a job's url ends in
+// "/job/<id>", and a pull request review's in "#pullrequestreview-<id>". A
+// measurement not here reads no id from a url.
+var idMarkers = map[string]string{
+	"gh_workflow_job":        "/job/",
+	"gh_pull_request_review": "#pullrequestreview-",
+}
+
+// idInURL is the end of a url that names an item of the measurement, in the
+// regular expression both SQL dialects here read; empty for a measurement
+// whose urls carry no id.
+func idInURL(measurement string) string {
+	marker, ok := idMarkers[measurement]
+	if !ok {
+		return ""
+	}
+	return regexp.QuoteMeta(marker) + "[0-9]+$"
+}
+
+// idGroupInURL is idInURL with the id as its one group, which substring reads.
+func idGroupInURL(measurement string) string {
+	marker, ok := idMarkers[measurement]
+	if !ok {
+		return ""
+	}
+	return regexp.QuoteMeta(marker) + "([0-9]+)$"
+}
 
 // Whole is what a store says of the rows a move would move.
 type Whole struct {
@@ -66,8 +91,8 @@ func movableSQL(spec MoveSpec, cols map[string]bool) []string {
 	if cols[spec.Moved] {
 		out = append(out, quoteIdent(spec.Moved)+" IS NOT NULL")
 	}
-	if spec.MovedFrom != "" && cols[spec.MovedFrom] {
-		from := quoteIdent(spec.MovedFrom) + " ~ '" + jobInURL + "'"
+	if pattern := idInURL(spec.Measurement); spec.MovedFrom != "" && cols[spec.MovedFrom] && pattern != "" {
+		from := quoteIdent(spec.MovedFrom) + " ~ '" + pattern + "'"
 		if cols[spec.Moved] {
 			from = quoteIdent(spec.Moved) + " IS NULL AND " + from
 		}
@@ -231,9 +256,9 @@ func notMovable(spec MoveSpec, cols map[string]bool) string {
 	if cols[spec.Moved] {
 		parts = append(parts, quoteIdent(spec.Moved)+" IS NULL")
 	}
-	if spec.MovedFrom != "" && cols[spec.MovedFrom] {
+	if pattern := idInURL(spec.Measurement); spec.MovedFrom != "" && cols[spec.MovedFrom] && pattern != "" {
 		parts = append(parts, "("+quoteIdent(spec.MovedFrom)+" IS NULL OR "+quoteIdent(spec.MovedFrom)+
-			" !~ '"+jobInURL+"')")
+			" !~ '"+pattern+"')")
 	}
 	return strings.Join(parts, " AND ")
 }

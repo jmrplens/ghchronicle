@@ -215,6 +215,8 @@ func (s *influx3Store) writeLines(body string) {
 				row.cols[k], s.types[table][k] = n, "Int64"
 			case strings.HasPrefix(v, `"`):
 				row.cols[k], s.types[table][k] = strings.Trim(v, `"`), "Utf8"
+			case v == "true" || v == "false":
+				row.cols[k], s.types[table][k] = v == "true", "Boolean"
 			}
 		}
 		kept := s.tables[table][:0]

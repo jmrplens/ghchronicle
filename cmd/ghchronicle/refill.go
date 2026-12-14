@@ -177,6 +177,11 @@ func carrier(m migration) migrate.Carrier {
 		if err != nil {
 			return fmt.Errorf("asking GitHub about the alerts the copy says are open: %w", err)
 		}
+		// The copy holds the shape the store held when it was set aside,
+		// and the store may have been reshaped since.
+		if shaped, ok := m.sinks[i].(*sink.Settled); ok {
+			settled = migrate.InShape(settled, shaped.OldShape())
+		}
 		_, err = m.sinks[i].Write(ctx, settled)
 		return err
 	}

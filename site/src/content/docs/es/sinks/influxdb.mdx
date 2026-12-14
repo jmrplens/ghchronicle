@@ -333,6 +333,25 @@ GitHub diga que el nombre antiguo sigue llevando al mismo repositorio, por el
 mismo fichero y en la misma pasada que cualquier poda de la tabla: [lo que deja
 un repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
 
+**Una reforma pasa por un fichero propio.** Cuando una versión convierte
+etiquetas en campos (ver [qué hace una reforma en cada
+almacén](/ghchronicle/es/install/upgrading/#qué-hace-una-reforma-en-cada-almacén)),
+solo `-migrate -yes`, nunca un arranque, lee la tabla un día cada vez como un
+movimiento, ajusta cada día a las filas que el servidor cuenta en él, guarda
+cada fila una vez por la identidad que tiene, pliega las filas de cada
+identidad nueva en una, y las escribe con la forma nueva en
+`<state>-reshape-<measurement>.lp.gz` junto al fichero de estado. Después
+aparta la tabla, reescribe el fichero empezando por lo más reciente, ajusta
+cada día a las líneas que guarda el fichero, y vuelve a preguntar al catálogo:
+no puede quedar ninguna columna de una etiqueta antigua. El estado del fichero
+dice que es de una reforma, así que una ejecución cortada la termina el
+siguiente `-migrate -yes` como reforma, nunca como movimiento ni como poda, y
+cada uno de los tres espera mientras el fichero de otro espera por la misma
+tabla. Hasta que la tabla se reforma, al sink se le entrega cada etiqueta
+antigua devuelta desde su campo, así que la tabla recibe las filas con la forma
+que guarda. InfluxDB 2 conserva la forma antigua para siempre, y el plan lo
+dice.
+
 ### Antes de la 3.2 la copia se queda
 
 **Medido contra InfluxDB 3 Core 3.0.0, 3.0.3 y 3.1.0**, ninguna de las cuales

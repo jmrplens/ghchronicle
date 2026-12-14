@@ -31,6 +31,11 @@ package dashboards
 // now, under a new name; a Graphite panel that wants one of them cannot have
 // it by path, and says so.
 //
+// A tag a reshape made a field (migrate.OldShapes) is listed still: Graphite
+// keeps the old shape of every reshape, each such tag put back from its field
+// on the way to it, so its paths and the history every panel reads at their
+// depth stay as they were.
+//
 // A measurement that names a repository names it with the same three keys
 // everywhere: `owner`, the short `repo`, and `full_name`. Twelve of them used
 // to carry `repo` alone with the full name inside it, which is what made a

@@ -367,6 +367,7 @@ sinks:
 		"the refill's checkpoint": {c.RefillProgressFile(), home + "/.ghchronicle/state-refill.json"},
 		"a move's spool":          {c.MoveFile("gh_workflow_run"), home + "/.ghchronicle/state-move-gh_workflow_run.lp.gz"},
 		"a rewrite's spool":       {c.RewriteFile("gh_workflow_run"), home + "/.ghchronicle/state-rewrite-gh_workflow_run.lp.gz"},
+		"a reshape's spool":       {c.ReshapeFile("gh_commit"), home + "/.ghchronicle/state-reshape-gh_commit.lp.gz"},
 		"log.file":                {c.Log.File, "/srv/ghc/ghchronicle.log"},
 		"sinks.file.path":         {c.Sinks.File.Path, home + "/points.lp"},
 		"sinks.sql.path":          {c.Sinks.SQL.Path, "/srv/ghc/points.sql"},

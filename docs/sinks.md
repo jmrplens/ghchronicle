@@ -543,6 +543,22 @@ whose instant and every other tag the new name also holds are removed by
 repository, through the same file and in the same pass as any prune of the
 table: [what a renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+**A reshape is spooled to a file of its own.** When a release makes tags
+fields (see [what a reshape does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, reads the table a day at a time as a move
+does, holds each day to the rows the server counts in it, keeps each row once
+per identity it has, folds the rows of each new identity into one, and writes
+them in the new shape to `<state>-reshape-<measurement>.lp.gz` beside the state
+file. It then sets the table aside, writes the file back newest first, holds
+each day to the lines the file holds, and asks the catalog again: no column of
+an old tag may be left. The file's state says it is a reshape's, so a run cut
+short is finished by the next `-migrate -yes` as a reshape, never as a move or
+a prune, and each of the three waits while another's file waits for the same
+table. Until the table is reshaped the sink is handed each old tag back from
+its field, so the table takes the rows in the shape it holds. InfluxDB 2 keeps
+the old shape for good, and the plan says so.
+
 #### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has
@@ -1161,6 +1177,24 @@ repository, in the same transaction as any prune of the table; into the SQL
 file each measurement with a `full_name` tag gets one `DELETE` that compares
 the same columns: [what a renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+**A reshape is in place.** When a release makes tags fields (see [what a
+reshape does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, copies the table to
+`<measurement>-<instant>` and, in one transaction, writes each old tag into
+its field where the field is empty, keeps one row of each new identity, the
+one the fold keeps, drops the old tags' columns and makes the primary key again
+of the time and every other column it had. Before the commit the table is held
+to the copy: one row for each new identity the copy holds, or the transaction
+is undone. Every comparison of an old tag and every joined value says `COLLATE
+"C"`, since the database's default collation does not order logins bytewise as
+the other stores do: **measured against PostgreSQL 18.6** with `en_US.utf8`,
+`Zed` and `abc` order the other way round under it. The SQL file gets one `DO`
+block that does the same wherever it is replayed, holds every statement to the
+measurement, and does nothing where the table, or every old tag's column, is
+not there. Until the table is reshaped the sink is handed each old tag back
+from its field, so the table takes the rows keyed as it is.
+
 ### TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -1415,6 +1449,13 @@ in its own series, and removing its directory by hand would also remove the
 history only that name holds: [what a renamed repository
 leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+A reshape, tags a release made fields, is not applied here: Graphite keeps the
+old shape of every reshape (see [what a reshape does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)). The
+sink is handed each old tag back from the field it became, so a path keeps its
+depth and every panel its history. What a reshape fixes stays here: an item
+whose old tag changed is a second path, as before.
+
 ### Where to go next
 
 - [Choosing a store](https://docs.jmrp.io/ghchronicle/sinks/) compares Graphite with the others,
@@ -1632,6 +1673,25 @@ deleted by `-migrate -yes` alone, after GitHub says the old name still leads to
 the same repository, from the same clone as any prune of the index. A start
 asks for the names of each id over the last thirty days by GET alone: [what a
 renamed repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
+**A reshape writes before it deletes.** When a release makes tags fields (see
+[what a reshape does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, counts the documents that hold an old
+tag, and an index that holds none is not cloned; otherwise it is cloned to
+`<index>-<instant>`, and every document is read from a point in time, in the
+order of its instant. The documents of each new identity that hold an old tag
+are folded into the one document of the identity's new `_id`, written with
+`create`, a 409 being a document a sweep wrote there since, or written over
+where the document already there is in the new shape and the fold counts or
+joins what another held; only then is each old document deleted, by the `_id`
+it was read with. The index is counted again, and no document may hold an old
+tag. A run cut short between a write and its delete leaves both shapes of
+those identities, which the next run folds again; where the rows count several
+items, a document written over then counts the old ones a second time until
+they are read again, and the clone holds them as they were. ghchronicle deletes
+the clone 24 hours later. Until the index is reshaped the sink is handed each
+old tag back from its field, so a document keeps the `_id` it had.
 
 ### Where to go next
 
@@ -1991,6 +2051,15 @@ rename was settled in, which does nothing where the table is not
 there and reads a tag column the table lacks as empty on both rows, printed for the store behind Telegraf once GitHub says the old name
 still leads to the same repository: [what a renamed
 repository leaves](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
+A reshape, tags a release made fields, is said the same way (see [what a
+reshape does in each
+store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)):
+`-migrate -yes` prints the `DO` block that rewrites the table in a PostgreSQL
+behind it, and records the reshape applied as soon as it runs, taking that as
+your word. Until then Telegraf is sent each old tag back from its field, so the
+store behind it keeps taking the rows in the shape it holds. Run the block
+there first, with the service stopped.
 
 ### Where to go next
 

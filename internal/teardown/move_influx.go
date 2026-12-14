@@ -41,6 +41,11 @@ const partialSuffix = ".partial"
 // spool is whole and again once the table is set aside.
 type spoolState struct {
 	Measurement string `json:"measurement"`
+	// Kind is the rewrite that wrote the spool, kindMove, kindPrune or
+	// kindReshape, which is what a run that resumes it finishes it as. A
+	// spool written before the kinds were recorded is a move's or a
+	// prune's, which their files tell apart.
+	Kind string `json:"kind,omitempty"`
 	// Rows is how many lines the spool holds.
 	Rows int64 `json:"rows"`
 	// Days is how many distinct rows each UTC day of the spool holds, which
@@ -146,8 +151,17 @@ func (st *spoolState) save(spool string) error {
 	return writeDurably(spoolStatePath(spool), func(w io.Writer) error { _, writeErr := w.Write(b); return writeErr })
 }
 
+// The kinds of rewrite a spool's state records.
+const (
+	kindMove    = "move"
+	kindPrune   = "prune"
+	kindReshape = "reshape"
+)
+
 // rewrite is what one rewrite does to the rows of an InfluxDB 3 table.
 type rewrite struct {
+	// kind is which rewrite this is, recorded with the spool.
+	kind        string
 	measurement string
 	// spool is the file the rows kept are written to first.
 	spool string
@@ -178,6 +192,8 @@ func (i *influx) Move(ctx context.Context, spec MoveSpec, at time.Time) (Aside, 
 	case errors.Is(err, errNoSpool):
 	case err != nil:
 		return Aside{}, untouched(err)
+	case !st.ofKind(kindMove):
+		return Aside{}, untouched(st.otherKind(spec.Spool, kindMove))
 	case !st.ClearSent.IsZero():
 		return i.resume(ctx, spec, st, at)
 	}
@@ -202,6 +218,8 @@ func (i *influx) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside
 	case errors.Is(err, errNoSpool):
 	case err != nil:
 		return Aside{}, untouched(err)
+	case !st.ofKind(kindPrune):
+		return Aside{}, untouched(st.otherKind(spec.Spool, kindPrune))
 	case !st.ClearSent.IsZero():
 		return i.resumePrune(ctx, spec, st)
 	}
@@ -222,7 +240,7 @@ func (i *influx) Prune(ctx context.Context, spec PruneSpec, at time.Time) (Aside
 	}
 	drops.recount()
 	aside, err := i.rewriteLive(ctx, rewrite{
-		measurement: spec.Measurement, spool: spec.Spool, steps: spec.Steps, drop: spec,
+		kind: kindPrune, measurement: spec.Measurement, spool: spec.Spool, steps: spec.Steps, drop: spec,
 		lines: func(types map[string]string, rows []Row) ([]string, error) {
 			return keptLines(spec.Measurement, types, rows, drops.names)
 		},
@@ -346,11 +364,11 @@ func keptLines(measurement string, types map[string]string, rows []Row, named fu
 }
 
 // rewritable refuses a rewrite this store cannot make, or must not make yet:
-// InfluxDB 2, no state file to spool beside, and a table the other kind of
-// rewrite set aside and has not written back. A move and a prune spool to two
-// files, and a rewrite that read the table while the other's rows were still
-// in its spool would set aside a table missing them, and the other would then
-// write rows back that it had moved or removed.
+// InfluxDB 2, no state file to spool beside, and a table another kind of
+// rewrite set aside and has not written back. A move, a prune and a reshape
+// spool to three files, and a rewrite that read the table while another's
+// rows were still in its spool would set aside a table missing them, and the
+// other would then write rows back that it had moved, removed or reshaped.
 func (i *influx) rewritable(ctx context.Context, measurement, spool, what string) error {
 	if err := clearable(measurement); err != nil {
 		return err
@@ -364,14 +382,26 @@ func (i *influx) rewritable(ctx context.Context, measurement, spool, what string
 	if spool == "" {
 		return fmt.Errorf("a %s of InfluxDB 3 needs a state file to write its spool beside", what)
 	}
-	other := siblingSpool(spool, measurement)
-	if other == "" {
-		return nil
-	}
-	if unfinished, err := Unfinished(other, measurement); err != nil || unfinished != "" {
-		return errors.Join(err, errorIf(unfinished != "", unfinished+"; the -migrate -yes that began it finishes it first"))
+	for _, other := range siblingSpools(spool, measurement) {
+		if unfinished, err := Unfinished(other, measurement); err != nil || unfinished != "" {
+			return errors.Join(err, errorIf(unfinished != "", unfinished+"; the -migrate -yes that began it finishes it first"))
+		}
 	}
 	return nil
+}
+
+// ofKind says whether a spool was written by the kind of rewrite named: its
+// state says so, or, written before the state said, the rewrite is a move or
+// a prune, which spooled to files of their own then too.
+func (st *spoolState) ofKind(kind string) bool {
+	return st.Kind == kind || st.Kind == "" && kind != kindReshape
+}
+
+// otherKind is the refusal of a spool another kind of rewrite wrote, which
+// finishing as this one would write back as the wrong thing.
+func (st *spoolState) otherKind(spool, kind string) error {
+	return fmt.Errorf("%s was written by a %s of %s, not a %s: it is finished by the -migrate -yes that "+
+		"applies that", spool, firstOf(st.Kind, "rewrite"), st.Measurement, kind)
 }
 
 // errorIf is an error of the text when cond holds, nil otherwise.
@@ -382,25 +412,34 @@ func errorIf(cond bool, text string) error {
 	return errors.New(text)
 }
 
-// The spools of the two kinds of rewrite, as config.MoveFile and
-// config.RewriteFile name them beside the state file.
+// The spools of the three kinds of rewrite, as config.MoveFile,
+// config.RewriteFile and config.ReshapeFile name them beside the state file.
 const (
 	moveInfix    = "-move-"
 	rewriteInfix = "-rewrite-"
+	reshapeInfix = "-reshape-"
 	spoolSuffix  = ".lp.gz"
 )
 
-// siblingSpool is the spool the other kind of rewrite of the measurement
-// writes, beside this one: a move's for a prune's, and the other way round.
-// Empty for a spool named some other way.
-func siblingSpool(spool, measurement string) string {
-	if base, ok := strings.CutSuffix(spool, moveInfix+measurement+spoolSuffix); ok {
-		return base + rewriteInfix + measurement + spoolSuffix
+// siblingSpools is the spools the other kinds of rewrite of the measurement
+// write, beside this one: a prune's and a reshape's for a move's, and so on.
+// None for a spool named some other way.
+func siblingSpools(spool, measurement string) []string {
+	infixes := []string{moveInfix, rewriteInfix, reshapeInfix}
+	for _, infix := range infixes {
+		base, ok := strings.CutSuffix(spool, infix+measurement+spoolSuffix)
+		if !ok {
+			continue
+		}
+		var out []string
+		for _, other := range infixes {
+			if other != infix {
+				out = append(out, base+other+measurement+spoolSuffix)
+			}
+		}
+		return out
 	}
-	if base, ok := strings.CutSuffix(spool, rewriteInfix+measurement+spoolSuffix); ok {
-		return base + moveInfix + measurement + spoolSuffix
-	}
-	return ""
+	return nil
 }
 
 // Unfinished says why a rewrite of the measurement through the spool named is
@@ -463,7 +502,7 @@ func (i *influx) moveLive(ctx context.Context, spec MoveSpec, at time.Time) (Asi
 		return Aside{}, nil
 	}
 	return i.rewriteLive(ctx, rewrite{
-		measurement: spec.Measurement, spool: spec.Spool,
+		kind: kindMove, measurement: spec.Measurement, spool: spec.Spool,
 		lines: func(types map[string]string, rows []Row) ([]string, error) { return spoolLines(spec, types, rows) },
 	}, at)
 }
@@ -484,7 +523,7 @@ func (i *influx) rewriteLive(ctx context.Context, rw rewrite, at time.Time) (Asi
 			return Aside{}, untouched(err)
 		}
 	}
-	st.Steps = rw.steps
+	st.Kind, st.Steps = rw.kind, rw.steps
 	st.DropTags = rw.drop.Tags
 	for _, id := range rw.drop.Drop {
 		st.Drop = append(st.Drop, spooledIdentity{Time: id.Time, Tags: id.Tags})

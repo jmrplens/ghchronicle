@@ -201,7 +201,9 @@ entradas](/ghchronicle/es/install/actions/#entradas).
 
 Un movimiento de la 2.10.0 no es un vaciado: ver [qué hace mover en cada
 almacén](#qué-hace-mover-en-cada-almacén). Tampoco lo es una poda: ver [qué hace
-una poda en cada almacén](#qué-hace-una-poda-en-cada-almacén).
+una poda en cada almacén](#qué-hace-una-poda-en-cada-almacén), ni una reforma:
+ver [qué hace una reforma en cada
+almacén](#qué-hace-una-reforma-en-cada-almacén).
 
 Cada almacén toca esa medida y nada más: la tabla, el índice o las rutas
 nombrados exactamente, en la base de datos, el bucket, el esquema o el prefijo
@@ -301,6 +303,59 @@ unfinished`; hasta entonces cada arranque avisa de ello. La poda sigue
 pendiente allí, un cambio de nombre sigue pendiente, y un movimiento o cualquier
 otro cambio de esa tabla queda sin decidir, guarde lo que guarde la tabla, hasta
 que el fichero se reescribe.
+
+### Qué hace una reforma en cada almacén
+
+Una reforma es el quinto tipo de cambio. Una versión que convierte etiquetas en
+campos reescribe cada fila guardada donde está: cada etiqueta antigua se
+escribe como el campo que la sustituye, y dos filas que la identidad nueva
+hace una se pliegan en una. Se queda la fila que ya tiene la forma nueva, y si
+no la fila cuyas etiquetas antiguas ordenan últimas, o quedan últimas en el
+orden de sus valores donde el cambio nombra uno; una medida cuyas filas cuentan
+varios elementos se suma, y los valores que junta se juntan. No se vuelve a
+leer nada de GitHub, así que una reforma conserva lo que GitHub ya no sirve,
+entre ello los checks de commits antiguos.
+
+Como un movimiento y una poda, una reforma no la aplica nunca un arranque,
+diga lo que diga `migrate`, ni las ejecuciones normales de la Action: un
+arranque dice en cada ejecución que está pendiente, y la aplica `-migrate
+-yes`, que la Action ejecuta en `mode: migrate`. Hasta entonces cada almacén
+sigue recibiendo la forma que guarda: cada fila de la medida se envía con cada
+etiqueta antigua devuelta desde su campo, así que una versión que corre
+semanas antes de `-migrate -yes` no duplica nada. A un almacén que no respondió
+en un arranque, y del que el fichero de estado no dice nada, no se le envía
+nada de la medida hasta que responde, como en un movimiento. Al fichero SQL y
+a Telegraf, a los que no se puede preguntar, se les envía la forma antigua
+hasta que el fichero de estado registra la reforma aplicada allí, los
+escribiera primero quien los escribiera y también con un fichero de estado
+nuevo, que es cada ejecución de la Action: aquello en lo que se reproduce el
+fichero, o lo que alimenta Telegraf, puede ser una tabla que una versión
+anterior hizo con las etiquetas antiguas en la clave.
+
+| Almacén                                                                           | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)         | Escribe cada fila de la tabla, ya con su forma nueva y plegada, en `<state>-reshape-<measurement>.lp.gz` junto al fichero de estado, un día cada vez, cada día ajustado a las filas que el servidor cuenta en él; aparta la tabla, que InfluxDB guarda 72 horas por defecto; reescribe el fichero, cada día ajustado a las líneas que guarda, vuelve a preguntar a la tabla por cualquier columna de una etiqueta antigua, y solo entonces quita el fichero |
+| InfluxDB 2                                                                        | Nada: una nota. No guarda copia de una tabla ni puede reescribir una fila, así que conserva la forma antigua, y el almacén sigue recibiendo las etiquetas antiguas                                                                                                                                                                                                                                                                                          |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)         | Copia la tabla a `<medida>-<instante>` y después, en una transacción, escribe cada etiqueta antigua en su campo, deja una fila de cada identidad nueva, quita las columnas de las etiquetas antiguas y vuelve a hacer la clave de la tabla con la identidad nueva, comprobado antes del commit que guarda una fila por cada identidad que guarda la copia; ghchronicle borra la copia 24 horas después                                                      |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe el único documento de cada identidad nueva antes de borrar los documentos de los que viene, por el `_id` con el que se leyó cada uno, y cuenta que ninguno guarda una etiqueta antigua; ghchronicle borra el clon 24 horas después                                                                                                                                                                         |
+| Fichero SQL                                                                       | Escribe en el fichero un bloque `DO` que reescribe la tabla donde se reproduzca, y que no hace nada donde la tabla, o la columna de cada etiqueta antigua, no existe                                                                                                                                                                                                                                                                                        |
+| [Graphite](/ghchronicle/es/sinks/graphite/#qué-hace-aquí-una-migración)           | Nada: una nota. Conserva la forma antigua, cuyas rutas leen todos los paneles y su historial, así que el almacén sigue recibiendo las etiquetas antiguas                                                                                                                                                                                                                                                                                                    |
+| Telegraf                                                                          | Imprime el bloque que reescribe un PostgreSQL que tenga detrás, y registra la reforma como aplicada en cuanto corre: ejecútalo antes allí                                                                                                                                                                                                                                                                                                                   |
+
+`-migrate -yes` aplica las reformas después de los vaciados y los movimientos y
+antes de las podas y de quitar los duplicados de un repositorio renombrado, que
+comparan filas por la identidad que deja la reforma. Lo que un vaciado de la
+misma ejecución vuelve a leer de GitHub, y lo que trae de vuelta de su copia, se
+escribe después, con la forma que guarda cada almacén una vez aplicadas. Una
+reforma que se apoya en los instantes de un movimiento para separar dos
+elementos espera a ese movimiento en cada almacén, y se aplica en la misma ejecución en cuanto se
+aplica el movimiento. Un `-migrate -yes` detenido después de apartar la tabla de
+InfluxDB 3 conserva el fichero, y el siguiente lo reescribe primero, nunca como
+un movimiento ni como una poda: cada uno de los tres tiene un fichero propio, y
+cada uno espera mientras el de otro espera por la misma tabla. El [registro de
+escrituras](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado) olvida la
+medida en un almacén reformado, así que sus filas se vuelven a enviar una vez
+con la forma nueva.
 
 ### Lo que deja un repositorio renombrado
 

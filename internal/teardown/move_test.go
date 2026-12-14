@@ -49,12 +49,12 @@ func TestTheSQLFileMovesInOneStatementThatNamesOneTable(t *testing.T) {
 
 // TestAJobsIDIsReadAsSQLReadsIt: the id a move of InfluxDB 3 or Elasticsearch
 // reads from a job's url is the one PostgreSQL's statements read with
-// jobInURL, the digits after the last "/job/", so a repository or an owner
+// idInURL, the digits after the last "/job/", so a repository or an owner
 // named job is movable in every store or in none.
 func TestAJobsIDIsReadAsSQLReadsIt(t *testing.T) {
 	t.Parallel()
 	spec := MoveSpec{Measurement: "gh_workflow_job", Moved: "job_id", MovedFrom: "url"}
-	sqlReads := regexp.MustCompile(jobInURL)
+	sqlReads := regexp.MustCompile(idInURL(spec.Measurement))
 	for _, c := range []struct {
 		url string
 		id  int64
@@ -76,6 +76,39 @@ func TestAJobsIDIsReadAsSQLReadsIt(t *testing.T) {
 		if sqlReads.MatchString(c.url) != ok {
 			t.Errorf("%q is movable to SQL: %v, and to IDOf: %v", c.url, sqlReads.MatchString(c.url), ok)
 		}
+	}
+}
+
+// TestAReviewsIDIsReadByItsOwnMarker: a review's url carries its id after
+// "#pullrequestreview-", read alike in Go and in SQL, and a measurement whose
+// urls carry no id reads none, whatever its url ends in.
+func TestAReviewsIDIsReadByItsOwnMarker(t *testing.T) {
+	t.Parallel()
+	spec := MoveSpec{Measurement: "gh_pull_request_review", Moved: "review_id", MovedFrom: "url"}
+	sqlReads := regexp.MustCompile(idInURL(spec.Measurement))
+	for _, c := range []struct {
+		url string
+		id  int64
+	}{
+		{"https://github.com/jmrplens/jmrp.io/pull/745#pullrequestreview-3412345678", 3412345678},
+		{"https://github.com/o/r/pull/1#pullrequestreview-", 0},
+		{"https://github.com/o/r/pull/1#pullrequestreview-12#x", 0},
+		{"https://github.com/o/r/actions/runs/1/job/7", 0},
+	} {
+		id, ok := IDOf(spec, map[string]any{"url": c.url})
+		if id != c.id && ok || ok != (c.id > 0) {
+			t.Errorf("IDOf(%q) = %d, %v, want %d", c.url, id, ok, c.id)
+		}
+		if sqlReads.MatchString(c.url) != ok {
+			t.Errorf("%q is movable to SQL: %v, and to IDOf: %v", c.url, sqlReads.MatchString(c.url), ok)
+		}
+	}
+	if id, ok := IDOf(MoveSpec{Measurement: "gh_workflow_run", Moved: "run_id", MovedFrom: "url"},
+		map[string]any{"url": "https://github.com/o/r/actions/runs/1/job/7"}); ok {
+		t.Errorf("a run's url gave the id %d", id)
+	}
+	if got := MoveBlock(spec); !strings.Contains(got, `from '#pullrequestreview-([0-9]+)$'`) {
+		t.Errorf("the SQL file's move of reviews reads the id as:\n%s", got)
 	}
 }
 

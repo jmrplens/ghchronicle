@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/internal/teardown"
 )
 
@@ -42,6 +43,12 @@ const (
 	// only copy of what GitHub no longer serves, and a Prune entry is never
 	// applied on its own either.
 	Prune
+	// Reshape: tags became fields. Each row is rewritten where it is, each
+	// old tag as the field Carry names, and two rows the new identity makes
+	// one are folded into one by one rule (teardown's reshapeFold, and its
+	// SQL). Nothing is read from GitHub, so the store's rows are the only
+	// source, and a Reshape entry is never applied on its own.
+	Reshape
 )
 
 // Reach is how much of a measurement GitHub can still serve, which decides
@@ -67,6 +74,9 @@ const release2100 = "2.10.0"
 
 // release2110 is the Release of every change 2.11.0 made.
 const release2110 = "2.11.0"
+
+// release2120 is the Release of every change 2.12.0 made.
+const release2120 = "2.12.0"
 
 // Migration is one change to one measurement.
 type Migration struct {
@@ -129,6 +139,27 @@ type Migration struct {
 	// row of the same item replaces, among every row of each item the
 	// store's candidate read returns. Empty for every other kind.
 	Rule string
+	// CarryBool names, for a Reshape entry, the carry fields the collector
+	// writes as booleans: the reshape writes the tag's true as true and false
+	// as false, and refuses any other value before anything changes.
+	CarryBool []string
+	// Order, for a Reshape whose old tag's values do not sort in the order a
+	// fold must keep them, lists that tag's values from the one that loses
+	// to the one that wins. A value it does not list loses to every value it
+	// does, and two such values compare as strings, the fold's ordinary
+	// rule. Empty for every entry whose values sort right as they are.
+	Order map[string][]string
+	// Fold, for a Reshape of a measurement whose collector folds the items
+	// of one identity before Settle sees them, is that fold: the fields
+	// added up over the rows the reshape folds, and the fields joined. Empty
+	// for every other entry: a measurement Settle folds is folded by its
+	// rule (sink.FoldRuleOf), and any other picks one row.
+	Fold MigrationFold
+	// After names, for a Reshape, an Instant entry of the same measurement
+	// whose instants are what keeps two items apart once the old tags are
+	// fields: a store gets the reshape only once that move is applied
+	// there or found not needed.
+	After string
 	// Why is one sentence for the plan and the log.
 	Why   string
 	Issue string
@@ -306,14 +337,59 @@ var Registry = []Migration{
 	},
 }
 
+// MigrationFold is the fold a Reshape entry declares of its own.
+type MigrationFold struct {
+	Summed, Joined []string
+}
+
 // noteOnly says whether nothing can ever apply the change: rows that cannot
 // be told apart, or history GitHub no longer serves, are only spoken about.
 //
-// A move and a prune are neither: their rows are told apart by their time,
-// and they read nothing again, so how much GitHub still serves is no bound
-// on them.
+// A move, a prune and a reshape are neither: their rows are told apart by
+// their time, or rewritten where they are, and they read nothing again, so
+// how much GitHub still serves is no bound on them.
 func (m Migration) noteOnly() bool {
 	return m.Kind == Value || m.Kind == Identity && m.Reach == Current
+}
+
+// reshapeSpec is what a store is asked to rewrite of a Reshape entry: the old
+// tags and their carries, the fold of the measurement, the tags this release
+// writes, which are the new identity, and the spool InfluxDB 3 writes every
+// row to first beside the state file.
+func (m Migration) reshapeSpec(cfg *config.Config) teardown.ReshapeSpec {
+	tags, _ := Tags(m.Measurement)
+	tags = slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return slices.Contains(m.OldTags, t) })
+	spec := teardown.ReshapeSpec{
+		Measurement: m.Measurement, OldTags: m.OldTags, Carry: m.Carry, CarryBool: m.CarryBool, Order: m.Order,
+		Fold: m.fold(), Tags: tags, Steps: []string{m.ID},
+	}
+	if cfg != nil {
+		spec.Spool = cfg.ReshapeFile(m.Measurement)
+	}
+	return spec
+}
+
+// fold is how a Reshape entry folds the rows of one new identity: its own
+// fold, the measurement's rule where Settle folds it, or nothing, which
+// picks one row.
+func (m Migration) fold() teardown.ReshapeFold {
+	if len(m.Fold.Summed)+len(m.Fold.Joined) > 0 {
+		return teardown.ReshapeFold{Summed: m.Fold.Summed, Joined: m.Fold.Joined}
+	}
+	if r, ok := sink.FoldRuleOf(m.Measurement); ok {
+		return teardown.ReshapeFold{
+			Count: r.Count, Summed: r.Summed, Largest: r.Largest, AnyTrue: r.AnyTrue,
+			Joined: r.Joined,
+		}
+	}
+	return teardown.ReshapeFold{}
+}
+
+// folds says whether the rows of one new identity are folded rather than one
+// of them picked.
+func (m Migration) folds() bool {
+	_, settled := sink.FoldRuleOf(m.Measurement)
+	return settled || len(m.Fold.Summed)+len(m.Fold.Joined) > 0
 }
 
 // spec is what a store is asked about an Instant entry, and how a store

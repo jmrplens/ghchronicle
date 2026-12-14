@@ -116,6 +116,15 @@ there and reads a tag column the table lacks as empty on both rows, printed for 
 still leads to the same repository: [what a renamed
 repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+A reshape, tags a release made fields, is said the same way (see [what a
+reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)):
+`-migrate -yes` prints the `DO` block that rewrites the table in a PostgreSQL
+behind it, and records the reshape applied as soon as it runs, taking that as
+your word. Until then Telegraf is sent each old tag back from its field, so the
+store behind it keeps taking the rows in the shape it holds. Run the block
+there first, with the service stopped.
+
 ## Where to go next
 
 - [Choosing a store](/ghchronicle/sinks/) compares Telegraf with the others,

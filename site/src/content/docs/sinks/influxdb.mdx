@@ -309,6 +309,22 @@ whose instant and every other tag the new name also holds are removed by
 repository, through the same file and in the same pass as any prune of the
 table: [what a renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+**A reshape is spooled to a file of its own.** When a release makes tags
+fields (see [what a reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, reads the table a day at a time as a move
+does, holds each day to the rows the server counts in it, keeps each row once
+per identity it has, folds the rows of each new identity into one, and writes
+them in the new shape to `<state>-reshape-<measurement>.lp.gz` beside the state
+file. It then sets the table aside, writes the file back newest first, holds
+each day to the lines the file holds, and asks the catalog again: no column of
+an old tag may be left. The file's state says it is a reshape's, so a run cut
+short is finished by the next `-migrate -yes` as a reshape, never as a move or
+a prune, and each of the three waits while another's file waits for the same
+table. Until the table is reshaped the sink is handed each old tag back from
+its field, so the table takes the rows in the shape it holds. InfluxDB 2 keeps
+the old shape for good, and the plan says so.
+
 ### Before 3.2 the copy stays
 
 **Measured against InfluxDB 3 Core 3.0.0, 3.0.3 and 3.1.0**, none of which has

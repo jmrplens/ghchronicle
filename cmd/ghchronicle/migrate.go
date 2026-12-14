@@ -209,12 +209,26 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 		_, _ = migrate.Applying{
 			Config: m.cfg, State: m.state, Save: m.state.Save, Appliers: ways, Refill: refill,
 			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: m.log,
-			Resume: "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
+			Settled: settleStores(m.sinks, start.Plan, m.state, m.log),
+			Resume:  "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
 		}.Apply(ctx, chosen)
 	}
 	purge.Now = time.Now()
 	purge.Run(ctx)
 	return start.Plan
+}
+
+// settleStores tells the run's sinks the instants and the shape each store
+// holds once the items of a plan are applied and recorded, before the refill
+// writes anything: they are built in the old shape, and a store reshaped, or
+// cleared and then reshaped, by this run holds the new one, which the refill
+// and what it carries back have to be written in, or the next sweep's rows in
+// the new shape are a second row beside each of them.
+func settleStores(sinks []sink.Sink, plan migrate.Plan, state *run.State, log *slog.Logger) func() {
+	return func() {
+		moveStores(sinks, migrate.Instants(plan, state), log)
+		shapeStores(sinks, migrate.Shapes(plan, state), log)
+	}
 }
 
 // holdOnItsOwn is why this start applies nothing on its own under
@@ -381,6 +395,7 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 		done, _ := migrate.Applying{
 			Config: cfg, State: state, Save: state.Save, Appliers: ways, Refill: refill,
 			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: logger, Resume: report.Resume,
+			Settled: settleStores(m.sinks, plan, state, logger),
 		}.Apply(ctx, chosen)
 		report.Results, report.Refill = done.Results, done.Refill
 	}

@@ -209,6 +209,15 @@ puntos del nombre antiguo siguen en sus propias series, y borrar su directorio a
 mano quitaría también el historial que solo ese nombre guarda: [lo que deja un
 repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
 
+Una reforma, etiquetas que una versión convierte en campos, no se aplica aquí:
+Graphite conserva la forma antigua de cada reforma (ver [qué hace una reforma
+en cada
+almacén](/ghchronicle/es/install/upgrading/#qué-hace-una-reforma-en-cada-almacén)).
+Al sink se le entrega cada etiqueta antigua devuelta desde el campo en que se
+convirtió, así que una ruta conserva su profundidad y cada panel su historial.
+Lo que una reforma arregla se queda aquí: un elemento cuya etiqueta antigua
+cambió es una segunda ruta, como antes.
+
 ## Por dónde seguir
 
 - [Elegir almacén](/ghchronicle/es/sinks/) compara Graphite con los demás, y

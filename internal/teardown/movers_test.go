@@ -37,9 +37,10 @@ func TestEveryStoreThatKeepsACopyMovesPrunesAndIsAsked(t *testing.T) {
 	clearers := Clearers(cfg)
 	want := []string{"elasticsearch", "influxdb", "postgres"}
 	for name, got := range map[string][]string{
-		"Movers":  slices.Sorted(maps.Keys(Movers(clearers))),
-		"Pruners": slices.Sorted(maps.Keys(Pruners(clearers))),
-		"Finders": slices.Sorted(maps.Keys(Finders(clearers))),
+		"Movers":    slices.Sorted(maps.Keys(Movers(clearers))),
+		"Pruners":   slices.Sorted(maps.Keys(Pruners(clearers))),
+		"Finders":   slices.Sorted(maps.Keys(Finders(clearers))),
+		"Reshapers": slices.Sorted(maps.Keys(Reshapers(clearers))),
 	} {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)
