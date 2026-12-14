@@ -89,15 +89,15 @@ var accountQuery = partedQuery{
     }
     sponsorshipsAsSponsor(first: 100, activeOnly: false) {
       nodes {
-        createdAt isActive isOneTimePayment privacyLevel
-        sponsorable { ... on User { login } ... on Organization { login } }
+        id createdAt isActive isOneTimePayment privacyLevel
+        sponsorable { ... on User { login databaseId } ... on Organization { login databaseId } }
         tier { name monthlyPriceInCents }
       }
     }
     sponsorshipsAsMaintainer(first: 100, includePrivate: true, activeOnly: false) {
       nodes {
-        createdAt isActive isOneTimePayment privacyLevel
-        sponsorEntity { ... on User { login } ... on Organization { login } }
+        id createdAt isActive isOneTimePayment privacyLevel
+        sponsorEntity { ... on User { login databaseId } ... on Organization { login databaseId } }
         tier { name monthlyPriceInCents }
       }
     }
@@ -408,12 +408,16 @@ func (rs commitContributionRepos) totals() []repoTotal {
 // interface in the schema, so the login arrives through an inline fragment and
 // is null when the sponsor chose to stay private.
 type sponsorParty struct {
-	Login string `json:"login"`
+	Login      string `json:"login"`
+	DatabaseID int64  `json:"databaseId"`
 }
 
 // sponsorship is one movement of money, in either direction. The two
 // connections differ only in the name of the field naming the other party.
 type sponsorship struct {
+	// ID is the sponsorship's node id, which tells two sponsorships of one
+	// second apart once the party is no part of the row's identity.
+	ID               string    `json:"id"`
 	CreatedAt        time.Time `json:"createdAt"`
 	IsActive         bool      `json:"isActive"`
 	IsOneTimePayment bool      `json:"isOneTimePayment"`
@@ -426,16 +430,17 @@ type sponsorship struct {
 	SponsorEntity *sponsorParty `json:"sponsorEntity"`
 }
 
-// other names the account that is not ours, whichever direction this is.
-func (s sponsorship) other() string {
+// other names the account that is not ours, whichever direction this is,
+// and its id.
+func (s sponsorship) other() (string, int64) {
 	for _, party := range []*sponsorParty{s.Sponsorable, s.SponsorEntity} {
 		if party != nil && party.Login != "" {
-			return party.Login
+			return party.Login, party.DatabaseID
 		}
 	}
-	// A PRIVATE sponsorship hides the party entirely, and an empty tag value
-	// would be dropped by the sink, taking the row's identity with it.
-	return "private"
+	// A PRIVATE sponsorship hides the party entirely, and the field is
+	// written on every row, as the tag was.
+	return privateParty, 0
 }
 
 type sponsorships struct {
@@ -1154,12 +1159,20 @@ func sponsorshipPoints(u *accountUser, base map[string]string) []sink.Point {
 			if sp.CreatedAt.IsZero() {
 				continue
 			}
-			other := sp.other()
+			other, otherID := sp.other()
+			// The other party is the field party and no tag: a rename and
+			// a change of privacy each wrote the sponsorship again beside
+			// itself as a tag. Two sponsorships of one second, which a bulk
+			// sponsorship makes, are then one row that counts them, adds up
+			// their amounts and names every party (sink.Settle), told apart
+			// by the sponsorship's id.
 			fields := map[string]any{
 				"sponsorship": 1, "active": sp.IsActive,
 				"one_time": sp.IsOneTimePayment, "privacy": sp.PrivacyLevel,
+				"party": other,
 			}
-			if other != "private" {
+			withID(fields, "party_id", otherID)
+			if other != privateParty {
 				setNonEmpty(fields, "url", githubPage(other))
 			}
 			if sp.Tier != nil {
@@ -1168,11 +1181,10 @@ func sponsorshipPoints(u *accountUser, base map[string]string) []sink.Point {
 			}
 			points = append(points, sink.Point{
 				Measurement: "gh_sponsorship",
-				Tags: merge(base, map[string]string{
-					"direction": direction, "sponsorable": other,
-				}),
-				Fields: fields,
-				Time:   sp.CreatedAt,
+				Tags:        merge(base, map[string]string{"direction": direction}),
+				Fields:      fields,
+				Time:        sp.CreatedAt,
+				Member:      sp.ID,
 			})
 		}
 	}

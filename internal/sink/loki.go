@@ -197,14 +197,14 @@ func shortSHA(sha string) string {
 // nothing a reader can act on, and two owners can name a repository the same.
 var lokiEvents = map[string]lokiEvent{
 	"gh_star": {kind: "star", family: "stars", message: func(p Point) string {
-		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
+		return fmt.Sprintf("%s starred %s", fieldOf(p, "stargazer"), tagOf(p, "full_name"))
 	}},
 	"gh_star_given": {kind: "star_given", family: "outbound", message: func(p Point) string {
 		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
 	}},
 	// A row with listed false says a fork is gone, which is no fork made.
 	"gh_fork": {kind: "fork", family: "forks", message: func(p Point) string {
-		return fmt.Sprintf("%s forked %s", tagOf(p, "by"), tagOf(p, "full_name"))
+		return fmt.Sprintf("%s forked %s", fieldOf(p, "forked_by"), tagOf(p, "full_name"))
 	}, only: func(p Point) bool { return fieldOf(p, "listed") != "false" }},
 	// The publication, not gh_release. That row is stamped at the sweep
 	// because its download count moves, so rendered it pushed every release
@@ -247,16 +247,16 @@ var lokiEvents = map[string]lokiEvent{
 	"gh_pull_request": {kind: "pull_request", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("pull request %s#%s %s by %s, %s lines changed",
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(tagOf(p, "state")),
-			tagOf(p, "author"), fieldOf(p, "churn"))
+			fieldOf(p, "author_login"), fieldOf(p, "churn"))
 	}},
 	// The state is a field: a dismissal moves it after the review's own date.
 	"gh_pull_request_review": {kind: "review", family: "issues", message: func(p Point) string {
-		return fmt.Sprintf("%s reviewed %s#%s: %s", tagOf(p, "reviewer"),
+		return fmt.Sprintf("%s reviewed %s#%s: %s", fieldOf(p, "reviewer_login"),
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(fieldOf(p, "review_state")))
 	}},
 	"gh_issue": {kind: "issue", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("issue %s#%s %s by %s", tagOf(p, "full_name"),
-			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), tagOf(p, "author"))
+			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), fieldOf(p, "author_login"))
 	}},
 	// The author is a field: GitHub matches a commit's email to an account
 	// after the commit, so as a tag it made one commit two rows.
@@ -287,7 +287,7 @@ var lokiEvents = map[string]lokiEvent{
 	}, unsaid: []string{"jobless"}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),
-			tagOf(p, "full_name"), tagOf(p, "actor"))
+			tagOf(p, "full_name"), fieldOf(p, "actor_login"))
 	}},
 	"gh_dependabot_alert_item": {kind: "alert", family: "security", message: func(p Point) string {
 		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", fieldOf(p, "alert_severity"),
@@ -366,7 +366,7 @@ var lokiEvents = map[string]lokiEvent{
 	// time rather than at the moment the line describes.
 	"gh_review_thread": {kind: "review_thread", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("%s opened a thread on %s#%s (%s), %s comments",
-			tagOf(p, "author"), tagOf(p, "full_name"), tagOf(p, "number"),
+			fieldOf(p, "author_login"), tagOf(p, "full_name"), tagOf(p, "number"),
 			fieldOf(p, "path"), fieldOf(p, "comments"))
 	}},
 	// The moment a protection changed, which is the one thing gh_ruleset's
@@ -387,7 +387,7 @@ var lokiEvents = map[string]lokiEvent{
 		if rules == "" {
 			rules = "the rules"
 		}
-		return fmt.Sprintf("%s %s %s pushing %s of %s", tagOf(p, "actor"), verb, rules,
+		return fmt.Sprintf("%s %s %s pushing %s of %s", fieldOf(p, "actor_login"), verb, rules,
 			fieldOf(p, "ref"), tagOf(p, "full_name"))
 	}},
 }

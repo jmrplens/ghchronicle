@@ -1,4 +1,5 @@
 {
+  "gh_pull_request_review": "review_id",
   "gh_workflow_job": "job_id",
   "gh_workflow_run": "run_id"
 }

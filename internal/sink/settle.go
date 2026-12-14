@@ -367,7 +367,14 @@ func JoinValues(values []string) string {
 //
 // The alternative, an instant of each item's own as runs and jobs have, was
 // weighed and not taken for these: their panels sum the count, which a fold
-// keeps right, and no row of theirs is read as one item of a table.
+// keeps right, and no row of theirs is read as one item of a table. Stars and
+// forks would rather have it, since "Recent stars" and the Forks table read a
+// row as one item; they cannot, because a move reads each stored row's id
+// and a star or fork row before 2.12.0 carries none, only the stargazer's or
+// the fork's page by login. So two of one second are one row naming both.
+//
+// Every login field of a folded measurement is joined, so the second login
+// of a second is kept: nothing a fold drops is a login.
 var foldRules = map[string]foldRule{
 	// Threads of one reason, repository and subject type that moved in one
 	// second: 100 of the last 1,000 of the account's inbox on 2026-12-08, 46
@@ -379,11 +386,29 @@ var foldRules = map[string]foldRule{
 	"gh_artifact": {count: "artifacts", summed: []string{"size_bytes"}},
 	// A push of several commits past a rule is a suite per commit, in one
 	// second, and one bypass to whoever reads the row.
-	"gh_rule_suite":   {count: "suites"},
-	"gh_rule_failure": {count: "failures"},
+	"gh_rule_suite":   {count: "suites", joined: []string{"actor_login"}},
+	"gh_rule_failure": {count: "failures", joined: []string{"actor_login"}},
 	// Sponsorships a bulk sponsorship started in one second, whose other
 	// party is a field and so no part of the identity: the amounts add up.
-	"gh_sponsors_activity": {count: "activities", summed: []string{"amount_cents"}},
+	"gh_sponsors_activity": {count: "activities", summed: []string{"amount_cents"}, joined: []string{"party"}},
+	"gh_sponsorship":       {count: "sponsorship", summed: []string{"amount_cents"}, joined: []string{"party"}},
+	// Stars given to one repository in one second, by the stargazer's id.
+	"gh_star": {count: "starred", joined: []string{"stargazer"}},
+	// Forks made of one repository in one second, by the fork's id. forks
+	// is 1 for a fork GitHub counts, so its sum is GitHub's count whether or
+	// not a row folded two; stars is the larger fork's, and listed is true
+	// while either is listed.
+	"gh_fork": {
+		count: "forked", summed: []string{"forks"}, largest: []string{"stars"}, anyTrue: []string{"listed"},
+		joined: []string{"forked_by"},
+	},
+	// Events of one type on one repository in one second, by the event's
+	// node id: one comment mentioning or subscribing two accounts is two
+	// events (182 such seconds here).
+	"gh_issue_event": {
+		count:  "events",
+		joined: []string{"actor_login", "mentioned_login", "requested_reviewer_login", "review_requester_login"},
+	},
 }
 
 // Fold folds the members of each identity into one row by foldRules, and

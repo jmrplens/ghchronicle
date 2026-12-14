@@ -296,6 +296,36 @@ func find(t *testing.T, points []sink.Point, measurement string, want map[string
 	return sink.Point{}
 }
 
+// findWith returns the first point whose tags or fields include every pair in
+// want, a field compared as its printed value: a login is a field since
+// 2.12.0, and a test names the row it wants by it.
+func findWith(t *testing.T, points []sink.Point, measurement string, want map[string]string) sink.Point {
+	t.Helper()
+	for _, p := range points {
+		if p.Measurement != measurement {
+			continue
+		}
+		match := true
+		for k, v := range want {
+			got, tagged := p.Tags[k]
+			if !tagged {
+				if f, ok := p.Fields[k]; ok {
+					got = fmt.Sprint(f)
+				}
+			}
+			if got != v {
+				match = false
+				break
+			}
+		}
+		if match {
+			return p
+		}
+	}
+	t.Fatalf("no %s point with tags or fields %v among %d points", measurement, want, len(points))
+	return sink.Point{}
+}
+
 func measurements(points []sink.Point) []string {
 	seen := map[string]bool{}
 	var out []string

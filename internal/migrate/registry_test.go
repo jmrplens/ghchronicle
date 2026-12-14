@@ -11,6 +11,7 @@ import (
 	"github.com/jmrplens/ghchronicle/v2"
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // TestTheRegistryHoldsTogether is every rule an entry has to keep that the
@@ -213,7 +214,7 @@ var orderValue = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 func reshapeProblems(m Migration, tags []string) []string {
 	var out []string
 	if m.Kind != Reshape {
-		if len(m.CarryBool) > 0 || len(m.Order) > 0 || m.After != "" || len(m.Fold.Summed)+len(m.Fold.Joined) > 0 {
+		if len(m.CarryBool) > 0 || len(m.Order) > 0 || m.After != "" || m.Fold.declared() || m.Fold.ConcatBy != "" {
 			out = append(out, m.ID+" names a boolean carry, an order, a fold or a move to wait for, which only a "+
 				"reshape does")
 		}
@@ -242,7 +243,23 @@ func reshapeProblems(m Migration, tags []string) []string {
 		}
 	}
 	out = append(out, waysProblems(m, tags)...)
+	out = append(out, foldProblems(m)...)
 	return append(out, orderProblems(m)...)
+}
+
+// foldProblems holds a fold an entry declares of its own to a measurement
+// Settle does not fold, whose rule would otherwise disagree with it, and its
+// concatenated fields to an order to concatenate them in.
+func foldProblems(m Migration) []string {
+	var out []string
+	if _, settled := sink.FoldRuleOf(m.Measurement); settled && m.Fold.declared() {
+		out = append(out, m.ID+" declares a fold of its own for a measurement Settle folds by its rule")
+	}
+	if (len(m.Fold.Concat) > 0) != (m.Fold.ConcatBy != "") {
+		out = append(out, m.ID+" concatenates a field without the field to order the rows by, or names that "+
+			"field and concatenates nothing")
+	}
+	return out
 }
 
 // waysProblems holds a reshape to keeping two items apart in exactly one
@@ -320,7 +337,10 @@ func authorProblems(m Migration, tags []string) []string {
 	var out []string
 	mixed := slices.ContainsFunc(m.Families, run.PerRepository) &&
 		slices.ContainsFunc(m.Families, func(f string) bool { return !run.PerRepository(f) })
-	if mixed != (m.Author != "") {
+	// A reshape reads nothing back and is never asked whose its rows are,
+	// and the tag that named the writer may be the one it makes a field, so
+	// it names none.
+	if mixed != (m.Author != "") && (m.Kind != Reshape || m.Author != "") {
 		out = append(out, fmt.Sprintf("%s: author %q; a measurement an account-wide family writes beside a "+
 			"per-repository one names the tag that says who wrote a row, and only such a measurement", m.ID, m.Author))
 	}

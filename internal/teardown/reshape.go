@@ -25,16 +25,22 @@ import (
 // measurement's rows each stand for several items: the count is the sum of
 // the rows' counts, a row without one counting one, Summed are added up,
 // Largest keep the largest, AnyTrue are true when any row's is and Joined are
-// every distinct value, as sink.JoinValues joins them. Every other field is
-// the picked row's. The zero value picks one row and folds nothing.
+// every distinct value, as sink.JoinValues joins them. Concat are every row's
+// value in the order of the rows' ConcatBy field, then of the value, each
+// compared bytewise, the empty ones left out and the rest joined with commas,
+// duplicates kept: a list the collector keeps in GitHub's order, which a
+// stored row cannot replay. Every other field is the picked row's. The zero
+// value picks one row and folds nothing.
 type ReshapeFold struct {
 	Count                            string
 	Summed, Largest, AnyTrue, Joined []string
+	Concat                           []string
+	ConcatBy                         string
 }
 
 // any says whether the fold folds anything beyond picking one row.
 func (f ReshapeFold) any() bool {
-	return f.Count != "" || len(f.Summed)+len(f.Largest)+len(f.AnyTrue)+len(f.Joined) > 0
+	return f.Count != "" || len(f.Summed)+len(f.Largest)+len(f.AnyTrue)+len(f.Joined)+len(f.Concat) > 0
 }
 
 // ReshapeSpec is what a store is asked to rewrite of one measurement.
@@ -289,6 +295,34 @@ func (f ReshapeFold) apply(cols map[string]any, members []Row) {
 			cols[field] = joined
 		}
 	}
+	for _, field := range f.Concat {
+		if all := f.concat(members, field); all != "" {
+			cols[field] = all
+		}
+	}
+}
+
+// concat is one field of every row, in the order of the rows' ConcatBy and
+// then of the value, the empty ones left out, joined with commas.
+func (f ReshapeFold) concat(rows []Row, field string) string {
+	type entry struct{ by, value string }
+	var all []entry
+	for _, r := range rows {
+		if v := stringColumn(r, field); v != "" {
+			all = append(all, entry{stringColumn(r, f.ConcatBy), v})
+		}
+	}
+	slices.SortStableFunc(all, func(a, b entry) int {
+		if c := strings.Compare(a.by, b.by); c != 0 {
+			return c
+		}
+		return strings.Compare(a.value, b.value)
+	})
+	values := make([]string, len(all))
+	for i, e := range all {
+		values[i] = e.value
+	}
+	return strings.Join(values, ",")
 }
 
 // countOf is how many items the rows stand for: the sum of their counts, a
@@ -445,7 +479,7 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	if spec.Fold.Count != "" {
 		add(spec.Fold.Count, "BIGINT")
 	}
-	for _, j := range spec.Fold.Joined {
+	for _, j := range slices.Concat(spec.Fold.Joined, spec.Fold.Concat) {
 		add(j, "TEXT")
 	}
 	var bad []string
@@ -509,6 +543,11 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 		joined := "array_to_string(CASE WHEN cardinality(" + named + ") > 0 THEN " + named + " ELSE " + values +
 			" END, ',')"
 		sets = append(sets, quoteIdent(j)+" = COALESCE(NULLIF("+joined+", ''), w."+quoteIdent(j)+")")
+	}
+	for _, c := range f.Concat {
+		by := `COALESCE(m.` + quoteIdent(f.ConcatBy) + `, '') COLLATE "C"`
+		all := over("string_agg(NULLIF(m."+quoteIdent(c)+", ''), ',' ORDER BY "+by+", m."+quoteIdent(c)+` COLLATE "C")`)
+		sets = append(sets, quoteIdent(c)+" = COALESCE("+all+", w."+quoteIdent(c)+")")
 	}
 	return "UPDATE " + table + " w SET " + strings.Join(sets, ", ") + " WHERE NOT EXISTS (SELECT 1 FROM " + table +
 		" b WHERE " + sqlKeyEqual("b", "w", key) + " AND " + spec.sqlBeats("b", "w") + ")"

@@ -127,14 +127,14 @@ func TestThePostgresFinderRefusesBeforeConnecting(t *testing.T) {
 	if _, err := p.Superseded(t.Context(), "gh_artifact"); err == nil || !strings.Contains(err.Error(), "only gh_workflow_run") {
 		t.Errorf("Superseded of gh_artifact = %v, want it refused before connecting", err)
 	}
-	if _, _, _, err := p.Doubled(t.Context(), "artifact", artifactTags, "o/old", "o/new"); err == nil ||
+	if _, _, _, err := p.Doubled(t.Context(), "artifact", artifactTags, RepoNaming("o/old", "o/new")); err == nil ||
 		strings.Contains(err.Error(), "127.0.0.1") {
 		t.Errorf("Doubled of a table that is not ours = %v, want it refused before connecting", err)
 	}
 	if rows, err := p.Superseded(t.Context(), "gh_workflow_run"); err == nil {
 		t.Errorf("Superseded of a database that cannot be reached = %v, want a failure", rows)
 	}
-	if from, _, _, err := p.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); err == nil {
+	if from, _, _, err := p.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); err == nil {
 		t.Errorf("Doubled of a database that cannot be reached = %v, want a failure", from)
 	}
 	if renamed, err := p.Renamed(t.Context(), time.Time{}); err == nil {

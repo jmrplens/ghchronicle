@@ -66,8 +66,13 @@ type ForkCount struct {
 // and the row that says a fork is gone has to carry its stars, its push and
 // its url as they were.
 type ForkSeen struct {
-	FullName  string    `json:"full_name"`
-	By        string    `json:"by"`
+	FullName string `json:"full_name"`
+	// ID is the fork repository's GitHub id, which is what the fork is
+	// known by: neither its name nor its owner's login survives a rename.
+	ID int64  `json:"id,omitempty"`
+	By string `json:"by"`
+	// ByID is the owner's GitHub id.
+	ByID      int64     `json:"by_id,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	PushedAt  time.Time `json:"pushed_at,omitzero"`
 	Stars     int       `json:"stars,omitempty"`
@@ -106,6 +111,7 @@ type ForkPass struct {
 // forkRow is one fork as the REST list reports it. The GraphQL lists are
 // converted into this shape, so both render a fork the same way.
 type forkRow struct {
+	ID        int64     `json:"id"`
 	FullName  string    `json:"full_name"`
 	CreatedAt time.Time `json:"created_at"`
 	PushedAt  time.Time `json:"pushed_at"`
@@ -113,24 +119,28 @@ type forkRow struct {
 	HTMLURL   string    `json:"html_url"`
 	Owner     struct {
 		Login string `json:"login"`
+		ID    int64  `json:"id"`
 	} `json:"owner"`
 }
 
 // forkNode is one fork as GraphQL serves it, in the batch and in the walk of a
 // list longer than the batch reads.
 type forkNode struct {
+	DatabaseID    int64     `json:"databaseId"`
 	NameWithOwner string    `json:"nameWithOwner"`
 	CreatedAt     time.Time `json:"createdAt"`
 	PushedAt      time.Time `json:"pushedAt"`
 	Stars         int       `json:"stargazerCount"`
 	URL           string    `json:"url"`
 	Owner         struct {
-		Login string `json:"login"`
+		Login      string `json:"login"`
+		DatabaseID int64  `json:"databaseId"`
 	} `json:"owner"`
 }
 
 // forkNodeFields is the selection both GraphQL reads ask of a fork.
-const forkNodeFields = "nodes { nameWithOwner createdAt pushedAt stargazerCount url owner { login } }"
+const forkNodeFields = "nodes { databaseId nameWithOwner createdAt pushedAt stargazerCount url " +
+	"owner { login ... on User { databaseId } ... on Organization { databaseId } } }"
 
 // forkRows converts GraphQL's nodes into the rows the REST list decodes.
 func forkRows(nodes []forkNode) []forkRow {
@@ -140,29 +150,32 @@ func forkRows(nodes []forkNode) []forkRow {
 		var row forkRow
 		row.FullName, row.CreatedAt, row.PushedAt = n.NameWithOwner, n.CreatedAt, n.PushedAt
 		row.Stars, row.HTMLURL, row.Owner.Login = n.Stars, n.URL, n.Owner.Login
+		row.ID, row.Owner.ID = n.DatabaseID, n.Owner.DatabaseID
 		rows = append(rows, row)
 	}
 	return rows
 }
 
-// Same reports whether two forks are one row: a fork's row is keyed by who
-// made it and when, never by its name, so a fork its owner renamed is the
-// same row under the new name.
+// Same reports whether two forks are one fork: by the fork's id, which
+// neither a rename of the fork nor one of its owner's account changes.
 func (s ForkSeen) Same(o ForkSeen) bool {
 	return s.identity() == o.identity()
 }
 
-// identity is what a fork's row is keyed by beside the repository's tags:
-// the `by` tag and the row's time.
+// identity is what tells one fork from another: its id, and where an answer
+// named none, who made it and when.
 func (s ForkSeen) identity() string {
+	if s.ID > 0 {
+		return "#" + strconv.FormatInt(s.ID, 10)
+	}
 	return s.By + "@" + strconv.FormatInt(s.CreatedAt.UnixNano(), 10)
 }
 
 // seen is the row as the state file keeps it.
 func (f *forkRow) seen(hidden *bool) ForkSeen {
 	return ForkSeen{
-		FullName: f.FullName, By: f.Owner.Login, CreatedAt: f.CreatedAt, PushedAt: f.PushedAt,
-		Stars: f.Stars, URL: f.HTMLURL, Hidden: hidden,
+		FullName: f.FullName, ID: f.ID, By: f.Owner.Login, ByID: f.Owner.ID, CreatedAt: f.CreatedAt,
+		PushedAt: f.PushedAt, Stars: f.Stars, URL: f.HTMLURL, Hidden: hidden,
 	}
 }
 
@@ -192,11 +205,12 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 	}
 	rest, whole, restErr := f.restList(ctx, c, repo)
 
-	// Every comparison below is by the row's identity, who made the fork and
-	// when, and not by its name: a fork its owner renamed keeps its row, and
-	// read by name the old name in the memory was written gone after the new
-	// one was written listed, two points of one row of which the store kept
-	// the last, the fork GitHub still counts out of every curve.
+	// Every comparison below is by the fork's id, and not by its name: a fork
+	// its owner renamed keeps its row, and read by name the old name in the
+	// memory was written gone after the new one was written listed, two
+	// points of one row of which the store kept the last, the fork GitHub
+	// still counts out of every curve. Nor by who made it: an owner who
+	// renamed the account is the same fork.
 	in := map[string]bool{}
 	if counted != nil {
 		for i := range counted.rows {
@@ -241,11 +255,10 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 		return pass, nil
 	}
 	// The list was read to its end, so a remembered fork in neither list is
-	// gone: deleted, or its owner's account renamed, which REST lists under
-	// the new login, a row of its own. Written once, from the memory, and
-	// kept there until every sink took the row. A fork renamed by its owner
-	// is the row just written under its new name, and its old name leaves
-	// the memory with nothing written.
+	// gone: deleted. Written once, from the memory, and kept there until
+	// every sink took the row. A fork renamed by its owner, or whose owner
+	// renamed the account, is the fork just written, by its id, and the old
+	// names leave the memory with nothing written.
 	for _, m := range f.Memory {
 		if written[m.identity()] {
 			continue
@@ -368,11 +381,21 @@ func forkPoint(f ForkSeen, repo Repo, listed bool) sink.Point {
 		fields["seconds_to_push"] = int(f.PushedAt.Sub(f.CreatedAt).Seconds())
 		fields["advanced"] = f.PushedAt.After(f.CreatedAt.Add(time.Minute))
 	}
+	// Who made it is a field and never a tag: an owner who renamed the
+	// account was a second row of the fork at the same instant (three here).
+	// Two forks made in one second are then one identity, folded into one
+	// row that counts them in forked, adds up forks and names both owners
+	// (sink.Settle), told apart by the fork's id; a stored fork row carries
+	// no id a move to an instant of its own could read.
+	fields["forked_by"] = orNone(f.By)
+	withID(fields, "forked_by_id", f.ByID)
+	withID(fields, "fork_id", f.ID)
 	return sink.Point{
 		Measurement: "gh_fork",
-		Tags:        merge(repoTags(repo.Owner, repo.Name), map[string]string{"by": f.By}),
+		Tags:        repoTags(repo.Owner, repo.Name),
 		Fields:      withURL(fields, f.URL),
 		Time:        f.CreatedAt,
+		Member:      memberOf(f.ID),
 	}
 }
 
@@ -768,9 +791,7 @@ type discussionCommentNode struct {
 	ReplyTo     *struct {
 		DatabaseID int64 `json:"databaseId"`
 	} `json:"replyTo"`
-	Author *struct {
-		Login string `json:"login"`
-	} `json:"author"`
+	Author     *actor           `json:"author"`
 	Discussion discussionThread `json:"discussion"`
 }
 
@@ -902,9 +923,11 @@ func (c *discussionContext) addTo(fields map[string]any) {
 // point renders one discussion comment. The identity is the comment's own id,
 // so the same comment reached from either walk is the same row rather than two.
 func (n *discussionCommentNode) point(login, repo string) sink.Point {
-	author := login
-	if n.Author != nil && n.Author.Login != "" {
-		author = n.Author.Login
+	// The viewer's own walk names its own comments, whose author is the
+	// account: a null author there is the account, not a deleted one.
+	author := n.Author
+	if author == nil || author.Login == "" {
+		author = &actor{Login: login}
 	}
 	fields := map[string]any{
 		"comments": 1, "upvotes": n.UpvoteCount,
@@ -923,6 +946,7 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 	}
 	n.context().addTo(fields)
 	withRepoID(fields, n.Discussion.Repository.DatabaseID)
+	authorFields(fields, "author", author)
 	return sink.Point{
 		Measurement: "gh_discussion_comment",
 		Tags: merge(fullNameTags(repo), map[string]string{
@@ -931,7 +955,6 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 			// A reply to a reply is a different thing from a comment on the
 			// discussion itself, and only this tag separates them.
 			"is_reply": boolTag(n.ReplyTo != nil),
-			"author":   author,
 			"comment":  strconv.FormatInt(n.DatabaseID, 10),
 			"number":   strconv.Itoa(n.Discussion.Number),
 		}),
@@ -950,7 +973,7 @@ const discussionCommentPage = `
       nodes {
         createdAt isAnswer upvoteCount url databaseId
         replyTo { databaseId }
-        author { login }
+        author { ` + actorFields + ` }
         discussion {
           number title createdAt
           isAnswered answerChosenAt answerChosenBy { login }

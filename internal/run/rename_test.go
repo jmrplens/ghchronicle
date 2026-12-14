@@ -26,6 +26,8 @@ var notByName = map[string]string{
 	"ForkLists":      "by repository id, which a rename keeps",
 	"PackageTags":    "by package owner, type and name; a package belongs to no repository a rename carries, and GitHub renames no package",
 	"Stores":         "by the sink's name in the configuration",
+	"AccountIDs":     "by account login; a repository rename changes none",
+	"AccountsSeen":   "by account id, which no rename changes",
 	"Reported.Repos": "other people's repositories, which no listing of the account's finds renamed",
 	"Reported.Fixes": "by advisory and pull request, in other people's repositories",
 }

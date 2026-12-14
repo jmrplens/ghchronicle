@@ -578,7 +578,7 @@ func (a Applying) renameDrops(ctx context.Context, p pruning, c Chosen, sets map
 	if f == nil {
 		for _, m := range renamedIn(c) {
 			set := a.setFor(sets, m)
-			set.deletes = append(set.deletes, renameSQL(m, rn))
+			set.deletes = append(set.deletes, renameSQLOf(m, rn))
 			set.spec.Steps = append(set.spec.Steps, key)
 		}
 		return nil
@@ -596,6 +596,11 @@ func (a Applying) renameDrops(ctx context.Context, p pruning, c Chosen, sets map
 	d, err := doubledIn(ctx, f, rn, asked)
 	if err != nil {
 		return &Result{Chosen: c, Err: fmt.Errorf("%w: %w", teardown.ErrUntouched, err)}
+	}
+	if d.late > 0 {
+		return &Result{Chosen: c, Err: fmt.Errorf("%w: %d rows of %s dated after the rename was recorded are "+
+			"also stored under %s, which another configuration may be writing into this store",
+			teardown.ErrUntouched, d.late, rn.From, rn.To)}
 	}
 	// A waiting table gets a set whatever it was found to hold. Its pass
 	// refuses while a move's spool is still unfinished, and writes a
@@ -807,9 +812,14 @@ func (a Applying) carryOwed(store string, rec *run.StoreRecord) []string {
 // carriesNamed is the measurement a change writes back from a copy of its old
 // rows once its refill is paid, when that measurement has a full_name tag,
 // so that the copy holds a renamed repository's rows under its old name.
-func carriesNamed(id string) (string, bool) {
+func carriesNamed(id string) (string, bool) { return carriesIn(id, Named()) }
+
+// carriesIn is carriesNamed for the measurements a rename is looked for in,
+// a repository's or an account's: the measurement the change writes back a
+// copy of, when it is one of them.
+func carriesIn(id string, looked []string) (string, bool) {
 	m, known := registered(id)
-	if !known || len(m.Carry) == 0 || !slices.Contains(Named(), m.Measurement) {
+	if !known || len(m.Carry) == 0 || !slices.Contains(looked, m.Measurement) {
 		return "", false
 	}
 	return m.Measurement, true
@@ -884,7 +894,7 @@ func renameOutcome(c Chosen, removed map[string]int, asides []string, sets map[s
 		var commands []string
 		for _, m := range slices.Sorted(maps.Keys(sets)) {
 			if slices.Contains(sets[m].spec.Steps, rn.Key()) {
-				if block, err := teardown.PruneBlock(m, []string{renameSQL(m, rn)}); err == nil && block != "" {
+				if block, err := teardown.PruneBlock(m, []string{renameSQLOf(m, rn)}); err == nil && block != "" {
 					commands = append(commands, block)
 				}
 			}

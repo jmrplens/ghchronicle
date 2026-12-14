@@ -223,8 +223,8 @@ func TestTheForksBatchAsksOnlyRepositoriesWithForksOrAMemory(t *testing.T) {
 		t.Fatalf("wrote %d fork rows, want alice's and carol's", len(rows))
 	}
 	for _, p := range rows {
-		if listed := p.Tags["by"] == "alice"; p.Fields["listed"] != listed {
-			t.Errorf("%s's fork is listed %v", p.Tags["by"], p.Fields["listed"])
+		if listed := p.Fields["forked_by"] == "alice"; p.Fields["listed"] != listed {
+			t.Errorf("%s's fork is listed %v", p.Fields["forked_by"], p.Fields["listed"])
 		}
 	}
 	if _, marked := r.State.LastRun["forks"]; !marked {
@@ -312,7 +312,7 @@ func TestAGoneForkIsRememberedUntilEverySinkTookItsRow(t *testing.T) {
 	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	gone := slices.DeleteFunc(store.rows("gh_fork"), func(p sink.Point) bool { return p.Tags["by"] != "erin" })
+	gone := slices.DeleteFunc(store.rows("gh_fork"), func(p sink.Point) bool { return p.Fields["forked_by"] != "erin" })
 	if len(gone) != 1 || gone[0].Fields["listed"] != false || gone[0].Fields["forks"] != 0 {
 		t.Fatalf("erin's fork was written %v, want once as gone", gone)
 	}

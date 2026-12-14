@@ -60,11 +60,13 @@ type IssueEvents struct {
 // request names.
 type issueEventUser struct {
 	Login string `json:"login"`
+	ID    int64  `json:"id"`
 }
 
 // issueEventActor is who did it. Type is "Bot" for an app.
 type issueEventActor struct {
 	Login string `json:"login"`
+	ID    int64  `json:"id"`
 	Type  string `json:"type"`
 }
 
@@ -84,6 +86,11 @@ type issueEventIssue struct {
 // issueEventRow is one event as REST lists it, and the shape every road
 // through this collector ends in before it becomes a point.
 type issueEventRow struct {
+	// NodeID is the event's GraphQL id, which the timeline answers as id:
+	// equal on five events of ghchronicle#154 measured, so both roads name
+	// one event alike. It tells the events of one second apart once no login
+	// does (see issueEventPoint).
+	NodeID    string           `json:"node_id"`
 	Event     string           `json:"event"`
 	CreatedAt time.Time        `json:"created_at"`
 	Actor     *issueEventActor `json:"actor"`
@@ -220,7 +227,8 @@ var timelineEvents = map[string]timelineEvent{
 	"UserBlockedEvent":          {},
 }
 
-const reviewerSelection = "requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } }"
+const reviewerSelection = "requestedReviewer { __typename ... on User { login databaseId } " +
+	"... on Bot { login databaseId } ... on Mannequin { login databaseId } }"
 
 // restEventName is what /issues/events calls a timeline item type: the type
 // name without its Event suffix, in snake case, a digit staying with the
@@ -265,7 +273,7 @@ func buildIssueTimelineQuery() string {
 	var issueTypes, pullTypes, issueFragments, pullFragments []string
 	for _, name := range names {
 		ev := timelineEvents[name]
-		fragment := "... on " + name + " { createdAt actor { login __typename } " + ev.selection + " }"
+		fragment := "... on " + name + " { id createdAt actor { " + actorFields + " } " + ev.selection + " }"
 		pullTypes = append(pullTypes, timelineItemType(name))
 		pullFragments = append(pullFragments, fragment)
 		if !ev.pullOnly {
@@ -305,8 +313,9 @@ query($owner: String!, $name: String!, $first: Int!, $since: DateTime!, $issueAf
 // timelineActor is who did it, as GraphQL names it: __typename is Bot for an
 // app, whose login the REST list suffixes with [bot] and GraphQL does not.
 type timelineActor struct {
-	Login    string `json:"login"`
-	Typename string `json:"__typename"`
+	Login      string `json:"login"`
+	Typename   string `json:"__typename"`
+	DatabaseID int64  `json:"databaseId"`
 }
 
 // restLogin is the login as the REST list writes it, which for an app carries
@@ -322,6 +331,7 @@ func (a *timelineActor) restLogin() string {
 // timelineItem is one node of a timeline, every field any event type carries
 // laid flat, since GraphQL answers only the ones the type has.
 type timelineItem struct {
+	ID        string         `json:"id"`
 	Typename  string         `json:"__typename"`
 	CreatedAt time.Time      `json:"createdAt"`
 	Actor     *timelineActor `json:"actor"`
@@ -385,9 +395,9 @@ func (it *timelineItem) row(issue *issueEventIssue) *issueEventRow {
 	if _, known := timelineEvents[it.Typename]; !known {
 		return nil
 	}
-	r := &issueEventRow{Event: restEventName(it.Typename), CreatedAt: it.CreatedAt, Issue: issue}
+	r := &issueEventRow{NodeID: it.ID, Event: restEventName(it.Typename), CreatedAt: it.CreatedAt, Issue: issue}
 	if it.Actor != nil {
-		r.Actor = &issueEventActor{Login: it.Actor.restLogin()}
+		r.Actor = &issueEventActor{Login: it.Actor.restLogin(), ID: it.Actor.DatabaseID}
 		if it.Actor.Typename == "Bot" {
 			r.Actor.Type = "Bot"
 		}
@@ -412,10 +422,10 @@ func (it *timelineItem) row(issue *issueEventIssue) *issueEventRow {
 		// The list names the requester twice, as the actor and as
 		// review_requester: measured equal on every such event.
 		if login := it.RequestedReviewer.restLogin(); login != "" {
-			r.RequestedReviewer = &issueEventUser{Login: login}
+			r.RequestedReviewer = &issueEventUser{Login: login, ID: it.RequestedReviewer.DatabaseID}
 		}
 		if r.Actor != nil {
-			r.ReviewRequester = &issueEventUser{Login: r.Actor.Login}
+			r.ReviewRequester = &issueEventUser{Login: r.Actor.Login, ID: r.Actor.ID}
 		}
 	}
 	switch {
@@ -610,11 +620,21 @@ func itemEvents(ctx context.Context, c *ghapi.Client, repo Repo, base map[string
 // issueEventPoint turns one event into its point. Split out of the walk
 // because the tags each need their own fallback and the fields are each
 // optional, which is a lot of branching to carry inside a page loop.
+//
+// Every login is a field, actor_login, mentioned_login,
+// requested_reviewer_login and review_requester_login, each with the id beside
+// it: as tags an account renamed made each event it named a second row. Two
+// events of one second that only a login kept apart (182 seconds of two
+// mentions or subscriptions of one comment here) are then one identity,
+// folded into one row whose events field counts them and whose login fields
+// name every account of the second (sink.Settle), told apart by the event's
+// node id.
 func issueEventPoint(base map[string]string, e *issueEventRow) sink.Point {
 	actor, bot := "", false
+	var actorID int64
 	if e.Actor != nil {
 		bot = e.Actor.Type == "Bot"
-		actor = appLogin(e.Actor.Login, bot)
+		actor, actorID = appLogin(e.Actor.Login, bot), e.Actor.ID
 	}
 	// GitHub files a mention and a subscription with the person it happened
 	// to as the actor, and says nothing about who wrote the comment. Kept as
@@ -625,8 +645,10 @@ func issueEventPoint(base map[string]string, e *issueEventRow) sink.Point {
 	// event, so they go where the subject of a labeling or a review request
 	// goes: in a tag of their own, with the actor left unnamed.
 	mentioned := ""
+	var mentionedID int64
 	if e.Event == "mentioned" || e.Event == "subscribed" {
 		mentioned, actor, bot = actor, "", false
+		mentionedID, actorID = actorID, 0
 	}
 	kind := "issue"
 	number, title, url := 0, "", ""
@@ -644,27 +666,32 @@ func issueEventPoint(base map[string]string, e *issueEventRow) sink.Point {
 		milestone = e.Milestone.Title
 	}
 	tags := merge(base, map[string]string{
-		// GitHub declares the actor nullable and this collector has guarded
-		// against it since it was written, but the guard left the tag empty,
-		// which is the one shape it must not have. The fallback costs nothing
-		// on the events that do name an actor.
-		"event": e.Event, "actor": orNone(actor), "kind": kind,
+		"event": e.Event, "kind": kind,
 		// A bot labeling a dependency bump and a person closing an issue
 		// are the same event type and different work.
 		"bot": boolTag(bot),
-		// Each of the next four is the subject of one event type and nothing
+		// Each of the next two is the subject of one event type and nothing
 		// at all on the rest. They are written even so: a tag present on some
 		// points of a measurement and absent on others gives that measurement
 		// two Graphite path depths, and the panels index their nodes from one
 		// fixed table, so the per-day panel was silently missing every
 		// labeled and milestoned event until this was fixed once already.
-		"label":              orNone(label),
-		"milestone":          orNone(milestone),
-		"requested_reviewer": orNone(loginOf(e.RequestedReviewer)),
-		"review_requester":   orNone(loginOf(e.ReviewRequester)),
-		"mentioned":          orNone(mentioned),
+		"label":     orNone(label),
+		"milestone": orNone(milestone),
 	})
-	fields := map[string]any{"events": 1, "number": number}
+	// GitHub declares the actor nullable, and a login field is written on
+	// every row with the fallback the tag had, so the column exists from the
+	// first row whatever the event names.
+	fields := map[string]any{
+		"events": 1, "number": number,
+		"actor_login": orNone(actor), "mentioned_login": orNone(mentioned),
+		"requested_reviewer_login": orNone(loginOf(e.RequestedReviewer)),
+		"review_requester_login":   orNone(loginOf(e.ReviewRequester)),
+	}
+	withID(fields, "actor_id", actorID)
+	withID(fields, "mentioned_id", mentionedID)
+	withID(fields, "requested_reviewer_id", idOf(e.RequestedReviewer))
+	withID(fields, "review_requester_id", idOf(e.ReviewRequester))
 	if e.CommitID != "" {
 		// The only link an event carries back to the code. Measured over 100
 		// events, 20 have one and 80 send an explicit null, so it is written
@@ -689,6 +716,8 @@ func issueEventPoint(base map[string]string, e *issueEventRow) sink.Point {
 		Tags:        tags,
 		Fields:      fields,
 		Time:        e.CreatedAt,
+		// An event with no id is never folded with another.
+		Member: e.NodeID,
 	}
 }
 
@@ -697,4 +726,11 @@ func loginOf(u *issueEventUser) string {
 		return ""
 	}
 	return u.Login
+}
+
+func idOf(u *issueEventUser) int64 {
+	if u == nil {
+		return 0
+	}
+	return u.ID
 }

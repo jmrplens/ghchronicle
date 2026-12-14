@@ -98,8 +98,8 @@ func EveryMeasurement(tb testing.TB, fixtures string) []string {
 	issue["timelineItems"] = map[string]any{
 		"pageInfo": map[string]any{"hasNextPage": false},
 		"nodes": []any{map[string]any{
-			"__typename": "LabeledEvent", "createdAt": "@DAYS_AGO_1@T09:30:00Z",
-			"actor": map[string]any{"login": Login, "__typename": "User"},
+			"__typename": "LabeledEvent", "id": "LE_kwDOe2e00001", "createdAt": "@DAYS_AGO_1@T09:30:00Z",
+			"actor": map[string]any{"login": Login, "__typename": "User", "databaseId": AccountID},
 			"label": map[string]any{"name": "bug"},
 		}},
 	}

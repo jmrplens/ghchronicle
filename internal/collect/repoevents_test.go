@@ -38,7 +38,7 @@ func TestRepoActivityLogPagesByCursor(t *testing.T) {
 		t.Errorf("got %d activity points, want 102", len(points))
 	}
 	force := find(t, points, "gh_repo_activity", map[string]string{"activity": "force_push"})
-	if force.Tags["actor"] != "(ghost)" || force.Fields["ref_name"] != "feature/x" {
+	if force.Fields["actor_login"] != "(ghost)" || force.Fields["ref_name"] != "feature/x" {
 		t.Errorf("force push = %v %v", force.Tags, force.Fields)
 	}
 	// A branch name is minted per pull request and never reused, so as a tag
@@ -55,7 +55,7 @@ func TestRepoActivityLogPagesByCursor(t *testing.T) {
 	if want := time.Date(2026, 9, 6, 13, 50, 0, 0, time.UTC); !force.Time.Equal(want) {
 		t.Errorf("activity stamped %s, want its own timestamp %s", force.Time, want)
 	}
-	push := find(t, points, "gh_repo_activity", map[string]string{"activity": "push", "actor": "octocat"})
+	push := findWith(t, points, "gh_repo_activity", map[string]string{"activity": "push", "actor_login": "octocat"})
 	if push.Fields["ref_name"] != "main" {
 		t.Errorf("push = %v %v", push.Tags, push.Fields)
 	}
@@ -95,11 +95,12 @@ func spacedOut(i int) string {
 
 // TestRepoActivityLogFoldsOnePushIntoOneRow pins what happens to a push that
 // moves several branches at once. Every store keys a point by its tags and
-// its time, and the branch is a field, so three entries in one second by one
-// actor would be three writes to one row, the last one winning: measured on
+// its time, and the branch and the actor are fields, so three entries in one
+// second would be three writes to one row, the last one winning: measured on
 // this account, eight force pushes at 07:23:54 kept as one. They are one
-// point instead, counting three, naming every branch, and a different actor
-// or type in the same second is still its own row.
+// point instead, counting them, naming every branch in GitHub's order and
+// every actor of the second, and another type in the same second is still
+// its own row.
 func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
@@ -117,20 +118,21 @@ func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkPoints(t, points)
-	if len(points) != 3 {
-		t.Fatalf("got %d points, want 3: one push of three branches, one branch creation, one push by somebody else", len(points))
+	if len(points) != 2 {
+		t.Fatalf("got %d points, want 2: one force push of four branches by two actors, one branch creation", len(points))
 	}
-	push := find(t, points, "gh_repo_activity", map[string]string{"activity": "force_push", "actor": "octocat"})
-	if fieldInt(t, push, "events") != 3 || push.Fields["ref_name"] != "feat/c,feat/b,feat/a" || fieldInt(t, push, "id") != 903 {
-		t.Errorf("folded push = %v, want events 3, every branch in GitHub's order and the newest id", push.Fields)
+	push := find(t, points, "gh_repo_activity", map[string]string{"activity": "force_push"})
+	if fieldInt(t, push, "events") != 4 || push.Fields["ref_name"] != "feat/c,feat/b,feat/a,feat/z" ||
+		push.Fields["actor_login"] != "dave,octocat" || fieldInt(t, push, "id") != 903 {
+		t.Errorf("folded push = %v, want events 4, every branch in GitHub's order, both actors and the newest id",
+			push.Fields)
 	}
 	if want := time.Date(2026, 9, 12, 7, 23, 54, 0, time.UTC); !push.Time.Equal(want) {
 		t.Errorf("folded push stamped %s, want the second it happened %s", push.Time, want)
 	}
 	created := find(t, points, "gh_repo_activity", map[string]string{"activity": "branch_creation"})
-	other := find(t, points, "gh_repo_activity", map[string]string{"actor": "dave"})
-	if fieldInt(t, created, "events") != 1 || fieldInt(t, other, "events") != 1 || other.Fields["ref_name"] != "feat/z" {
-		t.Errorf("the other rows must stay apart: %v %v", created.Fields, other.Fields)
+	if fieldInt(t, created, "events") != 1 || created.Fields["actor_login"] != "octocat" {
+		t.Errorf("the other type must stay apart: %v", created.Fields)
 	}
 }
 

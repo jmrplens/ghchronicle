@@ -56,38 +56,76 @@ func unsupported(measurement string) error {
 		supersededRuns)
 }
 
-// doubledKey is a row as Doubled compares it: its instant and every tag named
-// but the ones that follow the name, a tag it lacks as the empty string.
-func doubledKey(r Row, tags []string) string {
+// Naming is what a rename changes in a row: the tag the old and the new name
+// are asked by, and how a row under the old name reads under the new one.
+type Naming struct {
+	// Tag is full_name for a repository, and for an account the tag its
+	// rows are written under, user or org.
+	Tag      string
+	From, To string
+	// Account says the name is an account's login: Tag holding From reads as
+	// To, and so do owner and the owner part of full_name, since every
+	// repository of the account is renamed with it. A repository's rename
+	// reads full_name, owner and repo as following the name.
+	Account bool
+}
+
+// RepoNaming is a repository's rename from one full name to another.
+func RepoNaming(from, to string) Naming { return Naming{Tag: "full_name", From: from, To: to} }
+
+// AccountNaming is an account's rename, its rows written under tag.
+func AccountNaming(tag, from, to string) Naming {
+	return Naming{Tag: tag, From: from, To: to, Account: true}
+}
+
+// Key is a row as Doubled compares it: its instant and every tag named, a tag
+// it lacks as the empty string, read under the new name. For a repository the
+// tags that follow the name are left out; for an account each tag the login
+// is in reads as the new login.
+func (n Naming) Key(r Row, tags []string) string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatInt(r.Time.UnixNano(), 10))
 	for _, t := range tags {
-		if slices.Contains(followTheName, t) {
+		if !n.Account && slices.Contains(followTheName, t) {
 			continue
 		}
 		v, _ := r.Columns[t].(string)
+		if n.Account {
+			v = n.read(t, v)
+		}
 		b.WriteString("\x00")
 		b.WriteString(v)
 	}
 	return b.String()
 }
 
+// read is one tag's value of a row under an account's new login.
+func (n Naming) read(tag, v string) string {
+	switch {
+	case (tag == n.Tag || tag == "owner") && v == n.From:
+		return n.To
+	case tag == "full_name" && strings.HasPrefix(v, n.From+"/"):
+		return n.To + strings.TrimPrefix(v, n.From)
+	}
+	return v
+}
+
 // doubled is, of the rows under from and under to, those whose identity the
 // other name holds too.
-func doubled(fromAll, toAll []Row, tags []string) (fromRows, toRows []Row) {
+func doubled(fromAll, toAll []Row, tags []string, n Naming) (fromRows, toRows []Row) {
 	toKeys := map[string]bool{}
 	for _, r := range toAll {
-		toKeys[doubledKey(r, tags)] = true
+		toKeys[n.Key(r, tags)] = true
 	}
 	fromKeys := map[string]bool{}
 	for _, r := range fromAll {
-		if k := doubledKey(r, tags); toKeys[k] {
+		if k := n.Key(r, tags); toKeys[k] {
 			fromKeys[k] = true
 			fromRows = append(fromRows, r)
 		}
 	}
 	for _, r := range toAll {
-		if fromKeys[doubledKey(r, tags)] {
+		if fromKeys[n.Key(r, tags)] {
 			toRows = append(toRows, r)
 		}
 	}
@@ -213,9 +251,10 @@ func (p *postgres) Superseded(ctx context.Context, measurement string) ([]Row, e
 // Doubled joins the table to itself on the instant and every tag named but
 // the ones that follow the name, read as the empty string where NULL, and
 // counts the rows under from.
-func (p *postgres) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+func (p *postgres) Doubled(ctx context.Context, measurement string, tags []string, n Naming) (fromRows, toRows []Row,
 	held int, err error,
 ) {
+	from, to := n.From, n.To
 	if clearErr := clearable(measurement); clearErr != nil {
 		return nil, nil, 0, clearErr
 	}
@@ -225,12 +264,38 @@ func (p *postgres) Doubled(ctx context.Context, measurement string, tags []strin
 	}
 	defer func() { _ = conn.Close(ctx) }()
 	cols, err := p.columns(ctx, conn, measurement)
-	if err != nil || !cols["full_name"] {
+	if err != nil || !cols[n.Tag] {
 		return nil, nil, 0, err
 	}
 	table := quoteIdent(schema) + "." + quoteIdent(measurement)
-	if countErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE full_name = $1", from).Scan(&held); countErr != nil {
+	name := quoteIdent(n.Tag)
+	if countErr := conn.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+name+" = $1", from).Scan(&held); countErr != nil {
 		return nil, nil, 0, countErr
+	}
+	if n.Account {
+		// Every tag of an account's row may hold the login, so the two
+		// logins' rows of the instants both hold are read and compared in
+		// Go, as InfluxDB's are.
+		var fromAll, toAll []Row
+		q := "SELECT a.* FROM " + table + " a WHERE a." + name + " = $1 AND EXISTS (SELECT 1 FROM " + table +
+			" b WHERE b." + name + ` = $2 AND b."time" = a."time") ORDER BY a."time"`
+		for _, pair := range [][2]string{{from, to}, {to, from}} {
+			rows, queryErr := conn.Query(ctx, q, pair[0], pair[1])
+			if queryErr != nil {
+				return nil, nil, 0, queryErr
+			}
+			read, readErr := postgresRows(rows)
+			if readErr != nil {
+				return nil, nil, 0, readErr
+			}
+			if pair[0] == from {
+				fromAll = read
+			} else {
+				toAll = read
+			}
+		}
+		fromRows, toRows = doubled(fromAll, toAll, tags, n)
+		return fromRows, toRows, held, nil
 	}
 	same := []string{`b."time" = a."time"`}
 	for _, t := range tags {

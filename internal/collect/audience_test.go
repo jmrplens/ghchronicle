@@ -125,7 +125,7 @@ func TestAudienceWritesTheRowsTheRESTWalksWrote(t *testing.T) {
 	for _, want := range []string{
 		"stargazers(last: 100, orderBy: {field: STARRED_AT, direction: ASC})",
 		"forks(last: 100, orderBy: {field: CREATED_AT, direction: ASC})",
-		"starredAt node { login }",
+		"starredAt node { login databaseId }",
 	} {
 		if !strings.Contains(queries[0], want) {
 			t.Errorf("query does not ask for %s:\n%s", want, queries[0])

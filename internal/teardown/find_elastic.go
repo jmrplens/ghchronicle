@@ -293,17 +293,18 @@ func (e *elastic) asked(ctx context.Context, index, measurement string, query ma
 // Doubled reads every document under to, then the documents under from
 // dated at one of their instants, and compares them in Go; from's documents
 // are counted, not read.
-func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, from, to string) (fromRows, toRows []Row,
+func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string, n Naming) (fromRows, toRows []Row,
 	held int, err error,
 ) {
-	index, types, fields, err := e.findable(ctx, measurement, []string{"full_name"})
+	from, to := n.From, n.To
+	index, types, fields, err := e.findable(ctx, measurement, []string{n.Tag})
 	if err != nil || index == "" {
 		return nil, nil, 0, err
 	}
-	name, ok := fields["full_name"]
+	name, ok := fields[n.Tag]
 	if !ok {
-		return nil, nil, 0, fmt.Errorf("%s: full_name is mapped as neither a keyword nor text with a keyword "+
-			"sub-field", measurement)
+		return nil, nil, 0, fmt.Errorf("%s: %s is mapped as neither a keyword nor text with a keyword "+
+			"sub-field", measurement, n.Tag)
 	}
 	under, _, err := e.count(ctx, index, map[string]any{"term": map[string]string{name: from}})
 	if err != nil {
@@ -328,7 +329,7 @@ func (e *elastic) Doubled(ctx context.Context, measurement string, tags []string
 		}
 		fromAll = append(fromAll, rows...)
 	}
-	fromRows, toRows = doubled(fromAll, toAll, tags)
+	fromRows, toRows = doubled(fromAll, toAll, tags, n)
 	return fromRows, toRows, int(under), nil
 }
 

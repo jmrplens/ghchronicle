@@ -63,15 +63,15 @@ func (f *fakeStore) Superseded(_ context.Context, m string) ([]teardown.Row, err
 	return f.superseded[m], f.supersededErr
 }
 
-func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, from, to string) (fromRows, toRows []teardown.Row,
-	held int, err error,
+func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, n teardown.Naming) (fromRows,
+	toRows []teardown.Row, held int, err error,
 ) {
 	f.doubledAsked = append(f.doubledAsked, m)
 	if f.doubledErr != nil {
 		return nil, nil, 0, f.doubledErr
 	}
-	fromRows, toRows, err = doubledOf(f.doubled[m][from], f.doubled[m][to], tags)
-	return fromRows, toRows, len(f.doubled[m][from]), err
+	fromRows, toRows, err = doubledOf(f.doubled[m][n.From], f.doubled[m][n.To], tags, n)
+	return fromRows, toRows, len(f.doubled[m][n.From]), err
 }
 
 func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.RenamedID, error) {
@@ -81,21 +81,23 @@ func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.Rena
 
 // doubledOf is what a store's Doubled answers: the rows under each name
 // whose instant and every other tag the other name also holds.
-func doubledOf(fromAll, toAll []teardown.Row, tags []string) (fromRows, toRows []teardown.Row, err error) {
+func doubledOf(fromAll, toAll []teardown.Row, tags []string, n teardown.Naming) (fromRows, toRows []teardown.Row,
+	err error,
+) {
 	fromKeys, toKeys := map[string]bool{}, map[string]bool{}
 	for _, r := range fromAll {
-		fromKeys[renameKey(r, tags)] = true
+		fromKeys[n.Key(r, tags)] = true
 	}
 	for _, r := range toAll {
-		toKeys[renameKey(r, tags)] = true
+		toKeys[n.Key(r, tags)] = true
 	}
 	for _, r := range fromAll {
-		if toKeys[renameKey(r, tags)] {
+		if toKeys[n.Key(r, tags)] {
 			fromRows = append(fromRows, r)
 		}
 	}
 	for _, r := range toAll {
-		if fromKeys[renameKey(r, tags)] {
+		if fromKeys[n.Key(r, tags)] {
 			toRows = append(toRows, r)
 		}
 	}
@@ -248,19 +250,20 @@ func itemOf(t *testing.T, p Plan, storeName, id string) Item {
 }
 
 const (
-	comments   = "2.6.1/gh_discussion_comment/is_answer"
-	dependabot = "1.0.0/gh_dependabot_alert_item/state"
-	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
-	caches     = "2.6.0/gh_actions_cache_entry/sum"
-	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
-	rulesets   = "2.10.0/gh_ruleset_version/ruleset"
-	stars      = "2.10.0/gh_star_given/language"
-	jobsMoved  = "2.10.0/gh_workflow_job/instant"
-	runsMoved  = "2.10.0/gh_workflow_run/instant"
-	runsPruned = "2.11.0/gh_workflow_run/superseded"
-	daysShaped = "2.12.0/gh_contribution_day_repo/private"
-	milestones = "2.12.0/gh_milestone/state"
-	versions   = "2.12.0/gh_package_version/tag_visibility"
+	comments     = "2.6.1/gh_discussion_comment/is_answer"
+	dependabot   = "1.0.0/gh_dependabot_alert_item/state"
+	scanning     = "1.0.0/gh_code_scanning_alert_item/state"
+	caches       = "2.6.0/gh_actions_cache_entry/sum"
+	alerts       = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	rulesets     = "2.10.0/gh_ruleset_version/ruleset"
+	stars        = "2.10.0/gh_star_given/language"
+	jobsMoved    = "2.10.0/gh_workflow_job/instant"
+	runsMoved    = "2.10.0/gh_workflow_run/instant"
+	reviewsMoved = "2.12.0/gh_pull_request_review/instant"
+	runsPruned   = "2.11.0/gh_workflow_run/superseded"
+	daysShaped   = "2.12.0/gh_contribution_day_repo/private"
+	milestones   = "2.12.0/gh_milestone/state"
+	versions     = "2.12.0/gh_package_version/tag_visibility"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
@@ -302,7 +305,7 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "12 pending, 3 noted. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "42 pending, 17 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }

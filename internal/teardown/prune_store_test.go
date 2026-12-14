@@ -466,7 +466,7 @@ func TestAPruneDryRunChangesNothing(t *testing.T) {
 		t.Errorf("Superseded = %v, %v, want the two rows of run 101", rows, err)
 	}
 	fromRows, toRows, held, err := store.Doubled(t.Context(), "gh_artifact",
-		[]string{"artifact", "full_name", "owner", "repo"}, "o/old", "o/new")
+		[]string{"artifact", "full_name", "owner", "repo"}, RepoNaming("o/old", "o/new"))
 	if err != nil || len(fromRows) != 1 || len(toRows) != 1 || fromRows[0].Columns["artifact"] != "logs" ||
 		toRows[0].Columns["full_name"] != "o/new" || held != 2 {
 		t.Errorf("Doubled = %v, %v, %d, %v, want the logs of each name and the 2 rows of o/old", fromRows, toRows,

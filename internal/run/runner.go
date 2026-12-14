@@ -294,6 +294,9 @@ type Runner struct {
 	moved map[string]collect.Movement
 	// accountNodeID is the account's GraphQL id, read once (see accountID).
 	accountNodeID string
+	// accountsChecked says this process has asked which account each
+	// configured login is (see CheckAccounts).
+	accountsChecked bool
 	movedAsked    bool
 	unmoved       map[string]int
 
@@ -461,8 +464,18 @@ func (r *Runner) PrimeAgain() { r.primed = false }
 // canceled context and a failed discovery stop it, and both return without
 // marking anything as run.
 func (r *Runner) Once(ctx context.Context) error {
+	// Before anything is collected, once a process: a configured login
+	// GitHub now gives another account refuses the run, and one GitHub
+	// renamed is collected under its new login from the first sweep.
+	if !r.accountsChecked {
+		if err := r.CheckAccounts(ctx); err != nil {
+			return err
+		}
+		r.accountsChecked = true
+	}
 	now := r.clock()
 	r.loadCache(now)
+	r.forgetAccounts(now)
 	r.prime = (r.Prime || r.Card) && !r.primed
 	r.primed = true
 	r.sizeFirst = r.pageSizesUnknown()
@@ -2885,6 +2898,7 @@ func (r *Runner) reserveFor(rate ghapi.RateState) int {
 // sends a repository at a time, and without the repository's name the journal
 // would carry fifty nine lines a family that a reader cannot tell apart.
 func (r *Runner) emit(ctx context.Context, family string, points []sink.Point, attrs ...any) bool {
+	r.learnAccounts(points)
 	if len(points) == 0 {
 		// Nothing to deliver is delivered: a repository a family has no rows
 		// for is done, and a checkpoint that refused to say so would walk it
@@ -2985,8 +2999,13 @@ func (r *Runner) Serve(ctx context.Context) error {
 	r.serving = true
 	tick, from := r.tick()
 	r.Log.Info("ghchronicle running", "tick", tick.String(), "tick_from", from)
+	var refused error
 	sweep := func() {
 		if err := r.Once(ctx); err != nil {
+			if _, ok := errors.AsType[*AccountRefusedError](err); ok {
+				refused = err
+				return
+			}
 			r.Log.Error("sweep failed", "err", err)
 		}
 		if r.AfterSweep != nil && ctx.Err() == nil {
@@ -2994,6 +3013,9 @@ func (r *Runner) Serve(ctx context.Context) error {
 		}
 	}
 	sweep()
+	if refused != nil {
+		return refused
+	}
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {

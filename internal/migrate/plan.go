@@ -217,6 +217,11 @@ type Input struct {
 	// how a rename of somebody else's repository is found. Nil asks GitHub
 	// nothing, which is what a start does.
 	Resolve Resolver
+	// Accounts asks GitHub which login a renamed account has now, by its id,
+	// which is how an account rename is checked before anything is removed
+	// under its old login. Nil asks GitHub nothing, which is what a start
+	// does.
+	Accounts AccountResolver
 	// StoreTimeout bounds the questions put to each store. Zero is no bound.
 	// A start sets one, so that a store that does not answer delays it by
 	// that much and is then said to be unreachable.
@@ -1253,14 +1258,16 @@ func deeper(nodes int) string {
 // else. A path is a node per tag and then the field, so the old shape's files
 // sit one level deeper for every tag it had and the new one lacks; measured
 // on graphite-statsd 1.1.10-5, -mindepth 11 under discussion_comment took
-// the 2.6.0 files and left the 2.6.1 ones.
+// the 2.6.0 files and left the 2.6.1 ones. Graphite keeps the old shape of
+// every reshape, each tag a reshape made a field put back on the way to it,
+// so those tags are nodes of the paths this release writes too.
 func graphiteCommands(st store, m Migration) []string {
 	tags, known := Tags(m.Measurement)
 	if !known {
 		return nil
 	}
 	dir := "<storage>/whisper/" + strings.ReplaceAll(st.prefix, ".", "/") + "/" + strings.TrimPrefix(m.Measurement, "gh_")
-	depth := len(tags) + len(m.OldTags) + 1
+	depth := len(tags) + len(OldShapes()[m.Measurement]) + len(m.OldTags) + 1
 	return []string{
 		fmt.Sprintf("find %s -mindepth %d -name '*.wsp' -delete", dir, depth),
 		fmt.Sprintf("find %s -type d -empty -delete", dir),
