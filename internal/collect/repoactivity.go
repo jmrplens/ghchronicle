@@ -44,13 +44,16 @@ func (a RepoActivity) Collect(ctx context.Context, c *ghapi.Client, repo Repo, n
 		weeklyCommitPoints, punchCardPoints, workflowPoints, a.contributorPoints,
 	} {
 		pts, err := read(ctx, c, repo, base, now)
+		// A paged read that fails part way hands back the pages before the
+		// failure; dropped here, a backfill's contributors list lost its
+		// first hundred rows to an error on its second page.
+		points = append(points, pts...)
 		if err != nil {
 			if isSkippable(err) {
 				continue
 			}
 			return points, err
 		}
-		points = append(points, pts...)
 	}
 	return points, nil
 }

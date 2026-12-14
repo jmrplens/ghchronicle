@@ -362,6 +362,42 @@ func TestASweepReadsTheFirstHundredContributorsAndABackfillReadsThemAll(t *testi
 	}
 }
 
+// TestABackfillThatFailsPastThePageItReadKeepsThoseContributors pins what a
+// failure on the contributors list's second page hands back: the first
+// page's rows with the error, as every walk that fails does, and not the
+// error alone, which threw away a hundred rows already in hand.
+func TestABackfillThatFailsPastThePageItReadKeepsThoseContributors(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	var b strings.Builder
+	b.WriteString("[")
+	for i := range 100 {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"login":"person%d","id":%d,"type":"User","contributions":1,"html_url":"https://github.com/person%d"}`, i, 1000+i, i)
+	}
+	b.WriteString("]")
+	f.handle(contributorsPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, b.String())
+	})
+	points, err := RepoActivity{Login: "octocat", Walk: Unbounded}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Fatal("a 500 on the second page must be returned")
+	}
+	if n := len(byMeasurement(points)["gh_contributor"]); n != 100 {
+		t.Errorf("got %d contributors with the error, want the first page's 100", n)
+	}
+	if n := len(byMeasurement(points)["gh_commits_week"]); n == 0 {
+		t.Error("the weeks read before the contributors list were dropped")
+	}
+}
+
 func TestDiscussions(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
