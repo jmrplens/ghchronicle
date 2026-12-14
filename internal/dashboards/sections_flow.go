@@ -502,7 +502,7 @@ func pullsAndReviewers(b *builder) []Panel {
 			ES: []Target{b.esDaily("gh_pull_request_review", b.mCount(), "reviewer_login", "",
 				[]string{ESF}, "")},
 			ESDesc: esLoginNote,
-			Desc: bucketFollowsRange,
+			Desc:   bucketFollowsRange,
 		}),
 	}, append(stillOpen(b), reviewDebt(b)...)...)
 }
