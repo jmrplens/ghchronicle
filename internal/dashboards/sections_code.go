@@ -38,6 +38,13 @@ const (
 const commitsRead = "(SELECT * FROM gh_commit UNION ALL BY NAME" +
 	" SELECT CAST(NULL AS VARCHAR) AS commit_author, CAST(NULL AS VARCHAR) AS author WHERE false)"
 
+// authorESDesc is what Elasticsearch's "Commits by author" leaves out until
+// the store is reshaped: a terms aggregation reads one field, and Grafana's
+// takes no script that could fall back to the tag.
+const authorESDesc = "Elasticsearch counts a commit under its commit_author field, which a store " +
+	"-migrate -yes has not yet reshaped holds only on the commits written since the upgrade " +
+	"to 2.12.0: until then the commits written before it are left out of this table."
+
 // commitAuthor is a commit's author in either shape: the field where the row
 // has it, and otherwise the tag of a row written before 2.12.0 in a store not
 // yet reshaped.
@@ -255,11 +262,7 @@ func commitsAndChurn(b *builder) []Panel {
 				"The author is a node of the path there, as it was before 2.12.0, so a commit GitHub " +
 				"stops matching is counted under both authors. " + grRows,
 			ES: authorES, ESTF: authorEStf,
-			// A terms aggregation reads one field, and Grafana's takes no
-			// script that could fall back to the tag.
-			ESDesc: "Elasticsearch counts a commit under its commit_author field, which a store " +
-				"-migrate -yes has not yet reshaped holds only on the commits written since the upgrade " +
-				"to 2.12.0: until then the commits written before it are left out of this table.",
+			ESDesc: authorESDesc,
 		}),
 		panel("barchart", "Commits by signature", box{W: 6, H: 8, X: 12, Y: 12}, []Target{sqlT(sigs)}, &P{
 			Opts:     bounded(),
