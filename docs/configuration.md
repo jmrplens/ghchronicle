@@ -120,7 +120,7 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Fifteen things, and deleting the file costs a different one for each:
+Eighteen things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -147,6 +147,10 @@ Fifteen things, and deleting the file costs a different one for each:
   not after one an error or a later page's 403 or 404 cut short. Without
   it that history is read whole again, a page per thirty weeks of the
   repository's life.
+- `deployments_read`, when each repository's deployments were last walked to
+  the end of the list with their statuses, written once every sink took the
+  rows. Without it every list is walked whole again, which here was 46 GraphQL
+  points for 3,532 deployments, where a sweep reads the newest hundred of each.
 - `last_head`, the commit each repository was on when the dependency diff last
   ran. Without it the dependency changes in the gap are gone: the next sweep
   has the photograph and no diff.
@@ -203,7 +207,7 @@ Fifteen things, and deleting the file costs a different one for each:
   archived repositories set aside included. A sweep that lists an id under
   another name knows it for a rename or a transfer, not a new repository, and
   carries every mark above kept by name (`first_saw`, `history_read`,
-  `last_head`, `commit_head`, the day's read of `last_full` and `open_alerts`)
+  `deployments_read`, `last_head`, `commit_head`, the day's read of `last_full` and `open_alerts`)
   to the new name, keeping one the new name already has, and says so:
   `repository renamed; -migrate removes the rows both names hold`. Without it
   a repository renamed before the next listing is read as a new one under its
@@ -247,7 +251,7 @@ Fifteen things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the seventeen cost only quota, because what is collected again is keyed by
+Eight of the eighteen cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
@@ -279,7 +283,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the seventeen. Its points reach [the
+A run with `-card-only` writes none of the eighteen. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.
@@ -310,7 +314,7 @@ persistent path:
 
 Beside `state_file`, as `<name>-cache.bin`, is what a sweep learned about GitHub
 that makes the next one cheap. There is nothing to configure: its place is the
-state file's. It holds five things:
+state file's. It holds six things:
 
 - the [conditional cache](https://docs.jmrp.io/ghchronicle/api/#etags-and-why-a-304-is-free): every
   answer asked for within twice the longest cadence the configuration runs, and
@@ -326,7 +330,11 @@ state file's. It holds five things:
   pass, whose window overlaps this one's, fetches it again;
 - the [refusals](https://docs.jmrp.io/ghchronicle/api/#a-refusal-is-remembered-too), each until the
   end of its own day;
-- the page sizes the `totals` family gave the pull request query.
+- the page sizes the `totals` family gave the pull request query;
+- the repositories whose last answer said they have never deployed, which the
+  `deployments` family asks without their statuses, five to a point rather
+  than a point each; lost, each of them is asked with its statuses once, a
+  point each.
 
 The first four used to live in the process, and every restart paid for them
 again. Measured on the author's service on 2026-09-26, the first 38 minutes
@@ -1079,7 +1087,7 @@ the same membership.
 | `audience`  | `traffic`      | `6h`    | the fourteen-day window is rewritten whole each time, so a missed sweep repairs itself on the next one                                                                                                                                                                                                                                                               |
 | `ci`        | `actions`      | `15m`   | a workflow run is over in minutes, and its queue time is only worth watching while it is happening                                                                                                                                                                                                                                                                   |
 | `ci`        | `artifacts`    | `1h`    | artifacts appear with the run that made them and expire on a scale of days                                                                                                                                                                                                                                                                                           |
-| `ci`        | `deployments`  | `30m`   | the surface a delivery dashboard reads, and the newest page is one GraphQL point per five repositories, which brought up to four new rows a pass measured, so the half hour costs little                                                                                                                                                                             |
+| `ci`        | `deployments`  | `30m`   | the surface a delivery dashboard reads, and a pass is one GraphQL point per repository that has deployed, whose statuses ride along, and one per five that never have, which brought up to four new rows a pass measured, so the half hour costs little                                                                                                                                                                             |
 | `ci`        | `joblogs`      | `0`     | off until asked for by name: it is text rather than a measurement, it costs a request per failure, and it only makes sense with a log store attached                                                                                                                                                                                                                 |
 | `collector` | `ratelimit`    | `15m`   | free, and worth having at the resolution of the busiest family                                                                                                                                                                                                                                                                                                       |
 | `feeds`     | `activity`     | `15m`   | the repository log holds a hundred entries, which covered twenty-six hours on the busiest repository measured, and a pass is one or two conditional requests per repository, which answered a free 304 to 2,320 of 2,356 measured                                                                                                                                    |

@@ -337,7 +337,10 @@ recorrer entera la lista de estrellas, y se lee entero el historial diario de
 estrellas de cada repositorio, una página por cada treinta semanas de su vida.
 `achievements` recorre enteras las pull requests fusionadas de la cuenta para
 su recuento de coautorías, que fueron 35 consultas y 23,7 MB en una cuenta con
-2.315. Y sin [fichero de caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado)
+2.315. Desde 2.12.0 los despliegues de cada repositorio se recorren hasta el
+final de la lista con sus estados, un punto de GraphQL por cada página de cien,
+uno para un repositorio sin ninguno, unos 102 puntos en una cuenta con 3.532
+despliegues en 73 repositorios. Y sin [fichero de caché](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado)
 junto al estado, nada se pregunta con un ETag, así que ninguna respuesta es un
 304 gratis. En una cuenta pequeña son un puñado de llamadas; en una cuenta con
 muchas estrellas, repositorios antiguos o una historia larga, guárdalo en

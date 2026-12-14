@@ -64,7 +64,7 @@ func TestEveryRepositoryKeyOfTheStateIsCarried(t *testing.T) {
 			t.Errorf("notByName names %s, which State no longer has", listed)
 		}
 	}
-	want := []string{"first_saw", "history_read", "last_head", "commit_head", "open_alerts", "last_full/actions", "last_full/issues"}
+	want := []string{"first_saw", "history_read", "deployments_read", "last_head", "commit_head", "open_alerts", "last_full/actions", "last_full/issues"}
 	if !slices.Equal(carried, want) {
 		t.Errorf("Rename said it carried %v, want %v", carried, want)
 	}

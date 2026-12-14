@@ -2542,7 +2542,10 @@ remembers when it last did. The full stargazer walk is done again, and every
 repository's daily star history is read whole, a page per thirty weeks of its
 life. `achievements` walks the account's merged pull requests whole for its
 co-authored count, which was 35 queries and 23.7 MB on an account with 2,315
-of them. And with no [cache file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it)
+of them. Since 2.12.0 every repository's deployments are walked to the end of
+the list with their statuses, a GraphQL point per page of a hundred, one for a
+repository with none, about 102 points on an account with 3,532 deployments in
+73 repositories. And with no [cache file](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it)
 beside the state, nothing is asked with an ETag, so no answer is a free 304. On
 a small account that is a handful of calls; on an account with many stars, old
 repositories or a long history, cache it.

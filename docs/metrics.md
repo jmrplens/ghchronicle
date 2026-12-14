@@ -2041,7 +2041,7 @@ guessed at, so a good part of the rows carry no link.
 | `gh_rule_failure`         | dated, when pushed                      | `result`, `ref_type`, `actor`, `source`, `ruleset_id`, `rule_type`          | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_name`, `url`                                                                                                                                                                                                                                                                                                                                                                                     |
 | `gh_branch_protection`    | daily                                   | `pattern`                                                                   | `rules`, `admin_enforced`, `allows_deletions`, `allows_force_pushes`, `blocks_creations`, `dismisses_stale_reviews`, `requires_approving_reviews`, `required_reviews`, `requires_code_owner_reviews`, `requires_commit_signatures`, `requires_conversation_resolution`, `requires_linear_history`, `requires_status_checks`, `requires_strict_status_checks`, `required_checks`, `requires_deployments`, `restricts_pushes`, `restricts_review_dismissals`, `url` |
 | `gh_branch`               | daily                                   | `branch`, `is_default`                                                      | `branches`, `oid`, `days_since_commit`                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `gh_deployment`           | dated, when the deployment was created  | `deployment`, `environment`, `task`                                         | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_live`, `url`                                                                                                                                                                                                                                                                             |
+| `gh_deployment`           | dated, when the deployment was created  | `deployment`, `environment`, `task`                                         | `outcome`, `deployments`, `deployment_state`, `success`, `superseded`, `creator`, `commit`, `ref`, `log_url`, `environment_url`, `run_id`, `seconds_to_status`, `seconds_waiting`, `seconds_queued`, `seconds_running`, `seconds_live`, `url`                                                                                                                                                                                                                     |
 | `gh_policy_file`          | dated, when the path last changed       | `file` (dependabot, codeowners, security, funding)                          | `present`, `bytes`, `changes`, `path`, `blocks`, `ecosystems`, `url`                                                                                                                                                                                                                                                                                                                                                                                              |
 | `gh_dependabot_ecosystem` | dated, when dependabot.yml last changed | `ecosystem`, `interval`                                                     | `blocks`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_environment`          | daily                                   | `environment`                                                               | `environments`, `days_since_change`, `age_days`, `protection_rules`, `has_branch_policy`, `protected_branches`, `custom_branch_policies`, `can_admins_bypass`, `url`                                                                                                                                                                                                                                                                                              |
@@ -2070,6 +2070,23 @@ shows on every site under it: on 2026-12-14 the account site's certificate here
 was `bad_authz`, a state GitHub does not renew from, with 29 days left, and
 ten project sites said the same. `status` is written only when GitHub sends it,
 which it did only for the account site.
+
+A `gh_deployment` is read with its statuses since 2.12.0, oldest first,
+statuses of one second in the order a deployment goes through them.
+`seconds_to_status` runs from its creation to the first status that concluded
+it, SUCCESS, FAILURE or ERROR, and is split into `seconds_waiting`, the time
+the environment's rules held it, reviewers or a wait timer; `seconds_queued`,
+the time it then waited for a runner; and `seconds_running`. Once it has
+concluded, a phase it never went through is 0; while it is pending, only a phase
+that ended is written. `seconds_live` is still the time until its latest status,
+INACTIVE, when the next deployment replaced it. Measured on 2026-12-14 over the
+newest hundred of three repositories: a median of 1 second waiting, 3 queued
+and 41 running. GitHub serves a superseded deployment older than 90 days with
+its INACTIVE status alone, so such a deployment has a time to status only if a
+pass read it within its first 90 days, and no phase: of the 1,428 successful
+deployments stored here without one on 2026-12-14, the statuses GitHub still
+served gave 127 one, which the first pass after the upgrade writes, since it
+walks every repository's whole list once.
 
 Webhooks fail silently. Measured, one hook had been answering 403 for
 seventy-eight of its last hundred deliveries and nothing anywhere said so.

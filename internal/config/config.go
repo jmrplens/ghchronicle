@@ -768,7 +768,7 @@ var defaultEvery = map[string]family{
 	},
 	"deployments": {
 		every: 30 * time.Minute, group: "ci",
-		why: "the surface a delivery dashboard reads, and the newest page is one GraphQL point per five repositories, which brought up to four new rows a pass measured, so the half hour costs little",
+		why: "the surface a delivery dashboard reads, and a pass is one GraphQL point per repository that has deployed, whose statuses ride along, and one per five that never have, which brought up to four new rows a pass measured, so the half hour costs little",
 	},
 	"policyfiles": {
 		every: 24 * time.Hour, group: "repos",

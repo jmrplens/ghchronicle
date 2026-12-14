@@ -64,6 +64,8 @@ const (
 	deliveryForcePush    = "Force push"
 	deliveryBypassActors = "Bypass actors"
 	deliveryTimeToStatus = "To status"
+	deliveryTimeWaited   = "Waited"
+	deliveryTimeQueued   = "Queued"
 	deliveryTimeLive     = "Live for"
 )
 
@@ -770,7 +772,10 @@ func deploymentsES(b *builder, dp string) (targets []Target, tf []any) {
 		return append(b.tmRepo(500), b.tm("environment", 50), b.tm("outcome", 10))
 	}
 	targets, tf = esTbl(dp, append(keys(), b.tmURL()),
-		[]any{b.mCount(), b.mPct("seconds_to_status", 50), b.mPct("seconds_live", 50)},
+		[]any{
+			b.mCount(), b.mPct("seconds_to_status", 50), b.mPct("seconds_waiting", 50),
+			b.mPct("seconds_queued", 50), b.mPct("seconds_live", 50),
+		},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{"environment.keyword", "Environment"},
@@ -778,6 +783,8 @@ func deploymentsES(b *builder, dp string) (targets []Target, tf []any) {
 			{inventoryURLTerm, "Link"},
 			{"n", "Deployments"},
 			{"s", deliveryTimeToStatus},
+			{"w", deliveryTimeWaited},
+			{"q", deliveryTimeQueued},
 			{"l", deliveryTimeLive},
 		}, []string{ESF})
 	live := b.tm("environment_url", 1, "_key", "desc")
@@ -808,6 +815,11 @@ func deploymentsToEnvironments(b *builder) []Panel {
 	deploys := `SELECT environment AS "Environment", COUNT(*) AS "Deployments",` +
 		` repo AS "Repository",` +
 		` median(CAST(seconds_to_status AS DOUBLE)) AS "To status",` +
+		// Both read from the deployment's own statuses since 2.12.0, and
+		// written on every deployment that concluded, 0 for a phase it never
+		// went through, so the columns are there from the first pass.
+		` median(CAST(seconds_waiting AS DOUBLE)) AS "Waited",` +
+		` median(CAST(seconds_queued AS DOUBLE)) AS "Queued",` +
 		` median(CAST(seconds_live AS DOUBLE)) AS "Live for",` +
 		` SUM(CASE WHEN success THEN 1 ELSE 0 END) AS "Successes",` +
 		// outcome is a field: a deployment is pending before it is anything
@@ -850,6 +862,8 @@ func deploymentsToEnvironments(b *builder) []Panel {
 				promTbl(fmt.Sprintf("sum by (full_name, repo, environment) (increase(github_deployments_total{%s}[$__range]))", PF), "A"),
 				promTbl(fmt.Sprintf("avg by (full_name, repo, environment) (github_deployments_seconds_to_status_mean{%s})", PF), "B"),
 				promTbl(fmt.Sprintf("avg by (full_name, repo, environment) (github_deployments_seconds_live_mean{%s})", PF), "C"),
+				promTbl(fmt.Sprintf("avg by (full_name, repo, environment) (github_deployments_seconds_waiting_mean{%s})", PF), "F"),
+				promTbl(fmt.Sprintf("avg by (full_name, repo, environment) (github_deployments_seconds_queued_mean{%s})", PF), "G"),
 				// An outcome with no deployment in the range is no series at
 				// all, and a query that finds none answers no column: the
 				// zero of every environment keeps the column, as the SQL does.
@@ -862,27 +876,33 @@ func deploymentsToEnvironments(b *builder) []Panel {
 				"repo": "Repository", "environment": "Environment", inventoryValueCol + "A": "Deployments",
 				inventoryValueCol + "B": deliveryTimeToStatus, inventoryValueCol + "C": deliveryTimeLive,
 				inventoryValueCol + "D": "Successes", inventoryValueCol + "E": "Pending",
+				inventoryValueCol + "F": deliveryTimeWaited, inventoryValueCol + "G": deliveryTimeQueued,
 			}, nil),
 
 			Opts: Opts{"sort": "Deployments"},
-			Desc: "To status is the median time the deployment took to report one; Live for " +
-				"the median time it stayed the current one. They are the same subtraction against two " +
-				"different meanings, so each keeps its own field and neither is written over " +
-				"the other. The pending rows are kept on purpose: one deployment on this " +
+			Desc: "To status is the median time the deployment took to report the status that " +
+				"concluded it; Live for the median time it stayed the current one. They are the " +
+				"same subtraction against two different meanings, so each keeps its own field and " +
+				"neither is written over the other. Waited is the time an environment's rules held " +
+				"the deployment, reviewers or a wait timer, and Queued the time it then waited for a " +
+				"runner, both from the deployment's own statuses; a deployment held at an approval " +
+				"that never concluded has neither. The pending rows are kept on purpose: one deployment on this " +
 				"account has been held at an approval for seventy four days, and a filter that " +
 				"hid the states that are not terminal would delete the most interesting row.",
 			PromDesc: sinceStart + " " + lastSweep,
 			// Short headings, so Pending is inside a half-width panel.
 			Overrides: []any{
 				width("Environment", 120), barCell("Deployments", "short", 110),
-				unitOf(deliveryTimeToStatus, "s", 90), unitOf(deliveryTimeLive, "s", 90),
+				unitOf(deliveryTimeToStatus, "s", 90), unitOf(deliveryTimeWaited, "s", 80),
+				unitOf(deliveryTimeQueued, "s", 80), unitOf(deliveryTimeLive, "s", 90),
 				width("Successes", 90), width("Pending", 80),
 				ownerLinkOn("Environment", "the deployments"), linkColumnAs("Live", "Open the environment"),
 			},
 			GR: depGR, GRTF: depGRtf,
 			GRDesc: "Graphite names each row repository and environment from the path and keeps " +
 				"no strings, so the outcome is out of reach there: Successes counts the " +
-				"success flag, and the pending deployments are not told apart. " + grRows,
+				"success flag, and the pending deployments are not told apart. The medians, To status, " +
+				"Waited, Queued and Live for, are the SQL and Elasticsearch stores'. " + grRows,
 			ES: depES, ESTF: depEStf,
 			ESDesc: "In Elasticsearch each outcome is its own row, split by the `outcome` field, " +
 				"rather than a Successes and a Pending column.",

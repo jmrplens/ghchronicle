@@ -721,6 +721,7 @@ func (p *Progress) Restore(s *State) {
 func restoreLearned(s, learned *State) {
 	maps.Copy(s.LastRun, learned.LastRun)
 	maps.Copy(s.FirstSaw, learned.FirstSaw)
+	maps.Copy(s.DeploymentsRead, learned.DeploymentsRead)
 	maps.Copy(s.LastHead, learned.LastHead)
 	maps.Copy(s.CommitHead, learned.CommitHead)
 	maps.Copy(s.LastFull, learned.LastFull)

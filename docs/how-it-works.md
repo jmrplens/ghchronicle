@@ -181,7 +181,7 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ### The state file
 
-`state_file` holds [seventeen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
+`state_file` holds [eighteen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 
@@ -211,8 +211,8 @@ deleting it costs one full-price pass of each family and loses nothing.
 > A [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) runs every family too, because
 > reaching as far back as GitHub allows is the whole point of asking for one,
 > and so does a run drawing [a card](https://docs.jmrp.io/ghchronicle/card/), because every number
-> on the card comes from that one sweep and a family skipped as not due would
-> be a zero on the picture.
+> on the card comes from that one sweep and a family skipped as not due would be
+> a zero on the picture.
 
 ### The brake
 
@@ -692,7 +692,9 @@ tenth. At two years, _Pull requests merged_ read a fifth of what _Pull requests
 merged, ever_ said. Stars and forks were complete, because the first sweep
 walks those to the end anyway, and so were releases, deployments and the
 alerts, because none of those repositories had more than the hundred of each
-that a sweep reads.
+that a sweep reads. Since 2.12.0 the first sweep walks every repository's
+deployments to the end as well, with their statuses, since a sweep reads only
+the newest hundred after it.
 
 ### What it reaches that a sweep does not
 
