@@ -663,6 +663,18 @@ func refilledAfterTheDrop(t *testing.T, sql, earlier string) {
 	refilledAfterTheDrops(t, sql, earlier, 6)
 }
 
+// reshapedCommits is what follows the one DO block that reshapes the commits
+// at the head of sql, which names no table but gh_commit.
+func reshapedCommits(t *testing.T, sql string) string {
+	t.Helper()
+	block, rest, reshaped := strings.Cut(sql, "\n$ghchronicle_reshape$;\n")
+	if !reshaped || !strings.HasPrefix(block, "DO $ghchronicle_reshape$\n") ||
+		strings.Count(block, `"gh_`) != strings.Count(block, `"gh_commit"`) {
+		t.Fatalf("the moves are not followed by the one reshape of commits:\n%.2400s", sql)
+	}
+	return rest
+}
+
 // refilledAfterTheDrops is refilledAfterTheDrop for a file that held
 // earlier and gets comments back. The drops come in the registry's order,
 // and every statement after them is about one of the three tables.
@@ -679,13 +691,7 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 	if !dropped {
 		t.Fatalf("the SQL file does not hold what it held followed by the three drops and the two moves:\n%.1600s", sql)
 	}
-	const reshapeEnd = "\n$ghchronicle_reshape$;\n"
-	block, rest, reshaped := strings.Cut(after, reshapeEnd)
-	if !reshaped || !strings.HasPrefix(block, "DO $ghchronicle_reshape$\n") ||
-		strings.Count(block, `"gh_`) != strings.Count(block, `"gh_commit"`) {
-		t.Fatalf("the moves are not followed by the one reshape of commits:\n%.2400s", after)
-	}
-	after = rest
+	after = reshapedCommits(t, after)
 	const pruneEnd = "\n$ghchronicle_prune$;\n"
 	block, rest, pruned := strings.Cut(after, pruneEnd)
 	if !pruned || !strings.HasPrefix(block, "DO $ghchronicle_prune$\n") ||

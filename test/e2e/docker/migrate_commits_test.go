@@ -5,6 +5,7 @@ package docker
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,9 +50,7 @@ func oldCommits(now time.Time) []sink.Point {
 			"signed": false, "oid": sha + "0000", "headline": "fix: " + sha, "gate": "SUCCESS",
 			"url": "https://github.com/" + sqlStoresLogin + "/hello-world/commit/" + sha,
 		}
-		for k, v := range fields {
-			all[k] = v
-		}
+		maps.Copy(all, fields)
 		return sink.Point{
 			Measurement: "gh_commit", Time: when,
 			Tags: map[string]string{

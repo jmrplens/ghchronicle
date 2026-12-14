@@ -74,7 +74,7 @@ type rule struct {
 	// labelAs names, of a field in labels, the label it is read as when that
 	// is not its own name: a tag a reshape made a field takes a new name in
 	// the stores, since a store that holds the tag column refuses a field of
-	// that name, and keeps its old one here, where the series it labelled
+	// that name, and keeps its old one here, where the series it labeled
 	// would otherwise change name at the upgrade and every panel reading it
 	// lose its history. gh_commit's commit_author is the label author.
 	labelAs map[string]string
