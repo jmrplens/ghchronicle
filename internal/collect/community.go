@@ -157,18 +157,51 @@ func forkRows(nodes []forkNode) []forkRow {
 }
 
 // Same reports whether two forks are one fork: by the fork's id, which
-// neither a rename of the fork nor one of its owner's account changes.
+// neither a rename of the fork nor one of its owner's account changes, and
+// where either lacks one, by who made it and when.
 func (s ForkSeen) Same(o ForkSeen) bool {
-	return s.identity() == o.identity()
+	if s.ID > 0 && o.ID > 0 {
+		return s.ID == o.ID
+	}
+	return s.maker() == o.maker()
 }
 
-// identity is what tells one fork from another: its id, and where an answer
-// named none, who made it and when.
-func (s ForkSeen) identity() string {
-	if s.ID > 0 {
-		return "#" + strconv.FormatInt(s.ID, 10)
-	}
+// maker is who made the fork and when: what told one fork from another before
+// the fork's id was kept, and what a fork remembered without one, by a build
+// before 2.12.0 kept the id, is still matched by.
+func (s ForkSeen) maker() string {
 	return s.By + "@" + strconv.FormatInt(s.CreatedAt.UnixNano(), 10)
+}
+
+// forkSet is forks a pass holds, matched as Same matches them.
+type forkSet struct {
+	byID map[int64]bool
+	// byMaker is every fork by who made it and when, and unnamed those of
+	// them no answer gave an id.
+	byMaker, unnamed map[string]bool
+}
+
+func newForkSet() forkSet {
+	return forkSet{byID: map[int64]bool{}, byMaker: map[string]bool{}, unnamed: map[string]bool{}}
+}
+
+func (w forkSet) add(s ForkSeen) {
+	w.byMaker[s.maker()] = true
+	if s.ID > 0 {
+		w.byID[s.ID] = true
+		return
+	}
+	w.unnamed[s.maker()] = true
+}
+
+// has says whether the set holds the fork: by its id, or by who made it and
+// when where the fork or the one held has no id. A fork remembered without
+// its id and listed with it is the same fork, not one gone and one new.
+func (w forkSet) has(s ForkSeen) bool {
+	if s.ID > 0 {
+		return w.byID[s.ID] || w.unnamed[s.maker()]
+	}
+	return w.byMaker[s.maker()]
 }
 
 // seen is the row as the state file keeps it.
@@ -210,30 +243,31 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 	// memory was written gone after the new one was written listed, two
 	// points of one row of which the store kept the last, the fork GitHub
 	// still counts out of every curve. Nor by who made it: an owner who
-	// renamed the account is the same fork.
-	in := map[string]bool{}
+	// renamed the account is the same fork. Only a fork remembered without
+	// its id, by a build that kept none, is matched by who made it and when.
+	in := newForkSet()
 	if counted != nil {
 		for i := range counted.rows {
-			in[counted.rows[i].seen(nil).identity()] = true
+			in.add(counted.rows[i].seen(nil))
 		}
 	}
 	hidden := func(row *forkRow) *bool {
 		if counted == nil || !counted.whole {
 			return nil
 		}
-		h := !in[row.seen(nil).identity()]
+		h := !in.has(row.seen(nil))
 		return &h
 	}
 
 	var pass ForkPass
-	written := map[string]bool{}
+	written := newForkSet()
 	var seen []ForkSeen
 	add := func(row *forkRow, hide *bool) {
 		s := row.seen(hide)
-		if written[s.identity()] {
+		if written.has(s) {
 			return
 		}
-		written[s.identity()] = true
+		written.add(s)
 		seen = append(seen, s)
 		pass.Points = append(pass.Points, forkPoint(s, repo, true))
 	}
@@ -260,10 +294,10 @@ func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time
 	// renamed the account, is the fork just written, by its id, and the old
 	// names leave the memory with nothing written.
 	for _, m := range f.Memory {
-		if written[m.identity()] {
+		if written.has(m) {
 			continue
 		}
-		written[m.identity()] = true
+		written.add(m)
 		seen = append(seen, m)
 		pass.Gone = append(pass.Gone, m)
 		pass.Points = append(pass.Points, forkPoint(m, repo, false))

@@ -196,3 +196,45 @@ func TestAForkWhoseOwnerRenamedTheAccountIsNotGone(t *testing.T) {
 		}
 	}
 }
+
+// TestAForkRememberedWithoutItsIDIsNotGone: a memory saved by a build that
+// kept no fork's id, as builds of 2.12.0 before the forks were known by their
+// ids saved it, is matched by who made each fork and when, so a pass that
+// lists every one of them writes none gone: written gone, each listed row was
+// overwritten with listed false and forks 0 for a whole forks cadence.
+func TestAForkRememberedWithoutItsIDIsNotGone(t *testing.T) {
+	t.Parallel()
+	f := forkFixture(t, false, false)
+	first, err := Forks{Counted: counted(t, true)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil || len(first.Memory) == 0 {
+		t.Fatalf("the first pass remembered %v, %v", first.Memory, err)
+	}
+	var memory []ForkSeen
+	for _, m := range first.Memory {
+		if m.ID == 0 {
+			t.Fatalf("the fixture's fork %s has no id, so this test proves nothing", m.FullName)
+		}
+		m.ID, m.ByID = 0, 0
+		memory = append(memory, m)
+	}
+	pass, err := Forks{Counted: counted(t, true), Memory: memory}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Gone) != 0 {
+		t.Errorf("%d forks remembered without their ids were written gone: %+v", len(pass.Gone), pass.Gone)
+	}
+	for _, p := range pass.Points {
+		if p.Fields["listed"] != true {
+			t.Errorf("a fork was written unlisted: %v", p.Fields)
+		}
+	}
+	if len(pass.Memory) != len(first.Memory) {
+		t.Errorf("the memory holds %d forks, want %d", len(pass.Memory), len(first.Memory))
+	}
+	for _, m := range pass.Memory {
+		if m.ID == 0 {
+			t.Errorf("the memory keeps %s without the id the listing gave", m.FullName)
+		}
+	}
+}
