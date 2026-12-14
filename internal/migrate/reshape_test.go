@@ -730,3 +730,33 @@ func TestAReshapeCutShortIsResumedBeforeTheMoveItWaitsFor(t *testing.T) {
 		t.Errorf("the store was handed %v, want %v", store.order, want)
 	}
 }
+
+// TestAPinnedAuthorAReshapeMadeAFieldHoldsTogether: once a reshape of a later
+// release makes the comment author a field, identity.json no longer lists it,
+// and the pinned 2.6.1 entry, which may not be edited, still names it as the
+// tag that says who wrote a row. The registry's rule takes it, since the plan
+// asks a store the reshape is settled in for the field; a tag no reshape
+// made a field is still refused, and so is one a reshape of the same or an
+// earlier release made one.
+func TestAPinnedAuthorAReshapeMadeAFieldHoldsTogether(t *testing.T) {
+	pinned := Registry[slices.IndexFunc(Registry, func(m Migration) bool { return m.ID == comments })]
+	tags, _ := Tags(pinned.Measurement)
+	without := slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return t == "author" })
+	if problems := authorProblems(pinned, without); len(problems) != 1 {
+		t.Errorf("with no reshape of the author, the rule found %v, want it refused", problems)
+	}
+	withEntries(t, commentReshape)
+	if problems := authorProblems(pinned, without); len(problems) > 0 {
+		t.Errorf("the pinned entry whose author a later reshape made a field is refused: %v", problems)
+	}
+	other := pinned
+	other.Author = "user_login"
+	if problems := authorProblems(other, without); len(problems) != 1 {
+		t.Errorf("an author no reshape made a field gave %v, want it refused", problems)
+	}
+	same := commentReshape
+	same.Author = "author"
+	if problems := authorProblems(same, without); len(problems) != 1 {
+		t.Errorf("an author its own release made a field gave %v, want it refused", problems)
+	}
+}

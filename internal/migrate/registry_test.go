@@ -307,15 +307,37 @@ func orderProblems(m Migration) []string {
 // a tag of the measurement.
 func checkAuthor(t *testing.T, m Migration, tags []string) {
 	t.Helper()
+	for _, problem := range authorProblems(m, tags) {
+		t.Error(problem)
+	}
+}
+
+// authorProblems is checkAuthor's rule. The author is a tag of the
+// measurement, or one a reshape of a later release made a field: a pinned
+// entry names the tags of its own release and is never edited, and the plan
+// asks a store the reshape is settled in for that field instead (askedAs).
+func authorProblems(m Migration, tags []string) []string {
+	var out []string
 	mixed := slices.ContainsFunc(m.Families, run.PerRepository) &&
 		slices.ContainsFunc(m.Families, func(f string) bool { return !run.PerRepository(f) })
 	if mixed != (m.Author != "") {
-		t.Errorf("%s: author %q; a measurement an account-wide family writes beside a per-repository one "+
-			"names the tag that says who wrote a row, and only such a measurement", m.ID, m.Author)
+		out = append(out, fmt.Sprintf("%s: author %q; a measurement an account-wide family writes beside a "+
+			"per-repository one names the tag that says who wrote a row, and only such a measurement", m.ID, m.Author))
 	}
-	if m.Author != "" && !slices.Contains(tags, m.Author) {
-		t.Errorf("%s: author tag %q is not a tag of %s", m.ID, m.Author, m.Measurement)
+	if m.Author != "" && !slices.Contains(tags, m.Author) && !reshapedLater(m, m.Author) {
+		out = append(out, fmt.Sprintf("%s: author tag %q is not a tag of %s, nor one a later reshape of it made "+
+			"a field", m.ID, m.Author, m.Measurement))
 	}
+	return out
+}
+
+// reshapedLater says a Reshape entry of a later release than m's made the tag
+// of m's measurement a field.
+func reshapedLater(m Migration, tag string) bool {
+	return slices.ContainsFunc(Registry, func(r Migration) bool {
+		return r.Kind == Reshape && r.Measurement == m.Measurement && compareRelease(r.Release, m.Release) > 0 &&
+			slices.Contains(r.OldTags, tag)
+	})
 }
 
 func TestReleasesCompareAsNumbers(t *testing.T) {
