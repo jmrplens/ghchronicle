@@ -261,6 +261,12 @@ var lokiEvents = map[string]lokiEvent{
 		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", fieldOf(p, "alert_severity"),
 			tagOf(p, "package"), tagOf(p, "full_name"), tagOf(p, "ecosystem"), fieldOf(p, "alert_state"))
 	}},
+	// Named by what leaked and never by where: the line carries every tag
+	// and field of the row, none of which is the secret or its location.
+	"gh_secret_scanning_alert_item": {kind: "secret_alert", family: "security", message: func(p Point) string {
+		return fmt.Sprintf("%s secret alert in %s, state %s, validity %s", fieldOf(p, "secret_name"),
+			tagOf(p, "full_name"), fieldOf(p, "alert_state"), fieldOf(p, "validity"))
+	}},
 	// An advisory is an event when it is published or closed. The rows of
 	// one still in triage or a draft are a daily snapshot, the same row
 	// rewritten through the day, and a line for each would say every day

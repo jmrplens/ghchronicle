@@ -17,6 +17,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -246,6 +247,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
 	assertDiscussionsSayWhetherTheyTakeAnAnswer(t, points)
+	assertNoSecretLeftGitHub(t, points, gh.Requests(), filepath.Join(dir, "points.jsonl"))
 	assertAchievementProgressAgreesWithThePage(t, points, out)
 	assertStateRecordsTheSweep(t, readState(t, filepath.Join(dir, "state.json")))
 
@@ -1184,4 +1186,49 @@ func truncate(b []byte) string {
 		return string(b[:2000]) + "..."
 	}
 	return string(b)
+}
+
+// assertNoSecretLeftGitHub holds the secret scanning alerts to what reaches a
+// store: every list request hid the secret, which the fake sends otherwise,
+// the file holds neither it nor where the alert was found, and both alerts
+// were written, the one in two places counted from its locations.
+func assertNoSecretLeftGitHub(t *testing.T, points []point, reqs []recorded, file string) {
+	t.Helper()
+	asked := 0
+	for _, r := range reqs {
+		if !strings.HasSuffix(r.Path, "/secret-scanning/alerts") {
+			continue
+		}
+		asked++
+		if q, err := url.ParseQuery(r.Query); err != nil || q.Get("hide_secret") != "true" {
+			t.Errorf("%s?%s asked without hide_secret=true", r.Path, r.Query)
+		}
+	}
+	if asked == 0 {
+		t.Error("no secret scanning list was asked")
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{fakegh.Secret, ".env.example", "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", "0d1c2b3a4f5e6d7c8b9a"} {
+		if bytes.Contains(raw, []byte(leak)) {
+			t.Errorf("the points file holds %q, which no store may", leak)
+		}
+	}
+	alerts := map[string]point{}
+	for _, p := range points {
+		if p.Measurement == "gh_secret_scanning_alert_item" && p.Tags["full_name"] == "octocat/hello-world" {
+			alerts[p.Tags["number"]] = p
+		}
+	}
+	if len(alerts) != 2 {
+		t.Fatalf("got %d secret scanning alerts of hello-world, want 2", len(alerts))
+	}
+	if n, _ := alerts["2"].Fields["locations"].(float64); n != 2 {
+		t.Errorf("alert 2 locations = %v, want the two of its list", alerts["2"].Fields["locations"])
+	}
+	if alerts["1"].Fields["alert_state"] != "resolved" || alerts["1"].Fields["resolution"] != "revoked" {
+		t.Errorf("alert 1 = %v", alerts["1"].Fields)
+	}
 }

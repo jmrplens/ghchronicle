@@ -889,7 +889,7 @@
     },
     {
       "name": "security",
-      "description": "Dependabot alerts and code scanning",
+      "description": "Dependabot, code scanning and secret scanning alerts",
       "families": [
         "advisories",
         "analyses",

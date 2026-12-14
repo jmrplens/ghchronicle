@@ -1133,7 +1133,7 @@ func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
 			"release": hour, "external_contribution": hour, "star": hour, "star_given": hour,
 			"pull_request": hour, "review": hour, "issue": hour, "review_thread": hour,
 			"commit": hour, "alert": hour, "advisory": hour, "advisory_reported": hour,
-			"advisory_fix": hour, "code_scanning": hour, "discussion": hour,
+			"advisory_fix": hour, "code_scanning": hour, "discussion": hour, "secret_alert": hour,
 			"workflow_run": quarter, "repo_activity": quarter, "event": quarter, "notification": quarter,
 			"deployment": 90 * time.Minute, "webhook": 7 * time.Hour,
 			"fork": 13 * time.Hour, "package": 13 * time.Hour,

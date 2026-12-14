@@ -636,7 +636,7 @@ var defaultEvery = map[string]family{
 	},
 	"repo": {
 		every: 1 * time.Hour, group: "repos",
-		why: "stars, forks, languages and topics move slowly, and a pass is three REST requests per repository, most of them a free 304, and two GraphQL points per ten repositories",
+		why: "stars, forks, languages and topics move slowly, and a pass is five REST requests per repository, most of them a free 304, and two GraphQL points per ten repositories",
 	},
 	"stars": {
 		every: 1 * time.Hour, group: "audience",
@@ -794,7 +794,7 @@ var groupDescriptions = map[string]string{
 	"repos":     "what each repository is: metadata and releases, live branches, webhooks and environments, governance files, dependencies",
 	"work":      "the work done in them: pull requests, issues and their transitions, commits, discussions, labels and milestones",
 	"ci":        "continuous integration and deployment: runs, jobs, steps, artifacts, caches and deployments",
-	"security":  "Dependabot alerts and code scanning",
+	"security":  "Dependabot, code scanning and secret scanning alerts",
 	"feeds":     "the three feeds GitHub keeps only briefly: the event feed, notifications and each repository's log",
 	"collector": "what the collector has left to spend",
 }

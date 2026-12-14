@@ -12098,11 +12098,11 @@
         "x": 0,
         "y": 454
       },
-      "id": 128,
+      "id": 129,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Alerts still open, from the newest reading of each repository, which is counted by its full name, so two owners' repositories of one name are two. Both are colored by the same thresholds, so one value can be green beside a red one.",
+          "description": "Alerts still open, from the newest reading of each repository, which is counted by its full name, so two owners' repositories of one name are two. All three are colored by the same thresholds, so one value can be green beside a red one. Secret scanning is read from the count each repository's feature row carries, which a repository with the feature off writes as 0.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -12201,6 +12201,44 @@
               {
                 "matcher": {
                   "id": "byName",
+                  "options": "Secret scanning"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        },
+                        {
+                          "color": "red",
+                          "value": 10
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
                   "options": "Dependabot"
                 },
                 "properties": [
@@ -12226,6 +12264,30 @@
                 "matcher": {
                   "id": "byName",
                   "options": "Code scanning"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "match": "null+nan",
+                          "result": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "none open"
+                          }
+                        },
+                        "type": "special"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Secret scanning"
                 },
                 "properties": [
                   {
@@ -12281,6 +12343,12 @@
               "datasource": "${DS_GRAPHITE}",
               "refId": "B",
               "target": "alias(fallbackSeries(sumSeries(keepLastValue(github.code_scanning_alert.*.*.$repo.*.*.open)), removeBelowValue(constantLine(0), 1)), \"Code scanning\")",
+              "textEditor": true
+            },
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "C",
+              "target": "alias(fallbackSeries(sumSeries(keepLastValue(github.security_feature.secret_scanning.*.*.$repo.open_alerts)), removeBelowValue(constantLine(0), 1)), \"Secret scanning\")",
               "textEditor": true
             }
           ],
@@ -13288,6 +13356,236 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
+          "description": "Every secret scanning alert still open, whatever the dashboard range, and every one raised in the range, open ones first, then the newest. Secret is the kind of credential GitHub recognized, Validity whether GitHub's last check found it still working (active), revoked (inactive) or could not tell (unknown), Public whether it was also found leaked outside this repository, and Bypassed whether somebody pushed it past push protection. The secret itself is never asked for, and where it was found, its file, line and commit, is not stored, since in a public history that is a map to a working credential: the link opens the alert, which GitHub shows to the repository's admins alone. Graphite names each row repository, secret type and alert number from the path and keeps the number of places it was found, with no Raised date, Public or Bypassed column: it has no way to list by date, and the secret's name, its state, validity and resolution are text, which Graphite does not keep. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "minWidth": 90
+              },
+              "fieldMinMax": true
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Raised"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "time: YYYY-MM-DD HH:mm"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 135
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Repository"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Validity"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Public"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "red",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "red",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Bypassed"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "red",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "red",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Resolution"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 496
+          },
+          "id": 120,
+          "maxDataPoints": 5000,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "targets": [
+            {
+              "datasource": "${DS_GRAPHITE}",
+              "refId": "A",
+              "target": "removeEmptySeries(aliasByNode(github.secret_scanning_alert_item.*.*.*.$repo.*.locations, 5, 6, 3))",
+              "textEditor": true
+            }
+          ],
+          "title": "Secret scanning alerts",
+          "transformations": [
+            {
+              "id": "reduce",
+              "options": {
+                "includeTimeField": false,
+                "mode": "seriesToRows",
+                "reducers": [
+                  "lastNotNull"
+                ]
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "Field": "Repository, secret type, number",
+                  "Last *": "Locations"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "Repository, secret type, number": 0
+                },
+                "renameByName": {}
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": "${DS_GRAPHITE}",
           "description": "What the repository itself says about the five security_and_analysis keys, which have three states and not two: `unavailable` is GitHub omitting the whole block on a private repository, and that is not `disabled`. Read it against the Security features panel above, where one is the repository's own setting and the other is whether the listing answered at all: a row where the two disagree is the row worth reading. Graphite names each row repository, setting and status from the path, so a setting whose status changed inside the range is two rows, the old status and the new, each with its last reading.",
           "fieldConfig": {
             "defaults": {
@@ -13411,9 +13709,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 496
+            "y": 502
           },
-          "id": 120,
+          "id": 121,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13572,9 +13870,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 496
+            "y": 502
           },
-          "id": 121,
+          "id": 122,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13715,9 +14013,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 508
+            "y": 514
           },
-          "id": 122,
+          "id": 123,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13882,9 +14180,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 508
+            "y": 514
           },
-          "id": 123,
+          "id": 124,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -13958,9 +14256,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 515
+            "y": 521
           },
-          "id": 124,
+          "id": 125,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each advisory, newest first, with its state, severity and summary and a link to it.\n\nGraphite keeps no strings, and an advisory is its state, its severity and its summary.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -13979,9 +14277,9 @@
             "h": 20,
             "w": 24,
             "x": 0,
-            "y": 524
+            "y": 530
           },
-          "id": 125,
+          "id": 126,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each advisory, newest first, with its state, severity and summary and a link to it.\n\nGraphite keeps no strings, and an advisory is its state, its severity and its summary.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -14000,9 +14298,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 544
+            "y": 550
           },
-          "id": 126,
+          "id": 127,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each fix, newest first, with its state and a link to its advisory.\n\nGraphite keeps no strings, and a fix is its state and its title.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -14097,9 +14395,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 553
+            "y": 559
           },
-          "id": 127,
+          "id": 128,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -14167,9 +14465,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 562
+        "y": 568
       },
-      "id": 136,
+      "id": 137,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -14307,9 +14605,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 563
+            "y": 569
           },
-          "id": 129,
+          "id": 130,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -14383,9 +14681,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 567
+            "y": 573
           },
-          "id": 130,
+          "id": 131,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -14444,9 +14742,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 567
+            "y": 573
           },
-          "id": 131,
+          "id": 132,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -14608,9 +14906,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 575
+            "y": 581
           },
-          "id": 132,
+          "id": 133,
           "links": [
             {
               "targetBlank": true,
@@ -14710,9 +15008,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 584
+            "y": 590
           },
-          "id": 133,
+          "id": 134,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -14818,9 +15116,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 592
+            "y": 598
           },
-          "id": 134,
+          "id": 135,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -14965,9 +15263,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 600
+            "y": 606
           },
-          "id": 135,
+          "id": 136,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15041,9 +15339,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 609
+        "y": 615
       },
-      "id": 143,
+      "id": 144,
       "panels": [
         {
           "description": "",
@@ -15055,9 +15353,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 610
+            "y": 616
           },
-          "id": 137,
+          "id": 138,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -15076,9 +15374,9 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 615
+            "y": 621
           },
-          "id": 138,
+          "id": 139,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows each organization with its counts beside one another.\n\nA Graphite table reduces one series to one row, and an organization is a series per count.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -15223,9 +15521,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 620
+            "y": 626
           },
-          "id": 139,
+          "id": 140,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -15299,9 +15597,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 624
+            "y": 630
           },
-          "id": 140,
+          "id": 141,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15360,9 +15658,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 624
+            "y": 630
           },
-          "id": 141,
+          "id": 142,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -15536,9 +15834,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 632
+            "y": 638
           },
-          "id": 142,
+          "id": 143,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -15612,9 +15910,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 642
+        "y": 648
       },
-      "id": 153,
+      "id": 154,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -15646,9 +15944,9 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 643
+            "y": 649
           },
-          "id": 144,
+          "id": 145,
           "interval": "1h",
           "maxDataPoints": 5000,
           "options": {
@@ -15701,9 +15999,9 @@
             "h": 16,
             "w": 8,
             "x": 16,
-            "y": 643
+            "y": 649
           },
-          "id": 145,
+          "id": 146,
           "maxDataPoints": 5000,
           "options": {
             "displayLabels": [],
@@ -15800,9 +16098,9 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 651
+            "y": 657
           },
-          "id": 146,
+          "id": 147,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -15916,9 +16214,9 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 651
+            "y": 657
           },
-          "id": 147,
+          "id": 148,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16012,9 +16310,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 659
+            "y": 665
           },
-          "id": 148,
+          "id": 149,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -16053,9 +16351,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 667
+            "y": 673
           },
-          "id": 149,
+          "id": 150,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the newest notification threads, with their titles and a link to each.\n\nGraphite keeps no strings, and has no way to list by date.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -16182,9 +16480,9 @@
             "h": 9,
             "w": 24,
             "x": 0,
-            "y": 674
+            "y": 680
           },
-          "id": 150,
+          "id": 151,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16253,9 +16551,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 683
+            "y": 689
           },
-          "id": 151,
+          "id": 152,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the stars given by the language of the repository starred.\n\nGitHub detects a repository's language again after the star, so since 2.10.0 the language is a field and not a node of the path, and Graphite keeps no strings.",
             "mode": "markdown"
@@ -16365,9 +16663,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 683
+            "y": 689
           },
-          "id": 152,
+          "id": 153,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -16436,9 +16734,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 692
+        "y": 698
       },
-      "id": 170,
+      "id": 171,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -16462,9 +16760,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 693
+            "y": 699
           },
-          "id": 154,
+          "id": 155,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -16878,9 +17176,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 693
+            "y": 699
           },
-          "id": 155,
+          "id": 156,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17150,9 +17448,9 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 701
+            "y": 707
           },
-          "id": 156,
+          "id": 157,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17250,9 +17548,9 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 712
+            "y": 718
           },
-          "id": 157,
+          "id": 158,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17404,9 +17702,9 @@
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 712
+            "y": 718
           },
-          "id": 158,
+          "id": 159,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17598,9 +17896,9 @@
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 712
+            "y": 718
           },
-          "id": 159,
+          "id": 160,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17748,9 +18046,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 720
+            "y": 726
           },
-          "id": 160,
+          "id": 161,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -17974,9 +18272,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 728
+            "y": 734
           },
-          "id": 161,
+          "id": 162,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18056,9 +18354,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 736
+            "y": 742
           },
-          "id": 162,
+          "id": 163,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18140,9 +18438,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 736
+            "y": 742
           },
-          "id": 163,
+          "id": 164,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18229,9 +18527,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 743
+            "y": 749
           },
-          "id": 164,
+          "id": 165,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18299,9 +18597,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 743
+            "y": 749
           },
-          "id": 165,
+          "id": 166,
           "options": {
             "content": "**Not available from Graphite.** In the InfluxDB dashboard this panel shows the repositories whose configuration changed inside the range.\n\nEach combination is its own path in Graphite, and counting how many paths a repository has is not something the function list does.\n\nEach row of it links to the item on GitHub.",
             "mode": "markdown"
@@ -18428,9 +18726,9 @@
             "h": 12,
             "w": 12,
             "x": 0,
-            "y": 750
+            "y": 756
           },
-          "id": 166,
+          "id": 167,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18586,9 +18884,9 @@
             "h": 12,
             "w": 12,
             "x": 12,
-            "y": 750
+            "y": 756
           },
-          "id": 167,
+          "id": 168,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -18675,9 +18973,9 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 762
+            "y": 768
           },
-          "id": 168,
+          "id": 169,
           "maxDataPoints": 5000,
           "options": {
             "legend": {
@@ -18788,9 +19086,9 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 762
+            "y": 768
           },
-          "id": 169,
+          "id": 170,
           "interval": "1d",
           "maxDataPoints": 5000,
           "options": {
@@ -18835,9 +19133,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 770
+        "y": 776
       },
-      "id": 179,
+      "id": 180,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -18963,9 +19261,9 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 771
+            "y": 777
           },
-          "id": 171,
+          "id": 172,
           "maxDataPoints": 5000,
           "options": {
             "colorMode": "none",
@@ -19160,9 +19458,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 775
+            "y": 781
           },
-          "id": 172,
+          "id": 173,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19385,9 +19683,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 775
+            "y": 781
           },
-          "id": 173,
+          "id": 174,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19539,9 +19837,9 @@
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 791
           },
-          "id": 174,
+          "id": 175,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19694,9 +19992,9 @@
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 791
           },
-          "id": 175,
+          "id": 176,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -19909,9 +20207,9 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 795
+            "y": 801
           },
-          "id": 176,
+          "id": 177,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20021,9 +20319,9 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 802
+            "y": 808
           },
-          "id": 177,
+          "id": 178,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20332,9 +20630,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 812
+            "y": 818
           },
-          "id": 178,
+          "id": 179,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "lg",
@@ -20403,9 +20701,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 821
+        "y": 827
       },
-      "id": 184,
+      "id": 185,
       "panels": [
         {
           "datasource": "${DS_GRAPHITE}",
@@ -20436,9 +20734,9 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 822
+            "y": 828
           },
-          "id": 180,
+          "id": 181,
           "interval": "5m",
           "maxDataPoints": 5000,
           "options": {
@@ -20488,9 +20786,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 822
+            "y": 828
           },
-          "id": 181,
+          "id": 182,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20651,9 +20949,9 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 833
+            "y": 839
           },
-          "id": 182,
+          "id": 183,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",
@@ -20779,9 +21077,9 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 833
+            "y": 839
           },
-          "id": 183,
+          "id": 184,
           "maxDataPoints": 5000,
           "options": {
             "cellHeight": "sm",

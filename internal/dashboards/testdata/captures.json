@@ -210,7 +210,12 @@
         "Fixes sent for advisories",
         "Rules bypassed"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Secret scanning alerts",
+          "why": "added in 2.12.0, after the image was taken; the third value of Open alerts is not in it either"
+        }
+      ]
     },
     {
       "section": "Cost",

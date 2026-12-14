@@ -218,6 +218,9 @@ var ownerOnlyURL = map[string]bool{
 	"gh_branch_protection": true, "gh_traffic": true,
 	"gh_dependabot_alert": true, "gh_dependabot_alert_item": true,
 	"gh_code_scanning_alert": true, "gh_code_scanning_alert_item": true,
+	// A secret scanning alert's page answered an anonymous GET 404 on
+	// 2026-12-14.
+	"gh_secret_scanning_alert_item": true,
 	"gh_ruleset": true, "gh_deployment": true, "gh_environment": true,
 	"gh_star": true, "gh_security_feature": true,
 	// Until it is published, an advisory's page opens for its author and the

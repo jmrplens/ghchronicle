@@ -40,9 +40,9 @@ package dashboards
 // less.
 func advisories(b *builder) []Panel {
 	return []Panel{
-		advisoryTable(b, "Security advisories", "gh_repo_advisory", box{W: 24, H: 9, X: 0, Y: 60}, true),
-		advisoryTable(b, "Advisories reported", "gh_advisory_reported", box{W: 24, H: 20, X: 0, Y: 69}, false),
-		advisoryFixTable(b, box{W: 24, H: 9, X: 0, Y: 89}),
+		advisoryTable(b, "Security advisories", "gh_repo_advisory", box{W: 24, H: 9, X: 0, Y: 66}, true),
+		advisoryTable(b, "Advisories reported", "gh_advisory_reported", box{W: 24, H: 20, X: 0, Y: 75}, false),
+		advisoryFixTable(b, box{W: 24, H: 9, X: 0, Y: 95}),
 	}
 }
 

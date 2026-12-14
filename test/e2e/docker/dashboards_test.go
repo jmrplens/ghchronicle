@@ -826,12 +826,12 @@ var dashboardMissing = map[string]map[int]string{
 		96:  "gh_release_asset.url",
 		97:  "gh_release_asset.url",
 		104: "gh_code_scanning_alert_item.seconds_to_resolve",
-		142: "gh_package.url",
-		143: "gh_gist.url",
-		146: "gh_key",
-		147: "gh_dependency_license",
-		152: "gh_dependency",
-		153: "gh_dependency_change",
+		143: "gh_package.url",
+		144: "gh_gist.url",
+		147: "gh_key",
+		148: "gh_dependency_license",
+		153: "gh_dependency",
+		154: "gh_dependency_change",
 	},
 	"postgres": {
 		7:   "gh_repo_created",
@@ -840,10 +840,10 @@ var dashboardMissing = map[string]map[int]string{
 		31:  "gh_contribution_day_repo",
 		76:  "gh_issue_event",
 		104: "gh_code_scanning_alert_item.seconds_to_resolve",
-		146: "gh_key",
-		147: "gh_dependency_license",
-		152: "gh_dependency",
-		153: "gh_dependency_change",
+		147: "gh_key",
+		148: "gh_dependency_license",
+		153: "gh_dependency",
+		154: "gh_dependency_change",
 	},
 }
 
@@ -1012,39 +1012,39 @@ const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, a
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
-		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		150: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
 		// every sweep whether or not anything failed, so the measurement and
 		// every column of it exist, and a sweep that lost no repository draws
 		// an empty list instead of a planner error.
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		166: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"postgres": {
 		55:  keepsFailingEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
 		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		150: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		166: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"graphite": {
 		55:  keepsFailingEmpty,
 		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
 		104: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
 		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		166: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	// Prometheus lists only the panels that ask for something the exporter
 	// publishes right now and still get nothing. Everything else this dashboard
 	// leaves empty is derived by promNeedsHistory below, because the reason is
 	// the same for all of them and it is a property of the harness.
 	"prometheus": {
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		166: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"elasticsearch": {
 		104: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
 		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		166: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 }
 
