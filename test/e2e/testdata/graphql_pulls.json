@@ -265,6 +265,12 @@
             "milestone": {
               "title": "3.1.0"
             },
+            "status": {
+              "name": "Done",
+              "category": {
+                "key": "completed"
+              }
+            },
             "closedByPullRequestsReferences": {
               "totalCount": 1,
               "nodes": [
@@ -300,6 +306,12 @@
               "nodes": []
             },
             "milestone": null,
+            "status": {
+              "name": "In progress",
+              "category": {
+                "key": "started"
+              }
+            },
             "closedByPullRequestsReferences": {
               "totalCount": 0,
               "nodes": []

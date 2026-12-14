@@ -662,8 +662,10 @@ func stillOpen(b *builder) []Panel {
 	// reachable by unit from any panel, only counted. `label_names` is the
 	// field the collector writes for what the issue is about, which is what
 	// decides whether an old open issue is a bug or a wish.
+	// Status is the issue's place in the repository's issue statuses, the
+	// newest row's like everything else here: GitHub keeps no history of it.
 	openIssues := `SELECT x.number AS "Number", x.seconds_open AS "Open for", x.repo AS "Repository",` +
-		` x.author AS "Author", x.comments AS "Comments",` +
+		` x.status AS "Status", x.author AS "Author", x.comments AS "Comments",` +
 		` x.label_names AS "Labels", f.fork AS "Fork", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
 		" FROM gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
@@ -712,13 +714,14 @@ func stillOpen(b *builder) []Panel {
 	openIssuesES, openIssuesEStf := esTbl("gh_issue",
 		slices.Concat(b.tmRepoBy(50, issueAge), []any{
 			b.tmBy("number", openLongest, issueAge), b.tm("url", 1), b.tm("author", 1),
-			b.tmNewest("label_names", issueAge),
+			b.tmNewest("status", issueAge), b.tmNewest("label_names", issueAge),
 		}),
 		[]any{issueAge, b.mMax("comments")},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{flowNumberTerm, "Number"},
 			{"url.keyword", "Link"},
+			{"status.keyword", "Status"},
 			{flowAuthorTerm, "Author"},
 			{"label_names.keyword", "Labels"},
 			{"s", flowOpenAge},
@@ -784,11 +787,14 @@ func stillOpen(b *builder) []Panel {
 			Desc: "The same question for issues: what is still open and for how long, the " +
 				"twenty-five open longest, the longest first. Labels " +
 				"is what the issue was filed as, so an old one reads as a bug nobody fixed " +
-				"or a wish nobody granted. Each issue is read from its newest row, so one " +
+				"or a wish nobody granted. Status is the issue's status in the repository's " +
+				"issue statuses as of its newest row, since GitHub keeps no history of it: " +
+				"(none) when it has none, and (unavailable) on a server without issue statuses. " +
+				"Each issue is read from its newest row, so one " +
 				"closed inside the range is not here any more. " + archivedLeftOut +
 				" A fork's issues stay, and Fork says which they are.",
 			Overrides: []any{
-				unitOf(flowOpenAge, "s", 130), width("Number", 80),
+				unitOf(flowOpenAge, "s", 130), width("Number", 80), width("Status", 110),
 				width("Comments", 110), width("Labels", 160), width("Fork", 70),
 				linkOn("Number"),
 			},
