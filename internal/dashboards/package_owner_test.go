@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -24,35 +25,11 @@ func TestEveryPackageTableNamesItsOwner(t *testing.T) {
 			if p["type"] != "table" {
 				continue // a store that cannot answer the panel says why in its text
 			}
-			targets := targetList(p)
-			for _, raw := range targets {
+			for _, raw := range targetList(p) {
 				target, _ := raw.(map[string]any)
 				checked++
-				switch store.Name {
-				case "influxdb", "postgres":
-					sql, _ := target["rawSql"].(string)
-					if !strings.Contains(sql, `AS "Owner"`) {
-						t.Errorf("%s: %q selects no Owner:\n%s", store.Name, title, sql)
-					}
-				case "prometheus":
-					expr, _ := target["expr"].(string)
-					if !strings.Contains(expr, "by (user, ") {
-						t.Errorf("%s: %q does not keep the owner apart: %s", store.Name, title, expr)
-					}
-				case "graphite":
-					expr, _ := target["target"].(string)
-					p := &exprParser{t: t, s: expr}
-					var found []string
-					names := graphiteNodeTags(parseGraphiteCall(p), &found)
-					if !slices.Contains(names, "user") || !slices.Contains(names, "package") {
-						t.Errorf("%s: %q names its rows by %v, which does not keep two owners' "+
-							"packages of one name apart: %s", store.Name, title, names, expr)
-					}
-				case "elasticsearch":
-					tf := asJSON(t, p["transformations"])
-					if !strings.Contains(tf, `"user":"Owner"`) && !strings.Contains(tf, `"user.keyword":"Owner"`) {
-						t.Errorf("%s: %q draws no Owner from user: %s", store.Name, title, tf)
-					}
+				if missing := ownerMissing(t, store.Name, p, target); missing != "" {
+					t.Errorf("%s: %q %s", store.Name, title, missing)
 				}
 			}
 		}
@@ -62,20 +39,58 @@ func TestEveryPackageTableNamesItsOwner(t *testing.T) {
 	}
 }
 
+// ownerMissing says how one query of a package table fails to name the
+// owner, in the terms of its store, or nothing when it names it.
+func ownerMissing(t *testing.T, store string, p, target map[string]any) string {
+	t.Helper()
+	switch store {
+	case "influxdb", "postgres":
+		if sql, _ := target["rawSql"].(string); !strings.Contains(sql, `AS "Owner"`) {
+			return "selects no Owner:\n" + sql
+		}
+	case "prometheus":
+		if expr, _ := target["expr"].(string); !strings.Contains(expr, "by (user, ") {
+			return "does not keep the owner apart: " + expr
+		}
+	case "graphite":
+		expr, _ := target["target"].(string)
+		var found []string
+		names := graphiteNodeTags(parseGraphiteCall(&exprParser{t: t, s: expr}), &found)
+		if !slices.Contains(names, "user") || !slices.Contains(names, "package") {
+			return fmt.Sprintf("names its rows by %v, which does not keep two owners' "+
+				"packages of one name apart: %s", names, expr)
+		}
+	case "elasticsearch":
+		tf := asJSON(t, p["transformations"])
+		if !strings.Contains(tf, `"user":"Owner"`) && !strings.Contains(tf, `"user.keyword":"Owner"`) {
+			return "draws no Owner from user: " + tf
+		}
+	}
+	return ""
+}
+
 // accountKeys is one key of each shape the keys family writes (Keys.Collect
 // in internal/collect/profile.go): an SSH key used, one never used, a GPG key
 // with no expiry and an SSH signing key, which GitHub serves no last use for.
 // What each carries beside `keys` and `age_days` is what decides whether a
 // table built from one field has a row for it.
 var accountKeys = []sink.Point{
-	{Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh", "key": "laptop"},
-		Fields: map[string]any{"keys": 1.0, "age_days": 400.0, "days_since_use": 2.0}},
-	{Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh", "key": "spare"},
-		Fields: map[string]any{"keys": 1.0, "age_days": 900.0, "never_used": 1.0}},
-	{Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "gpg", "key": "3AA5C34371567BD2"},
-		Fields: map[string]any{"keys": 1.0, "age_days": 700.0, "emails": 1.0}},
-	{Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh_signing", "key": "signer"},
-		Fields: map[string]any{"keys": 1.0, "age_days": 30.0}},
+	{
+		Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh", "key": "laptop"},
+		Fields: map[string]any{"keys": 1.0, "age_days": 400.0, "days_since_use": 2.0},
+	},
+	{
+		Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh", "key": "spare"},
+		Fields: map[string]any{"keys": 1.0, "age_days": 900.0, "never_used": 1.0},
+	},
+	{
+		Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "gpg", "key": "3AA5C34371567BD2"},
+		Fields: map[string]any{"keys": 1.0, "age_days": 700.0, "emails": 1.0},
+	},
+	{
+		Measurement: "gh_key", Tags: map[string]string{"user": "octocat", "kind": "ssh_signing", "key": "signer"},
+		Fields: map[string]any{"keys": 1.0, "age_days": 30.0},
+	},
 }
 
 // TestEveryAccountKeyHasARowWhereTheTableSaysSo is the Account keys table,

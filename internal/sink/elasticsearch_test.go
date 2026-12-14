@@ -94,7 +94,7 @@ func TestElasticsearchTellsInstantsApartToTheNanosecond(t *testing.T) {
 	if esID(task(at)) == esID(task(at.Add(time.Nanosecond))) {
 		t.Error("two tasks one nanosecond apart share an _id, so Elasticsearch keeps one of them")
 	}
-	if esID(task(at)) != esID(task(at)) {
+	if read, again := task(at), task(at); esID(read) != esID(again) {
 		t.Error("one task read twice is two documents")
 	}
 }
