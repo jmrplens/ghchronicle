@@ -6,6 +6,7 @@
     "html_url": "https://github.com/octocat/hello-world/releases/tag/v1.2.0",
     "draft": false,
     "prerelease": false,
+    "immutable": true,
     "created_at": "@DAYS_AGO_32@T09:00:00Z",
     "published_at": "@DAYS_AGO_32@T09:30:00Z",
     "assets": [
@@ -20,6 +21,7 @@
     "html_url": "https://github.com/octocat/hello-world/releases/tag/v1.3.0-rc1",
     "draft": false,
     "prerelease": true,
+    "immutable": false,
     "created_at": "@DAYS_AGO_10@T09:00:00Z",
     "published_at": "@DAYS_AGO_10@T09:05:00Z",
     "assets": []

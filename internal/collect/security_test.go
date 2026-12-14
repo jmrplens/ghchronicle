@@ -335,6 +335,7 @@ func TestSecurityDisabledFeaturesAreRecordedNotFailed(t *testing.T) {
 	f := newFixtureServer(t)
 	f.status("/repos/octocat/hello-world/dependabot/alerts", 403, "Dependabot alerts are disabled for this repository.")
 	f.status("/repos/octocat/hello-world/code-scanning/alerts", 404, "no analysis found")
+	f.status("/repos/octocat/hello-world/secret-scanning/alerts", 404, "Secret scanning is disabled on this repository.")
 
 	points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
@@ -342,8 +343,8 @@ func TestSecurityDisabledFeaturesAreRecordedNotFailed(t *testing.T) {
 	}
 	checkPoints(t, points)
 	features := only(t, points, "gh_security_feature")
-	if len(features) != 2 || len(points) != 2 {
-		t.Errorf("got %v, want only the two feature points", measurements(points))
+	if len(features) != 3 || len(points) != 3 {
+		t.Errorf("got %v, want only the three feature points", measurements(points))
 	}
 	for _, p := range features {
 		if p.Fields["enabled"] != false || fieldInt(t, p, "open_alerts") != 0 {
@@ -357,6 +358,7 @@ func TestSecurityDisabledFeaturesAreRecordedNotFailed(t *testing.T) {
 	for _, path := range []string{
 		"/repos/octocat/hello-world/dependabot/alerts",
 		"/repos/octocat/hello-world/code-scanning/alerts",
+		"/repos/octocat/hello-world/secret-scanning/alerts",
 	} {
 		if n := len(f.calls(path)); n != 1 {
 			t.Errorf("%s was called %d times, want 1", path, n)
@@ -1217,6 +1219,28 @@ func TestAPastDatedRowSaysTheSameThingWheneverItIsCollected(t *testing.T) {
 		if first[i] != later[i] {
 			t.Errorf("a row dated in the past moved with the clock:\n at the time %s\nthree days later %s",
 				first[i], later[i])
+		}
+	}
+}
+
+// TestDependabotVersionRequirement writes what the manifest asks for beside
+// the vulnerable range, when GitHub sends it, and nothing when it does not.
+func TestDependabotVersionRequirement(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.file("/repos/octocat/hello-world/dependabot/alerts", "dependabot_alerts.json")
+	points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for number, want := range map[string]any{"3": "v0.17.0", "1": "= 2.31.0", "2": nil} {
+		p := find(t, points, "gh_dependabot_alert_item", map[string]string{"number": number})
+		got, ok := p.Fields["version_requirement"]
+		switch {
+		case want == nil && ok:
+			t.Errorf("alert %s version_requirement = %v, which GitHub did not send", number, got)
+		case want != nil && got != want:
+			t.Errorf("alert %s version_requirement = %v, want %v", number, got, want)
 		}
 	}
 }

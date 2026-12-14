@@ -17,6 +17,8 @@ func TestRepoCoreSnapshot(t *testing.T) {
 	f.file("/repos/octocat/hello-world/community/profile", "repo_community.json")
 	f.file("/repos/octocat/hello-world/topics", "repo_topics.json")
 	f.file("/repos/octocat/hello-world/releases", "releases.json")
+	f.file("/repos/octocat/hello-world/private-vulnerability-reporting", "private_vulnerability_reporting.json")
+	f.file("/repos/octocat/hello-world/immutable-releases", "immutable_releases.json")
 
 	points, err := RepoCore{}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
@@ -152,6 +154,10 @@ func checkReleasePublications(t *testing.T, points []sink.Point) {
 		if p.Fields["prerelease"] != want.prerelease {
 			t.Errorf("%s prerelease = %v, want the field %v", want.tag, p.Fields["prerelease"], want.prerelease)
 		}
+		// Written false as well as true: GitHub sends it on every release.
+		if p.Fields["immutable"] != !want.prerelease {
+			t.Errorf("%s immutable = %v, want the field %v", want.tag, p.Fields["immutable"], !want.prerelease)
+		}
 		// Every row here is a release that is not a draft, so the tag would
 		// hold the same value on all of them and only deepen the path.
 		if draft, ok := p.Tags["draft"]; ok {
@@ -257,8 +263,21 @@ func TestAReleaseWithoutAPageWritesNoURL(t *testing.T) {
 func checkSecuritySettings(t *testing.T, points []sink.Point) {
 	t.Helper()
 	settings := only(t, points, "gh_security_setting")
-	if len(settings) != 5 {
-		t.Fatalf("got %d security settings, want the five keys GitHub sends", len(settings))
+	if len(settings) != 7 {
+		t.Fatalf("got %d security settings, want the five keys GitHub sends and the two endpoints", len(settings))
+	}
+	reporting := find(t, points, "gh_security_setting", map[string]string{"setting": "private_vulnerability_reporting"})
+	if reporting.Tags["status"] != "enabled" || reporting.Fields["enabled"] != true {
+		t.Errorf("private vulnerability reporting = %v %v", reporting.Tags, reporting.Fields)
+	}
+	immutable := find(t, points, "gh_security_setting", map[string]string{"setting": "immutable_releases"})
+	if immutable.Tags["status"] != "disabled" || immutable.Fields["enabled"] != false || immutable.Fields["enforced_by_owner"] != false {
+		t.Errorf("immutable releases = %v %v", immutable.Tags, immutable.Fields)
+	}
+	for _, p := range settings {
+		if _, ok := p.Fields["enforced_by_owner"]; ok && p.Tags["setting"] != "immutable_releases" {
+			t.Errorf("%s carries enforced_by_owner, which only the immutable releases row has", p.Tags["setting"])
+		}
 	}
 	on := find(t, points, "gh_security_setting", map[string]string{"setting": "secret_scanning_push_protection"})
 	if on.Tags["status"] != "enabled" || on.Fields["enabled"] != true {
@@ -383,8 +402,13 @@ func TestRepoCorePrivateRepositoryHasNoSecurityBlock(t *testing.T) {
 	}
 	checkPoints(t, points)
 	settings := only(t, points, "gh_security_setting")
-	if len(settings) != 5 {
-		t.Fatalf("got %d security settings, want all five even where the block is absent", len(settings))
+	if len(settings) != 7 {
+		t.Fatalf("got %d security settings, want all seven even where the block is absent", len(settings))
+	}
+	// GitHub serves private vulnerability reporting on a public repository
+	// alone, so a private one is not asked.
+	if n := len(f.calls("/repos/octocat/hello-world/private-vulnerability-reporting")); n != 0 {
+		t.Errorf("private vulnerability reporting was asked %d times of a private repository", n)
 	}
 	for _, p := range settings {
 		if p.Tags["status"] != "unavailable" || p.Fields["enabled"] != false {
@@ -496,5 +520,144 @@ func TestRepoCoreAsksAForkForItsCommunityProfileOnceADay(t *testing.T) {
 	}
 	if n := len(f.calls(profile)); n != 2 {
 		t.Errorf("after a day the community profile was asked %d times in total, want 2", n)
+	}
+}
+
+// TestSecuritySettingsReportingAndImmutable pins the two settings that are
+// endpoints of their own: each answer's status, the refusal paid once a day,
+// the 422 that is unavailable and not remembered, and a failure that writes
+// no row for its setting, is returned, and leaves the rest of the repository
+// read.
+func TestSecuritySettingsReportingAndImmutable(t *testing.T) {
+	t.Parallel()
+	const (
+		reporting = "/repos/octocat/hello-world/private-vulnerability-reporting"
+		immutable = "/repos/octocat/hello-world/immutable-releases"
+	)
+	setting := func(t *testing.T, points []sink.Point, name string) *sink.Point {
+		t.Helper()
+		for i := range points {
+			if points[i].Measurement == "gh_security_setting" && points[i].Tags["setting"] == name {
+				return &points[i]
+			}
+		}
+		return nil
+	}
+	for _, tc := range []struct {
+		name               string
+		reporting          func(*fixtureServer)
+		immutable          func(*fixtureServer)
+		wantReporting      string
+		wantImmutable      string
+		wantErr            bool
+		reportingRemembers bool
+		immutableRemembers bool
+	}{
+		{
+			name:          "enabled and disabled",
+			reporting:     func(f *fixtureServer) { f.file(reporting, "private_vulnerability_reporting.json") },
+			immutable:     func(f *fixtureServer) { f.file(immutable, "immutable_releases.json") },
+			wantReporting: "enabled", wantImmutable: "disabled",
+		},
+		{
+			// Measured on conda-forge/phonometry-feedstock, which the token
+			// does not administer: immutable releases answer 404.
+			name:          "a refusal is unavailable and asked once a day",
+			reporting:     func(f *fixtureServer) { f.status(reporting, http.StatusNotFound, "Not Found") },
+			immutable:     func(f *fixtureServer) { f.status(immutable, http.StatusNotFound, "Not Found") },
+			wantReporting: "unavailable", wantImmutable: "unavailable",
+			reportingRemembers: true, immutableRemembers: true,
+		},
+		{
+			name: "a 422 is unavailable and not remembered",
+			reporting: func(f *fixtureServer) {
+				f.status(reporting, http.StatusUnprocessableEntity, "Repository must be public and not archived")
+			},
+			immutable:     func(f *fixtureServer) { f.file(immutable, "immutable_releases.json") },
+			wantReporting: "unavailable", wantImmutable: "disabled",
+		},
+		{
+			name:      "a failure writes no row for its setting",
+			reporting: func(f *fixtureServer) { f.file(reporting, "private_vulnerability_reporting.json") },
+			// A 4xx, which the client never asks again, so the count of
+			// requests below is one a pass.
+			immutable:     func(f *fixtureServer) { f.status(immutable, http.StatusBadRequest, "Bad Request") },
+			wantReporting: "enabled", wantImmutable: "", wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			f.file("/repos/octocat/hello-world", "repo.json")
+			f.file("/repos/octocat/hello-world/community/profile", "repo_community.json")
+			f.file("/repos/octocat/hello-world/releases", "releases.json")
+			tc.reporting(f)
+			tc.immutable(f)
+			rc := RepoCore{Refusals: &Refusals{For: 24 * time.Hour, now: func() time.Time { return testNow }}}
+			var points []sink.Point
+			for range 2 {
+				var err error
+				points, err = rc.Collect(ctx(t), f.Client, testRepo, testNow)
+				if (err != nil) != tc.wantErr {
+					t.Fatalf("err = %v, want an error %v", err, tc.wantErr)
+				}
+			}
+			checkPoints(t, points)
+			// The community profile and the releases are read whatever the
+			// two settings answered.
+			wantMeasurements(t, points, "gh_repo", "gh_repo_community", "gh_release", "gh_release_published", "gh_security_setting")
+			for name, want := range map[string]string{
+				"private_vulnerability_reporting": tc.wantReporting,
+				"immutable_releases":              tc.wantImmutable,
+			} {
+				got := setting(t, points, name)
+				switch {
+				case want == "" && got != nil:
+					t.Errorf("%s = %v after a failure, want no row rather than a false reading", name, got.Tags)
+				case want != "" && got == nil:
+					t.Errorf("%s has no row, want %s", name, want)
+				case want != "" && (got.Tags["status"] != want || got.Fields["enabled"] != (want == "enabled")):
+					t.Errorf("%s = %v %v, want %s", name, got.Tags, got.Fields, want)
+				}
+			}
+			if got := setting(t, points, "immutable_releases"); got != nil {
+				_, has := got.Fields["enforced_by_owner"]
+				if has != (tc.wantImmutable != "unavailable") {
+					t.Errorf("immutable releases enforced_by_owner present %v on %s", has, tc.wantImmutable)
+				}
+			}
+			for path, remembers := range map[string]bool{reporting: tc.reportingRemembers, immutable: tc.immutableRemembers} {
+				want := 2
+				if remembers {
+					want = 1
+				}
+				if n := len(f.calls(path)); n != want {
+					t.Errorf("%s asked %d times in two passes, want %d", path, n, want)
+				}
+			}
+		})
+	}
+}
+
+// TestAnArchivedRepositoryIsNotAskedForPrivateReporting is the 422 measured on
+// all 15 archived repositories of production on 2026-12-14, which carries no
+// ETag: an archived repository is written unavailable without asking.
+func TestAnArchivedRepositoryIsNotAskedForPrivateReporting(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id": 1, "html_url": "https://github.com/octocat/hello-world", "archived": true}`))
+	})
+	f.file("/repos/octocat/hello-world/immutable-releases", "immutable_releases.json")
+	points, err := RepoCore{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.calls("/repos/octocat/hello-world/private-vulnerability-reporting")); n != 0 {
+		t.Errorf("an archived repository was asked %d times for private vulnerability reporting", n)
+	}
+	got := find(t, points, "gh_security_setting", map[string]string{"setting": "private_vulnerability_reporting"})
+	if got.Tags["status"] != "unavailable" {
+		t.Errorf("private vulnerability reporting of an archived repository = %v", got.Tags)
 	}
 }
