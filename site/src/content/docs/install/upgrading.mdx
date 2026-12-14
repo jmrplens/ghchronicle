@@ -1165,11 +1165,16 @@ rows of one commit folded into the one whose author sorts last.
 It is rewritten in place and not cleared and read again because GitHub no
 longer serves the checks of older commits the rows hold: every gated commit
 stored in production from before March 2026, 34 of 34, answered no rollup and
-no check suite on 2026-12-14, while every one asked from April on still
-answered. Like a move and a prune it is never applied on its own, under any
-`migrate` setting, nor by the Action's ordinary runs. Until it is applied each
-store keeps receiving the shape it holds, so the upgrade doubles nothing
-however long it waits; then the four steps:
+no check suite on 2026-12-14, while 81 of 81 sampled from 2026-03-31 to
+2026-11-14 still answered one. Like a move and a prune it is never applied on
+its own, under any `migrate` setting, nor by the Action's ordinary runs. Until
+it is applied each store keeps receiving the shape it holds, so the upgrade
+doubles nothing however long it waits. In InfluxDB 3 and PostgreSQL "Commits by
+author" and "Commits behind a red branch" read the author from the field or,
+on a row written before the upgrade, from the tag, so they answer in either
+shape. Elasticsearch's "Commits by author" counts a commit under the field
+alone: until the reshape it leaves out every commit written before the
+upgrade. Then the four steps:
 
 ```sh
 systemctl stop ghchronicle
@@ -1191,8 +1196,10 @@ From the first start a backfill of `commits` no longer writes `gate=none` over
 an older commit that GitHub answers without checks: a commit older than the
 thirty days a sweep reads that GitHub answers with no rollup carries no gate
 and no check counts, so InfluxDB and PostgreSQL keep the gate they hold.
-Elasticsearch, which replaces a document whole, still loses it to a backfill,
-and the dashboards read a commit without a gate as `unknown`.
+Elasticsearch, which replaces a document whole, still loses it to a backfill.
+"Commits by gate state" draws a commit without a gate as `unknown` in the
+InfluxDB, PostgreSQL and Elasticsearch dashboards; Prometheus and Graphite
+leave it out of that chart.
 
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in

@@ -362,10 +362,10 @@ func commitPoints(ref commitRef, base map[string]string, reach time.Time) (point
 // A commit GitHub answers with no rollup is gated by nothing only while it is
 // recent. GitHub forgets the checks of older commits: every gated commit
 // production held from before March 2026, 34 of 34, answered no rollup and no
-// check suite on 2026-12-14, exactly as a commit nothing ran on, while 180 of
-// 180 sampled from April on still answered. So past the push reach, which only a backfill
-// reads, no rollup writes none of the three fields, and a store that merges a
-// row's fields keeps the gate it holds.
+// check suite on 2026-12-14, exactly as a commit nothing ran on, while 81 of
+// 81 sampled from 2026-03-31 to 2026-11-14 still answered one. So past the push
+// reach, which only a backfill reads, no rollup writes none of the three
+// fields, and a store that merges a row's fields keeps the gate it holds.
 func gateOf(fields map[string]any, r *checkRollup, old bool) {
 	switch {
 	case r != nil:

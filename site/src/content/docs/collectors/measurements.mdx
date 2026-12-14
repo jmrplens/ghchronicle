@@ -540,8 +540,9 @@ check suite on 2026-12-14, as a commit no gate ran on does. So `gate`,
 `gate` is `none` only on a commit made within the thirty days a sweep reads,
 and an older commit GitHub answers without checks, which only a backfill
 reads, carries none of the three: InfluxDB and PostgreSQL keep the gate they
-hold, and Elasticsearch, which replaces a document whole, loses it. The SQL
-panels read a commit without a gate as `unknown`. `gh_commit_check` holds only
+hold, and Elasticsearch, which replaces a document whole, loses it. The
+InfluxDB, PostgreSQL and Elasticsearch dashboards draw a commit without a gate
+as `unknown`, and Prometheus and Graphite leave it out. `gh_commit_check` holds only
 the checks that are not GitHub Actions, since everything Actions runs is
 already collected in far more detail.
 

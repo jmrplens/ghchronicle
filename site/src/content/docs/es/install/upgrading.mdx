@@ -1243,11 +1243,16 @@ Se reescribe en su sitio y no se vacía y se vuelve a leer porque GitHub ya no
 sirve las comprobaciones de los commits antiguos que guardan las filas: todos
 los commits con puerta guardados en producción de antes de marzo de 2026, 34 de
 34, contestaban el 2026-12-14 sin resumen y sin suite de comprobaciones,
-mientras que todos los preguntados de abril en adelante seguían contestando.
-Como un movimiento y una poda, nunca se aplica solo, con ningún valor de
+mientras que 81 de 81 tomados del 2026-03-31 al 2026-11-14 seguían contestando
+uno. Como un movimiento y una poda, nunca se aplica solo, con ningún valor de
 `migrate`, ni en las ejecuciones normales de la Action. Hasta que se aplica cada
 almacén sigue recibiendo la forma que guarda, así que la actualización no
-duplica nada por mucho que espere; luego, los cuatro pasos:
+duplica nada por mucho que espere. En InfluxDB 3 y PostgreSQL "Commits by
+author" y "Commits behind a red branch" leen el autor del campo o, en una fila
+escrita antes de actualizar, de la etiqueta, así que contestan con las dos
+formas. "Commits by author" de Elasticsearch cuenta un commit solo por el campo:
+hasta la reforma deja fuera todos los commits escritos antes de actualizar.
+Luego, los cuatro pasos:
 
 ```sh
 systemctl stop ghchronicle
@@ -1271,8 +1276,10 @@ Desde el primer arranque un relleno histórico de `commits` ya no escribe
 commit más antiguo que los treinta días que lee una pasada y que GitHub contesta
 sin resumen no lleva puerta ni recuentos de comprobaciones, así que InfluxDB y
 PostgreSQL conservan la puerta que tienen. Elasticsearch, que sustituye un
-documento entero, la sigue perdiendo en un relleno histórico, y los dashboards
-leen un commit sin puerta como `unknown`.
+documento entero, la sigue perdiendo en un relleno histórico. "Commits by gate
+state" dibuja un commit sin puerta como `unknown` en los dashboards de InfluxDB,
+PostgreSQL y Elasticsearch; Prometheus y Graphite lo dejan fuera de ese
+gráfico.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

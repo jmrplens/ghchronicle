@@ -911,15 +911,19 @@ keeps them apart.
 commit's email to when it was last read, or the name git recorded when it
 matched none, so a commit GitHub stops matching moves from one row to the other
 instead of counting in both. Graphite keeps the author in the path, as it was
-before 2.12.0, and counts such a commit under both.
+before 2.12.0, and counts such a commit under both. Until `-migrate -yes`
+reshapes a store, InfluxDB 3 and PostgreSQL read the author of a row written
+before the upgrade from its old tag, and Elasticsearch leaves such a row out of
+the table.
 
 The last three panels are about the gate rather than the code. "Commits by gate
 state" is not the same claim as a workflow run failing: a run says one job
 failed, the rollup says the commit itself came out red, and on the measured
 account twenty seven of fifty commits on the default branch did. GitHub forgets
 the checks of older commits, so a commit older than a month that it answers
-without them carries no gate, and the chart draws it as `unknown` where no
-store held its gate before. "Checks that
+without them carries no gate, and the chart draws it as `unknown` in InfluxDB
+and PostgreSQL where no store held its gate before, and in Elasticsearch, which
+loses the gate it held; Prometheus and Graphite leave it out. "Checks that
 are not Actions" holds what the two sections above cannot see, the code quality
 service and the dependency bot. And "Commits behind a red branch" joins the
 commits and the runs by commit hash, which is the one panel that justifies

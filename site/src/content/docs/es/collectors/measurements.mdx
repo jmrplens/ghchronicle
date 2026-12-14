@@ -566,8 +566,9 @@ resumen, `gate` es `none` solo en un commit hecho dentro de los treinta días
 que lee una pasada, y un commit más antiguo que GitHub contesta sin
 comprobaciones, que solo lee un relleno histórico, no lleva ninguno de los
 tres: InfluxDB y PostgreSQL conservan la puerta que tienen, y Elasticsearch,
-que sustituye un documento entero, la pierde. Los paneles SQL leen un commit
-sin puerta como `unknown`. `gh_commit_check` guarda solo las comprobaciones que
+que sustituye un documento entero, la pierde. Los dashboards de InfluxDB,
+PostgreSQL y Elasticsearch dibujan un commit sin puerta como `unknown`, y
+Prometheus y Graphite lo dejan fuera. `gh_commit_check` guarda solo las comprobaciones que
 no son de GitHub Actions, porque todo lo que corre Actions ya se recoge con
 mucho más detalle.
 

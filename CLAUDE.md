@@ -139,9 +139,13 @@ changes the match after the commit (one commit of jmrplens/gitlab-mcp-server
 was stored as `bfs2021` and again as `zgy`), and `branch` is `default_branch`.
 The exporter can keep the old name as the label, a rule's `labelAs`, so a
 series does not change name at the upgrade: `commit_author` is the label
-`author`. And an existing measurement gains fields, not tags: a tag changes every
-row's identity, and PostgreSQL keys each table on the tags it was created
-with. A tag a later release adds to a table an earlier release made gets no
+`author`. Until `-migrate -yes` reshapes a store, its rows from before the
+upgrade hold the old tag alone and the table may lack the new field, so a SQL
+panel reads the two together (`commitsRead` and `commitAuthor`, as `runsRead`
+does for `jobless`), and Elasticsearch's terms, which read one field, leave
+those rows out. And an existing measurement gains fields, not tags: a tag
+changes every row's identity, and PostgreSQL keys each table on the tags it was
+created with. A tag a later release adds to a table an earlier release made gets no
 column from either PostgreSQL sink, so every insert of that measurement is
 refused until the table is dropped or altered by hand; only a tag first seen
 within one process or one file becomes a plain column outside the key. A tag
@@ -944,8 +948,8 @@ Verified, so nobody spends an afternoon on it again:
 - The checks of older commits. Every gated commit stored in production from
   before March 2026, 34 of 34, answered `statusCheckRollup: null` and
   `checkSuites.totalCount: 0` on 2026-12-14, exactly as a commit no gate ran
-  on, while all six asked from April 2026 and the one gated commit of March
-  (the 31st) still answered. Whether the cutoff rolls is not known. So a commit
+  on, while 81 of 81 sampled from 2026-03-31 to 2026-11-14 still answered one.
+  Whether the cutoff rolls is not known. So a commit
   older than `collect.PushReach` that GitHub answers with no rollup is written
   without `gate`, `checks_total` and `checks_failed` (`gateOf`), and a backfill
   leaves the gate a store holds; and the 2.12.0 reshape of `gh_commit` rewrites

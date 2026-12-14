@@ -621,7 +621,10 @@ barras los mantiene separados.
 asoció el correo del commit la última vez que se leyó, o el nombre que guardó
 git cuando no lo asoció con ninguna, así que un commit que GitHub deja de
 asociar pasa de una fila a otra en vez de contar en las dos. Graphite guarda el
-autor en la ruta, como antes de 2.12.0, y cuenta ese commit con los dos.
+autor en la ruta, como antes de 2.12.0, y cuenta ese commit con los dos. Hasta
+que `-migrate -yes` reforma un almacén, InfluxDB 3 y PostgreSQL leen el autor de
+una fila escrita antes de actualizar de su etiqueta antigua, y Elasticsearch deja
+esa fila fuera de la tabla.
 
 Los tres últimos paneles van de la puerta, no del código. "Commits by
 gate state" no dice lo mismo que una ejecución fallida: una ejecución dice que
@@ -629,7 +632,9 @@ falló un job, el rollup dice que el commit salió en rojo, y en la cuenta medid
 veintisiete de cincuenta commits de la rama principal salieron así. GitHub
 olvida las comprobaciones de los commits más antiguos, así que un commit de más
 de un mes que contesta sin ellas no lleva puerta, y el gráfico lo dibuja como
-`unknown` donde ningún almacén guardaba antes su puerta. "Checks that
+`unknown` en InfluxDB y PostgreSQL donde ningún almacén guardaba antes su
+puerta, y en Elasticsearch, que pierde la que guardaba; Prometheus y Graphite lo
+dejan fuera. "Checks that
 are not Actions" guarda lo que las dos secciones anteriores no ven, el servicio
 de calidad de código y el bot de dependencias. Y "Commits behind a red branch"
 une los commits y las ejecuciones por el hash del commit, que es el único panel
