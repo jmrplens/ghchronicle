@@ -1,6 +1,6 @@
 ---
 title: Relleno histórico
-description: Un recorrido deliberado hasta el final de cada superficie, hasta dónde llega, y las tres cosas que ningún relleno alcanza.
+description: Un recorrido deliberado hasta el final de cada superficie, hasta dónde llega, y las cinco cosas que ningún relleno alcanza.
 searchTitle: Rellenar la historia de GitHub
 compactTables:
   - Valor
@@ -319,7 +319,8 @@ los cien de cada uno que lee una pasada.
   leídos que se movieron y, una vez al día, veinte páginas de cincuenta con los
   leídos.
 - Cada mes de facturación que GitHub todavía responda, hasta tres meses vacíos
-  seguidos, donde una pasada lee dos.
+  seguidos, donde una pasada lee dos. Desde el 1 de enero de 2027 GitHub solo
+  responde los últimos 24 meses.
 - Las cien entregas de webhook más recientes de cada hook, donde una pasada lee
   treinta.
 - Como mucho 500 logs de jobs fallidos por repositorio, ninguno de hace más de
@@ -385,7 +386,7 @@ consulta con la que a la pasarela se le acabó el tiempo, y [el cliente la vuelv
 más](/ghchronicle/es/api/#una-respuesta-que-github-no-pudo-terminar-se-pregunta-una-vez-más)
 con el mismo tamaño.
 
-<Aside type="caution" title="Tres cosas no se pueden rellenar a ningún precio">
+<Aside type="caution" title="Cinco cosas no se pueden rellenar a ningún precio">
 Ninguna espera cambia esto, y son la razón de que el proyecto exista.
 
 - **El feed de eventos guarda trescientos eventos**, y ninguno de hace más de
@@ -401,6 +402,16 @@ Ninguna espera cambia esto, y son la razón de que el proyecto exista.
   las propias ejecuciones: noventa días por omisión, como mucho noventa en un
   repositorio público y hasta cuatrocientos en uno privado, así que un relleno
   posterior a esa fecha solo llega tan atrás como ese ajuste.
+- **Una alerta de Dependabot cerrada hace dos años o más se archiva**, fuera de
+  la lista y de la API, desde el 25 de septiembre de 2026. Las alertas abiertas
+  y las cerradas hace menos de dos años se quedan; un administrador puede
+  descargar el archivo como CSV, que ghchronicle no lee. GitHub ha anunciado la
+  misma política para los demás tipos de alerta, cada uno con sesenta días de
+  aviso.
+- **El informe de uso de facturación sirve los últimos 24 meses** desde el 1 de
+  enero de 2027, como ya hace el informe de créditos de IA. Un relleno de
+  `billing` lanzado antes conserva cualquier mes más antiguo que GitHub todavía
+  responda.
 
 </Aside>
 

@@ -14,24 +14,26 @@ debería devolver y no lo que devuelve. Está escrita para que nadie
 pierda una tarde volviendo a averiguarlo, y para que un panel que falta se pueda
 distinguir de un colector roto.
 
-## ¿Por qué dos endpoints de estadísticas no responden nunca?
+## Dos endpoints de estadísticas no se llaman
 
-`stats/code_frequency` y `stats/contributors` responden **202 con cuerpo vacío,
-indefinidamente**, en una cuenta personal. Un 202 normalmente significa "aún se
-está calculando, vuelve a preguntar", y para estos dos la siguiente respuesta es
-otro 202. No se llaman a propósito.
+`stats/code_frequency` y `stats/contributors` no se llaman, a propósito. Cuando
+se escribió esta página, el 2026-09-07, respondían **202 con cuerpo vacío a
+cada pregunta**, en una cuenta personal. Ahora responden: un 202 pone en marcha
+el cálculo, como lo documenta GitHub, y una pregunta posterior responde 200.
+Medido el 2026-12-14, un repositorio de 5.269 commits respondió 202 dos veces y
+luego 200 veinte segundos después, y otros tres respondieron 200 a la primera.
 
-Las líneas añadidas y quitadas que habría dado `code_frequency` salen en su
-lugar del colector de commits, por commit y no por semana, atribuidas a un autor
-y fechadas en el commit. `stats/participation` y `stats/punch_card` sí funcionan
-y se usan.
+Siguen sin hacer falta. Las líneas añadidas y quitadas que daría
+`code_frequency` salen del colector de commits, por commit y no por semana,
+atribuidas a un autor y fechadas en el commit. `stats/participation` y
+`stats/punch_card` son los dos endpoints de estadísticas que se usan.
 
-Diez segundos bastan para verlo en tu propia cuenta:
+Diez segundos bastan para ver lo que responde tu propia cuenta:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer $GITHUB_TOKEN" \
-  https://api.github.com/repos/OWNER/REPO/stats/code_frequency   # 202, para siempre
+  https://api.github.com/repos/OWNER/REPO/stats/code_frequency   # 202, luego 200
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer $GITHUB_TOKEN" \
   https://api.github.com/repos/OWNER/REPO/stats/participation    # 200

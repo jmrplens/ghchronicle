@@ -133,9 +133,9 @@ whatever it was last updated, which is the only read that rewrites an open
 pull request nobody touched.
 
 **`commits`** collects the commit history with its size and its signature. This
-is what replaces `stats/code_frequency`, which answers 202 with an empty body
-forever on a personal account. GraphQL gives lines added and removed per
-commit, attributed to an author and dated to the commit rather than to a week,
+is what replaces `stats/code_frequency`, which is not called: it answered 202
+on every ask in September 2026, and answers 200 since once a 202 has started
+the computation, but GraphQL gives lines added and removed per commit, attributed to an author and dated to the commit rather than to a week,
 and the signature comes with it for the same query. A push is noticed by the id
 of the branch's head, so a commit made hours or days before it was pushed is
 read too, up to thirty days back; an older one needs a backfill of `commits`.

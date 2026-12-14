@@ -58,7 +58,9 @@ and, stopped half way, carries on from its checkpoint when run again. Three
 things no backfill reaches: traffic older than fourteen days, the event feed
 past its three hundred events or thirty days, and job logs older than ninety
 days, joined from 1 October 2026 by workflow runs past the repository's
-retention period.
+retention period. Nor does it reach a Dependabot alert closed two or more years
+before, which GitHub archives out of the API since 25 September 2026, or, from
+1 January 2027, the billing usage report past its last 24 months.
 
 The walk, its checkpoint and its bound are on [backfill](/ghchronicle/how/backfill/).
 
@@ -118,17 +120,17 @@ arrangement: a history store for the charts, Prometheus for alerts.
 Each store is weighed on [choosing a store](/ghchronicle/sinks/), and the
 dashboards are on [importing](/ghchronicle/dashboards/).
 
-## Why does stats/code_frequency always return 202?
+## Why does ghchronicle not call stats/code_frequency?
 
-On a personal account, GitHub answers `stats/code_frequency` and
-`stats/contributors` with 202 and an empty body indefinitely. A 202 normally
-means the numbers are still being computed and a later request will get them;
-for these two, the next answer is another 202. ghchronicle does not call them:
-lines added and removed come from the commits collector instead, per commit,
-attributed to an author and dated to the commit.
+Because it has the same numbers per commit. `stats/code_frequency` and
+`stats/contributors` answered 202 with an empty body on every ask in September
+2026; since then a 202 starts the computation and a later ask answers 200
+(measured on 2026-12-14). Either way ghchronicle does not call them: lines
+added and removed come from the commits collector, per commit, attributed to
+an author and dated to the commit rather than to a week.
 
-The ten-second check and the other endpoints that do not answer are on [what
-GitHub will not give](/ghchronicle/api/limits/).
+The ten-second check and the endpoints that do not answer are on [what GitHub
+will not give](/ghchronicle/api/limits/).
 
 ## Why does the GitHub traffic API return 403 with my token?
 

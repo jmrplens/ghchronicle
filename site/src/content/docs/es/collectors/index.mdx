@@ -138,8 +138,9 @@ lee además cada elemento abierto, sea cual sea su última actualización, que e
 la única lectura que reescribe una pull request abierta que nadie ha tocado.
 
 **`commits`** recoge la historia de commits con su tamaño y su firma. Esto es lo
-que sustituye a `stats/code_frequency`, que responde 202 con cuerpo vacío para
-siempre en una cuenta personal. GraphQL da líneas añadidas y quitadas por
+que sustituye a `stats/code_frequency`, que no se llama: respondía 202 a cada
+pregunta en septiembre de 2026, y responde 200 desde entonces cuando un 202 ha
+puesto en marcha el cálculo, pero GraphQL da líneas añadidas y quitadas por
 commit, atribuidas a un autor y fechadas en el commit y no en una semana, y la
 firma viene con la misma consulta. Un push se nota por el id de la cabeza de la
 rama, así que un commit hecho horas o días antes de subirse también se lee,

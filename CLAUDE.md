@@ -16,8 +16,10 @@ The reason it exists: GitHub keeps almost nothing. Traffic is a rolling
 fourteen days, the event feed is the last three hundred events of the past
 thirty days, inbox notifications go after three months unless saved, job logs
 after the repository's retention period (ninety days by default), and from
-1 October 2026 workflow runs follow that same retention. If it is not
-collected while it is there, it is gone.
+1 October 2026 workflow runs follow that same retention. A Dependabot alert
+closed two years before leaves the API from 25 September 2026, and from
+1 January 2027 the billing usage report serves the past 24 months only. If it
+is not collected while it is there, it is gone.
 
 ## Layout
 
@@ -183,7 +185,8 @@ only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
 left it as it was. Whole is about what GitHub lists, and GitHub lists no
 item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
-in any state. So an entry whose items GitHub can withdraw names in `Carry` the
+in any state, and since 2026-09-25 neither is one closed two years before,
+which GitHub moves to an archive the API does not serve. So an entry whose items GitHub can withdraw names in `Carry` the
 field each old tag became, and after the refill every row of an item it did not
 write again is read from the copy the clear set aside (`teardown.RowReader`,
 which reads only a copy named the way the clear names one) and written in the
@@ -755,7 +758,12 @@ switched off as on. So a count that can reach zero owes a row of 0 when it does
 (`openByGroup`): a group of alerts that wrote nothing once its last one was
 fixed left its last count as the newest row. And a 0 is written only when what
 it counts was read to its end (`openAlerts`), or a refusal overwrites a true
-count. Archived repositories are the other trap. One set aside by the filter
+count. The one count a refusal leaves standing is GitHub's doing: since
+2026-12-08 it switches Dependabot alerts off on a repository with no push in a
+year, archiving them until the next push, and a list switched off answers 403
+(none paused here yet, 2026-12-14), so each group's last open count stays the
+newest row until the range passes it, and `gh_security_feature`, written
+`enabled` false with 0 open, is what says the feature went off. Archived repositories are the other trap. One set aside by the filter
 gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL
 stores let the first through with `RFA`, under All and only when it has a row
@@ -787,8 +795,12 @@ the table aside would meet every time.
 
 Verified, so nobody spends an afternoon on it again:
 
-- `stats/code_frequency` and `stats/contributors`: 202 with an empty body,
-  forever. `stats/participation` and `stats/punch_card` do work.
+- `stats/code_frequency` and `stats/contributors` are not called, though they
+  answer now. On 2026-09-07 they answered 202 with an empty body on every ask;
+  on 2026-12-14 a 202 started the computation and a later ask answered 200
+  (jmrplens/kleidos, 5,269 commits: 202 twice, then 200 twenty seconds later,
+  and three other repositories 200 at once). `gh_commit` holds what they would
+  give, per commit, and `stats/participation` and `stats/punch_card` are read.
 - `/settings/billing/{actions,packages,shared-storage}`: 410 Gone.
   `/user/settings/billing/usage`: 404. Only `/users/{login}/settings/billing/usage`
   works, and it returns full RFC 3339 timestamps in a field documented as a date.
@@ -894,6 +906,21 @@ Verified, so nobody spends an afternoon on it again:
 - The Actions cache listing orders by last use by default, which every cache
   hit changes, so a walk across pages reads one entry twice and another never.
   `sort=created_at` is honoured, and a hit moves nothing in that order.
+- A count of every workflow run ever. Since 2026-10-01 GitHub deletes runs at
+  the repository's Actions retention, so the run listing's `total_count`,
+  which `gh_workflow_run_total` stores, is the runs it still holds:
+  jmrplens/jmrp.io's went from 4,527 (fortnight of 2026-10-08) to 743 two weeks
+  later, and was 1,726 on 2026-12-14. The `gh_workflow_run` rows a store holds
+  outlive GitHub's.
+- Expired artifacts. Since about 2026-09-24 github.com no longer lists or
+  serves an expired artifact, so `gh_artifact_total.count` is the artifacts it
+  still holds: jmrp.io's weekly maximum went from 30,297 to 686, and the 544
+  it listed on 2026-12-14 held none expired.
+- A push's size and commits in the event feed. github.com's `PushEvent`
+  payload carries `before`, `head`, `push_id`, `ref` and `repository_id` and
+  nothing else (measured 2026-12-14), so `gh_event.commits` is never written
+  there; GitHub Enterprise Server's documentation of 3.19 still lists both. A
+  push's commits are `gh_commit`'s.
 - Search serves 1,000 results of any query and no more, without an error. Its
   default order is newest created first, `sort:updated-desc` is honoured, a
   `merged:` range is of UTC days, and the index's `updatedAt` can lag the

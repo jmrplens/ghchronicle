@@ -155,6 +155,13 @@ var Registry = []Migration{
 		// alert_state is in the first public commit, under a new name so a
 		// store that already held the tag kept accepting writes: only builds
 		// before 1.0.0 wrote these tags.
+		//
+		// Whole is true today, but GitHub has announced for the other alert
+		// types the archiving that took Dependabot's closed alerts out of the
+		// API (see the entry below), each with sixty days' notice. Once code
+		// scanning's goes, a refill no longer reads back an alert closed two
+		// years before, and this entry, pinned, cannot gain the Carry that
+		// would keep it.
 		Why: "a build before 1.0.0 tagged each code scanning alert with its state and the reason it closed, " +
 			"so an alert fixed after it was first read is two rows at one instant",
 	},
@@ -163,6 +170,16 @@ var Registry = []Migration{
 		Measurement: "gh_dependabot_alert_item", Kind: Identity,
 		OldTags: []string{"state"}, Families: []string{"security"},
 		Account: "owner", Item: []string{"full_name", "number"}, Reach: Whole,
+		// This entry predates GitHub's archiving, and Whole no longer holds
+		// for it: since 2026-09-25 an alert closed two or more years before
+		// is in no list and answers no read (production held one, fixed and
+		// dated 2022-08-23, on 2026-12-14), and since 2026-12-08 a repository
+		// with no push in a year has its alerts switched off and archived
+		// until the next push. A refill reads neither back, and with no Carry
+		// they leave a store with its old rows. The fields stay as pinned: a
+		// state file that recorded this ID settled it for good, so a Carry
+		// added now would never run, and only a store a build before 1.0.0
+		// wrote can owe it. The 2.9.0 entry below carries, so it keeps them.
 		Why: "a build before 1.0.0 tagged each Dependabot alert with its state, " +
 			"so an alert fixed after it was first read is two rows at one instant",
 	},

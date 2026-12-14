@@ -67,8 +67,9 @@ func TestStaleBranchesListsEachRepositorysNewestList(t *testing.T) {
 		t.Errorf("graphite: Stale branches does not keep the branches of the last two days alone:\n got %s\nwant it to hold %s", expr, wantGR)
 	}
 
-	// Only the stores that find each repository's newest list may say they do.
-	newest := "Each repository's newest list in the range"
+	// Only the stores that find each repository's newest list may say they do,
+	// and that list is a day's, which holds whatever every read of it listed.
+	newest := "Each repository's newest day in the range, which holds every branch any read of that day listed"
 	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
 		if desc, _ := mustPanel(t, rendered(t, store), "Stale branches")["description"].(string); !strings.Contains(desc, newest) {
 			t.Errorf("%s: Stale branches does not say it lists each repository's newest list: %q", store, desc)

@@ -35,10 +35,11 @@ In a `collector failed` line of the `deps` family it is an SBOM report GitHub
 had not built after fifteen seconds. Nothing is lost: the family's next pass
 asks for the same report, and the repository's change rows wait with it.
 
-Two of the `stats/*` endpoints never answer. On a personal account
-`stats/code_frequency` and `stats/contributors` return 202 with an empty body
-indefinitely, which is why this project does not call them: the lines added and
-removed come from the commits collector instead.
+Two of the `stats/*` endpoints are never asked, so they never appear here.
+`stats/code_frequency` and `stats/contributors` returned 202 with an empty body
+on every ask in September 2026, and answer 200 since once a 202 has started the
+computation (measured on 2026-12-14); either way the lines added and removed
+come from the commits collector, per commit.
 
 **`pagination is limited for this resource` (422).** The end of an activity
 feed, not a failure. GitHub serves three pages of the event feed and refuses

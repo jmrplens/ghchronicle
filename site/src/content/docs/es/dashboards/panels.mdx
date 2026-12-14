@@ -703,7 +703,8 @@ La lista se escribe una vez al día, y hasta 2.9.0 la tabla guardaba cada rama
 que cualquier día del rango había tenido, así que una rama borrada seguía hasta
 que su última fila salía del rango: en treinta días, 560 filas donde las listas
 más recientes tenían 178. Una rama borrada después de la pasada del día sigue
-hasta la siguiente. Elasticsearch lee la misma lista más reciente; Graphite no
+hasta la siguiente, y un día leído dos veces tiene cada rama que listó
+cualquiera de las dos lecturas. Elasticsearch lee la misma lista más reciente; Graphite no
 puede encontrarla y se queda con las ramas listadas en los dos días anteriores
 al final del rango; Prometheus guarda una rama borrada hasta que el exportador
 la suelta un día después o, a través del sink OTLP, hasta que el colector se
