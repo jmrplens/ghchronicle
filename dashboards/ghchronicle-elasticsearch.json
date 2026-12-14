@@ -26483,7 +26483,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Pull requests and issues opened in repositories this account does not own, with the state each ended in. Nothing else sees them: they are not in these repositories, and the event feed keeps only its last three hundred events, none older than thirty days. Seen is the row's own date, which for an open item is the day it was last seen open; Opened is when it was opened. Stars is the repository's own count at the last sweep inside the range. Elasticsearch reads each item's newest document in the range, over the hundred repositories with the most documents, rather than the newest forty items. It has no Opened column, that being the row's date less how long the item was open, which a bucket cannot subtract, and it cannot join the repository's stars, which are documents of another index, onto an item.",
+          "description": "Pull requests, issues and discussions opened in repositories this account does not own, with the state each ended in. Nothing else sees them: they are not in these repositories, and the event feed keeps only its last three hundred events, none older than thirty days. Seen is the row's own date, which for an open item is the day it was last seen open; Opened is when it was opened. Stars is the repository's own count at the last sweep inside the range. Elasticsearch reads each item's newest document in the range, over the hundred repositories with the most documents, rather than the newest forty items. It has no Opened column, that being the row's date less how long the item was open, which a bucket cannot subtract, and it cannot join the repository's stars, which are documents of another index, onto an item.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -26670,7 +26670,7 @@
                     "min_doc_count": "1",
                     "order": "desc",
                     "orderBy": "_count",
-                    "size": "2"
+                    "size": "3"
                   },
                   "type": "terms"
                 },

@@ -750,7 +750,8 @@ func TestLokiNamesAStarredRepositorysLanguageByItsField(t *testing.T) {
 // the line Loki is sent or that none is. Every line used to read "USER merged
 // REPO#N", open issues included, when who merged a pull request in someone
 // else's repository is not in the row and is seldom its author. The three
-// closings the searches produce each get their own sentence, and a closed row
+// closings the searches produce and a discussion's closing each get their own
+// sentence, and a closed row
 // that contradicts itself, an issue merged or a pull request whose state and
 // merged flag disagree, gets the neutral one, as does a closing of a kind
 // nobody wrote. A row whose state is not a closing sends nothing: an open
@@ -768,6 +769,8 @@ func TestLokiSaysWhatHappenedToAnExternalContribution(t *testing.T) {
 		{"pull_request", "closed", nil, "octocat's pull request o/r#%d was closed without merging"},
 		{"issue", "open", nil, ""},
 		{"issue", "closed", nil, "octocat's issue o/r#%d was closed"},
+		{"discussion", "open", nil, ""},
+		{"discussion", "closed", nil, "octocat's discussion o/r#%d was closed"},
 
 		{"pull_request", "open", 1, ""},
 		{"pull_request", "merged", nil, neutral},
@@ -777,8 +780,8 @@ func TestLokiSaysWhatHappenedToAnExternalContribution(t *testing.T) {
 		{"issue", "merged", nil, neutral},
 		{"issue", "merged", 1, neutral},
 
-		{"discussion", "closed", nil, neutral},
-		{"discussion", "open", nil, ""},
+		{"discussion", "closed", 1, neutral},
+		{"discussion", "merged", nil, neutral},
 		{"pull_request", "draft", nil, ""},
 		{"", "", nil, ""},
 	}

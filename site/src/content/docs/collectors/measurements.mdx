@@ -455,7 +455,7 @@ is the one kind with no row.
 | `gh_discussion`            | dated, when created                                | `category`, `answerable`, `author`, `number`                                                                 | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url`                                                                                                                                                                                                                                                                                                               |
 | `gh_label`                 | daily                                              | `label`                                                                                                      | `issues`, `pull_requests`, `used`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `gh_milestone`             | daily                                              | `milestone`, `state`                                                                                         | `progress`, `issues`, `pull_requests`, `days_to_due`, `seconds_to_close`, `url`                                                                                                                                                                                                                                                                                                                                                                              |
-| `gh_external_contribution` | dated                                              | `user`, `number`, `kind`, `state`                                                                            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                   |
+| `gh_external_contribution` | dated                                              | `user`, `number`, `kind`, `state`                                                                            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `upvotes`, `has_answer`, `answerable`, `category`, `state_reason`, `seconds_to_answer`, `url`, `repo_id`                                                                                                                                                                                                           |
 | `gh_upstream_repo`         | now                                                |                                                                                                              | `stars`, `forks`, `private`, `language`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `gh_commit` is what replaces `stats/code_frequency`, which returns 202 with an
@@ -547,6 +547,21 @@ has the thousand that moved most recently, and the log says so at warning.
 own counts and are right whatever the cap. An item that was open and later
 closed keeps its `open` rows beside the closed one, since `state` is a tag.
 
+Since 2.12.0 the same measurement holds the discussions the account opened
+there, as `kind` `discussion`. They come from the account's own list of
+discussions rather than a search, every page on every pass: the list has no cap
+of a thousand, and measured on 2026-12-14 a discussion search with the same
+qualifiers found two of the four the list holds, leaving out the two on
+github.com/orgs/community. One in a repository this configuration collects is
+left out, since `gh_discussion` writes it already. Its `state` is `open` or
+`closed`, the two GitHub gives a discussion, dated as an issue's is. Whether it
+has an accepted answer and how long that took, its votes, its category and
+whether that category takes an answer can all change after the row's date, so
+they are the fields `has_answer`, `seconds_to_answer`, `upvotes`, `category` and
+`answerable`, the names `gh_discussion` uses. `state_reason` says how a closed
+one ended (`RESOLVED`, `OUTDATED` or `DUPLICATE`), or that an open one was
+reopened (`REOPENED`). `comments` counts its comments without their replies.
+
 `private` says whether the repository the item went to is private. The
 searches run with the account's token, so an organisation's private
 repositories come back beside the public ones, and this field is what lets a
@@ -557,8 +572,8 @@ carries none of the three. All of it comes on the nodes the searches already
 return, and measured on 2026-09-26 the query costs one point a page with it as
 without it.
 
-`gh_upstream_repo` is the repository side of the same searches: one row per
-repository they reached in the pass, stamped at the sweep, with its `stars` and
+`gh_upstream_repo` is the repository side of the same searches and
+discussions: one row per repository they reached in the pass, stamped at the sweep, with its `stars` and
 `forks` as integers, `private` as a boolean, its primary `language`, absent when
 GitHub detects none, and its page. The star count is not on
 `gh_external_contribution` because that row is dated when the item closed, and a
@@ -585,18 +600,18 @@ absent when GitHub answers none. Graphite writes no path for it on these five.
 
 ## Continuous integration
 
-| Measurement              | Dated                   | Tags                                                                      | Fields                                                                                                                                                                                                                          |
-| ------------------------ | ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Measurement              | Dated                   | Tags                                                                      | Fields                                                                                                                                                                                                                                     |
+| ------------------------ | ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `gh_workflow_run`        | dated, when it finished | `workflow` (the file path), `event`, `conclusion`, `actor`                | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
-| `gh_workflow_run_total`  | now                     |                                                                           | `runs`                                                                                                                                                                                                                          |
-| `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
-| `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
-| `gh_workflow`            | now                     | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
-| `gh_artifact`            | dated, when created     | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                       |
-| `gh_artifact_total`      | now                     |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
-| `gh_actions_cache`       | now                     |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
-| `gh_actions_cache_entry` | daily                   | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
-| `gh_repo_activity`       | dated                   | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                                                                                                      |
+| `gh_workflow_run_total`  | now                     |                                                                           | `runs`                                                                                                                                                                                                                                     |
+| `gh_workflow_job`        | dated, when it finished | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                                   |
+| `gh_workflow_step`       | dated, when it finished | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                                      |
+| `gh_workflow`            | now                     | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                           |
+| `gh_artifact`            | dated, when created     | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                  |
+| `gh_artifact_total`      | now                     |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                              |
+| `gh_actions_cache`       | now                     |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                                      |
+| `gh_actions_cache_entry` | daily                   | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                                |
+| `gh_repo_activity`       | dated                   | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                                                                                                                 |
 
 <Aside type="caution" title="The workflow tag changed meaning">
   `workflow` used to hold the run's name and now holds the workflow's file path.
@@ -1792,7 +1807,8 @@ a resolved thread, `queued_seconds` on a run's first attempt,
 linked, described or took from a fork, `merged` on work elsewhere that was
 merged and `additions`, `deletions` and `changed_files` on work elsewhere that
 is a pull request, which an account that has only opened issues in other
-people's repositories has never written, and `language` on an upstream
+people's repositories has never written, `state_reason` and `seconds_to_answer`
+on a discussion elsewhere that was closed, reopened or answered, and `language` on an upstream
 repository GitHub detected one in. Two more are worth naming, because the
 tables above list them beside fields that are always there:
 `gh_dependabot_alert_item.dismissed_comment`, written only when whoever

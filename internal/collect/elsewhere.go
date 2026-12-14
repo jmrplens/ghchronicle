@@ -56,6 +56,20 @@ func (h Collected) notIn(login string) string {
 	return strings.Join(parts, " ")
 }
 
+// holds reports whether the configuration collects the repository fullName:
+// the account's own, a listed organization's, or one named in targets.repos.
+// It is notIn read the other way round, for a list no search qualifier can
+// narrow, which is the account's discussions: one there that holds names is
+// gh_discussion already, and written again it would be the account's own
+// forum read as work sent to strangers.
+func (h Collected) holds(login, fullName string) bool {
+	owner, _, ok := strings.Cut(fullName, "/")
+	if !ok {
+		return false
+	}
+	return strings.EqualFold(owner, login) || containsFold(h.Orgs, owner) || containsFold(h.Repos, fullName)
+}
+
 // containsFold reports whether list holds s, whatever the case: GitHub's
 // logins and repository names are not case sensitive.
 func containsFold(list []string, s string) bool {

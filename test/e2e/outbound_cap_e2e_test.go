@@ -82,8 +82,9 @@ state_file: %s
 			contributions++
 		}
 	}
-	if contributions != 5 {
-		t.Errorf("wrote %d contributions, want the one served to each of the 5 searches", contributions)
+	if contributions != 7 {
+		t.Errorf("wrote %d contributions, want the one served to each of the 5 searches "+
+			"and the 2 discussions elsewhere, which no search cap reaches", contributions)
 	}
 }
 

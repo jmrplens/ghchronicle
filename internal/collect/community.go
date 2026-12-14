@@ -278,8 +278,9 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 type Outbound struct {
 	Login string
 	// Collected is left out of every search beside the account's own
-	// repositories: its pull requests and issues are the repository
-	// families' rows already. See Collected.
+	// repositories, and of the account's discussions: its pull requests,
+	// issues and discussions are the repository families' rows already. See
+	// Collected.
 	Collected Collected
 	Walk      Walk
 	// Moved bounds a sweep's closed searches by time rather than by page:
@@ -434,6 +435,16 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			}
 			return append(points, upstreamPoints(upstream, now)...), err
 		}
+	}
+	// The discussions it opened there, from the account's own list rather
+	// than a search: measured on 2026-12-14, search(type: DISCUSSION) with
+	// the same qualifiers found 2 of the 4 the list holds, leaving out the
+	// two on github.com/orgs/community. Kept whatever the error, as the
+	// searches' are.
+	opened, failed := o.discussions(ctx, c, now, upstream)
+	points = append(points, opened...)
+	if failed != nil && !isSkippableGraphQL(failed) {
+		return append(points, upstreamPoints(upstream, now)...), failed
 	}
 	points = append(points, upstreamPoints(upstream, now)...)
 

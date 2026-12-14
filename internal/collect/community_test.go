@@ -121,8 +121,8 @@ func TestPlanningGraphQLErrorIsSilent(t *testing.T) {
 	}
 }
 
-// outboundFixture answers the four GraphQL shapes Outbound asks for, all of
-// them from `viewer` or from search, one query each, and records the search
+// outboundFixture answers the five GraphQL shapes Outbound asks for, from
+// `viewer`, from the account's `user` or from search, one query each, and records the search
 // queries and the starred variables it was sent.
 func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any) *fixtureServer {
 	t.Helper()
@@ -146,6 +146,14 @@ func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any
 				"stargazerCount", "forkCount", "isPrivate", "url primaryLanguage { name }",
 				"nameWithOwner databaseId")
 			f.write(w, "graphql_search_issues.json")
+		case strings.Contains(query, "repositoryDiscussions(first:"):
+			wantSelected(t, query, "user(login: $login)", "closed closedAt stateReason",
+				"isAnswered answerChosenAt upvoteCount", "category { name isAnswerable }",
+				"nameWithOwner databaseId stargazerCount")
+			if vars["login"] != "octocat" {
+				t.Errorf("the discussions were asked of %v, want the account", vars["login"])
+			}
+			f.write(w, "graphql_discussions_elsewhere.json")
 		case strings.Contains(query, "repositoryDiscussionComments"):
 			// gh_discussion_comment is written by two collectors from two
 			// queries. The other one is checked the same way in
@@ -201,7 +209,153 @@ func TestOutbound(t *testing.T) {
 	// The rows are the ones the REST paths wrote for the same three stars and
 	// two items, recorded before the move to GraphQL, with the size and the
 	// visibility the REST search never read added to the contributions.
-	checkGolden(t, "outbound", points, "gh_star_given", "gh_external_contribution")
+	checkDiscussionsElsewhere(t, points)
+	// The discussions are not in the recording, which predates them.
+	recorded := slices.DeleteFunc(slices.Clone(points), func(p sink.Point) bool { return p.Tags["kind"] == "discussion" })
+	checkGolden(t, "outbound", recorded, "gh_star_given", "gh_external_contribution")
+}
+
+// checkDiscussionsElsewhere reads the discussions the account opened in other
+// people's repositories: dated as a pull request or an issue is, the state
+// open or closed, and everything that can move after that date a field.
+func checkDiscussionsElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	var discussions []sink.Point
+	for _, p := range only(t, points, "gh_external_contribution") {
+		if p.Tags["kind"] == "discussion" {
+			discussions = append(discussions, p)
+		}
+	}
+	// The one in the account's own repository is gh_discussion's, whatever
+	// the case GitHub spells its owner in.
+	if len(discussions) != 3 {
+		t.Fatalf("got %d discussions elsewhere, want the 3 outside the account's own: %v", len(discussions), discussions)
+	}
+	checkOpenDiscussionElsewhere(t, points)
+	checkAnsweredDiscussionElsewhere(t, points)
+	checkOutdatedDiscussionElsewhere(t, points)
+	for _, p := range discussions {
+		for _, name := range []string{"has_answer", "upvotes", "category", "answerable", "state_reason", "seconds_to_answer"} {
+			if _, tag := p.Tags[name]; tag {
+				t.Errorf("%s is a tag, and it can change after the row's date: %v", name, p.Tags)
+			}
+		}
+	}
+}
+
+// checkOpenDiscussionElsewhere reads the question still open: a daily
+// snapshot, with nothing that only a close or an answer writes.
+func checkOpenDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	open := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "140"})
+	if open.Tags["state"] != "open" || !open.Time.Equal(startOfDay(testNow)) {
+		t.Errorf("an open discussion = %s %v, want state open at the start of the day", open.Time, open.Tags)
+	}
+	opened := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	if fieldInt(t, open, "seconds_open") != int64(startOfDay(testNow).Sub(opened).Seconds()) {
+		t.Errorf("seconds_open = %v, want the start of the day less the opening", open.Fields["seconds_open"])
+	}
+	if open.Fields["has_answer"] != false || open.Fields["answerable"] != true ||
+		fieldInt(t, open, "upvotes") != 2 || fieldInt(t, open, "comments") != 1 ||
+		open.Fields["category"] != "Q&A" || open.Fields["private"] != false {
+		t.Errorf("open discussion fields = %v", open.Fields)
+	}
+	for _, name := range []string{"state_reason", "seconds_to_answer", "merged"} {
+		if hasField(open, name) {
+			t.Errorf("an open question nobody answered carries %s: %v", name, open.Fields)
+		}
+	}
+}
+
+// checkAnsweredDiscussionElsewhere reads the question answered and then
+// closed: dated when it closed, with how long the answer took.
+func checkAnsweredDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	answered := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "12"})
+	if want := time.Date(2026, 8, 4, 9, 0, 0, 0, time.UTC); answered.Tags["state"] != "closed" || !answered.Time.Equal(want) {
+		t.Errorf("a closed discussion = %s %v, want state closed at closedAt %s", answered.Time, answered.Tags, want)
+	}
+	if answered.Fields["has_answer"] != true || fieldInt(t, answered, "seconds_to_answer") != 2*86400 ||
+		fieldInt(t, answered, "seconds_open") != 3*86400 || answered.Fields["state_reason"] != "RESOLVED" {
+		t.Errorf("answered discussion fields = %v", answered.Fields)
+	}
+	if answered.Fields["private"] != true || fieldInt(t, answered, "repo_id") != 4000002 {
+		t.Errorf("answered discussion's repository = %v", answered.Fields)
+	}
+}
+
+// checkOutdatedDiscussionElsewhere reads a thread closed as outdated in a
+// category that takes no answer. A discussion of the whole organization lives
+// in one of its repositories and is linked under the organization, and the
+// link is GitHub's own.
+func checkOutdatedDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	outdated := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "150"})
+	if outdated.Fields["url"] != "https://github.com/orgs/someone/discussions/150" || outdated.Tags["full_name"] != "someone/else" {
+		t.Errorf("outdated discussion = %v %v", outdated.Tags, outdated.Fields)
+	}
+	if outdated.Fields["state_reason"] != "OUTDATED" || outdated.Fields["answerable"] != false ||
+		outdated.Fields["has_answer"] != false {
+		t.Errorf("outdated discussion fields = %v", outdated.Fields)
+	}
+}
+
+// TestDiscussionsElsewhereLeaveOutWhatIsCollected: the account's list holds
+// the discussions of its own repositories, of the organizations it collects
+// and of the repositories it names, which are each gh_discussion already, and
+// no qualifier keeps them out of a list, so the collector does.
+func TestDiscussionsElsewhereLeaveOutWhatIsCollected(t *testing.T) {
+	t.Parallel()
+	f := outboundFixture(t, nil, nil)
+	collected := Collected{Orgs: []string{"Someone"}, Repos: []string{"another/PROJECT"}}
+	points, err := (Outbound{Login: "octocat", Collected: collected}).Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, points, "gh_external_contribution") {
+		if p.Tags["kind"] == "discussion" {
+			t.Errorf("a discussion in a collected repository was written as work elsewhere: %v", p.Tags)
+		}
+	}
+}
+
+// TestDiscussionsElsewhereReadEveryPage: an open discussion is rewritten each
+// day it stays open, so the list is read to its end on a sweep too, whatever
+// the Walk says, and a repository it reaches is an upstream one.
+func TestDiscussionsElsewhereReadEveryPage(t *testing.T) {
+	t.Parallel()
+	var cursors []any
+	f := newFixtureServer(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
+		if !strings.Contains(query, "repositoryDiscussions(first:") {
+			_, _ = w.Write([]byte(`{"data":{}}`))
+			return
+		}
+		cursors = append(cursors, vars["after"])
+		if vars["after"] == nil {
+			// A first page that holds only the account's own discussion,
+			// which writes nothing and still leads on to the next.
+			_, _ = w.Write([]byte(`{"data":{"user":{"repositoryDiscussions":{` +
+				`"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[{"number":1,` +
+				`"createdAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"octocat/a"}}]}}}}`))
+			return
+		}
+		f.write(w, "graphql_discussions_elsewhere.json")
+	})
+	upstream := map[string]upstreamRepository{}
+	points, err := (Outbound{Login: "octocat", Walk: Walk{Pages: 1}}).discussions(ctx(t), f.Client, testNow, upstream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cursors) != 2 || cursors[1] != "c1" {
+		t.Errorf("asked with cursors %v, want the first page and then c1", cursors)
+	}
+	if len(points) != 3 {
+		t.Errorf("got %d discussions, want the 3 of the second page outside the account's own", len(points))
+	}
+	if _, ok := upstream["someone/else"]; !ok || len(upstream) != 2 {
+		t.Errorf("upstream repositories = %v, want someone/else and another/project", slices.Collect(maps.Keys(upstream)))
+	}
 }
 
 // checkOutboundComments reads the comments: whose repository they were left
@@ -396,8 +550,8 @@ func checkSearchesAreScoped(t *testing.T, searches []string) {
 func checkExternalContributions(t *testing.T, points []sink.Point) {
 	t.Helper()
 	contribs := only(t, points, "gh_external_contribution")
-	if len(contribs) != 10 {
-		t.Errorf("got %d contributions, want 2 items from each of 5 searches", len(contribs))
+	if len(contribs) != 13 {
+		t.Errorf("got %d contributions, want 2 items from each of 5 searches and 3 discussions", len(contribs))
 	}
 	merged := find(t, points, "gh_external_contribution", map[string]string{"kind": "pull_request", "state": "merged", "number": "118"})
 	if merged.Tags["full_name"] != "someone/else" || merged.Tags["user"] != "octocat" {
@@ -456,7 +610,7 @@ func checkUpstreamRepositories(t *testing.T, points []sink.Point) {
 	t.Helper()
 	upstream := only(t, points, "gh_upstream_repo")
 	if len(upstream) != 2 {
-		t.Fatalf("got %d upstream repositories from 10 items in 5 searches, want the 2 distinct ones", len(upstream))
+		t.Fatalf("got %d upstream repositories from 10 items in 5 searches and 3 discussions, want the 2 distinct ones", len(upstream))
 	}
 	for _, p := range upstream {
 		if !p.Time.Equal(testNow) {
@@ -646,6 +800,8 @@ func TestOutboundCommentsAreReadFromTheNewestEnd(t *testing.T) {
 			f.write(w, "graphql_starred.json")
 		case strings.Contains(query, "search(type: ISSUE"):
 			f.write(w, "graphql_search_issues.json")
+		case strings.Contains(query, "repositoryDiscussions(first:"):
+			f.write(w, "graphql_discussions_elsewhere.json")
 		case strings.Contains(query, "onlyAnswers: true"):
 			answers = append(answers, vars)
 			f.write(w, "viewer_discussion_answers.json")

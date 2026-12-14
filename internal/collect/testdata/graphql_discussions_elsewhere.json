@@ -1,0 +1,103 @@
+{
+  "data": {
+    "user": {
+      "repositoryDiscussions": {
+        "pageInfo": {"hasNextPage": false, "endCursor": "Y3Vyc29yOjQ="},
+        "nodes": [
+          {
+            "number": 140,
+            "title": "How do I page the event feed past three hundred",
+            "url": "https://github.com/someone/else/discussions/140",
+            "createdAt": "2026-09-01T10:00:00Z",
+            "closed": false,
+            "closedAt": null,
+            "stateReason": null,
+            "isAnswered": false,
+            "answerChosenAt": null,
+            "upvoteCount": 2,
+            "comments": {"totalCount": 1},
+            "category": {"name": "Q&A", "isAnswerable": true},
+            "repository": {
+              "nameWithOwner": "someone/else",
+              "databaseId": 4000001,
+              "stargazerCount": 5152,
+              "forkCount": 555,
+              "isPrivate": false,
+              "url": "https://github.com/someone/else",
+              "primaryLanguage": {"name": "Go"}
+            }
+          },
+          {
+            "number": 4,
+            "title": "Roadmap",
+            "url": "https://github.com/octocat/hello-world/discussions/4",
+            "createdAt": "2026-08-16T09:00:00Z",
+            "closed": false,
+            "closedAt": null,
+            "stateReason": null,
+            "isAnswered": null,
+            "answerChosenAt": null,
+            "upvoteCount": 1,
+            "comments": {"totalCount": 1},
+            "category": {"name": "Announcements", "isAnswerable": false},
+            "repository": {
+              "nameWithOwner": "OctoCat/hello-world",
+              "databaseId": 1296269,
+              "stargazerCount": 80,
+              "forkCount": 9,
+              "isPrivate": false,
+              "url": "https://github.com/octocat/hello-world",
+              "primaryLanguage": null
+            }
+          },
+          {
+            "number": 12,
+            "title": "Is the base URL configurable",
+            "url": "https://github.com/another/project/discussions/12",
+            "createdAt": "2026-08-01T09:00:00Z",
+            "closed": true,
+            "closedAt": "2026-08-04T09:00:00Z",
+            "stateReason": "RESOLVED",
+            "isAnswered": true,
+            "answerChosenAt": "2026-08-03T09:00:00Z",
+            "upvoteCount": 5,
+            "comments": {"totalCount": 3},
+            "category": {"name": "Q&A", "isAnswerable": true},
+            "repository": {
+              "nameWithOwner": "another/project",
+              "databaseId": 4000002,
+              "stargazerCount": 21,
+              "forkCount": 4,
+              "isPrivate": true,
+              "url": "https://github.com/another/project",
+              "primaryLanguage": null
+            }
+          },
+          {
+            "number": 150,
+            "title": "The profile counts templates the API does not",
+            "url": "https://github.com/orgs/someone/discussions/150",
+            "createdAt": "2026-07-12T20:20:07Z",
+            "closed": true,
+            "closedAt": "2026-07-12T20:20:16Z",
+            "stateReason": "OUTDATED",
+            "isAnswered": null,
+            "answerChosenAt": null,
+            "upvoteCount": 1,
+            "comments": {"totalCount": 0},
+            "category": {"name": "General", "isAnswerable": false},
+            "repository": {
+              "nameWithOwner": "someone/else",
+              "databaseId": 4000001,
+              "stargazerCount": 5152,
+              "forkCount": 555,
+              "isPrivate": false,
+              "url": "https://github.com/someone/else",
+              "primaryLanguage": {"name": "Go"}
+            }
+          }
+        ]
+      }
+    }
+  }
+}
