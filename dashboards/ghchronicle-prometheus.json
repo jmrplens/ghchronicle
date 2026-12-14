@@ -13260,7 +13260,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub.",
+          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub. An environment's secrets are kind environment and named environment:secret, since one name can be held by two environments; they reach only a job that deploys to that environment.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -18509,7 +18509,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left. The exporter keeps the certificate's state and how the site is built as labels; the domain is text it does not publish. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left. Prometheus keeps each site's numbers alone: the Domain, the Certificate's state and the Build are text that changes in place, which as labels would list a renewed site twice, once with the old state. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -18688,7 +18688,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (full_name, repo, cert_state, build_type) (github_pages_pages{repo=~\"$repo\"})",
+              "expr": "max by (full_name, repo) (github_pages_pages{repo=~\"$repo\"})",
               "format": "table",
               "instant": true,
               "range": false,
@@ -18697,7 +18697,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (full_name, repo, cert_state, build_type) (github_pages_cert_days_left{repo=~\"$repo\"})",
+              "expr": "max by (full_name, repo) (github_pages_cert_days_left{repo=~\"$repo\"})",
               "format": "table",
               "instant": true,
               "range": false,
@@ -18706,7 +18706,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (full_name, repo, cert_state, build_type) (github_pages_https_enforced{repo=~\"$repo\"})",
+              "expr": "max by (full_name, repo) (github_pages_https_enforced{repo=~\"$repo\"})",
               "format": "table",
               "instant": true,
               "range": false,
@@ -18735,8 +18735,6 @@
                 "renameByName": {
                   "Value #B": "Expires in",
                   "Value #C": "HTTPS",
-                  "build_type": "Build",
-                  "cert_state": "Certificate",
                   "repo": "Repository"
                 }
               }
@@ -18746,10 +18744,8 @@
               "options": {
                 "excludeByName": {},
                 "indexByName": {
-                  "Build": 4,
-                  "Certificate": 1,
-                  "Expires in": 2,
-                  "HTTPS": 3,
+                  "Expires in": 1,
+                  "HTTPS": 2,
                   "Repository": 0
                 },
                 "renameByName": {}

@@ -707,19 +707,20 @@ func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
 			") x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name",
 	)}, &P{
 		Prom: []Target{
-			promTbl(fmt.Sprintf("max by (full_name, repo, cert_state, build_type) (github_pages_pages{%s})", PF), "A"),
-			promTbl(fmt.Sprintf("max by (full_name, repo, cert_state, build_type) (github_pages_cert_days_left{%s})", PF), "B"),
-			promTbl(fmt.Sprintf("max by (full_name, repo, cert_state, build_type) (github_pages_https_enforced{%s})", PF), "C"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_pages{%s})", PF), "A"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_cert_days_left{%s})", PF), "B"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_https_enforced{%s})", PF), "C"),
 		},
 		// The first query is the one gauge every site has, asked for and
 		// hidden, so a site with no certificate keeps its row with the
 		// expiry empty, as the SQL stores draw it.
 		PromTF: merged(map[string]string{
-			"repo": "Repository", "cert_state": inventoryCertificate, "build_type": "Build",
+			"repo":                  "Repository",
 			inventoryValueCol + "B": inventoryExpiresIn, inventoryValueCol + "C": "HTTPS",
 		}, []string{"owner", "full_name", "instance", "job", "__name__", inventoryValueCol + "A"}),
-		PromDesc: "The exporter keeps the certificate's state and how the site is built as labels; " +
-			"the domain is text it does not publish.",
+		PromDesc: "Prometheus keeps each site's numbers alone: the Domain, the Certificate's " +
+			"state and the Build are text that changes in place, which as labels would list a " +
+			"renewed site twice, once with the old state.",
 		Opts: Opts{"sort_leading": inventoryExpiresIn},
 		Desc: "Each GitHub Pages site of these repositories as the newest daily read found it, " +
 			"the certificate that expires soonest first. A project site is served under the " +

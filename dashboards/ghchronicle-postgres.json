@@ -13085,7 +13085,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub.",
+          "description": "Secrets, and when they were last rotated. Both numbers or the panel says nothing: days_since_rotation equals age_days until somebody rotates the secret, so the gap between the two columns is the only evidence a credential was ever replaced. The names are public already, written in the workflow that reads them; the values never leave GitHub. An environment's secrets are kind environment and named environment:secret, since one name can be held by two environments; they reach only a job that deploys to that environment.",
           "fieldConfig": {
             "defaults": {
               "custom": {

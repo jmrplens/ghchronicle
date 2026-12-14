@@ -1342,3 +1342,19 @@ func TestAPastRowIsNeitherCountedNorAveraged(t *testing.T) {
 		t.Errorf("a batch of history alone published %v", gauges)
 	}
 }
+
+// TestNoCurrentValueTakesALabel holds every keepLast rule to series that a
+// newer reading replaces. A keepLast gauge is a thing's current value, and a
+// field it took as a label opens a second series the moment that field moves:
+// the OTLP sink republishes every series it has seen until the process ends,
+// and the exporter keeps one for a day, so the old value stays listed beside
+// the new. gh_pages took the certificate's state that way, which a renewal
+// moves from bad_authz to approved. A count may take labels, since a series
+// per state is what "alerts by state" counts.
+func TestNoCurrentValueTakesALabel(t *testing.T) {
+	for m, r := range promRules {
+		if r.mode == keepLast && (len(r.labels) > 0 || len(r.flags) > 0) {
+			t.Errorf("%s keeps its last value and reads %v %v as labels", m, r.labels, r.flags)
+		}
+	}
+}

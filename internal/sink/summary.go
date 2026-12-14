@@ -380,10 +380,14 @@ var promRules = map[string]rule{
 	"gh_branch_protection":    {mode: keepLast, keep: []string{"owner", "repo", "full_name", "pattern"}},
 	"gh_ruleset_rule":         {mode: keepLast, keep: []string{"owner", "repo", "full_name", "ruleset", "rule"}},
 
-	// A Pages site is one row a day per repository with every value of it a
-	// field, and the certificate's state and how the site is built are what
-	// a reader filters by, so both are labels beside the three names.
-	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}, labels: []string{"cert_state", "build_type"}},
+	// A Pages site is one series per repository, its numbers alone. The
+	// certificate's state and how the site is built change in place, a
+	// renewal moving bad_authz to approved, and as labels of a gauge each
+	// change opened a second series the OTLP sink republishes beside the new
+	// one until the process restarts, and the exporter for a day: the site
+	// listed twice, once with the alarm already cleared.
+	// TestNoCurrentValueTakesALabel holds every keepLast rule to it.
+	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}},
 
 	// Dated items, the same reduction their siblings get.
 	//
