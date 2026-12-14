@@ -175,7 +175,10 @@ The exporter holds today's values in memory, and a restart of the new release
 serves them in its shape, so [`-migrate`](/ghchronicle/install/upgrading/#migrations)
 has nothing to do here. The Prometheus server keeps the old series until its
 retention, and they end where the new ones begin, so no query counts an item
-twice.
+twice. A field a release made of a tag is published under the label the tag had:
+since 2.12.0 a commit's `commit_author` as `author`, a milestone's
+`milestone_state` as `state`, a review's `reviewer_login` as `reviewer` and a
+rule suite's `actor_login` as `actor`, so no series changes at the upgrade.
 
 ## Where to go next
 

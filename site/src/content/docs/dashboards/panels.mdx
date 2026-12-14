@@ -268,6 +268,10 @@ taken back can stay in it, so it can also sit above: only a backfill that
 reaches back to its day lowers that day, and only while the day holds another
 star. Recent stars names people, so it reads `gh_star`, and a repository whose
 list is hidden has its stars in the two panels above it and no names there.
+Two stars given to one repository in the same second are one row naming both,
+as two forks of one second are in the Forks table: since 2.12.0 the stargazer
+and the fork's owner are fields, and a stored row carries no id that could give
+each its own instant.
 Prometheus still counts Stars gained and Recent stars from the stargazer list,
 so only where the token may read it, while its Stars over time is the current
 count of every repository; in Graphite and Elasticsearch the curve is the
@@ -279,7 +283,8 @@ read 481, the 402 of the 56 repositories collected and 79 of the 17 archived.
 Forks over time is a running count as well in InfluxDB and PostgreSQL, from
 `gh_fork`, each fork dated when it was made, so it too reaches back past the day
 the collector started rather than beginning at the first snapshot. It counts the
-forks GitHub counts, the rows `listed` true and not `hidden`: a fork deleted
+forks GitHub counts, adding up `forks`, which is 1 for a fork listed and not
+`hidden` and which a row of two forks of one second adds up: a fork deleted
 since, or one of an account GitHub hides, keeps its row and leaves the curve,
 which can sit one or two below GitHub's count, since that also counts forks no
 list shows. Before 2.12.0 it counted every fork row ever written, 22 above

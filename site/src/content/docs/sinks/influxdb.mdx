@@ -323,7 +323,9 @@ short is finished by the next `-migrate -yes` as a reshape, never as a move or
 a prune, and each of the three waits while another's file waits for the same
 table. Until the table is reshaped the sink is handed each old tag back from
 its field, so the table takes the rows in the shape it holds. InfluxDB 2 keeps
-the old shape for good, and the plan says so.
+the old shape for good, and the plan says so: there a login of another account
+is still a tag, and an account renamed still writes a second series of every
+row read again, which the logins made fields in 2.12.0 to end everywhere else.
 
 ### Before 3.2 the copy stays
 

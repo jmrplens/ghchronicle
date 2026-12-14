@@ -1405,6 +1405,60 @@ Un paquete de más de 500 versiones lee las más antiguas con
 `tagged_versions`: hasta entonces un barrido cuenta lo que lee y lo que el
 fichero de estado recuerda.
 
+### Los logins son campos
+
+Catorce medidas etiquetaban una fila sobre otra cuenta con el login de esa
+cuenta, y GitHub libera un login renombrado en el acto, no deja redirección
+desde él (cada uno de los 26 logins guardados que ya no resuelven respondió
+404 el 2026-12-14) y se lo da a quien lo pida después. Así, una pasada que
+volvía a leer un elemento después de que su stargazer, autor, revisor o actor
+renombrara la cuenta lo escribía por segunda vez al lado del primero: seis
+cuentas en producción, cuatro estrellas, tres forks y un issue, y uno de los
+logins viejos, AntFi03, nombra a otra cuenta desde el 2026-11-06. Desde la
+2.12.0 cada login es un campo, escrito en todas las filas con la palabra que
+tenía la etiqueta cuando GitHub no nombra a nadie, con el id de GitHub de la
+cuenta al lado cuando la respuesta lo trae, y los elementos se distinguen por
+lo que GitHub usa para nombrarlos: su número o su id, el instante propio de
+una revisión dentro de su segundo, y en estrellas, forks, eventos de issue y
+patrocinios una fila por segundo que los cuenta y nombra todos los logins del
+segundo (la página de medidas lista cada campo).
+
+Las filas guardadas se reescriben donde están con catorce reformas y un
+traslado, cada entrada `2.12.0/...` con el nombre de una de estas medidas:
+`2.12.0/gh_star/user`, `2.12.0/gh_fork/by`, `2.12.0/gh_issue/author`,
+`2.12.0/gh_pull_request/author`, `2.12.0/gh_pull_request_review/instant` (el
+traslado) y `2.12.0/gh_pull_request_review/author_reviewer`, que lo espera,
+`2.12.0/gh_review_thread/author`, `2.12.0/gh_discussion/author`,
+`2.12.0/gh_discussion_comment/author`, `2.12.0/gh_issue_event/logins`,
+`2.12.0/gh_workflow_run/actor`, que espera el traslado de ejecuciones de la
+2.10.0, `2.12.0/gh_repo_activity/actor`, `2.12.0/gh_rule_suite/actor`,
+`2.12.0/gh_rule_failure/actor` y `2.12.0/gh_sponsorship/sponsorable`. Ninguna
+se aplica sola: para el servicio, ejecuta `-migrate`, `-migrate -yes` y vuelve
+a arrancarlo, o ejecuta el Action una vez en `mode: migrate`. Producción tenía
+196.960 filas de las catorce tablas y 13.592 revisiones que trasladar el
+2026-12-14; la reescritura conserva cada elemento y cada login, así que una
+estrella o un fork renombrados se pliegan en una fila que cuenta dos hasta que
+se vuelve a leer el elemento, y los 182 segundos de dos menciones o
+suscripciones pasan a ser 182 filas cuyos `events` suman los 371 que eran.
+Cada tabla se aparta una vez, las revisiones dos, y InfluxDB la guarda 72
+horas.
+
+Hasta entonces cada almacén sigue recibiendo la forma que tiene, como en toda
+reforma, y los paneles que nombran un login lo leen en cualquiera de las dos
+formas. Graphite e InfluxDB 2 conservan la forma vieja para siempre, así que
+allí un renombrado sigue escribiendo una segunda ruta o serie, y las etiquetas
+de Prometheus conservan su nombre: `reviewer` en `github_reviews_total` y
+`actor` en `github_rule_suites_total`.
+
+El login de la propia cuenta y los de sus organizaciones siguen siendo
+etiquetas, que dicen de quién son las filas. El arranque de cada proceso
+pregunta qué cuenta es cada login configurado (un punto de GraphQL) y guarda
+los ids en el fichero de estado: un login que GitHub da ahora a otra cuenta
+impide arrancar, y uno que GitHub renombró se sigue por su id, se recoge con el
+login nuevo con un aviso para actualizar el ajuste, y se apunta para
+`-migrate`, que quita las filas que tienen los dos logins (ver [Una cuenta
+renombrada](/ghchronicle/es/configuration/targets/#una-cuenta-renombrada)).
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

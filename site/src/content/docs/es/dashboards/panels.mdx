@@ -293,6 +293,10 @@ ella, así que también puede quedar por encima: solo un backfill que llegue has
 su día rebaja ese día, y solo mientras el día conserve otra estrella. Recent
 stars nombra a personas, así que lee `gh_star`, y un repositorio cuya lista está
 oculta tiene sus estrellas en los dos paneles de encima y ningún nombre ahí.
+Dos estrellas dadas a un repositorio en el mismo segundo son una fila que nombra
+a las dos, como dos forks de un segundo en la tabla Forks: desde la 2.12.0 el
+stargazer y el dueño del fork son campos, y una fila guardada no lleva ningún id
+que pudiera darle a cada una su propio instante.
 Prometheus sigue contando Stars gained y Recent stars desde la lista de
 stargazers, así que solo donde el token puede leerla, mientras que su Stars over
 time es el número actual de cada repositorio; en Graphite y Elasticsearch la
@@ -305,8 +309,9 @@ repositorios recogidos y 79 de los 17 archivados.
 Los forks en el tiempo son también un recuento acumulado en InfluxDB y
 PostgreSQL, desde `gh_fork`, cada fork con la fecha en que se hizo, así que
 también se remontan más allá del día en que arrancó el colector en vez de
-empezar en la primera instantánea. Cuenta los forks que cuenta GitHub, las filas
-con `listed` verdadero y sin `hidden`: un fork borrado después, o uno de una
+empezar en la primera instantánea. Cuenta los forks que cuenta GitHub, sumando
+`forks`, que vale 1 en un fork listado y sin `hidden` y que una fila de dos
+forks de un segundo suma: un fork borrado después, o uno de una
 cuenta que GitHub oculta, conserva su fila y sale de la curva, que puede quedar
 uno o dos por debajo de la cuenta de GitHub, porque esa cuenta también forks que
 ninguna lista enseña. Antes de la 2.12.0 contaba cada fila de fork escrita, 22

@@ -193,6 +193,15 @@ quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
 rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
 always had.
 
+A reshape, tags a release made fields, is not applied here either, and
+nothing needs it: Graphite keeps the old shape of every reshape, each such tag
+put back from its field on the way to it, so its paths, and the history every
+panel reads at their depth, stay as they were. The defect a reshape fixes stays
+with them: since 2.12.0 every login of another account is a field, and here a
+renamed stargazer, author, reviewer or actor still writes a second path. The
+ids 2.12.0 writes beside the logins, and a review's `review_id` and a fork's
+`fork_id`, get no path.
+
 A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, cannot be applied here: whisper deletes no point, so those
 values stay in their series, and the plan says so.

@@ -8,6 +8,19 @@ import { Aside } from "@astrojs/starlight/components";
 
 ## Things that look like errors and are not
 
+**`targets.user names X, which GitHub now calls Y (id N); set targets.user: Y`.**
+The configured account was renamed, and the run follows it by its id: it
+collects under the new login and warns at every start until the setting says
+it. `-migrate` removes the rows both logins hold. See [a renamed
+account](/ghchronicle/configuration/targets/#a-renamed-account).
+
+**`account renamed: rows read from now on carry the new login`.** Another
+account a row names, a stargazer, an author, a reviewer, renamed itself, which
+the id beside its login says. Since 2.12.0 the login is a field, so nothing is
+doubled in a store that holds this release's shape: a row already stored keeps
+the old login until a pass reads the item again. Said once a process, with the
+id, both logins and the measurement.
+
 **`not available (403)` or `(404)`.** The feature is switched off for that
 repository, or the token cannot see it. Dependabot, code scanning, discussions
 and the dependency graph all answer this way when disabled. The collector
@@ -105,6 +118,20 @@ behind another one, which the log names under `waiting` in
 ## Things that are errors
 
 **`github.token is empty and GITHUB_TOKEN is unset`.** Exactly what it says.
+
+**`targets.user X is now account M, not N whose history this state file
+holds`.** GitHub gave the configured login to another account: the account
+whose history the state file and the stores hold renamed it, and somebody took
+the old login. `GET /user/N` answers the login account N has now; set
+`targets.user` to it. To collect the new holder of the login instead, start
+from another state file and other stores. The same for `targets.orgs`, with
+`GET /organizations/N`. See [a renamed
+account](/ghchronicle/configuration/targets/#a-renamed-account).
+
+**`targets.user X is no account GitHub knows`.** The configured login answers
+nothing and the state file holds no id for it, which a new state file, the
+Action's always, never does: a renamed account keeps no redirect from its old
+login. `GET /user/{id}` with the account's id names its login now.
 
 **`every.families.<name>: unknown collector`.** The name is not a family. The
 message lists the thirty-six that exist, in one parenthesis after the colon.
@@ -338,7 +365,13 @@ A family that is not due yet simply does not appear.
   listed of each repository: one deleted while the file is gone is never written
   gone, and the fork panels keep counting it. `package_tags` holds the container
   versions written with a tag: one whose tags all leave it, or that is deleted,
-  while the file is gone keeps on its row the tags it last carried. See [the state
+  while the file is gone keeps on its row the tags it last carried.
+  `account_ids` is the id of each configured login: without it a login GitHub
+  renamed meanwhile refuses the start rather than being followed, and one it
+  gave another account is not caught. `accounts_seen` is every other account
+  rows named, by id, and costs only the warning of a rename. `account_renames`
+  is the configured account's renames: without them the rows both logins hold
+  stay until removed by hand. See [the state
   file](/ghchronicle/configuration/#state_file). The cache file beside it costs
   quota and nothing more: see [the cache beside
   it](/ghchronicle/configuration/#the-cache-beside-it).

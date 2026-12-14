@@ -103,6 +103,31 @@ grafía configurada.
 level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the configuration"
 ```
 
+## Una cuenta renombrada
+
+`targets.user` y cada una de `targets.orgs` son logins, y GitHub libera un login
+renombrado en el acto, no deja redirección desde él y se lo da a quien lo pida
+después. Así que el arranque de cada proceso pregunta qué cuenta es cada login
+configurado, por su id de GitHub, con un punto de GraphQL, y guarda los ids en
+el fichero de estado (`account_ids`):
+
+- Un login sin id guardado guarda el suyo.
+- Un login que GitHub responde ahora con otra cuenta que la guardada es de
+  otra persona: el arranque se rechaza, nombrando los dos ids y
+  `GET /user/{id}`, que responde el login que tiene ahora la cuenta guardada.
+  Recogerlo escribiría la cuenta de un desconocido en las mismas series.
+- Un login que GitHub ya no conoce, con un id guardado, se sigue: se pregunta
+  el login actual de la cuenta en `GET /user/{id}` (o `/organizations/{id}`),
+  la ejecución recoge con él, cada arranque avisa de que se ponga en el ajuste,
+  y el renombrado se apunta para `-migrate`, que quita las filas que tienen los
+  dos logins y deja como historia las demás filas del login viejo.
+- Un login que GitHub ya no conoce en un fichero de estado nuevo, como el del
+  Action siempre, impide arrancar: nada guardado dice qué cuenta era, y el
+  mensaje nombra `GET /user/{id}` como la forma de encontrar el login nuevo.
+
+Un fallo al preguntar, con GitHub caído, no rechaza nada: se avisa y se vuelve
+a preguntar en el siguiente arranque.
+
 ## Una organización
 
 `orgs` recoge todos los repositorios que el listado de la organización devuelve
