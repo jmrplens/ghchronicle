@@ -13,5 +13,7 @@
   {"id":"2.10.0/gh_workflow_job/instant","release":"2.10.0","measurement":"gh_workflow_job","kind":3,"old_tags":null,"moved":"job_id","moved_from":"url"},
   {"id":"2.10.0/gh_workflow_run/instant","release":"2.10.0","measurement":"gh_workflow_run","kind":3,"old_tags":null,"moved":"run_id"},
   {"id":"2.11.0/gh_workflow_run/superseded","release":"2.11.0","measurement":"gh_workflow_run","kind":4,"old_tags":null,"rule":"superseded-run"},
-  {"id":"2.12.0/gh_fork/forks","release":"2.12.0","measurement":"gh_fork","kind":2,"old_tags":null}
+  {"id":"2.12.0/gh_fork/forks","release":"2.12.0","measurement":"gh_fork","kind":2,"old_tags":null},
+  {"id":"2.12.0/gh_package/tagged_versions","release":"2.12.0","measurement":"gh_package","kind":2,"old_tags":null},
+  {"id":"2.12.0/gh_package_version/tag_visibility","release":"2.12.0","measurement":"gh_package_version","kind":1,"old_tags":["tag","visibility"]}
 ]

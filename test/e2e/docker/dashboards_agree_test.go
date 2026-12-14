@@ -243,12 +243,12 @@ var dashboardsDiffer = []dashboardDiffer{
 		title: "Oldest open alerts", stores: []string{"elasticsearch"},
 		reason: "Elasticsearch lists the Dependabot alerts alone, the two families being two indices",
 	},
-	// The account's two tags were published ten days back and the
-	// organization's one fifteen: the other stores list each tag, and
-	// Graphite counts them per owner and package.
+	// The account's two tagged versions were published ten and twenty days
+	// back and the organization's one fifteen: the other stores list each
+	// version with its tags, and Graphite counts them per owner and package.
 	{
 		title: "Container tags published", stores: []string{"graphite"},
-		reason: "Graphite has no way to list by date, so this counts the tags published per owner and package over the range",
+		reason: "Graphite has no way to list by date and keeps no string beside a number, so it shows no Tags",
 	},
 	// Both files were last changed before the thirty days.
 	{

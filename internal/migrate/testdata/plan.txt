@@ -43,6 +43,8 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
+  not needed  2.12.0/gh_package/tagged_versions: the store holds no gh_package
+  not needed  2.12.0/gh_package_version/tag_visibility: the store holds no gh_package_version
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               3 rows of jmrplens/cxxward are also stored under jmrplens/safekeel, in 2 measurements: gh_commit 2, gh_traffic 1
@@ -117,6 +119,16 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  note        2.12.0/gh_package/tagged_versions
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tagged_versions counted container tags, latest included, and only on the versions the pass's walk reached, so a package past five hundred versions read one count in a sweep and another in a backfill (35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the rows before it are kept as they are
+              nothing is changed
+  pending     2.12.0/gh_package_version/tag_visibility
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tag held one container tag of a version, so a version tagged twice was two rows at one instant and a tag GitHub moves, latest to each new release, stayed on every version it had named (57 of 64 latest rows here); a version is one row now, with every tag it carries in version_tags, and the package's visibility is the field package_visibility
+              drop gh_package_version in the store behind Telegraf, then read profile again through it with -backfill -families profile
+              not coming back: versions deleted from a package since they were read, and the tags they carried, which only a store that keeps a copy carries over
+              needs your word: ghchronicle cannot reach the store behind Telegraf
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
@@ -187,6 +199,19 @@ graphite  addr=graphite:2003 prefix=github
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  note        2.12.0/gh_package/tagged_versions
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tagged_versions counted container tags, latest included, and only on the versions the pass's walk reached, so a package past five hundred versions read one count in a sweep and another in a backfill (35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the rows before it are kept as they are
+              nothing is changed
+  pending     2.12.0/gh_package_version/tag_visibility
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tag held one container tag of a version, so a version tagged twice was two rows at one instant and a tag GitHub moves, latest to each new release, stayed on every version it had named (57 of 64 latest rows here); a version is one row now, with every tag it carries in version_tags, and the package's visibility is the field package_visibility
+              on the Graphite host, remove the old paths, 2 nodes deeper than the new ones:
+                find <storage>/whisper/github/package_version -mindepth 9 -name '*.wsp' -delete
+                find <storage>/whisper/github/package_version -type d -empty -delete
+              read again: profile, with no bound, writing gh_package_version only
+              not coming back: versions deleted from a package since they were read, and the tags they carried, which only a store that keeps a copy carries over
+              needs your word: only whoever runs the Graphite host can remove its files
   note        rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               whisper deletes no point, so the old name's points stay in their series
@@ -258,6 +283,17 @@ sql  path=<dir>/points.sql
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  note        2.12.0/gh_package/tagged_versions
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tagged_versions counted container tags, latest included, and only on the versions the pass's walk reached, so a package past five hundred versions read one count in a sweep and another in a backfill (35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the rows before it are kept as they are
+              nothing is changed
+  pending     2.12.0/gh_package_version/tag_visibility
+              written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
+              why: tag held one container tag of a version, so a version tagged twice was two rows at one instant and a tag GitHub moves, latest to each new release, stayed on every version it had named (57 of 64 latest rows here); a version is one row now, with every tag it carries in version_tags, and the package's visibility is the field package_visibility
+              write DROP TABLE IF EXISTS "gh_package_version"; into the file, ahead of the rows read again
+              read again: profile, with no bound, writing gh_package_version only
+              not coming back: versions deleted from a package since they were read, and the tags they carried, which only a store that keeps a copy carries over
+              needs your word: the DROP reaches whatever the file is replayed into, where nothing is kept aside
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
@@ -295,9 +331,11 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
   not needed  2.11.0/gh_workflow_run/superseded: no row of gh_workflow_run is replaced by a later row of the same run
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
+  not needed  2.12.0/gh_package/tagged_versions: the store holds no gh_package
+  not needed  2.12.0/gh_package_version/tag_visibility: the store holds no gh_package_version
   not needed  rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730): no row of jmrplens/cxxward is also stored under jmrplens/safekeel
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-24 pending, 25 noted, elasticsearch did not answer. Nothing was changed.
+27 pending, 28 noted, elasticsearch did not answer. Nothing was changed.

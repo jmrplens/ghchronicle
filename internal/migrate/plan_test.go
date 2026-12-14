@@ -257,6 +257,7 @@ const (
 	jobsMoved  = "2.10.0/gh_workflow_job/instant"
 	runsMoved  = "2.10.0/gh_workflow_run/instant"
 	runsPruned = "2.11.0/gh_workflow_run/superseded"
+	versions   = "2.12.0/gh_package_version/tag_visibility"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
