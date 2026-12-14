@@ -91,8 +91,11 @@ type branchInventory struct {
 // heads, above). A sweep reads the newest hundred of each repository; no
 // repository of this account was near a hundred on 2026-12-14
 // (gitlab-mcp-server held 65 of the 254 tags of the 23 repositories that are
-// not forks), so a lightweight tag set today on a commit older than its
-// repository's newest hundred tags is read only by a backfill.
+// not forks), so a tag GitHub orders past its repository's newest hundred, a
+// lightweight tag set today on an older commit among them, is read only by a
+// backfill. The order is not exact either: kubernetes/kubernetes listed
+// v1.36.4 (committed 2026-08-20T03:06:27Z) before v1.35.8 (15:16:14Z the same
+// day), asked on 2026-12-14.
 //
 // A fork is not asked. Its tags are its upstream's history, as its default
 // branch is: 1,227 of the 1,481 tags of the 73 repositories collected on
@@ -165,13 +168,6 @@ func (n *tagNode) commit() (string, time.Time) {
 	return "", time.Time{}
 }
 
-// commitDate is what the tags are ordered by, which is what a backfill's
-// bound is compared with.
-func (n *tagNode) commitDate() time.Time {
-	_, at := n.commit()
-	return at
-}
-
 // tagPoints renders one row per tag, dated when the tag was set.
 //
 // An annotated tag carries that date, its tagger's, normalised to UTC: GitHub
@@ -182,8 +178,10 @@ func (n *tagNode) commitDate() time.Time {
 // date, which git allows, falls back to the same. A tag moved to another commit
 // has a new tagger date, or a new commit's, and so is a new row where it was
 // set again, while its old row stays where it was: v2, the Action's major tag,
-// becomes a row per release, and the newest row of a tag is where it points
-// now.
+// becomes a row per release. So the newest row of a tag is where it was last
+// set, except for a lightweight tag moved back to an older commit, whose new
+// row is dated before the one it replaced; and a deleted tag's rows stay,
+// since nothing GitHub answers says it went.
 func tagPoints(repo Repo, repoURL string, nodes []tagNode) []sink.Point {
 	base := repoTags(repo.Owner, repo.Name)
 	points := make([]sink.Point, 0, len(nodes))
@@ -317,13 +315,13 @@ func branchQuery(batch []Repo) string {
 }
 
 // morePages says whether a repository's tags go on past the page the batch
-// read and the walk wants them: only a backfill does, and only while the
-// oldest tag of the page is inside its bound.
+// read and the walk wants them: only a backfill does, and to the end of the
+// tags whatever its Since. The tags come in the order of the commits they
+// point at, and an annotated tag is dated when it was set, which can be any
+// time after its commit, so no commit date on a page says that the pages
+// after it hold no tag set inside the bound.
 func (b Branches) morePages(tags *tagConnection) bool {
-	if b.Walk.limit(1) <= 1 || !tags.PageInfo.HasNextPage || len(tags.Nodes) == 0 {
-		return false
-	}
-	return !b.Walk.past(tags.Nodes[len(tags.Nodes)-1].commitDate())
+	return b.Walk.limit(1) > 1 && tags.PageInfo.HasNextPage && len(tags.Nodes) > 0
 }
 
 // moreTags pages one repository's tags on from the cursor the batch ended at,

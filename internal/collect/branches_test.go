@@ -472,17 +472,54 @@ func TestABackfillPagesTheTagsOfARepositoryPastAHundred(t *testing.T) {
 		t.Errorf("pages asked = %s, want %s", asked, want)
 	}
 	find(t, backfill, "gh_tag", map[string]string{"tag": "v0.129"})
+}
 
-	// A backfill bounded to a date stops paging once a page is past it.
-	f = newFixtureServer(t)
-	bounded := &commitPagesAsked{}
-	serve(f, bounded)
+// TestABoundedBackfillPagesEveryTag: the tags come in the order of the commits
+// they point at, and an annotated tag is dated when it was set, so a tag set
+// inside a backfill's bound on a commit older than it sits on a page past one
+// whose every commit is older than the bound. The walk pages on to the end.
+func TestABoundedBackfillPagesEveryTag(t *testing.T) {
+	t.Parallel()
 	since := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
-	if _, boundedErr := (Branches{Repos: []Repo{testRepo}, Walk: Walk{Pages: -1, Since: since}}).Collect(ctx(t), f.Client, testNow); boundedErr != nil {
-		t.Fatal(boundedErr)
+	f := newFixtureServer(t)
+	asked := &commitPagesAsked{}
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
+		if strings.Contains(query, "branchInventory") {
+			// Every commit of the newest hundred, three months back, is
+			// before the bound.
+			page := tagPage(0, 100, true)
+			for _, n := range page["nodes"].([]any) {
+				target := n.(map[string]any)["target"].(map[string]any)
+				at, _ := time.Parse(time.RFC3339, target["committedDate"].(string))
+				target["committedDate"] = at.AddDate(0, -3, 0).Format(time.RFC3339)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"r0": map[string]any{
+				"refs": map[string]any{"totalCount": 0, "nodes": []any{}},
+				"url":  "https://github.com/octocat/hello-world",
+				"tags": page,
+			}}})
+			return
+		}
+		asked.note(vars)
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"repository": map[string]any{
+			"tags": map[string]any{"totalCount": 101, "pageInfo": map[string]any{"hasNextPage": false}, "nodes": []any{
+				map[string]any{"name": "v0.1-lts", "target": map[string]any{
+					"__typename": "Tag", "oid": "tag-old", "tagger": map[string]string{"date": "2026-11-02T09:00:00Z"},
+					"target": map[string]string{"__typename": "Commit", "oid": "old", "committedDate": "2026-01-05T09:00:00Z"},
+				}},
+			}},
+		}}})
+	})
+	points, err := Branches{Repos: []Repo{testRepo}, Walk: Walk{Pages: -1, Since: since}}.Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if bounded.String() != "" {
-		t.Errorf("the newest hundred already reach back before %s, yet the walk paged %q", since, bounded)
+	if want := "100 100"; asked.String() != want {
+		t.Errorf("pages asked = %q, want %q: the page after the newest hundred", asked, want)
+	}
+	got := find(t, points, "gh_tag", map[string]string{"tag": "v0.1-lts"})
+	if want := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC); !got.Time.Equal(want) {
+		t.Errorf("the tag is dated %s, want %s, inside the bound", got.Time, want)
 	}
 }
 

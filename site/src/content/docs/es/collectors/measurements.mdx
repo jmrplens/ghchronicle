@@ -499,14 +499,19 @@ de otro tag no nombra ningún commit y no escribe fila. Un tag movido a otro
 commit es una fila nueva donde se volvió a poner, un tag anotado recreado con su
 nueva fecha de etiquetado y uno ligero con la de su nuevo commit, y la fila
 antigua se queda donde estaba: el `v2` de la Action, que se mueve en cada
-release, es una fila por release, y la fila más nueva de un tag es adonde apunta
-ahora. Las filas de un tag borrado se quedan. Un fork no escribe ninguna, porque
+release, es una fila por release. Así que la fila más nueva de un tag es donde
+se puso por última vez, salvo un tag ligero movido atrás a un commit más
+antiguo, cuya fila nueva queda fechada antes que la que sustituyó. Las filas de
+un tag borrado se quedan, porque nada de lo que responde GitHub dice que se fue.
+Un fork no escribe ninguna, porque
 sus tags son los de su proyecto de origen: 1.227 de los 1.481 tags de los 73
 repositorios medidos el 2026-12-14 estaban en forks. Los tags van en la consulta
 de `branches`, sin ningún punto más, y una pasada lee los cien más nuevos de
 cada repositorio por la fecha del commit al que apunta cada uno, así que un tag
-ligero puesto en un commit más antiguo que los cien tags más nuevos de un
-repositorio solo lo lee `-backfill`, que pagina más allá de los cien.
+puesto en un commit más antiguo que los cien tags más nuevos de un repositorio
+solo lo lee `-backfill`, que pagina más allá de los cien hasta el último tag sea
+cual sea su `since`: un tag anotado puesto dentro del límite puede apuntar a un
+commit anterior a él.
 `gh_repo_total.tags` es la cuenta de ellos, forks incluidos.
 
 La `url` de `gh_release_asset` es la dirección de descarga del binario, no una

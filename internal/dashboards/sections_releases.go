@@ -40,8 +40,10 @@ func releases(b *builder) []Panel {
 		" WHERE a.rn = 1 ORDER BY a.downloads DESC, a.full_name, a.tag, a.asset LIMIT 40"
 	rl, ra := "gh_release", "gh_release_asset"
 
-	// Each tag's newest row in the range, which is where it points now, and
-	// whether a release of that tag was published. The release side is
+	// Each tag's newest row in the range, which is where it was last set but
+	// for a lightweight tag moved back to an older commit, and whether a
+	// release of that tag was published. A deleted tag's rows stay, so it is
+	// still listed. The release side is
 	// bounded by the range widened by a week, not unbounded, which would open
 	// every file of gh_release_published: a release is published at or after
 	// the moment its tag was set, so a release of every tag listed in the
@@ -243,7 +245,9 @@ func releases(b *builder) []Panel {
 				"keeps for it. Released says whether a release of that tag was published, so " +
 				"a tag without one, the Action's moving major tag or a version cut without " +
 				"notes, reads as such. A tag moved to another commit is listed where it " +
-				"points now. Forks are left out: their tags are the upstream project's.",
+				"was last set, except a lightweight tag moved back to an older commit, which " +
+				"is listed where it was before; a deleted tag is still listed, since GitHub " +
+				"says nothing of it. Forks are left out: their tags are the upstream project's.",
 			Overrides: []any{
 				width("Tag", 160), when("Tagged"), repoColumn(), profileBool("Annotated", 110),
 				profileBool("Released", 100), linkOn("Tag"),

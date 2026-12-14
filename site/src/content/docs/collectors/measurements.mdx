@@ -477,14 +477,18 @@ with no release too. A tag of a tree, a blob or another tag names no commit and
 writes no row. A tag moved to another commit is a new row where it was set
 again, an annotated tag re-created with its new tagger date and a lightweight
 one with its new commit's, and the old row stays where it was: the Action's
-`v2`, moved at each release, is a row per release, and the newest row of a tag
-is where it points now. A deleted tag's rows stay. A fork writes none, since its
+`v2`, moved at each release, is a row per release. So the newest row of a tag
+is where it was last set, except a lightweight tag moved back to an older
+commit, whose new row is dated before the one it replaced. A deleted tag's rows
+stay, since nothing GitHub answers says it went. A fork writes none, since its
 tags are its upstream project's: 1,227 of the 1,481 tags of the 73 repositories
 measured on 2026-12-14 were in forks. The tags ride on the `branches` query, at
 no extra point, and a sweep reads the newest hundred of each repository by the
-date of the commit each points at, so a lightweight tag set on a commit older
-than a repository's newest hundred tags is read only by `-backfill`, which pages
-past the hundred. `gh_repo_total.tags` is the count of them, forks included.
+date of the commit each points at, so a tag set on a commit older than a
+repository's newest hundred tags is read only by `-backfill`, which pages past
+the hundred to the last tag whatever its `since`: an annotated tag set inside
+the bound can point at a commit from before it. `gh_repo_total.tags` is the
+count of them, forks included.
 
 The `url` on `gh_release_asset` is the asset's download address, not a page:
 following it fetches the binary. The assets are inventory, anchored to the

@@ -11622,7 +11622,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Every git tag, dated when it was tagged: an annotated tag at its tagger's date, a lightweight one at its commit's, which is the nearest date GitHub keeps for it. Released says whether a release of that tag was published, so a tag without one, the Action's moving major tag or a version cut without notes, reads as such. A tag moved to another commit is listed where it points now. Forks are left out: their tags are the upstream project's.",
+          "description": "Every git tag, dated when it was tagged: an annotated tag at its tagger's date, a lightweight one at its commit's, which is the nearest date GitHub keeps for it. Released says whether a release of that tag was published, so a tag without one, the Action's moving major tag or a version cut without notes, reads as such. A tag moved to another commit is listed where it was last set, except a lightweight tag moved back to an older commit, which is listed where it was before; a deleted tag is still listed, since GitHub says nothing of it. Forks are left out: their tags are the upstream project's.",
           "fieldConfig": {
             "defaults": {
               "custom": {

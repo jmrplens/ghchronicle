@@ -709,8 +709,10 @@ Under them, Tags lists every git tag of the repositories that are not forks,
 dated when it was set: an annotated tag at its tagger's date, a lightweight one
 at its commit's, the nearest date GitHub keeps for it. Released says whether a
 release of that tag was published, so a tag without one, the Action's moving
-`v2` or a version cut without notes, reads as such, and a tag moved to another
-commit is listed where it points now. Elasticsearch has no Released column and
+`v2` or a version cut without notes, reads as such. A tag moved to another
+commit is listed where it was last set, except a lightweight tag moved back to
+an older commit, which is listed where it was before, and a deleted tag is still
+listed, since GitHub says nothing of it. Elasticsearch has no Released column and
 lists every row of the range; Graphite counts the tags set per repository, and
 Prometheus the tags each repository holds now.
 
