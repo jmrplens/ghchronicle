@@ -77,8 +77,14 @@ func TestCardGallery(t *testing.T) {
 	// state file found none of them due. A card run now collects every family
 	// whatever the cadence says, and -card-only writes nothing to the state
 	// file at all, so one directory draws the same card as twenty.
-	work, cfg := galleryAccount(t)
+	//
+	// Each card is drawn against an account of its own all the same, because
+	// each is a whole sweep that pays in full, the cache file being read and
+	// never written by a card-only run: in 2.12.0 a sweep of this account
+	// charged 341 core requests, and fifteen of them spent the fake's hourly
+	// 5,000 before the last card was drawn.
 	for _, v := range variants {
+		work, cfg := galleryAccount(t)
 		// A path per variant, so a run that writes nothing is a missing file
 		// and not the previous variant's card copied out under a new name.
 		card := filepath.Join(work, v.name+".svg")

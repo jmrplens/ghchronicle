@@ -43,9 +43,12 @@ func TestEveryCardCommandInTheDocsDrawsThePictureTheDocsShow(t *testing.T) {
 		}
 	}
 
-	work, _ := galleryAccount(t)
 	var drawn []string
 	for _, command := range docsCardCommands(t) {
+		// An account for each command, as the gallery draws each card: every
+		// card is a whole sweep, and fifteen of them spend the fake's hourly
+		// core budget.
+		work, _ := galleryAccount(t)
 		// Split on spaces and nothing else, so the test stays honest about what
 		// it runs: a command that needed a shell to mean what it says (quotes, a
 		// variable, a line continued with a backslash) is refused, not
