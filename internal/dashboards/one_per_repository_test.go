@@ -447,7 +447,7 @@ func (p *exprParser) promTerm(series []promSample) []promSample {
 		p.want(")")
 		return []promSample{{labels: map[string]string{}, value: v}}
 	}
-	if name == "sum" || name == "max" || name == "count" {
+	if name == "sum" || name == "max" || name == "min" || name == "count" {
 		var by []string
 		if p.eat("by") {
 			by = p.labelList()
@@ -524,6 +524,8 @@ func aggregate(how string, by []string, in []promSample) []promSample {
 			g.value += value
 		case "max":
 			g.value = max(g.value, value)
+		case "min":
+			g.value = min(g.value, value)
 		}
 	}
 	out := make([]promSample, len(order))

@@ -17785,7 +17785,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", tag AS \"Tag\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package COLLATE \"C\", tag COLLATE \"C\" LIMIT 30",
+              "rawSql": "SELECT package AS \"Package\", time AS \"Published\", tag AS \"Tag\", \"user\" AS \"Owner\", url AS \"Link\" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package COLLATE \"C\", tag COLLATE \"C\" LIMIT 30",
               "refId": "A"
             }
           ],

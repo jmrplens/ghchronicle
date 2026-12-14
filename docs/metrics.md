@@ -1474,9 +1474,10 @@ repository's id as `repo_id`; a task started outside one names none). The
 task's name and its sessions' prompts are never written: both are free text
 typed to the agent, and GitHub serves them in the same answers. The API is a
 public preview, charged to a rate limit bucket of its own, and GitHub does not
-document how long it keeps a task. Two tasks created in the same instant are
-one row, an instant InfluxDB keeps to the nanosecond and Elasticsearch to the
-millisecond.
+document how long it keeps a task. Two tasks created at the same instant are
+one row. InfluxDB and Elasticsearch tell two instants apart to the nanosecond,
+PostgreSQL and the SQL file to the microsecond, and Graphite, which keeps one
+value per series in each slot of its storage, to its retention's step.
 
 `gh_key` holds three kinds: the SSH keys that open a session (`ssh`), the SSH
 keys that sign commits (`ssh_signing`), which GitHub lists apart, and the GPG

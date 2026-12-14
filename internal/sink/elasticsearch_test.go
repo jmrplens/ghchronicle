@@ -77,6 +77,28 @@ func TestElasticsearchBulkFormatAndIdempotentID(t *testing.T) {
 	}
 }
 
+// TestElasticsearchTellsInstantsApartToTheNanosecond is what the
+// measurements page says of gh_agent_task, whose tasks are dated at a
+// created_at GitHub gives to the nanosecond: two of one millisecond are two
+// documents here, since the _id hashes the instant in nanoseconds, while the
+// @timestamp a date field keeps is the millisecond.
+func TestElasticsearchTellsInstantsApartToTheNanosecond(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 7, 9, 14, 32, 11, 651383952, time.UTC)
+	task := func(when time.Time) Point {
+		return Point{
+			Measurement: "gh_agent_task", Tags: map[string]string{"user": "octocat"},
+			Fields: map[string]any{"tasks": 1}, Time: when,
+		}
+	}
+	if esID(task(at)) == esID(task(at.Add(time.Nanosecond))) {
+		t.Error("two tasks one nanosecond apart share an _id, so Elasticsearch keeps one of them")
+	}
+	if esID(task(at)) != esID(task(at)) {
+		t.Error("one task read twice is two documents")
+	}
+}
+
 func TestElasticsearchBasicAuthAndBatching(t *testing.T) {
 	var auths []string
 	var requests int

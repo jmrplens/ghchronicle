@@ -44,8 +44,10 @@ type agentTask struct {
 // cursor answered the next task. A sweep reads the first page of a hundred, which
 // is every task this account has made, and a backfill every page.
 //
-// A 403 or 404 is an account with nothing here: no Copilot, a token without
-// the copilot scope, or a GitHub Enterprise Server, which has no such API.
+// A 403 or 404 is taken as an account with nothing here: one without
+// Copilot, or a GitHub Enterprise Server, which has no such API. Neither was
+// measured, nor whether any scope matters: the one answer read, on
+// 2026-12-14, named no scope it accepts (X-Accepted-Oauth-Scopes empty).
 // Any other failure, a spent mission_control bucket included, is handed up
 // with the rows already read.
 func agentTasks(ctx context.Context, c *ghapi.Client, w Walk, base map[string]string) ([]sink.Point, error) {

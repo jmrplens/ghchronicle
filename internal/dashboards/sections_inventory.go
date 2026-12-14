@@ -286,8 +286,10 @@ func whatTheyPublish(b *builder) []Panel {
 		` days_since_update AS "Idle", url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY gist ORDER BY time DESC) AS rn" +
 		" FROM gh_gist WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 6, 1 LIMIT 25"
+	// The owner beside each publication, for the reason the packages table
+	// names one: an organization's package can share the account's name.
 	tags := `SELECT package AS "Package", time AS "Published", tag AS "Tag",` +
-		` url AS "Link"` +
+		` user AS "Owner", url AS "Link"` +
 		" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package, tag LIMIT 30"
 	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", "gh_package_version"
 
@@ -326,13 +328,14 @@ func whatTheyPublish(b *builder) []Panel {
 			{"days_since_update", "Idle"},
 		}, nil)
 
-	tagsGR, tagsGRtf := gTbl(fmt.Sprintf(`groupByNode(%s, %d, "sum")`,
-		counted(gp(pv, "published")), gn(pv, "package")), "Package",
+	tagsGR, tagsGRtf := gTbl(fmt.Sprintf(`groupByNodes(%s, "sum", %d, %d)`,
+		counted(gp(pv, "published")), gn(pv, "user"), gn(pv, "package")), "Owner, package",
 		[]col{{"sum", "Tags published"}})
 	tagsES, tagsEStf := b.esRaw(pv, 30, []named{
 		{"@timestamp", "Published"},
 		{"package", "Package"},
 		{"tag", "Tag"},
+		{"user", "Owner"},
 		{"url", "Link"},
 	}, nil)
 
@@ -413,7 +416,7 @@ func whatTheyPublish(b *builder) []Panel {
 			},
 			GR: tagsGR, GRTF: tagsGRtf,
 			GRDesc: "Graphite has no way to list by date, so this counts the tags published per " +
-				"package over the range.",
+				"owner and package over the range.",
 			GROver: []any{barCell("Tags published", "short", 200)},
 			ES:     tagsES, ESTF: tagsEStf,
 		}),
@@ -561,11 +564,16 @@ func settingsAndKeys(b *builder) []Panel {
 				promTbl("min by (key, kind) (github_key_days_since_use)", "A"),
 				promTbl("max by (key, kind) (github_key_never_used)", "B"),
 				promTbl("min by (key, kind) (github_key_days_to_expiry)", "C"),
+				promTbl("max by (key, kind) (github_key_keys)", "D"),
 			},
+			// The last query is asked for and then hidden: it is the one gauge
+			// every key has, so it is what gives a row to a key the other three
+			// say nothing of, an SSH signing key or a GPG key with no expiry,
+			// which the merge would otherwise leave out.
 			PromTF: merged(map[string]string{
 				"key": "Key", "kind": "Kind", inventoryValueCol + "A": inventoryKeyIdle,
 				inventoryValueCol + "B": "Never used", inventoryValueCol + "C": "Days to expiry",
-			}, nil),
+			}, []string{inventoryValueCol + "D"}),
 
 			Desc: "The keys that sign and open everything. Two of the SSH keys here have never " +
 				"been used at all, and the expiry of the GPG key is the kind of date nobody " +
@@ -574,8 +582,10 @@ func settingsAndKeys(b *builder) []Panel {
 				"one place, the keys settings, which is where every row links.",
 			Overrides: []any{ownerLinkOn("Key", "the keys settings")},
 			GR:        keysGR, GRTF: keysGRtf,
-			GRDesc: grRows,
-			ES:     keysES, ESTF: keysEStf,
+			GRDesc: "Graphite draws a row from each key's days since use, which only an SSH key " +
+				"that has been used writes, so an SSH key nobody has used, a GPG key and an SSH " +
+				"signing key are absent here. " + grRows,
+			ES: keysES, ESTF: keysEStf,
 		}),
 		// Eight bars and the rest folded: a license name can be a whole SPDX
 		// expression, and twelve of them in seven units of height were cut off.

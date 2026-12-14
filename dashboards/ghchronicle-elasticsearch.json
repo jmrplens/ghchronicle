@@ -29000,19 +29000,22 @@
                   "@timestamp": true,
                   "package": true,
                   "tag": true,
-                  "url": true
+                  "url": true,
+                  "user": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
                   "package": 1,
                   "tag": 2,
-                  "url": 3
+                  "url": 4,
+                  "user": 3
                 },
                 "renameByName": {
                   "@timestamp": "Published",
                   "package": "Package",
                   "tag": "Tag",
-                  "url": "Link"
+                  "url": "Link",
+                  "user": "Owner"
                 }
               }
             },
@@ -29021,7 +29024,8 @@
               "options": {
                 "excludeByName": {},
                 "indexByName": {
-                  "Link": 3,
+                  "Link": 4,
+                  "Owner": 3,
                   "Package": 0,
                   "Published": 1,
                   "Tag": 2

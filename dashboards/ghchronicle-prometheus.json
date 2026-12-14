@@ -18584,6 +18584,15 @@
               "instant": true,
               "range": false,
               "refId": "C"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (key, kind) (github_key_keys)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "D"
             }
           ],
           "title": "Account keys",
@@ -18597,6 +18606,7 @@
               "options": {
                 "excludeByName": {
                   "Time": true,
+                  "Value #D": true,
                   "__name__": true,
                   "full_name": true,
                   "instance": true,

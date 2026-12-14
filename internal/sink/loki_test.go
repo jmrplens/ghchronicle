@@ -963,6 +963,26 @@ func TestLokiRendersAnAbsentFieldAsNothing(t *testing.T) {
 	}
 }
 
+// TestLokiNamesThePackagesOwner is the Loki half of an organization's
+// packages: one package name under the account and under an organization is
+// two packages, and a line that named the package alone said the same of both.
+func TestLokiNamesThePackagesOwner(t *testing.T) {
+	t.Parallel()
+	for owner, want := range map[string]string{
+		"octocat":  "published octocat/ghchronicle:1.2.0",
+		"octo-org": "published octo-org/ghchronicle:1.2.0",
+	} {
+		p := Point{
+			Measurement: "gh_package_version",
+			Tags:        map[string]string{"user": owner, "package": "ghchronicle", "type": "container", "tag": "1.2.0"},
+			Fields:      map[string]any{"published": 1},
+		}
+		if got := lokiEvents["gh_package_version"].message(p); got != want {
+			t.Errorf("message = %q, want %q", got, want)
+		}
+	}
+}
+
 // TestLokiRendersAReleaseOnceAtItsPublication is the Loki half of issue #80.
 // The release line used to be rendered from gh_release, which is stamped at
 // the sweep because its download count moves, so every repository pass pushed

@@ -1192,8 +1192,10 @@ nombra ninguno). El nombre de la tarea y los prompts de sus sesiones no se
 escriben nunca: los dos son texto libre escrito al agente, y GitHub los sirve
 en las mismas respuestas. La API es una vista previa pública, se cobra a un
 cubo de límite propio, y GitHub no documenta cuánto tiempo guarda una tarea.
-Dos tareas creadas en el mismo instante son una fila, un instante que InfluxDB
-guarda al nanosegundo y Elasticsearch al milisegundo.
+Dos tareas creadas en el mismo instante son una fila. InfluxDB y Elasticsearch
+distinguen dos instantes al nanosegundo, PostgreSQL y el fichero SQL al
+microsegundo, y Graphite, que guarda un valor por serie en cada hueco de su
+almacenamiento, al paso de su retención.
 
 `gh_key` tiene tres tipos: las claves SSH que abren una sesión (`ssh`), las
 claves SSH que firman commits (`ssh_signing`), que GitHub lista aparte, y las

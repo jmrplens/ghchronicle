@@ -688,7 +688,7 @@ var defaultEvery = map[string]family{
 	},
 	"profile": {
 		every: 12 * time.Hour, group: "account",
-		why: "packages, gists, social accounts and Copilot agent tasks, all of them made or edited by hand",
+		why: "the account's and its organizations' packages, gists, social accounts and Copilot agent tasks, all of them made or edited by hand",
 	},
 	"artifacts": {
 		every: 1 * time.Hour, group: "ci",
