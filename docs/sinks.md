@@ -1536,6 +1536,13 @@ same fourteen-day traffic window every six hours replaces fourteen documents
 instead of adding fourteen more, which is the same convergence InfluxDB gives
 for free.
 
+The one difference is that `index` replaces a document whole, where InfluxDB
+and PostgreSQL merge a later row's fields into the one they hold. A field a
+later write leaves out is therefore gone here: a backfill of `commits` writes
+no gate on an older commit whose checks GitHub no longer serves, so InfluxDB
+and PostgreSQL keep the gate they held and Elasticsearch loses it, and the
+dashboard counts that commit's gate as `unknown`.
+
 > **A bulk request answers 200 even when items failed**
 >
 > Elasticsearch reports per-item verdicts inside a successful response. The sink

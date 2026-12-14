@@ -133,7 +133,13 @@ promoted in place, and since 2.6.1 whether a discussion comment is the
 accepted answer is only the `answers` field, where `is_answer` was also a
 tag. A tag moved to a field takes a new name or an existing field that says
 the same, because a store that holds the tag column refuses a field of that
-name. And an existing measurement gains fields, not tags: a tag changes every
+name: since 2.12.0 `gh_commit`'s `author`, the account GitHub matched the
+commit's email to or the name git recorded, is `commit_author`, since GitHub
+changes the match after the commit (one commit of jmrplens/gitlab-mcp-server
+was stored as `bfs2021` and again as `zgy`), and `branch` is `default_branch`.
+The exporter can keep the old name as the label, a rule's `labelAs`, so a
+series does not change name at the upgrade: `commit_author` is the label
+`author`. And an existing measurement gains fields, not tags: a tag changes every
 row's identity, and PostgreSQL keys each table on the tags it was created
 with. A tag a later release adds to a table an earlier release made gets no
 column from either PostgreSQL sink, so every insert of that measurement is
@@ -935,6 +941,15 @@ Verified, so nobody spends an afternoon on it again:
   step, so the collector writes it with no `steps` field when that list is
   empty, and no `gh_workflow_step` rows. Any other job keeps `steps` as the
   list's length: a skipped job really has 0.
+- The checks of older commits. Every gated commit stored in production from
+  before March 2026, 34 of 34, answered `statusCheckRollup: null` and
+  `checkSuites.totalCount: 0` on 2026-12-14, exactly as a commit no gate ran
+  on, while all six asked from April 2026 and the one gated commit of March
+  (the 31st) still answered. Whether the cutoff rolls is not known. So a commit
+  older than `collect.PushReach` that GitHub answers with no rollup is written
+  without `gate`, `checks_total` and `checks_failed` (`gateOf`), and a backfill
+  leaves the gate a store holds; and the 2.12.0 reshape of `gh_commit` rewrites
+  the rows in place rather than reading them again.
 - The traffic window for a repository with no traffic is stale, not empty:
   GitHub keeps returning the last fourteen days that had data.
 - A fork's `community/profile`: 404, for all 28 forks of this account and none

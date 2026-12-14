@@ -564,10 +564,19 @@ force pushes with who made them and on which branch, and who else contributed.
 signature that failed to verify. They are different facts and the bar chart
 keeps them apart.
 
+"Commits by author" groups by `commit_author`, the account GitHub matched the
+commit's email to when it was last read, or the name git recorded when it
+matched none, so a commit GitHub stops matching moves from one row to the other
+instead of counting in both. Graphite keeps the author in the path, as it was
+before 2.12.0, and counts such a commit under both.
+
 The last three panels are about the gate rather than the code. "Commits by gate
 state" is not the same claim as a workflow run failing: a run says one job
 failed, the rollup says the commit itself came out red, and on the measured
-account twenty seven of fifty commits on the default branch did. "Checks that
+account twenty seven of fifty commits on the default branch did. GitHub forgets
+the checks of older commits, so a commit older than a month that it answers
+without them carries no gate, and the chart draws it as `unknown` where no
+store held its gate before. "Checks that
 are not Actions" holds what the two sections above cannot see, the code quality
 service and the dependency bot. And "Commits behind a red branch" joins the
 commits and the runs by commit hash, which is the one panel that justifies
