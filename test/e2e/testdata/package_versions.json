@@ -9,6 +9,15 @@
     "metadata": {"package_type": "container", "container": {"tags": ["latest", "1.2.0"]}}
   },
   {
+    "id": 89999,
+    "name": "sha256:5e4d3c2b1a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e75e4d3c2b1a0f9e8d",
+    "url": "https://api.github.com/users/octocat/packages/container/ghchronicle/versions/89999",
+    "html_url": "https://github.com/users/octocat/packages/container/ghchronicle/89999",
+    "created_at": "@DAYS_AGO_20@T10:00:00Z",
+    "updated_at": "@DAYS_AGO_20@T10:00:00Z",
+    "metadata": {"package_type": "container", "container": {"tags": ["1.1.0"]}}
+  },
+  {
     "id": 90000,
     "name": "sha256:aa11bb22cc33dd44ee55ff6600112233445566778899aabbccddeeff00112233",
     "url": "https://api.github.com/users/octocat/packages/container/ghchronicle/versions/90000",

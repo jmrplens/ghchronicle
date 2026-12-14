@@ -181,7 +181,7 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ### The state file
 
-`state_file` holds [fifteen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
+`state_file` holds [seventeen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
 the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 
@@ -407,7 +407,7 @@ one is text:
 | `gh_contribution_day`      | History. The green calendar, one row per day                                          |
 | `gh_contribution_day_repo` | History. The same calendar split per repository, which would mint a series per day    |
 | `gh_job_log`               | Text, not a number. It belongs in a log store                                         |
-| `gh_package_version`       | History. The publication date of every tag; the count of them is a field on `gh_package` |
+| `gh_package_version`       | History. The publication date of every tagged version, with the tags it carries now; the count of them is a field on `gh_package` |
 | `gh_release_asset`         | Size. One series per file ever published                                              |
 | `gh_release_published`     | History. The publication date of every release; `gh_release` is already a series per release |
 | `gh_star_day`              | History. Stars per day, revised backwards when a star given in the last thirty weeks is taken back; the count is `gh_repo.stars` |

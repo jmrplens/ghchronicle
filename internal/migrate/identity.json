@@ -63,7 +63,7 @@
   "gh_org_premium_request_usage": ["model","org","product","sku","unit"],
   "gh_org_secret": ["kind","org","secret"],
   "gh_package": ["full_name","owner","package","repo","type","user","visibility"],
-  "gh_package_version": ["full_name","owner","package","repo","tag","type","user","visibility"],
+  "gh_package_version": ["full_name","owner","package","repo","type","user"],
   "gh_pages": ["full_name","owner","repo"],
   "gh_pinned_item": ["full_name","owner","repo","user"],
   "gh_policy_file": ["file","full_name","owner","repo"],

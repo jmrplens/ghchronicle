@@ -412,6 +412,38 @@ var Registry = []Migration{
 			"milestone_state now, each row rewritten where it is and a doubled day kept as closed, " +
 			"since GitHub serves today's state and no day's",
 	},
+	// No tag changes: tagged_versions keeps its name and what it counts
+	// changes. Measured on 2026-12-14 against production and GitHub:
+	// ghchronicle counted 23 for its 22 tagged versions, and
+	// gitlab-mcp-server, 735 versions, read 35 in a sweep and 67 in the
+	// backfill of that morning.
+	{
+		ID: "2.12.0/gh_package/tagged_versions", Release: release2120,
+		Measurement: "gh_package", Kind: Value,
+		Families: []string{"profile"}, Account: "user", Reach: Current,
+		Why: "tagged_versions counted container tags, latest included, and only on the versions the pass's walk " +
+			"reached, so a package past five hundred versions read one count in a sweep and another in a backfill " +
+			"(35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the " +
+			"rows before it are kept as they are",
+	},
+	{
+		ID: "2.12.0/gh_package_version/tag_visibility", Release: release2120,
+		Measurement: "gh_package_version", Kind: Identity,
+		OldTags: []string{"tag", "visibility"}, Families: []string{"profile"},
+		Account: "user", Item: []string{"user", "type", "package"}, Reach: Whole,
+		// Whole holds because the whole copy is carried: GitHub lists no
+		// version deleted from a package, and a moved tag is listed only on
+		// the version it names now. Measured on 2026-12-14: the 185 stored
+		// versions were the 185 GitHub lists with a tag, and 7 of the 64
+		// latest rows named the version that carries it.
+		Carry:    map[string]string{"tag": "version_tags", "visibility": "package_visibility"},
+		CarryAll: true,
+		Unserved: "versions deleted from a package since they were read, and the tags they carried",
+		Why: "tag held one container tag of a version, so a version tagged twice was two rows at one instant and a " +
+			"tag GitHub moves, latest to each new release, stayed on every version it had named (57 of 64 latest " +
+			"rows here); a version is one row now, with every tag it carries in version_tags, and the package's " +
+			"visibility is the field package_visibility",
+	},
 }
 
 // MigrationFold is the fold a Reshape entry declares of its own.

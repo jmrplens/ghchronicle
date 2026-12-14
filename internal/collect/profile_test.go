@@ -1,7 +1,9 @@
 package collect
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,7 +112,8 @@ func TestWebsiteURLIsAbsoluteOrAbsent(t *testing.T) {
 }
 
 // checkContainerPackage reads the one container package and its tagged
-// versions, the attestation manifest left out.
+// version, the attestation manifest left out: one row for the version tagged
+// both 1.2.0 and latest, with every tag it carries.
 func checkContainerPackage(t *testing.T, points []sink.Point) {
 	t.Helper()
 	pkg := only(t, points, "gh_package")[0]
@@ -120,32 +123,34 @@ func checkContainerPackage(t *testing.T, points []sink.Point) {
 		t.Errorf("package tags = %v", pkg.Tags)
 	}
 	// The listing carries no version_count at all, so the total is the one the
-	// package element declares, not the two versions the walk happened to see.
-	// tagged_versions counts the two named tags, not the attestation manifest
-	// that also carries one.
-	if fieldInt(t, pkg, "versions") != 105 || fieldInt(t, pkg, "tagged_versions") != 2 {
+	// package element declares, not the versions the walk happened to see.
+	// tagged_versions counts the one version that carries a tag a person can
+	// name, not its two tags and not the attestation manifest.
+	if fieldInt(t, pkg, "versions") != 105 || fieldInt(t, pkg, "tagged_versions") != 1 {
 		t.Errorf("package fields = %v", pkg.Fields)
 	}
 	if !pkg.Time.Equal(testNow) {
 		t.Errorf("a package is inventory and is stamped now, got %s", pkg.Time)
 	}
 	versions := only(t, points, "gh_package_version")
-	if len(versions) != 2 {
-		t.Fatalf("got %d version points, want one per tag and none for the untagged digest", len(versions))
+	if len(versions) != 1 {
+		t.Fatalf("got %d version points, want one for the tagged version and none for the untagged digest", len(versions))
 	}
-	// The OCI referrers fallback tag is a new tag value on every build and
-	// names no release: it must not become a series.
-	for _, v := range versions {
-		if strings.HasPrefix(v.Tags["tag"], "sha256-") {
-			t.Errorf("attestation manifest kept as a version: tag %q", v.Tags["tag"])
-		}
+	v := versions[0]
+	if got := slices.Sorted(maps.Keys(v.Tags)); !slices.Equal(got, []string{"full_name", "owner", "package", "repo", "type", "user"}) {
+		t.Errorf("version tags %v: neither a container tag nor the visibility may key the row", got)
 	}
-	latest := find(t, points, "gh_package_version", map[string]string{"tag": "latest"})
-	if want := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC); !latest.Time.Equal(want) {
-		t.Errorf("version stamped %s, want created_at %s", latest.Time, want)
+	// The OCI referrers fallback tag is a new value on every build and names
+	// no release.
+	if v.Fields["version_tags"] != "1.2.0,latest" || fieldInt(t, v, "tag_count") != 2 ||
+		v.Fields["package_visibility"] != "public" || v.Fields["published"] != 1 {
+		t.Errorf("version fields = %v", v.Fields)
 	}
-	if latest.Fields["digest"] != "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0" {
-		t.Errorf("digest = %v", latest.Fields["digest"])
+	if want := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC); !v.Time.Equal(want) {
+		t.Errorf("version stamped %s, want created_at %s", v.Time, want)
+	}
+	if v.Fields["digest"] != "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0" {
+		t.Errorf("digest = %v", v.Fields["digest"])
 	}
 }
 
@@ -239,8 +244,8 @@ func TestAnOrganizationsPackagesAreItsOwn(t *testing.T) {
 			versions++
 		}
 	}
-	if versions != 2 {
-		t.Errorf("got %d tagged versions of the organization's package, want 2", versions)
+	if versions != 1 {
+		t.Errorf("got %d tagged versions of the organization's package, want 1", versions)
 	}
 }
 

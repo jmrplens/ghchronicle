@@ -996,20 +996,33 @@ func TestLokiRendersAnAbsentFieldAsNothing(t *testing.T) {
 // TestLokiNamesThePackagesOwner is the Loki half of an organization's
 // packages: one package name under the account and under an organization is
 // two packages, and a line that named the package alone said the same of both.
+// A version is one line with every tag it carries, and a version written again
+// with tag_count 0, its tags gone or the version deleted, is no line at all.
 func TestLokiNamesThePackagesOwner(t *testing.T) {
 	t.Parallel()
 	for owner, want := range map[string]string{
-		"octocat":  "published octocat/ghchronicle:1.2.0",
-		"octo-org": "published octo-org/ghchronicle:1.2.0",
+		"octocat":  "published octocat/ghchronicle:1.2.0, latest",
+		"octo-org": "published octo-org/ghchronicle:1.2.0, latest",
 	} {
 		p := Point{
 			Measurement: "gh_package_version",
-			Tags:        map[string]string{"user": owner, "package": "ghchronicle", "type": "container", "tag": "1.2.0"},
-			Fields:      map[string]any{"published": 1},
+			Tags:        map[string]string{"user": owner, "package": "ghchronicle", "type": "container"},
+			Fields:      map[string]any{"published": 1, "version_tags": "1.2.0,latest", "tag_count": 2},
 		}
 		if got := lokiEvents["gh_package_version"].message(p); got != want {
 			t.Errorf("message = %q, want %q", got, want)
 		}
+		if !lokiEvents["gh_package_version"].only(p) {
+			t.Error("a tagged version is no line")
+		}
+	}
+	untagged := Point{
+		Measurement: "gh_package_version",
+		Tags:        map[string]string{"user": "octocat", "package": "ghchronicle", "type": "container"},
+		Fields:      map[string]any{"tag_count": 0, "package_visibility": "public"},
+	}
+	if lokiEvents["gh_package_version"].only(untagged) {
+		t.Error("a version whose tags all left it is a line")
 	}
 }
 

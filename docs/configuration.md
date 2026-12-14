@@ -226,6 +226,17 @@ Fifteen things, and deleting the file costs a different one for each:
   once it has left the newest page of its listing, is never asked about again
   and gets no row: the day's listing of the runs waiting holds again only the
   ones still waiting.
+- `fork_lists`, each repository's forks as the last pass that read its fork
+  list to the end wrote them, by the id of the repository, so that a fork a
+  later whole read no longer finds is written once as gone. Without it a fork
+  deleted while the file is gone is never written gone, and the fork panels
+  keep counting it.
+- `package_tags`, every container version a pass wrote carrying a tag a person
+  can name, by package, with when it was published, and the repository the
+  package names. A version is remembered once a pass writes it tagged, and
+  forgotten once every sink took its row with `tag_count` 0, written when its
+  tags all left it or GitHub deleted it, alone or with its package. Without it such a version keeps on its row the
+  tags it last carried, and `tagged_versions` counts only what the pass read.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the
   [migrations](https://docs.jmrp.io/ghchronicle/install/upgrading/#migrations) applied to it, the
@@ -236,7 +247,7 @@ Fifteen things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Seven of the fifteen cost only quota, because what is collected again is keyed by
+Seven of the seventeen cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
@@ -247,6 +258,9 @@ has gone is never settled. And
 list before a read keeps it again, and its row says open for good. So does
 `held_runs`: a run that stopped waiting while the file was gone, or a failure
 still waiting for its job listing, has no row once it has left the newest page.
+So do `fork_lists` and `package_tags`: a fork deleted while the file is gone is
+never written gone, and a container version whose tags all left it keeps them
+on its row.
 `repo_ids` and `renames` cost what a rename cost before they were kept: a
 repository renamed while the file is gone is read as a new one under its new
 name, its marks left under the old, and an `exclude` entry naming the old name
@@ -265,7 +279,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the fifteen. Its points reach [the
+A run with `-card-only` writes none of the seventeen. Its points reach [the
 card](https://docs.jmrp.io/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.

@@ -1316,7 +1316,7 @@ en ambos casos, y quedan completas tras un backfill.
 | `gh_commits_week`          | fechado, el domingo de su semana               |                                                  | `commits`, `owner_commits`                                                                                                                                                                                                                                                                            |
 | `gh_commit_punchcard`      | ahora                                          | `weekday`, `hour`                                | `commits`                                                                                                                                                                                                                                                                                             |
 | `gh_package`               | ahora                                          | `package`, `type`, `visibility`                  | `versions`, `tagged_versions`, `age_days`, `days_since_update`, `url`                                                                                                                                                                                                                                 |
-| `gh_package_version`       | fechado, al publicarse                         | `package`, `type`, `visibility`, `tag`           | `digest`, `published`, `url`                                                                                                                                                                                                                                                                          |
+| `gh_package_version`       | fechado, al publicarse                         | `package`, `type`                                | `digest`, `published`, `url`, `version_tags`, `tag_count`, `package_visibility`                                                                                                                                                                                                                       |
 | `gh_gist`                  | ahora                                          | `gist`, `public`                                 | `files`, `comments`, `size_bytes`, `description`, `url`, `age_days`, `days_since_update`                                                                                                                                                                                                              |
 | `gh_achievement`           | diario                                         | `achievement`                                    | `name`, `tier_number`, `tier_name`, `present`, `image`, `url`                                                                                                                                                                                                                                         |
 | `gh_achievement_progress`  | diario                                         | `achievement`                                    | `name`, `count`, `tier_number`, `next_threshold`, `percent`, `page_tier`, `agrees`, `image`, `url`                                                                                                                                                                                                    |
@@ -1353,13 +1353,49 @@ del plan. No se escribe ningún correo, nombre ni otro texto personal. Un panel
 que los dibuja, el grupo _Private side_, se los enseña a quien pueda abrirlo.
 
 `versions` en un paquete es el recuento que declara el propio elemento del
-paquete, con el recorrido como respaldo. `tagged_versions` cuenta solo
-publicaciones con nombre. Antes contaba cada tag de contenedor, y cerca de la
-mitad de esos son el tag de respaldo de referrers OCI que GitHub publica por
-cada manifiesto de atestación y de firma: `sha256-` seguido del digest que la
-fila ya lleva. Nadie se descarga uno, hay uno nuevo en cada build, y excluirlos
-redujo a la mitad el recuento en dos paquetes, de ciento veintiséis a cincuenta
-y siete en uno. `gh_package_version` tampoco escribe ya una fila para ellos. Un
+paquete, con el recorrido como respaldo. `tagged_versions` cuenta las versiones
+que llevan un tag que una persona puede nombrar, nunca el tag de respaldo de
+referrers OCI que GitHub publica por cada manifiesto de atestación y de firma:
+`sha256-` seguido del digest que la fila ya lleva. Nadie se descarga uno, hay
+uno nuevo en cada build, y dejarlos fuera redujo a la mitad el recuento en dos
+paquetes, de ciento veintiséis a cincuenta y siete en uno. Hasta 2.11.0 contaba
+tags, `latest` incluido, y solo en las versiones que leía la pasada: una pasada
+lee las 500 versiones más recientes de cada paquete, así que un paquete de 735
+contaba 35 en un barrido y 67 en un backfill. Ahora suma las versiones que el
+fichero de estado recuerda más allá de esas 500, en lo que un barrido y un
+backfill coinciden una vez que un backfill ha leído la lista entera.
+
+`gh_package_version` es una fila por versión, fechada cuando se publicó, y se
+escribe para una versión que lleva un tag que una persona puede nombrar. Qué
+tags apuntan a una versión es un valor, no parte de su identidad: `latest` pasa
+a cada versión nueva, una versión con los tags `1.2.0` y `latest` es una fila, y
+`version_tags` guarda todos los tags que lleva al leerla, ordenados y unidos por
+comas, con `tag_count` cuántos son. Hasta 2.11.0 una fila por tag se quedaba en
+cada versión que un tag había nombrado: 57 de 64 filas `latest` el 2026-12-14.
+`package_visibility` es la visibilidad del paquete tal como se leyó, donde
+estaba la etiqueta `visibility`. El fichero de estado recuerda cada versión
+escrita con tag (`package_tags`), así que una versión de la que se van todos sus
+tags se escribe una vez más con `tag_count` 0 y sin `version_tags`, y también
+una que una pasada que leyó la lista entera ya no encuentra y cuyo propio
+elemento responde 404, que GitHub borró, sin más que `tag_count` 0 y
+`package_visibility`: InfluxDB y PostgreSQL guardan su digest y sus últimos
+tags al lado, y Elasticsearch, que sustituye un documento entero, no guarda
+ninguno. La lista pagina por desplazamiento, así que una versión borrada
+mientras se lee empuja la siguiente fuera del recorrido, y esa, cuyo elemento
+sigue respondiendo, se escribe tal como es. Cada versión recordada de un
+paquete que un listado entero de su dueño ya no nombra, y cuyo elemento
+responde 404, se escribe igual, bajo el repositorio que el fichero de estado
+recuerda para el paquete y sin `package_visibility`. Todas salen de Container
+tags published, que lista las versiones con `tag_count` mayor que 0. Una
+organización que se quita de `targets.orgs` ya no se lee, así que sus versiones
+conservan los tags que llevaban. El fichero de estado de la Action se va con su
+runner, así que allí una versión que pierde sus tags los conserva en su fila, y
+`tagged_versions` es lo que leyó la pasada. En Graphite cada versión de un
+paquete es una serie por campo, así que las versiones de un paquete publicadas
+dentro de un mismo paso de almacenamiento son un valor, el último escrito, y
+cuentan una vez: con el esquema `1h:120d,1d:12y`, 26 de las 185 versiones con
+tag de aquí compartían día con otra de su paquete, todas de hace más de 120
+días, y ninguna compartía hora (2026-12-14). Un
 paquete que GitHub no asocia a ningún repositorio escribe `(none)` en las tres
 etiquetas que nombran uno, en vez de omitirlas y acabar en una serie sin columna
 de repositorio que una consulta pueda nombrar.

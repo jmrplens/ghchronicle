@@ -30888,7 +30888,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Tagged counts the versions that carry a tag a person can name, past the newest 500 a pass reads once a backfill has read the whole list.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -31402,7 +31402,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Every tagged package version published in the range, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
+          "description": "Every package version published in the range that carries a tag now, with every tag it carries: latest is on the version it names today, not on each version it once named. A version whose tags all left it, or that was deleted, alone or with its package, leaves the table. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -31510,7 +31510,7 @@
                   "type": "raw_data"
                 }
               ],
-              "query": "_index:ghchronicle-gh_package_version",
+              "query": "_index:ghchronicle-gh_package_version AND tag_count:\u003e0",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -31524,23 +31524,23 @@
                 "includeByName": {
                   "@timestamp": true,
                   "package": true,
-                  "tag": true,
                   "url": true,
-                  "user": true
+                  "user": true,
+                  "version_tags": true
                 },
                 "indexByName": {
                   "@timestamp": 0,
                   "package": 1,
-                  "tag": 2,
                   "url": 4,
-                  "user": 3
+                  "user": 3,
+                  "version_tags": 2
                 },
                 "renameByName": {
                   "@timestamp": "Published",
                   "package": "Package",
-                  "tag": "Tag",
                   "url": "Link",
-                  "user": "Owner"
+                  "user": "Owner",
+                  "version_tags": "Tags"
                 }
               }
             },
@@ -31553,7 +31553,7 @@
                   "Owner": 3,
                   "Package": 0,
                   "Published": 1,
-                  "Tag": 2
+                  "Tags": 2
                 },
                 "renameByName": {}
               }

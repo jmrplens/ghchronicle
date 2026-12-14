@@ -16,5 +16,7 @@
   {"id":"2.12.0/gh_commit/author_branch","release":"2.12.0","measurement":"gh_commit","kind":5,"old_tags":["author","branch"]},
   {"id":"2.12.0/gh_contribution_day_repo/private","release":"2.12.0","measurement":"gh_contribution_day_repo","kind":5,"old_tags":["private"]},
   {"id":"2.12.0/gh_fork/forks","release":"2.12.0","measurement":"gh_fork","kind":2,"old_tags":null},
-  {"id":"2.12.0/gh_milestone/state","release":"2.12.0","measurement":"gh_milestone","kind":5,"old_tags":["state"]}
+  {"id":"2.12.0/gh_milestone/state","release":"2.12.0","measurement":"gh_milestone","kind":5,"old_tags":["state"]},
+  {"id":"2.12.0/gh_package/tagged_versions","release":"2.12.0","measurement":"gh_package","kind":2,"old_tags":null},
+  {"id":"2.12.0/gh_package_version/tag_visibility","release":"2.12.0","measurement":"gh_package_version","kind":1,"old_tags":["tag","visibility"]}
 ]

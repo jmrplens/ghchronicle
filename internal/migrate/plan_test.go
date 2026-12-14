@@ -260,6 +260,7 @@ const (
 	runsPruned = "2.11.0/gh_workflow_run/superseded"
 	daysShaped = "2.12.0/gh_contribution_day_repo/private"
 	milestones = "2.12.0/gh_milestone/state"
+	versions   = "2.12.0/gh_package_version/tag_visibility"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first

@@ -18622,7 +18622,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Graphite names each row owner, package and type from the path. Graphite has no rows: each series is reduced over the range to one number, Versions, so Owner, Type, Tagged and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The account's packages and each organization's, the owner named beside each. Version counts come from walking the version list: the documented version_count field arrives as zero for a personal account's packages. Tagged counts the versions that carry a tag a person can name, past the newest 500 a pass reads once a backfill has read the whole list. Graphite names each row owner, package and type from the path. Graphite has no rows: each series is reduced over the range to one number, Versions, so Owner, Type, Tagged and Idle are not in this table. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -18977,7 +18977,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Every tagged package version published in the range, dated when it was published. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name. Graphite has no way to list by date, so this counts the tags published per owner and package over the range. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Every package version published in the range that carries a tag now, with every tag it carries: latest is on the version it names today, not on each version it once named. A version whose tags all left it, or that was deleted, alone or with its package, leaves the table. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name. Graphite has no way to list by date and keeps no string beside a number, so it shows no Tags: this counts the versions published per owner and package over the range that carry a tag now. Every version of a package is one series here, so the versions of one package published within one storage step, an hour or a day, are one value, the last written, and count once. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19022,7 +19022,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Tags published"
+                  "options": "Versions published"
                 },
                 "properties": [
                   {
@@ -19084,7 +19084,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasSub(consolidateBy(groupByNodes(isNonNull(removeEmptySeries(github.package_version.*.*.*.*.*.*.*.*.published)), \"sum\", 8, 4), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
+              "target": "removeEmptySeries(aliasSub(consolidateBy(groupByNodes(isNonNull(removeEmptySeries(removeBelowValue(github.package_version.*.*.*.*.*.*.tag_count, 1))), \"sum\", 7, 4), \"sum\"), \"^consolidateBy\\((.*),.sum.\\)$\", \"\\1\"))",
               "textEditor": true
             }
           ],
@@ -19107,7 +19107,7 @@
                 "indexByName": {},
                 "renameByName": {
                   "Field": "Owner, package",
-                  "Total": "Tags published"
+                  "Total": "Versions published"
                 }
               }
             },

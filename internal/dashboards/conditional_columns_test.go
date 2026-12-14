@@ -118,12 +118,14 @@ var conditionalColumns = []conditionalColumn{
 	{"url", "gh_achievement_progress", "achievement_progress.go", "the badge has a page"},
 	{"url", "gh_deployment", "deployments.go", "the repository has a deployments page to point at"},
 	{"url", "gh_notification", "events.go", "the notification's subject has a page"},
+	{"url", "gh_package_version", "profile.go", "the version is still listed, which one deleted since a pass wrote it tagged is not"},
 	{"url", "gh_policy_file", "policyfiles.go", "the policy file is present"},
 	{"url", "gh_repo_community", "repo.go", "GitHub answered the community profile"},
 	{"url", "gh_sponsors_activity", "sponsors_activity.go", "the other party is not private"},
 	{"url", "gh_sponsors_tier", "account.go", "the listing has a page"},
 	{"url", "gh_sponsorship", "account.go", "the sponsorship is not private"},
 	{"user_url", "gh_star", "stars.go", "the stargazer has a page"},
+	{"version_tags", "gh_package_version", "profile.go", "the version carries a tag a person can name, which every version written does but one whose tags all left it or that was deleted"},
 	{"workflow_permissions", "gh_org_policy", "orgs.go", "the organization answers its workflow token settings, which an owner alone may read"},
 	// The url entries are the ones a collector writes itself. Around fifty
 	// measurements carry one through `withURL` (urls.go), a helper whose
