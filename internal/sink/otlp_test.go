@@ -329,7 +329,7 @@ func TestOTLPRepublishSendsTheStateItHasAndNothingWithout(t *testing.T) {
 func TestOTLPRepublishesOneSeriesOfAnAppMovedInPlace(t *testing.T) {
 	_, url := newOTLPCollector(t, http.StatusOK)
 	o := NewOTLP(url, "", nil, false, 0, 0)
-	app := func(selection string, write int, day int) Point {
+	app := func(selection string, write, day int) Point {
 		return Point{
 			Measurement: "gh_org_app",
 			Tags:        map[string]string{"org": "acme", "app": "greptile-apps"},
