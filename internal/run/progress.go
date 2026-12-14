@@ -711,6 +711,10 @@ func (p *Progress) Restore(s *State) {
 	if p.Learned != nil {
 		maps.Copy(s.LastRun, p.Learned.LastRun)
 		maps.Copy(s.FirstSaw, p.Learned.FirstSaw)
+		if s.DeploymentsRead == nil {
+			s.DeploymentsRead = map[string]time.Time{}
+		}
+		maps.Copy(s.DeploymentsRead, p.Learned.DeploymentsRead)
 		maps.Copy(s.LastHead, p.Learned.LastHead)
 		maps.Copy(s.CommitHead, p.Learned.CommitHead)
 		maps.Copy(s.LastFull, p.Learned.LastFull)

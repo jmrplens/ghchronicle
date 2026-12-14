@@ -10842,7 +10842,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "To status is the median time the deployment took to report one; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row.",
+          "description": "To status is the median time the deployment took to report the status that concluded it; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. Waited is the time an environment's rules held the deployment, reviewers or a wait timer, and Queued the time it then waited for a runner, both from the deployment's own statuses; a deployment held at an approval that never concluded has neither. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -10920,6 +10920,38 @@
                   {
                     "id": "custom.width",
                     "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Waited"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Queued"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
                   }
                 ]
               },
@@ -11066,7 +11098,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT environment COLLATE \"C\" AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_status) AS \"To status\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_live) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url COLLATE \"C\") AS \"Link\", MAX(environment_url COLLATE \"C\") AS \"Live\" FROM gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\"",
+              "rawSql": "SELECT environment COLLATE \"C\" AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_status) AS \"To status\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_waiting) AS \"Waited\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_queued) AS \"Queued\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_live) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url COLLATE \"C\") AS \"Link\", MAX(environment_url COLLATE \"C\") AS \"Live\" FROM gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\"",
               "refId": "A"
             }
           ],

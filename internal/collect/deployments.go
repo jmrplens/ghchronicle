@@ -1,10 +1,12 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -234,8 +236,18 @@ func aliasQuery(batch []Repo, selection func(i int) string, fragment string) str
 //     number.
 type Deployments struct {
 	Repos []Repo
-	// Batch is how many repositories go into one query. Zero means five.
+	// Batch is how many repositories asked without their statuses go into
+	// one query. Zero means five.
 	Batch int
+	// StatusBatch is how many repositories asked with their statuses go into
+	// one query. Zero means three: measured on 2026-12-14, five repositories
+	// of a hundred deployments each with their statuses answered
+	// RESOURCE_LIMITS_EXCEEDED in two tries of three, four once in 6.0 s,
+	// and three in 5.3 s every time; the walk of every list here, nineteen
+	// queries of three, took 0.7 to 5.2 s each with no error. The statuses
+	// cost one point per repository page whatever the batch, so a smaller
+	// batch costs only round trips.
+	StatusBatch int
 	// First bounds the deployments asked for per repository per page. Zero
 	// means a hundred, which is the API's own maximum.
 	First int
@@ -243,18 +255,68 @@ type Deployments struct {
 	// until the deployments are older than its bound. The CREATED_AT ordering
 	// makes that one cursor per repository.
 	Walk Walk
+	// Bare says which repositories to ask without their statuses: those whose
+	// last answer said they have never deployed, which is 56 of the 73 this
+	// account collects. Their statuses would cost a point each to say nothing,
+	// and five of them share one point without. A repository that deploys for
+	// the first time is read bare once, its row getting its time to status
+	// from the latest status as before 2.12.0, and with its statuses from the
+	// next pass, which rewrites the row. Nil asks every repository with its
+	// statuses.
+	Bare func(full string) bool
+	// Whole says which repositories to walk to the end of their list on a
+	// sweep too, whatever Walk says: those the stores do not yet hold every
+	// deployment's statuses of. Only a repository asked with its statuses is
+	// walked whole, since a bare walk would have to be walked again.
+	Whole func(full string) bool
 }
+
+// DeploymentLists is what a pass learned of each repository's list beside
+// its rows.
+type DeploymentLists struct {
+	// Read is the repositories whose list this pass walked with its statuses
+	// to the end, every page of it answered: the ones whose every deployment
+	// now has a row carrying what its statuses say. A walk a Since bound or a
+	// page bound stopped is not here, and nor is one whose batch failed.
+	Read []string
+	// Deployed is, for every repository that answered, whether its list
+	// holds any deployment at all.
+	Deployed map[string]bool
+}
+
+// deploymentFields is what both fragments ask of each deployment.
+const deploymentFields = `
+    databaseId createdAt environment state task
+    latestStatus { state createdAt logUrl environmentUrl }
+    creator { login } commit { oid } ref { name }`
 
 // deploymentsFragment is on the connection rather than on Repository, so each
 // repository in a batch can carry its own cursor.
+//
+// statuses(last: 10) and not first: the connection lists a deployment's
+// statuses newest first, inside last as well, so last is the oldest ten,
+// which hold the start of the chain: WAITING, QUEUED, IN_PROGRESS and the
+// status that concluded it. Its end, INACTIVE, is latestStatus. Measured on
+// 2026-12-14 over every deployment of this account, 3,532 in 17 repositories:
+// none carried more than six statuses.
 const deploymentsFragment = `
 fragment deploypage on DeploymentConnection {
   totalCount
   pageInfo { hasNextPage endCursor }
-  nodes {
-    databaseId createdAt environment state task
-    latestStatus { state createdAt logUrl environmentUrl }
-    creator { login } commit { oid } ref { name }
+  nodes {` + deploymentFields + `
+    statuses(last: 10) { nodes { state createdAt } }
+  }
+}`
+
+// bareDeploymentsFragment is the same without the statuses, for the
+// repositories that have never deployed. A fragment of its own, and each
+// query carries only the one its batch uses, because GraphQL refuses a
+// fragment that is defined and not used.
+const bareDeploymentsFragment = `
+fragment deploypagebare on DeploymentConnection {
+  totalCount
+  pageInfo { hasNextPage endCursor }
+  nodes {` + deploymentFields + `
   }
 }`
 
@@ -283,6 +345,11 @@ type deploymentNode struct {
 		LogURL         string    `json:"logUrl"`
 		EnvironmentURL string    `json:"environmentUrl"`
 	} `json:"latestStatus"`
+	// Statuses is the oldest ten, newest first, as GitHub lists them. Empty
+	// for a repository asked bare.
+	Statuses struct {
+		Nodes []statusNode `json:"nodes"`
+	} `json:"statuses"`
 	Creator *struct {
 		Login string `json:"login"`
 	} `json:"creator"`
@@ -297,14 +364,42 @@ type deploymentNode struct {
 	} `json:"ref"`
 }
 
-func (d Deployments) Collect(ctx context.Context, c *ghapi.Client, _ time.Time) ([]sink.Point, error) {
+// statusNode is one status of a deployment.
+type statusNode struct {
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (d Deployments) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
+	points, _, err := d.Walked(ctx, c, now)
+	return points, err
+}
+
+// Walked is Collect that also says which lists it walked to the end and
+// which repositories have deployed at all, which the runner keeps so the
+// next pass asks each repository the cheapest way that loses nothing.
+func (d Deployments) Walked(ctx context.Context, c *ghapi.Client, _ time.Time) ([]sink.Point, DeploymentLists, error) {
+	lists := DeploymentLists{Deployed: map[string]bool{}}
 	if len(d.Repos) == 0 {
-		return nil, nil
+		return nil, lists, nil
 	}
 	first := d.First
 	if first <= 0 {
 		first = 100
 	}
+	statusBatch := d.StatusBatch
+	if statusBatch <= 0 {
+		statusBatch = 3
+	}
+	// Decided once, before the first page, so a repository keeps the shape it
+	// was first asked in for the whole walk: one that turns out to have
+	// deployed is walked with its statuses by the next pass, not halfway
+	// through this one.
+	bare := make(map[string]bool, len(d.Repos))
+	for _, repo := range d.Repos {
+		bare[repo.FullName] = d.Bare != nil && d.Bare(repo.FullName)
+	}
+	whole := func(repo Repo) bool { return !bare[repo.FullName] && d.Whole != nil && d.Whole(repo.FullName) }
 	// One cursor per repository, so a batch can carry repositories that are on
 	// different pages of their own history.
 	after := make(map[string]string, len(d.Repos))
@@ -312,22 +407,55 @@ func (d Deployments) Collect(ctx context.Context, c *ghapi.Client, _ time.Time) 
 	var points []sink.Point
 	var failed error
 
-	for page := 1; page <= d.Walk.limit(1) && len(todo) > 0; page++ {
-		var next []Repo
-		build := func(batch []Repo) string {
-			return aliasQuery(batch, func(i int) string {
-				return "deployments(" + d.args(first, after[batch[i].FullName]) + ") { ...deploypage }"
-			}, deploymentsFragment)
+	for page := 1; len(todo) > 0; page++ {
+		var next, rich, plain []Repo
+		for _, repo := range todo {
+			if bare[repo.FullName] {
+				plain = append(plain, repo)
+			} else {
+				rich = append(rich, repo)
+			}
 		}
-		err := aliasBatch(ctx, c, todo, d.Batch, build, func(repo Repo, node deploymentPage) {
-			points = append(points, d.points(repo, node.Deployments.Nodes)...)
-			nodes, info := node.Deployments.Nodes, node.Deployments.PageInfo
-			if info.HasNextPage && len(nodes) > 0 && !d.Walk.past(nodes[len(nodes)-1].CreatedAt) {
+		build := func(spread, fragment string) func(batch []Repo) string {
+			return func(batch []Repo) string {
+				return aliasQuery(batch, func(i int) string {
+					return "deployments(" + d.args(first, after[batch[i].FullName]) + ") { ..." + spread + " }"
+				}, fragment)
+			}
+		}
+		emit := func(repo Repo, node deploymentPage) {
+			conn := &node.Deployments
+			if bare[repo.FullName] {
+				// Nothing asked for them, so nothing may come from them,
+				// whatever an answer carries.
+				for i := range conn.Nodes {
+					conn.Nodes[i].Statuses.Nodes = nil
+				}
+			}
+			points = append(points, d.points(repo, conn.Nodes)...)
+			lists.Deployed[repo.FullName] = conn.TotalCount > 0
+			nodes, info := conn.Nodes, conn.PageInfo
+			switch {
+			case !info.HasNextPage:
+				if !bare[repo.FullName] {
+					lists.Read = append(lists.Read, repo.FullName)
+				}
+			case len(nodes) == 0, d.Walk.past(nodes[len(nodes)-1].CreatedAt):
+			case whole(repo) || page < d.Walk.limit(1):
 				after[repo.FullName] = info.EndCursor
 				next = append(next, repo)
 			}
-		})
-		failed = errors.Join(failed, err)
+		}
+		// The two shapes are two calls and one page: what one of them asked
+		// successfully says the page answered, as one call's chunks would.
+		askedRich, richErr := aliasBatchAsked(ctx, c, rich, statusBatch, build("deploypage", deploymentsFragment), emit)
+		askedPlain, plainErr := aliasBatchAsked(ctx, c, plain, d.Batch, build("deploypagebare", bareDeploymentsFragment), emit)
+		if err := errors.Join(richErr, plainErr); err != nil {
+			if asked := askedRich + askedPlain; asked > 0 {
+				err = &PartialError{Asked: asked, Err: err}
+			}
+			failed = errors.Join(failed, err)
+		}
 		todo = next
 	}
 
@@ -335,7 +463,7 @@ func (d Deployments) Collect(ctx context.Context, c *ghapi.Client, _ time.Time) 
 	// aliasBatch drops that case after asking one at a time. What is left is
 	// worth reporting, and the rows that did arrive are worth keeping, so
 	// both travel back together.
-	return points, failed
+	return points, lists, failed
 }
 
 // args writes the connection arguments, newest first so a walk can stop at a
@@ -403,7 +531,7 @@ func (n *deploymentNode) point(repo Repo, base map[string]string) sink.Point {
 	fields["outcome"] = outcome
 	fields["success"] = outcome == "success"
 	fields["superseded"] = strings.EqualFold(state, "INACTIVE")
-	n.durations(fields, state, statusAt)
+	n.phases(fields, state, statusAt)
 
 	return sink.Point{
 		Measurement: "gh_deployment",
@@ -422,26 +550,151 @@ func (n *deploymentNode) point(repo Repo, base map[string]string) sink.Point {
 	}
 }
 
-// durations records how long the deployment took, and how long it stayed live.
+// phases records how long the deployment took, where the time went, and how
+// long it stayed live.
 //
-// The two are the same subtraction against different meanings, which is the
-// trap in this data: for a superseded deployment latestStatus.createdAt is the
-// moment its replacement went live, not the moment it finished. Measured: a
-// deployment created at 10:42:33 finished at 10:44:23 and was marked INACTIVE
-// at 12:56:34. Writing those 8,041 seconds as "seconds to status" would
-// overwrite the 110 s a sweep taken while it was still ACTIVE recorded,
-// so each meaning gets its own field and neither is ever written over the
-// other.
-func (n *deploymentNode) durations(fields map[string]any, state string, statusAt time.Time) {
-	if statusAt.IsZero() || n.CreatedAt.IsZero() {
+// How long it took and how long it stayed live are the same subtraction
+// against different meanings, which is the trap in this data: for a
+// superseded deployment latestStatus.createdAt is the moment its replacement
+// went live, not the moment it finished. Measured: a deployment created at
+// 10:42:33 finished at 10:44:23 and was marked INACTIVE at 12:56:34. Writing
+// those 8,041 seconds as "seconds to status" would be wrong, so each meaning
+// gets its own field and neither is ever written over the other.
+//
+// The time to status comes from the deployment's own statuses, the first
+// that concluded it, and not from the latest: up to 2.11.0 only a sweep that
+// saw a deployment before it was superseded wrote one, and of the 3,386
+// successful deployments stored here on 2026-12-14, 1,428 had none and four
+// kept a value a sweep wrote while they were still waiting or running (3 s
+// where they took 283 to 596). The chain gave the stored value for every one
+// of the other 2,006 deployments it could be checked against, and has one for
+// 127 of the 1,428. The other 1,301 are older than 90 days, and GitHub serves
+// a superseded deployment of that age with its INACTIVE status alone. Where
+// the statuses say nothing, the latest status speaks as it did before.
+//
+// The phases split that time: how long the environment's rules held it,
+// reviewers or a wait timer (WAITING until the next status), how long it then
+// waited for a runner (QUEUED or PENDING until IN_PROGRESS), and how long it
+// ran (IN_PROGRESS until the status that concluded it). Once it concluded a
+// phase it never went through is 0, which is what happened and keeps the
+// columns present from the first pass; before that, only a phase that ended
+// is written.
+func (n *deploymentNode) phases(fields map[string]any, state string, statusAt time.Time) {
+	if n.CreatedAt.IsZero() {
 		return
 	}
-	seconds := int(statusAt.Sub(n.CreatedAt).Seconds())
+	chain := n.chain()
+	end := slices.IndexFunc(chain, func(s statusNode) bool { return concludes(s.State) })
+	if end >= 0 {
+		fields["seconds_to_status"] = seconds(n.CreatedAt, chain[end].CreatedAt)
+		chain = chain[:end+1]
+	}
+	waited := slices.IndexFunc(chain, func(s statusNode) bool { return s.State == "WAITING" })
+	if waited >= 0 {
+		if next := firstFrom(chain, waited, func(s string) bool { return s != "WAITING" }); next >= 0 {
+			fields["seconds_waiting"] = seconds(chain[waited].CreatedAt, chain[next].CreatedAt)
+		}
+	}
+	queued := slices.IndexFunc(chain, func(s statusNode) bool { return s.State == "QUEUED" || s.State == "PENDING" })
+	if queued >= 0 {
+		next := firstFrom(chain, queued, func(s string) bool { return s == "IN_PROGRESS" })
+		if next < 0 && end >= 0 {
+			// Concluded without ever running, as a deployment a reviewer
+			// rejected does: the queue lasted until it concluded.
+			next = len(chain) - 1
+		}
+		if next >= 0 {
+			fields["seconds_queued"] = seconds(chain[queued].CreatedAt, chain[next].CreatedAt)
+		}
+	}
+	running := slices.IndexFunc(chain, func(s statusNode) bool { return s.State == "IN_PROGRESS" })
+	if end >= 0 {
+		fields["seconds_running"] = 0
+		if running >= 0 {
+			fields["seconds_running"] = seconds(chain[running].CreatedAt, chain[end].CreatedAt)
+		}
+		for _, phase := range []string{"seconds_waiting", "seconds_queued"} {
+			if _, ok := fields[phase]; !ok {
+				fields[phase] = 0
+			}
+		}
+	}
+	if statusAt.IsZero() {
+		return
+	}
 	if strings.EqualFold(state, "INACTIVE") {
-		fields["seconds_live"] = seconds
+		fields["seconds_live"] = seconds(n.CreatedAt, statusAt)
 		return
 	}
-	fields["seconds_to_status"] = seconds
+	if end < 0 {
+		// Still pending, or a deployment whose statuses GitHub no longer
+		// serves: the latest status is all there is.
+		fields["seconds_to_status"] = seconds(n.CreatedAt, statusAt)
+	}
+}
+
+// chain is the deployment's statuses oldest first. Statuses of one second are
+// put in the order a deployment goes through them whatever order GitHub lists
+// them in, since it dates them to the second: the walk of every deployment
+// here on 2026-12-14 found 264 pairs of one second, a QUEUED twice or a
+// WAITING and a QUEUED, all listed in that order, where one chain read earlier
+// that day was listed with QUEUED after IN_PROGRESS, which the walk did not
+// find again. Ordered by phase, neither rests on GitHub's listing.
+func (n *deploymentNode) chain() []statusNode {
+	chain := slices.Clone(n.Statuses.Nodes)
+	for i := range chain {
+		chain[i].State = strings.ToUpper(chain[i].State)
+	}
+	slices.Reverse(chain)
+	slices.SortStableFunc(chain, func(a, b statusNode) int {
+		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(phaseOrder(a.State), phaseOrder(b.State))
+	})
+	return chain
+}
+
+// phaseOrder is where a status comes in a deployment's life.
+func phaseOrder(state string) int {
+	switch state {
+	case "WAITING":
+		return 0
+	case "QUEUED", "PENDING":
+		return 1
+	case "IN_PROGRESS":
+		return 2
+	case "SUCCESS", "FAILURE", "ERROR":
+		return 3
+	case "INACTIVE":
+		return 4
+	}
+	return 5
+}
+
+// concludes reports whether a status ends a deployment's run.
+func concludes(state string) bool {
+	switch state {
+	case "SUCCESS", "FAILURE", "ERROR":
+		return true
+	}
+	return false
+}
+
+// firstFrom is the index of the first status after from whose state is, or -1.
+func firstFrom(chain []statusNode, from int, is func(state string) bool) int {
+	for i := from + 1; i < len(chain); i++ {
+		if is(chain[i].State) {
+			return i
+		}
+	}
+	return -1
+}
+
+// seconds is the whole seconds from one instant to a later one, as GitHub
+// dates both.
+func seconds(from, to time.Time) int {
+	return int(to.Sub(from).Seconds())
 }
 
 // deploymentOutcome collapses GitHub's DeploymentState into the part of it

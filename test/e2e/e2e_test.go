@@ -312,6 +312,7 @@ func TestTheSecondSweepIsPricedByTheCache(t *testing.T) {
 	}
 	assertRepeatsWereRevalidated(t, first, second)
 	assertNothingMovedWasLeftUnread(t, second, p.Output())
+	assertTheDeploymentListsWereWalkedOnce(t, first, second)
 	core1, gql1 := sweepCost(first)
 	core2, gql2 := sweepCost(second)
 	t.Logf("first sweep: %d core, %d graphql; second sweep: %d core, %d graphql", core1, gql1, core2, gql2)
@@ -342,6 +343,36 @@ func assertNothingMovedWasLeftUnread(t *testing.T, sweep []fakegh.Request, outpu
 	}
 	if !strings.Contains(output, "repositories left unread") {
 		t.Errorf("the second sweep did not say what it left unread:\n%s", output)
+	}
+}
+
+// assertTheDeploymentListsWereWalkedOnce holds the deployments family to its
+// one whole walk: the first sweep asks each list with its statuses and follows
+// its cursor to the end, since no store holds its deployments' statuses yet,
+// and the sweep after it, every row taken, reads the newest page alone.
+func assertTheDeploymentListsWereWalkedOnce(t *testing.T, first, second []fakegh.Request) {
+	t.Helper()
+	paged := func(sweep []fakegh.Request) (pages, statuses int) {
+		for _, req := range sweep {
+			if !strings.Contains(req.GraphQL, "deployments(") {
+				continue
+			}
+			if strings.Contains(req.GraphQL, `after: "deploy-cursor-1"`) {
+				pages++
+			}
+			if strings.Contains(req.GraphQL, "statuses(last: 10)") {
+				statuses++
+			}
+		}
+		return pages, statuses
+	}
+	pages1, statuses1 := paged(first)
+	pages2, _ := paged(second)
+	if pages1 == 0 || statuses1 == 0 {
+		t.Errorf("the first sweep followed %d deployment cursors in %d queries with statuses, want the whole list walked with them", pages1, statuses1)
+	}
+	if pages2 != 0 {
+		t.Errorf("the second sweep followed %d deployment cursors, want the newest page alone once the list was read", pages2)
 	}
 }
 

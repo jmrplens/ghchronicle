@@ -747,6 +747,15 @@ al final del rango; Prometheus guarda una rama borrada hasta que el exportador
 la suelta un día después o, a través del sink OTLP, hasta que el colector se
 reinicia.
 
+"Deployments by environment" da, junto a cuántos despliegues recibió cada
+entorno y la mediana del tiempo hasta el estado que concluyó cada uno, la
+mediana del tiempo que las reglas del entorno retuvieron un despliegue,
+revisores o un temporizador de espera, como Waited, y la del tiempo que luego
+esperó a un runner, como Queued, ambas leídas de los propios estados del
+despliegue desde 2.12.0. Un despliegue retenido en una aprobación que nunca
+concluyó no tiene ninguna. Prometheus da la media de cada una en lugar de la
+mediana, y Graphite ninguna.
+
 Lee `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,
 `gh_branch_protection`, `gh_deployment` y, para las marcas de archivado y de

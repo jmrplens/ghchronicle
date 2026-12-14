@@ -266,7 +266,15 @@ const (
 var graphQL = []struct{ marker, fixture string }{
 	{"fragment archived on Repository", "graphql_repo_archived.json"},
 	{"fragment branchInventory on Repository", "graphql_branches.json"},
+	// The page after the first ends every list it is asked for, since a
+	// repository whose deployments no store holds with their statuses yet
+	// is walked to the end of its list on a sweep too, and the first page
+	// says there is more. Before the fragments, which every page spells.
+	{`after: "deploy-cursor-1"`, "graphql_deployments_page2.json"},
 	{"fragment deploypage on DeploymentConnection", "graphql_deployments.json"},
+	// A repository that has never deployed is asked without its statuses,
+	// and the collector reads none of what this answers.
+	{"fragment deploypagebare on DeploymentConnection", "graphql_deployments.json"},
 	{"fragment policyfiles on Repository", "graphql_policy_files.json"},
 	{"fragment audience on Repository", "graphql_audience.json"},
 	// The movement query asks each repository for its newest pull request,

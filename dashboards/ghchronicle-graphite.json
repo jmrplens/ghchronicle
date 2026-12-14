@@ -11539,7 +11539,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "To status is the median time the deployment took to report one; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row. Graphite names each row repository and environment from the path and keeps no strings, so the outcome is out of reach there: Successes counts the success flag, and the pending deployments are not told apart. Graphite has no rows: each series is reduced over the range to two numbers, Deployments and Successes, so To status, Live for and Pending are not in this table. Graphite keeps no string beside a number, so the Link and Live columns of the InfluxDB dashboard are absent here.",
+          "description": "To status is the median time the deployment took to report the status that concluded it; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. Waited is the time an environment's rules held the deployment, reviewers or a wait timer, and Queued the time it then waited for a runner, both from the deployment's own statuses; a deployment held at an approval that never concluded has neither. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row. Graphite names each row repository and environment from the path and keeps no strings, so the outcome is out of reach there: Successes counts the success flag, and the pending deployments are not told apart. The medians, To status, Waited, Queued and Live for, are the SQL and Elasticsearch stores'. Graphite has no rows: each series is reduced over the range to two numbers, Deployments and Successes, so To status, Waited, Queued, Live for and Pending are not in this table. Graphite keeps no string beside a number, so the Link and Live columns of the InfluxDB dashboard are absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -11617,6 +11617,38 @@
                   {
                     "id": "custom.width",
                     "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Waited"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Queued"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
                   }
                 ]
               },

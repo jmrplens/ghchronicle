@@ -61,6 +61,11 @@ import (
 //     back to the week it was created, so that walk happens once and a sweep
 //     reads only its newest page. Absent reads as never, which is what makes
 //     the first sweep after an upgrade read every history whole.
+//   - deployments_read: when each repository's deployments were last walked
+//     to the end of the list with their statuses and every sink took the
+//     rows, so that walk happens once and a sweep reads the newest page.
+//     Absent reads as never, which is what makes the first sweep after an
+//     upgrade to 2.12.0 walk every list whole.
 //   - last_head: the commit each repository was on when the dependency diff
 //     last ran. Without it the next sweep has only the photograph, no diff.
 //   - commit_head: the default branch head each repository's commits were
@@ -132,6 +137,13 @@ type State struct {
 	// whole again on the next sweep rather than staying partial until
 	// somebody runs a backfill.
 	HistoryRead map[string]time.Time `json:"history_read"`
+	// DeploymentsRead is when each repository's deployments were last walked
+	// whole with their statuses, recorded once every sink took the rows. Here
+	// and not in the cache file because it claims the stores hold what every
+	// deployment's statuses say: lost, it costs one more walk, and kept past
+	// rows no store holds, it would leave them without their phases for good,
+	// since a sweep reads only the newest page.
+	DeploymentsRead map[string]time.Time `json:"deployments_read,omitempty"`
 	// LastHead is the commit each repository was on when the dependency diff
 	// last ran, which is what makes the next diff a range rather than a guess.
 	LastHead map[string]string `json:"last_head"`
@@ -312,6 +324,7 @@ func (s *State) byName(full, to string, move bool) []string {
 	}
 	take("first_saw", s.FirstSaw)
 	take("history_read", s.HistoryRead)
+	take("deployments_read", s.DeploymentsRead)
 	take("last_head", s.LastHead)
 	take("commit_head", s.CommitHead)
 	take("open_alerts", s.OpenAlerts)
@@ -516,6 +529,9 @@ func decodeState(b []byte) *State {
 	if s.HistoryRead == nil {
 		s.HistoryRead = map[string]time.Time{}
 	}
+	if s.DeploymentsRead == nil {
+		s.DeploymentsRead = map[string]time.Time{}
+	}
 	if s.LastHead == nil {
 		s.LastHead = map[string]string{}
 	}
@@ -714,6 +730,20 @@ func (s *State) HistoryDue(full string) bool {
 // MarkHistory records that a repository's daily star history was read back to
 // its first week. Only a walk that got there calls it.
 func (s *State) MarkHistory(full string, now time.Time) { s.HistoryRead[full] = now }
+
+// DeploymentsDue reports whether a repository's deployments have never been
+// walked whole with their statuses, which a repository seen for the first
+// time and every repository of a state file older than the field both answer
+// yes to.
+func (s *State) DeploymentsDue(full string) bool {
+	_, read := s.DeploymentsRead[full]
+	return !read
+}
+
+// MarkDeployments records that a repository's deployments were walked whole
+// with their statuses. Only a walk that got to the end of the list calls it,
+// once every sink took the rows.
+func (s *State) MarkDeployments(full string, now time.Time) { s.DeploymentsRead[full] = now }
 
 // KeepOpenAlerts records a repository's open Dependabot alerts, and forgets
 // the repository when it has none, so a file does not keep a key for every

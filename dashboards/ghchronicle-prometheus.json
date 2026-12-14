@@ -11047,7 +11047,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "To status is the median time the deployment took to report one; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link and Live columns of the InfluxDB dashboard are absent here.",
+          "description": "To status is the median time the deployment took to report the status that concluded it; Live for the median time it stayed the current one. They are the same subtraction against two different meanings, so each keeps its own field and neither is written over the other. Waited is the time an environment's rules held the deployment, reviewers or a wait timer, and Queued the time it then waited for a runner, both from the deployment's own statuses; a deployment held at an approval that never concluded has neither. The pending rows are kept on purpose: one deployment on this account has been held at an approval for seventy four days, and a filter that hid the states that are not terminal would delete the most interesting row. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. In Prometheus this is the mean over the collector's last sweep, not a median over the dashboard range. The Prometheus exporter carries no url, so the Link and Live columns of the InfluxDB dashboard are absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -11125,6 +11125,38 @@
                   {
                     "id": "custom.width",
                     "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Waited"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Queued"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
                   }
                 ]
               },
@@ -11225,6 +11257,24 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
+              "expr": "avg by (full_name, repo, environment) (github_deployments_seconds_waiting_mean{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "F"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "avg by (full_name, repo, environment) (github_deployments_seconds_queued_mean{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "G"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
               "expr": "sum by (full_name, repo, environment) (increase(github_deployments_total{outcome=\"success\",repo=~\"$repo\"}[$__range])) or sum by (full_name, repo, environment) (0 * increase(github_deployments_total{repo=~\"$repo\"}[$__range]))",
               "format": "table",
               "instant": true,
@@ -11265,6 +11315,8 @@
                   "Value #C": "Live for",
                   "Value #D": "Successes",
                   "Value #E": "Pending",
+                  "Value #F": "Waited",
+                  "Value #G": "Queued",
                   "environment": "Environment",
                   "repo": "Repository"
                 }
@@ -11277,11 +11329,13 @@
                 "indexByName": {
                   "Deployments": 1,
                   "Environment": 0,
-                  "Live for": 4,
-                  "Pending": 6,
+                  "Live for": 6,
+                  "Pending": 8,
+                  "Queued": 5,
                   "Repository": 2,
-                  "Successes": 5,
-                  "To status": 3
+                  "Successes": 7,
+                  "To status": 3,
+                  "Waited": 4
                 },
                 "renameByName": {}
               }

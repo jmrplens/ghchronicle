@@ -212,6 +212,14 @@ type Runner struct {
 	logged     map[int64]time.Time
 	loggedKept map[int64]time.Time
 
+	// undeployed is the repositories whose last answer said they have never
+	// deployed, which the deployments family asks without their statuses,
+	// five to a point rather than a point each. Kept in CacheFile, since it
+	// only says what GitHub answered and claims nothing of a store: lost,
+	// every repository is asked with its statuses once, 73 points here
+	// instead of about 29.
+	undeployed map[string]bool
+
 	// refusals is, per family, the endpoints that answered 403 or 404 and
 	// when to ask them again, kept in CacheFile with that instant: see
 	// refusalsFor.
@@ -1253,7 +1261,13 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 		// slice. The batch itself is never checkpointed: it is one query for
 		// every repository at once, a resume runs it again, and running it
 		// again rewrites the rows it wrote the first time.
-		pass.sent(len(batch), r.emit(ctx, family, batch, "part", "batch"))
+		delivered := r.emit(ctx, family, batch, "part", "batch")
+		pass.sent(len(batch), delivered)
+		// The marks the batch learned go with its own delivery, now: left
+		// pending, the first repository of the walk below, which a
+		// batch-only family writes nothing for, would apply them as
+		// delivered whatever became of the batch.
+		r.settleMarks(delivered)
 	} else {
 		pass.points = append(pass.points, batch...)
 	}
@@ -1450,10 +1464,7 @@ func (r *Runner) familyBatch(ctx context.Context, family string, now time.Time) 
 		// repositories to a query.
 		return collect.Branches{Repos: r.repos}.Collect(ctx, r.API, now)
 	case "deployments":
-		// The one family here that wants the walk: a sweep takes the newest
-		// page per repository, a backfill follows one cursor per repository
-		// back to BackfillSince.
-		return collect.Deployments{Repos: r.repos, Walk: r.walk()}.Collect(ctx, r.API, now)
+		return r.deployments(ctx, now)
 	case "policyfiles":
 		// No walk: one query reaches the birth of the repository, because
 		// what it asks for is the last commit against each path.
@@ -1466,6 +1477,44 @@ func (r *Runner) familyBatch(ctx context.Context, family string, now time.Time) 
 		return r.audience(ctx, family, now)
 	}
 	return nil, nil
+}
+
+// deployments reads every repository's deployments in batches: the newest
+// page of each on a sweep, the whole list of a repository whose deployments
+// the stores do not yet hold with their statuses, and back to BackfillSince
+// on a backfill.
+//
+// A list walked to its end is recorded in deployments_read only once every
+// sink took its rows (see later), since it claims the stores hold what every
+// deployment's statuses say, and a sweep reads only the newest page after it.
+// What each repository answered of having deployed at all is kept at once:
+// it is GitHub's answer, which a store that refused the rows does not change.
+func (r *Runner) deployments(ctx context.Context, now time.Time) ([]sink.Point, error) {
+	d := collect.Deployments{
+		Repos: r.repos, Walk: r.walk(),
+		Bare:  func(full string) bool { return r.undeployed[full] },
+		Whole: r.State.DeploymentsDue,
+	}
+	points, lists, err := d.Walked(ctx, r.API, now)
+	r.learnDeployed(lists.Deployed)
+	for _, full := range lists.Read {
+		r.later(full, func() { r.State.MarkDeployments(full, now) })
+	}
+	return points, err
+}
+
+// learnDeployed keeps, of the repositories collected now, those whose last
+// answer said they have never deployed: a repository this pass did not hear
+// from keeps what the last one said, and one no longer collected is dropped.
+func (r *Runner) learnDeployed(deployed map[string]bool) {
+	next := map[string]bool{}
+	for _, repo := range r.repos {
+		has, answered := deployed[repo.FullName]
+		if answered && !has || !answered && r.undeployed[repo.FullName] {
+			next[repo.FullName] = true
+		}
+	}
+	r.undeployed = next
 }
 
 func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Repo, now time.Time) ([]sink.Point, error) {

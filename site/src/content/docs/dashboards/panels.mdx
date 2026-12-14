@@ -685,6 +685,14 @@ days before the end of the range; Prometheus keeps a deleted branch until the
 exporter drops it a day later, or, through the OTLP sink, until the collector
 restarts.
 
+"Deployments by environment" gives, beside how many deployments each
+environment took and the median time to the status that concluded each, the
+median time the environment's rules held a deployment, reviewers or a wait
+timer, as Waited, and the median time it then waited for a runner, as Queued,
+both read from the deployment's own statuses since 2.12.0. A deployment held at
+an approval that never concluded has neither. Prometheus gives the mean of each
+instead of the median, and Graphite neither.
+
 Reads `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,
 `gh_branch_protection`, `gh_deployment` and, for the archived and fork flags

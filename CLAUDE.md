@@ -561,8 +561,9 @@ changes it.
 state file, keeps the client's conditional answers, the workflow runs whose
 jobs were written and whether each listing named a job (`jobless`, which a
 lost file lists again), the failed jobs whose log every sink took (`Logged`,
-which a lost file fetches again), the standing refusals and the page sizes
-`totals` set.
+which a lost file fetches again), the standing refusals, the page sizes
+`totals` set and the repositories that have never deployed (`Undeployed`,
+which a lost file asks with their statuses once).
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
@@ -709,7 +710,8 @@ out of every failure count.
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
 event and inbox thread, the advisory read marks) is a
-claim that a store holds what the wider read would have found. Kept before the
+claim that a store holds what the wider read would have found. A deployment list
+walked whole with its statuses (`deployments_read`) is one more. Kept before the
 rows were written, a sink that refused them left the next pass reading the
 narrow window past rows no store held: two `-once` sweeps against a store that
 answered 503 to the first stored no `gh_commit` and no `gh_pull_request`. So
@@ -1032,6 +1034,15 @@ Verified, so nobody spends an afternoon on it again:
   cannot take a count back, and kept the wait as its duration in the stores
   that merge a later row's fields. Every run's row carries the field, false
   on all but those, so the column the panels name exists from the first pass.
+- A superseded deployment's statuses past 90 days. GitHub serves a deployment
+  replaced by a newer one with its INACTIVE status alone once it is 90 days
+  old: of the 3,532 deployments of this account walked on 2026-12-14, all
+  1,394 that carried nothing but INACTIVE were created before 2026-09-15T17Z,
+  and every superseded one created after still carried the status that
+  concluded it. So `seconds_waiting`, `seconds_queued`, `seconds_running` and
+  the time to the status that concluded a deployment are read in its first 90
+  days or never. The statuses list newest first, inside `last:` as well, and
+  none of those deployments carried more than six.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month
