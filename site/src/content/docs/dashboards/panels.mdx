@@ -628,8 +628,8 @@ The rulesets table lists each repository's Actions policies too, as target
 `actions`: which events and actors may start which workflows, which GitHub
 keeps apart from the other rulesets and gives no history. A policy carries no
 bypass actors, so its rules have empty bypass cells in the table of ruleset
-rules, and no row there in Graphite and Prometheus, which hold a rule only as
-the series of a bypass count.
+rules, and no row there in Graphite and Prometheus, whose table reads a rule
+from its bypass count alone.
 
 One panel is text in the exported files, "Where failure output went",
 because the output of a failed job is text and belongs in a log store, and an

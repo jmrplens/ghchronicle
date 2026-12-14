@@ -1920,7 +1920,8 @@ ha pasado. Los que más probablemente falten en una base recién creada:
 y `gh_workflow_run.initial_actor`. `gh_ruleset.source_type` y los
 `workflow_include`, `workflow_exclude`, `allowed_events` y `allowed_actors` de
 `gh_ruleset_rule` se escriben solo en las políticas de Actions, y los campos de
-bypass de `gh_ruleset_rule` en todas las reglas menos las suyas. La misma
+bypass de `gh_ruleset_rule` en todas las reglas menos las suyas, las únicas que
+pueden llevar `ref_include` y `ref_exclude`. La misma
 regla cubre todo `seconds_to_*` que
 necesita un cierre, toda `url` de un ítem para el que GitHub no envía dirección,
 los campos opcionales del aviso en una alerta, `checks_total` y `checks_failed`

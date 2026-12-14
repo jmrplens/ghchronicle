@@ -2167,7 +2167,8 @@ ones a fresh database is most likely to lack: `gh_discussion.state_reason`,
 `gh_workflow_run.initial_actor`. `gh_ruleset.source_type` and
 `gh_ruleset_rule`'s `workflow_include`, `workflow_exclude`, `allowed_events`
 and `allowed_actors` are written on Actions policies only, and the bypass
-fields of `gh_ruleset_rule` on every rule but theirs. The same rule covers
+fields of `gh_ruleset_rule` on every rule but theirs, which alone can carry
+`ref_include` and `ref_exclude`. The same rule covers
 every `seconds_to_*` that needs a closing, every `url` on an item GitHub sends no address for, the
 optional advisory fields on an alert, `checks_total` and `checks_failed` on a
 commit a gate ran on, `label_names` on an item with a label, `resolved_by` on

@@ -660,8 +660,10 @@ func branchesAndProtections(b *builder) []Panel {
 	}
 }
 
-// actionsRulesNoBypass is what the two stores that hold a rule only as the
-// series of a bypass count say of an Actions policy's rules, which carry none.
+// actionsRulesNoBypass is what the two stores whose table reads a rule from
+// its bypass count alone say of an Actions policy's rules, which carry none.
+// The rules are there as series of their other numbers; the table only finds
+// a rule through that count.
 const actionsRulesNoBypass = "An Actions policy's rules carry no bypass count, since " +
 	"GitHub gives a policy no bypass actors, so they have no row here."
 
