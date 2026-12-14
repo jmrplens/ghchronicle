@@ -99,7 +99,7 @@ const (
 // of the row. The author too, a field since 2.12.0 read in either shape (see
 // loginsRead), which toPG reads through to_jsonb as well.
 const issuesRead = "(SELECT * FROM gh_issue UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS status," +
-	` CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS "author" WHERE false)"`
+	` CAST(NULL AS VARCHAR) AS author_login, CAST(NULL AS VARCHAR) AS "author" WHERE false)`
 
 // What the panels call the same number wherever it appears. A stat, its
 // Prometheus query, its Graphite one and its Elasticsearch frame have to agree
