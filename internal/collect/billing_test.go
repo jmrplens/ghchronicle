@@ -420,32 +420,7 @@ func TestAnOrganizationsBudgetsAreADailySnapshot(t *testing.T) {
 		t.Errorf("asked for %d pages, want the 2 has_next_page names", n)
 	}
 	day := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
-	actions := find(t, points, "gh_org_budget", map[string]string{"budget": "99b6420f-75c1-4b62-9d0d-a7120bc0d54e"})
-	if !actions.Time.Equal(day) {
-		t.Errorf("stamped %s, want the start of the day, %s", actions.Time, day)
-	}
-	if actions.Tags["org"] != "acme" || actions.Tags["product"] != "actions" ||
-		actions.Tags["scope"] != "organization" || actions.Tags["entity"] != "acme" {
-		t.Errorf("tags = %v", actions.Tags)
-	}
-	if actions.Fields["amount"] != 10.0 || actions.Fields["prevent_further_usage"] != 1 ||
-		actions.Fields["alerting"] != 1 || actions.Fields["alert_recipients"] != 1 ||
-		actions.Fields["budget_type"] != "ProductPricing" {
-		t.Errorf("fields = %v", actions.Fields)
-	}
-	if want := "https://github.com/organizations/acme/settings/billing/budgets"; actions.Fields["url"] != want {
-		t.Errorf("url = %v, want %s", actions.Fields["url"], want)
-	}
-	repo := find(t, points, "gh_org_budget", map[string]string{"budget": "3314c873-ae96-46d5-a5d3-2cd15d2b4efb"})
-	if repo.Tags["scope"] != "repository" || repo.Tags["entity"] != "acme/agents" ||
-		repo.Fields["prevent_further_usage"] != 0 || repo.Fields["alert_recipients"] != 2 ||
-		repo.Fields["budget_type"] != "SkuPricing" {
-		t.Errorf("the budget of one repository's SKU: tags %v, fields %v", repo.Tags, repo.Fields)
-	}
-	silent := find(t, points, "gh_org_budget", map[string]string{"product": "packages"})
-	if silent.Fields["alerting"] != 0 || silent.Fields["alert_recipients"] != 0 || silent.Fields["amount"] != 0.0 {
-		t.Errorf("a budget of nothing that alerts nobody: %v", silent.Fields)
-	}
+	checkBudgets(t, points, day)
 
 	// Two passes on one day rewrite the same rows.
 	again, err := Billing{Login: "octocat", Orgs: []string{"acme"}, Months: 1}.Collect(ctx(t), f.Client, testNow.Add(8*time.Hour))
@@ -559,5 +534,36 @@ func TestABillThatFailsStillHasItsBudgetsRead(t *testing.T) {
 	}
 	if n := measurementCounts(points)["gh_org_budget"]; n != 3 {
 		t.Errorf("got %d budgets, want the 3 of the list beside the failed bill", n)
+	}
+}
+
+// checkBudgets reads the three budgets of org_budgets.json and its second page.
+func checkBudgets(t *testing.T, points []sink.Point, day time.Time) {
+	t.Helper()
+	actions := find(t, points, "gh_org_budget", map[string]string{"budget": "99b6420f-75c1-4b62-9d0d-a7120bc0d54e"})
+	if !actions.Time.Equal(day) {
+		t.Errorf("stamped %s, want the start of the day, %s", actions.Time, day)
+	}
+	if actions.Tags["org"] != "acme" || actions.Tags["product"] != "actions" ||
+		actions.Tags["scope"] != "organization" || actions.Tags["entity"] != "acme" {
+		t.Errorf("tags = %v", actions.Tags)
+	}
+	if actions.Fields["amount"] != 10.0 || actions.Fields["prevent_further_usage"] != 1 ||
+		actions.Fields["alerting"] != 1 || actions.Fields["alert_recipients"] != 1 ||
+		actions.Fields["budget_type"] != "ProductPricing" {
+		t.Errorf("fields = %v", actions.Fields)
+	}
+	if want := "https://github.com/organizations/acme/settings/billing/budgets"; actions.Fields["url"] != want {
+		t.Errorf("url = %v, want %s", actions.Fields["url"], want)
+	}
+	repo := find(t, points, "gh_org_budget", map[string]string{"budget": "3314c873-ae96-46d5-a5d3-2cd15d2b4efb"})
+	if repo.Tags["scope"] != "repository" || repo.Tags["entity"] != "acme/agents" ||
+		repo.Fields["prevent_further_usage"] != 0 || repo.Fields["alert_recipients"] != 2 ||
+		repo.Fields["budget_type"] != "SkuPricing" {
+		t.Errorf("the budget of one repository's SKU: tags %v, fields %v", repo.Tags, repo.Fields)
+	}
+	silent := find(t, points, "gh_org_budget", map[string]string{"product": "packages"})
+	if silent.Fields["alerting"] != 0 || silent.Fields["alert_recipients"] != 0 || silent.Fields["amount"] != 0.0 {
+		t.Errorf("a budget of nothing that alerts nobody: %v", silent.Fields)
 	}
 }

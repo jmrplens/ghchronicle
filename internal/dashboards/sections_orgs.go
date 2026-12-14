@@ -334,8 +334,8 @@ func orgBudgets(b *builder) Panel {
 	return panel("table", "Organizations: budgets", box{W: 24, H: 6, X: 0, Y: 31}, []Target{sqlT(query)}, &P{
 		Desc: "Each organization's budgets as they are now, from its newest daily snapshot in the " +
 			"range: the product or SKU each one limits, whether it covers the organization, a " +
-			"repository or a cost center and which, the amount, in dollars or in licences for a " +
-			"product billed by licence, whether GitHub stops the spending when it is reached, and " +
+			"repository or a cost center and which, the amount, in dollars or in licenses for a " +
+			"product billed by license, whether GitHub stops the spending when it is reached, and " +
 			"whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the " +
 			"only record of when one was raised or lowered. What was spent against it is in the " +
 			"organization's cost panels above. Only an organization's owners may read its budgets.",

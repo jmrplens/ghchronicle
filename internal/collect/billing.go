@@ -118,8 +118,8 @@ func (b Billing) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		// The budgets are asked whatever the bill answered, unless what it
 		// answered is about every request that follows.
 		if r.org && (err == nil || runAlone(err)) {
-			more, spent := b.budgets(ctx, c, r.who, now)
-			points, err = append(points, more...), errors.Join(err, spent)
+			budgets, spent := b.budgets(ctx, c, r.who, now)
+			points, err = append(points, budgets...), errors.Join(err, spent)
 		}
 		if err == nil {
 			continue
@@ -172,21 +172,7 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 		}
 		path := fmt.Sprintf("%s?year=%d&month=%d", r.path, t.Year(), int(t.Month()))
 		var res struct {
-			UsageItems []struct {
-				Date           string  `json:"date"`
-				Product        string  `json:"product"`
-				SKU            string  `json:"sku"`
-				Quantity       float64 `json:"quantity"`
-				UnitType       string  `json:"unitType"`
-				PricePerUnit   float64 `json:"pricePerUnit"`
-				GrossAmount    float64 `json:"grossAmount"`
-				DiscountAmount float64 `json:"discountAmount"`
-				NetAmount      float64 `json:"netAmount"`
-				RepositoryName string  `json:"repositoryName"`
-				// Sent by the organization form of the report alone, where
-				// it names the organization asked about: see billingRepoTags.
-				OrgName string `json:"organizationName"`
-			} `json:"usageItems"`
+			UsageItems []billingLine `json:"usageItems"`
 		}
 		if _, _, err := c.GetJSON(ctx, path, &res, ""); err != nil {
 			if isSkippable(err) {
@@ -208,42 +194,71 @@ func (b Billing) report(ctx context.Context, c *ghapi.Client, r billingReport, n
 		} else {
 			empty = 0
 		}
-		// Where in points each row of the month is. GitHub lists a repository
-		// deleted and created again under its name as two, with one name: on
-		// 2026-12-02 kleidos-dev/meter had two lines on four days of one SKU,
-		// and the store kept whichever was written last of the two.
-		rows := make(map[string]int, len(res.UsageItems))
-		// k, not i: i is the month this page belongs to, and it is still
-		// live here.
-		for k := range res.UsageItems {
-			u := &res.UsageItems[k]
-			day, ok := billingDay(u.Date)
-			if !ok {
-				continue
-			}
-			switch {
-			case strings.EqualFold(u.UnitType, aiCreditUnit):
-				aiDays = addDay(aiDays, day)
-			case strings.EqualFold(u.UnitType, premiumUnit):
-				premiumDays = addDay(premiumDays, day)
-			}
-			p := r.point(
-				merge(billingRepoTags(r.who, u.OrgName, u.RepositoryName), map[string]string{
-					"product": u.Product, "sku": u.SKU, "unit": u.UnitType,
-				}),
-				map[string]any{
-					"quantity": u.Quantity, "price_per_unit": u.PricePerUnit,
-					"gross": u.GrossAmount, "discount": u.DiscountAmount, "net": u.NetAmount,
-					// The bill itself, which is the only page any of this can
-					// be checked against.
-					"url": r.page,
-				},
-				day,
-			)
-			points = addCharge(points, rows, p)
+		more, ai, premium := r.charges(res.UsageItems)
+		points = append(points, more...)
+		for _, day := range ai {
+			aiDays = addDay(aiDays, day)
+		}
+		for _, day := range premium {
+			premiumDays = addDay(premiumDays, day)
 		}
 	}
 	return r.withItemized(ctx, c, points, aiDays, premiumDays, failed, now)
+}
+
+// billingLine is one line of the usage report.
+type billingLine struct {
+	Date           string  `json:"date"`
+	Product        string  `json:"product"`
+	SKU            string  `json:"sku"`
+	Quantity       float64 `json:"quantity"`
+	UnitType       string  `json:"unitType"`
+	PricePerUnit   float64 `json:"pricePerUnit"`
+	GrossAmount    float64 `json:"grossAmount"`
+	DiscountAmount float64 `json:"discountAmount"`
+	NetAmount      float64 `json:"netAmount"`
+	RepositoryName string  `json:"repositoryName"`
+	// Sent by the organization form of the report alone, where it names the
+	// organization asked about: see billingRepoTags.
+	OrgName string `json:"organizationName"`
+}
+
+// charges is one month of the bill as its rows, and the days it charged AI
+// credits and premium requests on.
+func (r billingReport) charges(lines []billingLine) (points []sink.Point, aiDays, premiumDays []time.Time) {
+	// Where in points each row of the month is. GitHub lists a repository
+	// deleted and created again under its name as two, with one name: on
+	// 2026-12-02 kleidos-dev/meter had two lines on four days of one SKU,
+	// and the store kept whichever was written last of the two.
+	rows := make(map[string]int, len(lines))
+	for k := range lines {
+		u := &lines[k]
+		day, ok := billingDay(u.Date)
+		if !ok {
+			continue
+		}
+		switch {
+		case strings.EqualFold(u.UnitType, aiCreditUnit):
+			aiDays = addDay(aiDays, day)
+		case strings.EqualFold(u.UnitType, premiumUnit):
+			premiumDays = addDay(premiumDays, day)
+		}
+		p := r.point(
+			merge(billingRepoTags(r.who, u.OrgName, u.RepositoryName), map[string]string{
+				"product": u.Product, "sku": u.SKU, "unit": u.UnitType,
+			}),
+			map[string]any{
+				"quantity": u.Quantity, "price_per_unit": u.PricePerUnit,
+				"gross": u.GrossAmount, "discount": u.DiscountAmount, "net": u.NetAmount,
+				// The bill itself, which is the only page any of this can be
+				// checked against.
+				"url": r.page,
+			},
+			day,
+		)
+		points = addCharge(points, rows, p)
+	}
+	return points, aiDays, premiumDays
 }
 
 // addDay adds a day to a list of days, once.
