@@ -115,8 +115,8 @@ func aliasBatchAsked[T any](ctx context.Context, c *ghapi.Client, repos []Repo, 
 // A query the gateway gave up on is too large. Halving it is the only recovery
 // there is, and one repository that is still too large is a real failure. A
 // query GitHub answers with RESOURCE_LIMITS_EXCEEDED is the same refusal
-// without the wait: HTTP 200, an error for each node past the limit and those
-// nodes' fields null. Measured on 2026-12-14, five repositories of a hundred
+// without the wait: HTTP 200, an error for each field it gave up on and those
+// fields null. Measured on 2026-12-14, five repositories of a hundred
 // deployments each with their statuses answered so in two tries of three,
 // 1,483 errors with state, latestStatus and creator null on every node, while
 // three answered in 5.3 s at cost 3 every time; asked again the same day with
