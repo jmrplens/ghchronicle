@@ -1,17 +1,16 @@
 package collect
 
 import (
-	"errors"
-
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
@@ -83,9 +82,12 @@ func newPagedAccount(t *testing.T, first []any, pages func(vars map[string]any) 
 
 // commitPageBody is a commit pages answer of the repositories given.
 func commitPageBody(repos ...any) string {
-	b, _ := json.Marshal(map[string]any{"data": map[string]any{"user": map[string]any{
+	b, err := json.Marshal(map[string]any{"data": map[string]any{"user": map[string]any{
 		"contributionsCollection": map[string]any{"commitContributionsByRepository": repos},
 	}}})
+	if err != nil {
+		panic(err)
+	}
 	return string(b)
 }
 

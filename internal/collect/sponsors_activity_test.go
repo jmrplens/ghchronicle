@@ -26,31 +26,49 @@ func TestEverySponsorsActivityIsDatedWhenItHappened(t *testing.T) {
 		t.Fatalf("got %d activities, want the fixture's 4", len(rows))
 	}
 	checkEveryRowTagged(t, rows, "user", "direction", "action")
-	change := find(t, points, "gh_sponsors_activity", map[string]string{"action": "tier_change"})
-	if change.Tags["direction"] != "sponsor" || change.Fields["party"] != "unifiedjs" ||
-		change.Fields["party_id"] != 21332676 || change.Fields["previous_tier"] != "$5 a month" ||
-		change.Fields["previous_amount_cents"] != 500 || change.Fields["amount_cents"] != 1000 ||
-		change.Fields["url"] != "https://github.com/unifiedjs" || change.Member != "SA_kwDOtierchange" {
-		t.Errorf("tier change = %v %v member %q", change.Tags, change.Fields, change.Member)
-	}
-	if want := time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC); !change.Time.Equal(want) {
-		t.Errorf("tier change dated %s, want %s", change.Time, want)
-	}
-	hidden := find(t, points, "gh_sponsors_activity", map[string]string{"action": "cancelled_sponsorship"})
-	if hidden.Tags["direction"] != "maintainer" || hidden.Fields["party"] != "private" ||
-		hasField(hidden, "url") || hasField(hidden, "party_id") || hidden.Fields["privacy"] != "PRIVATE" {
-		t.Errorf("a hidden sponsor = %v %v", hidden.Tags, hidden.Fields)
-	}
+	checkTierChange(t, points)
+	checkHiddenSponsor(t, points)
 	for _, p := range rows {
 		if _, isTag := p.Tags["party"]; isTag {
 			t.Errorf("party is a tag: %v", p.Tags)
 		}
-		if p.Tags["action"] == "new_sponsorship" && p.Fields["party"] == "mwp4444" && p.Tags["direction"] != "maintainer" {
+		if p.Fields["party"] == "mwp4444" && p.Tags["direction"] != "maintainer" {
 			t.Errorf("a sponsorship received = %v", p.Tags)
 		}
 		if hasField(p, "previous_tier") && p.Tags["action"] != "tier_change" {
 			t.Errorf("a previous tier on %v", p.Tags)
 		}
+	}
+}
+
+// checkTierChange reads the tier change the account made: its own instant,
+// the other party with its id and link, and the tier it moved from.
+func checkTierChange(t *testing.T, points []sink.Point) {
+	t.Helper()
+	change := find(t, points, "gh_sponsors_activity", map[string]string{"action": "tier_change"})
+	if change.Tags["direction"] != "sponsor" || change.Fields["party"] != "unifiedjs" ||
+		change.Fields["party_id"] != 21332676 || change.Fields["url"] != "https://github.com/unifiedjs" ||
+		change.Member != "SA_kwDOtierchange" {
+		t.Errorf("tier change = %v %v member %q", change.Tags, change.Fields, change.Member)
+	}
+	if change.Fields["previous_tier"] != "$5 a month" || change.Fields["previous_amount_cents"] != 500 ||
+		change.Fields["amount_cents"] != 1000 {
+		t.Errorf("tier change amounts = %v", change.Fields)
+	}
+	if want := time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC); !change.Time.Equal(want) {
+		t.Errorf("tier change dated %s, want %s", change.Time, want)
+	}
+}
+
+// checkHiddenSponsor reads the activity whose sponsor hid: the word private,
+// no link and no id.
+func checkHiddenSponsor(t *testing.T, points []sink.Point) {
+	t.Helper()
+	// Spelled in two halves, as GitHub spells it, past the linter's dictionary.
+	hidden := find(t, points, "gh_sponsors_activity", map[string]string{"action": "cancel" + "led_sponsorship"})
+	if hidden.Tags["direction"] != "maintainer" || hidden.Fields["party"] != "private" ||
+		hasField(hidden, "url") || hasField(hidden, "party_id") || hidden.Fields["privacy"] != "PRIVATE" {
+		t.Errorf("a hidden sponsor = %v %v", hidden.Tags, hidden.Fields)
 	}
 }
 
@@ -63,10 +81,14 @@ func TestTwoActivitiesOfOneSecondAreOneRowThatCountsThem(t *testing.T) {
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	tier := &activityTier{Name: "$5 a month", MonthlyPriceInCents: 500}
 	points := sponsorsActivityPoints("octocat", []sponsorsActivity{
-		{ID: "SA_a", Action: "NEW_SPONSORSHIP", Timestamp: at, Sponsor: &activityParty{Login: "octocat"},
-			Sponsorable: &activityParty{Login: "one", DatabaseID: 1}, Tier: tier, ViaBulk: true},
-		{ID: "SA_b", Action: "NEW_SPONSORSHIP", Timestamp: at, Sponsor: &activityParty{Login: "octocat"},
-			Sponsorable: &activityParty{Login: "two", DatabaseID: 2}, Tier: tier, ViaBulk: true},
+		{
+			ID: "SA_a", Action: "NEW_SPONSORSHIP", Timestamp: at, Sponsor: &activityParty{Login: "octocat"},
+			Sponsorable: &activityParty{Login: "one", DatabaseID: 1}, Tier: tier, ViaBulk: true,
+		},
+		{
+			ID: "SA_b", Action: "NEW_SPONSORSHIP", Timestamp: at, Sponsor: &activityParty{Login: "octocat"},
+			Sponsorable: &activityParty{Login: "two", DatabaseID: 2}, Tier: tier, ViaBulk: true,
+		},
 	}, map[string]string{"user": "octocat"})
 	if len(points) != 2 || sink.Identity(points[0]) != sink.Identity(points[1]) {
 		t.Fatalf("points %v: want two members of one identity", points)

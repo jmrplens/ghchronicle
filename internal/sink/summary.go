@@ -219,7 +219,7 @@ var promRules = map[string]rule{
 	// party does not, or every sponsor would be a series of its own.
 	"gh_sponsorship": {mode: count, as: "gh_sponsorships", keep: []string{"user", "direction"}},
 	// An activity of a sponsorship, dated when it happened: counted per
-	// action, so increase() can answer "sponsorships cancelled this year".
+	// action, so increase() can answer "sponsorships canceled this year".
 	// The other party is a field and is dropped, as gh_sponsorship drops it.
 	"gh_sponsors_activity": {mode: count, as: "gh_sponsors_activities", keep: []string{"user", "direction", "action"}},
 

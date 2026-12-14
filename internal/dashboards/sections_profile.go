@@ -54,7 +54,7 @@ func profileSection(b *builder) []Panel {
 }
 
 // sponsorsActivity is every thing that happened to a sponsorship, in either
-// direction, at its own instant: started, cancelled, moved to another tier,
+// direction, at its own instant: started, canceled, moved to another tier,
 // refunded, a change scheduled, a match switched off. The Sponsorships table
 // beside it says which exist and since when; this says when each moved.
 func sponsorsActivity(b *builder) Panel {
@@ -86,7 +86,7 @@ func sponsorsActivity(b *builder) Panel {
 			"direction": "Direction", "action": "Action", "Value": "Activities",
 		}, []string{"user"})},
 		PromAt: map[string]string{"Activities": "Other party"},
-		Desc: "Every sponsorship started, cancelled, moved to another tier, refunded or " +
+		Desc: "Every sponsorship started, canceled, moved to another tier, refunded or " +
 			"changed, in either direction, dated when it happened, newest first. The " +
 			"Sponsorships table says whether a sponsorship is active and since when; " +
 			"this says when it started, stopped and changed, which nothing else dates. " +

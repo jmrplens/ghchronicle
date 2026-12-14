@@ -36,7 +36,7 @@ const sponsorsActivitySelection = `totalCount
 
 // sponsorsActivityPagesQuery is the log past its first page, which only a
 // backfill reads: a sweep reads the hundred newest in the account query, and
-// a hundred sponsorships started, cancelled or changed in an hour is not an
+// a hundred sponsorships started, canceled or changed in an hour is not an
 // account this was written for.
 var sponsorsActivityPagesQuery = partedQuery{
 	name:   "sponsorsActivityPages",
@@ -69,7 +69,7 @@ type activityTier struct {
 }
 
 // sponsorsActivity is one thing that happened to a sponsorship: started,
-// cancelled, moved to another tier, refunded, a change scheduled, or a match
+// canceled, moved to another tier, refunded, a change scheduled, or a match
 // switched off. It never changes after it happened, but what it says about
 // the other party can: whether it is shown, and under which login.
 type sponsorsActivity struct {
