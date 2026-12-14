@@ -371,6 +371,11 @@ func TestAMemberWritesOnlyWhatItMayRead(t *testing.T) {
 	if len(guildRefused) != 18 {
 		t.Errorf("%d refused parts listed, the documentation says eighteen", len(guildRefused))
 	}
+	// Eight policy parts and not nine: the selected actions are asked only
+	// when the allowed actions say `selected`, which a refusal never says.
+	if n := len(f.calls("/orgs/guild/actions/permissions/selected-actions")); n != 0 {
+		t.Errorf("a member was asked the selected actions %d times, want never", n)
+	}
 	// The members and the owners among them are one path, asked twice a pass.
 	if n := len(f.calls("/orgs/guild/members")); n != 4 {
 		t.Errorf("members asked %d times, want twice a pass: it answered", n)

@@ -498,8 +498,9 @@ func orgSecretsOf(ctx context.Context, c *ghapi.Client, m *Refusals, org, kind s
 // `selected`, since GitHub has nothing to say there otherwise. A part refused
 // with 403 or 404 leaves its fields out rather than writing a value that
 // would read as the setting; a pass in which every part was refused writes no
-// row, so an organization the account is only a member of, refused all nine
-// (conda-forge, 2026-12-14), has none. The list of code security
+// row, so an organization the account is only a member of, refused all eight
+// it is asked (conda-forge, 2026-12-14: the selected actions are never asked
+// once the allowed actions are refused), has none. The list of code security
 // configurations is not read: kleidos-dev held only the global one, the
 // default is what a new repository gets, and which one each repository has is
 // gh_security_setting's.

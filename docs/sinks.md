@@ -1679,9 +1679,13 @@ the GitHub Apps installed on an organization, each dated when it was installed.
 Everything else is a gauge in disguise and is not sent.
 
 An installation's line names the app by its slug, which the app's owner can
-rename. The row is keyed by the installation's id, so the stores keep one row,
-but the line's text changes: a renamed app gives Loki a second line at the
-same instant, beside the one the old name wrote.
+rename. The line is dated when the app was installed, so it is sent only by the
+passes inside its stream's lookback, the `orgs` cadence plus `max_age`, two
+hours at the defaults, as the section on `max_age` below explains. A rename
+after that changes the stores' row, which is keyed by the installation's id,
+and nothing in Loki, whose line keeps the name the app had; only a rename inside
+those hours gives Loki a second line at the same instant, beside the one the
+old name wrote.
 
 A measurement with no rendering is dropped in silence, which is right for a
 gauge and wrong for an event nobody has got round to: deployments and review

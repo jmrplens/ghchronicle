@@ -41,9 +41,13 @@ organización, cada una fechada cuando se instaló. Todo lo demás es un gauge
 disfrazado y no se envía.
 
 La línea de una instalación nombra la app por su slug, que el dueño de la app
-puede renombrar. La fila se identifica por el id de la instalación, así que los
-almacenes guardan una sola fila, pero el texto de la línea cambia: una app
-renombrada deja en Loki una segunda línea en el mismo instante, junto a la que
+puede renombrar. La línea se fecha cuando se instaló la app, así que solo la
+envían las pasadas dentro de la mirada atrás de su stream, la cadencia de
+`orgs` más `max_age`, dos horas por omisión, como explica la sección sobre
+`max_age` más abajo. Un cambio de nombre posterior cambia la fila de los
+almacenes, que se identifica por el id de la instalación, y nada en Loki, cuya
+línea conserva el nombre que tenía la app; solo un cambio de nombre dentro de
+esas horas deja en Loki una segunda línea en el mismo instante, junto a la que
 escribió el nombre antiguo.
 
 Una medida sin representación se descarta en silencio, lo cual está bien para un

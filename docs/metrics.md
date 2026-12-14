@@ -2164,7 +2164,7 @@ repositories Dependabot may reach (`dependabot_access`, and
 `dependabot_access_repos` granted besides) and which repositories' releases are
 immutable. Nine requests, the second only when the allowed actions are
 `selected`. A part refused leaves its fields out, and a member, refused all
-nine on conda-forge on 2026-12-14, has no row at all. Which code security
+eight it was asked on conda-forge on 2026-12-14, has no row at all. Which code security
 configuration each repository has is
 [`gh_security_setting`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#security), per repository.
 
