@@ -725,12 +725,15 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	r.family(ctx, "billing", now, func() ([]sink.Point, error) {
 		if r.Backfill {
 			// Every month GitHub still has. It stops answering somewhere in
-			// the past and the collector notices three empty months in a row.
+			// the past and the collector notices three empty months in a row,
+			// or GitHub says the month is older than it keeps.
 			return collect.Billing{Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk()}.Collect(ctx, r.API, now)
 		}
 		// Two months, because the first days of a month still need last
 		// month's rows to be complete before they stop changing.
-		return collect.Billing{Login: user, Orgs: r.Cfg.Targets.Orgs, Months: 2}.Collect(ctx, r.API, now)
+		return collect.Billing{
+			Login: user, Orgs: r.Cfg.Targets.Orgs, Months: 2, Refusals: r.refusalsFor("billing"),
+		}.Collect(ctx, r.API, now)
 	})
 	// What each organization in targets.orgs says about itself: its people,
 	// its plan and its machinery, which no repository family sees. Nothing

@@ -319,7 +319,16 @@ los cien de cada uno que lee una pasada.
   leídos que se movieron y, una vez al día, veinte páginas de cincuenta con los
   leídos.
 - Cada mes de facturación que GitHub todavía responda, hasta tres meses vacíos
-  seguidos, donde una pasada lee dos.
+  seguidos o el mes que GitHub rechace por más antiguo de lo que guarda, donde
+  una pasada lee dos; con ellos los créditos de IA y las peticiones premium por
+  modelo de cada día en que la factura los cobró, donde una pasada solo
+  pregunta por los días de esos dos meses. A partir del 2027-01-01 GitHub sirve
+  la factura solo de los últimos 24 meses, así que un relleno de facturación
+  hecho antes de esa fecha es lo que guarda para siempre lo más antiguo. Las
+  peticiones premium terminaron el 2026-05-31 y ninguna pasada las lee, así que
+  solo un relleno llena `gh_premium_request_usage`, y GitHub guarda dos años:
+  uno hecho antes de noviembre de 2027 más o menos guarda lo más antiguo de esa
+  historia.
 - Las cien entregas de webhook más recientes de cada hook, donde una pasada lee
   treinta.
 - Como mucho 500 logs de jobs fallidos por repositorio, ninguno de hace más de

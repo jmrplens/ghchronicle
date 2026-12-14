@@ -1,0 +1,52 @@
+{
+  "usageItems": [
+    {
+      "date": "2026-09-01T07:46:16Z",
+      "product": "copilot",
+      "sku": "Copilot Premium Request",
+      "quantity": 20.0,
+      "unitType": "Requests",
+      "pricePerUnit": 0.04,
+      "grossAmount": 0.8,
+      "discountAmount": 0.8,
+      "netAmount": 0,
+      "repositoryName": ""
+    },
+    {
+      "date": "2026-09-01T10:26:30Z",
+      "product": "copilot",
+      "sku": "Coding Agent Premium Request",
+      "quantity": 1.0,
+      "unitType": "Requests",
+      "pricePerUnit": 0.04,
+      "grossAmount": 0.04,
+      "discountAmount": 0.04,
+      "netAmount": 0,
+      "repositoryName": ""
+    },
+    {
+      "date": "2026-09-02T00:58:36Z",
+      "product": "Actions",
+      "sku": "Actions Linux",
+      "quantity": 214,
+      "unitType": "Minutes",
+      "pricePerUnit": 0.008,
+      "grossAmount": 1.712,
+      "discountAmount": 1.712,
+      "netAmount": 0,
+      "repositoryName": "hello-world"
+    },
+    {
+      "date": "2026-09-03T00:06:47Z",
+      "product": "copilot",
+      "sku": "Copilot AI Credits",
+      "quantity": 19106.594605,
+      "unitType": "AICredits",
+      "pricePerUnit": 0.01,
+      "grossAmount": 191.06594605,
+      "discountAmount": 0,
+      "netAmount": 191.06594605,
+      "repositoryName": ""
+    }
+  ]
+}

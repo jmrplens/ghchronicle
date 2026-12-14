@@ -64,6 +64,8 @@ var tags = map[string][]string{
 	"gh_org":                      {"org"},
 	"gh_org_billing_usage":        {"full_name", "org", "owner", "product", "repo", "sku", "unit"},
 	"gh_org_ai_credit_usage":      {"model", "org", "product", "sku", "unit"},
+	"gh_premium_request_usage":    {"model", "product", "sku", "unit", "user"},
+	"gh_org_budget":               {"budget", "entity", "org", "product", "scope"},
 	"gh_branch":                   {"branch", "full_name", "is_default", "owner", "repo"},
 	"gh_branch_protection":        {"full_name", "owner", "pattern", "repo"},
 	"gh_code_scanning_alert":      {"full_name", "owner", "repo", "severity", "tool"},
@@ -152,6 +154,8 @@ var tags = map[string][]string{
 	"gh_workflow_run":             {"actor", "conclusion", "event", "full_name", "owner", "repo", "workflow"},
 	"gh_workflow_run_total":       {"full_name", "owner", "repo"},
 	"gh_workflow_step":            {"attempt", "conclusion", "full_name", "job_name", "owner", "repo", "step", "workflow"},
+	// Last, since its name is longer than the column the rest are aligned on.
+	"gh_org_premium_request_usage": {"model", "org", "product", "sku", "unit"},
 }
 
 // formerTags is the tag set a measurement was written with before one of its

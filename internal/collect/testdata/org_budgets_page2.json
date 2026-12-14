@@ -1,0 +1,16 @@
+{
+  "budgets": [
+    {
+      "id": "3314c873-ae96-46d5-a5d3-2cd15d2b4efb",
+      "budget_type": "SkuPricing",
+      "budget_product_sku": "actions_linux",
+      "budget_scope": "repository",
+      "budget_amount": 25,
+      "prevent_further_usage": false,
+      "budget_entity_name": "acme/agents",
+      "budget_alerting": {"will_alert": true, "alert_recipients": ["octocat", "hubot"]}
+    }
+  ],
+  "has_next_page": false,
+  "total_count": 3
+}

@@ -1,12 +1,12 @@
 ---
 title: What they show
-description: The seventeen sections and their one hundred and sixty eight panels, one capture each, and what changes when the store cannot answer.
+description: The seventeen sections and their one hundred and seventy panels, one capture each, and what changes when the store cannot answer.
 searchTitle: What the GitHub metrics dashboards show
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and sixty eight panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -785,8 +785,8 @@ Reads `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 ## Cost
 
 Gross, the part covered by the plan, what was actually billed, Actions minutes,
-cost over time by product, minutes over time by SKU, usage by repository, and
-AI credits by model.
+cost over time by product, minutes over time by SKU, usage by repository, AI
+credits by model, and premium requests by model.
 
 ![The Cost section: a tile group reading 386 dollars gross, 312 covered by the plan, 74.0 actually billed and 22.1 thousand Actions minutes, cost per day by product, minutes per day by SKU, the usage by repository table with SKU, quantity, unit and price, AI credits per day stacked by model, the cache entries by key, and the cache against the ceiling](../../../assets/dashboards/cost.png)
 
@@ -808,6 +808,16 @@ series apart from the same model picked by hand. The token counts are stored
 but not drawn, since GitHub has only kept them since December 2026 and a column
 no row has written would refuse the panel.
 
+Premium requests by model is the same split of the bill's premium requests, the
+unit Copilot was billed in until GitHub moved to AI credits on 2026-06-01. It
+is a table of the whole history, whatever the range, because that history is
+closed: any recent range would hold none of it. Its rows come from a billing
+backfill, since a sweep reads only the last two months of the bill, and GitHub
+keeps two years of them. A request is not a credit, which is why it is not in
+the chart beside it. Graphite adds up each model's requests over the range and
+not the whole history, and Prometheus has no answer: the exporter skips a
+history that arrives only from a backfill.
+
 The two cache panels are about the ceiling. GitHub caps a repository at ten
 gigabytes and evicts the least recently used entry past it, so the bar is each
 repository against that cap and the panel is read for the distance left; the
@@ -827,14 +837,14 @@ value last pushed for each ref, so an evicted ref still counts there until the
 exporter drops it a day later, or, pushed over OTLP, until the process
 restarts.
 
-Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` and
-`gh_actions_cache_entry`.
+Reads `gh_billing_usage`, `gh_ai_credit_usage`, `gh_premium_request_usage`,
+`gh_actions_cache` and `gh_actions_cache_entry`.
 
 ## Organizations
 
 Two tables of each organisation in `targets.orgs`, its people and its
 machinery, then its own bill: what it came to, cost and Actions minutes over
-time by organisation, and usage by repository.
+time by organisation, usage by repository, and its budgets.
 
 ![The Organizations section for two organisations: the people table, acme-oss at 23 members with 4 owners and 18 Copilot seats of which 12 were used, acme-labs at 6 members, the machinery table with repositories, runners, secrets, variables, webhooks, apps, projects and Actions cache, a tile group reading 1.21 thousand dollars gross, 140 covered by the plan, 1.07 thousand billed and 23.2 thousand Actions minutes, cost and Actions minutes per day by organisation, and usage by repository led by acme-oss/website](../../../assets/dashboards/organizations.png)
 
@@ -859,7 +869,20 @@ Cost section's, drawn over the organisations' bills and split by organisation,
 and each row of the usage table links to the bill it was read from, which only
 the organisation's owners can open.
 
-Reads `gh_org` and `gh_org_billing_usage`.
+The budgets table is each organisation's budgets as they are now, from its
+newest daily snapshot in the range: the product or SKU each limits, whether it
+covers the organisation, a repository or a cost center and which, the amount,
+whether GitHub stops the spending when it is reached, and whether anybody is
+alerted. GitHub keeps no history of a budget, so these rows are the only record
+of when one was raised or lowered. A budget deleted is gone from the table the
+day after in InfluxDB, PostgreSQL and Elasticsearch, which read the newest day,
+the last one too, since an organization left with none writes a row that says
+so;
+Graphite and Prometheus read each budget's newest value and keep it until the
+range passes it, or the exporter drops it a day later. Graphite shows the
+amount alone.
+
+Reads `gh_org`, `gh_org_billing_usage` and `gh_org_budget`.
 
 ## Activity
 
@@ -1135,30 +1158,36 @@ there that draws every series says so.
 Each panel whose twin in another store is richer says so in one sentence of its
 description.
 
-## Twenty-four panels have no Prometheus answer at all
+## Twenty-nine panels have no Prometheus answer at all
 
 Top paths, the contribution calendar, the two commit punch cards and the two
 per-repository splits of the calendar, the largest pull requests, pull requests
 by author, the issues open the longest, the review debt, the slowest steps, the
-steps that fail, the workflows idle in the range, the artifacts created over
-time, the commits that left the branch red, the latest discussions and the
-answers left elsewhere, release assets, what each asset gained, the oldest open
-alerts, events by repository, the latest notifications, container tags and the
+jobs that passed on a re-run, the steps that fail, the workflows idle in the
+range, the artifacts created over time, the commits that left the branch red,
+the latest discussions and the answers left elsewhere, release assets, what
+each asset gained, the oldest open alerts, the security advisories, the
+advisories reported and the fixes sent for them, the premium requests by model,
+events by repository, the latest notifications, container tags and the
 configuration that changed. The exporter either skips the measurement, drops the
 identity the panel is about, or the panel is a join between two of them.
 
 Where failure output went is a text panel in every store, this one included:
 it is a note about where to look, not a query.
 
-Three of those are joins or set differences and have no answer in Graphite or
-Elasticsearch either, for the same reason: an aggregation runs inside one index
-or one tree, and these need two. The calendar has none in either for a
-different one: the grid needs the week along one axis and the weekday along
+Four of those have no answer in Graphite or Elasticsearch either. The idle
+workflows and the commits behind a red branch are joins of two measurements,
+and an aggregation runs inside one index or one tree; the jobs that passed on a
+re-run pair two attempts of one job inside a run, which neither can; and the
+configuration that changed counts the distinct settings of each repository,
+which neither store's functions do. The calendar has none in either for a
+different reason: the grid needs the week along one axis and the weekday along
 the other, and a date histogram or a summarize buckets by one interval. Each of
-the two loses a little more on its own account: Graphite the oldest open alerts
-and the latest notifications, because it stores numbers and not the strings
-those tables are made of, and Elasticsearch what each asset gained, which is
-the difference between the first and the last value of the range.
+the two loses a little more on its own account: Graphite the oldest open
+alerts, the three advisory tables and the latest notifications, because it
+stores numbers and not the strings those tables are made of, and Elasticsearch
+what each asset gained, which is the difference between the first and the last
+value of the range.
 
 They are still emitted, as text panels with the same title saying what they
 would show and why the store cannot, so the layouts stay identical.

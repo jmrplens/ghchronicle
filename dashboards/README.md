@@ -6,11 +6,11 @@ importer to choose their own.
 
 | File | Panels | Store |
 |---|---|---|
-| `ghchronicle-influxdb.json` | 168 | InfluxDB 3, queried with SQL |
-| `ghchronicle-prometheus.json` | 168 | Prometheus |
-| `ghchronicle-postgres.json` | 168 | PostgreSQL or TimescaleDB, from either PostgreSQL sink |
-| `ghchronicle-graphite.json` | 168 | Graphite, from the Graphite sink |
-| `ghchronicle-elasticsearch.json` | 168 | Elasticsearch or OpenSearch, from the Elasticsearch sink |
+| `ghchronicle-influxdb.json` | 170 | InfluxDB 3, queried with SQL |
+| `ghchronicle-prometheus.json` | 170 | Prometheus |
+| `ghchronicle-postgres.json` | 170 | PostgreSQL or TimescaleDB, from either PostgreSQL sink |
+| `ghchronicle-graphite.json` | 170 | Graphite, from the Graphite sink |
+| `ghchronicle-elasticsearch.json` | 170 | Elasticsearch or OpenSearch, from the Elasticsearch sink |
 
 ## Importing
 
@@ -75,7 +75,7 @@ bucket aggregation; the sink writes no mapping, so the aggregations use the
 `.keyword` sub-field of each tag. Each panel whose twin in another store is
 richer says so in one sentence of its description.
 
-Twenty-four panels have no Prometheus answer at all, because the exporter
+Twenty-nine panels have no Prometheus answer at all, because the exporter
 skips the measurement, drops the identity the panel is about, or the panel is
 a join between two measurements: top paths, the contribution calendar, the two
 commit punch cards, the per-item tables (the largest pull requests, pull

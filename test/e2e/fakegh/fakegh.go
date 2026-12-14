@@ -171,6 +171,10 @@ var rest = map[string]string{
 	// Asked about each day the bill above charged AI credits on.
 	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
 	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
+	// And about each day it charged premium requests on.
+	"/users/octocat/settings/billing/premium_request/usage":             "premium_request_usage.json",
+	"/organizations/" + Org + "/settings/billing/premium_request/usage": "premium_request_usage_org.json",
+	"/organizations/" + Org + "/settings/billing/budgets":               "org_budgets.json",
 	orgPath:                                         "org.json",
 	orgPath + "/repos":                              emptyPage,
 	orgPath + "/members":                            "org_members.json",

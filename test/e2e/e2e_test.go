@@ -242,6 +242,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertOneValuePerIdentity(t, points, "gh_contribution_day")
 	assertAcceptedAnswersWereRead(t, points)
 	assertAICreditsWereReadByModel(t, points)
+	assertPremiumRequestsAndBudgetsWereRead(t, points)
 	assertCacheRowsAddUpToTheTotals(t, points)
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
@@ -761,6 +762,48 @@ func assertAICreditsWereReadByModel(t *testing.T, points []point) {
 	}
 	if p := models["Auto: Claude Sonnet 4.6"]; p.Fields["token_input"] != nil || p.Fields["net"] != 0.4865148 {
 		t.Errorf("the line with no token counted wrote %v", p.Fields)
+	}
+}
+
+// assertPremiumRequestsAndBudgetsWereRead: the day the bill charged premium
+// requests on is read again from the premium request report, into a row of
+// that day per model and a measurement of its own, for the account and for the
+// organization, and the organization's budgets are a snapshot of today.
+func assertPremiumRequestsAndBudgetsWereRead(t *testing.T, points []point) {
+	t.Helper()
+	var day string
+	for _, p := range points {
+		if p.Measurement == "gh_billing_usage" && p.Tags["sku"] == "Copilot Premium Request" {
+			day = p.Time
+		}
+	}
+	models := map[string]bool{}
+	org, budgets := 0, 0
+	for _, p := range points {
+		switch p.Measurement {
+		case "gh_premium_request_usage":
+			models[p.Tags["model"]] = true
+			if p.Time != day {
+				t.Errorf("%s dated %s, want the bill's premium request day %s", p.Tags["model"], p.Time, day)
+			}
+			if _, has := p.Fields["token_input"]; has {
+				t.Errorf("a premium request line counts no tokens, and wrote %v", p.Fields)
+			}
+		case "gh_org_premium_request_usage":
+			org++
+			if p.Tags["org"] != fakegh.Org {
+				t.Errorf("an organization's premium requests name %v", p.Tags)
+			}
+		case "gh_org_budget":
+			budgets++
+			if p.Tags["org"] != fakegh.Org || p.Tags["budget"] == "" || p.Tags["product"] == "" {
+				t.Errorf("a budget names %v", p.Tags)
+			}
+		}
+	}
+	if len(models) != 2 || org != 1 || budgets != 2 {
+		t.Errorf("got premium request rows for %d models, %d of the organization's and %d budgets, want 2, 1 and 2",
+			len(models), org, budgets)
 	}
 }
 

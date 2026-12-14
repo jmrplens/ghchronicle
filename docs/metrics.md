@@ -8,7 +8,7 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, one hundred and five measurements. This page is what each family
+Thirty-six families, one hundred and eight measurements. This page is what each family
 is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -354,7 +354,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-One hundred and five measurements. Each row says how a point is dated, because that is
+One hundred and eight measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -459,14 +459,15 @@ where a per-item url has no row to sit on: `gh_pull_request_review`,
 `gh_workflow_job`, `gh_event`, `gh_issue_event`, `gh_artifact`,
 `gh_contribution_day`, `gh_contribution_day_repo`, `gh_commit_check`,
 `gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
-`gh_dependabot_alert`, `gh_code_scanning_alert`, and the account-wide
+`gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, and the account-wide
 `gh_account`, `gh_account_total`, `gh_contributions_total` and
-`gh_sponsors_listing`. And four carry a url no table links:
+`gh_sponsors_listing`. And five carry a url no table links:
 `gh_release_published`, which no panel reads, since the releases table links
 each release from `gh_release`; `gh_upstream_repo`, which _Work elsewhere_ joins
 for its Stars while each of its rows links the item rather than the repository;
 `gh_rule_suite`, since _Rules bypassed_ links each rule from `gh_rule_failure`;
-and `gh_org_ai_credit_usage`, which no panel reads yet.
+and `gh_org_ai_credit_usage` and `gh_org_premium_request_usage`, which no panel
+reads yet.
 
 A tag GitHub leaves empty is written as `(none)`, one spelling on every
 measurement, and the same `(none)` goes into a few string fields that say
@@ -566,7 +567,7 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-One hundred and five, each link landing on the table it is in.
+One hundred and eight, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
@@ -604,10 +605,11 @@ One hundred and five, each link landing on the table it is in.
 [`gh_job_log`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#job-logs) · [`gh_key`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_label`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
 [`gh_milestone`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) · [`gh_notification`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#activity) ·
 [`gh_org`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_ai_credit_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
-[`gh_org_billing_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_billing_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) · [`gh_org_budget`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
+[`gh_org_premium_request_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#organizations) ·
 [`gh_package`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_package_version`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_pinned_item`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_policy_file`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) ·
-[`gh_profile_flag`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_pull_request`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
+[`gh_premium_request_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) · [`gh_profile_flag`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_pull_request`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
 [`gh_pull_request_review`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
 [`gh_rate_limit`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#configuration-and-delivery) · [`gh_release`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#repositories) ·
 [`gh_release_asset`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#repositories) ·
@@ -2092,6 +2094,7 @@ is still made here, by when the run finished.
 | -------------------- | -------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_billing_usage`   | dated, per day | `user`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                         |
 | `gh_ai_credit_usage` | dated, per day | `user`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url` |
+| `gh_premium_request_usage` | dated, per day | `user`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
 
 `unit` is GitHub's own `unitType`, capitalised as GitHub sends it: `Minutes`,
 `GigabyteHours`, `AICredits`, `Requests`. It is passed through rather than
@@ -2107,6 +2110,13 @@ tag: this report never carries `organizationName`.
 `repo` is `(none)` on a charge that belongs to no repository, which is what a
 Copilot seat is. That is a real row of the bill and not a repository, so the
 cost table by repository leaves it out; the spend totals above it include it.
+
+GitHub serves this report for 24 months back from 2027-01-01, as it already
+did the AI credit and premium request reports, and refuses an older month with
+a 400. A backfill that walks past them ends there with the months it read,
+rather than failing; before 2027-01-01 it still reads whatever older months
+GitHub serves, so a billing backfill run before then keeps anything older than
+the 24 months for good.
 
 `net` is not always zero. On the account this was developed against it carries
 the monthly credit, which is why gross, discount and net are all stored rather
@@ -2138,6 +2148,21 @@ So no panel reads them, since a column no row has written is refused. GitHub
 serves this report for two years back and no further, so a backfill asks no
 older day.
 
+`gh_premium_request_usage` is the same for premium requests, the unit Copilot
+was billed in until GitHub moved to AI credits on 2026-06-01, read from
+`/users/LOGIN/settings/billing/premium_request/usage` for each day the bill
+charged premium requests on (`unit` `Requests` there) and for no other. On the
+days checked it answered the lines the AI credit report gave for the same day,
+`unit` `requests` at 0.04 dollars a request, and no token counts. It is a
+measurement apart from `gh_ai_credit_usage` because a request is not a credit:
+added up by model, the two would add requests to credits. The bill names no
+premium request since 2026-05-31, so a sweep, which reads two months, asks
+about no day, and the history arrives only from a billing backfill. GitHub
+keeps two years of it, so a backfill run before about November 2027 is what
+keeps the oldest of it: on the account this was developed against, 44 lines on
+42 days, 2025-11-13 to 2026-05-29, 272.7 requests. A backfill also fills the
+per-model AI credits of days older than a sweep's two months, the same way.
+
 ### Organizations
 
 | Measurement              | Dated          | Tags                                     | Fields                                                                                                                                                                                                                                                                                                                                     |
@@ -2145,8 +2170,10 @@ older day.
 | `gh_org`                 | now            | `org`                                    | `members`, `admins`, `teams`, `outside_collaborators`, `pending_invitations`, `copilot_seats`, `copilot_active`, `two_factor_required`, `plan`, `public_repos`, `private_repos`, `followers`, `runners`, `secrets`, `variables`, `hooks`, `installations`, `projects`, `custom_properties`, `actions_caches`, `actions_cache_bytes`, `url` |
 | `gh_org_billing_usage`   | dated, per day | `org`, `product`, `sku`, `unit`          | `quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url`                                                                                                                                                                                                                                                                            |
 | `gh_org_ai_credit_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `token_input`, `token_output`, `token_image_input`, `token_image_output`, `token_cache_read`, `token_cache_write`, `url`                                                                                                                    |
+| `gh_org_premium_request_usage` | dated, per day | `org`, `product`, `sku`, `model`, `unit` | `quantity`, `discount_quantity`, `net_quantity`, `price_per_unit`, `gross`, `discount`, `net`, `url` |
+| `gh_org_budget` | daily | `org`, `budget`, `product`, `scope`, `entity` | `amount`, `prevent_further_usage`, `alerting`, `alert_recipients`, `budget_type`, `budgets`, `url` |
 
-All three are written for each organisation in `targets.orgs` and for nothing else:
+All five are written for each organisation in `targets.orgs` and for nothing else:
 an organisation the account only works in has no row, and its repositories are
 named in `targets.repos` instead. `gh_org` is what the `orgs` family reads of
 each one, a current state stamped at the sweep: `admins` is how many of the
@@ -2179,6 +2206,35 @@ organisation's own bill charged AI credits on, in the shape of
 [`gh_ai_credit_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) with `org` for `user`. An organisation whose bill
 charged none is not asked. Measured on 2026-12-08, kleidos-dev, which the
 account owns, answered 200 with no lines, and conda-forge, where it is a member, 404.
+`gh_org_premium_request_usage` is the organisation's premium requests the same
+way, from `/organizations/ORG/settings/billing/premium_request/usage`, in the
+shape of [`gh_premium_request_usage`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#cost) with `org` for `user`; no
+organisation here was ever billed one.
+
+`gh_org_budget` is each budget of the organisation's bill, from
+`/organizations/ORG/settings/billing/budgets`, read by the `billing` family
+beside the bill, as a daily snapshot: every budget stamped at 00:00 UTC and
+rewritten through the day. GitHub keeps no history of a budget, and an edit
+changes it in place, so these rows are the only record of when one was raised,
+lowered or told to stop the spending. `budget` is GitHub's id, `product` the
+product or SKU it limits (`budget_type` says which, `ProductPricing` or
+`SkuPricing`), `scope` whether it covers the organisation, a repository or a
+cost center, and `entity` which one, by name. An edit can change only the
+amount, the stop, the alerting and the expiry, so the three tags are fixed when
+the budget is made; a repository renamed under a budget of repository scope
+gives it a second row for that one day. `amount` is in whole dollars, or in
+licences for a product billed by licence, `prevent_further_usage` is 1 when
+GitHub stops the spending at the amount, `alerting` is 1 when somebody is
+alerted, and `alert_recipients` is how many. An organisation whose list is read
+to its end and holds no budget writes one row that day, every tag `(none)`,
+`budgets` 0 and no amount, so that the day its last budget is deleted is still
+its newest, and the dashboards leave that row out. Only an organisation's
+owners may
+read it: to anyone else it answers 404, remembered for a day so that it is not
+charged every hour, and the account's own form of the list does not exist for a
+personal account (404, 2026-12-14), so it is never asked. On 2026-12-14
+kleidos-dev held four, Actions at 10 dollars and Packages, Codespaces and Git
+LFS at 0, each stopping the spending, and answered 304 until one changes.
 
 ### Columns that exist only once written
 

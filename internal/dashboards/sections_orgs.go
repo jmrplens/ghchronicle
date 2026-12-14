@@ -19,7 +19,7 @@ import (
 // these tables answer once one organization of the configuration is the
 // account's to own, which is what targets.orgs is for.
 func organizations(b *builder) []Panel {
-	return append(orgTables(b), orgSpend(b)...)
+	return append(append(orgTables(b), orgSpend(b)...), orgBudgets(b))
 }
 
 // orgNewest is the newest gh_org row of each organization inside the range,
@@ -291,4 +291,81 @@ func orgSpend(b *builder) []Panel {
 func orgPromByRepo(field, aggregation string) string {
 	return fmt.Sprintf("%s by (full_name, sku, unit) (github_org_billing_usage_%s{repo!=%q})",
 		aggregation, field, noneValue)
+}
+
+// orgBudgets is "Organizations: budgets", each organization's budgets as its
+// newest snapshot in the range says they are.
+//
+// gh_org_budget is a daily snapshot, every budget of an organization stamped at
+// the same 00:00 UTC, so the rows at an organization's newest timestamp are
+// what it has now, and a budget deleted is gone from the table the day after,
+// where the newest row of each budget kept it until the range passed its last
+// day. Elasticsearch takes the same rows with a terms bucket on the timestamp
+// under each organization. Graphite and Prometheus cannot find the newest day:
+// they read each budget's own newest value, and say so.
+//
+// An organization whose last budget was deleted writes one row of none that
+// day, every tag (none) and no amount, so its newest day is that row and the
+// table leaves it out: the SQL stores by its tag, Elasticsearch by the empty
+// Budget its bucket answers. Graphite and Prometheus read only the amounts,
+// which the row does not carry.
+//
+// The table does not join the bill. gh_org_billing_usage holds no table until
+// an organization's bill has a line, and a join naming a table that does not
+// exist would refuse the whole panel, so what was spent against a budget is
+// the cost panels above it.
+func orgBudgets(b *builder) Panel {
+	const m = "gh_org_budget"
+	by := "org, product, scope, entity"
+	query := `SELECT org AS "Organization", product AS "Product", scope AS "Scope",` +
+		` entity AS "Applies to", amount AS "Budget", prevent_further_usage AS "Stops usage",` +
+		` alerting AS "Alerts", url AS "Link" FROM (` +
+		"SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM " + m +
+		" WHERE $__timeFilter(time)) x WHERE time = newest AND budget <> '" + noneValue + "'" +
+		" ORDER BY org, product, scope, entity"
+	grT, grTF := gTbl(rowsOf(gp(m, "amount"), gn(m, "org"), gn(m, "product"), gn(m, "scope"), gn(m, "entity")),
+		"Organization, product, scope, applies to", []col{{"lastNotNull", "Budget"}})
+	esT, esTF := esTbl(m, []any{
+		b.tm("org", 50), b.newestDoc(), b.tm("budget", 100), b.tm("product", 1), b.tm("scope", 1),
+		b.tm("entity", 1), b.tmURL(),
+	}, []any{b.mMax("amount"), b.mMax("prevent_further_usage"), b.mMax("alerting")}, []named{
+		{"org.keyword", "Organization"},
+		{"product.keyword", "Product"},
+		{"scope.keyword", "Scope"},
+		{"entity.keyword", "Applies to"},
+		{panelURLField, "Link"},
+		{"amount", "Budget"},
+		{"prevent_further_usage", "Stops usage"},
+		{"alerting", "Alerts"},
+	}, nil, hideColumns(panelESTime, "budget.keyword"), keepsValue("Budget"))
+	return panel("table", "Organizations: budgets", box{W: 24, H: 6, X: 0, Y: 31}, []Target{sqlT(query)}, &P{
+		Desc: "Each organization's budgets as they are now, from its newest daily snapshot in the " +
+			"range: the product or SKU each one limits, whether it covers the organization, a " +
+			"repository or a cost center and which, the amount, in dollars or in licenses for a " +
+			"product billed by license, whether GitHub stops the spending when it is reached, and " +
+			"whether anybody is alerted. GitHub keeps no history of a budget, so these rows are the " +
+			"only record of when one was raised or lowered. What was spent against it is in the " +
+			"organization's cost panels above. Only an organization's owners may read its budgets.",
+		Opts: Opts{"sort": "Organization"},
+		Overrides: []any{
+			width("Product", 140), width("Scope", 120), width("Budget", 90),
+			onOff("Stops usage", 110), onOff("Alerts", 90), linkOn("Organization"),
+		},
+		Prom: []Target{
+			promTbl(fmt.Sprintf("max by (%s) (github_org_budget_amount)", by), "A"),
+			promTbl(fmt.Sprintf("max by (%s) (github_org_budget_prevent_further_usage)", by), "B"),
+			promTbl(fmt.Sprintf("max by (%s) (github_org_budget_alerting)", by), "C"),
+		},
+		PromTF: merged(map[string]string{
+			"org": "Organization", "product": "Product", "scope": "Scope", "entity": "Applies to",
+			panelValueA: "Budget", panelValueB: "Stops usage", panelValueC: "Alerts",
+		}, nil),
+		PromDesc: "Prometheus holds each budget's last value pushed, and the exporter drops a deleted " +
+			"budget a day after the last sweep that listed it.",
+		GR: grT, GRTF: grTF,
+		GRDesc: "Graphite reads each budget's last amount in the range and nothing else, so a budget " +
+			"deleted stays until the range passes its last day. " + grRows,
+		ES: esT, ESTF: esTF,
+		ESDesc: "Elasticsearch reads the documents of each organization's newest day in the range.",
+	})
 }

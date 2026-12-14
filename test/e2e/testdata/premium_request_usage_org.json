@@ -1,0 +1,18 @@
+{
+  "organization": "octo-org",
+  "usageItems": [
+    {
+      "product": "Copilot",
+      "sku": "Copilot Premium Request",
+      "model": "Code Review model",
+      "unitType": "requests",
+      "pricePerUnit": 0.04,
+      "grossQuantity": 4.0,
+      "grossAmount": 0.16,
+      "discountQuantity": 4.0,
+      "discountAmount": 0.16,
+      "netQuantity": 0.0,
+      "netAmount": 0.0
+    }
+  ]
+}

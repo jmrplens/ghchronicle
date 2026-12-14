@@ -185,6 +185,14 @@ var promRules = map[string]rule{
 		mode: sum, keep: []string{"org", "product", "sku", "model", "unit"},
 		highest: []string{"price_per_unit"},
 	},
+	// The same split of the bill's premium request lines, a history that
+	// ended when GitHub moved to AI credits on 2026-06-01: no sweep since
+	// reads a day of it, so a window's sum would be zero on every one of
+	// them, and the rows arrive only from a backfill, years in one batch.
+	"gh_premium_request_usage":     {mode: skip},
+	"gh_org_premium_request_usage": {mode: skip},
+	// What each budget of an organization's bill is now, a daily snapshot.
+	"gh_org_budget": {mode: keepLast, keep: []string{"org", "budget", "product", "scope", "entity"}},
 
 	// Dated items, reduced to a count and the mean of their numbers.
 	"gh_pull_request": {mode: count, as: "gh_pull_requests", keep: []string{"owner", "repo", "full_name", "state"}},

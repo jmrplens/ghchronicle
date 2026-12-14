@@ -754,7 +754,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 76 of the 105 measurements
+**A `url` field is absolute or it is absent.** 79 of the 108 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -810,7 +810,10 @@ switched off as on. So a count that can reach zero owes a row of 0 when it does
 (`openByGroup`): a group of alerts that wrote nothing once its last one was
 fixed left its last count as the newest row. And a 0 is written only when what
 it counts was read to its end (`openAlerts`), or a refusal overwrites a true
-count. Archived repositories are the other trap. One set aside by the filter
+count. A table that reads an owner's newest snapshot day as its list owes the
+same when the list empties: an organization's budget list read to its end with
+none writes one row of `(none)` that the table leaves out (`gh_org_budget`).
+Archived repositories are the other trap. One set aside by the filter
 gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL
 stores let the first through with `RFA`, under All and only when it has a row
@@ -854,6 +857,17 @@ Verified, so nobody spends an afternoon on it again:
   day, so `billing` asks it about those days alone. A period that begins more
   than two years back is a 400, not an empty list, and the token counts were zero
   on every line before December 2026.
+- A date on the premium request report either. `.../premium_request/usage?day=`
+  answered the same lines as the AI credit report on the two days checked
+  (2025-11-13 and 2025-12-21, asked on 2026-12-14), at `requests` and with no
+  token counts, and the same 400 for a day more than two years back (on
+  2026-12-14, 2024-12-14 answered and 2024-12-13 did not). The bill names its
+  days as `unitType` `Requests`, and none after 2026-05-29: premium requests
+  ended when GitHub moved to AI credits on 2026-06-01, so only a backfill reads
+  them.
+- Billing budgets of a personal account. `/users/{login}/settings/billing/budgets`
+  is a 404; only `/organizations/{org}/settings/billing/budgets` answers, to
+  its owners, with no history of a budget's past amounts.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
 - `/user/installations`: 403 without a GitHub App.
