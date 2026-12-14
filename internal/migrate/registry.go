@@ -336,10 +336,9 @@ var Registry = []Migration{
 			"and a row is removed only where the store holds the row that replaces it",
 	},
 	// Reshaped in place and not cleared and read again: every gated commit
-	// sampled from before March 2026 (25 of 25, measured on 2026-12-14) now
-	// answers no rollup and no check suite, so a refill would write each of
-	// their gates as none, and 34 such rows were stored in production, among
-	// 25,831 in 67 repositories, 23 of them no longer collected. Of 1,603
+	// production held from before March 2026, 34 of 34 among 25,840 rows in
+	// 67 repositories, answered no rollup and no check suite on 2026-12-14,
+	// so a refill would write each of their gates as none. Of 1,603
 	// stored commits asked again, none had another author today, and the one
 	// stored twice keeps zgy, which sorts last and is what GitHub answers.
 	// signature stays a tag: none of 1,595 served commits had another one,
