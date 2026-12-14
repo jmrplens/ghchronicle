@@ -256,8 +256,13 @@ escribe hace una pasada: `gh_fork.seconds_to_push` y
 "Artifact storage counted", y la familia `forks` corre cada doce horas.
 `gh_fork.listed`, que nombra cada panel de forks desde la 2.12.0, es la
 excepción: mientras un repositorio con forks no tiene lista de forks en el
-fichero de estado la familia toca enseguida, así que la primera pasada tras la
-actualización la escribe. Una
+fichero de estado la familia toca enseguida y arranca antes que cualquier otra
+familia lenta que espere su turno, así que la primera pasada tras la
+actualización la escribe. Solo donde algún repositorio recogido tiene todavía un
+fork, eso sí: en una cuenta cuyos forks se borraron todos antes de la 2.12.0 no
+se vuelve a escribir ninguna fila de fork, la columna no llega a existir, y
+InfluxDB 3 y PostgreSQL rechazan los paneles de forks hasta que alguien haga un
+fork de uno de sus repositorios. Una
 versión que añade una medida con la que un panel hace un join le hace lo mismo
 al panel entero, también en PostgreSQL, donde lo que falta es la tabla y no la
 columna: la tabla "Work elsewhere" hace un join con `gh_upstream_repo` para las
@@ -348,7 +353,9 @@ Una familia a la que aún no le toca sencillamente no aparece.
   entrada de `exclude` que nombra su nombre antiguo deja de excluirlo.
   `held_runs` son las ejecuciones que esperan aprobación y los fallos que
   esperan su listado de jobs: una aprobada o cerrada mientras falta el fichero
-  no recibe fila. Ver [el fichero de
+  no recibe fila. `fork_lists` guarda los forks listados la última vez de cada
+  repositorio: uno borrado mientras falta el fichero nunca se escribe como
+  desaparecido, y los paneles de forks lo siguen contando. Ver [el fichero de
   estado](/ghchronicle/es/configuration/#state_file). El fichero de caché que
   hay a su lado cuesta cuota y nada más: ver [la caché que hay a su
   lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
