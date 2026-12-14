@@ -41,11 +41,11 @@ func TestUnclosedFindsWhatIsLeftOpen(t *testing.T) {
 	for sql, open := range map[string]bool{
 		`SELECT * FROM (SELECT 1 AS "a" WHERE false)" AS x`: true,
 		`SELECT 'it''s' AS "a ""b"" c" FROM (x)`:            false,
-		`SELECT ')' FROM x`:                                  false,
-		`SELECT "(" FROM x`:                                  false,
-		`SELECT (1 FROM x`:                                   true,
-		`SELECT 1) FROM x`:                                   true,
-		`SELECT 'open FROM x`:                                true,
+		`SELECT ')' FROM x`:                                 false,
+		`SELECT "(" FROM x`:                                 false,
+		`SELECT (1 FROM x`:                                  true,
+		`SELECT 1) FROM x`:                                  true,
+		`SELECT 'open FROM x`:                               true,
 	} {
 		if got := unclosed(sql) != ""; got != open {
 			t.Errorf("unclosed(%s) = %v, want %v", sql, got, open)
