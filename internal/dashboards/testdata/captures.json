@@ -26,7 +26,7 @@
       "missing": [
         {
           "title": "Workflow runs GitHub holds",
-          "why": "the image shows it under the title it had until 2.12.0, Workflow runs, ever, and counts taken before GitHub deleted runs at their retention; retake it once every 2.12.0 change to the section is merged"
+          "why": "the image shows it under the title it had until 2.12.0, Workflow runs, ever, and counts taken before GitHub cut the runs it holds on 2026-10-11; retake it once every 2.12.0 change to the section is merged"
         }
       ]
     },

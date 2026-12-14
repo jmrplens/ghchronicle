@@ -236,10 +236,10 @@ no archivado.
 Debajo de la tabla, los repositorios creados y los archivados, cada uno con la
 fecha en que ocurrió y no la de la pasada que lo vio, y las ejecuciones de
 workflow que GitHub aún guarda de cada repositorio, del total del propio
-listado de ejecuciones, que desde octubre de 2026 acota la retención de
-Actions del repositorio: el 2026-10-11 cayó el de todos los repositorios, uno
-de 4.527 a 19, y de las ejecuciones anteriores a ese día GitHub lista solo la
-más reciente de cada workflow. Las ejecuciones que guardan los almacenes
+listado de ejecuciones, que desde octubre de 2026 ya no son todas las de
+siempre: el 2026-10-11 cayó el de todos los repositorios, uno de 4.527 a 19, y
+de las ejecuciones anteriores a ese día GitHub lista solo la más reciente de
+cada workflow, sin que se sepa por qué. Las ejecuciones que guardan los almacenes
 sobreviven a las de GitHub y son las filas `gh_workflow_run` de Continuous
 integration.
 
@@ -577,7 +577,9 @@ Prometheus no guarda ninguno de los dos.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda
-corto: en un repositorio de aquí, por un factor de cincuenta y seis. El
+corto: en un repositorio de aquí, por un factor de cincuenta y seis antes de
+finales de septiembre de 2026, y el 2026-12-14 el recorrido de otro aún se
+paraba en 500 de los 12.483 artefactos que guarda. El
 recorrido de una pasada se para en cinco páginas, quinientos artefactos, y
 cualquier recorrido se para antes cuando falla una página del listado y la
 pasada se queda con lo que había leído, así que cualquiera de las dos cosas

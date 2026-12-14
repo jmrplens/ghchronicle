@@ -320,12 +320,15 @@ func (a Actions) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now ti
 		}
 	}
 	// How many runs GitHub still holds for the repository, which since
-	// October 2026 is bounded by its Actions retention and is no longer every
-	// run it ever had. GitHub announced the change for 2026-10-01; here every
-	// repository's total fell on 2026-10-11, jmrplens/jmrp.io's from 4,527 to
-	// 19 and jmrplens/gitlab-mcp-server's from 17,180 to 22, and listed on
-	// 2026-12-14 the runs created before that day were the newest of each
-	// workflow alone. The runs the stores hold outlive GitHub's. The walk sees
+	// October 2026 is no longer every run it ever had. GitHub announced that
+	// runs would follow the Actions retention from 2026-10-01; what was
+	// measured is another bound: every repository's total here fell on
+	// 2026-10-11, jmrplens/jmrp.io's from 4,527 to 19 and
+	// jmrplens/gitlab-mcp-server's from 17,180 to 22, and on 2026-12-14
+	// GitHub listed every run created since that day and, of the runs
+	// before it, the newest of each workflow alone, one of them from
+	// 2026-05-03 under a retention of 90 days. Why it cut there is not
+	// known. The runs the stores hold outlive GitHub's. The walk sees
 	// the newest few hundred by design, so this is still the only count of
 	// what GitHub holds, and it saves a dashboard from scanning the whole
 	// table (which InfluxDB 3 Core refuses outright). Current state, so
@@ -1275,16 +1278,18 @@ func (a Artifacts) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// the declared count fell from 30,297 to 168: since then github.com lists
 	// an artifact only until it deletes it, so `count` is the artifacts it
 	// still holds. An artifact is still listed in the moment between its
-	// expiry and its deletion: of the 53,823 artifacts created from
-	// 2026-09-26 to 2026-12-14 that production holds, 5, each kept for one
-	// day, were read expired. `live_bytes` is the size of the artifacts GitHub has not expired, over
-	// the ones this walk reached, which the page cap stops at five hundred,
-	// and `live_count` how many those are, which on github.com is now all but
-	// never short of `walked`. GitHub Enterprise Server is not known to have
-	// changed. So `walked` against `count` is what says whether the live
-	// figures are a total or a floor: before the change the panel read 11.5
-	// GB beside a count of 29,361 with nothing saying the two counted
-	// different things.
+	// expiry and its deletion: of the 52,883 `gh_artifact` rows production
+	// holds dated from 2026-09-26 to 2026-12-13, 5, each of an artifact kept
+	// for one day, were read expired. `live_bytes` is the size of the
+	// artifacts GitHub has not expired, over the ones this walk reached,
+	// which the page cap stops at five hundred, and `live_count` how many
+	// those are, which on github.com is now all but never short of `walked`.
+	// GitHub Enterprise Server is not known to have changed. So `walked`
+	// against `count` is what says whether the live figures are a total or a
+	// floor: before the change the panel read 11.5 GB beside a count of
+	// 29,361 with nothing saying the two counted different things, and on
+	// 2026-12-14 the walk still stopped at 500 of the 12,483 artifacts one
+	// repository here holds.
 	total := func() sink.Point {
 		return sink.Point{
 			Measurement: "gh_artifact_total",
@@ -1376,7 +1381,8 @@ func artifactPoint(repo Repo, base map[string]string, art *artifactRow) sink.Poi
 		// the field `live`, a current state on a row dated in the past, true
 		// as of the last read: since 2026-09-25 github.com lists an artifact
 		// only until it deletes it, so `live` was true on all but 5 of the
-		// 53,823 rows after, and never became false once the artifact went.
+		// 52,883 rows dated 2026-09-26 to 2026-12-13, and never became false
+		// once the artifact went.
 		// The row's own time and retention_days say when GitHub stops
 		// holding it, to the few seconds retention_days rounds off, whenever
 		// it is read. Neither name is to be reused: stores hold

@@ -13,8 +13,8 @@ const (
 )
 
 // lifetimeRunsHeld was "Workflow runs, ever" until 2.12.0: since October 2026
-// GitHub deletes workflow runs with the repository's Actions retention, so the
-// listing's total is what it still holds and no longer every run.
+// GitHub no longer holds every workflow run, so the listing's total is what it
+// still holds and no longer every run.
 const lifetimeRunsHeld = "Workflow runs GitHub holds"
 
 // repositoriesCreatedDesc leads with the window the panel has rather than
@@ -194,9 +194,9 @@ func lifetime(b *builder) []Panel {
 	// gh_workflow_run_total is current state rewritten on every sweep, so the
 	// newest row per repository is the count; adding the range up would
 	// multiply it by however many sweeps landed in the range. It is the runs
-	// GitHub still holds, bounded by each repository's Actions retention since
-	// October 2026, and not every run ever: on 2026-10-11 jmrplens/jmrp.io's
-	// fell from 4,527 to 19. Nor is it replaced by a count of gh_workflow_run
+	// GitHub still holds, and since October 2026 not every run ever: on
+	// 2026-10-11 jmrplens/jmrp.io's fell from 4,527 to 19, and of the runs
+	// before that day GitHub lists only the newest of each workflow. Nor is it replaced by a count of gh_workflow_run
 	// with no time filter, which would outlive GitHub's but reaches InfluxDB 3
 	// Core's file limit over a year of rows, the reason the total exists.
 	// Ten bars and the rest folded: twenty two labels in eight units of height
@@ -373,11 +373,10 @@ func lifetime(b *builder) []Panel {
 			PromTF: []any{organize(map[string]string{
 				"repo": "Repository", "Value": "Runs",
 			}, nil)},
-			Desc: "The run listing's own total_count. Since October 2026 GitHub deletes " +
-				"workflow runs with the repository's Actions retention, 90 days at most on a " +
-				"public repository, so this is the runs it still holds and not every run " +
-				"ever: on every repository here it fell on 2026-10-11, on one from 4,527 to " +
-				"19. The runs the stores hold, which outlive GitHub's, are the " +
+			Desc: "The run listing's own total_count, which since October 2026 is the " +
+				"runs GitHub still holds and not every run ever: on every repository here it " +
+				"fell on 2026-10-11, on one from 4,527 to 19, and of the runs before that day " +
+				"GitHub lists only the newest of each workflow, why is not known. The runs the stores hold, which outlive GitHub's, are the " +
 				"gh_workflow_run rows the Continuous integration section counts over the range. The run walk " +
 				"sees the newest few hundred by design, so this is the only count of what " +
 				"GitHub holds, and one InfluxDB 3 Core will not let a reader compute from " +

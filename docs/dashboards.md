@@ -559,9 +559,9 @@ there from its rows before the archive, as not archived.
 Under the table, the repositories created and the repositories archived, each
 dated when it happened rather than when a sweep noticed it, and the workflow
 runs GitHub still holds for each repository, from the run listing's own total,
-which its Actions retention bounds since October 2026: on 2026-10-11 every
+which since October 2026 is no longer every run ever: on 2026-10-11 every
 repository's fell, one from 4,527 to 19, and of the runs before that day GitHub
-lists only the newest of each workflow. The runs the stores hold outlive
+lists only the newest of each workflow, why is not known. The runs the stores hold outlive
 GitHub's and are the `gh_workflow_run` rows of Continuous integration.
 
 Reads `gh_account_total`, `gh_repo_total`, `gh_repo_created`,
@@ -871,7 +871,9 @@ Prometheus keeps neither.
 
 "Artifact storage counted" exists because the total is a floor. GitHub reports how many artifacts a repository has, the collector
 records how many it actually walked, and when the second is smaller the live
-size is short: on one repository here, by a factor of fifty six. A sweep's walk
+size is short: on one repository here, by a factor of fifty six before late
+September 2026, and on 2026-12-14 another's walk still stopped at 500 of the
+12,483 artifacts it holds. A sweep's walk
 stops at five pages, five hundred artifacts, and any walk stops sooner when a
 page of the listing fails, the pass keeping what it had read, so either can
 leave it short. It carries a third count, the live artifacts among the ones

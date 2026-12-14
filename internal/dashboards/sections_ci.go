@@ -25,15 +25,17 @@ const (
 // A backfill expands every run GitHub still lists, and GitHub serves a run's
 // jobs for as long as it holds the run: measured on 2026-09-24, a run 278
 // days old listed every job with its times and runner, while job logs were a
-// 410 from ninety days. The runs themselves follow the retention period only
-// from 1 October 2026. Steps go sooner: the same day, every run created
+// 410 from ninety days. The runs themselves were all held until October 2026:
+// GitHub announced the retention period for them from 1 October, and on
+// 2026-12-14 it listed every run created since 2026-10-11 and, of the runs
+// before, only the newest of each workflow, why is not known. Steps go sooner: the same day, every run created
 // before 12 April, about five and a half months back, listed its jobs with no
 // steps, and every later one with them. So the step panels say that they
 // reach less far back than the job panels.
 const expanded = "Over the runs whose jobs were expanded, which is the newest runs of each " +
-	"sweep and, after a backfill, every run GitHub still holds, which from 1 October 2026 " +
-	"means the repository's retention period, ninety days by default; not every run the " +
-	"run count includes."
+	"sweep and, after a backfill, every run GitHub still holds, which since October 2026 " +
+	"is the runs created since 2026-10-11 and, of the runs before, the newest of each " +
+	"workflow; not every run the run count includes."
 
 // expandedSteps is expanded for the panels drawn from steps.
 const expandedSteps = expanded + " Steps reach less far back than jobs: GitHub stops " +
@@ -1214,9 +1216,10 @@ func artifactStorage(b *builder) []Panel {
 					"five pages, five hundred artifacts, and any walk stops sooner when a page " +
 					"of the listing fails, the pass writing what it had read: either way Walked " +
 					"is lower than " +
-					"Declared and the live size is a floor rather than a total. Here it is " +
-					"short by a factor of fifty six, and without these columns the tile above " +
-					"would say so nowhere. All four are the newest row of each repository, " +
+					"Declared and the live size is a floor rather than a total. Here it was " +
+					"short by a factor of fifty six before late September, and on 2026-12-14 " +
+					"one repository's walk still stopped at 500 of 12,483: without these " +
+					"columns the tile above would say so nowhere. All four are the newest row of each repository, " +
 					"which is the one the tile reads.",
 				Overrides: []any{
 					unitOf(ciLiveSize, "bytes", 120), width("Declared", 110),

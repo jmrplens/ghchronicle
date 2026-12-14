@@ -492,8 +492,8 @@ row with `expired=false` and another with `expired=true` at the same
 timestamp, and a commit seen `PENDING` by one sweep and `FAILURE` by the next
 was counted twice. Every such tag is a field now, under a new name because
 InfluxDB 3 fixes a column as tag or field at first write: `gh_artifact.expired`
-became `live`, which 2.12.0 retired once GitHub stopped listing expired
-artifacts, `gh_commit.checks` is `gate`, `state` on both alert items is
+became `live`, which 2.12.0 retired once GitHub stopped listing the artifacts
+it has deleted, `gh_commit.checks` is `gate`, `state` on both alert items is
 `alert_state` and the code scanning `reason` is `resolution`, a Dependabot
 alert's `severity`, `relationship` and `scope` are `alert_severity`,
 `alert_relationship` and `alert_scope`, `gh_issue`'s
@@ -1076,11 +1076,13 @@ is what a fork's pull request looks like.
 
 `gh_workflow_run_total` is the run listing's own `total_count`: the runs GitHub
 still holds, rather than the few hundred runs the walk sees. Since October 2026
-GitHub deletes runs with the repository's Actions retention, so the series has
-a break and is no longer a count of every run ever: on 2026-10-11 every
-repository's fell (jmrplens/jmrp.io from 4,527 to 19, jmrplens/gitlab-mcp-server
-from 17,180 to 22), and of the runs before that day GitHub lists only the newest
-of each workflow. The runs the store holds, which outlive GitHub's, are its
+the series has a break and is no longer a count of every run ever: on
+2026-10-11 every repository's fell (jmrplens/jmrp.io from 4,527 to 19,
+jmrplens/gitlab-mcp-server from 17,180 to 22), and of the runs before that day
+GitHub lists only the newest of each workflow, one from 2026-05-03 under a
+retention of ninety days. GitHub announced that runs would follow the
+repository's Actions retention from 2026-10-01; why it cut on 2026-10-11 instead
+is not known. The runs the store holds, which outlive GitHub's, are its
 `gh_workflow_run` rows. It is current state, so it is stamped now, and it is
 the only count of what GitHub holds that needs no scan of the table.
 
@@ -1152,7 +1154,7 @@ against a setting of ninety. With the row's own time it says when GitHub stops
 holding the artifact, which is why `gh_artifact` carries no `live` from 2.12.0
 on: that field was true as of the last read on a row dated at creation, and
 since GitHub lists an artifact only until it deletes it, it was true on all but
-5 of the 53,823 artifacts created from 2026-09-26 to 2026-12-14 and never
+5 of the 52,883 rows dated from 2026-09-26 to 2026-12-13 and never
 turned false once the artifact went. Rows written before 2.12.0 keep the
 column.
 

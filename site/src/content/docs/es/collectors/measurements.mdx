@@ -154,7 +154,7 @@ otra con `expired=true` en el mismo sello, y un commit visto `PENDING` por una p
 y `FAILURE` por la siguiente contaba dos veces. Todas esas etiquetas son campos
 ahora, con nombre nuevo porque InfluxDB 3 fija una columna como etiqueta o
 campo en la primera escritura: `gh_artifact.expired` pasó a ser `live`, que la
-2.12.0 retiró cuando GitHub dejó de listar artefactos caducados,
+2.12.0 retiró cuando GitHub dejó de listar los artefactos que ya ha borrado,
 `gh_commit.checks` es `gate`, `state` en los dos ítems de alerta es
 `alert_state` y el `reason` de code scanning es `resolution`, `severity`,
 `relationship` y `scope` de una alerta de Dependabot son `alert_severity`,
@@ -765,12 +765,13 @@ es el aspecto que tiene la pull request de un fork.
 
 `gh_workflow_run_total` es el propio `total_count` del listado de ejecuciones:
 las ejecuciones que GitHub aún guarda, y no los pocos cientos que ve el
-recorrido. Desde octubre de 2026 GitHub borra las ejecuciones con la retención
-de Actions del repositorio, así que la serie tiene un corte y ya no cuenta
-todas las ejecuciones de siempre: el 2026-10-11 cayó la de todos los
-repositorios (jmrplens/jmrp.io de 4.527 a 19, jmrplens/gitlab-mcp-server de
-17.180 a 22), y de las ejecuciones anteriores a ese día GitHub lista solo la
-más reciente de cada workflow. Las ejecuciones que guarda el almacén, que
+recorrido. Desde octubre de 2026 la serie tiene un corte y ya no cuenta todas
+las ejecuciones de siempre: el 2026-10-11 cayó la de todos los repositorios
+(jmrplens/jmrp.io de 4.527 a 19, jmrplens/gitlab-mcp-server de 17.180 a 22), y
+de las ejecuciones anteriores a ese día GitHub lista solo la más reciente de
+cada workflow, una del 2026-05-03 con una retención de noventa días. GitHub
+anunció que las ejecuciones seguirían la retención de Actions del repositorio
+desde el 2026-10-01; por qué cortó el 2026-10-11 no se sabe. Las ejecuciones que guarda el almacén, que
 sobreviven a las de GitHub, son sus filas `gh_workflow_run`. Es estado actual,
 así que se sella ahora, y es la única cuenta de lo que GitHub guarda que no
 necesita recorrer la tabla.
@@ -852,8 +853,8 @@ medidos vivían un día frente a un ajuste de noventa. Con la hora de la propia
 fila dice cuándo deja GitHub de guardar el artefacto, y por eso `gh_artifact`
 no lleva `live` desde la 2.12.0: ese campo era verdadero según la última
 lectura en una fila fechada al crearse, y como GitHub lista un artefacto solo
-hasta que lo borra, era verdadero en todos menos 5 de los 53.823 artefactos
-creados del 2026-09-26 al 2026-12-14 y nunca pasaba a falso cuando el
+hasta que lo borra, era verdadero en todas menos 5 de las 52.883 filas
+fechadas del 2026-09-26 al 2026-12-13 y nunca pasaba a falso cuando el
 artefacto se iba. Las filas escritas antes de la 2.12.0 conservan la columna.
 
 `gh_repo_activity` es una fila por tipo de actividad, actor y segundo. La rama
