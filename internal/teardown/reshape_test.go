@@ -164,6 +164,31 @@ func TestAFoldOfStoredRowsSumsCountsAndJoinsValues(t *testing.T) {
 	}
 }
 
+// TestAJoinedCarryFieldJoinsEveryMembersTag: a row written before the reshape
+// holds its login only in the old tag, so the fold joins the logins only once
+// every member has its carry, as the SQL gives every row its carry before it
+// folds.
+func TestAJoinedCarryFieldJoinsEveryMembersTag(t *testing.T) {
+	t.Parallel()
+	spec := joinedCarrySpec()
+	got, err := reshapeFold(spec, agreementRows(spec), spec.Tags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{
+		{"full_name": "o/r", "stargazer": "AntFi03,antonfm-itx", "starred": int64(2), "n": int64(2)},
+		{"full_name": "o/r", "stargazer": "bob,zed", "starred": int64(3), "n": int64(4)},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("the seconds became %v, want %v", got, want)
+	}
+	for i := range want {
+		if !reflect.DeepEqual(got[i].Columns, want[i]) {
+			t.Errorf("second %d became %v, want %v", i, got[i].Columns, want[i])
+		}
+	}
+}
+
 // TestTheReshapeBlockNamesTheMeasurementAlone: every statement of the block
 // is held to the measurement, and a spec whose name would let it reach
 // another table is refused.
@@ -225,6 +250,19 @@ func agreementSpecs() []ReshapeSpec {
 			Carry: map[string]string{"private": "repo_private"}, CarryBool: []string{"repo_private"},
 			Tags: []string{"full_name"},
 		},
+		joinedCarrySpec(),
+	}
+}
+
+// joinedCarrySpec is a reshape whose joined field is the carry field itself,
+// as item 20's logins are: the stargazer tag becomes the field stargazer,
+// which the fold joins over every row of the second.
+func joinedCarrySpec() ReshapeSpec {
+	return ReshapeSpec{
+		Measurement: "gh_star_login", OldTags: []string{"user"},
+		Carry: map[string]string{"user": "stargazer"},
+		Fold:  ReshapeFold{Count: "starred", Joined: []string{"stargazer"}},
+		Tags:  []string{"full_name"},
 	}
 }
 
@@ -276,6 +314,17 @@ func agreementRows(spec ReshapeSpec) []Row {
 			reshapeRow(second, map[string]any{
 				"full_name": "o/r", "stargazer": "solo", "starred": int64(1),
 				"stargazer_logins": "(none)",
+			}),
+		}
+	case "gh_star_login":
+		return []Row{
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "user": "AntFi03", "n": int64(1)}),
+			reshapeRow(reshapeAt, map[string]any{"full_name": "o/r", "user": "antonfm-itx", "n": int64(2)}),
+			// A row a 2.12.0 binary wrote into the table before it was
+			// reshaped, beside a stored one of the same second.
+			reshapeRow(second, map[string]any{"full_name": "o/r", "user": "bob", "n": int64(3)}),
+			reshapeRow(second, map[string]any{
+				"full_name": "o/r", "user": "", "stargazer": "zed", "starred": int64(2), "n": int64(4),
 			}),
 		}
 	}

@@ -199,8 +199,16 @@ func reshapeFold(spec ReshapeSpec, rows []Row, tags []string) ([]Row, error) {
 	return out, nil
 }
 
-// foldGroup is the one row the rows of one new identity become.
+// foldGroup is the one row the rows of one new identity become. Every member
+// gets its carries before the fold reads it, as the SQL's UPDATE gives every
+// row its carries before the fold: a field the fold joins or adds up may be a
+// carry field, and a row written before the reshape holds that value only in
+// its old tag.
 func (spec ReshapeSpec) foldGroup(members []Row) Row {
+	members = slices.Clone(members)
+	for i, r := range members {
+		members[i] = spec.withCarries(r)
+	}
 	picked := members[0]
 	for _, r := range members[1:] {
 		if spec.compare(r, picked) > 0 {
@@ -209,22 +217,35 @@ func (spec ReshapeSpec) foldGroup(members []Row) Row {
 	}
 	row := Row{Time: picked.Time, ID: picked.ID, Columns: maps.Clone(picked.Columns)}
 	for _, t := range spec.OldTags {
-		field := spec.Carry[t]
-		tag := stringColumn(picked, t)
 		delete(row.Columns, t)
-		if carried(row.Columns[field]) || tag == "" {
-			continue
-		}
-		if spec.isBool(field) {
-			row.Columns[field] = tag == "true"
-			continue
-		}
-		row.Columns[field] = tag
 	}
 	if spec.Fold.any() {
 		spec.Fold.apply(row.Columns, members)
 	}
 	return row
+}
+
+// withCarries is the row with each old tag carried into its field, unless
+// the row holds the field already, and the old tags still in place for the
+// fold to compare rows by.
+func (spec ReshapeSpec) withCarries(r Row) Row {
+	out := Row{Time: r.Time, ID: r.ID, Columns: maps.Clone(r.Columns)}
+	if out.Columns == nil {
+		out.Columns = map[string]any{}
+	}
+	for _, t := range spec.OldTags {
+		field := spec.Carry[t]
+		tag := stringColumn(r, t)
+		if carried(out.Columns[field]) || tag == "" {
+			continue
+		}
+		if spec.isBool(field) {
+			out.Columns[field] = tag == "true"
+			continue
+		}
+		out.Columns[field] = tag
+	}
+	return out
 }
 
 // carried says a row holds a carry field already: a string that is not
