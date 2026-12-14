@@ -1445,10 +1445,21 @@ horas.
 
 Hasta entonces cada almacén sigue recibiendo la forma que tiene, como en toda
 reforma, y los paneles que nombran un login lo leen en cualquiera de las dos
-formas. Graphite e InfluxDB 2 conservan la forma vieja para siempre, así que
-allí un renombrado sigue escribiendo una segunda ruta o serie, y las etiquetas
-de Prometheus conservan su nombre: `reviewer` en `github_reviews_total` y
-`actor` en `github_rule_suites_total`.
+formas en InfluxDB y PostgreSQL. Elasticsearch lee el login solo de su campo de
+la 2.12.0, así que hasta que `-migrate -yes` lo reforma un documento escrito
+antes de la actualización se agrupa bajo `(before 2.12.0)`, o muestra un login
+vacío en una lista, como dice la descripción de cada uno de esos paneles.
+Graphite e InfluxDB 2 conservan la forma vieja para siempre, así que allí un
+renombrado sigue escribiendo una segunda ruta o serie, y las etiquetas de
+Prometheus conservan su nombre: `reviewer` en `github_reviews_total` y `actor`
+en `github_rule_suites_total`.
+
+La primera pasada tras la actualización pide una vez las listas de
+stargazers, de forks y de eventos de issues sin la condición que enviaría la
+caché, porque aquello en lo que se decodifica cada respuesta tiene ahora el id
+de la cuenta: las de stargazers y forks responden completas en cada pasada de
+todos modos, y de las 195 listas de eventos por issue al día medidas aquí el
+2026-12-14, las 170 o así que responden 304 se cobran una vez cada una.
 
 El login de la propia cuenta y los de sus organizaciones siguen siendo
 etiquetas, que dicen de quién son las filas. El arranque de cada proceso

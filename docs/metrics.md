@@ -1309,14 +1309,17 @@ since GitHub lists an artifact only until it deletes it, it was true on all but
 turned false once the artifact went. Rows written before 2.12.0 keep the
 column.
 
-`gh_repo_activity` is one row per activity type, actor and second. The branch
-is the field `ref_name`, one name per pull request and per Dependabot bump, and
+`gh_repo_activity` is one row per activity type and second. The branch is the
+field `ref_name`, one name per pull request and per Dependabot bump, and
 without it in the key the branches one push moved in the same second would be
 one row in every store, the last one written standing for all of them: eight
 force pushes in one second, measured. The entries that share a key are folded
-into one point, `events` counting them, `ref_name` naming every branch joined
-by commas, `id` the newest entry's, so a sum of `events` is the number of
-activities everywhere.
+into one row, `events` counting them, `actor_login` naming every actor,
+`ref_name` naming every branch joined by commas, each actor's in the order
+GitHub listed them and the actors in order, `id` the newest entry's, so a sum
+of `events` is the number of activities everywhere. A store that still holds
+the actor as a tag, as releases before 2.12.0 wrote it, keeps a row per
+actor until `-migrate -yes` reshapes it, and Graphite and InfluxDB 2 for good.
 
 Queue time only exists at the job level. The run-level figure folds the wait
 into the duration, and the job-level one includes waiting for a dependency, so

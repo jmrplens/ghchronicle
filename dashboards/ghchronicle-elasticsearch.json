@@ -3593,7 +3593,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The newest stargazers, one row each; two stars given to one repository in the same second are one row naming both. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here.",
+          "description": "The newest stargazers, one row each; two stars given to one repository in the same second are one row naming both. A repository whose stargazer list GitHub hides from this token (since July 2026 it serves the list only to a repository's admins and collaborators) has its stars in the panels above and no names here. Elasticsearch reads the login from its 2.12.0 field, which a store -migrate -yes has not yet reshaped holds only on the documents written since the upgrade: until then the older ones are grouped under (before 2.12.0) and show it empty in a list.",
           "fieldConfig": {
             "defaults": {
               "custom": {

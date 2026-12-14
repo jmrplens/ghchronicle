@@ -239,7 +239,7 @@ func stars(b *builder) []Panel {
 				"columns are not in it. GitHub Enterprise Server does not serve that " +
 				"history, so against it this table is empty.",
 			GROver: []any{barCell("Stars", "short", 200)},
-			ES:     newestES, ESTF: newestEStf,
+			ES:     newestES, ESTF: newestEStf, ESDesc: esLoginNote,
 		}),
 		panel("timeseries", "Forks over time", box{W: 24, H: 7, X: 0, Y: 16}, []Target{sqlTS(forksTS)}, &P{
 			Prom: []Target{promq(fmt.Sprintf("sum(github_repo_forks{%s})", PF), legend("Forks"))},

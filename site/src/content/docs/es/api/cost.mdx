@@ -231,6 +231,13 @@ de commits de un fork, así que sustituye a la pregunta que costaba ese mismo
 punto. Solo un login que GitHub ya no conoce cuesta una petición más,
 `GET /user/{id}`, en ese arranque.
 
+Una vez, tras actualizar a la 2.12.0, las listas de stargazers, de forks y de
+eventos de issues se piden sin la condición que enviaría la caché, porque
+aquello en lo que se decodifica cada respuesta ganó el id de la cuenta: las de
+stargazers y forks responden completas en cada pasada de todos modos, y de las
+195 listas de eventos por issue al día medidas el 2026-12-14, las 170 o así que
+responden 304 se cobran una vez cada una.
+
 ## GraphQL es el barato, por mucho
 
 Una consulta devuelve el calendario de contribuciones completo de 366 días,

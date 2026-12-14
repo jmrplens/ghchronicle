@@ -3997,10 +3997,21 @@ they were. Every table is set aside once, the reviews twice, which InfluxDB
 keeps 72 hours.
 
 Until then each store keeps receiving the shape it holds, as for every
-reshape, and the panels that name a login read it in either shape. Graphite
-and InfluxDB 2 keep the old shape for good, so a rename there still writes a
-second path or series, and the Prometheus labels keep their names: `reviewer`
-on `github_reviews_total` and `actor` on `github_rule_suites_total`.
+reshape, and the panels that name a login read it in either shape in InfluxDB
+and PostgreSQL. Elasticsearch reads the login from its 2.12.0 field alone, so
+until `-migrate -yes` reshapes it a document written before the upgrade is
+grouped under `(before 2.12.0)`, or shows an empty login in a list, as each
+such panel's description says. Graphite and InfluxDB 2 keep the old shape for
+good, so a rename there still writes a second path or series, and the
+Prometheus labels keep their names: `reviewer` on `github_reviews_total` and
+`actor` on `github_rule_suites_total`.
+
+The first pass after the upgrade asks the stargazer, fork and issue event
+listings once without the condition the cache would send, since what each
+answer is decoded into now holds the account's id: the stargazer and fork
+listings answer in full every pass anyway, and of the 195 per-issue event
+listings a day measured here on 2026-12-14, the 170 or so that answer 304 are
+charged once each.
 
 The account's own login and its organizations' stay tags, which say whose rows
 these are. The start of every process asks which account each configured
