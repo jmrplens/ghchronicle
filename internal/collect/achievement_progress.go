@@ -495,15 +495,15 @@ func (w *coauthoredWalk) follow(ctx context.Context, c *ghapi.Client, unread []u
 
 // commits asks for the next hundred commits of each pull request of the
 // batch, in one query, and hands back each page in the batch's order, nil
-// for a pull request the answer does not carry. A batch GitHub gave up on is
-// asked again in halves, down to one pull request a query, as aliasBatch
-// asks a batch of repositories.
+// for a pull request the answer does not carry. A batch GitHub gave up on, or
+// answered with its resource limit, is asked again in halves, down to one
+// pull request a query, as aliasBatch asks a batch of repositories.
 func (w *coauthoredWalk) commits(ctx context.Context, c *ghapi.Client, batch []unreadPull) ([]*coauthoredCommits, error) {
 	pages, err := w.commitsOnce(ctx, c, batch)
 	if err == nil || len(batch) < 2 {
 		return pages, err
 	}
-	if _, tooLarge := errors.AsType[*ghapi.TooLargeError](err); !tooLarge {
+	if !askedTooMuch(err) {
 		return pages, err
 	}
 	half := len(batch) / 2

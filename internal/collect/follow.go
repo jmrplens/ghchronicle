@@ -88,7 +88,7 @@ func followIn(ctx context.Context, c *ghapi.Client, batch []Repo, out map[string
 		})
 		return nil
 	}
-	_, tooLarge := errors.AsType[*ghapi.TooLargeError](err)
+	tooLarge := askedTooMuch(err)
 	switch {
 	case len(batch) > 1 && (tooLarge || isSkippableGraphQL(err)):
 		half := len(batch) / 2
