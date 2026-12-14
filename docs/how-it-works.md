@@ -211,8 +211,8 @@ deleting it costs one full-price pass of each family and loses nothing.
 > A [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/) runs every family too, because
 > reaching as far back as GitHub allows is the whole point of asking for one,
 > and so does a run drawing [a card](https://docs.jmrp.io/ghchronicle/card/), because every number
-> on the card comes from that one sweep and a family skipped as not due would be
-> a zero on the picture.
+> on the card comes from that one sweep and a family skipped as not due would
+> be a zero on the picture.
 
 ### The brake
 

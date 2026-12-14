@@ -336,9 +336,9 @@ A family that is not due yet simply does not appear.
 > listed of each repository: one deleted while the file is gone is never written
 > gone, and the fork panels keep counting it. `package_tags` holds the container
 > versions written with a tag: one whose tags all leave it, or that is deleted,
-> while the file is gone keeps on its row the tags it last carried. See [the
-> state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it
-> costs quota and nothing more: see [the cache beside
+> while the file is gone keeps on its row the tags it last carried. See [the state
+> file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
+> quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 
 ## Why does Loki drop entries?
