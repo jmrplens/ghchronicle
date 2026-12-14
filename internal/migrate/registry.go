@@ -149,12 +149,6 @@ type Migration struct {
 	// does, and two such values compare as strings, the fold's ordinary
 	// rule. Empty for every entry whose values sort right as they are.
 	Order map[string][]string
-	// Fold, for a Reshape of a measurement whose collector folds the items
-	// of one identity before Settle sees them, is that fold: the fields
-	// added up over the rows the reshape folds, and the fields joined. Empty
-	// for every other entry: a measurement Settle folds is folded by its
-	// rule (sink.FoldRuleOf), and any other picks one row.
-	Fold MigrationFold
 	// After names, for a Reshape, an Instant entry of the same measurement
 	// whose instants are what keeps two items apart once the old tags are
 	// fields: a store gets the reshape only once that move is applied
@@ -535,21 +529,16 @@ var Registry = []Migration{
 			"reviewer's login (six pairs of review bots here); each review now has an instant of its own " +
 			"inside that second, taken from its id",
 	},
-	// The collector folds one second's entries of one activity before Settle
-	// sees them, so the entry declares the fold: events added up, every
-	// actor joined, and every branch kept, in the order of the actors, which
-	// is the collector's whenever each actor's entries of a second are next
-	// to each other in GitHub's listing. Measured on 2026-12-14: no second
-	// of production's 30,173 rows folds.
+	// One second's entries of one activity, a row per actor until now, are
+	// folded by the measurement's rule in Settle (sink.foldRules), as the
+	// reshape folds the stored rows: events added up, every actor joined, and
+	// every branch kept, in the order of the actors. Measured on 2026-12-14:
+	// no second of production's 30,173 rows folds.
 	{
 		ID: "2.12.0/gh_repo_activity/actor", Release: release2120,
 		Measurement: "gh_repo_activity", Kind: Reshape,
 		OldTags: []string{"actor"}, Families: []string{"activity"}, Account: "owner", Reach: Current,
 		Carry: map[string]string{"actor": "actor_login"},
-		Fold: MigrationFold{
-			Summed: []string{"events"}, Joined: []string{"actor_login"},
-			Concat: []string{"ref_name"}, ConcatBy: "actor_login",
-		},
 		Why: "actor was a tag holding a login, which a renamed account changes; one second's entries of one " +
 			"activity are one row, events counting them and actor_login naming every actor",
 	},
@@ -608,19 +597,6 @@ var Registry = []Migration{
 	},
 }
 
-// MigrationFold is the fold a Reshape entry declares of its own: Summed added
-// up, Joined every distinct value, and Concat every row's value, in the order
-// of the rows' ConcatBy field (see teardown.ReshapeFold).
-type MigrationFold struct {
-	Summed, Joined, Concat []string
-	ConcatBy               string
-}
-
-// declared says the entry declares a fold of its own.
-func (f MigrationFold) declared() bool {
-	return len(f.Summed)+len(f.Joined)+len(f.Concat) > 0
-}
-
 // noteOnly says whether nothing can ever apply the change: rows that cannot
 // be told apart, or history GitHub no longer serves, are only spoken about.
 //
@@ -648,19 +624,14 @@ func (m Migration) reshapeSpec(cfg *config.Config) teardown.ReshapeSpec {
 	return spec
 }
 
-// fold is how a Reshape entry folds the rows of one new identity: its own
-// fold, the measurement's rule where Settle folds it, or nothing, which
-// picks one row.
+// fold is how a Reshape entry folds the rows of one new identity: the
+// measurement's rule where Settle folds it, so that a row the reshape wrote
+// and a row a sweep writes since agree, or nothing, which picks one row.
 func (m Migration) fold() teardown.ReshapeFold {
-	if m.Fold.declared() {
-		return teardown.ReshapeFold{
-			Summed: m.Fold.Summed, Joined: m.Fold.Joined, Concat: m.Fold.Concat, ConcatBy: m.Fold.ConcatBy,
-		}
-	}
 	if r, ok := sink.FoldRuleOf(m.Measurement); ok {
 		return teardown.ReshapeFold{
 			Count: r.Count, Summed: r.Summed, Largest: r.Largest, AnyTrue: r.AnyTrue,
-			Joined: r.Joined,
+			Joined: r.Joined, Concat: r.Concat, ConcatBy: r.ConcatBy,
 		}
 	}
 	return teardown.ReshapeFold{}
@@ -670,7 +641,7 @@ func (m Migration) fold() teardown.ReshapeFold {
 // of them picked.
 func (m Migration) folds() bool {
 	_, settled := sink.FoldRuleOf(m.Measurement)
-	return settled || m.Fold.declared()
+	return settled
 }
 
 // spec is what a store is asked about an Instant entry, and how a store

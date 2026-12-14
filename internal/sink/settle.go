@@ -330,6 +330,19 @@ type foldRule struct {
 	// the members carry, as JoinValues joins them. Every other field is the
 	// newest member's, the newest being the largest id.
 	summed, largest, anyTrue, joined []string
+	// concat are every member's value, in the order of the members'
+	// concatBy field and then of the value, each compared bytewise, the
+	// empty ones left out and the rest joined with commas, duplicates kept:
+	// a list each member keeps in GitHub's order, which a reshape of the
+	// stored rows, one per member, folds the same way.
+	concat   []string
+	concatBy string
+}
+
+// folds says whether the rule folds anything beyond keeping the newest
+// member.
+func (r foldRule) folds() bool {
+	return r.count != "" || len(r.summed)+len(r.largest)+len(r.anyTrue)+len(r.joined)+len(r.concat) > 0
 }
 
 // FoldRule is how a measurement's members are folded into one row, as a
@@ -338,6 +351,8 @@ type foldRule struct {
 type FoldRule struct {
 	Count                            string
 	Summed, Largest, AnyTrue, Joined []string
+	Concat                           []string
+	ConcatBy                         string
 }
 
 // FoldRuleOf is the measurement's fold, and whether it folds.
@@ -349,6 +364,7 @@ func FoldRuleOf(measurement string) (FoldRule, bool) {
 	return FoldRule{
 		Count: r.count, Summed: slices.Clone(r.summed), Largest: slices.Clone(r.largest),
 		AnyTrue: slices.Clone(r.anyTrue), Joined: slices.Clone(r.joined),
+		Concat: slices.Clone(r.concat), ConcatBy: r.concatBy,
 	}, true
 }
 
@@ -425,6 +441,18 @@ var foldRules = map[string]foldRule{
 		count:  "events",
 		joined: []string{"actor_login", "mentioned_login", "requested_reviewer_login", "review_requester_login"},
 	},
+	// The entries of one activity on one repository in one second, a member
+	// per actor, each already counting its own entries in events and naming
+	// their branches in ref_name: a push of a stack moves every branch in it
+	// in the same second. Folded here and not by the collector, so that a
+	// store still in the shape 2.11.0 wrote, which kept the actor as a tag,
+	// is handed a row per actor as it holds them (the shape is put back
+	// before the fold), and not a row naming both beside them. No count of
+	// its own: events is the count, added up.
+	"gh_repo_activity": {
+		summed: []string{"events"}, joined: []string{"actor_login"},
+		concat: []string{"ref_name"}, concatBy: "actor_login",
+	},
 }
 
 // Fold folds the members of each identity into one row by foldRules, and
@@ -481,11 +509,13 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 	}
 	row := members[newest]
 	row.Member = ""
-	if rule.count == "" {
+	if !rule.folds() {
 		return row
 	}
 	row.Fields = maps.Clone(row.Fields)
-	row.Fields[rule.count] = len(order)
+	if rule.count != "" {
+		row.Fields[rule.count] = len(order)
+	}
 	for _, f := range rule.summed {
 		if total, found := sumOf(members, f); found {
 			row.Fields[f] = total
@@ -510,7 +540,36 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 			row.Fields[f] = joined
 		}
 	}
+	for _, f := range rule.concat {
+		if all := concatOf(members, f, rule.concatBy); all != "" {
+			row.Fields[f] = all
+		}
+	}
 	return row
+}
+
+// concatOf is one field of every member, in the order of the members' by
+// field and then of the value, the empty ones left out, joined with commas.
+func concatOf(members map[string]Point, field, by string) string {
+	type entry struct{ by, value string }
+	var all []entry
+	for _, p := range members {
+		if v, isString := p.Fields[field].(string); isString && v != "" {
+			key, _ := p.Fields[by].(string)
+			all = append(all, entry{key, v})
+		}
+	}
+	slices.SortFunc(all, func(a, b entry) int {
+		if c := strings.Compare(a.by, b.by); c != 0 {
+			return c
+		}
+		return strings.Compare(a.value, b.value)
+	})
+	values := make([]string, len(all))
+	for i, e := range all {
+		values[i] = e.value
+	}
+	return strings.Join(values, ",")
 }
 
 // joinedOf is one field of every member, joined as JoinValues joins them.

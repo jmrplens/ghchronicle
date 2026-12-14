@@ -1,9 +1,12 @@
 package collect
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 func TestRepoActivityLogPagesByCursor(t *testing.T) {
@@ -97,10 +100,13 @@ func spacedOut(i int) string {
 // moves several branches at once. Every store keys a point by its tags and
 // its time, and the branch and the actor are fields, so three entries in one
 // second would be three writes to one row, the last one winning: measured on
-// this account, eight force pushes at 07:23:54 kept as one. They are one
-// point instead, counting them, naming every branch in GitHub's order and
-// every actor of the second, and another type in the same second is still
-// its own row.
+// this account, eight force pushes at 07:23:54 kept as one. An actor's
+// entries of one second are one point, counting them and naming every
+// branch in GitHub's order, and the actors of the second are members of one
+// row that Settle folds, counting every entry, naming every actor and every
+// branch in the order of the actors; another type in the same second is still
+// its own row. A store in the old shape, which keeps the actor as a tag, is
+// handed a row per actor, the rows 2.11.0 wrote.
 func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
@@ -113,19 +119,30 @@ func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 		  {"id": 899, "ref": "refs/heads/feat/z", "timestamp": "2026-09-12T07:23:54Z", "activity_type": "force_push", "actor": {"login": "dave"}}
 		]`))
 	})
-	points, err := RepoActivityLog{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	collected, err := RepoActivityLog{}.Collect(ctx(t), f.Client, testRepo, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkPoints(t, points)
+	checkPoints(t, collected)
+	if len(collected) != 3 {
+		t.Fatalf("got %d points, want 3: a force push by each of two actors, one branch creation", len(collected))
+	}
+	octocat := findWith(t, collected, "gh_repo_activity", map[string]string{"actor_login": "octocat", "events": "3"})
+	if octocat.Fields["ref_name"] != "feat/c,feat/b,feat/a" || fieldInt(t, octocat, "id") != 903 || octocat.Member != "903" {
+		t.Errorf("one actor's push = %v, member %q, want its three branches in GitHub's order and the newest id",
+			octocat.Fields, octocat.Member)
+	}
+
+	points := sink.Fold(collected)
 	if len(points) != 2 {
-		t.Fatalf("got %d points, want 2: one force push of four branches by two actors, one branch creation", len(points))
+		t.Fatalf("Settle keeps %d rows, want 2: one force push of four branches by two actors, one branch creation",
+			len(points))
 	}
 	push := find(t, points, "gh_repo_activity", map[string]string{"activity": "force_push"})
-	if fieldInt(t, push, "events") != 4 || push.Fields["ref_name"] != "feat/c,feat/b,feat/a,feat/z" ||
+	if fieldInt(t, push, "events") != 4 || push.Fields["ref_name"] != "feat/z,feat/c,feat/b,feat/a" ||
 		push.Fields["actor_login"] != "dave,octocat" || fieldInt(t, push, "id") != 903 {
-		t.Errorf("folded push = %v, want events 4, every branch in GitHub's order, both actors and the newest id",
-			push.Fields)
+		t.Errorf("folded push = %v, want events 4, every branch in the order of the actors, both actors and "+
+			"the newest id", push.Fields)
 	}
 	if want := time.Date(2026, 9, 12, 7, 23, 54, 0, time.UTC); !push.Time.Equal(want) {
 		t.Errorf("folded push stamped %s, want the second it happened %s", push.Time, want)
@@ -133,6 +150,22 @@ func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 	created := find(t, points, "gh_repo_activity", map[string]string{"activity": "branch_creation"})
 	if fieldInt(t, created, "events") != 1 || created.Fields["actor_login"] != "octocat" {
 		t.Errorf("the other type must stay apart: %v", created.Fields)
+	}
+
+	kept := &keptPoints{}
+	old := sink.Settle(kept, nil).(*sink.Settled)
+	old.Shape(map[string]map[string]string{"gh_repo_activity": {"actor": "actor_login"}})
+	if _, err := old.Write(ctx(t), collected); err != nil {
+		t.Fatal(err)
+	}
+	pushes := map[string]string{}
+	for _, p := range kept.got {
+		if p.Tags["activity"] == "force_push" {
+			pushes[p.Tags["actor"]] = fmt.Sprint(p.Fields["events"], " ", p.Fields["ref_name"])
+		}
+	}
+	if len(pushes) != 2 || pushes["octocat"] != "3 feat/c,feat/b,feat/a" || pushes["dave"] != "1 feat/z" {
+		t.Errorf("a store in the old shape got the force pushes %v, want a row per actor as 2.11.0 wrote them", pushes)
 	}
 }
 

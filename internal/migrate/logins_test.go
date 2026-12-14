@@ -581,8 +581,8 @@ type foldCase struct {
 // foldCases is a second of two of each folded measurement. The points of
 // the measurements Settle folds are what their collectors write of each
 // member, which the collectors' own tests hold them to, folded by sink.Fold
-// as Settle folds them; the repository activity is its collector's own
-// fold, read through it from a listing of two actors in one second.
+// as Settle folds them; the repository activity is read through its
+// collector from a listing of two actors in one second, and folded so.
 func foldCases(t *testing.T) []foldCase {
 	t.Helper()
 	at := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
@@ -657,7 +657,7 @@ func activityCase(t *testing.T, at time.Time, repo map[string]string) foldCase {
 		}
 	}
 	return foldCase{
-		measurement: "gh_repo_activity", now: now,
+		measurement: "gh_repo_activity", now: sink.Fold(now),
 		old:     []sink.Point{row("Bob", "a,b", 2), row("alice", "c", 1)},
 		compare: []string{"events", "actor_login", "ref_name"},
 	}

@@ -1015,14 +1015,18 @@ hasta que lo borra, era verdadero en todas menos 5 de las 52.883 filas
 fechadas del 2026-09-26 al 2026-12-13 y nunca pasaba a falso cuando el
 artefacto se iba. Las filas escritas antes de la 2.12.0 conservan la columna.
 
-`gh_repo_activity` es una fila por tipo de actividad, actor y segundo. La rama
-es el campo `ref_name`, un nombre por pull request y por bump de Dependabot, y
-sin ella en la clave las ramas que un push movió en el mismo segundo serían una
+`gh_repo_activity` es una fila por tipo de actividad y segundo. La rama es el
+campo `ref_name`, un nombre por pull request y por bump de Dependabot, y sin
+ella en la clave las ramas que un push movió en el mismo segundo serían una
 sola fila en todos los almacenes, con la última escrita valiendo por todas:
 ocho force pushes en un segundo, medidos. Las entradas que comparten clave se
-pliegan en un punto: `events` las cuenta, `ref_name` nombra todas las ramas
-separadas por comas, `id` es el de la entrada más reciente, y así una suma de
-`events` es el número de actividades en cualquier almacén.
+pliegan en una fila: `events` las cuenta, `actor_login` nombra a todos los
+actores, `ref_name` nombra todas las ramas separadas por comas, las de cada
+actor en el orden en que GitHub las lista y los actores en orden, `id` es el de
+la entrada más reciente, y así una suma de `events` es el número de actividades
+en cualquier almacén. Un almacén que aún guarda el actor como etiqueta, como lo
+escribían las versiones anteriores a la 2.12.0, conserva una fila por actor
+hasta que `-migrate -yes` lo reforma, y Graphite e InfluxDB 2 para siempre.
 
 El tiempo en cola solo existe a nivel de job. La cifra a nivel de ejecución
 mete la espera dentro de la duración, y la de nivel de job incluye la espera por

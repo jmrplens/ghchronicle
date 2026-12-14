@@ -316,8 +316,12 @@ agree against a PostgreSQL whose collation is not "C" by
 the containerised suite runs: the row already in the new shape wins, otherwise
 the row whose old tags sort last, or, where the entry names an `Order`, rank
 last; a measurement `Settle` folds (`sink.FoldRuleOf`) is summed and its
-`joined` fields joined, sorted bytewise, and an entry may declare its own
-`Fold`. Every comparison of an old tag or a joined value in SQL says
+`joined` fields joined, sorted bytewise, and its `concat` fields kept whole in
+the order of the rows' `concatBy` (`gh_repo_activity`'s branches, by actor).
+No collector folds a measurement a reshape folds before `Settle` sees it: the
+old shape is put back before the fold, and a collector's fold would hand a
+store still in the old shape a row naming two actors beside the two it holds.
+Every comparison of an old tag or a joined value in SQL says
 `COLLATE "C"`. An entry keeps two items apart in exactly one way, `Item`, the
 fold, or `After`, a move of the same measurement it waits for, which
 `TestTheRegistryHoldsTogether` holds; one that did none would fold distinct

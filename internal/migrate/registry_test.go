@@ -214,8 +214,8 @@ var orderValue = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 func reshapeProblems(m Migration, tags []string) []string {
 	var out []string
 	if m.Kind != Reshape {
-		if len(m.CarryBool) > 0 || len(m.Order) > 0 || m.After != "" || m.Fold.declared() || m.Fold.ConcatBy != "" {
-			out = append(out, m.ID+" names a boolean carry, an order, a fold or a move to wait for, which only a "+
+		if len(m.CarryBool) > 0 || len(m.Order) > 0 || m.After != "" {
+			out = append(out, m.ID+" names a boolean carry, an order or a move to wait for, which only a "+
 				"reshape does")
 		}
 		return out
@@ -247,19 +247,15 @@ func reshapeProblems(m Migration, tags []string) []string {
 	return append(out, orderProblems(m)...)
 }
 
-// foldProblems holds a fold an entry declares of its own to a measurement
-// Settle does not fold, whose rule would otherwise disagree with it, and its
-// concatenated fields to an order to concatenate them in.
+// foldProblems holds the fold a reshape applies, the measurement's rule in
+// Settle, to an order to concatenate its concatenated fields in.
 func foldProblems(m Migration) []string {
-	var out []string
-	if _, settled := sink.FoldRuleOf(m.Measurement); settled && m.Fold.declared() {
-		out = append(out, m.ID+" declares a fold of its own for a measurement Settle folds by its rule")
+	r, _ := sink.FoldRuleOf(m.Measurement)
+	if (len(r.Concat) > 0) != (r.ConcatBy != "") {
+		return []string{m.ID + " folds by a rule that concatenates a field without the field to order the " +
+			"rows by, or names that field and concatenates nothing"}
 	}
-	if (len(m.Fold.Concat) > 0) != (m.Fold.ConcatBy != "") {
-		out = append(out, m.ID+" concatenates a field without the field to order the rows by, or names that "+
-			"field and concatenates nothing")
-	}
-	return out
+	return nil
 }
 
 // waysProblems holds a reshape to keeping two items apart in exactly one

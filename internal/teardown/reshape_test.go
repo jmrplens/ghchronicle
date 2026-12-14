@@ -310,9 +310,9 @@ func agreementSpecs() []ReshapeSpec {
 	}
 }
 
-// concatSpec is gh_repo_activity's own fold: events added up, every actor
-// joined, and every branch concatenated in the order of the actors, then of
-// the branches, each bytewise, duplicates kept.
+// concatSpec is gh_repo_activity's fold, as Settle folds it: events added
+// up, every actor joined, and every branch concatenated in the order of the
+// actors, then of the branches, each bytewise, duplicates kept.
 func concatSpec() ReshapeSpec {
 	return ReshapeSpec{
 		Measurement: "gh_repo_activity", OldTags: []string{"actor"},

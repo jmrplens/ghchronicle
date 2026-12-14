@@ -130,7 +130,6 @@ func TestTheReshapeRulesAcceptAndRefuse(t *testing.T) {
 		func(m *Migration) { m.Order = map[string][]string{"author": {"a", "b"}} },
 		func(m *Migration) { m.After = runsMoved },
 		func(m *Migration) { m.CarryBool = []string{"commit_author"} },
-		func(m *Migration) { m.Fold = MigrationFold{Summed: []string{"n"}} },
 	} {
 		m := notReshape
 		f(&m)
