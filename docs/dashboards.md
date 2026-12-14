@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and seventy five panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and seventy six panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy five panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy six panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -893,8 +893,8 @@ and fork flags, `gh_repo`.
 ### Code
 
 Commits, lines added and removed, the share of signed commits, lines changed
-over time, repository activity by kind, commits by author and by signature, and
-the force pushes with who made them and on which branch.
+over time, repository activity by kind, commits by author and by signature, the
+force pushes with who made them and on which branch, and who else contributed.
 
 ![The Code section: a tile group reading 752 commits, 49.0 thousand lines added, 20.0 thousand removed and 55.6 percent signed over the last 90 days, lines added and removed per day, repository activity by kind, the commits by author table, commits by signature, the force push table, commits per day by gate state, the table of checks that are not Actions, and the table of commits sitting behind a red branch](../site/src/assets/dashboards/code.png)
 
@@ -915,6 +915,18 @@ any conclusion but success, canceled, skipped or waiting for approval, and not
 as a failure that ran no job, or it was canceled with a failed job in it. A run counts once however often it was re-run. Each row opens
 the commit, and its Run link and run number are the newest failed run's.
 
+"Outside contributors" is who else wrote the account's repositories, by
+GitHub's own contributors list: each account's commits on the default branch
+over the repository's whole life, in each repository's newest daily read of the
+range, the twenty five with the most. GitHub's apps and the account itself are
+left out, and so are forks, whose list is their upstream's. A row is the
+contributor's GitHub id, so in the stores that keep rows an account renamed
+stays one row under its newest login. Prometheus holds the login as a label, so
+there a renamed account is listed under both logins until the old series ages
+out: a day in the exporter, and until the process restarts under OTLP. In
+Graphite, which keeps no strings, a row names that id rather than the login,
+and the apps and the account are in it.
+
 > **This section keeps its own range**
 >
 > The six panels over `gh_commit` are pinned to ninety days whatever the range
@@ -925,8 +937,8 @@ the commit, and its Run link and run number are the newest failed run's.
 > the reader as an empty panel rather than as an error. Ninety days opens a
 > third of the limit, which leaves room for the history to keep growing.
 
-Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` and
-`gh_repo_activity`.
+Reads `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job`,
+`gh_repo_activity` and `gh_contributor`.
 
 ### Planning and community
 

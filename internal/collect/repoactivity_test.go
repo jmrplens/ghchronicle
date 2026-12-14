@@ -1,6 +1,8 @@
 package collect
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -176,6 +178,223 @@ func TestRepoActivityAFailureKeepsTheReadsBeforeIt(t *testing.T) {
 	}
 	if calls := f.calls("/repos/octocat/hello-world/actions/workflows"); len(calls) != 0 {
 		t.Errorf("workflows read %d times after the failure", len(calls))
+	}
+}
+
+// contributorsPath is the contributors list of the one fixture repository.
+const contributorsPath = "/repos/octocat/hello-world/contributors"
+
+// TestTheContributorsListIsADailySnapshotKeyedByID reads the list's shape as
+// jmrplens/gitlab-mcp-server answered it on 2026-12-14: the account, two of
+// GitHub's apps and two people. Each is a row of the day at 00:00 UTC, keyed
+// by the account's id, with the login a field, so a rename moves a value and
+// never opens a second row.
+func TestTheContributorsListIsADailySnapshotKeyedByID(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	f.file(contributorsPath, "repo_contributors.json")
+	points, err := RepoActivity{Login: "OctoCat"}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	rows := only(t, points, "gh_contributor")
+	if len(rows) != 5 {
+		t.Fatalf("got %d contributors, want 5", len(rows))
+	}
+	day := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+	for _, p := range rows {
+		if !p.Time.Equal(day) {
+			t.Errorf("%v stamped %s, want the day's midnight %s", p.Tags, p.Time, day)
+		}
+		if _, isTag := p.Tags["user"]; isTag {
+			t.Errorf("the login is a tag: %v", p.Tags)
+		}
+		if p.Tags["full_name"] != "octocat/hello-world" || p.Fields["contributors"] != 1 {
+			t.Errorf("row %v %v", p.Tags, p.Fields)
+		}
+	}
+	checkContributorRows(t, points)
+	if calls := f.calls(contributorsPath); len(calls) != 1 || calls[0].Query["per_page"] != "100" {
+		t.Errorf("the list was asked %d times: %v", len(calls), calls)
+	}
+}
+
+// checkContributorRows holds the fixture's three kinds of row to what each
+// says: the account's own, an app's and a person's.
+func checkContributorRows(t *testing.T, points []sink.Point) {
+	t.Helper()
+	// Compared with the configured login whatever its case, which GitHub
+	// does not keep apart.
+	own := find(t, points, "gh_contributor", map[string]string{"contributor": "1"})
+	if own.Fields["own"] != true || own.Fields["bot"] != false || own.Fields["login"] != "octocat" ||
+		fieldInt(t, own, "contributions") != 1338 || own.Fields["url"] != "https://github.com/octocat" {
+		t.Errorf("the account's own row = %v", own.Fields)
+	}
+	bot := find(t, points, "gh_contributor", map[string]string{"contributor": "49699333"})
+	if bot.Fields["bot"] != true || bot.Fields["own"] != false || bot.Fields["login"] != "dependabot[bot]" ||
+		bot.Fields["url"] != "https://github.com/apps/dependabot" {
+		t.Errorf("an app's row = %v", bot.Fields)
+	}
+	person := find(t, points, "gh_contributor", map[string]string{"contributor": "2"})
+	if person.Fields["bot"] != false || person.Fields["own"] != false || fieldInt(t, person, "contributions") != 2 {
+		t.Errorf("a person's row = %v", person.Fields)
+	}
+}
+
+// TestAForkHasNoContributorsOfItsOwn: a fork's list is its upstream's, and
+// none of it is asked for.
+func TestAForkHasNoContributorsOfItsOwn(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	f.file(contributorsPath, "repo_contributors.json")
+	fork := testRepo
+	fork.Fork = true
+	points, err := RepoActivity{Login: "octocat"}.Collect(ctx(t), f.Client, fork, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(byMeasurement(points)["gh_contributor"]); n != 0 {
+		t.Errorf("a fork wrote %d contributors", n)
+	}
+	if n := len(f.calls(contributorsPath)); n != 0 {
+		t.Errorf("a fork's contributors were asked for %d times", n)
+	}
+}
+
+// TestAnEmptyRepositoryHasNoContributors: GitHub answers a repository with
+// no commits 204 with no body, which is no row and no failure.
+func TestAnEmptyRepositoryHasNoContributors(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	f.handle(contributorsPath, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	points, err := RepoActivity{Login: "octocat"}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatalf("a 204 is not a failure: %v", err)
+	}
+	if n := len(byMeasurement(points)["gh_contributor"]); n != 0 {
+		t.Errorf("an empty repository wrote %d contributors", n)
+	}
+	wantMeasurements(t, points, "gh_commits_week", "gh_commit_punchcard", "gh_workflow")
+}
+
+// TestAHistoryTooLargeToListIsRefusedOnceADay: GitHub answers 403 for a
+// repository whose history is too large to list contributors. It is nothing
+// here, the other reads keep their rows, and the refusal is not asked again
+// within the day, since a 403 carries no ETag and is charged every time.
+func TestAHistoryTooLargeToListIsRefusedOnceADay(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	f.status(contributorsPath, http.StatusForbidden,
+		"The history or contributor list is too large to list contributors for this repository via the API.")
+	refusals := &Refusals{}
+	collector := RepoActivity{Login: "octocat", Refusals: refusals}
+	for range 2 {
+		points, err := collector.Collect(ctx(t), f.Client, testRepo, testNow)
+		if err != nil {
+			t.Fatalf("a 403 is skipped: %v", err)
+		}
+		if n := len(byMeasurement(points)["gh_contributor"]); n != 0 {
+			t.Errorf("a refused list wrote %d contributors", n)
+		}
+		wantMeasurements(t, points, "gh_commits_week", "gh_commit_punchcard", "gh_workflow")
+	}
+	if n := len(f.calls(contributorsPath)); n != 1 {
+		t.Errorf("a refused list was asked %d times in a day, want 1", n)
+	}
+}
+
+// TestASweepReadsTheFirstHundredContributorsAndABackfillReadsThemAll: the
+// list is ordered by commits, so the first page is the hundred who wrote the
+// most; a backfill pages to the end.
+func TestASweepReadsTheFirstHundredContributorsAndABackfillReadsThemAll(t *testing.T) {
+	t.Parallel()
+	page := func(from, n int) string {
+		var b strings.Builder
+		b.WriteString("[")
+		for i := range n {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			id := from + i
+			fmt.Fprintf(&b, `{"login":"person%d","id":%d,"type":"User","contributions":1,"html_url":"https://github.com/person%d"}`, id, id, id)
+		}
+		b.WriteString("]")
+		return b.String()
+	}
+	for _, tc := range []struct {
+		name  string
+		walk  Walk
+		rows  int
+		pages int
+	}{
+		{"sweep", Walk{}, 100, 1},
+		{"backfill", Unbounded, 130, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			repoActivityRoutes(f)
+			f.handle(contributorsPath, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("page") == "2" {
+					_, _ = io.WriteString(w, page(1100, 30))
+					return
+				}
+				_, _ = io.WriteString(w, page(1000, 100))
+			})
+			points, err := RepoActivity{Login: "octocat", Walk: tc.walk}.Collect(ctx(t), f.Client, testRepo, testNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := len(byMeasurement(points)["gh_contributor"]); n != tc.rows {
+				t.Errorf("got %d contributors, want %d", n, tc.rows)
+			}
+			if n := len(f.calls(contributorsPath)); n != tc.pages {
+				t.Errorf("asked %d pages, want %d", n, tc.pages)
+			}
+		})
+	}
+}
+
+// TestABackfillThatFailsPastThePageItReadKeepsThoseContributors pins what a
+// failure on the contributors list's second page hands back: the first
+// page's rows with the error, as every walk that fails does, and not the
+// error alone, which threw away a hundred rows already in hand.
+func TestABackfillThatFailsPastThePageItReadKeepsThoseContributors(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	repoActivityRoutes(f)
+	var b strings.Builder
+	b.WriteString("[")
+	for i := range 100 {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"login":"person%d","id":%d,"type":"User","contributions":1,"html_url":"https://github.com/person%d"}`, i, 1000+i, i)
+	}
+	b.WriteString("]")
+	f.handle(contributorsPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, b.String())
+	})
+	points, err := RepoActivity{Login: "octocat", Walk: Unbounded}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err == nil {
+		t.Fatal("a 500 on the second page must be returned")
+	}
+	if n := len(byMeasurement(points)["gh_contributor"]); n != 100 {
+		t.Errorf("got %d contributors with the error, want the first page's 100", n)
+	}
+	if n := len(byMeasurement(points)["gh_commits_week"]); n == 0 {
+		t.Error("the weeks read before the contributors list were dropped")
 	}
 }
 

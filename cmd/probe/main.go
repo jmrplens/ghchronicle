@@ -96,7 +96,7 @@ func collectors(ctx context.Context, c *ghapi.Client, repo collect.Repo, now tim
 		}},
 		{"artifacts", func() ([]sink.Point, error) { return collect.Artifacts{}.Collect(ctx, c, repo, now) }},
 		{"activity", func() ([]sink.Point, error) {
-			return collect.RepoActivity{}.Collect(ctx, c, repo, now)
+			return collect.RepoActivity{Login: repo.Owner}.Collect(ctx, c, repo, now)
 		}},
 		{"discuss", func() ([]sink.Point, error) { return collect.Discussions{}.Collect(ctx, c, repo, now) }},
 		{"billing", func() ([]sink.Point, error) {

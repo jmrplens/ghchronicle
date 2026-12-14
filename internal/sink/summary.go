@@ -68,7 +68,8 @@ type rule struct {
 	// That holds for a count, whose running total is the history; a reading
 	// kept is not, since the series a label left behind keeps its last value
 	// for as long as the OTLP sink republishes it, so a keepLast rule takes
-	// none (TestAReadingKeptCarriesNoLabelThatMoves).
+	// none (TestAReadingKeptCarriesNoLabelThatMoves), but gh_contributor,
+	// whose login and markers are what its panel names and filters by.
 	labels []string
 	// flags lists boolean fields read as a label only when true, a marker on
 	// the few rows it sets apart: false and absent are one series. As a label
@@ -427,8 +428,16 @@ var promRules = map[string]rule{
 	// change opened a second series the OTLP sink republishes beside the new
 	// one until the process restarts, and the exporter for a day: the site
 	// listed twice, once with the alarm already cleared.
-	// TestNoCurrentValueTakesALabel holds every keepLast rule to it.
+	// TestAReadingKeptCarriesNoLabelThatMoves holds every keepLast rule to it.
 	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}},
+	// A repository's contributors list, a daily snapshot: each contributor's
+	// newest count is the whole answer. The login is a label beside the id
+	// the row is keyed by, so a panel can name the person, and the two
+	// markers set the account and GitHub's apps apart.
+	"gh_contributor": {
+		mode: keepLast, keep: []string{"owner", "repo", "full_name", "contributor"},
+		labels: []string{"login"}, flags: []string{"bot", "own"},
+	},
 
 	// Dated items, the same reduction their siblings get.
 	//

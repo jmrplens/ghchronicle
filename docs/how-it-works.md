@@ -77,7 +77,7 @@ family carries its own.
 | `traffic`      | 6h      | The whole 14-day window, rewritten                                                       |
 | `forks`        | 12h     | Who forked, and when                                                                     |
 | `profile`      | 12h     | Packages, gists, social accounts                                                         |
-| `stats`        | 12h     | Commits per week, the punch card, the workflow definitions                               |
+| `stats`        | 12h     | Commits per week, the punch card, the workflow definitions, the contributors list        |
 | `branches`     | 24h     | Which branches are live and how stale each tip is                                        |
 | `inventory`    | 24h     | What a workflow's own token may do, both secret stores, default code scanning            |
 | `keys`         | 24h     | The account's SSH and GPG keys, and when each expires                                    |

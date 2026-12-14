@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -24,7 +25,7 @@ const (
 
 // code is the commit record and then the gates the commits went through.
 func code(b *builder) []Panel {
-	return append(commitsAndChurn(b), commitChecks(b)...)
+	return append(append(commitsAndChurn(b), commitChecks(b)...), contributorsTable(b))
 }
 
 // commitsAndChurn is what was written: how many commits, how many lines each
@@ -424,4 +425,74 @@ func commitChecks(b *builder) []Panel {
 			},
 		}),
 	}
+}
+
+// contributorsTable is who else wrote the account's repositories, by GitHub's
+// own count: each repository's contributors list, which is commits on the
+// default branch per account over the repository's whole life, read as a
+// daily snapshot. Every store reads each repository's newest list in the
+// range, the SQL stores and Elasticsearch by the newest day of each
+// repository, so a contributor a later list no longer names is not kept from
+// an earlier day.
+func contributorsTable(b *builder) Panel {
+	// The rows every store keeps, the contributors with the most commits.
+	const outsideContributors = 25
+	gc := "gh_contributor"
+	// Keyed by the contributor's id, with the login a field, so in the stores
+	// that keep rows a renamed account is one row under its newest login;
+	// Prometheus holds the login as a label, which PromDesc owns up to. The
+	// account itself and GitHub's apps are fields too, and left out here.
+	people := `SELECT login AS "Contributor", contributions AS "Commits",` +
+		` repo AS "Repository", url AS "Link" FROM (` +
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, contributor ORDER BY time DESC) AS rn," +
+		" MAX(time) OVER (PARTITION BY full_name) AS newest" +
+		" FROM gh_contributor WHERE $__timeFilter(time) AND " + RF + ") c" +
+		" WHERE rn = 1 AND time = newest AND bot = false AND own = false" +
+		" ORDER BY 2 DESC, full_name, 1, contributor LIMIT " + strconv.Itoa(outsideContributors)
+	// Graphite keeps no strings, so a contributor is the id in the path and
+	// the two markers are leaves of their own that no path can filter on.
+	peopleGR, peopleGRtf := gTbl(fmt.Sprintf(`limit(sortBy(%s, "last", true), %d)`,
+		rowsOf(listedLately(rp(gc, "contributions")), gn(gc, "repo"), gn(gc, "contributor")), outsideContributors),
+		"Repository, contributor id", []col{{"lastNotNull", "Commits"}})
+	// Each repository's newest document, then each contributor's login and
+	// url as buckets inside it, and the count as a max of that one document.
+	peopleES, peopleEStf := esTbl(gc,
+		append(b.tmRepo(500), b.newestDoc(), b.tm("login", 100), b.tmURL()),
+		[]any{b.mMax("contributions")},
+		[]named{
+			{inventoryRepoTerm, "Repository"},
+			{"login.keyword", "Contributor"},
+			{inventoryURLTerm, "Link"},
+			{"contributions", "Commits"},
+		}, []string{ESF, "bot:false", "own:false"}, append([]any{hideColumns(panelFullNameField, panelESTime)},
+			keepLargest("Commits", outsideContributors)...)...)
+	return panel("table", "Outside contributors", box{W: 24, H: 8, X: 0, Y: 35}, []Target{sqlT(people)}, &P{
+		Prom: []Target{promTbl(promTop(outsideContributors, fmt.Sprintf(
+			`max by (full_name, repo, login) (github_contributor_contributions{bot!="true", own!="true", %s})`, PF,
+		)))},
+		PromTF: []any{organize(map[string]string{
+			"login": "Contributor", "repo": "Repository", "Value": "Commits",
+		}, nil)},
+		Opts: Opts{"sort": "Commits"},
+		Desc: "Who else has commits on each repository's default branch, by GitHub's " +
+			"contributors list in its newest daily read: the commits each account made over " +
+			"the repository's whole life, GitHub's apps and the account itself left out, and " +
+			"forks too, whose list is their upstream's. A commit GitHub cannot tie to an " +
+			"account is in nobody's count. The twenty five with the most commits.",
+		PromDesc: "A contributor a later list no longer names is never pushed again: the " +
+			"exporter drops it a day after the last sweep that listed it, and the OTLP sink " +
+			"sends it again until the process restarts, so until then it is still here. " +
+			"The login is a label here, so a renamed account is listed under both logins " +
+			"for as long, until the series of the old one ages out the same way.",
+		Overrides: []any{
+			width("Contributor", 200), repoColumn(), barCell("Commits", "short", 130),
+			linkOn("Contributor"),
+		},
+		GR: peopleGR, GRTF: peopleGRtf,
+		GRDesc: "Graphite keeps no strings, so each row is a repository and the GitHub id of " +
+			"a contributor rather than a login, each at its newest count over the two days " +
+			"before the end of the range, and it cannot leave out GitHub's apps or the " +
+			"account itself, whose markers are values of their own. " + grRows,
+		ES: peopleES, ESTF: peopleEStf,
+	})
 }

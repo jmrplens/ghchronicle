@@ -1482,7 +1482,12 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 			Walk: r.walk(), Refusals: r.refusalsFor(family), Details: r.Cfg.Advisories.UnpublishedDetails,
 		}.Collect(ctx, r.API, repo, now)
 	case "stats":
-		return collect.RepoActivity{}.Collect(ctx, r.API, repo, now)
+		// The contributors list rides here: it moves only with a commit on
+		// the default branch, as the weekly commits beside it do, and it
+		// answered a free 304 until it moved (measured on 2026-12-14).
+		return collect.RepoActivity{
+			Login: r.Cfg.Targets.User, Walk: r.walk(), Refusals: r.refusalsFor(family),
+		}.Collect(ctx, r.API, repo, now)
 	case "discussions":
 		return r.discussionPoints(ctx, repo, now)
 	case "activity":

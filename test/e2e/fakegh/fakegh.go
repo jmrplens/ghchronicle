@@ -148,6 +148,7 @@ var rest = map[string]string{
 	repoPath + "/immutable-releases":              "immutable_releases.json",
 	repoPath + "/stats/participation":             "stats_participation.json",
 	repoPath + "/stats/punch_card":                "stats_punch_card.json",
+	repoPath + "/contributors":                    "repo_contributors.json",
 	repoPath + "/activity":                        "repo_activity.json",
 	repoPath + "/forks":                           "forks.json",
 	repoPath + "/hooks":                           "hooks.json",

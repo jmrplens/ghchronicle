@@ -4,13 +4,7 @@
       "section": "Overview",
       "image": "overview.png",
       "captured": "2026-09-15",
-      "shown": [
-        "",
-        "Repositories",
-        "Traffic in range",
-        "Community",
-        "Account"
-      ],
+      "shown": ["", "Repositories", "Traffic in range", "Community", "Account"],
       "missing": []
     },
     {
@@ -136,7 +130,12 @@
         "Checks that are not Actions",
         "Commits behind a red branch"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Outside contributors",
+          "why": "added in 2.12.0, after the image was taken, below the panels it shows"
+        }
+      ]
     },
     {
       "section": "Planning and community",

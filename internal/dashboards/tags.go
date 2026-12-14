@@ -87,6 +87,7 @@ var tags = map[string][]string{
 	"gh_contribution_repo":          {"full_name", "kind", "owner", "repo", "user"},
 	"gh_contribution_year":          {"user", "year"},
 	"gh_contributions_total":        {"user"},
+	"gh_contributor":                {"contributor", "full_name", "owner", "repo"},
 	"gh_dependabot_alert":           {"ecosystem", "full_name", "owner", "repo", "severity"},
 	"gh_dependabot_ecosystem":       {"ecosystem", "full_name", "interval", "owner", "repo"},
 	"gh_dependabot_alert_item":      {"ecosystem", "full_name", "ghsa", "manifest", "number", "owner", "package", "repo"},

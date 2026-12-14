@@ -1413,9 +1413,17 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 // all, and gh_pages with its certificate's state would have listed a renewed
 // site twice, once with its old alarm. A count may carry one, since its
 // running total is the history.
+//
+// gh_contributor is the one exception, and its labels are what its panel
+// needs: the login names the person beside the id the series is keyed by,
+// and bot and own leave GitHub's apps and the account out. bot and own never
+// move for one id; the login moves only when the account is renamed, and the
+// Outside contributors panel says in Prometheus that a renamed account is
+// listed under both logins until the old series ages out.
 func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
+	labelled := map[string]bool{"gh_contributor": true}
 	for m, r := range promRules {
-		if r.mode == keepLast && (len(r.labels) > 0 || len(r.flags) > 0) {
+		if r.mode == keepLast && !labelled[m] && (len(r.labels) > 0 || len(r.flags) > 0) {
 			t.Errorf("%s keeps its newest reading and reads %v %v as labels", m, r.labels, r.flags)
 		}
 	}

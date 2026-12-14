@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento setenta y cinco paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento setenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento setenta y cinco paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento setenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -601,7 +601,8 @@ archivado y de fork, `gh_repo`.
 
 Commits, líneas añadidas y eliminadas, la proporción de commits firmados, líneas
 cambiadas en el tiempo, actividad del repositorio por tipo, commits por autor y
-por firma, y los force push con quién los hizo y en qué rama.
+por firma, los force push con quién los hizo y en qué rama, y quién más
+contribuyó.
 
 ![La sección Code: un grupo de tarjetas con 752 commits, 49,0 mil líneas añadidas, 20,0 mil eliminadas y un 55,6 por ciento firmados en los últimos 90 días; líneas añadidas y eliminadas por día; actividad del repositorio por tipo; la tabla de commits por autor; commits por firma; la tabla de force push; commits por día según el estado de la puerta de CI; la tabla de checks que no son de Actions; y la tabla de commits que quedan detrás de una rama en rojo](../../../../assets/dashboards/code.png)
 
@@ -624,6 +625,19 @@ job, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
 por muchas veces que se relance. Cada fila abre el commit, y su enlace Run y su
 número de ejecución son los de la ejecución fallida más reciente.
 
+"Outside contributors" es quién más escribió los repositorios de la cuenta,
+según la propia lista de contribuidores de GitHub: los commits de cada cuenta en
+la rama por defecto en toda la vida del repositorio, en la lectura diaria más
+reciente de cada repositorio dentro del rango, los veinticinco con más. Quedan
+fuera las apps de GitHub y la propia cuenta, y también los forks, cuya lista es
+la de su upstream. Una fila es el id de GitHub del contribuidor, así que en los
+almacenes que guardan filas una cuenta que cambia de nombre sigue siendo una
+fila con su login más reciente. Prometheus guarda el login como etiqueta, así
+que allí una cuenta renombrada aparece con los dos logins hasta que la serie
+antigua caduca: un día en el exportador, y hasta que el proceso se reinicia con
+OTLP. En Graphite, que no guarda cadenas, una fila nombra ese id en vez del
+login, y las apps y la cuenta están en ella.
+
 <Aside type="caution" title="Esta sección tiene su propio rango">
   Los seis paneles sobre `gh_commit` están fijados a noventa días diga lo que
   diga el selector de tiempo, y Grafana lo indica junto a cada título. Una fila
@@ -635,8 +649,8 @@ número de ejecución son los de la ejecución fallida más reciente.
   creciendo.
 </Aside>
 
-Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` y
-`gh_repo_activity`.
+Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job`,
+`gh_repo_activity` y `gh_contributor`.
 
 ## Planning and community
 

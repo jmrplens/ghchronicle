@@ -97,6 +97,53 @@ func TestPromForgetsASeriesNobodyWrites(t *testing.T) {
 	}
 }
 
+// TestPromServesARenamedContributorUnderBothLoginsUntilTheOldGoesStale pins
+// what the Outside contributors panel's Prometheus description says: the
+// login is a label, so a contributor renamed between two sweeps opens a
+// second series beside the first, which the exporter serves until it is a
+// day old. The stores that keep rows key the row by the id and see one.
+func TestPromServesARenamedContributorUnderBothLoginsUntilTheOldGoesStale(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	listed := func(login string, at time.Time) Point {
+		return Point{
+			Measurement: "gh_contributor",
+			Tags: map[string]string{
+				"owner": "octocat", "repo": "hello-world", "full_name": "octocat/hello-world", "contributor": "7",
+			},
+			Fields: map[string]any{
+				"contributors": 1, "contributions": 3, "login": login, "bot": false, "own": false,
+			},
+			Time: at,
+		}
+	}
+	p := NewProm("127.0.0.1:0", "")
+	if _, err := p.Write(t.Context(), []Point{listed("before", day)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Write(t.Context(), []Point{listed("after", day.AddDate(0, 0, 1))}); err != nil {
+		t.Fatal(err)
+	}
+	got := exposition(t, p)
+	if !strings.Contains(got, `login="before"`) || !strings.Contains(got, `login="after"`) {
+		t.Fatalf("exposition =\n%s\nwant the contributor under both logins until the old series goes stale", got)
+	}
+	p.mu.Lock()
+	for key, s := range p.samples {
+		if s.labels["login"] == "before" {
+			s.seen = s.seen.Add(-2 * p.Stale)
+			p.samples[key] = s
+		}
+	}
+	p.mu.Unlock()
+	if _, err := p.Write(t.Context(), []Point{listed("after", day.AddDate(0, 0, 2))}); err != nil {
+		t.Fatal(err)
+	}
+	if got = exposition(t, p); strings.Contains(got, `login="before"`) || !strings.Contains(got, `login="after"`) {
+		t.Errorf("exposition =\n%s\nwant only the new login once the old series is stale", got)
+	}
+}
+
 // TestPromServesOverHTTP starts the exporter on a real port, serves the page at
 // its path and redirects everything else there, and stops.
 func TestPromServesOverHTTP(t *testing.T) {

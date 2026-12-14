@@ -171,6 +171,12 @@ var dashboardsDiffer = []dashboardDiffer{
 			"runner time the InfluxDB and PostgreSQL dashboards add up",
 		only: []string{"Wasted", "Total", "Share"},
 	},
+	// The fixture's list holds the account and two of GitHub's apps beside
+	// the two people the other stores list.
+	{
+		title: "Outside contributors", stores: []string{"graphite"},
+		reason: "it cannot leave out GitHub's apps or the account itself",
+	},
 	{
 		title: "Force pushes", stores: []string{"graphite"},
 		reason: "Graphite has no way to sort by date, so this counts them per repository, branch and actor over the range",

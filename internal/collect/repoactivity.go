@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
@@ -16,22 +17,43 @@ import (
 // The two `stats` endpoints used here are the ones that actually answer for
 // this account. `stats/code_frequency` and `stats/contributors` return 202 with
 // an empty body indefinitely and are deliberately not called.
-type RepoActivity struct{}
+//
+// The contributors list, `GET /repos/{r}/contributors`, is read: GitHub's own
+// count of commits on the default branch per account over the repository's
+// whole life, its apps included, which gh_commit, bounded by the window it
+// reads, cannot give. It answered at once on all 58 repositories asked on
+// 2026-12-14.
+type RepoActivity struct {
+	// Login is the account collected, which marks its own row of each
+	// contributors list as own, so a panel of the people other than the
+	// account can leave it out without knowing the login.
+	Login string
+	// Walk pages the contributors list. A sweep reads its first page of a
+	// hundred, the most commits first; a backfill reads it whole.
+	Walk Walk
+	// Refusals keeps the contributors list's 403, GitHub's answer for a
+	// history too large to list, for a day: a refusal carries no ETag and
+	// is charged in full every time it is asked.
+	Refusals *Refusals
+}
 
-func (RepoActivity) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
+func (a RepoActivity) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
 	base := repoTags(repo.Owner, repo.Name)
 	var points []sink.Point
 	for _, read := range []func(context.Context, *ghapi.Client, Repo, map[string]string, time.Time) ([]sink.Point, error){
-		weeklyCommitPoints, punchCardPoints, workflowPoints,
+		weeklyCommitPoints, punchCardPoints, workflowPoints, a.contributorPoints,
 	} {
 		pts, err := read(ctx, c, repo, base, now)
+		// A paged read that fails part way hands back the pages before the
+		// failure; dropped here, a backfill's contributors list lost its
+		// first hundred rows to an error on its second page.
+		points = append(points, pts...)
 		if err != nil {
 			if isSkippable(err) {
 				continue
 			}
 			return points, err
 		}
-		points = append(points, pts...)
 	}
 	return points, nil
 }
@@ -159,6 +181,75 @@ func workflowPoints(ctx context.Context, c *ghapi.Client, repo Repo, base map[st
 }
 
 func twoDigits(n int) string { return fmt.Sprintf("%02d", n) }
+
+// contributor is one entry of a repository's contributors list.
+type contributor struct {
+	ID            int64  `json:"id"`
+	Login         string `json:"login"`
+	Type          string `json:"type"`
+	Contributions int    `json:"contributions"`
+	HTMLURL       string `json:"html_url"`
+}
+
+// contributorPoints reads the contributors list as a daily snapshot: a
+// contributor has no date of its own, and the list is a current state that
+// moves with every commit on the default branch, so each day's rows are
+// stamped at 00:00 UTC and rewritten through the day.
+//
+// The row is keyed by the contributor's GitHub id and the login is a field:
+// a login can be renamed, and as a tag a rename opened a second row on the
+// day it happened. The list leaves out every commit whose author GitHub cannot
+// tie to an account (it names those only when asked with anon=1, and then by
+// an email, which is not asked).
+//
+// A fork has none: its default branch is its upstream's history, synced in,
+// and its list is the upstream's. A repository with no commits answers 204,
+// which decodes to no entry and writes nothing.
+func (a RepoActivity) contributorPoints(ctx context.Context, c *ghapi.Client, repo Repo, base map[string]string, now time.Time) ([]sink.Point, error) {
+	if repo.Fork {
+		return nil, nil
+	}
+	day := now.UTC().Truncate(24 * time.Hour)
+	var points []sink.Point
+	most := a.Walk.limit(1)
+	for page := 1; page <= most; page++ {
+		path := fmt.Sprintf("%s%s/contributors?per_page=100", repoPathPrefix, repo.FullName)
+		if page > 1 {
+			path += "&page=" + strconv.Itoa(page)
+		}
+		var list []contributor
+		if _, _, err := a.Refusals.GetJSON(ctx, c, path, &list, ""); err != nil {
+			if page > 1 && (isSkippable(err) || isPaginationLimit(err)) {
+				return points, nil
+			}
+			return points, err
+		}
+		for _, who := range list {
+			if who.ID == 0 || who.Login == "" {
+				continue // an anonymous entry, which only anon=1 lists
+			}
+			fields := map[string]any{
+				"contributors": 1, "contributions": who.Contributions, "login": who.Login,
+				// GitHub types its apps' accounts Bot. An account run by a
+				// script but registered as a person (actions-user,
+				// step-security-bot, measured on 2026-12-14) is typed User and
+				// is a person here too: nothing in the answer says otherwise.
+				"bot": who.Type == "Bot",
+				"own": a.Login != "" && strings.EqualFold(who.Login, a.Login),
+			}
+			points = append(points, sink.Point{
+				Measurement: "gh_contributor",
+				Tags:        merge(base, map[string]string{"contributor": strconv.FormatInt(who.ID, 10)}),
+				Fields:      withURL(fields, who.HTMLURL),
+				Time:        day,
+			})
+		}
+		if len(list) < 100 {
+			break
+		}
+	}
+	return points, nil
+}
 
 // Discussions collects the forum half of a repository.
 //
