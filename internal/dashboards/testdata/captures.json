@@ -187,7 +187,12 @@
         "Release assets",
         "Downloads gained"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Tags",
+          "why": "added in 2.12.0, after the image was taken, below the panels it shows"
+        }
+      ]
     },
     {
       "section": "Security",

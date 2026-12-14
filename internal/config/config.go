@@ -760,7 +760,7 @@ var defaultEvery = map[string]family{
 	},
 	"branches": {
 		every: 24 * time.Hour, group: "repos",
-		why: "branches are created and deleted all day, but the question the row answers is which are stale right now, which is a daily one",
+		why: "branches are created and deleted all day, but the question the row answers is which are stale right now, which is a daily one; the tags of each repository that is not a fork ride on the same query, at no extra point",
 	},
 	"inventory": {
 		every: 24 * time.Hour, group: "repos",

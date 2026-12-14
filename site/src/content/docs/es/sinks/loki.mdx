@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: Las veintiocho medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
+description: Las veintinueve medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
 searchTitle: Enviar eventos de GitHub a Loki
 ---
 
@@ -27,7 +27,7 @@ las 03:03, se publicó esta release, aquel workflow falló en main, se abrió es
 alerta" son eventos: cada uno ocurrió una vez, en un momento conocido, y lo que
 uno quiere después es leerlos en orden y buscarlos, no promediarlos.
 
-**Veintiocho medidas tienen una representación de evento**: estrellas en
+**Veintinueve medidas tienen una representación de evento**: estrellas en
 ambas direcciones, forks, releases, versiones de paquete publicadas, pull
 requests, revisiones, hilos de revisión, issues, commits, ejecuciones de
 workflows, logs de jobs, actividad del repositorio, alertas de Dependabot,
@@ -37,8 +37,9 @@ los push que se saltaron o incumplieron una regla, las contribuciones externas,
 los advisories de seguridad, recibidos y reportados, cuando se publican o se
 cierran, y los arreglos enviados por el fork privado de un advisory reportado,
 cuando se mergean o se cierran, y las GitHub Apps instaladas en una
-organización, cada una fechada cuando se instaló. Todo lo demás es un gauge
-disfrazado y no se envía.
+organización, cada una fechada cuando se instaló, y los tags de git de cada
+repositorio que no es un fork, cada uno fechado cuando se puso. Todo lo demás
+es un gauge disfrazado y no se envía.
 
 La línea de una instalación nombra la app por su slug, que el dueño de la app
 puede renombrar. La línea se fecha cuando se instaló la app, así que solo la

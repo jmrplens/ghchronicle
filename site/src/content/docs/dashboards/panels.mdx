@@ -1,12 +1,12 @@
 ---
 title: What they show
-description: The seventeen sections and their one hundred and seventy six panels, one capture each, and what changes when the store cannot answer.
+description: The seventeen sections and their one hundred and seventy seven panels, one capture each, and what changes when the store cannot answer.
 searchTitle: What the GitHub metrics dashboards show
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy seven panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -732,7 +732,18 @@ each asset actually gained. A day of that on the measured account showed
 ninety seven per cent of the downloads going to one Linux binary and its
 checksum file, which is an installer rather than a person.
 
-Reads `gh_release` and `gh_release_asset`.
+Under them, Tags lists every git tag of the repositories that are not forks,
+dated when it was set: an annotated tag at its tagger's date, a lightweight one
+at its commit's, the nearest date GitHub keeps for it. Released says whether a
+release of that tag was published, so a tag without one, the Action's moving
+`v2` or a version cut without notes, reads as such. A tag moved to another
+commit is listed where it was last set, except a lightweight tag moved back to
+an older commit, which is listed where it was before, and a deleted tag is still
+listed, since GitHub says nothing of it. Elasticsearch has no Released column and
+lists every row of the range; Graphite counts the tags set per repository, and
+Prometheus the tags each repository holds now.
+
+Reads `gh_release`, `gh_release_asset`, `gh_tag` and `gh_release_published`.
 
 ## Security
 

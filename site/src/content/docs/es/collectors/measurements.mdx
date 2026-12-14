@@ -8,7 +8,7 @@ compactTables:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Ciento dieciséis medidas. Cada fila dice cómo se fecha un punto, porque eso es
+Ciento diecisiete medidas. Cada fila dice cómo se fecha un punto, porque eso es
 lo que decide qué preguntas puede responder.
 
 ## Cómo leer las tablas
@@ -121,8 +121,8 @@ una url por ítem no tiene fila en la que sentarse: `gh_pull_request_review`,
 `gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
 `gh_account`, `gh_account_total`, `gh_contributions_total` y
 `gh_sponsors_listing`. Y cinco llevan una url que ninguna tabla enlaza:
-`gh_release_published`, que no lee ningún panel, porque la tabla de releases
-enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
+`gh_release_published`, que _Tags_ lee solo para decir si un tag tuvo release,
+porque la tabla de releases enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
 elsewhere_ une para su columna Stars mientras cada una de sus filas enlaza el
 ítem y no el repositorio; `gh_rule_suite`, porque _Rules bypassed_ enlaza cada
 regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage` y
@@ -248,7 +248,7 @@ almacén para cada panel, que es el sitio del que copiar.
 
 ### Todas las medidas, por orden alfabético
 
-Ciento dieciséis, y cada enlace cae en la tabla en la que está.
+Ciento diecisiete, y cada enlace cae en la tabla en la que está.
 
 [`gh_account`](#cuenta) · [`gh_account_total`](#cuenta) ·
 [`gh_achievement`](#cuenta) · [`gh_achievement_progress`](#cuenta) ·
@@ -319,6 +319,7 @@ Ciento dieciséis, y cada enlace cae en la tabla en la que está.
 [`gh_sponsorship`](#cuenta) ·
 [`gh_star`](#estrellas-y-forks) · [`gh_star_day`](#estrellas-y-forks) ·
 [`gh_star_given`](#estrellas-y-forks) · [`gh_star_list`](#cuenta) ·
+[`gh_tag`](#repositorios) ·
 [`gh_traffic`](#audiencia) ·
 [`gh_traffic_path`](#audiencia) · [`gh_traffic_referrer`](#audiencia) ·
 [`gh_upstream_repo`](#desarrollo) ·
@@ -475,6 +476,7 @@ recuerda nada nuevo.
 | `gh_release`           | ahora                                 | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                                                                                                                                         |
 | `gh_release_asset`     | diario                                | `tag`, `asset`                                                            | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url`                                                                                                                                                                               |
 | `gh_release_published` | fechado, al publicarse                | `tag`                                                                     | `published`, `prerelease`, `immutable`, `url`                                                                                                                                                                                                                    |
+| `gh_tag`               | fechado, al ponerse el tag            | `tag`                                                                     | `tags`, `annotated`, `commit`, `url`                                                                                                                                                                                                                             |
 
 `open_issues` es el campo de GitHub y GitHub cuenta las pull requests dentro.
 Usa `gh_issue` para contar issues.
@@ -501,6 +503,32 @@ su fila de `gh_release` no lleva `age_days`:
 GitHub envía un borrador con `published_at` a null, y la edad medida desde la
 nada valía 106751 días en cada fila de borrador. La primera pasada tras
 actualizar fecha la página de releases que lee; `-backfill` fecha el resto.
+
+`gh_tag` es cada tag de git de un repositorio que no es un fork, una fila por
+tag, fechada cuando se puso el tag: un tag anotado en la fecha de quien lo
+etiquetó, normalizada a UTC, y un tag ligero, que es un nombre a secas para un
+commit y no lleva fecha propia, en el `committedDate` de su commit, la fecha más
+cercana que sirve GitHub. `commit` es el commit al que apunta el tag,
+`annotated` si es un tag anotado, y `url` la página de release del tag, que
+GitHub sirve también para un tag sin release. Un tag de un árbol, de un blob o
+de otro tag no nombra ningún commit y no escribe fila. Un tag movido a otro
+commit es una fila nueva donde se volvió a poner, un tag anotado recreado con su
+nueva fecha de etiquetado y uno ligero con la de su nuevo commit, y la fila
+antigua se queda donde estaba: el `v2` de la Action, que se mueve en cada
+release, es una fila por release. Así que la fila más nueva de un tag es donde
+se puso por última vez, salvo un tag ligero movido atrás a un commit más
+antiguo, cuya fila nueva queda fechada antes que la que sustituyó. Las filas de
+un tag borrado se quedan, porque nada de lo que responde GitHub dice que se fue.
+Un fork no escribe ninguna, porque
+sus tags son los de su proyecto de origen: 1.227 de los 1.481 tags de los 73
+repositorios medidos el 2026-12-14 estaban en forks. Los tags van en la consulta
+de `branches`, sin ningún punto más, y una pasada lee los cien más nuevos de
+cada repositorio por la fecha del commit al que apunta cada uno, así que un tag
+puesto en un commit más antiguo que los cien tags más nuevos de un repositorio
+solo lo lee `-backfill`, que pagina más allá de los cien hasta el último tag sea
+cual sea su `since`: un tag anotado puesto dentro del límite puede apuntar a un
+commit anterior a él.
+`gh_repo_total.tags` es la cuenta de ellos, forks incluidos.
 
 La `url` de `gh_release_asset` es la dirección de descarga del binario, no una
 página: seguirla baja el fichero. Los assets son inventario, anclados al inicio

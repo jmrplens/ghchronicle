@@ -1138,7 +1138,7 @@ func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
 			"workflow_run": quarter, "repo_activity": quarter, "event": quarter, "notification": quarter,
 			"deployment": 90 * time.Minute, "webhook": 7 * time.Hour,
 			"fork": 13 * time.Hour, "package": 13 * time.Hour,
-			"rule_suite": 25 * time.Hour, "ruleset": 25 * time.Hour,
+			"rule_suite": 25 * time.Hour, "ruleset": 25 * time.Hour, "tag": 25 * time.Hour,
 		}
 		maps.Copy(out, over)
 		for _, k := range drop {
@@ -1160,6 +1160,7 @@ func TestEachLateStreamLooksBackItsFamilysCadence(t *testing.T) {
 		{map[string]string{"forks": "24h"}, lookbacks(map[string]time.Duration{"fork": 25 * time.Hour})},
 		{map[string]string{"joblogs": "30m"}, lookbacks(map[string]time.Duration{"job_log": 90 * time.Minute})},
 		{map[string]string{"orgs": "6h"}, lookbacks(map[string]time.Duration{"app_installed": 7 * time.Hour})},
+		{map[string]string{"branches": "6h"}, lookbacks(map[string]time.Duration{"tag": 7 * time.Hour})},
 	} {
 		loki, built := builtLoki(t, tc.families)
 		if !maps.Equal(loki.Lookback, tc.want) {

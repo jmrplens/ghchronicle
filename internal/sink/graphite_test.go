@@ -213,6 +213,24 @@ func TestGraphiteKeepsAnEnvironmentSecretInOneNode(t *testing.T) {
 	}
 }
 
+// TestGraphiteKeepsAGitTagInOneNode: a tag's name carries dots and slashes,
+// which would otherwise split it into nodes and give each tag of a repository
+// a path of its own depth.
+func TestGraphiteKeepsAGitTagInOneNode(t *testing.T) {
+	for tag, node := range map[string]string{"v2.6.2": "v2_6_2", "release/1.0": "release_1_0"} {
+		p := Point{
+			Measurement: "gh_tag", Tags: map[string]string{
+				"owner": "jmrplens", "repo": "ghchronicle", "full_name": "jmrplens/ghchronicle", "tag": tag,
+			},
+			Fields: map[string]any{"tags": 1},
+		}
+		want := "github.tag.jmrplens_ghchronicle.jmrplens.ghchronicle." + node + ".tags"
+		if got := graphitePath("github", p, "tags"); got != want {
+			t.Errorf("path = %q\nwant %q", got, want)
+		}
+	}
+}
+
 // TestNewGraphiteFillsInOnlyWhatWasLeftOut gives a zero prefix, batch and
 // timeout their documented values and keeps the ones that were set.
 func TestNewGraphiteFillsInOnlyWhatWasLeftOut(t *testing.T) {

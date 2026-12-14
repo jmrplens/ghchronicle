@@ -308,6 +308,10 @@ var promRules = map[string]rule{
 	// serves a series per release, so how many there are is a count of
 	// those.
 	"gh_release_published": {mode: skip},
+	// And so is the date every git tag was set: a tag moved is a new row
+	// where it was set again, so there is no current value to reduce it to,
+	// and gh_repo_total already counts the tags of each repository.
+	"gh_tag": {mode: skip},
 	// An advisory's rows are dated when it was published or closed, or are
 	// a daily snapshot while it waits, and whether the store already holds
 	// one is a question about the past: the exporter cannot answer it, and

@@ -14,16 +14,16 @@ importer to choose their own.
 
 | File                             | Panels | Store                                                                   |
 | -------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `ghchronicle-influxdb.json`      | 176 | InfluxDB 3, queried with SQL                                            |
-| `ghchronicle-prometheus.json`    | 176 | Prometheus                                                              |
-| `ghchronicle-postgres.json`      | 176 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
-| `ghchronicle-graphite.json`      | 176 | Graphite, from the Graphite sink                                        |
-| `ghchronicle-elasticsearch.json` | 176 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
+| `ghchronicle-influxdb.json`      | 177 | InfluxDB 3, queried with SQL                                            |
+| `ghchronicle-prometheus.json`    | 177 | Prometheus                                                              |
+| `ghchronicle-postgres.json`      | 177 | PostgreSQL or TimescaleDB, from the sink that connects or the SQL file |
+| `ghchronicle-graphite.json`      | 177 | Graphite, from the Graphite sink                                        |
+| `ghchronicle-elasticsearch.json` | 177 | Elasticsearch or OpenSearch, from the Elasticsearch sink                |
 
 The five hold the same panels in the same order. What differs is how many of
 them the store behind each one can answer.
 
-Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 176 panels; the 2 that are prose in all five are left out here.
+Each cell is the panels that store answers with a query, out of the panels in that section. A panel a store cannot answer ships as a text panel with the same title, so every dashboard has the same 177 panels; the 2 that are prose in all five are left out here.
 
 | Section | InfluxDB | PostgreSQL | Elasticsearch | Graphite | Prometheus | Panels |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Code | 10 | 10 | 9 | 9 | 9 | 10 |
 | Planning and community | 10 | 10 | 10 | 10 | 8 | 10 |
 | Delivery and access | 13 | 13 | 13 | 13 | 13 | 13 |
-| Releases | 4 | 4 | 3 | 4 | 2 | 4 |
+| Releases | 5 | 5 | 4 | 5 | 3 | 5 |
 | Security | 19 | 19 | 19 | 15 | 15 | 19 |
 | Cost | 8 | 8 | 8 | 8 | 7 | 8 |
 | Organizations | 10 | 10 | 10 | 7 | 10 | 10 |
@@ -45,7 +45,7 @@ Each cell is the panels that store answers with a query, out of the panels in th
 | Inventory | 17 | 17 | 16 | 16 | 15 | 17 |
 | Profile and sponsorship | 10 | 10 | 10 | 10 | 10 | 10 |
 | The collector itself | 4 | 4 | 4 | 4 | 4 | 4 |
-| **Total** | **174** | **174** | **168** | **160** | **145** | **174** |
+| **Total** | **175** | **175** | **169** | **161** | **146** | **175** |
 
 ![The InfluxDB dashboard over ninety days of the demonstration database: the repository picker and the range across the top, the Overview with the ghchronicle badge and four tile groups reading 5 repositories with 350 stars and 51 forks, 37.5 thousand views with 21.1 thousand unique visitors and 19.6 thousand clones, 117 followers and 58 following with 4 sponsors and 2 sponsored, and 3.22 thousand contributions over 7.78 years, then the collapsed Lifetime header and the Audience section with views, unique visitors and clones per day, the top referrers, the top paths and clone amplification](../site/src/assets/dashboard-influxdb-demo.png)
 
@@ -346,11 +346,11 @@ in the repository.
 
 ## What they show
 
-The seventeen sections and their one hundred and seventy six panels, one capture each, and what changes when the store cannot answer.
+The seventeen sections and their one hundred and seventy seven panels, one capture each, and what changes when the store cannot answer.
 
 Source: <https://docs.jmrp.io/ghchronicle/dashboards/panels/>
 
-One dashboard, rendered once per store. Seventeen sections, one hundred and seventy six panels, in the same places with the same titles whichever database
+One dashboard, rendered once per store. Seventeen sections, one hundred and seventy seven panels, in the same places with the same titles whichever database
 you chose. One capture per section below, in the order the dashboard puts them.
 
 Every section but the Overview opens collapsed. Open, the first seven were
@@ -1075,7 +1075,18 @@ each asset actually gained. A day of that on the measured account showed
 ninety seven per cent of the downloads going to one Linux binary and its
 checksum file, which is an installer rather than a person.
 
-Reads `gh_release` and `gh_release_asset`.
+Under them, Tags lists every git tag of the repositories that are not forks,
+dated when it was set: an annotated tag at its tagger's date, a lightweight one
+at its commit's, the nearest date GitHub keeps for it. Released says whether a
+release of that tag was published, so a tag without one, the Action's moving
+`v2` or a version cut without notes, reads as such. A tag moved to another
+commit is listed where it was last set, except a lightweight tag moved back to
+an older commit, which is listed where it was before, and a deleted tag is still
+listed, since GitHub says nothing of it. Elasticsearch has no Released column and
+lists every row of the range; Graphite counts the tags set per repository, and
+Prometheus the tags each repository holds now.
+
+Reads `gh_release`, `gh_release_asset`, `gh_tag` and `gh_release_published`.
 
 ### Security
 

@@ -821,23 +821,23 @@ var dashboardMissing = map[string]map[int]string{
 		88:  "gh_environment.url",
 		97:  "gh_release_asset.url",
 		98:  "gh_release_asset.url",
-		105: "gh_code_scanning_alert_item.seconds_to_resolve",
-		149: "gh_package.url",
-		150: "gh_gist.url",
-		154: "gh_key",
-		155: "gh_dependency_license",
-		160: "gh_dependency",
-		161: "gh_dependency_change",
+		106: "gh_code_scanning_alert_item.seconds_to_resolve",
+		150: "gh_package.url",
+		151: "gh_gist.url",
+		155: "gh_key",
+		156: "gh_dependency_license",
+		161: "gh_dependency",
+		162: "gh_dependency_change",
 	},
 	"postgres": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
 		77:  "gh_issue_event",
-		105: "gh_code_scanning_alert_item.seconds_to_resolve",
-		154: "gh_key",
-		155: "gh_dependency_license",
-		160: "gh_dependency",
-		161: "gh_dependency_change",
+		106: "gh_code_scanning_alert_item.seconds_to_resolve",
+		155: "gh_key",
+		156: "gh_dependency_license",
+		161: "gh_dependency",
+		162: "gh_dependency_change",
 	},
 }
 
@@ -1006,39 +1006,39 @@ const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, a
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
-		157: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
 		// every sweep whether or not anything failed, so the measurement and
 		// every column of it exist, and a sweep that lost no repository draws
 		// an empty list instead of a planner error.
-		175: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"postgres": {
 		55:  keepsFailingEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
 		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		157: "one sweep is one snapshot, and the panel counts the values that changed between two",
-		175: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"graphite": {
 		55:  keepsFailingEmpty,
 		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		105: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
-		106: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		175: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
+		107: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	// Prometheus lists only the panels that ask for something the exporter
 	// publishes right now and still get nothing. Everything else this dashboard
 	// leaves empty is derived by promNeedsHistory below, because the reason is
 	// the same for all of them and it is a property of the harness.
 	"prometheus": {
-		175: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"elasticsearch": {
-		105: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
-		106: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		175: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
+		107: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 }
 

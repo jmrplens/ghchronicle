@@ -1,0 +1,127 @@
+{
+    "data": {
+        "r0": {
+            "defaultBranchRef": {
+                "name": "main"
+            },
+            "refs": {
+                "totalCount": 1,
+                "nodes": [
+                    {
+                        "name": "main",
+                        "target": {
+                            "oid": "3ac4206489b419f00a8b9a5fe86d5aa877773900",
+                            "committedDate": "2026-09-01T07:40:33Z"
+                        }
+                    }
+                ]
+            },
+            "url": "https://github.com/jmrplens/ghchronicle",
+            "tags": {
+                "totalCount": 7,
+                "pageInfo": {
+                    "hasNextPage": false,
+                    "endCursor": "Nw"
+                },
+                "nodes": [
+                    {
+                        "name": "v2",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "4c9d67eb07b033048f566ba03e5153fff623b653",
+                            "tagger": {
+                                "date": "2026-09-01T09:47:51+02:00"
+                            },
+                            "target": {
+                                "__typename": "Commit",
+                                "oid": "3ac4206489b419f00a8b9a5fe86d5aa877773900",
+                                "committedDate": "2026-09-01T07:40:33Z"
+                            }
+                        }
+                    },
+                    {
+                        "name": "v1.4.0",
+                        "target": {
+                            "__typename": "Commit",
+                            "oid": "dc93a2d7f48f0f3dcac8df40782393d3a1ba395a",
+                            "committedDate": "2026-08-20T17:05:00Z"
+                        }
+                    },
+                    {
+                        "name": "release/1.0",
+                        "target": {
+                            "__typename": "Commit",
+                            "oid": "39f1973769ee919c772b8c3288b3f0aea51af6c5",
+                            "committedDate": "2026-08-10T10:30:31Z"
+                        }
+                    },
+                    {
+                        "name": "untagged-date",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "60590bd402d435b119bb9483f6e741cce7055196",
+                            "tagger": null,
+                            "target": {
+                                "__typename": "Commit",
+                                "oid": "872c6e11ff2809c4e992bcd4551c6696594f7645",
+                                "committedDate": "2026-07-08T15:01:02Z"
+                            }
+                        }
+                    },
+                    {
+                        "name": "tree-snapshot",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "ad2613c8a52ef829d3ad0d6db617af1498f07ed6",
+                            "tagger": {
+                                "date": "2026-07-01T10:00:00Z"
+                            },
+                            "target": {
+                                "__typename": "Tree",
+                                "oid": "692d1070a0150b1b0d91706147133e59f5330ae9"
+                            }
+                        }
+                    },
+                    {
+                        "name": "signing-key",
+                        "target": {
+                            "__typename": "Blob",
+                            "oid": "8a4cb9c2c6bb7f6ab3a358f6270cdfee7dd20271"
+                        }
+                    },
+                    {
+                        "name": "tag-of-a-tag",
+                        "target": {
+                            "__typename": "Tag",
+                            "oid": "3f1c3b28c7b013a1d1bf30414d34154dd0e9fd61",
+                            "tagger": {
+                                "date": "2026-06-01T10:00:00Z"
+                            },
+                            "target": {
+                                "__typename": "Tag",
+                                "oid": "00e54c2ef3b471dec07b23398808953827b9ac7a"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "r1": {
+            "defaultBranchRef": {
+                "name": "main"
+            },
+            "refs": {
+                "totalCount": 1,
+                "nodes": [
+                    {
+                        "name": "main",
+                        "target": {
+                            "oid": "eee15fa1e6bfff555f8f67f0655f3f4aad5d802a",
+                            "committedDate": "2026-09-02T18:25:45Z"
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

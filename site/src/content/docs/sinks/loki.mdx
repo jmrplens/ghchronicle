@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: The twenty-eight measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
+description: The twenty-nine measurements that are events rather than numbers, and the age horizon that keeps a push from being refused.
 searchTitle: Send GitHub events to Loki
 ---
 
@@ -27,7 +27,7 @@ release was published, that workflow failed on main, this alert was raised" are
 events: each happened once, at a known moment, and what you want later is to
 read them in order and search them, not to average them.
 
-**Twenty-eight measurements have an event rendering**: stars in both directions,
+**Twenty-nine measurements have an event rendering**: stars in both directions,
 forks, releases, published package versions, pull requests, reviews, review
 threads, issues, commits, workflow runs, job logs, repository activity,
 Dependabot alerts, secret scanning alerts, code scanning analyses, the event feed, notifications,
@@ -35,8 +35,9 @@ discussions, webhook deliveries, deployments, ruleset versions, pushes that
 bypassed or failed a rule, external contributions, security advisories both
 received and reported, once each is published or closed, and the fixes sent
 through a reported advisory's private fork, once each is merged or closed, and
-the GitHub Apps installed on an organization, each dated when it was installed.
-Everything else is a gauge in disguise and is not sent.
+the GitHub Apps installed on an organization, each dated when it was installed,
+and the git tags of each repository that is not a fork, each dated when it was
+set. Everything else is a gauge in disguise and is not sent.
 
 An installation's line names the app by its slug, which the app's owner can
 rename. The line is dated when the app was installed, so it is sent only by the

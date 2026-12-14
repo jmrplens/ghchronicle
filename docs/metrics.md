@@ -8,7 +8,7 @@ The thirty-seven families of GitHub metrics ghchronicle collects, what each one 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/>
 
-Thirty-six families, one hundred and sixteen measurements. This page is what each family
+Thirty-six families, one hundred and seventeen measurements. This page is what each family
 is _for_; the [measurements reference](https://docs.jmrp.io/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -361,7 +361,7 @@ Every measurement ghchronicle writes from the GitHub API, its tags, its fields, 
 
 Source: <https://docs.jmrp.io/ghchronicle/collectors/measurements/>
 
-One hundred and sixteen measurements. Each row says how a point is dated, because that is
+One hundred and seventeen measurements. Each row says how a point is dated, because that is
 the thing that decides which questions it can answer.
 
 ### How to read the tables
@@ -469,8 +469,8 @@ where a per-item url has no row to sit on: `gh_pull_request_review`,
 `gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, and the account-wide
 `gh_account`, `gh_account_total`, `gh_contributions_total` and
 `gh_sponsors_listing`. And five carry a url no table links:
-`gh_release_published`, which no panel reads, since the releases table links
-each release from `gh_release`; `gh_upstream_repo`, which _Work elsewhere_ joins
+`gh_release_published`, which _Tags_ reads only to say whether a tag was
+released, since the releases table links each release from `gh_release`; `gh_upstream_repo`, which _Work elsewhere_ joins
 for its Stars while each of its rows links the item rather than the repository;
 `gh_rule_suite`, since _Rules bypassed_ links each rule from `gh_rule_failure`;
 and `gh_org_ai_credit_usage` and `gh_org_premium_request_usage`, which no panel
@@ -590,7 +590,7 @@ panel, which is the place to copy from.
 
 #### Every measurement, alphabetically
 
-One hundred and sixteen, each link landing on the table it is in.
+One hundred and seventeen, each link landing on the table it is in.
 
 [`gh_account`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_account_total`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_achievement`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) · [`gh_achievement_progress`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
@@ -662,6 +662,7 @@ One hundred and sixteen, each link landing on the table it is in.
 [`gh_sponsorship`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
 [`gh_star`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks) · [`gh_star_day`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks) ·
 [`gh_star_given`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#stars-and-forks) · [`gh_star_list`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#account) ·
+[`gh_tag`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#repositories) ·
 [`gh_traffic`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#audience) ·
 [`gh_traffic_path`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#audience) · [`gh_traffic_referrer`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#audience) ·
 [`gh_upstream_repo`](https://docs.jmrp.io/ghchronicle/collectors/measurements/#development) ·
@@ -808,6 +809,7 @@ written gone, and nothing new is remembered.
 | `gh_release`           | now                                     | `tag`, `draft`, `prerelease`                                              | `downloads`, `assets`, `age_days`, `url`                                                                                                                                                                                                                         |
 | `gh_release_asset`     | daily                                   | `tag`, `asset`                                                            | `downloads`, `size_bytes`, `digest`, `content_type`, `uploader`, `age_days`, `url`                                                                                                                                                                               |
 | `gh_release_published` | dated, when published                   | `tag`                                                                     | `published`, `prerelease`, `immutable`, `url`                                                                                                                                                                                                                    |
+| `gh_tag`               | dated, when the tag was set             | `tag`                                                                     | `tags`, `annotated`, `commit`, `url`                                                                                                                                                                                                                             |
 
 `open_issues` is GitHub's field and GitHub counts pull requests in it. Use
 `gh_issue` to count issues.
@@ -832,6 +834,29 @@ publication, so it writes no row here, and its `gh_release` row carries no
 `age_days`: GitHub sends a draft with `published_at` null, and the age measured
 from nothing held 106751 days on every draft row. The first sweep after an
 upgrade dates the page of releases it reads; `-backfill` dates the rest.
+
+`gh_tag` is every git tag of a repository that is not a fork, one row per tag,
+dated when the tag was set: an annotated tag at its tagger's date, normalised to
+UTC, and a lightweight tag, which is a bare name for a commit and carries no
+date of its own, at its commit's `committedDate`, the nearest date GitHub
+serves. `commit` is the commit the tag points at, `annotated` whether it is an
+annotated tag, and `url` the tag's release page, which GitHub serves for a tag
+with no release too. A tag of a tree, a blob or another tag names no commit and
+writes no row. A tag moved to another commit is a new row where it was set
+again, an annotated tag re-created with its new tagger date and a lightweight
+one with its new commit's, and the old row stays where it was: the Action's
+`v2`, moved at each release, is a row per release. So the newest row of a tag
+is where it was last set, except a lightweight tag moved back to an older
+commit, whose new row is dated before the one it replaced. A deleted tag's rows
+stay, since nothing GitHub answers says it went. A fork writes none, since its
+tags are its upstream project's: 1,227 of the 1,481 tags of the 73 repositories
+measured on 2026-12-14 were in forks. The tags ride on the `branches` query, at
+no extra point, and a sweep reads the newest hundred of each repository by the
+date of the commit each points at, so a tag set on a commit older than a
+repository's newest hundred tags is read only by `-backfill`, which pages past
+the hundred to the last tag whatever its `since`: an annotated tag set inside
+the bound can point at a commit from before it. `gh_repo_total.tags` is the
+count of them, forks included.
 
 The `url` on `gh_release_asset` is the asset's download address, not a page:
 following it fetches the binary. The assets are inventory, anchored to the

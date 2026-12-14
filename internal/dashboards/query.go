@@ -465,6 +465,14 @@ func toPG(q string) string {
 	s = pgDateBin.ReplaceAllString(s, "$$__timeGroup(${1}, $$__interval)")
 	s = pgBareBucket.ReplaceAllString(s, "(${1}),")
 	s = pgAgo.ReplaceAllString(s, "${1} * INTERVAL '1 second'")
+	// The PostgreSQL datasource writes $__timeFrom() as a quoted string, and
+	// a string less an interval is read as an interval less an interval,
+	// whose first operand then fails to parse (measured on PostgreSQL 18:
+	// invalid input syntax for type interval). InfluxDB's writes
+	// cast('...' as timestamp), which DataFusion takes as it is (measured
+	// through Grafana 13.3.2 on 2026-12-14, where a bare string less an
+	// interval is refused by DataFusion too).
+	s = strings.ReplaceAll(s, rangeOpenedWeekBefore, "$__timeFrom()::timestamptz - INTERVAL '7 days'")
 	// The anchors of the cumulative curves. Their bucket column is whatever
 	// the bucket macro returns, and the two datasources disagree about that:
 	// $__dateBin gives InfluxDB a timestamp, while $__timeGroupAlias gives
