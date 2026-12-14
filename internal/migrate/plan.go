@@ -909,7 +909,7 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 		// whoever's. Never on its own, for the reason a move never is.
 		it.Status = Pending
 		it.Action, it.Commands = reshapeAction(in.Config, st, server, m)
-		if m.After != "" && !in.moveSettledIn(st, m.After) {
+		if m.After != "" && !it.Unfinished && !in.moveSettledIn(st, m.After) {
 			it.Action += "; it waits for " + m.After + ", which -migrate -yes applies first, and is applied in the " +
 				"same run once that move is"
 		}

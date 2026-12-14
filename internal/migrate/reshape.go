@@ -117,11 +117,16 @@ func recallReshape(it *Item, rec *run.StoreRecord) bool {
 }
 
 // markAfterSettled says, of each Reshape entry of a store's items that waits
-// for a move, whether the plan found that move applied or not needed there.
+// for a move, whether the plan found that move applied or not needed there,
+// or the reshape's own spool waits to be written back. A spool is cut only
+// once the move was settled, by a run whose plan found it not needed, which
+// -migrate -yes does not record; asked again, the move waits for that spool,
+// and the reshape waiting for the move left the table short of its rows for
+// good.
 func markAfterSettled(items []Item) {
 	for i, it := range items {
 		if m := it.Migration; m.Kind == Reshape && m.After != "" {
-			items[i].afterSettled = settledFor(items, m.After)
+			items[i].afterSettled = it.Unfinished || settledFor(items, m.After)
 		}
 	}
 }
@@ -311,7 +316,7 @@ func reshapedIn(st StorePlan, rec *run.StoreRecord, m Migration) (reshaped, unde
 	if st.Name == "graphite" || isInfluxDB2(st.Server) {
 		return false, false
 	}
-	if m.After != "" && !settledOn(rec, m.After) && !settledFor(st.Items, m.After) {
+	if m.After != "" && !settledOn(rec, m.After) && !settledFor(st.Items, m.After) && !unfinishedIn(st.Items, m.ID) {
 		return false, false
 	}
 	if settledOn(rec, m.ID) {
@@ -321,6 +326,17 @@ func reshapedIn(st StorePlan, rec *run.StoreRecord, m Migration) (reshaped, unde
 		return false, true
 	}
 	return settledFor(st.Items, m.ID), false
+}
+
+// unfinishedIn says the plan found the entry's own spool waiting to be
+// written back: the table holds the new shape of what it has back.
+func unfinishedIn(items []Item, id string) bool {
+	for _, it := range items {
+		if it.Migration.ID == id {
+			return it.Unfinished
+		}
+	}
+	return false
 }
 
 // askedAs is the name a store holds a tag of a measurement's rows under: the

@@ -677,3 +677,56 @@ func TestACarriedRowTakesTheShapeTheStoreHolds(t *testing.T) {
 		t.Errorf("a store in the old shape is handed %v", kept[0].Tags)
 	}
 }
+
+// TestAReshapeCutShortIsResumedBeforeTheMoveItWaitsFor: a run whose plan
+// found the move not needed, which -migrate -yes does not record, spooled the
+// reshape, set the table aside and stopped before it wrote it back. Asked
+// again the move waits for that spool, so the reshape is written back first,
+// not refused for waiting on the move, the store is handed the new shape of
+// what the table holds back, and the plan says no wait.
+func TestAReshapeCutShortIsResumedBeforeTheMoveItWaitsFor(t *testing.T) {
+	withEntries(t, runsReshape)
+	in, stores := reshapeInput(t, teardown.Shape{Exists: true}, teardown.Shape{Exists: true}, nil)
+	stores["influxdb"].shapes["gh_workflow_run"] = teardown.Shape{Exists: true, Old: []string{"actor"}, Rows: 3}
+	stores["influxdb"].wholes = map[string]teardown.Whole{"gh_workflow_run": {Exists: true}}
+	in.Config.StateFile = filepath.Join(t.TempDir(), "state.json")
+	spool := in.Config.ReshapeFile("gh_workflow_run")
+	if err := os.WriteFile(spool, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := []byte(`{"measurement":"gh_workflow_run","kind":"reshape","rows":3,"days":{},` +
+		`"clear_sent":"2026-12-14T09:00:00Z","steps":["` + runsReshape.ID + `"]}`)
+	if err := os.WriteFile(spool+".json", state, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := Make(t.Context(), in)
+	reshape, move := itemOf(t, p, "influxdb", runsReshape.ID), itemOf(t, p, "influxdb", runsMoved)
+	if reshape.Status != Pending || !reshape.Unfinished || move.Status != Pending {
+		t.Fatalf("the reshape is %s (unfinished %v) and the move %s", reshape.Status, reshape.Unfinished, move.Status)
+	}
+	if strings.Contains(reshape.Action, "it waits for") {
+		t.Errorf("a reshape whose spool waits says it waits for its move: %s", reshape.Action)
+	}
+	if old := Shapes(p, in.State)["influxdb"]["gh_workflow_run"]; len(old) > 0 {
+		t.Errorf("a table written back from a reshape's spool is handed the old shape %v", old)
+	}
+
+	store := &fakeReshaper{}
+	store.name = "influxdb"
+	a, _, _ := applyingPrune(t, &store.fakePruner)
+	a.Config, a.State = in.Config, in.State
+	a.Appliers["influxdb"] = Clearing{Store: store, Config: in.Config, Now: time.Now}
+	dest := in.State.Stores["influxdb"].Destination
+	done, _ := a.Apply(t.Context(), []Chosen{
+		{Store: "influxdb", Destination: dest, Item: move},
+		{Store: "influxdb", Destination: dest, Item: reshape},
+	})
+	for _, r := range done.Results {
+		if r.Err != nil {
+			t.Errorf("%s failed: %v", r.Item.Migration.ID, r.Err)
+		}
+	}
+	if want := []string{"reshape gh_workflow_run", "move gh_workflow_run"}; !slices.Equal(store.order, want) {
+		t.Errorf("the store was handed %v, want %v", store.order, want)
+	}
+}
