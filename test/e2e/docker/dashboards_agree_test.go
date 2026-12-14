@@ -195,6 +195,12 @@ var dashboardsDiffer = []dashboardDiffer{
 		title: "Deploy keys", stores: []string{"graphite", "prometheus"},
 		reason: "so such a key has no row here",
 	},
+	// The Actions policy's rule, which the SQL stores and Elasticsearch list
+	// with empty bypass cells.
+	{
+		title: "Ruleset rules and bypasses", stores: []string{"graphite", "prometheus"},
+		reason: "since GitHub gives a policy no bypass actors, so they have no row here",
+	},
 	{
 		title: "Ruleset changes", stores: []string{"graphite"},
 		reason: "Graphite has no way to list by date, so this is the number of versions per repository, ruleset and actor type over the range",

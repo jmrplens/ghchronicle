@@ -74,6 +74,13 @@ listar sus entornos, Environments para los secretos de estos, y Pages para el
 sitio. Un token al que le falte uno recibe un 403, que no escribe ninguna fila
 de lo que rechazó y se vuelve a preguntar un día después.
 
+Dos más solo responden a un admin del repositorio: las rule suites, los push que
+se saltaron una regla, para las que GitHub documenta el permiso fine-grained
+Administration (lectura), y las políticas de Actions, para las que la página de
+GitHub no nombra ningún permiso (comprobado el 2026-12-14). Para cualquier otro
+cada una es un 404, que se recuerda un día, y esas filas simplemente no se
+escriben para ese repositorio.
+
 <Aside type="tip" title="No disponible no es un error">
   Todo lo que el token no puede ver se anota como no disponible y se salta. Un
   repositorio con una función apagada no debe detener la pasada de los otros

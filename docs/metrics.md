@@ -1919,8 +1919,8 @@ guessed at, so a good part of the rows carry no link.
 | ------------------------- | --------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh_webhook`              | daily                                   | `hook` (the id), `host`, `active`                                  | `events`, `hooks`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `gh_webhook_delivery`     | dated, when delivered                   | `hook`, `host`, `event`, `status`, `code`, `ok`                    | `deliveries`, `duration_seconds`, `redelivery`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `gh_ruleset`              | daily                                   | `ruleset`, `target`, `enforcement`                                 | `rulesets`, `active`, `days_since_change`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `gh_ruleset_rule`         | daily                                   | `ruleset`, `rule`                                                  | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude`                                                                                                                                                                                                                                                                                                                                                                         |
+| `gh_ruleset`              | daily                                   | `ruleset`, `target` (branch, tag, push, repository, actions), `enforcement` | `rulesets`, `active`, `days_since_change`, `url`, `source_type`                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `gh_ruleset_rule`         | daily                                   | `ruleset`, `rule`                                                           | `rules`, `bypass_actors`, `bypass_always`, `bypass_sampled`, `ref_include`, `ref_exclude`, `workflow_include`, `workflow_exclude`, `allowed_events`, `allowed_actors`                                                                                                                                                                                                                                                                                             |
 | `gh_ruleset_version`      | dated, when saved                       | `ruleset`, `target`, `actor_type`                                  | `versions`, `version_id`, `ruleset_id`, `actor_id`, `url`                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `gh_rule_suite`           | dated, when pushed                      | `result` (bypass, fail), `ref_type`, `actor`                       | `suites`, `suite_id`, `ref`, `before_sha`, `after_sha`, `actor_id`, `failed_rules`, `evaluation_result`, `url`                                                                                                                                                                                                                                                                                                                                                    |
 | `gh_rule_failure`         | dated, when pushed                      | `result`, `ref_type`, `actor`, `source`, `ruleset_id`, `rule_type` | `failures`, `suite_id`, `ref`, `reason`, `enforcement`, `ruleset_name`, `url`                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -1961,6 +1961,26 @@ seventy-eight of its last hundred deliveries and nothing anywhere said so.
 
 A 404 from branch protection does not mean unprotected: a repository can be
 governed entirely by rulesets, which that endpoint knows nothing about.
+
+A `gh_ruleset` of target `actions` is an Actions policy: which events and which
+actors may start which workflows. GitHub keeps them apart from every other
+ruleset: the ruleset list answers `targets=actions` with a 422 and GraphQL lists
+none, so since 2.12.0 the `rulesets` family reads them from
+`/repos/OWNER/REPO/actions/policies`, one conditional request per repository a
+day and one more per policy, each a free 304 until a policy is edited. The row
+has the tags of every other ruleset and the day's instant, so one table reads
+both, and adds `source_type`, whether the policy is the repository's own or
+its organisation's or enterprise's. Its rules are `gh_ruleset_rule` rows of
+`rule` `restrict_action_events`, `restrict_actions_actors` or
+`require_lockfile`, with the workflow files the policy applies to in
+`workflow_include` and `workflow_exclude`, the events allowed in
+`allowed_events` on the first and the number of actors allowed in
+`allowed_actors` on the second. A policy carries no bypass actors, so its rules
+carry no bypass field. GitHub serves no history of a policy, so an edit shows
+only as the day its row changed. The policies take admin on the repository,
+like the rule suites below: to anyone else the list is a 404, remembered for a
+day. Of the 75 repositories of the account this was developed against, 74 held
+none on 2026-12-14.
 
 `gh_ruleset_version` is the changelog behind `gh_ruleset`: one row per saved
 version of a ruleset, dated the moment GitHub saved it, with the actor that
@@ -2442,8 +2462,12 @@ value for it does not exist on a database where that has never happened. The
 ones a fresh database is most likely to lack: `gh_discussion.state_reason`,
 `seconds_to_answer` and `seconds_to_close`; `gh_milestone.days_to_due` and
 `seconds_to_close`; `gh_ruleset_rule.ref_exclude`; and
-`gh_workflow_run.initial_actor`. The same rule covers every `seconds_to_*`
-that needs a closing, every `url` on an item GitHub sends no address for, the
+`gh_workflow_run.initial_actor`. `gh_ruleset.source_type` and
+`gh_ruleset_rule`'s `workflow_include`, `workflow_exclude`, `allowed_events`
+and `allowed_actors` are written on Actions policies only, and the bypass
+fields of `gh_ruleset_rule` on every rule but theirs, which alone can carry
+`ref_include` and `ref_exclude`. The same rule covers
+every `seconds_to_*` that needs a closing, every `url` on an item GitHub sends no address for, the
 optional advisory fields on an alert, `checks_total` and `checks_failed` on a
 commit a gate ran on, `label_names` on an item with a label, `resolved_by` on
 a resolved thread, `queued_seconds` on a run's first attempt,
