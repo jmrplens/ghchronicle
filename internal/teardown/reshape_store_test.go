@@ -270,3 +270,83 @@ func TestTheReshapeBlockRunsWhereTheFileIsReplayed(t *testing.T) {
 		t.Errorf("after the block: %d rows, author %s, gh_repo's %s", n, author, repo)
 	}
 }
+
+// TestTheMilestoneBlockKeepsTheClosedDay replays the SQL file's block of the
+// milestones' reshape where 2.11.0's rows were loaded: a day held open and
+// closed at one 00:00, and the next day closed. The block keeps one row a
+// day, both closed, the doubled day's at the closed reading, and the key
+// without state. Twice, as a file replayed from its start runs it again.
+func TestTheMilestoneBlockKeepsTheClosedDay(t *testing.T) {
+	t.Parallel()
+	dsn := os.Getenv("GHC_TEST_POSTGRES")
+	if dsn == "" {
+		t.Skip("GHC_TEST_POSTGRES names no PostgreSQL")
+	}
+	ctx := t.Context()
+	schema := fmt.Sprintf("ghc_reshape_milestone_%d", time.Now().UnixNano())
+	admin, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close(context.WithoutCancel(ctx)) }()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+schema+" CASCADE") })
+	conn, err := pgx.Connect(ctx, withSearchPath(dsn, schema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	block, err := ReshapeBlock(ReshapeSpec{
+		Measurement: "gh_milestone", OldTags: []string{"state"}, Carry: map[string]string{"state": "milestone_state"},
+		Order: map[string][]string{"state": {"OPEN", "CLOSED"}},
+		Tags:  []string{"full_name", "milestone", "owner", "repo"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE gh_milestone ("time" TIMESTAMPTZ NOT NULL, full_name TEXT NOT NULL DEFAULT '', ` +
+			`milestone TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', repo TEXT NOT NULL DEFAULT '', ` +
+			`state TEXT NOT NULL DEFAULT '', progress DOUBLE PRECISION, issues BIGINT, seconds_to_close BIGINT, ` +
+			`PRIMARY KEY ("time", full_name, milestone, owner, repo, state))`,
+		`INSERT INTO gh_milestone VALUES ` +
+			`('2026-11-14T00:00:00Z', 'o/r', '3.5.0', 'o', 'r', 'OPEN', 62.264150943396224, 125, NULL), ` +
+			`('2026-11-14T00:00:00Z', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49, 1373999), ` +
+			`('2026-11-15T00:00:00Z', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49, 1373999)`,
+		block, block,
+	} {
+		if _, err = conn.Exec(ctx, q); err != nil {
+			t.Fatalf("%.80s: %v", q, err)
+		}
+	}
+	var got []string
+	rows, err := conn.Query(ctx, `SELECT to_char("time" AT TIME ZONE 'UTC', 'MM-DD') || ' ' || milestone_state || ' ' || `+
+		`progress || ' ' || issues || ' ' || seconds_to_close FROM gh_milestone ORDER BY "time"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var line string
+		if err = rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, line)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := "[11-14 CLOSED 100 49 1373999 11-15 CLOSED 100 49 1373999]"; fmt.Sprint(got) != want {
+		t.Errorf("after the block the table holds %v, want %s", got, want)
+	}
+	var key string
+	if err = conn.QueryRow(ctx, `SELECT string_agg(a.attname, ',' ORDER BY array_position(c.conkey, a.attnum)) `+
+		`FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey) `+
+		`WHERE c.conrelid = 'gh_milestone'::regclass AND c.contype = 'p'`).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	if key != "time,full_name,milestone,owner,repo" {
+		t.Errorf("the table is keyed by %s", key)
+	}
+}

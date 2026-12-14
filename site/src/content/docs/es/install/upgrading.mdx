@@ -311,7 +311,8 @@ campos reescribe cada fila guardada donde está: cada etiqueta antigua se
 escribe como el campo que la sustituye, y dos filas que la identidad nueva
 hace una se pliegan en una. Se queda la fila que ya tiene la forma nueva, y si
 no la fila cuyas etiquetas antiguas ordenan últimas, o quedan últimas en el
-orden de sus valores donde el cambio nombra uno; una medida cuyas filas cuentan
+orden de sus valores donde el cambio nombra uno, como el estado de un milestone
+pone cerrado por encima de abierto; una medida cuyas filas cuentan
 varios elementos se suma, y los valores que junta se juntan. No se vuelve a
 leer nada de GitHub, así que una reforma conserva lo que GitHub ya no sirve,
 entre ello los checks de commits antiguos.
@@ -1221,6 +1222,38 @@ un destino apuntado a otro almacén se le manda allí todo, con una sal nueva de
 registro para él, también al servicio, donde hasta 2.10.0 el servicio solo le
 mandaba al almacén nuevo lo que cambiaba. Mira [solo se escribe lo que ha
 cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
+
+## A la 2.12.0
+
+### El estado de un milestone es un campo
+
+`gh_milestone` es una foto diaria, cuya fila reescribe cada pasada de
+`planning` del día, y su `state` era una etiqueta, así que un milestone cerrado
+después de la primera pasada del día quedaba escrito ese día dos veces,
+abierto y cerrado, y se guardaban las dos. Producción tenía 620 filas en 88
+días el 2026-12-14, y de los 9 milestones cerrados mientras se guardaban, 7
+quedaron escritos dos veces el día en que se cerraron. Desde la 2.12.0 el estado es el campo
+`milestone_state`, y las filas guardadas se reescriben donde están con
+`2.12.0/gh_milestone/state`, una reforma: 620 filas pasan a 613. Un día doble
+se queda con su fila cerrada, que en cada uno de los 7 era igual campo a campo
+a la fila del día siguiente, la última lectura del día. Un milestone cerrado y
+reabierto en un mismo día UTC, que ninguno de aquí lo fue, se quedaría ese día
+como cerrado.
+
+Como toda reforma, no se aplica nunca sola: para el servicio, ejecuta
+`-migrate` para verla pendiente, `-migrate -yes` para aplicarla, y arranca de
+nuevo. Hasta entonces a cada almacén se le envía `state` de vuelta como
+etiqueta junto al campo, así que nada se duplica. En un almacén en el que
+todavía no ha escrito ninguna pasada de `planning` de la 2.12.0, la tabla
+Milestones de InfluxDB 3 falla hasta que esa pasada escribe la columna, hasta
+dos horas y media; el orden parar, `-migrate -yes`, arrancar lo evita, porque
+la reescritura escribe la columna en cada fila. Elasticsearch muestra un State
+vacío para un documento que escribió la 2.11.0 y que ninguna reforma ha
+reescrito. Prometheus conserva la etiqueta `state`, ahora un valor de la única
+serie de cada milestone, así que un milestone que se cierra mientras el
+proceso corre sustituye su serie abierta en vez de aparecer dos veces.
+Graphite e InfluxDB 2 conservan la forma antigua, como en toda reforma, y con
+ella sus días dobles.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

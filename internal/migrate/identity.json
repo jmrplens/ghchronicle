@@ -51,7 +51,7 @@
   "gh_job_log": ["full_name","job_name","owner","repo","run","workflow"],
   "gh_key": ["key","kind","user"],
   "gh_label": ["full_name","label","owner","repo"],
-  "gh_milestone": ["full_name","milestone","owner","repo","state"],
+  "gh_milestone": ["full_name","milestone","owner","repo"],
   "gh_notification": ["full_name","owner","private","reason","repo","subject_type"],
   "gh_org": ["org"],
   "gh_org_ai_credit_usage": ["model","org","product","sku","unit"],

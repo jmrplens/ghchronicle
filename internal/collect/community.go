@@ -519,8 +519,8 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 	}
 	for _, m := range milestones {
 		fields := map[string]any{
-			"progress": m.ProgressPercentage,
-			"issues":   m.Issues.TotalCount, "pull_requests": m.PullRequests.TotalCount,
+			"progress": m.ProgressPercentage, "milestone_state": m.State,
+			"issues": m.Issues.TotalCount, "pull_requests": m.PullRequests.TotalCount,
 			"url": m.URL,
 		}
 		if m.DueOn != nil {
@@ -531,9 +531,13 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 		}
 		// Stamped at the day rather than at the sweep: a milestone is a
 		// standing intention, and one row a day is enough to draw its progress.
+		// Its state is a field: the day's row is rewritten by every pass, and
+		// as a tag a milestone closed after the day's first pass was written
+		// under both states at one instant (7 of the 9 closes stored here,
+		// 2026-12-14).
 		points = append(points, sink.Point{
 			Measurement: "gh_milestone",
-			Tags:        merge(base, map[string]string{"milestone": m.Title, "state": m.State}),
+			Tags:        merge(base, map[string]string{"milestone": m.Title}),
 			Fields:      fields,
 			Time:        day,
 		})

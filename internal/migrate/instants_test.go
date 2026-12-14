@@ -290,9 +290,15 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	Stamp(in.State, in.Config, in.Release)
 	p := Make(t.Context(), in)
 	moved, held, why := Instants(p, in.State), Undecided(p, in.State), Unanswered(p, in.State)
-	for _, store := range []string{"postgres", "elasticsearch"} {
-		if !slices.Equal(held[store], []string{"gh_workflow_job", "gh_workflow_run"}) {
-			t.Errorf("%s, which did not answer, holds back %v, want runs and jobs", store, held[store])
+	// PostgreSQL answered nothing, so whether it holds the milestones in
+	// the shape 2.11.0 wrote is not known either; Elasticsearch answered all
+	// but the runs.
+	for store, want := range map[string][]string{
+		"postgres":      {"gh_milestone", "gh_workflow_job", "gh_workflow_run"},
+		"elasticsearch": {"gh_workflow_job", "gh_workflow_run"},
+	} {
+		if got := slices.Sorted(slices.Values(held[store])); !slices.Equal(got, want) {
+			t.Errorf("%s, which did not answer, holds back %v, want %v", store, got, want)
 		}
 		if moved[store]["gh_workflow_run"] || moved[store]["gh_workflow_job"] {
 			t.Errorf("%s, which did not answer, is moved %v", store, moved[store])

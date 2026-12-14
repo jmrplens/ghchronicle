@@ -131,9 +131,12 @@ row stays for ever. `state` on the alert rows became the field `alert_state`,
 `prerelease` is a field on `gh_release_published` because a pre-release is
 promoted in place, and since 2.6.1 whether a discussion comment is the
 accepted answer is only the `answers` field, where `is_answer` was also a
-tag. A tag moved to a field takes a new name or an existing field that says
-the same, because a store that holds the tag column refuses a field of that
-name. And an existing measurement gains fields, not tags: a tag changes every
+tag. A daily snapshot is no exception: its row is rewritten all day, so a tag
+that changes within the day doubles that day; `gh_milestone.state` did on 7
+days of 9 closes and is the field `milestone_state` since 2.12.0. A tag
+moved to a field takes a new name or an existing field that says the same,
+because a store that holds the tag column refuses a field of that name. And
+an existing measurement gains fields, not tags: a tag changes every
 row's identity, and PostgreSQL keys each table on the tags it was created
 with. A tag a later release adds to a table an earlier release made gets no
 column from either PostgreSQL sink, so every insert of that measurement is
@@ -796,7 +799,13 @@ Elasticsearch buckets a missing url under.
 and Elasticsearch are all pushed to. The Prometheus exporter still exists for the
 dashboard checker, but production feeds Prometheus through its OTLP receiver.
 A gauge pushed once is invisible to an instant query five minutes later, so
-the OTLP sink republishes the current state on `repeat`. The
+the OTLP sink republishes the current state on `repeat`. A label on a
+snapshot rule (`keepLast`) is a value of the series, not its key
+(`sink.currentKey`): a milestone that closes, or a contributor renamed,
+replaces its series in the republished state and on the exporter's page,
+where up to 2.11.0 the old one stayed beside it until a restart; `labelAs`
+publishes a field under the label the tag it replaced had, `milestone_state`
+as `state`, so no series changes at the upgrade. The
 Reducer also publishes `total`, a running distinct-item count per series,
 which is what lets a Prometheus dashboard say "per day" through `increase()`.
 

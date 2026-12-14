@@ -43,6 +43,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
               left whole: 1 run with two final conclusions in one attempt, which the rule cannot choose between: 108
               needs your word: a prune rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of the runs GitHub no longer serves, so nothing removes any unasked
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
+  not needed  2.12.0/gh_milestone/state: the store holds no gh_milestone
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               3 rows of jmrplens/cxxward are also stored under jmrplens/safekeel, in 2 measurements: gh_commit 2, gh_traffic 1
@@ -117,6 +118,28 @@ telegraf  url=http://telegraf:8186/telegraf
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  pending     2.12.0/gh_milestone/state
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_milestone that carry state, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: state was a tag on a row rewritten all day, so a milestone closed after the day's first pass was written under both states at one 00:00 (7 days here); it is the field milestone_state now, each row rewritten where it is and a doubled day kept as closed, since GitHub serves today's state and no day's
+              nothing is sent: in the store behind Telegraf, rewrite gh_milestone with state as milestone_state (two rows of one new identity are one, the one whose old tags rank last as the entry orders them), which in PostgreSQL is the block below, then apply this to record it:
+                DO $ghchronicle_reshape$
+BEGIN
+IF to_regclass('"gh_milestone"') IS NULL THEN RETURN; END IF;
+IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'gh_milestone' AND column_name IN ('state')) THEN RETURN; END IF;
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "full_name" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "milestone" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "owner" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "repo" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_milestone" ADD COLUMN IF NOT EXISTS "milestone_state" TEXT;
+UPDATE "gh_milestone" SET "milestone_state" = COALESCE(NULLIF("milestone_state", ''), NULLIF("state", ''));
+DELETE FROM "gh_milestone" d WHERE EXISTS (SELECT 1 FROM "gh_milestone" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."milestone" IS NOT DISTINCT FROM d."milestone" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."repo" IS NOT DISTINCT FROM d."repo" AND ROW((COALESCE(b."state", '') = ''), CASE COALESCE(b."state", '') WHEN 'OPEN' THEN 1 WHEN 'CLOSED' THEN 2 ELSE 0 END, COALESCE(b."state", '') COLLATE "C") > ROW((COALESCE(d."state", '') = ''), CASE COALESCE(d."state", '') WHEN 'OPEN' THEN 1 WHEN 'CLOSED' THEN 2 ELSE 0 END, COALESCE(d."state", '') COLLATE "C"));
+IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('"gh_milestone"') AND contype = 'p') THEN EXECUTE (SELECT 'ALTER TABLE ' || '"gh_milestone"' || ' DROP CONSTRAINT ' || quote_ident(conname) FROM pg_constraint WHERE conrelid = to_regclass('"gh_milestone"') AND contype = 'p'); END IF;
+ALTER TABLE "gh_milestone" DROP COLUMN IF EXISTS "state";
+ALTER TABLE "gh_milestone" ADD PRIMARY KEY ("time", "full_name", "milestone", "owner", "repo");
+END
+$ghchronicle_reshape$;
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
@@ -187,6 +210,10 @@ graphite  addr=graphite:2003 prefix=github
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  note        2.12.0/gh_milestone/state
+              Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
+              why: state was a tag on a row rewritten all day, so a milestone closed after the day's first pass was written under both states at one 00:00 (7 days here); it is the field milestone_state now, each row rewritten where it is and a doubled day kept as closed, since GitHub serves today's state and no day's
+              nothing is changed: it keeps receiving state back from milestone_state as tags, so what the reshape fixes stays there
   note        rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               whisper deletes no point, so the old name's points stay in their series
@@ -258,6 +285,11 @@ sql  path=<dir>/points.sql
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: forks was 1 on every fork row; since 2.12.0 it is 0 for a fork GitHub hides or that was deleted, beside the new fields listed and hidden, and the rows of forks deleted before the upgrade keep 1 and no listed field, so the SQL panels leave them out and Graphite counts them
               nothing is changed
+  pending     2.12.0/gh_milestone/state
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_milestone that carry state, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: state was a tag on a row rewritten all day, so a milestone closed after the day's first pass was written under both states at one 00:00 (7 days here); it is the field milestone_state now, each row rewritten where it is and a doubled day kept as closed, since GitHub serves today's state and no day's
+              write into the file one DO block that rewrites gh_milestone with state as milestone_state wherever the file is replayed (two rows of one new identity are one, the one whose old tags rank last as the entry orders them)
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   pending     rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730)
               found: the state file records it, found by the listing on 2026-12-06; GitHub answers jmrplens/cxxward as jmrplens/safekeel with the same id
               this store cannot be asked, and what it is replayed into or feeds may hold rows under both names: only the removal recorded as done says otherwise
@@ -295,9 +327,10 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.10.0/gh_workflow_run/instant: the store holds no gh_workflow_run
   not needed  2.11.0/gh_workflow_run/superseded: no row of gh_workflow_run is replaced by a later row of the same run
   not needed  2.12.0/gh_fork/forks: the store holds no gh_fork
+  not needed  2.12.0/gh_milestone/state: the store holds no gh_milestone
   not needed  rename jmrplens/cxxward to jmrplens/safekeel (id 1475026730): no row of jmrplens/cxxward is also stored under jmrplens/safekeel
 
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-24 pending, 25 noted, elasticsearch did not answer. Nothing was changed.
+26 pending, 26 noted, elasticsearch did not answer. Nothing was changed.

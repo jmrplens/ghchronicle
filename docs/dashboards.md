@@ -926,9 +926,9 @@ over the repository's whole life, in each repository's newest daily read of the
 range, the twenty five with the most. GitHub's apps and the account itself are
 left out, and so are forks, whose list is their upstream's. A row is the
 contributor's GitHub id, so in the stores that keep rows an account renamed
-stays one row under its newest login. Prometheus holds the login as a label, so
-there a renamed account is listed under both logins until the old series ages
-out: a day in the exporter, and until the process restarts under OTLP. In
+stays one row under its newest login. Prometheus holds the login as a label, a
+value of the series and not its key, so there too a renamed account is listed
+under its newest login from the first sweep that lists it. In
 Graphite, which keeps no strings, a row names that id rather than the login,
 and the apps and the account are in it.
 
