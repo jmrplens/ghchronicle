@@ -24,9 +24,11 @@ handful of scopes are worth understanding rather than just granting.
         `read:public_key` and `read:gpg_key` covers everything this collects.
       </TabItem>
       <TabItem label="Fine-grained">
-        Read access to the repositories, including the repository permission
-        Administration, which traffic needs, plus the account permissions for
-        followers, gists, packages, plan, Git SSH keys and GPG keys.
+        Read access to the repositories, including the repository permissions
+        Administration, which traffic needs, and Secrets, Dependabot secrets,
+        Environments and Pages, which the inventory needs, plus the account
+        permissions for followers, gists, packages, plan, Git SSH keys and GPG
+        keys.
       </TabItem>
     </Tabs>
 
@@ -62,9 +64,14 @@ that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
 
 Secrets are the same kind of grant. GitHub lists a repository's secrets, and
-those of each of its deployment environments, only to a collaborator, and a
-classic token needs `repo` for them and for the Pages site. A repository that
-refuses them writes no secret row, and is asked again a day later.
+those of each of its deployment environments, only to a collaborator. A classic
+token needs `repo` for them and for the Pages site, and a fine-grained token
+needs, each read, the
+[repository permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+Secrets and Dependabot secrets for the repository's own, Actions to list its
+environments, Environments for their secrets, and Pages for the site. A token
+without one gets a 403, which writes no row of what it refused and is asked
+again a day later.
 
 <Aside type="tip" title="Unavailable is not an error">
   Anything the token cannot see is recorded as unavailable and skipped. A
