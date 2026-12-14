@@ -267,19 +267,28 @@ func (b Branches) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			if err := json.Unmarshal(raw, &inv); err != nil {
 				continue
 			}
-			points = append(points, inv.points(repo, now, day)...)
-			if repo.Fork || inv.Tags == nil {
-				continue
-			}
-			points = append(points, tagPoints(repo, inv.URL, inv.Tags.Nodes)...)
-			if b.morePages(inv.Tags) {
-				more, err := b.moreTags(ctx, c, repo, inv.URL, inv.Tags.PageInfo.EndCursor)
-				points = append(points, more...)
-				failed = errors.Join(failed, err)
-			}
+			got, err := b.repoPoints(ctx, c, repo, &inv, now, day)
+			points = append(points, got...)
+			failed = errors.Join(failed, err)
 		}
 	}
 	return points, failed
+}
+
+// repoPoints renders one repository's alias as its branch rows and, for a
+// repository that is not a fork, its tag rows, paging the tags on where the
+// walk wants more than the batch read.
+func (b Branches) repoPoints(ctx context.Context, c *ghapi.Client, repo Repo, inv *branchInventory, now, day time.Time) ([]sink.Point, error) {
+	points := inv.points(repo, now, day)
+	if repo.Fork || inv.Tags == nil {
+		return points, nil
+	}
+	points = append(points, tagPoints(repo, inv.URL, inv.Tags.Nodes)...)
+	if !b.morePages(inv.Tags) {
+		return points, nil
+	}
+	more, err := b.moreTags(ctx, c, repo, inv.URL, inv.Tags.PageInfo.EndCursor)
+	return append(points, more...), err
 }
 
 // branchQuery asks every repository of the batch for its branches, and each

@@ -57,8 +57,8 @@ func githubRootedPage(path string) string {
 // withURL writes the row's page onto its fields and writes nothing when there
 // is no page. It returns the map so it can wrap a field literal where the
 // point is built, rather than forcing a variable on every collector.
-func withURL(fields map[string]any, url string) map[string]any {
-	setNonEmpty(fields, "url", url)
+func withURL(fields map[string]any, page string) map[string]any {
+	setNonEmpty(fields, "url", page)
 	return fields
 }
 

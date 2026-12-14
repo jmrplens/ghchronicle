@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -262,6 +263,19 @@ func TestBranchesDateEveryTagOfARepositoryThatIsNotAFork(t *testing.T) {
 		t.Errorf("the tags are not asked newest first: %s", q)
 	}
 
+	checkTagRows(t, points)
+	checkTagDates(t, points)
+
+	// The branch rows are untouched by the tags beside them.
+	if got := len(only(t, points, "gh_branch")); got != 2 {
+		t.Errorf("got %d branch rows, want one per repository", got)
+	}
+}
+
+// checkTagRows: one row per tag that names a commit, all of them of the
+// repository that is not a fork.
+func checkTagRows(t *testing.T, points []sink.Point) {
+	t.Helper()
 	tags := only(t, points, "gh_tag")
 	// Seven tags, three of which name no commit: a tag of a tree, a tag of a
 	// blob and a tag of a tag.
@@ -286,6 +300,12 @@ func TestBranchesDateEveryTagOfARepositoryThatIsNotAFork(t *testing.T) {
 			t.Errorf("%s dated in %s, want UTC", p.Tags["tag"], p.Time.Location())
 		}
 	}
+}
+
+// checkTagDates: an annotated tag at its tagger's date, a lightweight one at
+// its commit's, and each with its release page.
+func checkTagDates(t *testing.T, points []sink.Point) {
+	t.Helper()
 
 	// An annotated tag is dated by its tagger, normalised to UTC, not by its
 	// commit, which was made seven minutes earlier.
@@ -324,11 +344,6 @@ func TestBranchesDateEveryTagOfARepositoryThatIsNotAFork(t *testing.T) {
 	if slash.Fields["url"] != "https://github.com/jmrplens/ghchronicle/releases/tag/release/1.0" {
 		t.Errorf("url = %v", slash.Fields["url"])
 	}
-
-	// The branch rows are untouched by the tags beside them.
-	if got := len(only(t, points, "gh_branch")); got != 2 {
-		t.Errorf("got %d branch rows, want one per repository", got)
-	}
 }
 
 func TestEscapedSegmentsKeepATagNameOnePath(t *testing.T) {
@@ -338,8 +353,8 @@ func TestEscapedSegmentsKeepATagNameOnePath(t *testing.T) {
 		t.Errorf("url = %s, want %s", got, want)
 	}
 	// No url to build on means no url at all, never a relative one.
-	if got := pageURL("", append([]string{"releases", "tag"}, escapedSegments("v1")...)...); got != "" {
-		t.Errorf("url without a repository = %q", got)
+	if bare := pageURL("", append([]string{"releases", "tag"}, escapedSegments("v1")...)...); bare != "" {
+		t.Errorf("url without a repository = %q", bare)
 	}
 }
 
@@ -399,7 +414,7 @@ func tagPage(from, n int, more bool) map[string]any {
 	}
 	return map[string]any{
 		"totalCount": 130,
-		"pageInfo":   map[string]any{"hasNextPage": more, "endCursor": fmt.Sprint(from + n)},
+		"pageInfo":   map[string]any{"hasNextPage": more, "endCursor": strconv.Itoa(from + n)},
 		"nodes":      nodes,
 	}
 }
@@ -463,8 +478,8 @@ func TestABackfillPagesTheTagsOfARepositoryPastAHundred(t *testing.T) {
 	bounded := &commitPagesAsked{}
 	serve(f, bounded)
 	since := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := (Branches{Repos: []Repo{testRepo}, Walk: Walk{Pages: -1, Since: since}}).Collect(ctx(t), f.Client, testNow); err != nil {
-		t.Fatal(err)
+	if _, boundedErr := (Branches{Repos: []Repo{testRepo}, Walk: Walk{Pages: -1, Since: since}}).Collect(ctx(t), f.Client, testNow); boundedErr != nil {
+		t.Fatal(boundedErr)
 	}
 	if bounded.String() != "" {
 		t.Errorf("the newest hundred already reach back before %s, yet the walk paged %q", since, bounded)
