@@ -319,12 +319,12 @@ por eso son una instantánea y no una serie.
 
 ## Estrellas y forks
 
-| Medida          | Fechado                                                         | Etiquetas | Campos                                                   |
-| --------------- | --------------------------------------------------------------- | --------- | -------------------------------------------------------- |
-| `gh_star`       | fechado, cuando se dio la estrella                              | `user`    | `starred`, `url`, `user_url`                             |
-| `gh_star_day`   | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC |           | `stars`                                                  |
-| `gh_star_given` | fechado                                                         | `user`    | `stars`, `repo_stars`, `repo_language`, `url`, `repo_id` |
-| `gh_fork`       | fechado, cuando se creó el fork                                 | `by`      | `forks`, `stars`, `seconds_to_push`, `advanced`, `url`   |
+| Medida          | Fechado                                                         | Etiquetas | Campos                                                                     |
+| --------------- | --------------------------------------------------------------- | --------- | -------------------------------------------------------------------------- |
+| `gh_star`       | fechado, cuando se dio la estrella                              | `user`    | `starred`, `url`, `user_url`                                               |
+| `gh_star_day`   | fechado, un punto por día: el día del Pacífico, a las 00:00 UTC |           | `stars`                                                                    |
+| `gh_star_given` | fechado                                                         | `user`    | `stars`, `repo_stars`, `repo_language`, `url`, `repo_id`                   |
+| `gh_fork`       | fechado, cuando se creó el fork                                 | `by`      | `forks`, `stars`, `listed`, `hidden`, `seconds_to_push`, `advanced`, `url` |
 
 `gh_star_day` son las estrellas que ganó un repositorio cada día, leídas del
 [historial de estrellas](https://docs.github.com/es/rest/activity/starring#get-repository-star-history)
@@ -400,6 +400,40 @@ creó el fork: es esa fecha restada de ahora, menos `seconds_to_push`, y lo
 calcula la consulta. Guardado, era un día más cada día escrito sobre una fila
 fechada años antes, así que decía "cuándo corrió la pasada" y no algo del fork,
 y cada reescritura costaba un fichero en la partición del propio fork.
+
+Una fila de fork dice si GitHub sigue contando el fork, porque la lista que lee
+una pasada y la cuenta de GitHub no coinciden. La lista REST de forks de GitHub
+nombra también los forks de cuentas que GitHub oculta, y la lista de GraphQL,
+que es la que sigue la cuenta de GitHub, no: medido el 2026-12-14, la lista REST
+de jmrplens/phonometry tenía 34 forks donde GraphQL y su cuenta tenían 25, y
+cada uno de más era de una cuenta que responde 404, spam entre ellas. Y un fork
+borrado después de leerse conservaba su fila: en seis repositorios las filas
+guardadas estaban 22 por encima de las cuentas de GitHub. Así que `hidden` es
+verdadero en un fork que REST lista y GraphQL no, y se escribe donde la lista de
+GraphQL del repositorio se leyó entera; `listed` es verdadero en todo fork que
+tiene cualquiera de las dos listas, y falso, escrito una vez, en un fork que el
+fichero de estado recuerda (`fork_lists`) y que una lectura de la lista REST
+hasta el final ya no encuentra; y `forks` vale 1 solo en un fork listado y no
+oculto, 0 en los demás. Los dos son estados actuales en una fila fechada cuando
+se hizo el fork, la excepción que `gh_star_given` hace con `repo_language` y
+`repo_stars`: ningún almacén salvo SQL podría unir una fila fechada ahora a una
+fechada antes, y la curva tiene que combinar la fecha de cada fork con si se
+sigue contando. Un cambio reescribe una fila.
+
+Los paneles que cuentan forks cuentan esos, y la cuenta puede quedar uno o dos
+por debajo de la de GitHub, que cuenta también forks que ninguna lista enseña.
+Un fork borrado antes de la 2.12.0 no estaba en ninguna lectura con la que
+comparar, así que su fila conserva `forks` 1 y ningún `listed`: los paneles SQL
+y Elasticsearch, que piden `listed` verdadero, lo dejan fuera, y Graphite, que
+solo puede sumar `forks`, lo sigue contando (`-migrate` lo anota como
+`2.12.0/gh_fork/forks`). Un fork cuyo dueño renombró la cuenta se lista con el
+nombre nuevo y tiene una fila con él; la fila con el nombre viejo, que
+`gh_fork.by` tiene entonces al lado, se escribe como desaparecida en la
+siguiente lectura entera. Un borrado solo lo ve un proceso cuyo fichero de
+estado ya tenía el fork, lo que el del Action hace solo si se guarda en caché, y
+no en un repositorio de más de los 500 forks del recorrido, cuya lista nunca se
+lee hasta el final: allí ningún fork se escribe como desaparecido y ninguno se
+recuerda.
 
 ## Repositorios
 

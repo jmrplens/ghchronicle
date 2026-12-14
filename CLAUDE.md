@@ -97,10 +97,18 @@ in the past, where each move would rewrite history: the stars of the
 repository an outbound item went to are `gh_upstream_repo`, stamped now, beside
 `gh_external_contribution`, dated when the item closed; a release's downloads
 are `gh_release`, stamped now, and its publication `gh_release_published`.
-One exception is deliberate: a starred repository's language and stars ride
-on the star's row as the fields `repo_language` and `repo_stars`, because no
-store but SQL could join a row stamped now onto a star, and they are only as
-fresh as the last read of that star, which each pass makes of the newest 500.
+Two exceptions are deliberate, and the rule that decides them is that a panel
+must combine an item's own date with its current state, which no store but SQL
+could do by joining a row stamped now onto the dated one. A starred
+repository's language and stars ride on the star's row as the fields
+`repo_language` and `repo_stars`, only as fresh as the last read of that star,
+which each pass makes of the newest 500. A fork's `stars`, `listed`, `hidden`
+and `forks` ride on `gh_fork`, dated when the fork was made, because the forks
+curve counts each fork at its date only while GitHub still counts it: `forks`
+is 1 only for a fork the last whole read of the REST list still held (`listed`)
+and GraphQL's list, which GitHub's count follows, also holds (not `hidden`),
+and 0 since 2.12.0 for the rest, a `Value` entry (`2.12.0/gh_fork/forks`). A
+panel that asks only what is true now reads a snapshot and gets no exception.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample

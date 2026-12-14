@@ -1335,3 +1335,49 @@ func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
 		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
 	}
 }
+
+// TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent: a fork of an
+// account GitHub hides keeps its line, a fork made, and its series in the
+// exporter carries hidden="true" so a panel can leave it out, while a counted
+// fork's series gains no label at all. A row that says a fork is gone is no
+// fork made: Loki sends nothing for it.
+func TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent(t *testing.T) {
+	at := time.Now().Add(-time.Minute)
+	fork := func(by string, fields map[string]any) Point {
+		return Point{
+			Measurement: "gh_fork",
+			Tags:        map[string]string{"by": by, "full_name": "o/r", "owner": "o", "repo": "r"},
+			Fields:      fields, Time: at,
+		}
+	}
+	counted := fork("alice", map[string]any{"forks": 1, "listed": true, "hidden": false})
+	hidden := fork("mallory", map[string]any{"forks": 0, "listed": true, "hidden": true})
+	gone := fork("erin", map[string]any{"forks": 0, "listed": false, "hidden": false})
+
+	gauges, _ := NewReducer().Reduce([]Point{counted, hidden})
+	labels := map[string]bool{}
+	for _, g := range gauges {
+		labels[g.Tags["hidden"]] = true
+	}
+	if len(gauges) != 2 || !labels[""] || !labels["true"] {
+		t.Errorf("a counted and a hidden fork reduced to %v, want one series unmarked and one hidden=\"true\"", gauges)
+	}
+
+	rec, url := newLokiRecorder(t, 0)
+	written, err := NewLoki(url, "", nil, 0, 0, 0).Write(context.Background(), []Point{counted, hidden, gone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written != 2 {
+		t.Errorf("wrote %d lines for a counted, a hidden and a gone fork, want the two forks made", written)
+	}
+	for _, push := range rec.pushes {
+		for _, s := range push.Streams {
+			for _, v := range s.Values {
+				if strings.Contains(v[1], "erin") {
+					t.Errorf("a gone fork was sent as a fork made: %s", v[1])
+				}
+			}
+		}
+	}
+}

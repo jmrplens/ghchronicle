@@ -2579,7 +2579,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus the curve starts the day the exporter did.",
+          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. Only the forks GitHub counts: a fork since deleted, or one of an account GitHub hides, stays in the store with `listed` false or `hidden` true and is not in the curve, which can sit one or two below GitHub's count, since that also counts forks no list shows. Archived repositories the filter sets aside are not here. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus the curve starts the day the exporter did.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -8157,7 +8157,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Dated when each fork was created, which the fork count on a repository never says. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date.",
+          "description": "Dated when each fork was created, which the fork count on a repository never says, and only the forks GitHub counts. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -8209,7 +8209,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "(sum by (full_name, repo) (increase(github_forks_seen_total{repo=~\"$repo\"}[$__interval]))) and on (full_name, repo) topk(8, (sum by (full_name, repo) (increase(github_forks_seen_total{repo=~\"$repo\"}[$__range] @ end()))) \u003e 0) or label_replace(sum((sum by (full_name, repo) (increase(github_forks_seen_total{repo=~\"$repo\"}[$__interval]))) unless on (full_name, repo) topk(8, (sum by (full_name, repo) (increase(github_forks_seen_total{repo=~\"$repo\"}[$__range] @ end()))) \u003e 0)) \u003e 0, \"repo\", \"other\", \"\", \"\")",
+              "expr": "(sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",repo=~\"$repo\"}[$__interval]))) and on (full_name, repo) topk(8, (sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",repo=~\"$repo\"}[$__range] @ end()))) \u003e 0) or label_replace(sum((sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",repo=~\"$repo\"}[$__interval]))) unless on (full_name, repo) topk(8, (sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",repo=~\"$repo\"}[$__range] @ end()))) \u003e 0)) \u003e 0, \"repo\", \"other\", \"\", \"\")",
               "instant": false,
               "interval": "1d",
               "legendFormat": "{{repo}}",
@@ -8222,7 +8222,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Prometheus keeps no forker and no fork's own date, so this is per repository, with no By or Forked column: forks seen over the range, the share ever pushed to, and on average how long after the fork its last push came, which is negative for a fork nobody has pushed to at all: GitHub gives such a fork the parent's own last push, which usually predates it, and two thirds of the forks measured here are that. How long a fork has been idle is the row's own date subtracted from now, which only the two SQL stores can do. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Prometheus keeps no forker and no fork's own date, so this is per repository, with no By or Forked column: forks seen over the range, the share ever pushed to, and on average how long after the fork its last push came, which is negative for a fork nobody has pushed to at all: GitHub gives such a fork the parent's own last push, which usually predates it, and two thirds of the forks measured here are that. How long a fork has been idle is the row's own date subtracted from now, which only the two SQL stores can do. In Prometheus each item is dated by the sweep that first saw it, counted from the moment the exporter started, not by its own date. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -8376,7 +8376,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "sum by (full_name, repo) (increase(github_forks_seen_total{repo=~\"$repo\"}[$__range]))",
+              "expr": "sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",repo=~\"$repo\"}[$__range]))",
               "format": "table",
               "instant": true,
               "range": false,

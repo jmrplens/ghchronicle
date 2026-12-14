@@ -16,5 +16,14 @@
     "created_at": "@DAYS_AGO_41@T10:00:00Z",
     "pushed_at": "@DAYS_AGO_41@T10:00:30Z",
     "stargazers_count": 0
+  },
+  {
+    "id": 2003,
+    "full_name": "mallory/hello-world",
+    "html_url": "https://github.com/mallory/hello-world",
+    "owner": {"login": "mallory", "id": 103},
+    "created_at": "@DAYS_AGO_20@T10:00:00Z",
+    "pushed_at": "@DAYS_AGO_20@T10:00:05Z",
+    "stargazers_count": 0
   }
 ]

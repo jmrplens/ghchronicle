@@ -290,7 +290,14 @@ var promRules = map[string]rule{
 	"gh_commit":                 {mode: count, as: "gh_commits", keep: []string{"owner", "repo", "full_name", "author", "signature"}, labels: []string{"gate"}},
 	"gh_repo_activity":          {mode: count, as: "gh_repo_activities", keep: []string{"owner", "repo", "full_name", "activity"}},
 	"gh_code_scanning_analysis": {mode: count, as: "gh_code_scanning_analyses", keep: []string{"owner", "repo", "full_name", "tool"}},
-	"gh_fork":                   {mode: count, as: "gh_forks_seen", keep: []string{"owner", "repo", "full_name"}, absentIsZero: []string{"advanced"}},
+	// A fork of an account GitHub hides is listed by REST and not counted by
+	// GitHub: marked, so a panel can leave it out, and nothing else gains a
+	// label. A fork deleted stays counted by the exporter that saw it, which
+	// cannot take a count back.
+	"gh_fork": {
+		mode: count, as: "gh_forks_seen", keep: []string{"owner", "repo", "full_name"},
+		flags: []string{"hidden"}, absentIsZero: []string{"advanced"},
+	},
 	// The language is kept because "Languages starred" groups by it, and
 	// without it the grouping was one series with no label, which the bar
 	// chart refused. It is bounded by the languages GitHub recognizes, a

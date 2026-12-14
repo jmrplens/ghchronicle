@@ -300,8 +300,15 @@ repositorios recogidos y 79 de los 17 archivados.
 Los forks en el tiempo son también un recuento acumulado en InfluxDB y
 PostgreSQL, desde `gh_fork`, cada fork con la fecha en que se hizo, así que
 también se remontan más allá del día en que arrancó el colector en vez de
-empezar en la primera instantánea. Los otros tres dibujan el número de forks
-que leyó cada pasada, desde el día en que arrancó el colector o el exportador. Las dos
+empezar en la primera instantánea. Cuenta los forks que cuenta GitHub, las filas
+con `listed` verdadero y sin `hidden`: un fork borrado después, o uno de una
+cuenta que GitHub oculta, conserva su fila y sale de la curva, que puede quedar
+uno o dos por debajo de la cuenta de GitHub, porque esa cuenta también forks que
+ninguna lista enseña. Antes de la 2.12.0 contaba cada fila de fork escrita, 22
+por encima de las cuentas de GitHub en seis repositorios el 2026-12-14. Forks
+gained over time y la tabla Forks cuentan los mismos forks. Los otros tres
+dibujan el número de forks que leyó cada pasada, desde el día en que arrancó el
+colector o el exportador. Las dos
 curvas se dibujan hasta los dos bordes del rango: un recuento acumulado sobre
 filas fechadas solo tiene punto donde hay fila, así que una curva de forks sobre
 un mes tranquilo era una línea del primer fork al último y nada a los lados, lo

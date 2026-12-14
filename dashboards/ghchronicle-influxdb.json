@@ -2259,7 +2259,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. Only the forks GitHub counts: a fork since deleted, or one of an account GitHub hides, stays in the store with `listed` false or `hidden` true and is not in the curve, which can sit one or two below GitHub's count, since that also counts forks no list shows. Archived repositories the filter sets aside are not here. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2312,7 +2312,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote})) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
+              "rawSql": "SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1 GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
               "refId": "A"
             }
           ],
@@ -8165,7 +8165,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Dated when each fork was created, which the fork count on a repository never says. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
+          "description": "Dated when each fork was created, which the fork count on a repository never says, and only the forks GitHub counts. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -8216,7 +8216,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(1) AS v, SUM(SUM(1)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(1) AS v, SUM(SUM(1)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -8225,7 +8225,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -8339,7 +8339,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT by AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) ORDER BY time DESC, full_name, 1 LIMIT 25",
+              "rawSql": "SELECT by AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks = 1 ORDER BY time DESC, full_name, 1 LIMIT 25",
               "refId": "A"
             }
           ],

@@ -38,7 +38,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
 		" FROM gh_milestone WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
-	forks := topRepoSeries("gh_fork", "1", "forks", RF)
+	forks := topRepoSeries("gh_fork", "1", "forks", RF+" AND "+forkCounted)
 	// Idle is computed rather than stored: the row is dated when the fork was
 	// created and `seconds_to_push` says how long after that its last push
 	// came, so the time since that push is the row's own age less that. The
@@ -48,11 +48,14 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 	forkTbl := `SELECT by AS "By", time AS "Forked", repo AS "Repository",` +
 		` advanced AS "` + planningPushedTo + `", ` + forkIdle + `,` +
 		` url AS "Link"` +
-		" FROM gh_fork WHERE $__timeFilter(time) AND " + RF + " ORDER BY time DESC, full_name, 1 LIMIT 25"
+		" FROM gh_fork WHERE $__timeFilter(time) AND " + RF + " AND " + forkCounted +
+		" ORDER BY time DESC, full_name, 1 LIMIT 25"
 	// seconds_to_answer is a field only once a discussion has been answered:
 	// InfluxDB creates the column on first write, and naming it before then
 	// fails the whole query. Same reason the milestone due date is not shown.
 	lb, ms, fk := "gh_label", "gh_milestone", "gh_fork"
+	// The forks GitHub counts, as Elasticsearch filters them.
+	const esForkCounted = "listed:true AND forks:1"
 
 	labelsGR, labelsGRtf := gTbl(rowsOf(fmt.Sprintf(
 		`limit(sortByMaxima(keepLastValue(%s)), 25)`, rp(lb, "used"),
@@ -94,7 +97,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		{"advanced", planningPushedTo},
 		{"seconds_to_push", planningPushedAfter},
 		{"url", "Link"},
-	}, []string{ESF})
+	}, []string{ESF, esForkCounted})
 	return []Panel{
 		panel("table", "Labels", box{W: 12, H: 8, X: 0, Y: 0}, []Target{sqlT(labels)}, &P{
 			Prom: func() []Target {
@@ -153,21 +156,24 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		}),
 		panel("timeseries", "Forks gained over time", box{W: 12, H: 8, X: 0, Y: 8}, []Target{sqlTS(forks)}, &P{
 			Prom: []Target{daily(promOtherOverTime(fmt.Sprintf(
-				"sum by (full_name, repo) (increase(github_forks_seen_total{%s}[1d]))", PF,
+				"sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",%s}[1d]))", PF,
 			), "full_name, repo", "repo"), "{{repo}}")},
 			Opts:    mergeOpts(Opts{"bars": true, "stack": true}, dayBins),
 			SQLOpts: seriesOpts,
 			Desc: "Dated when each fork was created, which the fork count on a repository " +
-				"never says. The eight repositories that gained the most in the range are " +
-				"named; the rest are `other`. " + bucketFollowsRange,
+				"never says, and only the forks GitHub counts. The eight repositories that " +
+				"gained the most in the range are named; the rest are `other`. " + bucketFollowsRange,
 			PromDesc: sinceStart,
-			GR:       []Target{grq(grOther(topSeriesKept, perRepoBucket(nonNull(rp(fk, "forks")), fk)))},
-			ES:       []Target{b.esDaily(fk, b.mCount(), "repo", "", []string{ESF}, "")},
-			ESDesc:   esUnfolded(esDailyTerms, "repositories", "series"),
+			GRDesc: "Graphite cannot filter on a field and adds up `forks`, which is 0 on a " +
+				"fork GitHub does not count; a fork deleted before 2.12.0 was never read " +
+				"again and still counts 1.",
+			GR:     []Target{grq(grOther(topSeriesKept, perRepoBucket(nonNull(rp(fk, "forks")), fk)))},
+			ES:     []Target{b.esDaily(fk, b.mCount(), "repo", "", []string{ESF, esForkCounted}, "")},
+			ESDesc: esUnfolded(esDailyTerms, "repositories", "series"),
 		}),
 		panel("table", "Forks", box{W: 12, H: 8, X: 12, Y: 8}, []Target{sqlT(forkTbl)}, &P{
 			Prom: []Target{
-				promTbl(fmt.Sprintf("sum by (full_name, repo) (increase(github_forks_seen_total{%s}[$__range]))", PF), "A"),
+				promTbl(fmt.Sprintf("sum by (full_name, repo) (increase(github_forks_seen_total{hidden!=\"true\",%s}[$__range]))", PF), "A"),
 				promTbl(fmt.Sprintf("avg by (full_name, repo) (github_forks_seen_advanced_mean{%s})", PF), "B"),
 				promTbl(fmt.Sprintf("avg by (full_name, repo) (github_forks_seen_seconds_to_push_mean{%s})", PF), "C"),
 			},
@@ -178,7 +184,9 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 
 			// The count ahead of the share of it that was pushed to.
 			PromAt: map[string]string{"Forks": planningPushedTo},
-			Desc: "The forks of these repositories forked in the range. Whether a " +
+			Desc: "The forks GitHub counts of these repositories, forked in the range; " +
+				"the store keeps the deleted ones and those of hidden accounts with " +
+				"`listed` false or `hidden` true. Whether a " +
 				"fork was ever pushed to separates a derivative from a bookmark, " +
 				"which most forks are. Idle is the time since that push, counted from the " +
 				"row's own date, so it is right when the panel is drawn rather than when the " +
@@ -204,7 +212,9 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 			ESOver: []any{unitOf(planningPushedAfter, "s", 110)},
 			GR:     forkGR, GRTF: forkGRtf,
 			GRDesc: "Graphite names each row forker and repository from the path and keeps one " +
-				"number per row, so whether it was pushed to is missing. It cannot " +
+				"number per row, so whether it was pushed to is missing, and so is whether " +
+				"GitHub counts the fork: a deleted one and one of a hidden account are " +
+				"listed too. It cannot " +
 				"subtract the row's own date from now either, so the column is how long " +
 				"after the fork its last push came, which is negative for a fork nobody has " +
 				"pushed to: those inherit the parent's last push. " + grRows,

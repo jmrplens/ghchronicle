@@ -29,6 +29,12 @@ type Repo struct {
 	// hasDiscussionsEnabled false, so asking them was a third of the daily
 	// GraphQL spend for two hundred and eighteen bytes each.
 	HasDiscussions bool
+	// Forks is the fork count the same listing carries, which GitHub keeps
+	// as it counts its forks: hidden accounts' forks and deleted ones are not
+	// in it. Only a repository with one, or with forks remembered from an
+	// earlier pass, is asked for its fork list: on 2026-12-14 eight of the
+	// 73 repositories collected had a fork.
+	Forks int
 	// CreatedAt is when the repository was created, read from the same
 	// listing. For a fork it is when the account forked it, before which
 	// nothing in it is the account's work: see Commits.Author.

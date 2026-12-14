@@ -250,10 +250,15 @@ type Runner struct {
 	// the log needs to say so.
 	said map[string]bool
 
-	// forkOverflow is every repository the forks batch of this sweep found
-	// holding more forks than the hundred it reads, which the REST walk then
-	// takes as it did before the batch. Rebuilt by every forks batch.
-	forkOverflow map[string]bool
+	// forkCounted is the fork list GraphQL served of each repository the
+	// forks batch of this pass answered for, by heldKey. Rebuilt by every
+	// forks batch, so a repository the batch could not ask this pass is not
+	// judged on the strength of the last.
+	forkCounted map[string]collect.ForkCount
+	// forkTried is every repository this process has asked for its forks,
+	// by heldKey, which bounds forksOwed to one attempt a process for a
+	// repository that keeps failing.
+	forkTried map[string]bool
 
 	// late is the actions pass after a stop that is under way, and nil in any
 	// other pass: see latePass.
@@ -1440,8 +1445,10 @@ func (r *Runner) familyBatch(ctx context.Context, family string, now time.Time) 
 		// what it asks for is the last commit against each path.
 		return collect.PolicyFiles{Repos: r.repos}.Collect(ctx, r.API, now)
 	case "stars", "forks":
-		// The newest hundred of every repository already walked, in one
-		// query per ten; the REST walks below take the rest.
+		// For stars the newest hundred of every repository already walked,
+		// in one query per ten, and the REST walks below take the rest; for
+		// forks GraphQL's list of every repository with forks, which the
+		// walks below compare the REST list with.
 		return r.audience(ctx, family, now)
 	}
 	return nil, nil
@@ -1455,10 +1462,11 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		return collect.RepoCore{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
 	case "stars", "forks":
 		// The REST walks: a repository's whole stargazer list the first time
-		// it is seen, the forks of a fresh install, and every backfill. The
-		// batch above reads the newest hundred of both otherwise. Stars also
-		// reads every repository's daily star history here, batched or not,
-		// because that is where the dated star counts come from.
+		// it is seen and on every backfill, the batch above reading the
+		// newest hundred otherwise, and every fork list, which only REST
+		// reads whole. Stars also reads every repository's daily star history
+		// here, batched or not, because that is where the dated star counts
+		// come from.
 		return r.audienceWalk(ctx, family, repo, now)
 	case "commits":
 		return r.commitHistory(ctx, repo, now)
@@ -2856,7 +2864,7 @@ func (r *Runner) Serve(ctx context.Context) error {
 // and the hourly ones every 69. Half a tick absorbs any such lateness and
 // still cannot let a family run a tick before its interval.
 func (r *Runner) due(family string, every time.Duration, now time.Time) bool {
-	return r.State.Due(family, every-r.slack(), now)
+	return r.State.Due(family, every-r.slack(), now) || family == "forks" && r.forksOwed()
 }
 
 // slack is half a tick: how early a sweep may find an interval elapsed.

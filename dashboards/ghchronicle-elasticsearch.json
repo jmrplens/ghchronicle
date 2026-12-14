@@ -3738,7 +3738,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch the curve is the daily fork count as collected, so it starts the day the collector did: one series per repository, its largest reading of each bucket, stacked so the top of the stack is the total.",
+          "description": "The fork count as it climbed, a running count of the forks each dated when it was made, so it reaches back to the first fork rather than to the day the collector started, and holds its last value to the end of the range. Only the forks GitHub counts: a fork since deleted, or one of an account GitHub hides, stays in the store with `listed` false or `hidden` true and is not in the curve, which can sit one or two below GitHub's count, since that also counts forks no list shows. Archived repositories the filter sets aside are not here. One point is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch the curve is the daily fork count as collected, so it starts the day the collector did: one series per repository, its largest reading of each bucket, stacked so the top of the stack is the total.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -13176,7 +13176,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "Dated when each fork was created, which the fork count on a repository never says. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch each of the first fifty repositories is a series of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
+          "description": "Dated when each fork was created, which the fork count on a repository never says, and only the forks GitHub counts. The eight repositories that gained the most in the range are named; the rest are `other`. One bar is one bucket, and the bucket widens with the range: a hundredth of it, rounded as Grafana rounds an interval and never under a day, which is a day up to a range of seven hundred days and a week from there. In Elasticsearch each of the first fifty repositories is a series of its own and there is no other: a terms aggregation answers the repositories it keeps and nothing about the rest, so there is no remainder to fold.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -13268,7 +13268,7 @@
                   "type": "count"
                 }
               ],
-              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene}",
+              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:true AND forks:1",
               "refId": "A",
               "timeField": "@timestamp"
             }
@@ -13278,7 +13278,7 @@
         },
         {
           "datasource": "${DS_ELASTICSEARCH}",
-          "description": "The forks of these repositories forked in the range. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word.",
+          "description": "The forks GitHub counts of these repositories, forked in the range; the store keeps the deleted ones and those of hidden accounts with `listed` false or `hidden` true. Whether a fork was ever pushed to separates a derivative from a bookmark, which most forks are. Idle is the time since that push, counted from the row's own date, so it is right when the panel is drawn rather than when the last sweep ran. Elasticsearch lists the documents themselves and cannot subtract the row's own date from now, so in place of Idle the column is how long after the fork its last push came. A negative is a fork nobody has pushed to, which inherits the parent's own last push and is most of them; Pushed to says the same thing as a word.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -13418,7 +13418,7 @@
                   "type": "raw_data"
                 }
               ],
-              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene}",
+              "query": "_index:ghchronicle-gh_fork AND repo.keyword:${repo:lucene} AND listed:true AND forks:1",
               "refId": "A",
               "timeField": "@timestamp"
             }

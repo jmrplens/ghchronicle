@@ -724,6 +724,12 @@ func (p *Progress) Restore(s *State) {
 		for key, runs := range p.Learned.HeldRuns {
 			holdIn(s.HeldRuns, key, runs)
 		}
+		// What the stopped walk read of each repository's forks, so that a
+		// fork it saw is still remembered when a later read finds it gone.
+		if s.ForkLists == nil {
+			s.ForkLists = map[string]collect.ForkList{}
+		}
+		maps.Copy(s.ForkLists, p.Learned.ForkLists)
 		if p.Learned.LastNotified.After(s.LastNotified) {
 			s.LastNotified = p.Learned.LastNotified
 		}

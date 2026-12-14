@@ -1081,8 +1081,16 @@ func accountForkPages(t *testing.T, f *fixtureServer, sizes map[string]int) {
 			accountEmptyList(w, r)
 			return
 		}
-		_, _ = w.Write(repeat(t, "forks.json", "", n, nil))
+		_, _ = w.Write(repeat(t, "forks.json", "", n, forkNamed(r.URL.Query().Get("page"))))
 	})
+}
+
+// forkNamed gives each repeated fork a name of its own, as GitHub's list
+// does: rows of one name are one fork.
+func forkNamed(page string) func(i int, row map[string]any) {
+	return func(i int, row map[string]any) {
+		row["full_name"] = fmt.Sprintf("u%s-%d/hello-world", page, i)
+	}
 }
 
 // The fork walk reads full pages of a hundred until a short or empty one,
@@ -1132,7 +1140,7 @@ func TestForksTellAMissingListFromABrokenOne(t *testing.T) {
 	f = newFixtureServer(t)
 	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "1" {
-			_, _ = w.Write(repeat(t, "forks.json", "", 100, nil))
+			_, _ = w.Write(repeat(t, "forks.json", "", 100, forkNamed("1")))
 			return
 		}
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -1154,9 +1162,10 @@ func TestForksTellAMissingListFromABrokenOne(t *testing.T) {
 // fork to it and no verdict on whether it advanced.
 func TestForkNeverPushedHasNoPushFields(t *testing.T) {
 	t.Parallel()
-	rows := []forkRow{{FullName: "carol/hello-world", CreatedAt: testNow.Add(-time.Hour), HTMLURL: "https://github.com/carol/hello-world"}}
-	rows[0].Owner.Login = "carol"
-	p := forkPoints(rows, testRepo)[0]
+	p := forkPoint(ForkSeen{
+		FullName: "carol/hello-world", By: "carol", CreatedAt: testNow.Add(-time.Hour),
+		URL: "https://github.com/carol/hello-world",
+	}, testRepo, true)
 	if hasField(p, "seconds_to_push") || hasField(p, "advanced") {
 		t.Errorf("a fork never pushed = %v", p.Fields)
 	}

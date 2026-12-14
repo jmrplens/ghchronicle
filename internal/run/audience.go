@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/collect"
@@ -10,20 +11,133 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// audience is the batched half of the stars and forks families: the newest
-// hundred of the list for every repository already walked, one GraphQL point
-// per ten repositories instead of one REST round trip per repository. Nothing
-// on a backfill, which walks the REST lists page by page.
+// audience is the batched half of the stars and forks families. For stars it
+// is the newest hundred of the list for every repository already walked, one
+// GraphQL point per ten repositories instead of one REST round trip per
+// repository, and nothing on a backfill, which walks the REST lists page by
+// page. For forks it is GraphQL's list of every repository asked, which is the
+// list GitHub's count follows, kept for the walks to compare the REST list
+// with; it writes nothing itself.
 func (r *Runner) audience(ctx context.Context, family string, now time.Time) ([]sink.Point, error) {
-	a := collect.Audience{Repos: r.batchedRepos(family), Stars: family == "stars", Forks: family == "forks"}
 	if family == "forks" {
-		// Rebuilt by every forks batch, so a repository that fell back under
-		// a hundred forks stops being walked, and one the batch could not
-		// ask this sweep is not walked on the strength of the last.
-		r.forkOverflow = map[string]bool{}
-		a.Overflow = func(repo collect.Repo) { r.forkOverflow[repo.FullName] = true }
+		r.forkCounted = map[string]collect.ForkCount{}
+		a := collect.Audience{Repos: r.forkRepos(), Forks: true, Counted: func(repo collect.Repo, list collect.ForkCount) {
+			r.forkCounted[heldKey(repo)] = list
+		}}
+		return a.Collect(ctx, r.API, now)
 	}
-	return a.Collect(ctx, r.API, now)
+	return collect.Audience{Repos: r.batchedRepos(family), Stars: true}.Collect(ctx, r.API, now)
+}
+
+// forkRepos is the repositories the forks family asks about: every one whose
+// listing counts a fork, and every one with forks remembered, so that the
+// deletion of a repository's last fork is still seen. On 2026-12-14 that was
+// eight of the 73 repositories collected, one GraphQL point a pass where the
+// batch asked all 73 for seven.
+func (r *Runner) forkRepos() []collect.Repo {
+	var repos []collect.Repo
+	for _, repo := range r.repos {
+		if r.asksForks(repo) {
+			repos = append(repos, repo)
+		}
+	}
+	return repos
+}
+
+// asksForks reports whether the forks family asks about repo.
+func (r *Runner) asksForks(repo collect.Repo) bool {
+	if repo.Forks > 0 {
+		return true
+	}
+	_, remembered := r.forkList(repo)
+	return remembered
+}
+
+// forkList is what the state file remembers of a repository's forks. Kept
+// under its name before its id was known, it moves under the id first, so a
+// rename after that does not leave it behind.
+func (r *Runner) forkList(repo collect.Repo) (collect.ForkList, bool) {
+	if r.State.ForkLists == nil {
+		r.State.ForkLists = map[string]collect.ForkList{}
+	}
+	key := heldKey(repo)
+	if byName, ok := r.State.ForkLists[repo.FullName]; ok && key != repo.FullName {
+		delete(r.State.ForkLists, repo.FullName)
+		r.State.ForkLists[key] = byName
+	}
+	list, ok := r.State.ForkLists[key]
+	return list, ok
+}
+
+// forksOwed reports whether a repository the forks family asks about has no
+// fork list on record and has not been asked by this process, which makes the
+// family due whatever its cadence: the first sweep after upgrading, and a
+// repository newly collected or newly forked, write listed at once rather
+// than at the next turn of twelve hours. Until a fork row carries listed, the
+// SQL panels, which count only listed forks, leave it out.
+func (r *Runner) forksOwed() bool {
+	for _, repo := range r.repos {
+		if repo.Forks == 0 || r.forkTried[heldKey(repo)] {
+			continue
+		}
+		if _, remembered := r.forkList(repo); !remembered {
+			return true
+		}
+	}
+	return false
+}
+
+// forks is the per-repository half of the forks family: the REST list read
+// beside what the batch read of GraphQL's, every fork either holds written
+// with whether GitHub counts it, and the forks remembered that neither holds
+// written once as gone.
+//
+// A repository the batch did not answer for writes nothing: a fork row
+// without hidden would take the field out of its Elasticsearch document. When
+// the batch failed it has been counted already, against every repository or
+// as the one thing that failed, so it is not counted again here; when it did
+// not, the repository answered null, which is a repository gone.
+func (r *Runner) forks(ctx context.Context, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	if !r.asksForks(repo) {
+		return nil, nil
+	}
+	key := heldKey(repo)
+	if r.forkTried == nil {
+		r.forkTried = map[string]bool{}
+	}
+	r.forkTried[key] = true
+	counted, answered := r.forkCounted[key]
+	if !answered {
+		return nil, nil
+	}
+	list, _ := r.forkList(repo)
+	pass, err := collect.Forks{Walk: r.walk(), Counted: &counted, Memory: list.Forks}.Read(ctx, r.API, repo, now)
+	if err != nil {
+		// The memory stays as it was: a list read in part says nothing of a
+		// fork it does not hold.
+		return pass.Points, err
+	}
+	// Kept at once, since remembering a fork claims nothing about a store.
+	r.State.ForkLists[key] = collect.ForkList{Read: now, Forks: pass.Memory}
+	if len(pass.Gone) > 0 {
+		// A fork written as gone leaves the memory only once every sink took
+		// that row, so one a sink refused is written as gone again.
+		gone := pass.Gone
+		r.later(repo.FullName, func() { r.forgetForks(key, gone) })
+	}
+	return pass.Points, nil
+}
+
+// forgetForks takes the named forks out of a repository's memory.
+func (r *Runner) forgetForks(key string, names []string) {
+	list, ok := r.State.ForkLists[key]
+	if !ok {
+		return
+	}
+	list.Forks = slices.DeleteFunc(slices.Clone(list.Forks), func(f collect.ForkSeen) bool {
+		return slices.Contains(names, f.FullName)
+	})
+	r.State.ForkLists[key] = list
 }
 
 // audienceWalk is the per-repository half of the same two families: the REST
@@ -39,14 +153,11 @@ func (r *Runner) audience(ctx context.Context, family string, now time.Time) ([]
 // anyone who can read the repository, and it costs one request a sweep, most
 // of them a 304 that GitHub does not charge.
 func (r *Runner) audienceWalk(ctx context.Context, family string, repo collect.Repo, now time.Time) ([]sink.Point, error) {
+	if family == "forks" {
+		return r.forks(ctx, repo, now)
+	}
 	// Asked once, before the walk: MarkSeen below changes the answer.
 	rest := r.walksInREST(family, repo)
-	if family == "forks" {
-		if !rest {
-			return nil, nil
-		}
-		return collect.Forks{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
-	}
 	var list []sink.Point
 	var listErr error
 	if rest {
@@ -128,34 +239,22 @@ func rateLimited(err error) bool {
 	return limited
 }
 
-// walksInREST reports whether this sweep reads a repository's star or fork
-// list page by page through REST rather than in the batch, which only serves
-// the newest hundred: a backfill always, and for stars a backfill reads every
-// page of every list, recorded or not; for stars, a repository whose full
-// walk of the list has not come back yet, which is read whole once, and again
-// after a first walk that failed; for forks, the first sweep of a
-// fresh install, which is the one time a repository with more than a hundred
-// forks has rows the batch would never reach, and any repository the batch
-// of this sweep found holding more than that hundred, whose older forks the
-// walk keeps refreshing as it did before the batch.
+// walksInREST reports whether this sweep reads a repository's star list page
+// by page through REST rather than in the batch, which only serves the newest
+// hundred: a backfill always, since it reads every page of every list,
+// recorded or not; and a repository whose full walk of the list has not come
+// back yet, which is read whole once, and again after a first walk that
+// failed. The forks family reads every fork list through REST and asks this
+// nothing.
 func (r *Runner) walksInREST(family string, repo collect.Repo) bool {
 	if r.Backfill {
 		return true
 	}
-	switch family {
-	case "stars":
-		return r.State.FirstSight(repo.FullName)
-	case "forks":
-		_, ran := r.State.LastRun[family]
-		return !ran || r.forkOverflow[repo.FullName]
-	}
-	return false
+	return family == "stars" && r.State.FirstSight(repo.FullName)
 }
 
-// batchedRepos is the repositories the batch of family serves this sweep:
-// every one whose list the REST walk is not reading. Decided before the
-// batch runs, so the overflow it reports adds a walk without taking a
-// repository out of it.
+// batchedRepos is the repositories the stars batch serves this sweep: every
+// one whose list the REST walk is not reading.
 func (r *Runner) batchedRepos(family string) []collect.Repo {
 	var repos []collect.Repo
 	for _, repo := range r.repos {
@@ -168,21 +267,29 @@ func (r *Runner) batchedRepos(family string) []collect.Repo {
 
 // batched reports how many repositories a failed batch of family took with
 // it: every one of them for a family that collects nowhere else, the ones
-// the batch was serving for stars and forks, and none for a family whose
-// per-repository part reads the same thing again. It is what collectFamily
-// counts as failed when the batch fails, so a sweep in which the batch was
-// the whole family is left unmarked the way a family that failed on every
-// repository is.
+// the batch was serving for stars, every one this pass covers for forks, and
+// none for a family whose per-repository part reads the same thing again. It
+// is what collectFamily counts as failed when the batch fails, so a sweep in
+// which the batch was the whole family is left unmarked the way a family that
+// failed on every repository is.
 //
 // Stars still counts the repositories it served although each of them also
 // has its daily history read, because the names of their newest stars are
 // what the batch reads and nothing else does; a history that then fails for
 // one of them is kept from counting it twice by audienceWalk.
+//
+// Forks counts every repository the pass covers, not only the ones it asks:
+// without the batch no repository writes a fork row, and the ones not asked
+// had nothing to write, so a batch that answered for none is a pass that did
+// nothing, which is how it read before the batch asked only the repositories
+// with forks.
 func (r *Runner) batched(family string) int {
 	switch {
 	case batchOnlyFamilies[family]:
 		return len(r.repos)
-	case family == "stars" || family == "forks":
+	case family == "forks":
+		return r.reposToCover(family)
+	case family == "stars":
 		return len(r.batchedRepos(family))
 	}
 	return 0
