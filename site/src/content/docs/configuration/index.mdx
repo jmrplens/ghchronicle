@@ -127,7 +127,7 @@ The reserve is scaled per bucket; see [rate limits](/ghchronicle/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Eighteen things, and deleting the file costs a different one for each:
+Twenty-two things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -184,6 +184,14 @@ Eighteen things, and deleting the file costs a different one for each:
   whole inbox.
 - `last_event`, the newest event the feed had. Without it empty reads the whole
   feed.
+- `accepted_answers`, the node ids of the account's accepted discussion
+  answers as the last whole read of that list named them. Each one a later
+  whole read no longer names is asked for by id, and written with `answers` 0
+  if its acceptance was taken back. Nothing is recorded until every sink took
+  the rows, or a sink has refused them for a day, which marks the family
+  whatever that sink says, as it does every mark a pass holds back. Without it
+  an answer taken back before the next whole read, once older than the newest
+  hundred comments, stays an answer in the stores.
 - `coauthored`, the Pair Extraordinaire count the `achievements` family has
   settled, the last UTC day it covers, the version of the rule it was counted
   by and the day the whole history was last walked. Each pass walks only the
@@ -225,6 +233,19 @@ Eighteen things, and deleting the file costs a different one for each:
   name it has now and how it was found. A rename the listing found is what
   keeps an `exclude` entry naming the old name excluding the repository, with
   a warning naming both names. Without it such an entry no longer excludes it.
+- `account_ids`, the GitHub id of the configured account and of each
+  configured organization, which the start of every process holds GitHub's
+  answer to (see [`targets`](/ghchronicle/configuration/targets/)). Without it
+  a login GitHub renamed meanwhile refuses the start rather than being
+  followed, and one GitHub gave another account is not caught.
+- `accounts_seen`, every other account a row named in a login field, by its
+  id, with its login and the day it was last seen, forgotten after 180 days
+  unseen. It is what says such an account was renamed. Without it only the
+  warning of a rename is lost, until the account is seen twice.
+- `account_renames`, every rename of the configured account or of a
+  configured organization the start found, which `-migrate` removes the old
+  login's doubled rows by. Without it the rows both logins hold stay until
+  removed by hand.
 - `held_runs`, the workflow runs waiting for approval, by the id of their
   repository, each with when it was created. A run is held as soon as a pass
   finds it waiting, and let go once every sink took the row of how it
@@ -258,7 +279,7 @@ Eighteen things, and deleting the file costs a different one for each:
   looks like one that never held the old shape, so nothing reads its history
   back until a `-backfill -families` of the families the refill named does.
 
-Eight of the eighteen cost only quota, because what is collected again is keyed by
+Eight of the twenty-two cost only quota, because what is collected again is keyed by
 measurement, tags and timestamp and overwrites what is already stored.
 `last_head` loses something: the dependency changes between the head it held and
 the next one are read from a range that nothing can name once the head is gone.
@@ -271,7 +292,12 @@ list before a read keeps it again, and its row says open for good. So does
 still waiting for its job listing, has no row once it has left the newest page.
 So do `fork_lists` and `package_tags`: a fork deleted while the file is gone is
 never written gone, and a container version whose tags all left it keeps them
-on its row.
+on its row. So does `accepted_answers`: an answer whose acceptance is taken
+back while the file is gone, once it is older than the newest hundred comments,
+stays an answer in the stores. So do the account marks: without `account_ids`
+a login GitHub gave another account is not caught, without `accounts_seen`
+another account's rename is not warned of, and without `account_renames` the
+rows both logins of the account hold stay.
 `repo_ids` and `renames` cost what a rename cost before they were kept: a
 repository renamed while the file is gone is read as a new one under its new
 name, its marks left under the old, and an `exclude` entry naming the old name
@@ -290,7 +316,7 @@ keeps what another process recorded of the stores since it read it, so two
 runs that overlap, a `-once` from cron across a `-migrate -yes`, do not undo
 each other's records of the stores.
 
-A run with `-card-only` writes none of the eighteen. Its points reach [the
+A run with `-card-only` writes none of the twenty-two. Its points reach [the
 card](/ghchronicle/card/) and no store, so a mark it left behind would make the
 next collection skip a family, or narrow a read, whose data went into a picture
 and nowhere else. It reads the file as any other run does.

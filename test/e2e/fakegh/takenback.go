@@ -14,6 +14,16 @@ import (
 // the accepted one.
 const TakenBack = "18283966"
 
+// AnswerTakenBack and AnswerDeleted are the two node ids the fake answers
+// when asked comments by id: an answer taken back past the newest comments,
+// which it serves as no longer the answer, and one it serves nowhere. A state
+// file that remembers both as accepted answers, beside the two the list
+// names, is what asks for them.
+const (
+	AnswerTakenBack = "DC_kwDO7600001"
+	AnswerDeleted   = "DC_kwDO7600002"
+)
+
 // TakenBackOverlay is a fixture directory for New's overlays in which the
 // maintainer of fosrl/pangolin#118 has taken back the answer they accepted:
 // the account's comments list TakenBack as not the answer, on a thread no

@@ -362,9 +362,9 @@ Una familia a la que aún no le toca sencillamente no aparece.
 
 <Aside
   type="tip"
-  title="Borrar el fichero de estado cuesta cuota, y diez cosas más"
+  title="Borrar el fichero de estado cuesta cuota, y catorce cosas más"
 >
-  Recuerda dieciocho cosas, y ocho de ellas solo cuestan cuota cuando se van: lo
+  Recuerda veintidós cosas, y ocho de ellas solo cuestan cuota cuando se van: lo
   que se vuelve a recoger se indexa por medida, etiquetas y marca de tiempo y
   sobrescribe. `last_head` es el commit desde el que arrancaba cada diff de
   dependencias, y sin él la pasada siguiente tiene la fotografía y no el diff.
@@ -388,10 +388,14 @@ Una familia a la que aún no le toca sencillamente no aparece.
   desaparecido, y los paneles de forks lo siguen contando. `package_tags` guarda
   las versiones de contenedor escritas con un tag: una de la que se van todos
   sus tags, o que se borra, mientras falta el fichero conserva en su fila los
-  tags que llevaba. `account_ids` es el id de cada login configurado: sin él un
-  login que GitHub renombró entretanto impide arrancar en vez de seguirse, y uno
-  que dio a otra cuenta no se detecta. `accounts_seen` es cada otra cuenta que
-  nombraron las filas, por id, y cuesta solo el aviso de un renombrado.
+  tags que llevaba. `accepted_answers` son las respuestas aceptadas en
+  discusiones listadas por última vez: una cuya aceptación se retira mientras
+  falta el fichero, una vez más antigua que los cien comentarios más recientes,
+  sigue siendo respuesta en los almacenes. `account_ids` es el id de cada login
+  configurado: sin él un login que GitHub renombró entretanto impide arrancar en
+  vez de seguirse, y uno que dio a otra cuenta no se detecta. `accounts_seen` es
+  cada otra cuenta que nombraron las filas, por id, y cuesta solo el aviso de un
+  renombrado.
   `account_renames` son los renombrados de la propia cuenta: sin ellos las filas
   que tienen los dos logins se quedan hasta quitarlas a mano. Ver [el fichero de
   estado](/ghchronicle/es/configuration/#state_file). El fichero de caché que

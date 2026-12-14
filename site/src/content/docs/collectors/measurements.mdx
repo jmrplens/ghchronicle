@@ -1653,7 +1653,12 @@ hundred newest comments. The account's accepted answers are then read on
 their own, the newest five hundred on a sweep and all of them in a backfill,
 so a comment accepted as the answer after it left that hundred is still
 written with `answers` 1 on the next sweep. A comment both reads return
-is written once. Both carry `private`, whether the repository the comment was
+is written once. An answer whose acceptance is taken back leaves that list, so
+the state file keeps the ids of the accepted answers the last whole read of it
+named, and each one the next whole read no longer names is asked for by id: a
+comment that is no longer the answer is written again at its own instant with
+`answers` 0, and one GitHub no longer serves, deleted or out of the token's
+sight, is left as it was. Both carry `private`, whether the repository the comment was
 left in is private, for the reason `gh_external_contribution` does: `own` does
 not say it, since the account's own repositories can be private or public and
 an organisation's are not the account's own at all.

@@ -298,6 +298,11 @@ var graphQL = []struct{ marker, fixture string }{
 	// ago, and the review comment left on the open pull request later that
 	// morning.
 	{"fragment moved on Repository", "graphql_moved.json"},
+	// The accepted answers the outbound family remembers and the list no
+	// longer names, asked by id. Only a state file seeded with such ids asks
+	// it: the comment AnswerTakenBack, its answer taken back, and
+	// AnswerDeleted, which GitHub serves nowhere, in that order.
+	{"nodes(ids:", "graphql_discussion_nodes.json"},
 	// The accepted answers are the comments connection filtered, so the
 	// filter is the marker, and it has to come before the connection's.
 	{"onlyAnswers: true", "graphql_discussion_answers.json"},

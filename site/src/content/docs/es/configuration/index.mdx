@@ -131,7 +131,7 @@ La reserva se escala por cubo; ver [límites de la API](/ghchronicle/es/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Dieciocho cosas, y borrar el fichero cuesta una distinta por cada una:
+Veintidós cosas, y borrar el fichero cuesta una distinta por cada una:
 
 - `last_run`, cuándo corrió cada familia por última vez. Sin él todas las
   familias vencen a la vez, así que la pasada siguiente es completa, salvo que
@@ -193,6 +193,15 @@ Dieciocho cosas, y borrar el fichero cuesta una distinta por cada una:
   el buzón entero.
 - `last_event`, el evento más reciente que tenía el feed. Sin él vacío lee el
   feed entero.
+- `accepted_answers`, los ids de nodo de las respuestas aceptadas de la cuenta
+  en discusiones, tal como las nombró la última lectura completa de esa lista.
+  Cada una que una lectura completa posterior ya no nombra se pide por su id, y
+  se escribe con `answers` a 0 si se retiró su aceptación. No se registra nada
+  hasta que todos los destinos aceptan las filas, o hasta que un destino lleva
+  un día rechazándolas, que marca la familia diga lo que diga ese destino, como
+  hace con cada marca que una pasada retiene. Sin él una respuesta retirada
+  antes de la siguiente lectura completa, una vez más antigua que los cien
+  comentarios más recientes, sigue siendo respuesta en los almacenes.
 - `coauthored`, el recuento de Pair Extraordinaire que la familia
   `achievements` ha dado por cerrado, el último día UTC que cubre, la versión de
   la regla con la que se contó y el día en que se recorrió entero el historial
@@ -239,6 +248,19 @@ Dieciocho cosas, y borrar el fichero cuesta una distinta por cada una:
   listado es lo que hace que una entrada de `exclude` que nombra el nombre
   antiguo siga excluyendo el repositorio, con un aviso que nombra los dos. Sin
   él esa entrada deja de excluirlo.
+- `account_ids`, el id de GitHub de la cuenta configurada y de cada
+  organización configurada, con el que el arranque de cada proceso compara la
+  respuesta de GitHub (ver [`targets`](/ghchronicle/es/configuration/targets/)).
+  Sin él un login que GitHub renombró entretanto impide arrancar en vez de
+  seguirse, y uno que GitHub dio a otra cuenta no se detecta.
+- `accounts_seen`, cada otra cuenta que una fila nombró en un campo de login,
+  por su id, con su login y el día en que se vio por última vez, olvidada tras
+  180 días sin verse. Es lo que dice que esa cuenta se renombró. Sin él solo se
+  pierde el aviso de un renombrado, hasta que la cuenta se ve dos veces.
+- `account_renames`, cada renombrado de la cuenta configurada o de una
+  organización configurada que encontró el arranque, por el que `-migrate`
+  quita las filas duplicadas del login antiguo. Sin él las filas que tienen los
+  dos logins se quedan hasta quitarlas a mano.
 - `held_runs`, las ejecuciones de workflow que esperan aprobación, por el id de
   su repositorio, cada una con cuándo se creó. Una ejecución se retiene en
   cuanto una pasada la encuentra esperando, y se suelta cuando todos los
@@ -276,7 +298,7 @@ Dieciocho cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Ocho de las dieciocho cuestan solo cuota, porque lo que se vuelve a recoger se
+Ocho de las veintidós cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -291,7 +313,13 @@ esperar mientras el fichero no estaba, o un fallo que aún esperaba su listado
 de jobs, no tiene fila una vez fuera de la página más nueva. También
 `fork_lists` y `package_tags`: un fork borrado mientras el fichero no está nunca
 se escribe como desaparecido, y una versión de contenedor de la que se fueron
-todos sus tags los conserva en su fila. `repo_ids` y `renames`
+todos sus tags los conserva en su fila. También `accepted_answers`: una
+respuesta cuya aceptación se retira mientras el fichero no está, una vez más
+antigua que los cien comentarios más recientes, sigue siendo respuesta en los
+almacenes. También las marcas de las cuentas: sin `account_ids` no se detecta
+un login que GitHub dio a otra cuenta, sin `accounts_seen` no se avisa del
+renombrado de otra cuenta, y sin `account_renames` se quedan las filas que
+tienen los dos logins de la cuenta. `repo_ids` y `renames`
 cuestan lo que costaba un renombrado antes de guardarse: un repositorio
 renombrado mientras el fichero no está se lee como uno nuevo con su nombre
 nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
@@ -311,7 +339,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las dieciocho. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las veintidós. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

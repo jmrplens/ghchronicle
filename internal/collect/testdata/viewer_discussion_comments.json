@@ -10,6 +10,7 @@
         },
         "nodes": [
           {
+            "id": "DC_kwDO9876543",
             "createdAt": "2024-04-02T01:00:00Z",
             "isAnswer": false,
             "upvoteCount": 1,
@@ -44,6 +45,7 @@
             }
           },
           {
+            "id": "DC_kwDO18200001",
             "createdAt": "2026-08-19T09:00:00Z",
             "isAnswer": false,
             "upvoteCount": 0,
@@ -72,6 +74,7 @@
             }
           },
           {
+            "id": "DC_kwDO18283966",
             "createdAt": "2026-09-05T10:00:00Z",
             "isAnswer": true,
             "upvoteCount": 3,

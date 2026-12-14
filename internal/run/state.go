@@ -20,9 +20,9 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Eighteen things, and deleting the file costs a different thing for each of
-// them. Eight of the eighteen cost only rate limit, because what is collected
-// again overwrites what is already stored. last_head loses something: the
+// Twenty-two things, and deleting the file costs a different thing for each
+// of them. Eight of the twenty-two cost only rate limit, because what is
+// collected again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
 // repository only an inbox thread named, once the thread has gone, is found
@@ -38,8 +38,13 @@ import (
 // answer, once it has left the newest page of its listing, is never asked
 // about again. So does package_tags: a container version whose tags all
 // leave it, or that is deleted, while the file is gone keeps on its row the
-// tags it last carried. repo_ids and renames cost what a rename cost before
-// they were kept: a repository renamed while the file is gone is read under
+// tags it last carried. So does accepted_answers: an accepted answer taken
+// back while the file is gone, once it has left the newest hundred comments,
+// stays an answer in the stores. So do the account marks: without
+// account_ids a login GitHub gave another account is not caught, without
+// accounts_seen another account's rename is not warned of, and without
+// account_renames the rows both logins of the account hold stay. repo_ids
+// and renames cost what a rename cost before they were kept: a repository renamed while the file is gone is read under
 // its new name as a new one, its marks left under the old name, and an
 // exclude entry naming the old name no longer excludes it.
 //
@@ -91,6 +96,10 @@ import (
 //   - last_notified: where the inbox window was cut. Zero asks for the whole
 //     inbox.
 //   - last_event: the newest event the feed had. Empty reads the whole feed.
+//   - accepted_answers: the node ids of the account's accepted discussion
+//     answers the last whole walk of that list named, so that one a later
+//     walk no longer names is asked by id and written as no answer if its
+//     acceptance was taken back. See collect.AcceptedAnswers.
 //   - coauthored: the Pair Extraordinaire count and the last day it covers,
 //     so the achievements family walks the pull requests merged since instead
 //     of the account's whole history. Absent walks the whole history.
@@ -186,6 +195,14 @@ type State struct {
 	// LastEvent is the id of the newest event the feed had, which is the page
 	// the next sweep stops at. Empty reads the whole feed.
 	LastEvent string `json:"last_event,omitempty"`
+	// AcceptedAnswers is the node ids of the account's accepted discussion
+	// answers as the last whole walk of the list read them, which is what
+	// an answer taken back is found by: see collect.AcceptedAnswers. It is
+	// the account's, not a repository's, so a rename leaves it as it is.
+	// Here and not in the cache file because an id forgotten is a row no
+	// later pass rewrites. Empty, which is what an older state file reads
+	// as, asks nothing and is filled by the next whole walk.
+	AcceptedAnswers []string `json:"accepted_answers,omitempty"`
 	// Coauthored is the co-authored pull request count as far as the
 	// achievements family has settled it. Zero, which is what an older state
 	// file reads as, is a count made by no rule, and the next pass walks the

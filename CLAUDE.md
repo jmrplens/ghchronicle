@@ -584,7 +584,11 @@ error's as it always was, and a refusal by the schema, which names no type, is
 NOT_FOUND or FORBIDDEN beside the others' data (`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
 most of its names are somebody else's and a few of each batch can be gone, and
 halves only on an error that names no alias, where `aliasBatch` asks such a
-batch again one name at a time. A query that pages nothing
+batch again one name at a time. The accepted answers taken back
+(`collect.AcceptedAnswers`) take the same shape without aliases: one
+`nodes(ids:)` query of 25, whose NOT_FOUND or FORBIDDEN at a comment's index
+is read beside the others' data, halved down to one on `collect.askedTooMuch`
+or on a NOT_FOUND or FORBIDDEN at no index of its own. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,
@@ -793,7 +797,7 @@ out of every failure count.
 **A family is marked, and its marks move, only once every sink took its rows.**
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
-event and inbox thread, the advisory read marks) is a
+event and inbox thread, the advisory read marks, the accepted answers) is a
 claim that a store holds what the wider read would have found. A deployment list
 walked whole with its statuses (`deployments_read`) is one more. Kept before the
 rows were written, a sink that refused them left the next pass reading the

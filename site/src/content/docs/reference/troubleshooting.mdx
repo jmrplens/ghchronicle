@@ -343,9 +343,9 @@ A family that is not due yet simply does not appear.
 
 <Aside
   type="tip"
-  title="Deleting the state file costs quota, and ten things more"
+  title="Deleting the state file costs quota, and fourteen things more"
 >
-  It remembers eighteen things, and eight of them cost only quota when they go:
+  It remembers twenty-two things, and eight of them cost only quota when they go:
   what is collected again is keyed by measurement, tags and timestamp and
   overwrites. `last_head` is the commit each dependency diff started from, and
   without it the next sweep has the photograph and no diff. `reported` holds
@@ -367,6 +367,9 @@ A family that is not due yet simply does not appear.
   gone, and the fork panels keep counting it. `package_tags` holds the container
   versions written with a tag: one whose tags all leave it, or that is deleted,
   while the file is gone keeps on its row the tags it last carried.
+  `accepted_answers` are the accepted discussion answers last listed: one whose
+  acceptance is taken back while the file is gone, once older than the newest
+  hundred comments, stays an answer in the stores.
   `account_ids` is the id of each configured login: without it a login GitHub
   renamed meanwhile refuses the start rather than being followed, and one it
   gave another account is not caught. `accounts_seen` is every other account

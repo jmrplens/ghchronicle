@@ -184,9 +184,10 @@ dónde llega y lo que cuesta.
 
 <Aside type="caution" title="Conserva el fichero de estado">
   `state_file` es lo que recuerda por dónde iba cada familia, y
-  [dentro viven dieciocho cosas](/ghchronicle/es/configuration/#state_file). Bórralo
-  y la siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y nada más
-  en ocho de las dieciocho. Las otras diez son el commit desde el que arranca
+  [dentro viven veintidós cosas](/ghchronicle/es/configuration/#state_file).
+  Bórralo y la siguiente pasada lo recoge todo otra vez, lo que cuesta cuota y
+  nada más en ocho de las veintidós. Las otras catorce son el commit desde el que
+  arranca
   cada diff de dependencias, cuyos cambios del hueco no se vuelven a recoger; los
   repositorios que solo nombró un hilo de la bandeja que ya no está; qué commits
   se escribieron, cuyo último mes se escribe entonces otra vez; las alertas de
@@ -198,7 +199,13 @@ dónde llega y lo que cuesta.
   cerrada en el hueco no recibe fila; los forks listados la última vez, de modo
   que uno borrado en el hueco nunca se escribe como desaparecido; las versiones
   de contenedor escritas con un tag, de modo que una de la que se van todos sus
-  tags en el hueco los conserva en su fila; y lo que el
+  tags en el hueco los conserva en su fila; las respuestas aceptadas en
+  discusiones listadas por última vez, de modo que una cuya aceptación se retira
+  en el hueco sigue siendo respuesta una vez más antigua que los cien
+  comentarios más recientes; el id de cada login configurado, el de cada otra
+  cuenta que nombraron las filas y los renombrados de la propia cuenta, sin los
+  que un login que GitHub dio a otra cuenta no se detecta, un renombrado no se
+  avisa y las filas que tienen los dos logins se quedan; y lo que el
   fichero registra de cada almacén, entre ello una relectura que una migración
   aún debe, que entonces nada vuelve a leer.
 </Aside>

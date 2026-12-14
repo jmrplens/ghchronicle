@@ -345,14 +345,16 @@ type pendingMark struct {
 // wider read would have found: a stargazer list walked whole, a star history
 // read back to its first week, the dependency head the next range starts from,
 // the day's read of the open items, the newest event and inbox thread,
-// where the advisory inbox and database were read to, and the fixes whose
-// merge or closing was settled, which the state file then forgets. Kept before the rows
-// were written, a sink that refused them, a store still starting, a wrong
-// token, left the next pass reading the narrow window past rows no store
-// holds: two -once sweeps against a store that answered 503 to the first
-// stored no gh_commit and no gh_pull_request at all, against two of each with
-// the store up. Each mark is still learned the way it was and only applied
-// later, so what a mark says is unchanged; what changed is when.
+// where the advisory inbox and database were read to, the accepted
+// discussion answers, which a later pass asks after when the list drops one,
+// and the fixes whose merge or closing was settled, which the state file then
+// forgets. Kept before the rows were written, a sink that refused them, a
+// store still starting, a wrong token, left the next pass reading the narrow
+// window past rows no store holds: two -once sweeps against a store that
+// answered 503 to the first stored no gh_commit and no gh_pull_request at
+// all, against two of each with the store up. Each mark is still learned the
+// way it was and only applied later, so what a mark says is unchanged; what
+// changed is when.
 //
 // Not every mark in State is held. commit_head, the runs whose jobs were
 // listed and the open Dependabot alerts are settled by their own rules
@@ -804,10 +806,21 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// cap of a thousand results, and the rows past it are missing with nothing
 	// failing. Said once per count: the open states are read whole on every
 	// sweep, and an account past the cap stays past it.
+	//
+	// The accepted answers the walk no longer lists are asked by id, and the
+	// ids it lists are kept for the next pass through later, as every mark
+	// that narrows a read is: see collect.AcceptedAnswers.
 	r.family(ctx, "outbound", now, func() ([]sink.Point, error) {
-		return collect.Outbound{
+		answers := &collect.AcceptedAnswers{Known: r.State.AcceptedAnswers}
+		points, err := collect.Outbound{
 			Login: user, Collected: r.collected(), Walk: r.walk(), Moved: r.outboundMoved(now), Warn: r.warnOnce,
+			Answers: answers,
 		}.Collect(ctx, r.API, now)
+		if answers.Settled {
+			ids := answers.Now
+			r.later("", func() { r.State.AcceptedAnswers = ids })
+		}
+		return points, err
 	})
 	// The whole green-squares history of every past year, for one point of
 	// GraphQL each, and the year so far as a daily snapshot. Disabled by

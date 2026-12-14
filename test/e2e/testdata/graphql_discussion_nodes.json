@@ -1,0 +1,20 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "id": "DC_kwDO7600001",
+        "createdAt": "@DAYS_AGO_80@T11:00:00Z",
+        "author": {"login": "octocat", "__typename": "User", "databaseId": 583231},
+        "url": "https://github.com/someone/else/discussions/41#discussioncomment-7600001",
+        "databaseId": 7600001,
+        "isAnswer": false,
+        "upvoteCount": 1,
+        "discussion": {"number": 41, "title": "Cross compiling for riscv64", "isAnswered": false, "category": {"name": "Q&A", "isAnswerable": true}, "repository": {"nameWithOwner": "someone/else", "databaseId": 4000001, "isPrivate": false}}
+      },
+      null
+    ]
+  },
+  "errors": [
+    {"type": "NOT_FOUND", "path": ["nodes", 1], "message": "Could not resolve to a node with the global id of 'DC_kwDO7600002'"}
+  ]
+}
