@@ -1222,6 +1222,62 @@ registro para él, también al servicio, donde hasta 2.10.0 el servicio solo le
 mandaba al almacén nuevo lo que cambiaba. Mira [solo se escribe lo que ha
 cambiado](/ghchronicle/es/sinks/#solo-se-escribe-lo-que-ha-cambiado).
 
+## A la 2.12.0
+
+### Una versión de contenedor es una fila, con todos los tags que lleva
+
+`gh_package_version` escribía una fila por cada tag de contenedor de cada
+versión, con el tag y la visibilidad del paquete en su clave. Una versión con
+los tags `v2.11.0` y `latest` eran dos filas en un mismo instante, y `latest`,
+que cada versión publicada mueve a la nueva, se quedaba en cada versión que
+había nombrado. Medido en producción el 2026-12-14: 249 filas para 185
+versiones, 64 de ellas filas `latest` y 57 de esas en una versión que ya no lo
+lleva. 2.12.0 escribe una fila por versión, fechada cuando se publicó como
+antes, con todos los tags que lleva al leerla en el campo `version_tags`,
+cuántos son en `tag_count`, y la visibilidad del paquete en
+`package_visibility`. Una versión de la que se van todos sus tags, o que se
+borra, se escribe una vez más con `tag_count` 0 y sale de Container tags
+published. `tagged_versions` en `gh_package` cuenta versiones que llevan un tag,
+donde contaba tags, y suma las versiones que el fichero de estado recuerda más
+allá de las 500 más recientes que lee una pasada. El cambio es la migración
+`2.12.0/gh_package_version/tag_visibility`, y
+`2.12.0/gh_package/tagged_versions` es una nota: mira
+[Migraciones](#migraciones).
+
+GitHub lista cada versión que sigue existiendo con exactamente los tags que
+lleva, y ninguna que haya borrado. Así que antes de volver a leer las
+versiones, cada almacén que apartó las filas antiguas escribe de vuelta cada
+fila de su copia con la forma nueva, y las dos filas de una versión se quedan
+en una con uno de sus tags; después el recorrido reescribe cada versión que
+GitHub sirve con todos sus tags. Con `migrate: auto` un arranque pone al día
+InfluxDB 3, PostgreSQL y Elasticsearch por su cuenta y vuelve a leer `profile`
+solo para las versiones: unas 33 peticiones aquí, la mayoría un 304 desde el
+fichero de caché, y las 20 páginas de versiones tardaron 8,1 segundos a mano.
+Una versión borrada antes de actualizar vuelve desde la copia con un tag y sin
+`tag_count`, así que ningún panel la lista. InfluxDB 2, Graphite, el fichero SQL
+y un almacén detrás de Telegraf no guardan copia, así que allí las versiones
+borradas no vuelven, y el plan lo dice antes de aplicar nada.
+
+Los ficheros antiguos de Graphite están dos nodos más abajo que los nuevos, y el
+plan imprime el comando que los borra en el host de Graphite:
+
+```sh
+find <storage>/whisper/github/package_version -mindepth 9 -name '*.wsp' -delete
+```
+
+Su Container tags published cuenta versiones, en una columna llamada Versions
+published, donde Tags published contaba `latest` una vez por cada versión
+publicada. Loki escribe una línea por versión con todos los tags que lleva,
+`published octocat/ghchronicle:1.2.0, latest`, y ninguna para una versión
+escrita con `tag_count` 0; una versión publicada dentro de lo que Loki aún
+acepta cuando 2.12.0 arranca por primera vez recibe una segunda línea, porque
+el texto es nuevo.
+
+Un paquete de más de 500 versiones lee las más antiguas con
+`-backfill -families profile`, que es también lo que completa su
+`tagged_versions`: hasta entonces un barrido cuenta lo que lee y lo que el
+fichero de estado recuerda.
+
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el
   historial de versiones](/ghchronicle/es/reference/changelog/).

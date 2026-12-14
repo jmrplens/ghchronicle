@@ -313,9 +313,9 @@ log:
 
 A family that is not due yet simply does not appear.
 
-> **Deleting the state file costs quota, and eight things more**
+> **Deleting the state file costs quota, and ten things more**
 >
-> It remembers fifteen things, and seven of them cost only quota when they go:
+> It remembers seventeen things, and seven of them cost only quota when they go:
 > what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
@@ -334,7 +334,9 @@ A family that is not due yet simply does not appear.
 > approval and the failures waiting for their job listing: one approved or
 > closed while the file is gone gets no row. `fork_lists` holds the forks last
 > listed of each repository: one deleted while the file is gone is never written
-> gone, and the fork panels keep counting it. See [the state
+> gone, and the fork panels keep counting it. `package_tags` holds the container
+> versions written with a tag: one whose tags all leave it, or that is deleted,
+> while the file is gone keeps on its row the tags it last carried. See [the state
 > file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
 > quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).

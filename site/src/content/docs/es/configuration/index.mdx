@@ -247,6 +247,19 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   mientras el fichero no está, una vez fuera de la página más nueva de su
   listado, no se vuelve a preguntar y no recibe fila: el listado diario de las
   ejecuciones que esperan vuelve a retener solo las que siguen esperando.
+- `fork_lists`, los forks de cada repositorio tal como los escribió la última
+  pasada que leyó su lista de forks hasta el final, por el id del repositorio,
+  para que un fork que una lectura entera posterior ya no encuentra se escriba
+  una vez como desaparecido. Sin él un fork borrado mientras el fichero no está
+  nunca se escribe como desaparecido, y los paneles de forks lo siguen
+  contando.
+- `package_tags`, cada versión de contenedor que una pasada escribió con un
+  tag que una persona puede nombrar, por paquete, con cuándo se publicó. Una
+  versión se recuerda en cuanto una pasada la escribe con tag, y se olvida
+  cuando todos los destinos aceptaron su fila con `tag_count` 0, escrita cuando
+  se fueron todos sus tags o una pasada que leyó la lista entera ya no la
+  encontró. Sin él esa versión conserva en su fila los tags que llevaba, y
+  `tagged_versions` cuenta solo lo que leyó la pasada.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -258,7 +271,7 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las quince cuestan solo cuota, porque lo que se vuelve a recoger se
+Siete de las diecisiete cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -270,7 +283,10 @@ nunca. Y
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
 dice abierta para siempre. También `held_runs`: una ejecución que dejó de
 esperar mientras el fichero no estaba, o un fallo que aún esperaba su listado
-de jobs, no tiene fila una vez fuera de la página más nueva. `repo_ids` y `renames`
+de jobs, no tiene fila una vez fuera de la página más nueva. También
+`fork_lists` y `package_tags`: un fork borrado mientras el fichero no está nunca
+se escribe como desaparecido, y una versión de contenedor de la que se fueron
+todos sus tags los conserva en su fila. `repo_ids` y `renames`
 cuestan lo que costaba un renombrado antes de guardarse: un repositorio
 renombrado mientras el fichero no está se lee como uno nuevo con su nombre
 nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
@@ -290,7 +306,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las quince. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las diecisiete. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El

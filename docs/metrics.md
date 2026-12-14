@@ -1569,7 +1569,7 @@ backfill.
 | `gh_commits_week`          | dated, the Sunday of its week                      |                                                  | `commits`, `owner_commits`                                                                                                                                                                                                                                                                |
 | `gh_commit_punchcard`      | now                                                | `weekday`, `hour`                                | `commits`                                                                                                                                                                                                                                                                                 |
 | `gh_package`               | now                                                | `package`, `type`, `visibility`                  | `versions`, `tagged_versions`, `age_days`, `days_since_update`, `url`                                                                                                                                                                                                                     |
-| `gh_package_version`       | dated, when published                              | `package`, `type`, `visibility`, `tag`           | `digest`, `published`, `url`                                                                                                                                                                                                                                                              |
+| `gh_package_version`       | dated, when published                              | `package`, `type`                                | `digest`, `published`, `url`, `version_tags`, `tag_count`, `package_visibility`                                                                                                                                                                                                           |
 | `gh_gist`                  | now                                                | `gist`, `public`                                 | `files`, `comments`, `size_bytes`, `description`, `url`, `age_days`, `days_since_update`                                                                                                                                                                                                  |
 | `gh_achievement`           | daily                                              | `achievement`                                    | `name`, `tier_number`, `tier_name`, `present`, `image`, `url`                                                                                                                                                                                                                             |
 | `gh_achievement_progress`  | daily                                              | `achievement`                                    | `name`, `count`, `tier_number`, `next_threshold`, `percent`, `page_tier`, `agrees`, `image`, `url`                                                                                                                                                                                        |
@@ -1606,13 +1606,35 @@ plan's name. No email, name or other personal string is written. A dashboard
 that draws them, the _Private side_ group, shows them to whoever can open it.
 
 `versions` on a package is the count the package element declares, with the
-walked count as the fallback. `tagged_versions` counts named releases only. It
-used to count every container tag, and about half of those are the OCI referrers
-fallback tag GitHub publishes for each attestation and signature manifest:
-`sha256-` followed by the digest the row already carries. Nobody pulls one,
-there is a fresh one on every build, and excluding them halved the count on two
-packages, from a hundred and twenty six to fifty seven on one.
-`gh_package_version` no longer writes a row for one either. A package GitHub
+walked count as the fallback. `tagged_versions` counts the versions that carry
+a tag a person can name, never the OCI referrers fallback tag GitHub publishes
+for each attestation and signature manifest: `sha256-` followed by the digest
+the row already carries. Nobody pulls one, there is a fresh one on every build,
+and leaving them out halved the count on two packages, from a hundred and
+twenty six to fifty seven on one. Up to 2.11.0 it counted tags, `latest`
+included, and only on the versions the pass read: a pass reads the newest 500
+versions of each package, so a package of 735 counted 35 in a sweep and 67 in a
+backfill. It now adds the versions the state file remembers past those 500,
+which a sweep and a backfill then agree on once a backfill has read the whole
+list.
+
+`gh_package_version` is one row per version, dated when it was published, and
+written for a version that carries a tag a person can name. Which tags point at
+a version is a value, not part of its identity: `latest` moves to each new
+release, a version tagged `1.2.0` and `latest` is one row, and `version_tags`
+holds every tag it carries when read, sorted and joined with commas, with
+`tag_count` how many. Up to 2.11.0 a row per tag stayed on every version a tag
+had named: 57 of 64 `latest` rows on 2026-12-14. `package_visibility` is the
+package's visibility as read, where the tag `visibility` was. The state file
+remembers each version written tagged (`package_tags`), so a version whose tags
+all move off it is written once more with `tag_count` 0 and no `version_tags`,
+and so is one a pass that read the whole list no longer finds, which GitHub
+deleted, with nothing but `tag_count` 0 and `package_visibility`: InfluxDB and
+PostgreSQL keep its digest and its last tags beside them, and Elasticsearch,
+which replaces a document whole, keeps neither. Both leave Container tags
+published, which lists versions with `tag_count` above 0. The Action's state
+file goes with its runner, so there a version that loses its tags keeps them on
+its row, and `tagged_versions` is what the pass read. A package GitHub
 attaches to no repository writes `(none)` in all three of the tags that name
 one, rather than leaving them out and landing in a series with no repository
 column for a query to name.

@@ -98,7 +98,7 @@ in the past, where each move would rewrite history: the stars of the
 repository an outbound item went to are `gh_upstream_repo`, stamped now, beside
 `gh_external_contribution`, dated when the item closed; a release's downloads
 are `gh_release`, stamped now, and its publication `gh_release_published`.
-Two exceptions are deliberate, and the rule that decides them is that a panel
+Three exceptions are deliberate, and the rule that decides them is that a panel
 must combine an item's own date with its current state, which no store but SQL
 could do by joining a row stamped now onto the dated one. A starred
 repository's language and stars ride on the star's row as the fields
@@ -111,8 +111,13 @@ row, and false, written once, on a fork the state file remembers that a read of
 the REST list to its end no longer holds; `hidden` is true when REST lists the
 fork and GraphQL's list, which GitHub's count follows, does not; `forks` is 1
 only for a fork listed and not hidden, and 0 since 2.12.0 for the rest, a
-`Value` entry (`2.12.0/gh_fork/forks`). A panel that asks only what is true now
-reads a snapshot and gets no exception.
+`Value` entry (`2.12.0/gh_fork/forks`). A container version's `version_tags`
+and `tag_count` ride on `gh_package_version`, dated when it was published,
+because Container tags published lists each version with the tags it carries
+now; `package_visibility` rides with them as read. A version whose tags all
+leave it, or that is deleted, is written once more with `tag_count` 0 by a
+state file that remembers it tagged (`package_tags`). A panel that asks only
+what is true now reads a snapshot and gets no exception.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample
@@ -131,7 +136,9 @@ row stays for ever. `state` on the alert rows became the field `alert_state`,
 `prerelease` is a field on `gh_release_published` because a pre-release is
 promoted in place, and since 2.6.1 whether a discussion comment is the
 accepted answer is only the `answers` field, where `is_answer` was also a
-tag. A tag moved to a field takes a new name or an existing field that says
+tag. `tag` on `gh_package_version` became the list `version_tags` in 2.12.0,
+since `latest` moves to each new version and stayed on every version it had
+named (57 of 64 `latest` rows in production). A tag moved to a field takes a new name or an existing field that says
 the same, because a store that holds the tag column refuses a field of that
 name. And an existing measurement gains fields, not tags: a tag changes every
 row's identity, and PostgreSQL keys each table on the tags it was created
@@ -721,9 +728,11 @@ then backs off, doubling up to its cadence (`backingOff`), and after a day it is
 marked whatever that sink says, so one store gone for good does not hold the
 others back. commit_head, the runs whose jobs were listed, the open
 Dependabot alerts, the advisory fixes a pass settled, the held runs it let
-go and the forks it wrote as gone keep their own stricter rules (`settleHeads`,
-`settleExpanded`, `settleAlerts`, `settleFixes`, `settleHeld`,
-`settleGoneForks`), which no day overrides. A family that reads only the newest page of
+go, the forks it wrote as gone and the container versions it wrote with
+`tag_count` 0 keep their own stricter rules (`settleHeads`, `settleExpanded`,
+`settleAlerts`, `settleFixes`, `settleHeld`, `settleGoneForks`,
+`settleVersions`), which no day overrides; `package_tags` adds a version
+written tagged at once, since that claims nothing a store lacks. A family that reads only the newest page of
 a list, or a current state, does not get back what fell off it while a store
 refused; the How it works page lists which families do.
 
@@ -999,6 +1008,12 @@ Verified, so nobody spends an afternoon on it again:
   `onlyAnswers: true` exists on github.com and in the schema of GHES 3.17, lists
   the same way and costs a point a page.
 - A draft release has `published_at` null.
+- A date on a container tag's move. A version's `updated_at` does not move when
+  a tag leaves it: 0 of the 1,695 versions of the account's 7 container
+  packages had one other than its `created_at` (2026-12-14), the versions
+  `latest` had left included. The version list is newest created first, and
+  each of the 185 tagged versions had one attestation manifest beside it, an
+  untagged version but for its `sha256-<digest>` referrer tag.
 - A completed workflow run's `updated_at` that stays put. Seven of the newest
   hundred runs of forty repositories, all created in June 2026, were moved to
   2026-12-05 and 07 with nothing else changed (why is not known: the
