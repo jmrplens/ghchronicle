@@ -2348,15 +2348,18 @@ func (r *Runner) settleFixes(delivered bool) {
 // the stores that lack it.
 func (r *Runner) notePackageTags(seen *collect.PackagesSeen) {
 	if r.State.PackageTags == nil {
-		r.State.PackageTags = map[string]map[string]time.Time{}
+		r.State.PackageTags = map[string]collect.TaggedPackage{}
 	}
-	for key, versions := range seen.Tagged {
+	for key, learned := range seen.Tagged {
 		kept := r.State.PackageTags[key]
-		if kept == nil {
-			kept = map[string]time.Time{}
-			r.State.PackageTags[key] = kept
+		if kept.Versions == nil {
+			kept.Versions = map[string]time.Time{}
 		}
-		maps.Copy(kept, versions)
+		// The repository as read now, which is what a package deleted whole
+		// is written under.
+		kept.Repo = learned.Repo
+		maps.Copy(kept.Versions, learned.Versions)
+		r.State.PackageTags[key] = kept
 	}
 	if len(seen.Untagged) == 0 {
 		return
@@ -2364,10 +2367,14 @@ func (r *Runner) notePackageTags(seen *collect.PackagesSeen) {
 	untagged := seen.Untagged
 	r.forgetVersions = func() {
 		for key, ids := range untagged {
-			for _, id := range ids {
-				delete(r.State.PackageTags[key], id)
+			kept, ok := r.State.PackageTags[key]
+			if !ok {
+				continue
 			}
-			if len(r.State.PackageTags[key]) == 0 {
+			for _, id := range ids {
+				delete(kept.Versions, id)
+			}
+			if len(kept.Versions) == 0 {
 				delete(r.State.PackageTags, key)
 			}
 		}

@@ -156,6 +156,15 @@ guarda a un día. Una retención que guarda más de 5.000 pasos de un rango, una
 hora por paso durante más de ciento veinte días o cualquier cosa más fina,
 vuelve a encajarse en bandas.
 
+Una serie guarda un valor por paso de almacenamiento, así que dos filas de una
+serie dentro de un paso son un valor, el último escrito. Las versiones de
+contenedor de un paquete son una serie desde la 2.12.0, donde antes lo era cada
+uno de sus tags, así que Container tags published cuenta
+una vez las versiones de un paquete publicadas dentro de un mismo paso: 26 de
+las 185 versiones con tag de aquí compartían día con otra de su paquete, todas
+de hace más de los ciento veinte días que se guardan a una hora, y ninguna
+compartía hora (2026-12-14).
+
 Una gráfica o una gráfica de barras que nombra sus series más activas y junta
 el resto en una llamada other hace aquí lo mismo que en los dashboards SQL: se
 nombran las más activas de todo el rango, y other es todas las series menos

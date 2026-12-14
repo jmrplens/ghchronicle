@@ -19114,7 +19114,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Every package version published in the range that carries a tag now, with every tag it carries: latest is on the version it names today, not on each version it once named. A version whose tags all left it, or that was deleted, leaves the table. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
+          "description": "Every package version published in the range that carries a tag now, with every tag it carries: latest is on the version it names today, not on each version it once named. A version whose tags all left it, or that was deleted, alone or with its package, leaves the table. Untagged versions are counted in the table above but not listed: a build that leaves fifty untagged layers would bury the releases nobody can name.",
           "fieldConfig": {
             "defaults": {
               "custom": {

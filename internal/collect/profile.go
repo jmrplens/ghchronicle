@@ -3,8 +3,10 @@ package collect
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -35,8 +37,16 @@ type Profile struct {
 	Login  string
 	Orgs   []string
 	Walk   Walk
-	Tagged map[string]map[string]time.Time
+	Tagged map[string]TaggedPackage
 	Seen   *PackagesSeen
+}
+
+// TaggedPackage is what the state file remembers of one package: the
+// repository its rows name, which a package deleted whole no longer says, and
+// every version a pass wrote carrying a tag, by id, with its created_at.
+type TaggedPackage struct {
+	Repo     string               `json:"repo,omitempty"`
+	Versions map[string]time.Time `json:"versions"`
 }
 
 // PackagesSeen is what a profile pass learned of each package's versions, by
@@ -47,12 +57,13 @@ type Profile struct {
 // it does (none of 1,695 versions measured on 2026-12-14 had an updated_at
 // other than its created_at), and an untagged version is never a row, so only
 // a memory of the versions written tagged says which to write again with
-// tag_count 0. Tagged is every version written tagged, which the runner keeps
-// at once, since that claims nothing a store lacks; Untagged is every
-// remembered version written with tag_count 0, untagged now or deleted, which
+// tag_count 0. Tagged is every version written tagged, with the repository
+// the package names, which the runner keeps at once, since that claims
+// nothing a store lacks; Untagged is every remembered version written with
+// tag_count 0, untagged now or deleted, alone or with its whole package, which
 // it forgets only once every sink took that row.
 type PackagesSeen struct {
-	Tagged   map[string]map[string]time.Time
+	Tagged   map[string]TaggedPackage
 	Untagged map[string][]string
 }
 
@@ -63,15 +74,15 @@ func PackageKey(owner, kind, name string) string {
 }
 
 // learn records what one package's walk wrote.
-func (s *PackagesSeen) learn(key string, tagged map[string]time.Time, untagged []string) {
+func (s *PackagesSeen) learn(key, repo string, tagged map[string]time.Time, untagged []string) {
 	if s == nil {
 		return
 	}
 	if len(tagged) > 0 {
 		if s.Tagged == nil {
-			s.Tagged = map[string]map[string]time.Time{}
+			s.Tagged = map[string]TaggedPackage{}
 		}
-		s.Tagged[key] = tagged
+		s.Tagged[key] = TaggedPackage{Repo: repo, Versions: tagged}
 	}
 	if len(untagged) > 0 {
 		if s.Untagged == nil {
@@ -85,21 +96,29 @@ func (p Profile) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	base := map[string]string{"user": p.Login}
 	var points []sink.Point
 
-	packages, err := p.packagePoints(ctx, c, "/user/packages", base, now)
+	// What could not be confirmed gone is handed up at the end, with every
+	// other row of the pass: see confirmGone.
+	var unconfirmed []error
+	packages, err := p.packagePoints(ctx, c, "/user/packages", base, now, &unconfirmed)
 	points = append(points, packages...)
 	if err != nil {
-		return points, err
+		return points, errors.Join(append(unconfirmed, err)...)
 	}
 	for _, org := range p.Orgs {
 		owned, orgErr := p.packagePoints(ctx, c, "/orgs/"+url.PathEscape(org)+"/packages",
-			map[string]string{"user": org}, now)
+			map[string]string{"user": org}, now, &unconfirmed)
 		points = append(points, owned...)
 		if orgErr != nil {
-			return points, orgErr
+			return points, errors.Join(append(unconfirmed, orgErr)...)
 		}
 	}
-	gists, err := gistPoints(ctx, c, base, now)
-	points = append(points, gists...)
+	rest, err := p.surfaces(ctx, c, base, now)
+	return append(points, rest...), errors.Join(append(unconfirmed, err)...)
+}
+
+// surfaces is the profile's surfaces that are not packages.
+func (p Profile) surfaces(ctx context.Context, c *ghapi.Client, base map[string]string, now time.Time) ([]sink.Point, error) {
+	points, err := gistPoints(ctx, c, base, now)
 	if err != nil {
 		return points, err
 	}
@@ -125,7 +144,13 @@ var packageKinds = []string{"container", "npm", "maven", "rubygems", "docker", "
 // namespace's packages are listed under, /user/packages for the account and
 // /orgs/{org}/packages for an organization, and every other path of a package
 // hangs from it.
-func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner string, base map[string]string, now time.Time) ([]sink.Point, error) {
+//
+// A failure to confirm whether a remembered version or package is gone is
+// added to unconfirmed and decides nothing about it, rather than ending the
+// pass: see confirmGone.
+func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner string, base map[string]string,
+	now time.Time, unconfirmed *[]error,
+) ([]sink.Point, error) {
 	var points []sink.Point
 	for _, kind := range packageKinds {
 		var pkgs []struct {
@@ -146,7 +171,9 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 			}
 			return points, err
 		}
+		listed := map[string]bool{}
 		for _, pk := range pkgs {
+			listed[PackageKey(base["user"], pk.Type, pk.Name)] = true
 			repo := ""
 			if pk.Repository != nil {
 				repo = pk.Repository.FullName
@@ -169,8 +196,13 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 			if err != nil {
 				return points, err
 			}
-			vpts, tagged, learned := renderVersions(read, p.Tagged[key], tags)
-			p.Seen.learn(key, learned.tagged, learned.untagged)
+			memory := p.Tagged[key].Versions
+			gone, err := confirmGone(ctx, c, owner, pk.Type, pk.Name, &read, memory)
+			if err != nil {
+				*unconfirmed = append(*unconfirmed, err)
+			}
+			vpts, tagged, learned := renderVersions(read, memory, gone, tags)
+			p.Seen.learn(key, repo, learned.tagged, learned.untagged)
 			fields["versions"] = read.total
 			fields["tagged_versions"] = tagged
 			points = append(points, sink.Point{
@@ -178,8 +210,113 @@ func (p Profile) packagePoints(ctx context.Context, c *ghapi.Client, owner strin
 			})
 			points = append(points, vpts...)
 		}
+		// A listing shorter than its page lists every package of the kind,
+		// so a remembered package it lacks was deleted whole, or is no longer
+		// this token's to see, which its own element says.
+		if len(pkgs) < 100 {
+			deleted, err := p.packagesGone(ctx, c, owner, base, kind, listed)
+			points = append(points, deleted...)
+			if err != nil {
+				*unconfirmed = append(*unconfirmed, err)
+			}
+		}
 	}
 	return points, nil
+}
+
+// packagesGone writes every remembered version of each package of one owner
+// and kind that a whole listing no longer names, and whose own element
+// answers 404 or 410, with tag_count 0 at its remembered instant: a package
+// deleted whole takes every version with it, and its rows would otherwise
+// list them with the tags they last carried for good. The rows name the
+// repository the memory kept, since nothing else of the package is served.
+// A package whose element still answers is decided nothing about.
+func (p Profile) packagesGone(ctx context.Context, c *ghapi.Client, owner string, base map[string]string,
+	kind string, listed map[string]bool,
+) ([]sink.Point, error) {
+	prefix := PackageKey(base["user"], kind, "")
+	var points []sink.Point
+	var errs []error
+	for _, key := range slices.Sorted(maps.Keys(p.Tagged)) {
+		name, ok := strings.CutPrefix(key, prefix)
+		if !ok || name == "" || listed[key] {
+			continue
+		}
+		var element struct{}
+		_, _, err := c.GetJSON(ctx, fmt.Sprintf("%s/%s/%s", owner, kind, url.PathEscape(name)), &element, "")
+		if !isGone(err) {
+			if err != nil && !isSkippable(err) {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		memory := p.Tagged[key]
+		tags := merge(base, fullNameTags(memory.Repo), map[string]string{"package": name, "type": kind})
+		var rows []versionRow
+		var untagged []string
+		for _, id := range slices.Sorted(maps.Keys(memory.Versions)) {
+			n, _ := strconv.ParseInt(id, 10, 64)
+			rows = append(rows, versionRow{id: n, at: memory.Versions[id]})
+			untagged = append(untagged, id)
+		}
+		p.Seen.learn(key, memory.Repo, nil, untagged)
+		points = append(points, versionPoints(rows, tags, "")...)
+	}
+	return points, errors.Join(errs...)
+}
+
+// isGone says GitHub answered 404 or 410 for an element: it does not exist,
+// which a 403 does not say.
+func isGone(err error) bool {
+	if unavailable, ok := errors.AsType[*ghapi.UnavailableError](err); ok {
+		return unavailable.Status == http.StatusNotFound || unavailable.Status == http.StatusGone
+	}
+	status, ok := errors.AsType[*ghapi.StatusError](err)
+	return ok && status.Code == http.StatusGone
+}
+
+// confirmGone asks, of each remembered version a walk that reached the end of
+// the list did not find, its own element: a 404 or 410 is a version GitHub
+// deleted, and an answer is one the walk missed, added to what it read.
+//
+// The list pages by offset, newest created first, so a version deleted from
+// an earlier page while the walk reads a later one moves every older version
+// a place up, and the one at the top of the next page is on neither: written
+// as deleted, it left "Container tags published" while GitHub still served it
+// tagged, until the next pass, and Elasticsearch, which replaces a document
+// whole, kept its row without its digest or its url. One request per version
+// a whole walk misses, which is a version deleted almost every time. A walk
+// cut short decides nothing and asks nothing. A failure to ask decides
+// nothing about that version, which is counted as remembered, and is handed
+// up.
+func confirmGone(ctx context.Context, c *ghapi.Client, owner, kind, name string, read *versionWalk,
+	memory map[string]time.Time,
+) (map[string]bool, error) {
+	if !read.ended || len(memory) == 0 {
+		return nil, nil
+	}
+	reached := map[string]bool{}
+	for _, v := range read.read {
+		reached[strconv.FormatInt(v.ID, 10)] = true
+	}
+	gone := map[string]bool{}
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(memory)) {
+		if reached[id] {
+			continue
+		}
+		var v packageVersion
+		_, _, err := c.GetJSON(ctx, fmt.Sprintf("%s/%s/%s/versions/%s", owner, kind, url.PathEscape(name), id), &v, "")
+		switch {
+		case err == nil:
+			read.read = append(read.read, v)
+		case isGone(err):
+			gone[id] = true
+		case !isSkippable(err):
+			errs = append(errs, err)
+		}
+	}
+	return gone, errors.Join(errs...)
 }
 
 // versionsOf walks a package's version list and counts its versions.
@@ -477,18 +614,19 @@ type versionRow struct {
 // row. Untagged versions are counted but not kept: a build that produced fifty
 // untagged layers would otherwise bury the releases nobody can name. A
 // remembered version that carries no tag now is written with tag_count 0, and
-// so is one the walk did not find once it reached the end of the list, which
-// GitHub deleted, at its remembered instant and with nothing but the count and
-// the package's visibility, since nothing else of it is served; a walk that
-// stopped before the end says nothing of a version it did not reach, which
-// tagged_versions counts as it was remembered, so that a sweep and a backfill
-// agree once the state file has seen the whole list.
+// so is one GitHub deleted, which gone names (see confirmGone), at its
+// remembered instant and with nothing but the count and the package's
+// visibility, since nothing else of it is served; a remembered version that
+// is neither read nor gone, past a walk that stopped before the end or not
+// confirmed either way, is counted by tagged_versions as it was remembered, so
+// that a sweep and a backfill agree once the state file has seen the whole
+// list.
 //
 // Versions of one second are one row, as a batch carries each row once: their
 // tags joined, and the digest and url of the newest id. None of 1,695
 // versions measured on 2026-12-14 shared a second with another tagged one;
 // the 460 shared seconds were an image and its attestation manifest.
-func renderVersions(read versionWalk, memory map[string]time.Time, tags map[string]string,
+func renderVersions(read versionWalk, memory map[string]time.Time, gone map[string]bool, tags map[string]string,
 ) (points []sink.Point, tagged int, learned versionsLearned) {
 	base := maps.Clone(tags)
 	visibility := base["visibility"]
@@ -518,7 +656,7 @@ func renderVersions(read versionWalk, memory map[string]time.Time, tags map[stri
 	for _, id := range slices.Sorted(maps.Keys(memory)) {
 		switch {
 		case reached[id]:
-		case read.ended:
+		case gone[id]:
 			learned.untagged = append(learned.untagged, id)
 			n, _ := strconv.ParseInt(id, 10, 64)
 			rows = append(rows, versionRow{id: n, at: memory[id]})

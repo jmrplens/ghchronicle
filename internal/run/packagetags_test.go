@@ -43,9 +43,11 @@ func TestPackageTagsAreAddedAtOnceAndForgottenOnlyOnceEverySinkTookThem(t *testi
 	r := profileRunner(t)
 	untaggedAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	deletedAt := time.Date(2025, 6, 7, 8, 9, 10, 0, time.UTC)
-	r.State.PackageTags[fakePackage] = map[string]time.Time{"90000": untaggedAt, "12345": deletedAt}
+	r.State.PackageTags[fakePackage] = collect.TaggedPackage{
+		Versions: map[string]time.Time{"90000": untaggedAt, "12345": deletedAt},
+	}
 	remembers := func(id string) bool {
-		_, ok := r.State.PackageTags[fakePackage][id]
+		_, ok := r.State.PackageTags[fakePackage].Versions[id]
 		return ok
 	}
 
@@ -108,17 +110,23 @@ func TestABackfillFillsPackageTags(t *testing.T) {
 	r.Backfill = true
 	r.Sinks = []sink.Sink{&kept{}}
 	r.accountFamilies(t.Context(), time.Now())
-	if _, ok := r.State.PackageTags[fakePackage]["90001"]; !ok {
+	if _, ok := r.State.PackageTags[fakePackage].Versions["90001"]; !ok {
 		t.Fatalf("the backfill remembered %v, want version 90001", r.State.PackageTags)
 	}
-	if _, ok := r.State.PackageTags[fakePackage]["90000"]; ok {
+	// What a package deleted whole is written under, since nothing of it is
+	// served then.
+	if got := r.State.PackageTags[fakePackage].Repo; got != fakegh.Login+"/hello-world" {
+		t.Errorf("remembered the package under %q, want the repository it names", got)
+	}
+	if _, ok := r.State.PackageTags[fakePackage].Versions["90000"]; ok {
 		t.Error("an untagged version was remembered")
 	}
 
 	resumed := decodeState(nil)
-	resumed.PackageTags[fakePackage] = map[string]time.Time{"1": time.Now()}
+	resumed.PackageTags[fakePackage] = collect.TaggedPackage{Versions: map[string]time.Time{"1": time.Now()}}
 	(&Progress{Learned: r.State}).Restore(resumed)
-	if !maps.Equal(resumed.PackageTags[fakePackage], r.State.PackageTags[fakePackage]) {
+	if got, want := resumed.PackageTags[fakePackage], r.State.PackageTags[fakePackage]; got.Repo != want.Repo ||
+		!maps.Equal(got.Versions, want.Versions) {
 		t.Errorf("restored %v, want the stopped walk's memory of the package", resumed.PackageTags)
 	}
 }

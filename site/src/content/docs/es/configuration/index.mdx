@@ -254,11 +254,11 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   nunca se escribe como desaparecido, y los paneles de forks lo siguen
   contando.
 - `package_tags`, cada versión de contenedor que una pasada escribió con un
-  tag que una persona puede nombrar, por paquete, con cuándo se publicó. Una
-  versión se recuerda en cuanto una pasada la escribe con tag, y se olvida
-  cuando todos los destinos aceptaron su fila con `tag_count` 0, escrita cuando
-  se fueron todos sus tags o una pasada que leyó la lista entera ya no la
-  encontró. Sin él esa versión conserva en su fila los tags que llevaba, y
+  tag que una persona puede nombrar, por paquete, con cuándo se publicó, y el
+  repositorio que nombra el paquete. Una versión se recuerda en cuanto una
+  pasada la escribe con tag, y se olvida cuando todos los destinos aceptaron su
+  fila con `tag_count` 0, escrita cuando se fueron todos sus tags o GitHub la
+  borró, sola o con su paquete. Sin él esa versión conserva en su fila los tags que llevaba, y
   `tagged_versions` cuenta solo lo que leyó la pasada.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las

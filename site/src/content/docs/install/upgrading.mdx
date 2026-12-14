@@ -1160,8 +1160,9 @@ and 57 of those on a version that no longer carries it. 2.12.0 writes one row
 per version, dated when it was published as before, with every tag it carries
 when read in the field `version_tags`, how many in `tag_count`, and the
 package's visibility in `package_visibility`. A version whose tags all move off
-it, or that is deleted, is written once more with `tag_count` 0 and leaves
-Container tags published. `tagged_versions` on `gh_package` counts versions
+it, or that is deleted, alone or with its package, is written once more with
+`tag_count` 0 and leaves Container tags published; a version or a package is
+taken for deleted only once its own element answers 404. `tagged_versions` on `gh_package` counts versions
 that carry a tag, where it counted tags, and adds the versions the state file
 remembers past the newest 500 a pass reads. The change is the migration
 `2.12.0/gh_package_version/tag_visibility`, and
@@ -1188,7 +1189,12 @@ find <storage>/whisper/github/package_version -mindepth 9 -name '*.wsp' -delete
 ```
 
 Its Container tags published counts versions, in a column called Versions
-published, where Tags published counted `latest` once for every release. Loki
+published, where Tags published counted `latest` once for every release. Every
+version of a package is now one series per field, where each tag was one, so
+the versions of one package published within one storage step are one value
+and count once: under `1h:120d,1d:12y`, 26 of the 185 tagged versions here
+shared a day with another of their package, all older than 120 days, and none
+shared an hour. Loki
 writes one line per version with every tag it carries,
 `published octocat/ghchronicle:1.2.0, latest`, and none for a version written
 with `tag_count` 0; a version published within what Loki still accepts when

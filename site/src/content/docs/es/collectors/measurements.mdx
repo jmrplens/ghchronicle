@@ -1346,13 +1346,26 @@ cada versión que un tag había nombrado: 57 de 64 filas `latest` el 2026-12-14.
 estaba la etiqueta `visibility`. El fichero de estado recuerda cada versión
 escrita con tag (`package_tags`), así que una versión de la que se van todos sus
 tags se escribe una vez más con `tag_count` 0 y sin `version_tags`, y también
-una que una pasada que leyó la lista entera ya no encuentra, que GitHub borró,
-sin más que `tag_count` 0 y `package_visibility`: InfluxDB y PostgreSQL guardan
-su digest y sus últimos tags al lado, y Elasticsearch, que sustituye un
-documento entero, no guarda ninguno. Las dos salen de Container tags published,
-que lista las versiones con `tag_count` mayor que 0. El fichero de estado de la
-Action se va con su runner, así que allí una versión que pierde sus tags los
-conserva en su fila, y `tagged_versions` es lo que leyó la pasada. Un
+una que una pasada que leyó la lista entera ya no encuentra y cuyo propio
+elemento responde 404, que GitHub borró, sin más que `tag_count` 0 y
+`package_visibility`: InfluxDB y PostgreSQL guardan su digest y sus últimos
+tags al lado, y Elasticsearch, que sustituye un documento entero, no guarda
+ninguno. La lista pagina por desplazamiento, así que una versión borrada
+mientras se lee empuja la siguiente fuera del recorrido, y esa, cuyo elemento
+sigue respondiendo, se escribe tal como es. Cada versión recordada de un
+paquete que un listado entero de su dueño ya no nombra, y cuyo elemento
+responde 404, se escribe igual, bajo el repositorio que el fichero de estado
+recuerda para el paquete y sin `package_visibility`. Todas salen de Container
+tags published, que lista las versiones con `tag_count` mayor que 0. Una
+organización que se quita de `targets.orgs` ya no se lee, así que sus versiones
+conservan los tags que llevaban. El fichero de estado de la Action se va con su
+runner, así que allí una versión que pierde sus tags los conserva en su fila, y
+`tagged_versions` es lo que leyó la pasada. En Graphite cada versión de un
+paquete es una serie por campo, así que las versiones de un paquete publicadas
+dentro de un mismo paso de almacenamiento son un valor, el último escrito, y
+cuentan una vez: con el esquema `1h:120d,1d:12y`, 26 de las 185 versiones con
+tag de aquí compartían día con otra de su paquete, todas de hace más de 120
+días, y ninguna compartía hora (2026-12-14). Un
 paquete que GitHub no asocia a ningún repositorio escribe `(none)` en las tres
 etiquetas que nombran uno, en vez de omitirlas y acabar en una serie sin columna
 de repositorio que una consulta pueda nombrar.

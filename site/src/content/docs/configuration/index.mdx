@@ -239,10 +239,10 @@ Fifteen things, and deleting the file costs a different one for each:
   deleted while the file is gone is never written gone, and the fork panels
   keep counting it.
 - `package_tags`, every container version a pass wrote carrying a tag a person
-  can name, by package, with when it was published. A version is remembered
-  once a pass writes it tagged, and forgotten once every sink took its row with
-  `tag_count` 0, written when its tags all left it or a pass that read the
-  whole list no longer found it. Without it such a version keeps on its row the
+  can name, by package, with when it was published, and the repository the
+  package names. A version is remembered once a pass writes it tagged, and
+  forgotten once every sink took its row with `tag_count` 0, written when its
+  tags all left it or GitHub deleted it, alone or with its package. Without it such a version keeps on its row the
   tags it last carried, and `tagged_versions` counts only what the pass read.
 - `stores`, for each store a run writes to, where it points, the release that
   first wrote it, the release that last did, the

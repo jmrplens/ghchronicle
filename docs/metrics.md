@@ -1628,13 +1628,25 @@ had named: 57 of 64 `latest` rows on 2026-12-14. `package_visibility` is the
 package's visibility as read, where the tag `visibility` was. The state file
 remembers each version written tagged (`package_tags`), so a version whose tags
 all move off it is written once more with `tag_count` 0 and no `version_tags`,
-and so is one a pass that read the whole list no longer finds, which GitHub
-deleted, with nothing but `tag_count` 0 and `package_visibility`: InfluxDB and
-PostgreSQL keep its digest and its last tags beside them, and Elasticsearch,
-which replaces a document whole, keeps neither. Both leave Container tags
-published, which lists versions with `tag_count` above 0. The Action's state
-file goes with its runner, so there a version that loses its tags keeps them on
-its row, and `tagged_versions` is what the pass read. A package GitHub
+and so is one a pass that read the whole list no longer finds and whose own
+element answers 404, which GitHub deleted, with nothing but `tag_count` 0 and
+`package_visibility`: InfluxDB and PostgreSQL keep its digest and its last tags
+beside them, and Elasticsearch, which replaces a document whole, keeps neither.
+The list pages by offset, so a version deleted while it is read moves the next
+one past the walk, and that one, whose element still answers, is written as it
+is. Every remembered version of a package a whole listing of its owner no
+longer names, and whose element answers 404, is written the same way, under
+the repository the state file remembers for the package and without
+`package_visibility`. All of them leave Container tags published, which lists
+versions with `tag_count` above 0. An organization taken out of `targets.orgs`
+is read no more, so its versions keep the tags they last carried. The Action's
+state file goes with its runner, so there a version that loses its tags keeps
+them on its row, and `tagged_versions` is what the pass read. In Graphite every
+version of a package is one series per field, so the versions of one package
+published within one storage step are one value, the last written, and count
+once: under the schema of `1h:120d,1d:12y`, 26 of the 185 tagged versions here
+shared a day with another of their package, all of them older than 120 days,
+and none shared an hour (2026-12-14). A package GitHub
 attaches to no repository writes `(none)` in all three of the tags that name
 one, rather than leaving them out and landing in a series with no repository
 column for a query to name.

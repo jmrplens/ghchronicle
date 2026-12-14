@@ -121,8 +121,9 @@ import (
 //     keeps nothing, which is every repository after an upgrade to 2.12.0: a
 //     fork deleted before it keeps its row as it was. See collect.ForkList.
 //   - package_tags: every container version a pass wrote carrying a tag a
-//     person can name, by package, so that one whose tags all leave it, or
-//     that is deleted, is written once more with tag_count 0. Absent keeps
+//     person can name, by package, with the repository the package names, so
+//     that one whose tags all leave it, or that is deleted, alone or with its
+//     package, is written once more with tag_count 0. Absent keeps
 //     nothing, which is every package after an upgrade to 2.12.0: a version
 //     that loses its last tag before a pass has seen it tagged keeps the tags
 //     its row last carried. See PackageTags.
@@ -197,14 +198,16 @@ type State struct {
 	ForkLists map[string]collect.ForkList `json:"fork_lists,omitempty"`
 	// PackageTags is, per package ("<owner>/<type>/<name>", see
 	// collect.PackageKey), every version a pass wrote carrying a tag a person
-	// can name, by version id, with its created_at: the versions to write
-	// again with tag_count 0 when the tag leaves them or they are deleted,
-	// which no untagged version GitHub lists can say by itself. In the state
+	// can name, by version id, with its created_at, and the repository the
+	// package names: the versions to write again with tag_count 0 when the
+	// tag leaves them or they are deleted, alone or with their package, which
+	// no untagged version GitHub lists can say by itself, and the repository
+	// their rows name, which a package deleted whole no longer says. In the state
 	// file and not the cache file, since losing it leaves such a version's
 	// row carrying a tag it no longer has. A version is added once a pass
 	// writes it tagged and forgotten once every sink took its row with
 	// tag_count 0: see Runner.notePackageTags.
-	PackageTags map[string]map[string]time.Time `json:"package_tags,omitempty"`
+	PackageTags map[string]collect.TaggedPackage `json:"package_tags,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -553,7 +556,7 @@ func decodeState(b []byte) *State {
 		s.ForkLists = map[string]collect.ForkList{}
 	}
 	if s.PackageTags == nil {
-		s.PackageTags = map[string]map[string]time.Time{}
+		s.PackageTags = map[string]collect.TaggedPackage{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}

@@ -145,6 +145,14 @@ the 4,380 days of the twelve years it keeps at a day. A retention that keeps
 more than 5,000 steps of a range, an hour a step for longer than a hundred and
 twenty days or anything finer, is fitted into bands again.
 
+A series holds one value a storage step, so two rows of one series inside a
+step are one value, the last written. The container versions of one package
+are one series since 2.12.0, where each of their tags was one before, so
+Container tags published counts the versions of a package published within one
+step once: 26 of the 185 tagged versions here shared a day with another of
+their package, all older than the hundred and twenty days kept at an hour,
+and none shared an hour (2026-12-14).
+
 A chart or a bar chart that names its busiest series and folds the rest into
 one called other does the same here as in the SQL dashboards: the busiest over
 the whole range are named, and other is every series less those, point by

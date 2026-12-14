@@ -438,7 +438,7 @@ func whatTheyPublish(b *builder) []Panel {
 			Desc: "Every package version published in the range that carries a tag now, with " +
 				"every tag it carries: latest is on the version it names today, not on each " +
 				"version it once named. A version whose tags all left it, or that was deleted, " +
-				"leaves the table. Untagged versions are counted in the table above but not " +
+				"alone or with its package, leaves the table. Untagged versions are counted in the table above but not " +
 				"listed: a build that leaves fifty untagged layers would bury the releases " +
 				"nobody can name.",
 			Overrides: []any{
@@ -448,7 +448,9 @@ func whatTheyPublish(b *builder) []Panel {
 			GR: tagsGR, GRTF: tagsGRtf,
 			GRDesc: "Graphite has no way to list by date and keeps no string beside a number, so " +
 				"it shows no Tags: this counts the versions published per owner and package over " +
-				"the range that carry a tag now.",
+				"the range that carry a tag now. Every version of a package is one series here, " +
+				"so the versions of one package published within one storage step, an hour or a " +
+				"day, are one value, the last written, and count once.",
 			GROver: []any{barCell("Versions published", "short", 200)},
 			ES:     tagsES, ESTF: tagsEStf,
 		}),

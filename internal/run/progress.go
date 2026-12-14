@@ -744,7 +744,7 @@ func restoreLearned(s, learned *State) {
 	// stopped walk's is the newer, and holds what it forgot as well as
 	// what it added.
 	if s.PackageTags == nil {
-		s.PackageTags = map[string]map[string]time.Time{}
+		s.PackageTags = map[string]collect.TaggedPackage{}
 	}
 	maps.Copy(s.PackageTags, learned.PackageTags)
 	if learned.LastNotified.After(s.LastNotified) {

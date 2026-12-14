@@ -115,8 +115,11 @@ only for a fork listed and not hidden, and 0 since 2.12.0 for the rest, a
 and `tag_count` ride on `gh_package_version`, dated when it was published,
 because Container tags published lists each version with the tags it carries
 now; `package_visibility` rides with them as read. A version whose tags all
-leave it, or that is deleted, is written once more with `tag_count` 0 by a
-state file that remembers it tagged (`package_tags`). A panel that asks only
+leave it, or that is deleted, alone or with its package, is written once more
+with `tag_count` 0 by a state file that remembers it tagged (`package_tags`,
+which keeps the package's repository for a package deleted whole), and only
+once its own element answers 404: the version list pages by offset, so a
+version deleted during a walk moves the next one past it. A panel that asks only
 what is true now reads a snapshot and gets no exception.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
@@ -1013,7 +1016,10 @@ Verified, so nobody spends an afternoon on it again:
   packages had one other than its `created_at` (2026-12-14), the versions
   `latest` had left included. The version list is newest created first, and
   each of the 185 tagged versions had one attestation manifest beside it, an
-  untagged version but for its `sha256-<digest>` referrer tag.
+  untagged version but for its `sha256-<digest>` referrer tag. A version's own
+  element, `{owner}/{type}/{name}/versions/{id}`, answers 404 for an id GitHub
+  does not hold and 200 with the list's shape and an ETag otherwise
+  (2026-12-14).
 - A completed workflow run's `updated_at` that stays put. Seven of the newest
   hundred runs of forty repositories, all created in June 2026, were moved to
   2026-12-05 and 07 with nothing else changed (why is not known: the
