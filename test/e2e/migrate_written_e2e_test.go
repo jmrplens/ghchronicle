@@ -62,6 +62,13 @@ func writtenBy260(t *testing.T, at time.Time) []sink.Point {
 		accepted := p.Fields["answers"] == int64(1)
 		point.Tags = maps.Clone(p.Tags)
 		point.Tags["is_answer"] = strconv.FormatBool(accepted)
+		// 2.6.0 tagged the comment with its author, a field since 2.12.0.
+		point.Fields = maps.Clone(p.Fields)
+		if author, ok := point.Fields["author_login"].(string); ok {
+			point.Tags["author"] = author
+		}
+		delete(point.Fields, "author_login")
+		delete(point.Fields, "author_id")
 		out = append(out, point)
 		if accepted {
 			before := point
@@ -245,7 +252,11 @@ func appliedByHand(t *testing.T, u *upgraded) {
 			"and gh_star_given to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n11 applied.\n",
+		// The reshape of the comments' author finds the table the clear set
+		// aside, and the refill writes the new shape.
+		"  applied     2.12.0/gh_discussion_comment/author in influxdb: the store held no row of " +
+			"gh_discussion_comment in the old shape any more",
+		"\n27 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)

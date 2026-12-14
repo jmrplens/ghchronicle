@@ -205,6 +205,12 @@ func reshapeFold(spec ReshapeSpec, rows []Row, tags []string) ([]Row, error) {
 	return out, nil
 }
 
+// FoldRows is the rows a reshape keeps of the rows given, in the new shape,
+// as every store applies it: what a test holds a collector's own fold to, so
+// that a row a sweep writes since and the row the reshape made of the stored
+// ones agree.
+func FoldRows(spec ReshapeSpec, rows []Row) ([]Row, error) { return reshapeFold(spec, rows, spec.Tags) }
+
 // foldGroup is the one row the rows of one new identity become. Every member
 // gets its carries before the fold reads it, as the SQL's UPDATE gives every
 // row its carries before the fold: a field the fold joins or adds up may be a

@@ -209,10 +209,15 @@ func (r *Runner) CheckAccounts(ctx context.Context) error {
 			if err := r.answered(c, a, now); err != nil {
 				return err
 			}
-		case missing[c.alias] || a == nil:
+		case missing[c.alias]:
 			if err := r.follow(ctx, c, now); err != nil {
 				return err
 			}
+		default:
+			// An answer that names neither the account nor its absence
+			// says nothing either way.
+			r.Log.Warn("GitHub did not say which account a configured login is; nothing is checked until the "+
+				"next start", "setting", setting(c.tag), "login", c.login)
 		}
 	}
 	return nil

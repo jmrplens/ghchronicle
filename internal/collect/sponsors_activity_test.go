@@ -47,7 +47,7 @@ func checkTierChange(t *testing.T, points []sink.Point) {
 	t.Helper()
 	change := find(t, points, "gh_sponsors_activity", map[string]string{"action": "tier_change"})
 	if change.Tags["direction"] != "sponsor" || change.Fields["party"] != "unifiedjs" ||
-		change.Fields["party_id"] != 21332676 || change.Fields["url"] != "https://github.com/unifiedjs" ||
+		change.Fields["party_id"] != int64(21332676) || change.Fields["url"] != "https://github.com/unifiedjs" ||
 		change.Member != "SA_kwDOtierchange" {
 		t.Errorf("tier change = %v %v member %q", change.Tags, change.Fields, change.Member)
 	}
