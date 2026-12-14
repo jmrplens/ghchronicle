@@ -638,7 +638,7 @@ out of every failure count.
 **A family is marked, and its marks move, only once every sink took its rows.**
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
-event and inbox thread, the advisory read marks) is a
+event and inbox thread, the advisory read marks, the accepted answers) is a
 claim that a store holds what the wider read would have found. Kept before the
 rows were written, a sink that refused them left the next pass reading the
 narrow window past rows no store held: two `-once` sweeps against a store that

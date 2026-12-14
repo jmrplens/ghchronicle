@@ -120,7 +120,7 @@ The reserve is scaled per bucket; see [rate limits](https://docs.jmrp.io/ghchron
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Fifteen things, and deleting the file costs a different one for each:
+Sixteen things, and deleting the file costs a different one for each:
 
 - `last_run`, when each family last ran. Without it every family is due at once,
   so the next sweep is a full one, except that the service starts the families
@@ -173,6 +173,12 @@ Fifteen things, and deleting the file costs a different one for each:
   whole inbox.
 - `last_event`, the newest event the feed had. Without it empty reads the whole
   feed.
+- `accepted_answers`, the node ids of the account's accepted discussion
+  answers as the last whole read of that list named them. Each one a later
+  whole read no longer names is asked for by id, and written with `answers` 0
+  if its acceptance was taken back. Nothing is recorded until every sink took
+  the rows. Without it an answer taken back before the next whole read, once
+  older than the newest hundred comments, stays an answer in the stores.
 - `coauthored`, the Pair Extraordinaire count the `achievements` family has
   settled, the last UTC day it covers, the version of the rule it was counted
   by and the day the whole history was last walked. Each pass walks only the

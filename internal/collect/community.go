@@ -295,6 +295,9 @@ type Outbound struct {
 	// GitHub serves a thousand results of any search and no more, and the
 	// rows past that are missing without anything failing. Nil means silence.
 	Warn func(msg string, args ...any)
+	// Answers carries the accepted answers the last whole walk named in, and
+	// what they are now out: see AcceptedAnswers. Nil asks nothing by id.
+	Answers *AcceptedAnswers
 }
 
 // starredQuery is the stars the account gave, newest first, which is the
@@ -475,6 +478,9 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 // everything this account wrote anywhere, and the walk over everything anyone
 // wrote in this account's own repositories.
 type discussionCommentNode struct {
+	// ID is the comment's node id, which is what it is asked again by once
+	// it leaves the accepted answers: see AcceptedAnswers.
+	ID          string    `json:"id"`
 	CreatedAt   time.Time `json:"createdAt"`
 	IsAnswer    bool      `json:"isAnswer"`
 	UpvoteCount int       `json:"upvoteCount"`
@@ -655,15 +661,13 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 	}
 }
 
-// discussionCommentPage is what both walks of the account's discussion
-// comments ask of a page. One text for both, because a comment the two see
-// has to render to one row: a field only one of them asked for would be a
-// zero value on the other's copy of it.
-const discussionCommentPage = `
-      totalCount
-      pageInfo { hasPreviousPage startCursor }
-      nodes {
-        createdAt isAnswer upvoteCount url databaseId
+// discussionCommentFields is what every read of one of the account's
+// discussion comments asks of it: both walks, and the answers taken back,
+// asked by id. One text for all three, because a comment two of them see has
+// to render to one row: a field only one of them asked for would be a zero
+// value on the other's copy of it.
+const discussionCommentFields = `
+        id createdAt isAnswer upvoteCount url databaseId
         replyTo { databaseId }
         author { login }
         discussion {
@@ -673,7 +677,14 @@ const discussionCommentPage = `
           closed closedAt stateReason
           category { name isAnswerable }
           repository { nameWithOwner isPrivate databaseId }
-        }
+        }`
+
+// discussionCommentPage is what both walks of the account's discussion
+// comments ask of a page.
+const discussionCommentPage = `
+      totalCount
+      pageInfo { hasPreviousPage startCursor }
+      nodes {` + discussionCommentFields + `
       }`
 
 const discussionCommentsQuery = `
@@ -742,17 +753,39 @@ type discussionCommentConnection struct {
 // An answer the first walk rendered is not rendered again. The store would
 // keep one row of the two, but both reach the sinks in one batch, which the
 // ledger does not dedupe within, and the exporter would count it twice.
+//
+// An answer taken back leaves the accepted list, and once it is older than
+// the newest hundred neither walk reads it again, so it would stay answers=1
+// for good: see AcceptedAnswers, which asks each one by id.
 func (o Outbound) discussionComments(ctx context.Context, c *ghapi.Client, _ time.Time) ([]sink.Point, error) {
 	var points []sink.Point
 	seen := map[int64]bool{}
+	// Whether each comment rendered was the answer when it was read, by node
+	// id, which is what the accepted answers are remembered by.
+	rendered := map[string]bool{}
 	render := func(n *discussionCommentNode) {
 		seen[n.DatabaseID] = true
+		if n.ID != "" {
+			rendered[n.ID] = n.IsAnswer
+		}
 		points = append(points, n.point(o.Login, n.Discussion.Repository.NameWithOwner))
 	}
-	if err := viewerDiscussionComments(ctx, c, discussionCommentsQuery, o.Walk.limit(1), o.Walk, render); err != nil {
+	if _, err := viewerDiscussionComments(ctx, c, discussionCommentsQuery, o.Walk.limit(1), o.Walk, render); err != nil {
 		return points, err
 	}
-	err := viewerDiscussionComments(ctx, c, discussionAnswersQuery, o.Walk.limit(5), Walk{}, func(n *discussionCommentNode) {
+	listed := map[string]bool{}
+	whole, err := viewerDiscussionComments(ctx, c, discussionAnswersQuery, o.Walk.limit(5), Walk{}, func(n *discussionCommentNode) {
+		if n.ID != "" {
+			listed[n.ID] = true
+		}
+		if !seen[n.DatabaseID] {
+			render(n)
+		}
+	})
+	if err != nil || !whole || o.Answers == nil {
+		return points, err
+	}
+	err = o.Answers.settle(ctx, c, listed, rendered, func(n *discussionCommentNode) {
 		if !seen[n.DatabaseID] {
 			render(n)
 		}
@@ -763,7 +796,9 @@ func (o Outbound) discussionComments(ctx context.Context, c *ghapi.Client, _ tim
 // viewerDiscussionComments walks one query of the account's discussion
 // comments back from its newest page, handing each comment to visit, until
 // the pages run out, most have been read, or a page begins past walk's bound.
-func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string, most int, walk Walk, visit func(*discussionCommentNode)) error {
+// whole says the pages ran out, so every comment the connection lists was
+// handed to visit.
+func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string, most int, walk Walk, visit func(*discussionCommentNode)) (whole bool, _ error) {
 	before, last := "", 100
 	for page := 1; page <= most; page++ {
 		var res struct {
@@ -781,19 +816,22 @@ func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string
 				page--
 				continue
 			}
-			return err
+			return false, err
 		}
 		cs := res.Viewer.Comments
 		for i := range cs.Nodes {
 			visit(&cs.Nodes[i])
 		}
+		if !cs.PageInfo.HasPreviousPage || len(cs.Nodes) == 0 {
+			return true, nil
+		}
 		// The page is oldest first, so its first node is the oldest seen.
-		if !cs.PageInfo.HasPreviousPage || len(cs.Nodes) == 0 || walk.past(cs.Nodes[0].CreatedAt) {
-			return nil
+		if walk.past(cs.Nodes[0].CreatedAt) {
+			return false, nil
 		}
 		before = cs.PageInfo.StartCursor
 	}
-	return nil
+	return false, nil
 }
 
 const issueCommentsQuery = `

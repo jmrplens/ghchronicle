@@ -7,6 +7,7 @@
         "pageInfo": {"hasPreviousPage": false, "startCursor": "Y3Vyc29yOnYyOpHOAHTMsQ=="},
         "nodes": [
           {
+            "id": "DC_kwDO7654321",
             "createdAt": "@DAYS_AGO_75@T16:30:00Z",
             "url": "https://github.com/someone/else/discussions/57#discussioncomment-7654321",
             "databaseId": 7654321,
@@ -15,6 +16,7 @@
             "discussion": {"number": 57, "title": "Build fails on arm64", "isAnswered": true, "category": {"name": "Q&A", "isAnswerable": true}, "repository": {"nameWithOwner": "someone/else", "databaseId": 4000001, "isPrivate": false}}
           },
           {
+            "id": "DC_kwDO18283966",
             "createdAt": "@DAYS_AGO_6@T10:00:00Z",
             "url": "https://github.com/fosrl/pangolin/discussions/118#discussioncomment-18283966",
             "databaseId": 18283966,

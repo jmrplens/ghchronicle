@@ -1367,7 +1367,13 @@ aparte las respuestas aceptadas de la cuenta, las quinientas más recientes en
 una pasada y todas en un relleno, así que un comentario aceptado como
 respuesta cuando ya había salido de esos cien se escribe igualmente con
 `answers` a 1 en la siguiente pasada. Un comentario que devuelven las dos
-lecturas se escribe una sola vez. Las dos medidas llevan `private`, si el
+lecturas se escribe una sola vez. Una respuesta cuya aceptación se retira sale
+de esa lista, así que el fichero de estado guarda los ids de las respuestas
+aceptadas que nombró la última lectura completa, y cada una que la siguiente
+lectura completa ya no nombra se pide por su id: un comentario que ya no es la
+respuesta se escribe de nuevo en su propio instante con `answers` a 0, y uno
+que GitHub ya no sirve, borrado o fuera del alcance del token, se deja como
+estaba. Las dos medidas llevan `private`, si el
 repositorio en el que se dejó el comentario es privado, por la misma razón que
 `gh_external_contribution`: `own` no lo dice, porque los repositorios propios
 de la cuenta pueden ser de las dos clases y los de una organización no son
