@@ -297,8 +297,8 @@ type Runner struct {
 	// accountsChecked says this process has asked which account each
 	// configured login is (see CheckAccounts).
 	accountsChecked bool
-	movedAsked    bool
-	unmoved       map[string]int
+	movedAsked      bool
+	unmoved         map[string]int
 
 	// headsRead is the default branch heads whose commits this sweep has read
 	// to the end and not yet delivered, by full name. settleHead and

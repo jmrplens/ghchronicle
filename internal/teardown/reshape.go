@@ -546,7 +546,7 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 	}
 	for _, c := range f.Concat {
 		by := `COALESCE(m.` + quoteIdent(f.ConcatBy) + `, '') COLLATE "C"`
-		all := over("string_agg(NULLIF(m."+quoteIdent(c)+", ''), ',' ORDER BY "+by+", m."+quoteIdent(c)+` COLLATE "C")`)
+		all := over("string_agg(NULLIF(m." + quoteIdent(c) + ", ''), ',' ORDER BY " + by + ", m." + quoteIdent(c) + ` COLLATE "C")`)
 		sets = append(sets, quoteIdent(c)+" = COALESCE("+all+", w."+quoteIdent(c)+")")
 	}
 	return "UPDATE " + table + " w SET " + strings.Join(sets, ", ") + " WHERE NOT EXISTS (SELECT 1 FROM " + table +
