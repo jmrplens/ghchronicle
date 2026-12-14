@@ -186,11 +186,12 @@ before a store is touched, and taken back only when the store says a failure
 left it as it was. Whole is about what GitHub lists, and GitHub lists no
 item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
 in any state, and since 2026-09-25 neither is one closed two years before,
-which GitHub moves to an archive the API does not serve. So an entry whose items GitHub can withdraw names in `Carry` the
-field each old tag became, and after the refill every row of an item it did not
-write again is read from the copy the clear set aside (`teardown.RowReader`,
-which reads only a copy named the way the clear names one) and written in the
-new shape through that store's sink alone. A carry that fails leaves the refill
+which GitHub moves to an archive the API does not serve. So an entry whose
+items GitHub can withdraw names in `Carry` the field each old tag became, and
+after the refill every row of an item it did not write again is read from the
+copy the clear set aside (`teardown.RowReader`, which reads only a copy named
+the way the clear names one) and written in the new shape through that store's
+sink alone. A carry that fails leaves the refill
 owed, and no copy is purged while its store owes the refill it backs. An entry
 whose items GitHub stops listing in the ordinary course, a star taken back,
 sets `CarryAll` as well: every row of the copy is written back before the walk,
@@ -763,8 +764,9 @@ count. The one count a refusal leaves standing is GitHub's doing: since
 year, archiving them until the next push, and a list switched off answers 403
 (none paused here yet, 2026-12-14), so each group's last open count stays the
 newest row until the range passes it, and `gh_security_feature`, written
-`enabled` false with 0 open, is what says the feature went off. Archived repositories are the other trap. One set aside by the filter
-gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
+`enabled` false with 0 open, is what says the feature went off. Archived
+repositories are the other trap. One set aside by the filter gets two rows
+from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL
 stores let the first through with `RFA`, under All and only when it has a row
 inside the picker's seven days (`setAsideCollected`), and Elasticsearch and

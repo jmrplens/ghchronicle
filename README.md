@@ -265,8 +265,8 @@ Written down so nobody spends an afternoon rediscovering it.
 `stats/code_frequency` and `stats/contributors` are not called: in September
 2026 they answered 202 with an empty body on every ask, and though they now
 answer once a 202 has started the computation, `gh_commit` already holds what
-they would give, per commit. The three per-product billing endpoints are 410 Gone
-and only the `/users/{login}/` form of the usage report works. Custom
+they would give, per commit. The three per-product billing endpoints are 410
+Gone and only the `/users/{login}/` form of the usage report works. Custom
 repository properties, classic projects, cost centres and the audit log are
 organisation or enterprise only. `workflows/{id}/timing` returns 200 with an
 always-empty `billable`. GraphQL reports zero packages while REST lists them,

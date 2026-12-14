@@ -176,10 +176,11 @@ var Registry = []Migration{
 		// dated 2022-08-23, on 2026-12-14), and since 2026-12-08 a repository
 		// with no push in a year has its alerts switched off and archived
 		// until the next push. A refill reads neither back, and with no Carry
-		// they leave a store with its old rows. The fields stay as pinned: a
-		// state file that recorded this ID settled it for good, so a Carry
-		// added now would never run, and only a store a build before 1.0.0
-		// wrote can owe it. The 2.9.0 entry below carries, so it keeps them.
+		// they leave a store with its old rows. The fields stay as pinned,
+		// since a pinned entry never changes: a state file that recorded this
+		// ID settled it for good, and only a store a build before 1.0.0 wrote,
+		// none known, can still owe it. The 2.9.0 entry below carries, so its
+		// refill keeps them.
 		Why: "a build before 1.0.0 tagged each Dependabot alert with its state, " +
 			"so an alert fixed after it was first read is two rows at one instant",
 	},
