@@ -1,0 +1,80 @@
+{
+  "data": {
+    "user": {
+      "repositoryDiscussions": {
+        "pageInfo": {"hasNextPage": false, "endCursor": "Y3Vyc29yOjM="},
+        "nodes": [
+          {
+            "number": 15,
+            "title": "Should the base URL take a path",
+            "url": "https://github.com/another/project/discussions/15",
+            "createdAt": "@DAYS_AGO_5@T09:00:00Z",
+            "closed": false,
+            "closedAt": null,
+            "stateReason": null,
+            "isAnswered": false,
+            "answerChosenAt": null,
+            "upvoteCount": 2,
+            "comments": {"totalCount": 1},
+            "category": {"name": "Q&A", "isAnswerable": true},
+            "repository": {
+              "nameWithOwner": "another/project",
+              "databaseId": 4000002,
+              "stargazerCount": 21,
+              "forkCount": 4,
+              "isPrivate": true,
+              "url": "https://github.com/another/project",
+              "primaryLanguage": null
+            }
+          },
+          {
+            "number": 4,
+            "title": "Roadmap",
+            "url": "https://github.com/octocat/hello-world/discussions/4",
+            "createdAt": "@DAYS_AGO_23@T08:00:00Z",
+            "closed": false,
+            "closedAt": null,
+            "stateReason": null,
+            "isAnswered": null,
+            "answerChosenAt": null,
+            "upvoteCount": 1,
+            "comments": {"totalCount": 1},
+            "category": {"name": "Announcements", "isAnswerable": false},
+            "repository": {
+              "nameWithOwner": "octocat/hello-world",
+              "databaseId": 1296269,
+              "stargazerCount": 80,
+              "forkCount": 9,
+              "isPrivate": false,
+              "url": "https://github.com/octocat/hello-world",
+              "primaryLanguage": null
+            }
+          },
+          {
+            "number": 14,
+            "title": "Is there a way to set the timeout per request",
+            "url": "https://github.com/another/project/discussions/14",
+            "createdAt": "@DAYS_AGO_29@T09:00:00Z",
+            "closed": true,
+            "closedAt": "@DAYS_AGO_27@T09:00:00Z",
+            "stateReason": "RESOLVED",
+            "isAnswered": true,
+            "answerChosenAt": "@DAYS_AGO_28@T09:00:00Z",
+            "upvoteCount": 4,
+            "comments": {"totalCount": 3},
+            "category": {"name": "Q&A", "isAnswerable": true},
+            "repository": {
+              "nameWithOwner": "another/project",
+              "databaseId": 4000002,
+              "stargazerCount": 21,
+              "forkCount": 4,
+              "isPrivate": true,
+              "url": "https://github.com/another/project",
+              "primaryLanguage": null
+            }
+          }
+        ]
+      }
+    }
+  }
+}

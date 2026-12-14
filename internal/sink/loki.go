@@ -363,15 +363,17 @@ type contributionState struct {
 
 // contributionPredicates is what can truthfully be said about an item the
 // account opened in someone else's repository and that has since closed, by
-// the combinations the three closed outbound searches produce. The account
-// opened the item, and that is all the row says it did: who merged or closed
-// it is not in the row, and in someone else's repository it is usually a
-// maintainer, so those are said of the item and not put in the account's
-// name.
+// the combinations the three closed outbound searches and the account's
+// discussions produce. The account opened the item, and that is all the row
+// says it did: who merged or closed it is not in the row, and in someone
+// else's repository it is usually a maintainer, so those are said of the item
+// and not put in the account's name. A closed discussion's reason, resolved,
+// outdated or a duplicate, stays in the logfmt tail as state_reason.
 var contributionPredicates = map[contributionState]string{
 	{"pull_request", "merged", true}:  "was merged",
 	{"pull_request", "closed", false}: "was closed without merging",
 	{"issue", "closed", false}:        "was closed",
+	{"discussion", "closed", false}:   "was closed",
 }
 
 // contributionClosed is whether a row is its item's closing: its state names

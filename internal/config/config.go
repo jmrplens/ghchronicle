@@ -720,7 +720,7 @@ var defaultEvery = map[string]family{
 	},
 	"outbound": {
 		every: 1 * time.Hour, group: "account",
-		why: "stars given, work in other people's repositories and the answers accepted there, for about nine GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon",
+		why: "stars given, work in other people's repositories, the discussions opened there and the answers accepted there, for about ten GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon",
 	},
 	"issueevents": {
 		every: 1 * time.Hour, group: "work",

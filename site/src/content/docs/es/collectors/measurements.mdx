@@ -472,7 +472,7 @@ de forks por omisión es el único tipo sin fila.
 | `gh_discussion`            | fechado, al crearse                                  | `category`, `answerable`, `author`, `number`                                                                 | `has_answer`, `comments`, `replies`, `reactions`, `upvotes`, `closed`, `state_reason`, `seconds_to_answer`, `seconds_to_close`, `title`, `url`                                                                                                                                                                                                                                                                                                               |
 | `gh_label`                 | diario                                               | `label`                                                                                                      | `issues`, `pull_requests`, `used`, `url`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `gh_milestone`             | diario                                               | `milestone`, `state`                                                                                         | `progress`, `issues`, `pull_requests`, `days_to_due`, `seconds_to_close`, `url`                                                                                                                                                                                                                                                                                                                                                                              |
-| `gh_external_contribution` | fechado                                              | `user`, `number`, `kind`, `state`                                                                            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                   |
+| `gh_external_contribution` | fechado                                              | `user`, `number`, `kind`, `state`                                                                            | `contributions`, `merged`, `private`, `additions`, `deletions`, `changed_files`, `title`, `comments`, `seconds_to_merge`, `seconds_open`, `upvotes`, `has_answer`, `answerable`, `category`, `state_reason`, `seconds_to_answer`, `url`, `repo_id`                                                                                                                                                                                                           |
 | `gh_upstream_repo`         | ahora                                                |                                                                                                              | `stars`, `forks`, `private`, `language`, `url`, `repo_id`                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `gh_commit` es lo que sustituye a `stats/code_frequency`, que devuelve 202 con
@@ -571,6 +571,22 @@ recuentos del propio GitHub y aciertan pase lo que pase con ese tope. Un
 elemento que estuvo abierto y luego se cerró conserva sus filas `open` junto a
 la cerrada, porque `state` es una etiqueta.
 
+Desde 2.12.0 la misma medida guarda las discusiones que la cuenta abrió allí,
+con `kind` `discussion`. Salen de la propia lista de discusiones de la cuenta y
+no de una búsqueda, todas las páginas en cada pasada: la lista no tiene tope de
+mil, y medido el 2026-12-14 una búsqueda de discusiones con los mismos
+calificadores encontró dos de las cuatro que tiene la lista, y dejó fuera las
+dos de github.com/orgs/community. Una que está en un repositorio que esta
+configuración recoge se deja fuera, porque ya la escribe `gh_discussion`. Su
+`state` es `open` o `closed`, los dos que GitHub da a una discusión, fechada
+como la de un issue. Si tiene una respuesta aceptada y cuánto tardó, sus votos,
+su categoría y si esa categoría admite respuesta pueden cambiar después de la
+fecha de la fila, así que son los campos `has_answer`, `seconds_to_answer`,
+`upvotes`, `category` y `answerable`, los nombres que usa `gh_discussion`.
+`state_reason` dice cómo terminó una cerrada (`RESOLVED`, `OUTDATED` o
+`DUPLICATE`), o que una abierta se reabrió (`REOPENED`). `comments` cuenta sus
+comentarios sin sus respuestas.
+
 `private` dice si el repositorio al que fue el elemento es privado. Las
 búsquedas se hacen con el token de la cuenta, así que los repositorios
 privados de una organización vuelven junto a los públicos, y este campo es lo
@@ -581,8 +597,8 @@ usa `gh_pull_request`, y un issue no lleva ninguno de los tres. Todo viene en
 los nodos que las búsquedas ya devuelven, y medido el 2026-09-26 la consulta
 cuesta un punto por página con ello igual que sin ello.
 
-`gh_upstream_repo` es el lado del repositorio de esas mismas búsquedas: una
-fila por repositorio al que llegaron en la pasada, fechada en la pasada, con
+`gh_upstream_repo` es el lado del repositorio de esas mismas búsquedas y
+discusiones: una fila por repositorio al que llegaron en la pasada, fechada en la pasada, con
 sus `stars` y sus `forks` como enteros, `private` como booleano, su `language`
 principal, ausente cuando GitHub no detecta ninguno, y su página. El recuento
 de estrellas no está en `gh_external_contribution` porque esa fila está
@@ -611,18 +627,18 @@ ninguno. Graphite no escribe ninguna ruta para él en estas cinco.
 
 ## Integración continua
 
-| Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                                                                                          |
-| ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Medida                   | Fechado              | Etiquetas                                                                 | Campos                                                                                                                                                                                                                                     |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `gh_workflow_run`        | fechado, al terminar | `workflow` (la ruta del fichero), `event`, `conclusion`, `actor`          | `duration_seconds`, `queued_seconds`, `attempt`, `success`, `jobless`, `run_id`, `run_number`, `pull_request`, `pull_requests`, `headline`, `head_repo`, `head_sha`, `head_branch`, `name`, `title`, `workflow_id`, `initial_actor`, `url` |
-| `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                          |
-| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                        |
-| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                           |
-| `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                |
-| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                       |
-| `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                   |
-| `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                           |
-| `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                     |
-| `gh_repo_activity`       | fechado              | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                                                                                                      |
+| `gh_workflow_run_total`  | ahora                |                                                                           | `runs`                                                                                                                                                                                                                                     |
+| `gh_workflow_job`        | fechado, al terminar | `workflow`, `job_name`, `attempt`, `conclusion`, `runner_group`, `labels` | `duration_seconds`, `queued_seconds`, `steps`, `success`, `runner`, `run_id`, `job_id`, `head_sha`, `head_branch`, `url`                                                                                                                   |
+| `gh_workflow_step`       | fechado, al terminar | `workflow`, `job_name`, `attempt`, `step`, `conclusion`                   | `duration_seconds`, `step_number`, `run_id`, `job_id`                                                                                                                                                                                      |
+| `gh_workflow`            | ahora                | `workflow`, `path`, `state`                                               | `active`, `age_days`, `days_since_change`, `url`                                                                                                                                                                                           |
+| `gh_artifact`            | fechado, al crearse  | `artifact`                                                                | `artifacts`, `live`, `size_bytes`, `retention_days`, `digest`, `run_id`, `head_sha`, `head_branch`, `url`                                                                                                                                  |
+| `gh_artifact_total`      | ahora                |                                                                           | `live_bytes`, `live_count`, `count`, `walked`                                                                                                                                                                                              |
+| `gh_actions_cache`       | ahora                |                                                                           | `size_bytes`, `count`                                                                                                                                                                                                                      |
+| `gh_actions_cache_entry` | diario               | `cache`, `ref`                                                            | `size_bytes`, `caches`, `key`, `days_since_use`, `age_days`                                                                                                                                                                                |
+| `gh_repo_activity`       | fechado              | `activity`, `actor`                                                       | `events`, `id`, `ref_name`                                                                                                                                                                                                                 |
 
 <Aside type="caution" title="La etiqueta workflow cambió de significado">
   `workflow` llevaba el nombre de la ejecución y ahora lleva la ruta del fichero
@@ -1889,7 +1905,9 @@ ejecución, `pull_request`, `pull_requests`, `headline` y `head_repo` en una
 ejecución que GitHub enlazó, describió o tomó de un fork, `merged` en el
 trabajo fuera que se fusionó y `additions`, `deletions` y `changed_files` en el
 trabajo fuera que es una pull request, que una cuenta que solo ha abierto
-issues en repositorios ajenos no ha escrito nunca, y `language` en un
+issues en repositorios ajenos no ha escrito nunca, `state_reason` y
+`seconds_to_answer` en una discusión de fuera que se cerró, se reabrió o tuvo
+respuesta, y `language` en un
 repositorio de fuera en el que GitHub detectó uno. Dos más conviene
 nombrarlas, porque las tablas de arriba las listan junto a campos que sí están
 siempre: `gh_dependabot_alert_item.dismissed_comment`, que solo se escribe

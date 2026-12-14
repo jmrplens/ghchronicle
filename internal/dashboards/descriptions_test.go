@@ -104,6 +104,13 @@ func TestWorkElsewhereListsEachItemOnce(t *testing.T) {
 				t.Errorf("elasticsearch: the timestamp bucket of Work elsewhere keeps %v, want "+
 					"the one newest", settings)
 			}
+			// A repository can hold a pull request, an issue and a
+			// discussion of the account's, and a kind bucket of two
+			// dropped the one with the fewest documents.
+			kinds, _ := buckets[1].(map[string]any)["settings"].(map[string]any)
+			if kinds["size"] != "3" {
+				t.Errorf("elasticsearch: the kind bucket of Work elsewhere keeps %v, want the three kinds", kinds["size"])
+			}
 		}
 	}
 }

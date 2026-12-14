@@ -200,8 +200,8 @@ func activity(b *builder) []Panel {
 	}, starsGiven(b)...)
 }
 
-// workElsewhere is the pull requests and issues this account opened in other
-// people's repositories, one row per item. It is a function of its own
+// workElsewhere is the pull requests, issues and discussions this account
+// opened in other people's repositories, one row per item. It is a function of its own
 // because each store reads it in its own way, and inside activity() the five
 // of them pushed that function past the maintainability the linter holds it to.
 func workElsewhere(b *builder) Panel {
@@ -252,9 +252,11 @@ func workElsewhere(b *builder) Panel {
 	// reaches an Elasticsearch table, and its comments. Seen is the newest
 	// timestamp again as a metric, since a bucket above the last one reaches
 	// the table as its key's text and not as a date the override can draw,
-	// the way "Oldest open alerts" reads the date an alert was raised.
+	// the way "Oldest open alerts" reads the date an alert was raised. The
+	// kind keeps three, pull_request, issue and discussion, since 2.12.0:
+	// at two, a repository holding all three lost the least documented one.
 	extES, extEStf := esTbl(ec, []any{
-		b.tm("full_name", 100), b.tm("kind", 2), b.tm("number", 200),
+		b.tm("full_name", 100), b.tm("kind", 3), b.tm("number", 200),
 		b.terms(panelESTime, 1, "_key", "desc"),
 		b.tm("state", 1), b.tmURL("title"), b.tmURL(),
 	}, []any{b.mMax(panelESTime), b.mMax("comments")},
@@ -283,7 +285,7 @@ func workElsewhere(b *builder) Panel {
 
 			// The counts of the items the SQL stores list one per row.
 			PromAt: map[string]string{"Contributions": "Kind", "Merged": "State"},
-			Desc: "Pull requests and issues opened in repositories this account does not own, " +
+			Desc: "Pull requests, issues and discussions opened in repositories this account does not own, " +
 				"with the state each ended in. Nothing else sees them: they are not in these " +
 				"repositories, and the event feed keeps only its last three hundred events, " +
 				"none older than thirty days. Seen is the " +

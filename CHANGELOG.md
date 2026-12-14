@@ -13,6 +13,39 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.12.0 - unreleased
+
+- **The discussions the account opened in other people's repositories are work
+  elsewhere.** `gh_external_contribution` takes `discussion` as a `kind` beside
+  `pull_request` and `issue`, written by the `outbound` family from the
+  account's own list of discussions, `user(login).repositoryDiscussions`, every
+  page on every pass at a GraphQL point a hundred. Up to 2.11.0 no family wrote
+  them: `gh_discussion` is each collected repository's forum and the account's
+  comments elsewhere are `gh_discussion_comment`, but a thread it opened in a
+  stranger's repository was nowhere. Measured on 2026-12-09 and 2026-12-14 on
+  the account this was written against: 13 discussions, one page that cost 1
+  point and answered in about a second, 9 of them in its own repositories or in
+  the organisation it collects, which `gh_discussion` holds, and 4 elsewhere
+  that no store held, alshedivat/al-folio #457, l5yth/potato-mesh #415 and
+  community/community #207705 and #207706. A search would not have done:
+  `search(type: DISCUSSION)` with the same qualifiers found 2 of the 4, leaving
+  out the two on github.com/orgs/community. A discussion in a repository the
+  configuration collects (the account's own, a listed organisation's or one
+  named in `targets.repos`) is left out, as the searches leave out the pull
+  requests and issues there. Its `state` is `open`, a daily snapshot at 00:00
+  UTC, or `closed`, dated when it closed. What can change after that date is a
+  field, never a tag: `has_answer` and `seconds_to_answer`, `upvotes`,
+  `category`, `answerable` and `state_reason`, the names `gh_discussion` uses.
+  No tag is added or removed, so nothing is owed to `-migrate`: the rows arrive
+  at the first `outbound` pass, and the repositories they went to join
+  `gh_upstream_repo`. The family's pass is about ten points where it was nine.
+  The Work elsewhere table lists the discussions with their kind in every store
+  that has a Kind column, and its Elasticsearch query keeps three kinds a
+  repository where it kept two, which would have dropped the least documented
+  of the three; Loki says a closed one "was closed", and Prometheus counts them
+  among each repository's contributions. Not proven: an account with more than
+  a hundred discussions, whose later pages were read only against the fake.
+
 ## 2.11.0 - 2026-12-10
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and

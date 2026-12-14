@@ -848,6 +848,10 @@ func assertEachItemElsewhereIsInItsOwnState(t *testing.T, points []point) {
 		"someone/else#124":  "pull_request closed",
 		"another/project#9": "issue open",
 		"another/project#7": "issue closed",
+		// The account's discussions are a list of its own, not a search,
+		// and the one in its own repository is gh_discussion's.
+		"another/project#15": "discussion open",
+		"another/project#14": "discussion closed",
 	}
 	got := map[string][]string{}
 	for _, p := range points {

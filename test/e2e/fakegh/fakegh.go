@@ -241,6 +241,11 @@ var graphQL = []struct{ marker, fixture string }{
 	// filter is the marker, and it has to come before the connection's.
 	{"onlyAnswers: true", "graphql_discussion_answers.json"},
 	{"repositoryDiscussionComments", "graphql_discussion_comments.json"},
+	// The discussions the account opened anywhere, which the outbound family
+	// keeps where the configuration collects nothing. Before the
+	// repository's "discussions(", which the capital D keeps it from
+	// spelling anyway.
+	{"repositoryDiscussions(first:", "graphql_discussions_elsewhere.json"},
 	// The two queries of the achievements family are named, so the name is
 	// the marker: the counts also search ISSUE and the walk also pages a
 	// search, and neither may fall through to those.

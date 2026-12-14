@@ -266,6 +266,8 @@ func commentsGiveUp(query string, _ map[string]any) reply {
 		return reply{fixture: "graphql_starred.json"}
 	case strings.Contains(query, "search(type: ISSUE"):
 		return reply{fixture: "graphql_search_issues.json"}
+	case strings.Contains(query, "repositoryDiscussions(first:"):
+		return reply{fixture: "graphql_discussions_elsewhere.json"}
 	case strings.Contains(query, "repositoryDiscussionComments"):
 		return reply{fixture: "viewer_discussion_comments.json"}
 	}
@@ -331,6 +333,16 @@ func timeoutWalks() []timeoutWalk {
 		{name: "stars given", answer: onlyStars, collect: outbound(Unbounded), kept: "gh_star_given"},
 		{name: "work in other people's repositories", answer: starsThenSearchGivesUp, collect: outbound(Walk{}), kept: "gh_star_given"},
 		{name: "comments left anywhere", answer: commentsGiveUp, collect: outbound(Walk{}), kept: "gh_discussion_comment"},
+		{
+			// Halved down to six and still given up on: the first page's
+			// discussions are handed up with the timeout.
+			name:   "discussions opened elsewhere",
+			answer: firstPageOnly("after", "graphql_discussions_elsewhere.json", "data", "user", "repositoryDiscussions"),
+			collect: func(ctx context.Context, c *ghapi.Client) ([]sink.Point, error) {
+				return Outbound{Login: "octocat"}.discussions(ctx, c, testNow, map[string]upstreamRepository{})
+			},
+			kept: "gh_external_contribution",
+		},
 	}
 }
 
@@ -470,6 +482,8 @@ func TestEveryPagedWalkHalvesAPageGitHubCouldNotFinish(t *testing.T) {
 				f.write(w, "graphql_starred.json")
 			case strings.Contains(query, "search(type: ISSUE"):
 				f.write(w, "graphql_search_issues.json")
+			case strings.Contains(query, "repositoryDiscussions(first:"):
+				f.write(w, "graphql_discussions_elsewhere.json")
 			case strings.Contains(query, "repositoryDiscussionComments"):
 				f.write(w, "viewer_discussion_comments.json")
 			default:
@@ -480,9 +494,10 @@ func TestEveryPagedWalkHalvesAPageGitHubCouldNotFinish(t *testing.T) {
 		if _, err := (Outbound{Login: "octocat"}).Collect(ctx(t), f.Client, testNow); err != nil {
 			t.Fatalf("a page asked again smaller failed the family: %v", err)
 		}
-		// The stars, the five searches as one query text, the issue
-		// comments, the discussion comments and the accepted answers.
-		asked.wantEachHalved(t, 4)
+		// The stars, the five searches as one query text, the discussions
+		// opened elsewhere, the issue comments, and the discussion comments
+		// and the accepted answers, whose texts begin alike.
+		asked.wantEachHalved(t, 5)
 	})
 	t.Run("the issue timeline", func(t *testing.T) {
 		t.Parallel()
