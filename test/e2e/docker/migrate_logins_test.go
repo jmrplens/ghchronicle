@@ -177,8 +177,10 @@ func TestTheLoginsAreReshapedInEveryStore(t *testing.T) {
 		t.Fatalf("-migrate: %v\n%s\n%s", err, stdout, stderr)
 	}
 	for _, store := range append(slices.Clone(stores), "sql") {
-		for _, id := range []string{"2.12.0/gh_star/user", "2.12.0/gh_fork/by", "2.12.0/gh_pull_request_review/instant",
-			"2.12.0/gh_issue_event/logins", "2.12.0/gh_repo_activity/actor"} {
+		for _, id := range []string{
+			"2.12.0/gh_star/user", "2.12.0/gh_fork/by", "2.12.0/gh_pull_request_review/instant",
+			"2.12.0/gh_issue_event/logins", "2.12.0/gh_repo_activity/actor",
+		} {
 			if !strings.Contains(sectionOf(stdout, store), "  pending     "+id+"\n") {
 				t.Errorf("the plan does not find %s pending in %s:\n%s", id, store, stdout)
 			}
@@ -241,8 +243,10 @@ func loginsRecorded(t *testing.T, path string) {
 		}
 	}
 	base := strings.TrimSuffix(path, ".json")
-	for _, spool := range []string{"-move-gh_pull_request_review", "-reshape-gh_pull_request_review",
-		"-reshape-gh_star", "-reshape-gh_repo_activity"} {
+	for _, spool := range []string{
+		"-move-gh_pull_request_review", "-reshape-gh_pull_request_review",
+		"-reshape-gh_star", "-reshape-gh_repo_activity",
+	} {
 		if _, err := os.Stat(base + spool + ".lp.gz"); !os.IsNotExist(err) {
 			t.Errorf("the spool %s is still beside the state file: %v", spool, err)
 		}

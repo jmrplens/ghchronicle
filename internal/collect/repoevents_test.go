@@ -155,7 +155,7 @@ func TestRepoActivityLogFoldsOnePushIntoOneRow(t *testing.T) {
 	kept := &keptPoints{}
 	old := sink.Settle(kept, nil).(*sink.Settled)
 	old.Shape(map[string]map[string]string{"gh_repo_activity": {"actor": "actor_login"}})
-	if _, err := old.Write(ctx(t), collected); err != nil {
+	if _, err = old.Write(ctx(t), collected); err != nil {
 		t.Fatal(err)
 	}
 	pushes := map[string]string{}

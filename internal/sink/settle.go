@@ -527,12 +527,8 @@ func foldWith(rule foldRule, members map[string]Point, order []string) Point {
 		}
 	}
 	for _, f := range rule.anyTrue {
-		set := false
-		for _, p := range members {
-			if b, isBool := p.Fields[f].(bool); isBool {
-				set = set || b
-				row.Fields[f] = set
-			}
+		if set, found := anyTrueOf(members, f); found {
+			row.Fields[f] = set
 		}
 	}
 	for _, f := range rule.joined {
@@ -570,6 +566,17 @@ func concatOf(members map[string]Point, field, by string) string {
 		values[i] = e.value
 	}
 	return strings.Join(values, ",")
+}
+
+// anyTrueOf is whether any member's boolean field is true, and whether any
+// member carries the field at all.
+func anyTrueOf(members map[string]Point, field string) (set, found bool) {
+	for _, p := range members {
+		if b, isBool := p.Fields[field].(bool); isBool {
+			set, found = set || b, true
+		}
+	}
+	return set, found
 }
 
 // joinedOf is one field of every member, joined as JoinValues joins them.
