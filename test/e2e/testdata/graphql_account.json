@@ -96,8 +96,9 @@
       },
       "commitDays": {
         "commitContributionsByRepository": [
-          {"repository": {"nameWithOwner": "octocat/hello-world"}, "contributions": {"totalCount": 500, "pageInfo": {"hasNextPage": false, "endCursor": null}}},
-          {"repository": {"nameWithOwner": "someone/else"}, "contributions": {"totalCount": 12, "pageInfo": {"hasNextPage": false, "endCursor": null}}}
+          {"repository": {"nameWithOwner": "octocat/hello-world", "isPrivate": false}, "contributions": {"totalCount": 500, "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [{"occurredAt": "@DAYS_AGO_2@T07:00:00Z", "commitCount": 3}]}},
+          {"repository": {"nameWithOwner": "octocat/dotfiles", "isPrivate": true}, "contributions": {"totalCount": 5, "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [{"occurredAt": "@DAYS_AGO_4@T07:00:00Z", "commitCount": 5}]}},
+          {"repository": {"nameWithOwner": "someone/else", "isPrivate": false}, "contributions": {"totalCount": 12, "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [{"occurredAt": "@DAYS_AGO_3@T07:00:00Z", "commitCount": 12}]}}
         ]
       }
     }

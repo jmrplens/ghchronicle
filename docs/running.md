@@ -3493,15 +3493,15 @@ puts it right.
 
 #### What moving does in each store
 
-| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store                                                                         | What `-migrate -yes` does                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [InfluxDB 3](https://docs.jmrp.io/ghchronicle/sinks/influxdb/#what-a-migration-does-here)         | Reads the table a day at a time, newest first, each day held to the rows the server counts in it, into a spool of gzipped line protocol beside the state file, `<state>-move-<measurement>.lp.gz`, synced to disk; deletes the table, which InfluxDB keeps aside as it keeps any; writes every row back, a run at its own instant; and removes the spool only once every day holds at least the rows it spooled |
-| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                  |
-| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                          |
-| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                          |
-| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                         |
-| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                   |
-| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied as soon as it runs: move the rows there first                                                                                                                                                                                     |
+| InfluxDB 2                                                                    | Nothing: a note. A delete there is final and nothing is kept, so the store keeps receiving runs and jobs at their second                                                                                                                                                                                                                                                                                        |
+| [PostgreSQL](https://docs.jmrp.io/ghchronicle/sinks/postgres/#what-a-migration-does-here)         | Copies the table to `<measurement>-<instant>`, then moves every row with an id to its own instant in one transaction; ghchronicle drops the copy 24 hours later                                                                                                                                                                                                                                                 |
+| [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes each document at its own instant, and deletes the one it came from only once that write was taken; ghchronicle deletes the clone 24 hours later                                                                                                                                                                                                                 |
+| SQL file                                                                      | Writes one `DO` block into the file that moves the table where it is replayed, and does nothing where the table does not exist                                                                                                                                                                                                                                                                                  |
+| Graphite                                                                      | Nothing to do: a path holds one value a second, and no panel reads a single run from it                                                                                                                                                                                                                                                                                                                         |
+| Telegraf                                                                      | Says what to do in the store behind it, and records the move as applied as soon as it runs: move the rows there first                                                                                                                                                                                                                                                                                           |
 
 Stop the service before applying it: `-migrate -yes` holds the state file's
 lock, and a move of InfluxDB 3 sets the table aside while it writes it back. A
@@ -3619,8 +3619,7 @@ target the ruleset has today, so a rename would have written its whole history
 again under the new name. 2.10.0 reads each version and tags it with the name
 and target the ruleset had when that version was saved. Nothing was renamed in
 production, 67 rows for 67 versions on 2026-12-08, so nothing moves there. Each
-version GitHub still serves costs one request, once: asked again it answers
-304. No row changes its identity, and the entry
+version GitHub still serves costs one request, once: asked again it answers 304. No row changes its identity, and the entry
 `2.10.0/gh_ruleset_version/ruleset` is a note that applies nothing: a store
 that first read a ruleset after it was renamed holds its earlier versions under
 today's name, and gains one more row for each of them GitHub still serves. The
@@ -3798,17 +3797,22 @@ private, so a repository whose visibility changed wrote every day it held again
 under the other value and the store kept both rows at one instant: production
 held 20 such days on 2026-12-14, 19 of them of one repository, of 2,294 rows.
 2.12.0 writes it as the boolean field `repo_private` and the change is the
-reshape `2.12.0/gh_contribution_day_repo/private`. Until `-migrate -yes`
-applies it, each store keeps receiving `private` as a tag beside the field, so
-nothing doubles. Applied, each row is rewritten where it is, and a doubled day
-keeps its private row, which the next pass that reads the day again rewrites
-with today's value: `account` reads the trailing year and `history` every year.
-A day of a repository since deleted is in no year GitHub lists, so it keeps
-the private row. "Commits the profile hides" reads the field, and the tag of a
-row that lacks it, in InfluxDB and PostgreSQL in either shape; in
-Elasticsearch a day written before 2.12.0 that no pass has read again carries
-no field until the store is reshaped, and is in neither bar. Graphite keeps the
-old shape, and its panel is unchanged.
+reshape `2.12.0/gh_contribution_day_repo/private`. The upgrade alone doubles
+nothing: a store that holds the old shape keeps receiving `private` as a tag
+beside the field, as it did. That is also why such a store still doubles the
+days of a repository whose visibility changes, as before: every store that can
+be asked until `-migrate -yes` applies the reshape there, the SQL file and
+Telegraf until it is recorded applied there, and Graphite and InfluxDB 2 for
+good, since they keep the old shape of every reshape (see [what a reshape does
+in each store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)). A store that can be asked
+and holds no row of the table takes the new shape from its first write. Once
+the reshape is applied, each row is rewritten where it is, and a doubled day
+keeps its private row, which the next pass that reads the day again rewrites with today's value:
+`account` reads the trailing year and `history` every year. A day of a
+repository since deleted is in no year GitHub lists, so it keeps the private
+row. "Commits the profile hides" reads the field, and the tag of a row that
+lacks it, in InfluxDB, PostgreSQL and Elasticsearch in either shape. Graphite's
+panel is unchanged.
 
 > **What else changed**
 >

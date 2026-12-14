@@ -907,15 +907,15 @@ pendiente otra vez; otro `-migrate -yes` lo arregla.
 
 ### Qué hace mover en cada almacén
 
-| Almacén                                                                          | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)        | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
-| InfluxDB 2                                                                       | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                             |
-| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)        | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                       |
-| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                  |
-| Fichero SQL                                                                      | Escribe en el fichero un bloque `DO` que mueve la tabla donde se reproduzca, y que no hace nada donde la tabla no existe                                                                                                                                                                                          |
-| Graphite                                                                         | Nada que hacer: una ruta guarda un valor por segundo, y ningún panel lee de ella una ejecución suelta                                                                                                                                                                                                             |
-| Telegraf                                                                         | Dice qué hacer en el almacén que hay detrás, y registra el movimiento como aplicado en cuanto corre: mueve antes allí las filas                                                                                                                                                                                   |
+| Almacén                                                                           | Qué hace `-migrate -yes`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [InfluxDB 3](/ghchronicle/es/sinks/influxdb/#qué-hace-aquí-una-migración)         | Lee la tabla un día cada vez, empezando por el más reciente, cada día contrastado con las filas que el servidor cuenta en él, a un fichero de line protocol comprimido junto al fichero de estado, `<state>-move-<medida>.lp.gz`, sincronizado a disco; borra la tabla, que InfluxDB aparta como aparta cualquiera; reescribe cada fila, una ejecución en su instante propio; y quita el fichero solo cuando cada día guarda al menos las filas que volcó |
+| InfluxDB 2                                                                        | Nada: una nota. Un borrado ahí es definitivo y no se guarda nada, así que el almacén sigue recibiendo ejecuciones y jobs en su segundo                                                                                                                                                                                                                                                                                                                    |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/#qué-hace-aquí-una-migración)         | Copia la tabla a `<medida>-<instante>` y después mueve cada fila con id a su instante propio en una transacción; ghchronicle borra la copia 24 horas después                                                                                                                                                                                                                                                                                              |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/#qué-hace-aquí-una-migración) | Clona el índice a `<índice>-<instante>`, escribe cada documento en su instante propio, y borra aquel del que salió solo cuando esa escritura se aceptó; ghchronicle borra el clon 24 horas después                                                                                                                                                                                                                                                        |
+| Fichero SQL                                                                       | Escribe en el fichero un bloque `DO` que mueve la tabla donde se reproduzca, y que no hace nada donde la tabla no existe                                                                                                                                                                                                                                                                                                                                  |
+| Graphite                                                                          | Nada que hacer: una ruta guarda un valor por segundo, y ningún panel lee de ella una ejecución suelta                                                                                                                                                                                                                                                                                                                                                     |
+| Telegraf                                                                          | Dice qué hacer en el almacén que hay detrás, y registra el movimiento como aplicado en cuanto corre: mueve antes allí las filas                                                                                                                                                                                                                                                                                                                           |
 
 Para el servicio antes de aplicarlo: `-migrate -yes` toma el cerrojo del fichero
 de estado, y un movimiento de InfluxDB 3 aparta la tabla mientras la reescribe.
@@ -1232,18 +1232,23 @@ cada día que tenía con el otro valor y el almacén guardaba las dos filas en u
 mismo instante: producción tenía 20 días así el 2026-12-14, 19 de ellos de un
 mismo repositorio, de 2.294 filas. 2.12.0 lo escribe como el campo booleano
 `repo_private` y el cambio es la reforma
-`2.12.0/gh_contribution_day_repo/private`. Hasta que `-migrate -yes` la
-aplica, cada almacén sigue recibiendo `private` como etiqueta junto al campo,
-así que nada se duplica. Aplicada, cada fila se reescribe en su sitio, y un día
-doble se queda con su fila privada, que la siguiente pasada que vuelve a leer
-el día reescribe con el valor de hoy: `account` lee el último año e `history`
-todos los años. Un día de un repositorio borrado después no está en ningún año
-que GitHub liste, así que conserva la fila privada. "Commits the profile hides"
-lee el campo, y la etiqueta de una fila que no lo tiene, en InfluxDB y
-PostgreSQL con cualquiera de las dos formas; en Elasticsearch un día escrito
-antes de 2.12.0 que ninguna pasada ha vuelto a leer no lleva el campo hasta que
-se reforma el almacén, y no está en ninguna barra. Graphite conserva la forma
-antigua, y su panel no cambia.
+`2.12.0/gh_contribution_day_repo/private`. La actualización por sí sola no
+duplica nada: un almacén que guarda la forma antigua sigue recibiendo `private`
+como etiqueta junto al campo, como hasta ahora. Por eso mismo ese almacén sigue
+duplicando los días de un repositorio que cambia de visibilidad, como antes:
+cada almacén al que se le puede preguntar hasta que `-migrate -yes` aplica la
+reforma en él, el archivo SQL y Telegraf hasta que consta aplicada en ellos, y
+Graphite e InfluxDB 2 para siempre, porque conservan la forma antigua de toda
+reforma (ver [qué hace una reforma en cada
+almacén](#qué-hace-una-reforma-en-cada-almacén)). Un almacén al que se le
+puede preguntar y que no tiene ninguna fila de la tabla toma la forma nueva
+desde su primera escritura. Una vez aplicada la reforma, cada fila se reescribe en su sitio, y un día doble se queda con su
+fila privada, que la siguiente pasada que vuelve a leer el día reescribe con el
+valor de hoy: `account` lee el último año e `history` todos los años. Un día de
+un repositorio borrado después no está en ningún año que GitHub liste, así que
+conserva la fila privada. "Commits the profile hides" lee el campo, y la
+etiqueta de una fila que no lo tiene, en InfluxDB, PostgreSQL y Elasticsearch
+con cualquiera de las dos formas. El panel de Graphite no cambia.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

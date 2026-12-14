@@ -1040,6 +1040,27 @@ func (b *builder) tm(tag string, size int, order ...string) any {
 	return b.terms(tag+".keyword", size, order...)
 }
 
+// esFilterColumn is the column the datasource answers a filters bucket in,
+// whatever its queries read: measured on Grafana 13.3.2 against
+// Elasticsearch 9.5.7, a string field called filter holding each label.
+const esFilterColumn = "filter"
+
+// filters is a filters bucket, one bucket per query in the order given, each
+// keyed by its label, so a bar is named by a word of the panel's own rather
+// than by a key the store chose: a terms bucket on a boolean answers its keys
+// as the numbers 1 and 0, which a bar chart cannot take for its axis. Each
+// pair is the query and then its label.
+func (b *builder) filters(queries ...[2]string) any {
+	list := make([]any, 0, len(queries))
+	for _, q := range queries {
+		list = append(list, map[string]any{"query": q[0], "label": q[1]})
+	}
+	return map[string]any{
+		"type": "filters", "id": b.nextESID(),
+		"settings": map[string]any{"filters": list},
+	}
+}
+
 // terms is a terms bucket on a field as it is mapped, keeping `size` values.
 // It orders by document count, largest first, unless `order` names what to
 // order by and, after that, the direction.
@@ -1264,6 +1285,9 @@ func settingStrings(m map[string]any, key string) []string {
 // always name one, and the table renames its column by that name.
 func bucketField(raw any) string {
 	b := agg(raw)
+	if b["type"] == "filters" {
+		return esFilterColumn
+	}
 	field, ok := b["field"].(string)
 	if !ok {
 		panic(fmt.Sprintf("a %v bucket names no field to group by", b["type"]))

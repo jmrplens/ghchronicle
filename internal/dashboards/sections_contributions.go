@@ -360,6 +360,15 @@ const dayRepoRead = "(SELECT * FROM gh_contribution_day_repo UNION ALL BY NAME" 
 // the field where the row has it, and the tag of a row written before it.
 const dayRepoPrivate = "COALESCE(repo_private, private = 'true')"
 
+// esDayRepoPrivate is the Lucene query for a document of
+// gh_contribution_day_repo whose repository was private ("true") or public
+// ("false"): the field where the document has it, and the tag of one written
+// before it, which a store not reshaped yet holds for every day 2.12.0 has
+// not read again.
+func esDayRepoPrivate(value string) string {
+	return "repo_private:" + value + ` OR (private.keyword:"` + value + `" AND NOT _exists_:repo_private)`
+}
+
 // commitsPerRepository is gh_contribution_day_repo: the green calendar split
 // per repository per day, and the only surface that sees the private and
 // third-party repositories a per-repository sweep never touches.
@@ -408,26 +417,18 @@ func commitsPerRepository(b *builder) []Panel {
 	// One bucket, because a bar's label in Elasticsearch is a bucket's key and
 	// a second bucket is a second column rather than part of that label. So
 	// this store answers the half of the split the panel is named after, and
-	// says so in its own description. A boolean is mapped as itself, with no
-	// keyword sub-field to ask for, and its bucket key comes back a number,
-	// which a bar chart cannot take for its axis ("Bar charts require a
-	// string or time field"), so it is made text and the text a word.
-	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.terms("repo_private", 2)}, []any{b.mSum("commits")},
-		[]named{{"repo_private", "Private"}, {"commits", "Commits"}}, nil,
-		map[string]any{"id": "convertFieldType", "options": map[string]any{
-			"fields": map[string]any{},
-			"conversions": []any{map[string]any{
-				"targetField": "Private", "destinationType": "string",
-			}},
-		}})
-	privateWords := override("Private", []any{map[string]any{"id": "mappings", "value": []any{
-		map[string]any{"type": "value", "options": map[string]any{
-			"1":     map[string]any{"text": "private", "index": 0},
-			"0":     map[string]any{"text": "public", "index": 1},
-			"true":  map[string]any{"text": "private", "index": 2},
-			"false": map[string]any{"text": "public", "index": 3},
-		}},
-	}}})
+	// says so in its own description. Each half is a query rather than a
+	// terms bucket on repo_private, whose keys come back as the numbers 1 and
+	// 0, and a query can read the tag of a document that lacks the field, as
+	// dayRepoPrivate does in the SQL stores. Measured on 2026-12-14 against
+	// Elasticsearch 9.5.7 through Grafana 13.3.2: an index holding the field
+	// alone, and one holding a document with the tag alone, one with both and
+	// one with the field alone, each summed as written; a query naming
+	// private where no document carries it matches nothing and fails nothing.
+	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.filters(
+		[2]string{esDayRepoPrivate("true"), "private"},
+		[2]string{esDayRepoPrivate("false"), "public"},
+	)}, []any{b.mSum("commits")}, []named{{esFilterColumn, "Where"}, {"commits", "Commits"}}, nil)
 
 	return []Panel{
 		panel("timeseries", "Commits by repository, dated", box{W: 16, H: 8, X: 0, Y: 34},
@@ -464,13 +465,10 @@ func commitsPerRepository(b *builder) []Panel {
 				GR: hiddenGR, GRTF: hiddenGRtf,
 				GRDesc: "Graphite labels each bar from the path nodes it grouped by, so the " +
 					"two tag values arrive joined by a dot, `own` first.",
-				ES: hiddenES, ESTF: hiddenEStf, ESOver: []any{privateWords},
+				ES: hiddenES, ESTF: hiddenEStf,
 				ESDesc: "In Elasticsearch a bar is labeled by a bucket key, and a second " +
 					"bucket would be a second column rather than part of the label, so this " +
-					"is the private split alone with both owners added together. A day " +
-					"written before 2.12.0 that no pass has read again since, in a store " +
-					"`-migrate -yes` has not reshaped, carries no `repo_private` and is " +
-					"in neither bar.",
+					"is the private split alone with both owners added together.",
 			}),
 	}
 }
