@@ -215,6 +215,16 @@ func TestTheContributorsListIsADailySnapshotKeyedByID(t *testing.T) {
 			t.Errorf("row %v %v", p.Tags, p.Fields)
 		}
 	}
+	checkContributorRows(t, points)
+	if calls := f.calls(contributorsPath); len(calls) != 1 || calls[0].Query["per_page"] != "100" {
+		t.Errorf("the list was asked %d times: %v", len(calls), calls)
+	}
+}
+
+// checkContributorRows holds the fixture's three kinds of row to what each
+// says: the account's own, an app's and a person's.
+func checkContributorRows(t *testing.T, points []sink.Point) {
+	t.Helper()
 	// Compared with the configured login whatever its case, which GitHub
 	// does not keep apart.
 	own := find(t, points, "gh_contributor", map[string]string{"contributor": "1"})
@@ -230,9 +240,6 @@ func TestTheContributorsListIsADailySnapshotKeyedByID(t *testing.T) {
 	person := find(t, points, "gh_contributor", map[string]string{"contributor": "2"})
 	if person.Fields["bot"] != false || person.Fields["own"] != false || fieldInt(t, person, "contributions") != 2 {
 		t.Errorf("a person's row = %v", person.Fields)
-	}
-	if calls := f.calls(contributorsPath); len(calls) != 1 || calls[0].Query["per_page"] != "100" {
-		t.Errorf("the list was asked %d times: %v", len(calls), calls)
 	}
 }
 
