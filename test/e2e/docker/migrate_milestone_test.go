@@ -68,9 +68,14 @@ func TestTheMilestonesAreReshapedByMigrateYesAndReadClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The panel is not asked before: InfluxDB 3 and PostgreSQL refuse a
-	// query naming milestone_state, which no row of 2.11.0's holds.
 	ns := seedPanels(ctx, t, s, milestonesNS, milestonesWrittenBy2110(time.Now()), dir)
+	// Before the reshape too: no row of 2.11.0's holds milestone_state, and
+	// InfluxDB 3 and PostgreSQL refused the whole query naming it until the
+	// panel read the state in either shape. Elasticsearch reads the field
+	// alone, so its State is empty until then.
+	for _, store := range []string{"influxdb", "postgres"} {
+		ns.wantMilestone(ctx, t, store, "before -migrate -yes")
+	}
 	gh := newSuiteGitHub(t)
 	cfg := ns.milestonesConfig(t, dir, gh.URL())
 
@@ -131,7 +136,7 @@ func TestTheMilestonesAreReshapedByMigrateYesAndReadClosed(t *testing.T) {
 	}
 	ns.onlyTheMilestonesAside(ctx, t)
 	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
-		ns.wantMilestone(ctx, t, store)
+		ns.wantMilestone(ctx, t, store, "after -migrate -yes")
 	}
 }
 
@@ -193,7 +198,7 @@ func (n *panelsNS) onlyTheMilestonesAside(ctx context.Context, t *testing.T) {
 
 // wantMilestone holds one store's Milestones panel, through Grafana, to one
 // row for 3.5.0, closed.
-func (n *panelsNS) wantMilestone(ctx context.Context, t *testing.T, store string) {
+func (n *panelsNS) wantMilestone(ctx context.Context, t *testing.T, store, when string) {
 	t.Helper()
 	err := WaitUntil(ctx, store+" drawing the milestone", 2*time.Minute, func(ctx context.Context) error {
 		pic := n.drawnPanels(ctx, t, store, []string{"Milestones"}, "milestone", []string{"o/r"})["Milestones"]
@@ -203,7 +208,7 @@ func (n *panelsNS) wantMilestone(ctx context.Context, t *testing.T, store string
 		return nil
 	})
 	if err != nil {
-		t.Errorf("%s's Milestones after -migrate -yes: %v, want one row, closed", store, err)
+		t.Errorf("%s's Milestones %s: %v, want one row, closed", store, when, err)
 	}
 }
 

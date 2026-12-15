@@ -1330,16 +1330,13 @@ envía `state` de vuelta como etiqueta junto al campo, así que una fila de la
 2.12.0 es la fila que escribió allí la 2.11.0 y no una segunda a su lado; un
 milestone cerrado después de la primera pasada del día sigue quedando escrito
 allí ese día dos veces, abierto y cerrado, y la reforma las pliega. La tabla
-Milestones de InfluxDB 3 y de PostgreSQL falla hasta que una pasada de
-`planning` de la 2.12.0 escribe la columna `milestone_state`: hasta seis horas,
-la cadencia de la familia, después de su última pasada de la 2.11.0, y hasta
-dos horas y media más mientras espera su turno detrás de las otras familias
-lentas. Donde no se vuelve a escribir ningún milestone, porque su repositorio
-ya no se recoge o sus milestones se borraron, falla hasta `-migrate -yes`. El
-orden parar, `-migrate -yes`, arrancar lo evita, porque la reescritura escribe
-la columna en cada fila. Una fila que escribió la 2.11.0 y que ninguna reforma
-ha reescrito muestra un State vacío en InfluxDB 3, PostgreSQL y Elasticsearch
-cuando es la más reciente de su milestone en el rango. Prometheus conserva la
+Milestones lee el estado en cualquiera de las dos formas: el campo donde la
+fila lo tiene y la etiqueta si no, así que InfluxDB 3 y PostgreSQL la dibujan
+antes de la reforma igual que después, y una fila que escribió la 2.11.0
+muestra allí su estado. Elasticsearch lee solo el campo, así que esa fila
+muestra allí un State vacío cuando es la más reciente de su milestone en el
+rango, hasta `-migrate -yes`.
+Prometheus conserva la
 etiqueta `state`, ahora un valor de la única
 serie de cada milestone, así que un milestone que se cierra mientras el
 proceso corre sustituye su serie abierta en vez de aparecer dos veces.

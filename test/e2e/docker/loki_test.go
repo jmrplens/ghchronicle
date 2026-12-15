@@ -20,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/migrate"
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
 // What a real Loki does with the event lines.
@@ -46,33 +47,56 @@ import (
 // should exist and no others. A new event rule adds a line here, and the
 // closure test below is what says so.
 var lokiKinds = map[string]string{
-	"gh_star":                   "star",
-	"gh_star_given":             "star_given",
-	"gh_fork":                   "fork",
-	"gh_release_published":      "release",
-	"gh_tag":                    "tag",
-	"gh_package_version":        "package",
-	"gh_pull_request":           "pull_request",
-	"gh_pull_request_review":    "review",
-	"gh_issue":                  "issue",
-	"gh_commit":                 "commit",
-	"gh_workflow_run":           "workflow_run",
-	"gh_repo_activity":          "repo_activity",
-	"gh_dependabot_alert_item":  "alert",
-	"gh_code_scanning_analysis": "code_scanning",
-	"gh_event":                  "event",
-	"gh_notification":           "notification",
-	"gh_discussion":             "discussion",
-	"gh_webhook_delivery":       "webhook",
-	"gh_job_log":                "job_log",
-	"gh_external_contribution":  "external_contribution",
-	"gh_deployment":             "deployment",
-	"gh_review_thread":          "review_thread",
-	"gh_ruleset_version":        "ruleset",
-	"gh_rule_suite":             "rule_suite",
-	"gh_repo_advisory":          "advisory",
-	"gh_advisory_reported":      "advisory_reported",
-	"gh_advisory_fix":           "advisory_fix",
+	"gh_star":                       "star",
+	"gh_star_given":                 "star_given",
+	"gh_fork":                       "fork",
+	"gh_release_published":          "release",
+	"gh_tag":                        "tag",
+	"gh_package_version":            "package",
+	"gh_pull_request":               "pull_request",
+	"gh_pull_request_review":        "review",
+	"gh_issue":                      "issue",
+	"gh_commit":                     "commit",
+	"gh_workflow_run":               "workflow_run",
+	"gh_repo_activity":              "repo_activity",
+	"gh_dependabot_alert_item":      "alert",
+	"gh_code_scanning_analysis":     "code_scanning",
+	"gh_event":                      "event",
+	"gh_notification":               "notification",
+	"gh_discussion":                 "discussion",
+	"gh_webhook_delivery":           "webhook",
+	"gh_job_log":                    "job_log",
+	"gh_external_contribution":      "external_contribution",
+	"gh_deployment":                 "deployment",
+	"gh_review_thread":              "review_thread",
+	"gh_ruleset_version":            "ruleset",
+	"gh_rule_suite":                 "rule_suite",
+	"gh_repo_advisory":              "advisory",
+	"gh_advisory_reported":          "advisory_reported",
+	"gh_advisory_fix":               "advisory_fix",
+	"gh_secret_scanning_alert_item": "secret_alert",
+	"gh_org_installation":           "app_installed",
+}
+
+// TestLokiKindsAreTheSinksStreams is the closure test: the list above, written
+// out by hand, is the sink's selection, measurement for measurement and stream
+// for stream. Without it a measurement given an event rule was simply not
+// asked for here, and "nothing else did" below failed naming the stream the
+// store held, the way secret_alert and app_installed did in 2.12.0.
+func TestLokiKindsAreTheSinksStreams(t *testing.T) {
+	streams := sink.LokiStreams()
+	for m, s := range streams {
+		if kind, ok := lokiKinds[m]; !ok {
+			t.Errorf("lokiKinds lacks %s, which the sink sends to the stream %q", m, s.Kind)
+		} else if kind != s.Kind {
+			t.Errorf("lokiKinds sends %s to %q, the sink to %q", m, kind, s.Kind)
+		}
+	}
+	for m, kind := range lokiKinds {
+		if _, ok := streams[m]; !ok {
+			t.Errorf("lokiKinds names %s (%q), which the sink sends nowhere", m, kind)
+		}
+	}
 }
 
 func TestLokiKeepsTheNanosecondTheEventHappened(t *testing.T) {

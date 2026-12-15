@@ -1244,15 +1244,11 @@ Until then a store that still holds the old shape is sent `state` back as a
 tag beside the field, so a 2.12.0 row is the row 2.11.0 wrote there and not a
 second one beside it; a milestone closed after the day's first pass is still
 written that day twice there, open and closed, which the reshape folds. The
-Milestones table of InfluxDB 3 and of PostgreSQL fails until a 2.12.0
-`planning` pass writes the column `milestone_state`: up to six hours, the
-family's cadence, after its last 2.11.0 pass, and up to two and a half hours
-more while it waits its turn behind the other slow families. Where no
-milestone is written again, its repository no longer collected or its
-milestones deleted, it fails until `-migrate -yes`. The stop, `-migrate -yes`,
-start order avoids it, since the rewrite writes the column on every row. A row
-2.11.0 wrote that no reshape has rewritten shows an empty State in InfluxDB 3,
-PostgreSQL and Elasticsearch when it is its milestone's newest in the range.
+Milestones table reads the state in either shape: the field where a row has
+it and the tag otherwise, so InfluxDB 3 and PostgreSQL draw it before the
+reshape as after, and a row 2.11.0 wrote shows its state there. Elasticsearch
+reads the field alone, so such a row shows an empty State there when it is
+its milestone's newest in the range, until `-migrate -yes`.
 Prometheus keeps the
 label `state`, now a value of each milestone's one series, so a milestone that
 closes while the process runs replaces its open series rather than being

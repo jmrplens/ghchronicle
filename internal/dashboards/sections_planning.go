@@ -32,11 +32,17 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		"PARTITION BY full_name, label ORDER BY time DESC) AS rn FROM gh_label" +
 		" WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
+	// The state is a field since 2.12.0 and read in either shape, as a login
+	// is (loginsRead): a store -migrate -yes has not reshaped holds it only
+	// in the tag state, and InfluxDB 3 and PostgreSQL refused the whole table
+	// over milestone_state until the first 2.12.0 planning pass wrote one,
+	// and for good in a store 2.12.0 keeps in the old shape.
 	miles := `SELECT milestone AS "Milestone", progress AS "Progress", repo AS "Repository",` +
-		` milestone_state AS "State", issues AS "Issues",` +
+		` shown_state AS "State", issues AS "Issues",` +
 		` pull_requests AS "Pull requests", url AS "Link" FROM (` +
-		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
-		" FROM gh_milestone WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
+		"SELECT *, " + loginOf("gh_milestone", milestoneState) + " AS shown_state," +
+		" ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
+		" FROM " + loginsRead("gh_milestone", milestoneState) + " WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
 	forks := topRepoSeries("gh_fork", "forks", "forks", RF+" AND "+forkCounted)
 	// Idle is computed rather than stored: the row is dated when the fork was

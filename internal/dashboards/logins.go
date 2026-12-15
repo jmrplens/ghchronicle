@@ -29,6 +29,9 @@ var (
 	reviewerName = loginCol{"reviewer_login", "reviewer"}
 	actorLogin   = loginCol{"actor_login", "actor"}
 	partyLogin   = loginCol{"party", "sponsorable"}
+	// Not a login, but the same read: a tag a reshape made a field, which a
+	// store not yet reshaped holds under the tag's name alone.
+	milestoneState = loginCol{"milestone_state", "state"}
 )
 
 // pgLogins is, for each read and each login loginsRead and loginOf wrote,

@@ -8400,7 +8400,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT milestone COLLATE \"C\" AS \"Milestone\", progress AS \"Progress\", repo AS \"Repository\", milestone_state AS \"State\", issues AS \"Issues\", pull_requests AS \"Pull requests\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn FROM gh_milestone WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 ORDER BY 2 DESC, full_name COLLATE \"C\", 1 LIMIT 25",
+              "rawSql": "SELECT milestone COLLATE \"C\" AS \"Milestone\", progress AS \"Progress\", repo AS \"Repository\", shown_state AS \"State\", issues AS \"Issues\", pull_requests AS \"Pull requests\", url AS \"Link\" FROM (SELECT *, COALESCE(to_jsonb(gh_milestone) -\u003e\u003e 'milestone_state', to_jsonb(gh_milestone) -\u003e\u003e 'state') AS shown_state, ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn FROM gh_milestone WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 ORDER BY 2 DESC, full_name COLLATE \"C\", 1 LIMIT 25",
               "refId": "A"
             }
           ],
