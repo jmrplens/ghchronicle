@@ -1384,8 +1384,11 @@ fila de su copia con la forma nueva, y las dos filas de una versión se quedan
 en una con uno de sus tags; después el recorrido reescribe cada versión que
 GitHub sirve con todos sus tags. Con `migrate: auto` un arranque pone al día
 InfluxDB 3, PostgreSQL y Elasticsearch por su cuenta y vuelve a leer `profile`
-solo para las versiones: unas 33 peticiones aquí, la mayoría un 304 desde el
-fichero de caché, y las 20 páginas de versiones tardaron 8,1 segundos a mano.
+escribiendo solo las versiones: unas 48 peticiones aquí, de 26 a 30 cobradas,
+porque las 20 páginas de versiones responden 200 una vez al tipo nuevo en que se
+decodifican y las listas de paquetes de la organización no tenían respuesta en
+el fichero de caché (medido en un ensayo el 2026-12-15, la relectura 17,9
+segundos).
 Una versión borrada antes de actualizar vuelve desde la copia con un tag y sin
 `tag_count`, así que ningún panel la lista. InfluxDB 2, Graphite, el fichero SQL
 y un almacén detrás de Telegraf no guardan copia, así que allí las versiones

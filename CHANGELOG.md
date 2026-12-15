@@ -31,7 +31,7 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   asking GitHub anything, each table set aside once and the reviews twice,
   which InfluxDB 3 keeps 72 hours; the container versions by setting the old
   rows aside, writing every one back in the new shape and reading the versions
-  again, about 33 requests here; and it removes the rows a renamed account,
+  again, about 48 requests here, 26 to 30 of them charged; and it removes the rows a renamed account,
   `targets.user` or one of `targets.orgs`, left under both logins. A start
   never applies a reshape or the move, under any `migrate` setting, nor do the
   Action's ordinary runs. Until they are applied each store keeps receiving
@@ -186,8 +186,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `package_visibility`. A start under `migrate: auto` brings InfluxDB 3,
   PostgreSQL and Elasticsearch along on its own
   (`2.12.0/gh_package_version/tag_visibility`): the old rows are set aside,
-  written back in the new shape and read again from GitHub, about 33
-  requests here. InfluxDB 2, Graphite, the SQL file and a store behind
+  written back in the new shape and read again from GitHub, about 48
+  requests here, 26 to 30 of them charged, since the version pages answer
+  200 once to the new type they are decoded into. InfluxDB 2, Graphite, the SQL file and a store behind
   Telegraf keep no copy, so a version deleted before the upgrade does not come
   back there, which the plan says, and it prints the command that removes
   Graphite's old files. A version whose tags all moved off it, or that was

@@ -1292,9 +1292,11 @@ the old rows aside writes every row of its copy back in the new shape, a
 version's two rows becoming one with one of its tags, and the walk then
 rewrites every version GitHub serves with all its tags. Under `migrate: auto` a
 start brings InfluxDB 3, PostgreSQL and Elasticsearch along on its own and
-reads `profile` again for the versions alone: about 33 requests here, most of
-them a 304 from the cache file, and the 20 version pages took 8.1 seconds by
-hand. A version deleted before the upgrade comes back from the copy with one
+reads `profile` again, writing the versions alone: about 48 requests here, 26
+to 30 of them charged, since the 20 version pages answer 200 once to the new
+type they are decoded into and the organization's package listings had no
+answer in the cache file (measured in a rehearsal on 2026-12-15, the refill
+17.9 seconds). A version deleted before the upgrade comes back from the copy with one
 tag and no `tag_count`, so no panel lists it. InfluxDB 2, Graphite, the SQL
 file and a store behind Telegraf keep no copy, so there deleted versions do not
 come back, and the plan says so before anything is applied.
