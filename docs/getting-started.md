@@ -16,7 +16,12 @@ three hundred events, and none older than thirty days. The
 [notification inbox](https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications#notification-retention-policy)
 drops every notification after three months, read or not, unless it was saved.
 [Job logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
-are deleted after ninety days by default. The star list will tell
+are deleted after ninety days by default, and since October 2026 the workflow
+runs go with them. GitHub has announced that a
+[Dependabot alert closed two years ago](https://github.blog/changelog/2026-06-30-cloud-data-retention-policy-for-closed-security-alerts)
+leaves the API, and from January 2027 the
+[billing report](https://github.blog/changelog/2026-12-02-billing-usage-report-api-limited-to-the-past-24-months)
+serves the past 24 months only. The star list will tell
 you when each star was given, but since July 2026 only to a repository's
 [admins and collaborators](https://docs.github.com/en/rest/activity/starring#new-access-restrictions),
 and only if you ask before the list gets long enough to be expensive to walk.
@@ -45,7 +50,7 @@ container, a scheduled workflow.
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **family**      | One collector, named in the configuration: `actions`, `stars`, `issues`. There are 37                |
 | **group**       | A named set of families, for switching a whole area on or off: `ci`, `security`, `audience`. There are 8 |
-| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 104               |
+| **measurement** | One kind of row in the store, named `gh_*`: `gh_star`, `gh_workflow_run`. There are 117               |
 | **point**       | One row: a measurement, its tags, its fields and the date the thing happened                         |
 | **sweep**       | One pass over the families that are due, which is what the process does on a loop                    |
 | **backfill**    | A run with `-backfill`, which walks the history instead of the increment                             |
@@ -136,7 +141,7 @@ themselves or wants to know what they just agreed to.
     ```
 
     A classic token with `repo`, `read:packages`, `read:user`, `read:org`,
-    `security_events`, `read:public_key` and `read:gpg_key` sees everything this
+    `security_events`, `read:public_key`, `read:ssh_signing_key` and `read:gpg_key` sees everything this
     collects. The
     [token page](https://docs.jmrp.io/ghchronicle/start/token/) explains which scope buys which
     family, and why the automatic `GITHUB_TOKEN` of an Action is not enough.
@@ -240,9 +245,10 @@ it costs.
 > **Keep the state file**
 >
 > `state_file` is what remembers where each family got to, and
-> [fifteen things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete it
-> and the next sweep re-collects everything, which costs quota and nothing else
-> for seven of the fifteen. The other eight are the commit each dependency diff
+> [twenty-two things live in it](https://docs.jmrp.io/ghchronicle/configuration/#state_file). Delete
+> it and the next sweep re-collects everything, which costs quota and nothing
+> else for eight of the twenty-two. The other fourteen are the commit each
+> dependency diff
 > starts from, whose changes in the gap are not collected again; the
 > repositories only an inbox thread since gone had named; which commits were
 > written, whose last month is then written again; the Dependabot alerts last
@@ -250,7 +256,15 @@ it costs.
 > repository's id and the renames found, so that a repository renamed in the
 > gap is read as a new one and an `exclude` entry naming its old name no longer
 > excludes it; the runs waiting for approval, one of which approved or closed
-> in the gap then gets no row; and what the file records of
+> in the gap then gets no row; the forks last listed, one deleted in the gap
+> then never written gone; the container versions written with a tag, one whose
+> tags all leave it in the gap then keeping them on its row; the accepted
+> discussion answers last listed, one whose acceptance is taken back in the gap
+> then staying an answer once older than the newest hundred comments; the id of
+> each configured login, of each other account the rows named and the
+> configured account's renames, without which a login GitHub gave another
+> account is not caught, a rename is not warned of and the rows both logins
+> hold stay; and what the file records of
 > each store, a refill a migration still owes among it, which nothing then reads
 > back.
 
@@ -283,13 +297,16 @@ handful of scopes are worth understanding rather than just granting.
     - **Classic**
 
       `repo`, `read:packages`, `read:user`, `read:org`, `security_events`,
-      `read:public_key` and `read:gpg_key` covers everything this collects.
+      `read:public_key`, `read:ssh_signing_key` and `read:gpg_key` covers
+      everything this collects.
 
     - **Fine-grained**
 
-      Read access to the repositories, including the repository permission
-      Administration, which traffic needs, plus the account permissions for
-      followers, gists, packages, plan, Git SSH keys and GPG keys.
+      Read access to the repositories, including the repository permissions
+      Administration, which traffic needs, and Secrets, Dependabot secrets,
+      Environments and Pages, which the inventory needs, plus the account
+      permissions for followers, gists, packages, plan, Git SSH keys, SSH
+      signing keys and GPG keys.
 
 3. Put it where the process can read it, and nowhere else.
 
@@ -308,9 +325,9 @@ handful of scopes are worth understanding rather than just granting.
 | Push access to the repository, and Administration (read) on a fine-grained token | Traffic is a 403. GitHub shows views and clones only to someone who can push to the repository |
 | `security_events`             | Dependabot and code scanning alerts look exactly like a repository with the feature switched off |
 | `read:packages`               | The container registry is invisible. Package versions cost one call per package                  |
-| `read:user`                   | Followers, contributions, gists and social accounts are missing                                  |
+| `read:user`                   | Followers, contributions, gists and social accounts are missing. The private numbers on `gh_account` (private repositories and gists, disk use, collaborators, two-factor, plan) need a token of the account itself as well; which of `read:user` and a fine-grained token's permissions serves `plan` and `two_factor` is not verified, and a field not served is absent |
 | `read:org`                    | Repositories owned by an organisation are not discovered                                         |
-| `read:public_key`, `read:gpg_key` | The `keys` family writes nothing, and says nothing. No other scope implies either            |
+| `read:public_key`, `read:ssh_signing_key`, `read:gpg_key` | The `keys` family writes nothing of that kind of key, and says nothing. No other scope implies any of them |
 
 Traffic is the one that surprises people, because being able to read a
 repository is not enough. GitHub shows views and clones only to someone who can
@@ -319,6 +336,23 @@ push to the repository, and a fine-grained token also needs the
 a token that lacks either gets a 403 for that repository. The collector records
 that as "unavailable" and moves on, which is why the symptom is an empty
 traffic panel rather than a failed sweep.
+
+Secrets are the same kind of grant. GitHub lists a repository's secrets, and
+those of each of its deployment environments, only to a collaborator. A classic
+token needs `repo` for them and for the Pages site, and a fine-grained token
+needs, each read, the
+[repository permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+Secrets and Dependabot secrets for the repository's own, Actions to list its
+environments, Environments for their secrets, and Pages for the site. A token
+without one gets a 403, which writes no row of what it refused and is asked
+again a day later.
+
+Two more answer only an admin of the repository: the rule suites, the pushes
+that walked past a rule, for which GitHub documents the fine-grained permission
+Administration (read), and the Actions policies, for which GitHub's page names
+no permission (checked on 2026-12-14). To anyone else each is a 404,
+remembered for a day, and those rows are simply not written for that
+repository.
 
 > **Unavailable is not an error**
 >
@@ -582,7 +616,10 @@ and, stopped half way, carries on from its checkpoint when run again. Three
 things no backfill reaches: traffic older than fourteen days, the event feed
 past its three hundred events or thirty days, and job logs older than ninety
 days, joined from 1 October 2026 by workflow runs past the repository's
-retention period.
+retention period. Nor will it reach, from 1 January 2027, the billing usage
+report past its last 24 months, or a Dependabot alert closed two or more years
+before once GitHub archives it out of the API, as it announced from
+25 September 2026 (not seen yet on 2026-12-14).
 
 The walk, its checkpoint and its bound are on [backfill](https://docs.jmrp.io/ghchronicle/how/backfill/).
 
@@ -642,17 +679,17 @@ arrangement: a history store for the charts, Prometheus for alerts.
 Each store is weighed on [choosing a store](https://docs.jmrp.io/ghchronicle/sinks/), and the
 dashboards are on [importing](https://docs.jmrp.io/ghchronicle/dashboards/).
 
-### Why does stats/code_frequency always return 202?
+### Why does ghchronicle not call stats/code_frequency?
 
-On a personal account, GitHub answers `stats/code_frequency` and
-`stats/contributors` with 202 and an empty body indefinitely. A 202 normally
-means the numbers are still being computed and a later request will get them;
-for these two, the next answer is another 202. ghchronicle does not call them:
-lines added and removed come from the commits collector instead, per commit,
-attributed to an author and dated to the commit.
+Because it has the same numbers per commit. `stats/code_frequency` and
+`stats/contributors` answered 202 with an empty body on every ask in September
+2026; since then a 202 starts the computation and a later ask answers 200
+(measured on 2026-12-14). Either way ghchronicle does not call them: lines
+added and removed come from the commits collector, per commit, attributed to
+an author and dated to the commit rather than to a week.
 
-The ten-second check and the other endpoints that do not answer are on [what
-GitHub will not give](https://docs.jmrp.io/ghchronicle/api/limits/).
+The ten-second check and the endpoints that do not answer are on [what GitHub
+will not give](https://docs.jmrp.io/ghchronicle/api/limits/).
 
 ### Why does the GitHub traffic API return 403 with my token?
 

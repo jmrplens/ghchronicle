@@ -96,6 +96,9 @@ type RenameItem struct {
 
 // Label names the rename the way every line about it does.
 func (ri RenameItem) Label() string {
+	if ri.Rename.Account() {
+		return fmt.Sprintf("account rename %s to %s (id %d)", ri.Rename.From, ri.Rename.To, ri.Rename.AccountID)
+	}
 	return fmt.Sprintf("rename %s to %s (id %d)", ri.Rename.From, ri.Rename.To, ri.Rename.RepoID)
 }
 
@@ -166,6 +169,8 @@ const (
 	gone
 	// silent: GitHub did not answer for it.
 	silent
+	// goneAccount: the account's id leads nowhere, deleted or hidden.
+	goneAccount
 )
 
 // renameFound is one rename as the plan found it, before any store is asked
@@ -191,7 +196,7 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 	stores := storesOf(in.Config)
 	found := map[string]*renameFound{}
 	add := func(rn run.Rename, how string, tied bool) {
-		if rn.From == "" || rn.To == "" || rn.From == rn.To || rn.RepoID <= 0 {
+		if rn.From == "" || rn.To == "" || rn.From == rn.To || rn.RepoID <= 0 && !rn.Account() {
 			return
 		}
 		key := rn.Key()
@@ -204,10 +209,7 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 		}
 		found[key] = &renameFound{Rename: rn, found: []string{how}, tied: tied}
 	}
-	for _, rn := range in.State.Renames {
-		add(rn, fmt.Sprintf("the state file records it, found by the %s on %s", rn.By,
-			rn.Found.UTC().Format(time.DateOnly)), false)
-	}
+	in.recorded(add)
 	askErrs := map[string]error{}
 	for i, st := range stores {
 		sp := &p.Stores[i]
@@ -224,6 +226,10 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 	orient(found, answers)
 	keys := slices.Sorted(maps.Keys(found))
 	for _, key := range keys {
+		if found[key].Account() {
+			in.checkAccount(ctx, found[key])
+			continue
+		}
 		in.check(found[key], answers, resolveErr)
 	}
 	for i, st := range stores {
@@ -234,6 +240,21 @@ func (in *Input) renames(ctx context.Context, p *Plan, byName map[string]teardow
 		for _, key := range keys {
 			sp.Renames = append(sp.Renames, in.renameIn(ctx, st, sp, byName[st.name], found[key], askErrs[st.name]))
 		}
+	}
+}
+
+// recorded adds every rename the state file records: the repositories' the
+// listing found, and the configured account's own and its organizations',
+// which only the start finds, since GitHub answers an old login 404 and no
+// stored row carries the account's id beside the Account tag.
+func (in *Input) recorded(add func(run.Rename, string, bool)) {
+	for _, rn := range in.State.Renames {
+		add(rn, fmt.Sprintf("the state file records it, found by the %s on %s", rn.By,
+			rn.Found.UTC().Format(time.DateOnly)), false)
+	}
+	for _, ar := range in.State.AccountRenames {
+		add(ar.Rename(), fmt.Sprintf("the state file records it, found at a start on %s, %s naming %s",
+			ar.Found.UTC().Format(time.DateOnly), configuredSetting(ar.Tag), ar.From), false)
 	}
 }
 
@@ -306,6 +327,9 @@ func (in *Input) followed(ctx context.Context, p *Plan, stores []store, byName m
 	asked := maps.Clone(held)
 	for _, key := range slices.Sorted(maps.Keys(found)) {
 		f := found[key]
+		if f.Account() {
+			continue
+		}
 		// Both names of a tied rename, which orient needs to say which
 		// is the newer.
 		for i, name := range []string{f.From, f.To} {
@@ -518,7 +542,7 @@ func (in *Input) renameIn(ctx context.Context, st store, sp *StorePlan, asker te
 		}
 	}
 	switch f.verdict {
-	case refused, gone:
+	case refused, gone, goneAccount:
 		ri.Status, ri.Evidence, ri.Action = Noted, f.check, "nothing is changed"
 		return ri
 	case silent:
@@ -572,7 +596,13 @@ func recordedRename(rec *run.StoreRecord, key string, ri *RenameItem) renameReco
 		r.at, r.applied = rec.Renames[key]
 	}
 	if !r.applied {
-		ri.In = Named()
+		ri.In = lookedIn(ri.Rename)
+		return r
+	}
+	if ri.Rename.Account() {
+		// No account rename was recorded by a release whose list it was
+		// looked for in lacked a measurement.
+		r.settled = true
 		return r
 	}
 	ri.Unsettled, _ = rec.RenameUnsettled(key, relisted)
@@ -619,7 +649,7 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 	}
 	// Every measurement, whatever the record settled: a row written under
 	// the old name after the removal is a double again.
-	ri.In = Named()
+	ri.In = lookedIn(ri.Rename)
 	d, err := doubledIn(ctx, finder, ri.Rename, ri.In)
 	if err != nil {
 		ri.Status, ri.Evidence = Unreachable, oneLine(err.Error())
@@ -633,13 +663,19 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 		// has not written back, the old name's doubles among them, so it
 		// would be counted clean and the rename recorded done there, while
 		// only a pass handed that table writes the spool back.
-		if ri.Waiting, waits, err = rewritesWaiting(in.Config, Named()); err != nil {
+		if ri.Waiting, waits, err = rewritesWaiting(in.Config, lookedIn(ri.Rename)); err != nil {
 			ri.Status, ri.Evidence = Unreachable, oneLine(err.Error())
 			return ri
 		}
 	}
-	ri.Carries = in.carries(st, sp)
+	ri.Carries = in.carries(st, sp, ri.In)
 	switch {
+	case d.late > 0:
+		ri.Status, ri.Action = Noted, "nothing is changed"
+		ri.Evidence = fmt.Sprintf("%s %s of %s dated after the rename was recorded on %s %s also stored under %s: "+
+			"another configuration may be writing what GitHub now gives that login into this store, so no row "+
+			"of it is removed here", thousands(int64(d.late)), plural(d.late, "row", "rows"), ri.Rename.From,
+			ri.Rename.Found.UTC().Format(time.DateOnly), plural(d.late, "is", "are"), ri.Rename.To)
 	case len(ri.Waiting) > 0:
 		ri.Status, ri.Evidence = Pending, strings.Join(waits, "; ")
 		if ri.Total() > 0 {
@@ -680,17 +716,17 @@ func (in *Input) renameCounted(ctx context.Context, st store, sp *StorePlan, ask
 // carries is every change whose refill writes a copy of a table with a
 // full_name tag back in the store: one its record owes the refill of, and
 // one pending in its plan, which -migrate -yes applies before any rename.
-func (in *Input) carries(st store, sp *StorePlan) []string {
+func (in *Input) carries(st store, sp *StorePlan, looked []string) []string {
 	var out []string
 	if rec := in.State.Stores[st.name]; rec != nil && rec.Destination == st.destination && rec.Refill != nil {
 		for _, id := range rec.Refill.Migrations {
-			if _, ok := carriesNamed(id); ok && !slices.Contains(out, id) {
+			if _, ok := carriesIn(id, looked); ok && !slices.Contains(out, id) {
 				out = append(out, id)
 			}
 		}
 	}
 	for _, it := range sp.Items {
-		if _, ok := carriesNamed(it.Migration.ID); ok && it.Status == Pending && !slices.Contains(out, it.Migration.ID) {
+		if _, ok := carriesIn(it.Migration.ID, looked); ok && it.Status == Pending && !slices.Contains(out, it.Migration.ID) {
 			out = append(out, it.Migration.ID)
 		}
 	}
@@ -774,6 +810,12 @@ func unsettledSaid(at time.Time, listed int, unsettled []string) string {
 // full_name tag the rename is looked for in.
 func renameAction(st store, server string, rn run.Rename, counts map[string]int, named int) string {
 	what := "the rows of " + rn.From + " whose every other tag and instant " + rn.To + " also holds"
+	tagged := "with a full_name tag"
+	if rn.Account() {
+		what = "the rows of " + rn.From + ", dated before the rename was recorded, whose every other tag and " +
+			"instant, its repositories read under the new login, " + rn.To + " also holds"
+		tagged = "with a user or org tag"
+	}
 	n := len(counts)
 	switch st.name {
 	case "influxdb":
@@ -787,12 +829,12 @@ func renameAction(st store, server string, rn run.Rename, counts map[string]int,
 		return fmt.Sprintf("remove %s: %s cloned, kept for 24 hours, and each document is deleted by the _id it "+
 			"was read with", what, theOrEach(n, "the index is", "indices is"))
 	case "sql":
-		return fmt.Sprintf("write into the file, for each of the %d measurements with a full_name tag, a DO block "+
-			"that deletes %s wherever the file is replayed", named, what)
+		return fmt.Sprintf("write into the file, for each of the %d measurements %s, a DO block "+
+			"that deletes %s wherever the file is replayed", named, tagged, what)
 	case "telegraf":
 		return fmt.Sprintf("nothing is sent: in the store behind Telegraf, delete %s; -migrate -yes prints, for "+
-			"each of the %d measurements with a full_name tag, the PostgreSQL block that does it and does nothing "+
-			"where the table is not there, and records your word that they were run", what, named)
+			"each of the %d measurements %s, the PostgreSQL block that does it and does nothing "+
+			"where the table is not there, and records your word that they were run", what, named, tagged)
 	}
 	return ""
 }
@@ -810,6 +852,11 @@ type doubles struct {
 	drop map[string][]teardown.Row
 	left []string
 	held int
+	// late is how many rows of an account's old login both logins hold
+	// that are dated at or after the rename was recorded, which none of
+	// this configuration's rows can be: the start that found the rename
+	// collected under the new login from then on.
+	late int
 }
 
 // counts is how many rows go, by measurement, only where some do.
@@ -829,11 +876,16 @@ func doubledIn(ctx context.Context, finder teardown.Finder, rn run.Rename, measu
 	d := doubles{drop: map[string][]teardown.Row{}}
 	for _, m := range measurements {
 		tags, _ := Tags(m)
-		fromRows, toRows, held, err := finder.Doubled(ctx, m, tags, rn.From, rn.To)
+		fromRows, toRows, held, err := finder.Doubled(ctx, m, tags, naming(m, rn))
 		if err != nil {
 			return doubles{}, fmt.Errorf("reading the rows of %s under %s and %s: %w", m, rn.From, rn.To, err)
 		}
 		d.held += held
+		for _, r := range fromRows {
+			if rn.Account() && !r.Time.Before(rn.Found) {
+				d.late++
+			}
+		}
 		drop, left := renameRule(m, tags, rn, fromRows, toRows)
 		if len(drop) > 0 {
 			d.drop[m] = drop
@@ -852,20 +904,23 @@ func doubledIn(ctx context.Context, finder teardown.Finder, rn run.Rename, measu
 func renameRule(measurement string, tags []string, rn run.Rename, fromRows, toRows []teardown.Row) (drop []teardown.Row,
 	left []string,
 ) {
+	n := naming(measurement, rn)
 	byKey := map[string]teardown.Row{}
 	for _, r := range toRows {
-		byKey[renameKey(r, tags)] = r
+		byKey[n.Key(r, tags)] = r
 	}
 	fold := sink.FoldCount(measurement)
-	otherID, larger := 0, 0
+	otherID, larger, late := 0, 0, 0
 	var firstLarger time.Time
 	for _, r := range fromRows {
-		to, ok := byKey[renameKey(r, tags)]
+		to, ok := byKey[n.Key(r, tags)]
 		if !ok {
 			continue
 		}
 		switch {
-		case anotherRepo(r, rn.RepoID) || anotherRepo(to, rn.RepoID):
+		case rn.Account() && !r.Time.Before(rn.Found):
+			late++
+		case !rn.Account() && (anotherRepo(r, rn.RepoID) || anotherRepo(to, rn.RepoID)):
 			otherID++
 		case fold != "" && countOf(r, fold) > countOf(to, fold):
 			if larger == 0 {
@@ -875,6 +930,11 @@ func renameRule(measurement string, tags []string, rn run.Rename, fromRows, toRo
 		default:
 			drop = append(drop, r)
 		}
+	}
+	if late > 0 {
+		left = append(left, fmt.Sprintf("%d %s of %s under %s %s dated after the rename was recorded, and %s left",
+			late, plural(late, "row", "rows"), measurement, rn.From, plural(late, "is", "are"),
+			plural(late, "is", "are")))
 	}
 	if otherID > 0 {
 		left = append(left, fmt.Sprintf("%d %s of %s under both names %s another repository's id, and %s left",
@@ -888,22 +948,6 @@ func renameRule(measurement string, tags []string, rn run.Rename, fromRows, toRo
 			firstLarger.UTC().Format(time.RFC3339Nano), plural(larger, "is", "are")))
 	}
 	return drop, left
-}
-
-// renameKey is a row as a rename compares it: its instant and every tag named
-// but the ones that follow the name, a tag it lacks as the empty string.
-func renameKey(r teardown.Row, tags []string) string {
-	var b strings.Builder
-	b.WriteString(strconv.FormatInt(r.Time.UnixNano(), 10))
-	for _, t := range tags {
-		if slices.Contains(followTheName, t) {
-			continue
-		}
-		v, _ := r.Columns[t].(string)
-		b.WriteString("\x00")
-		b.WriteString(v)
-	}
-	return b.String()
 }
 
 // anotherRepo says whether a row carries a repository id that is not id.

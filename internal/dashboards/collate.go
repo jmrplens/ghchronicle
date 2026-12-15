@@ -109,13 +109,14 @@ const collateC = ` COLLATE "C"`
 // unnoticed.
 var (
 	textFields = []string{
-		"environment_url", "name", "oid", "referrer_url", "repo_language", "title", "url",
+		"environment_url", "login", "name", "oid", "referrer_url", "repo_language", "title", "url",
 	}
 	numberFields = []string{
-		"answers", "blocks", "bypass_always", "churn", "comments",
+		"answers", "blocks", "bypass_always", "cert_days_left", "churn", "comments",
 		"commits", "contributions", "count", "days_since_change", "days_since_commit",
 		"days_since_rotation", "days_since_update", "days_since_use", "downloads",
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",
+		"permissions_write",
 		"position", "price_per_unit", "progress", "queued_seconds", "remaining", "repos",
 		"rules", "run_id", "runs", "seconds_open", "size_bytes", "stars", "time",
 		"tier_number", "upvotes", "used", "used_ratio", "version_id", "versions",
@@ -453,7 +454,9 @@ func (st *sqlScan) textual(expr string, seen []string) bool {
 		return false
 	case strings.HasPrefix(m, "CASE ") && strings.HasSuffix(m, " END"):
 		return st.caseTextual(e, m, seen)
-	case topLevel(m, " || "):
+	case topLevel(m, " || "), topLevel(m, " ->> "):
+		// ->> is PostgreSQL's text of a JSON key, which pgCommitAuthor reads
+		// a column through where the table may lack it.
 		return true
 	case topLevel(m, " + "), topLevel(m, " - "), topLevel(m, " * "), topLevel(m, " / "):
 		return false

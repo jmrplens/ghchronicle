@@ -9,7 +9,8 @@ import "fmt"
 // find any of it at all; and what people reported, to these repositories and
 // from this account to others.
 func security(b *builder) []Panel {
-	out := append(append(append(openAlerts(b), scanningAndResolution(b)...), posture(b)...), advisories(b)...)
+	out := append(append(openAlerts(b), scanningAndResolution(b)...), secretAlerts(b))
+	out = append(append(out, posture(b)...), advisories(b)...)
 	return append(out, rulesBypassed(b))
 }
 
@@ -24,11 +25,14 @@ func rulesBypassed(b *builder) Panel {
 	rf := "gh_rule_failure"
 	// The suite's id is GitHub's serial and the before and after commits are
 	// in the link, so neither is a column.
+	// Who pushed is the field actor_login since 2.12.0, read in either shape
+	// (loginsRead): the pushes of one second that one rule judged are one
+	// row, which counts them and names every pusher.
 	rows := `SELECT rule_type AS "Rule", time AS "Pushed", repo AS "Repository",` +
-		` actor AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
+		` ` + loginOf(rf, actorLogin) + ` AS "Actor", result AS "Result", ruleset_name AS "Ruleset", source AS "Source",` +
 		` ref AS "Ref", reason AS "Reason", url AS "Link"` +
-		" FROM gh_rule_failure WHERE $__timeFilter(time) AND " + RF +
-		" ORDER BY time DESC, full_name, rule_type, source, ruleset_id, actor, ref LIMIT 200"
+		" FROM " + loginsRead(rf, actorLogin) + " WHERE $__timeFilter(time) AND " + RF +
+		` ORDER BY time DESC, full_name, rule_type, source, ruleset_id, "Actor", ref LIMIT 200`
 	// Graphite has no rows and no strings, so the rules become a count per
 	// repository, ruleset and rule, named from the path, where the ruleset is
 	// its id. counted makes each row a 1 whatever its failures field holds,
@@ -43,7 +47,7 @@ func rulesBypassed(b *builder) Panel {
 		{"rule_type", "Rule"},
 		{panelESTime, "Pushed"},
 		{"repo", "Repository"},
-		{"actor", "Actor"},
+		{"actor_login", "Actor"},
 		{"result", "Result"},
 		{"ruleset_name", "Ruleset"},
 		{"source", "Source"},
@@ -52,7 +56,7 @@ func rulesBypassed(b *builder) Panel {
 		{"url", "Link"},
 	}, []string{ESF})
 
-	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 98}, []Target{sqlT(rows)}, &P{
+	return panel("table", "Rules bypassed", box{W: 24, H: 8, X: 0, Y: 104}, []Target{sqlT(rows)}, &P{
 		// The count of the last sweep, as Ruleset changes reads it: every
 		// sweep re-reads GitHub's month, so increase() over the running total
 		// would read 0 once the month had been seen.
@@ -70,15 +74,15 @@ func rulesBypassed(b *builder) Panel {
 			"branch protection, which has no ruleset name, or a feature that judges pushes " +
 			"itself. Ruleset is the name the ruleset had when the row was last read; the row " +
 			"is the ruleset's id, so a rename moves the name and two rulesets of one name " +
-			"stay apart. One push that broke two rules is two rows. GitHub keeps a month of " +
+			"stay apart. One push that broke two rules is two rows, and pushes to one kind of ref in one " +
+			"second are one row, which counts them and names every pusher. GitHub keeps a month of " +
 			"this and lists it only to a repository's admins, so a range reaching further " +
 			"back than the collector has been running is empty there, and a repository " +
 			"the token does not administer is absent.",
 		PromDesc: "Prometheus counts the rows, a push per rule it broke, and drops the Pushed " +
 			"date, the actor, the ref and the reason, because a series per push would never " +
-			"move again. Pushes by one actor to one kind of ref in one second are one row, " +
-			"as they are in every store; GitHub's own count of them, a suite per commit, is " +
-			"gh_rule_suite's suites. " + sweepCount,
+			"move again. Pushes to one kind of ref in one second are one row in the stores; GitHub's " +
+			"own count of them, a suite per commit, is gh_rule_suite's suites. " + sweepCount,
 		Overrides: []any{
 			when("Pushed"), width("Rule", 170), width("Actor", 110), width("Result", 80),
 			width("Source", 130), linkOn("Rule"),
@@ -89,10 +93,10 @@ func rulesBypassed(b *builder) Panel {
 			"number of rows, a push per rule it broke, per repository, ruleset id and rule " +
 			"over the range, named from the path, with no ruleset name, Pushed date, Result, " +
 			"Source, actor, ref or reason. Pushes by one actor to one kind of ref in one " +
-			"second are one row, as they are in every store; GitHub's own count of them, a " +
-			"suite per commit, is gh_rule_suite's suites.",
+			"second are one row: Graphite keeps the actor in the path, as it did before 2.12.0; " +
+			"GitHub's own count of them, a suite per commit, is gh_rule_suite's suites.",
 		ES: failES, ESTF: failEStf,
-		ESDesc: "Elasticsearch lists the documents themselves, newest first.",
+		ESDesc: "Elasticsearch lists the documents themselves, newest first. " + esLoginNote,
 	})
 }
 
@@ -109,6 +113,17 @@ const (
 // snapshots are read by queries that differ in little else.
 const securityFrom = " FROM "
 
+// securityEverSince reads an alert table whatever the date of its rows: an
+// alert is dated when it was opened, which may be long before the range.
+const securityEverSince = " WHERE " + wholeHistory
+
+// securityNoneOpen is what an empty alert count reads as, and
+// securityTheAlert the page a row of an alert table links to.
+const (
+	securityNoneOpen = "none open"
+	securityTheAlert = "the alert"
+)
+
 // securitySetupBy keeps the identity of a code scanning setup on the
 // Prometheus side: three queries group by the same four labels so the merge
 // lines their columns up on one row per repository.
@@ -118,16 +133,17 @@ const securitySetupBy = "max by (full_name, repo, state, query_suite, schedule) 
 // One value reaches a panel from five stores and each of them has to name it
 // alike, and the overrides and units below match a field by that name.
 const (
-	securityOpenAlerts   = "Open alerts"
-	securityCodeScanning = "Code scanning"
-	securityResolveTime  = "Time to resolve"
-	securityQuerySuite   = "Query suite"
-	securityCanApprovePR = "Can approve pull requests"
-	securityLastRotated  = "Last rotated"
-	securityCVSS         = "CVSS"
-	securityWorstCVSS    = "Worst CVSS"
-	securityOutcome      = "Outcome"
-	securityResolved     = "Resolved"
+	securityOpenAlerts     = "Open alerts"
+	securityCodeScanning   = "Code scanning"
+	securitySecretScanning = "Secret scanning"
+	securityResolveTime    = "Time to resolve"
+	securityQuerySuite     = "Query suite"
+	securityCanApprovePR   = "Can approve pull requests"
+	securityLastRotated    = "Last rotated"
+	securityCVSS           = "CVSS"
+	securityWorstCVSS      = "Worst CVSS"
+	securityOutcome        = "Outcome"
+	securityResolved       = "Resolved"
 )
 
 // onOff renders a genuinely two-state boolean column as a word rather than as
@@ -200,6 +216,9 @@ func openAlerts(b *builder) []Panel {
 	// read the same series, so that their bars add up to it.
 	dep := latestSumSQL("gh_dependabot_alert", "open", "severity", "ecosystem")
 	scan := latestSumSQL("gh_code_scanning_alert", "open", "severity", "tool")
+	// The secret scanning list has no group to count by, so its open count is
+	// the one its feature row carries, the newest of each repository.
+	secret := latestSumWhereSQL("gh_security_feature", "open_alerts", "feature = 'secret_scanning'")
 	bySev := `SELECT severity AS "Severity", SUM(open) AS "Open alerts" FROM (` +
 		"SELECT severity, open, ROW_NUMBER() OVER (PARTITION BY full_name, severity, ecosystem" +
 		" ORDER BY time DESC) AS rn FROM gh_dependabot_alert WHERE $__timeFilter(time) AND " + RF +
@@ -280,37 +299,47 @@ func openAlerts(b *builder) []Panel {
 		statGroup(securityOpenAlerts, box{W: 12, H: 4, X: 0, Y: 0}, []Target{
 			sqlT(namedValue(dep, "Dependabot")),
 			{Kind: "sql", Format: "table", Ref: "B", SQL: namedValue(scan, securityCodeScanning)},
+			{Kind: "sql", Format: "table", Ref: "C", SQL: namedValue(secret, securitySecretScanning)},
 		}, &P{
 			Prom: []Target{
 				promAggregated("A", "Dependabot", fmt.Sprintf("sum(github_dependabot_alert_open{%s})", PF)),
 				promAggregated("B", securityCodeScanning,
 					fmt.Sprintf("sum(github_code_scanning_alert_open{%s})", PF)),
+				promAggregated("C", securitySecretScanning,
+					fmt.Sprintf(`sum(github_security_feature_open_alerts{feature="secret_scanning",%s})`, PF)),
 			},
 			Desc: "Alerts still open, from the newest reading of each repository, which is " +
 				"counted by its full name, so two owners' repositories of one name are two. " +
-				"Both are colored by the same thresholds, so one value can be green beside a " +
-				"red one.",
+				"All three are colored by the same thresholds, so one value can be green beside a " +
+				"red one. Secret scanning is read from the count each repository's feature row " +
+				"carries, which a repository with the feature off writes as 0.",
 			GR: []Target{
 				grNamed("A", "Dependabot", latestSum(depOpen)),
 				grNamed("B", securityCodeScanning, latestSum(rp(cs, "open"))),
+				grNamed("C", securitySecretScanning, latestSum(rp(sf, "open_alerts", "feature", "secret_scanning"))),
 			},
 			// Each count is the newest document of each repository, severity
-			// and ecosystem or tool, added up by the panel.
+			// and ecosystem or tool, added up by the panel; secret scanning's
+			// the newest feature document of each repository.
 			ES: func() []Target {
 				dependabot := b.esLatestSum("A", "Dependabot", da, "open", "severity", "ecosystem")
 				out := []Target{dependabot, b.esNameOnly(dependabot, "C", "Dependabot")}
 				scanning := b.esLatestSum("B", securityCodeScanning, cs, "open", "severity", "tool")
-				return append(out, scanning, b.esNameOnly(scanning, "D", securityCodeScanning))
+				out = append(out, scanning, b.esNameOnly(scanning, "D", securityCodeScanning))
+				secret := b.esLatestSumWhere("E", securitySecretScanning, sf, "open_alerts", "feature.keyword:secret_scanning")
+				return append(out, secret, b.esNameOnly(secret, "F", securitySecretScanning))
 			}(),
 			ESTF: esSumPerName(),
 			Opts: Opts{"thresholds": plainSteps},
 			Overrides: []any{
 				fieldThresholds("Dependabot", "short", alertThresholds),
 				fieldThresholds(securityCodeScanning, "short", alertThresholds),
+				fieldThresholds(securitySecretScanning, "short", alertThresholds),
 				// The collector writes a row per group of alerts it read, 0 for
 				// one with none open, so no row at all is a range in which
 				// GitHub served no alert to count.
-				noValueOf("Dependabot", "none open"), noValueOf(securityCodeScanning, "none open"),
+				noValueOf("Dependabot", securityNoneOpen), noValueOf(securityCodeScanning, securityNoneOpen),
+				noValueOf(securitySecretScanning, securityNoneOpen),
 			},
 		}),
 		panel("barchart", "Alerts by severity", box{W: 6, H: 4, X: 12, Y: 0}, []Target{sqlT(bySev)}, &P{
@@ -490,7 +519,7 @@ func scanningAndResolution(b *builder) []Panel {
 	csi := "gh_code_scanning_alert_item"
 	scanResolve := `SELECT severity AS "Severity", COUNT(*) AS "Alerts",` +
 		` median(CAST(seconds_to_resolve AS DOUBLE)) AS "Time to resolve"` +
-		securityFrom + csi + " WHERE " + wholeHistory + " AND " + RF + resolvedInRange +
+		securityFrom + csi + securityEverSince + " AND " + RF + resolvedInRange +
 		" GROUP BY 1 ORDER BY 2 DESC, 1"
 	an, di := "gh_code_scanning_analysis", "gh_dependabot_alert_item"
 	// The alerts still open, oldest first, from both families in one list:
@@ -507,7 +536,7 @@ func scanningAndResolution(b *builder) []Panel {
 	// wrote it, on to a row dated months earlier; this reads the row's own
 	// date and is right at the moment the panel is drawn. date_part over an
 	// interval is the one spelling both SQL stores take.
-	openAlerts := " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'"
+	openAlerts := securityEverSince + " AND " + RF + " AND alert_state = 'open'"
 	openFor := `date_part('epoch', now() - time) AS "Open for"`
 	oldest := `SELECT package AS "What", time AS "Raised", 'dependabot' AS "Kind",` +
 		` repo AS "Repository", alert_severity AS "Severity", summary AS "Detail",` +
@@ -633,7 +662,7 @@ func scanningAndResolution(b *builder) []Panel {
 			Overrides: []any{
 				when(securityResolved), when("Raised"), repoColumn(), width("Severity", 90),
 				width("Package", 130), width(securityCVSS, 70), width(securityOutcome, 110),
-				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", "the alert"),
+				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", securityTheAlert),
 			},
 			PromOver: []any{
 				unitOf(securityResolveTime, "s", 170), barCell("Alerts", "short", 130),
@@ -658,7 +687,7 @@ func scanningAndResolution(b *builder) []Panel {
 			Overrides: []any{
 				when("Raised"), width("Kind", 110), repoColumn(),
 				width("Severity", 90), width("What", 160), unitOf("Open for", "s", 110),
-				ownerLinkOn("What", "the alert"),
+				ownerLinkOn("What", securityTheAlert),
 			},
 			ES: oldestES, ESTF: oldestEStf,
 			ESDesc: "Elasticsearch lists the Dependabot alerts alone, the two families " +
@@ -673,6 +702,93 @@ func scanningAndResolution(b *builder) []Panel {
 				"is bounded by it.",
 		}),
 	}
+}
+
+// securitySecretDesc is what the table of secret scanning alerts says about
+// itself, out here for the reason securityResolveDesc is.
+const securitySecretDesc = "Every secret scanning alert still open, whatever the dashboard range, and " +
+	"every one raised in the range, open ones first, then the newest. Secret is the kind of " +
+	"credential GitHub recognized, Validity whether GitHub's last check found it still working " +
+	"(active), revoked (inactive) or could not tell (unknown), Public whether it was also found " +
+	"leaked outside this repository, and Bypassed whether somebody pushed it past push protection. " +
+	"The secret itself is never asked for, and where it was found, its file, line and commit, is " +
+	"not stored, since in a public history that is a map to a working credential: the link opens " +
+	"the alert, which GitHub shows to the repository's admins alone."
+
+// secretAlerts lists the secret scanning alerts. It is a panel of its own and
+// not a branch of the oldest open alerts: that one is a UNION ALL, and a branch
+// over a table GitHub never gave a row for, which is most accounts', would
+// fail the whole statement in InfluxDB and PostgreSQL.
+func secretAlerts(b *builder) Panel {
+	ss := "gh_secret_scanning_alert_item"
+	// Every alert still open, however long ago it was raised, and every alert
+	// raised in the range, as two branches of one table. Not
+	// `alert_state = 'open' OR ...`: an OR beside another filter is what
+	// InfluxDB 3 Enterprise 3.12.3 was measured answering wrong (see
+	// failedRunsPerCommit). Nor a CASE holding the time filter, which 3.4.0,
+	// the oldest the dashboard answers on, refuses: "unable to analyze
+	// provided filters for a boundary on the time column" (measured
+	// 2026-12-15).
+	rows := `SELECT secret_name AS "Secret", time AS "Raised", repo AS "Repository",` +
+		` validity AS "Validity", CAST(publicly_leaked AS INT) AS "Public",` +
+		` CAST(push_protection_bypassed AS INT) AS "Bypassed", resolution AS "Resolution", url AS "Link"` +
+		" FROM (SELECT *" + securityFrom + ss + securityEverSince + " AND " + RF + " AND alert_state = 'open'" +
+		" UNION ALL SELECT *" + securityFrom + ss + " WHERE $__timeFilter(time) AND " + RF + " AND alert_state <> 'open') a" +
+		" ORDER BY CASE WHEN alert_state = 'open' THEN 0 ELSE 1 END, time DESC, full_name, number LIMIT 50"
+	grT, grTF := gTbl(rowsOf(rp(ss, "locations"), gn(ss, "repo"), gn(ss, "secret_type"), gn(ss, "number")),
+		"Repository, secret type, number", []col{{"lastNotNull", "Locations"}})
+	esT, esTF := b.esRaw(ss, 50, []named{
+		{"secret_name", "Secret"},
+		{panelESTime, "Raised"},
+		{"repo", "Repository"},
+		{"validity", "Validity"},
+		{"publicly_leaked", "Public"},
+		{"push_protection_bypassed", "Bypassed"},
+		{"resolution", "Resolution"},
+		{"url", "Link"},
+	}, []string{ESF})
+	return panel("table", "Secret scanning alerts", box{W: 24, H: 6, X: 0, Y: 41}, []Target{sqlT(rows)}, &P{
+		Prom: []Target{promTbl(fmt.Sprintf(
+			"sum by (alert_state, validity) (github_secret_scanning_alerts_count{%s})", PF,
+		))},
+		PromTF: []any{organize(map[string]string{
+			"alert_state": "State", "validity": "Validity", "Value": "Alerts",
+		}, nil)},
+		Desc: securitySecretDesc,
+		PromDesc: "Prometheus counts the alerts by state and validity, and no alert's Secret, " +
+			"Raised date, Repository, Public, Bypassed or Resolution survives the exporter. " + sweepCount,
+		Overrides: []any{
+			when("Raised"), repoColumn(), width("Validity", 90), alarmFlag("Public", 80),
+			alarmFlag("Bypassed", 90), width("Resolution", 120), ownerLinkOn("Secret", securityTheAlert),
+		},
+		PromOver: []any{width("State", 110), width("Validity", 110)},
+		GR:       grT, GRTF: grTF,
+		GRDesc: "Graphite names each row repository, secret type and alert number from the " +
+			"path and keeps the number of places it was found, with no Raised date, Public or " +
+			"Bypassed column: it has no way to list by date, and the secret's name, its state, " +
+			"validity and resolution are text, which Graphite does not keep.",
+		ES: esT, ESTF: esTF,
+		ESDesc: "Elasticsearch lists the alerts raised inside the dashboard range, since " +
+			"every Elasticsearch query is bounded by it: an alert still open that was raised " +
+			"before the range is not here.",
+	})
+}
+
+// alarmFlag renders a boolean whose yes is the bad answer: a secret leaked in
+// public, or pushed past the protection that stopped it.
+func alarmFlag(name string, w int) any {
+	return override(name, []any{
+		map[string]any{"id": "mappings", "value": []any{map[string]any{
+			"type": "value", "options": map[string]any{
+				"1":     map[string]any{"text": "yes", "color": "red", "index": 0},
+				"0":     map[string]any{"text": "no", "color": "text", "index": 1},
+				"true":  map[string]any{"text": "yes", "color": "red", "index": 2},
+				"false": map[string]any{"text": "no", "color": "text", "index": 3},
+			},
+		}}},
+		map[string]any{"id": securityCellOptions, "value": map[string]any{"type": securityColoredText}},
+		map[string]any{"id": securityCellWidth, "value": w},
+	})
 }
 
 // posture is the question the two halves above do not ask: what is switched
@@ -799,7 +915,7 @@ func posture(b *builder) []Panel {
 		}, []string{ESF}, hideColumns(panelFullNameField))
 
 	return []Panel{
-		panel("table", "Security settings", box{W: 12, H: 12, X: 0, Y: 41}, []Target{sqlT(settings)}, &P{
+		panel("table", "Security settings", box{W: 12, H: 12, X: 0, Y: 47}, []Target{sqlT(settings)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"max by (full_name, repo, setting, status) (github_security_setting_enabled{%s})", PF,
 			))},
@@ -808,8 +924,10 @@ func posture(b *builder) []Panel {
 				"Value": "Enabled",
 			}, nil)},
 			Desc: "What the repository itself says about the five security_and_analysis keys, " +
-				"which have three states and not two: `unavailable` is GitHub omitting the " +
-				"whole block on a private repository, and that is not `disabled`. Read it " +
+				"private vulnerability reporting and immutable releases, which have three states " +
+				"and not two: `unavailable` is GitHub omitting the whole block on a private " +
+				"repository, or not offering private vulnerability reporting on a private or " +
+				"archived one, and that is not `disabled`. Read it " +
 				"against the Security features panel above, where one is the repository's own " +
 				"setting and the other is whether the listing answered at all: a row where " +
 				"the two disagree is the row worth reading.",
@@ -820,7 +938,7 @@ func posture(b *builder) []Panel {
 				"the new, each with its last reading.",
 			ES: setES, ESTF: setEStf,
 		}),
-		panel("table", "Default code scanning setup", box{W: 12, H: 12, X: 12, Y: 41}, []Target{sqlT(setup)}, &P{
+		panel("table", "Default code scanning setup", box{W: 12, H: 12, X: 12, Y: 47}, []Target{sqlT(setup)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf(securitySetupBy+
 					"(github_code_scanning_setup_setups{%s})", PF), "A"),
@@ -856,7 +974,7 @@ func posture(b *builder) []Panel {
 				"the range is two rows, the old and the new.",
 			ES: csuES, ESTF: csuEStf,
 		}),
-		panel("table", "Workflow token permissions", box{W: 12, H: 7, X: 0, Y: 53}, []Target{sqlT(policy)}, &P{
+		panel("table", "Workflow token permissions", box{W: 12, H: 7, X: 0, Y: 59}, []Target{sqlT(policy)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"max by (full_name, repo, permissions) (github_actions_policy_can_approve_pr{%s})", PF,
 			))},
@@ -876,7 +994,7 @@ func posture(b *builder) []Panel {
 				"permissions changed inside the range are two rows, the old and the new.",
 			ES: apES, ESTF: apEStf,
 		}),
-		panel("table", "Secret rotation", box{W: 12, H: 7, X: 12, Y: 53},
+		panel("table", "Secret rotation", box{W: 12, H: 7, X: 12, Y: 59},
 			[]Target{sqlT(secrets)}, &P{
 				Prom: []Target{
 					promTbl(fmt.Sprintf("max by (full_name, repo, kind, secret) (github_secret_age_days{%s})", PF), "A"),
@@ -893,7 +1011,9 @@ func posture(b *builder) []Panel {
 					"age_days until somebody rotates the secret, so the gap between the two " +
 					"columns is the only evidence a credential was ever replaced. The names " +
 					"are public already, written in the workflow that reads them; the values " +
-					"never leave GitHub.",
+					"never leave GitHub. An environment's secrets are kind environment and " +
+					"named environment:secret, since one name can be held by two environments; " +
+					"they reach only a job that deploys to that environment.",
 				Overrides: []any{
 					width("Kind", 110), width("Secret", 160),
 					unitOf("Age", "d", 100), unitOf(securityLastRotated, "d", 120),

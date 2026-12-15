@@ -1,0 +1,9 @@
+[
+  {
+    "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPRIVATEKEYMATERIALNEVERSTORED",
+    "id": 2,
+    "url": "https://api.github.com/user/ssh_signing_keys/2",
+    "title": "nginx",
+    "created_at": "2026-05-28T10:00:00Z"
+  }
+]

@@ -194,14 +194,33 @@ func graphiteNode(s string) string {
 // would end a series somebody may chart. Nor is repo_id under "": gh_repo and
 // gh_repo_total have written it as a path since the first release, and only
 // the five account-wide measurements 2.11.0 gave it leave it out.
+//
+// The ids of accounts and items 2.12.0 writes beside each login it moved out
+// of the tags are here too, each under its measurement and not under "":
+// actor_id on gh_rule_suite and gh_ruleset_version has been a path since
+// 2.9.0 and stays one.
 var identifiers = map[string][]string{
 	"":                         {"job_id"},
 	"gh_workflow_step":         {"run_id"},
 	"gh_star_given":            {"repo_id"},
 	"gh_external_contribution": {"repo_id"},
 	"gh_upstream_repo":         {"repo_id"},
-	"gh_discussion_comment":    {"repo_id"},
+	"gh_discussion_comment":    {"repo_id", "author_id"},
 	"gh_notification":          {"repo_id"},
+	"gh_star":                  {"stargazer_id"},
+	"gh_fork":                  {"fork_id", "forked_by_id"},
+	"gh_issue":                 {"author_id"},
+	"gh_pull_request":          {"author_id"},
+	"gh_pull_request_review":   {"author_id", "reviewer_id", "review_id"},
+	"gh_review_thread":         {"author_id"},
+	"gh_discussion":            {"author_id"},
+	"gh_issue_event":           {"actor_id", "mentioned_id", "requested_reviewer_id", "review_requester_id"},
+	"gh_rule_failure":          {"actor_id"},
+	"gh_sponsorship":           {"party_id"},
+	// New in 2.12.0, so no path of them was ever written.
+	"gh_sponsors_activity": {"party_id"},
+	"gh_agent_task":        {"repo_id"},
+	"gh_org_installation":  {"app_id"},
 }
 
 // Identifier says whether a field of a measurement is an id Graphite leaves

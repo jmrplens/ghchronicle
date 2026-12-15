@@ -212,6 +212,14 @@ type Runner struct {
 	logged     map[int64]time.Time
 	loggedKept map[int64]time.Time
 
+	// undeployed is the repositories whose last answer said they have never
+	// deployed, which the deployments family asks without their statuses,
+	// five to a point rather than a point each. Kept in CacheFile, since it
+	// only says what GitHub answered and claims nothing of a store: lost,
+	// every repository is asked with its statuses once, 73 points here
+	// instead of about 29.
+	undeployed map[string]bool
+
 	// refusals is, per family, the endpoints that answered 403 or 404 and
 	// when to ask them again, kept in CacheFile with that instant: see
 	// refusalsFor.
@@ -239,6 +247,13 @@ type Runner struct {
 	// says how much.
 	filtered map[string]uint64
 
+	// issueStatusRefused is whether this process met a server whose schema
+	// has no issue statuses, so every later read of issues leaves the field
+	// out rather than paying a refused query each time (see
+	// collect.Pulls.NoStatus). Not kept in a file: a server upgraded in place
+	// is asked again at the next start, for one query.
+	issueStatusRefused bool
+
 	// markupWarned is whether the achievements page has already been
 	// reported as changed, so a redesign is one line in the log and not one
 	// per sweep for as long as the parser lags.
@@ -250,10 +265,15 @@ type Runner struct {
 	// the log needs to say so.
 	said map[string]bool
 
-	// forkOverflow is every repository the forks batch of this sweep found
-	// holding more forks than the hundred it reads, which the REST walk then
-	// takes as it did before the batch. Rebuilt by every forks batch.
-	forkOverflow map[string]bool
+	// forkCounted is the fork list GraphQL served of each repository the
+	// forks batch of this pass answered for, by heldKey. Rebuilt by every
+	// forks batch, so a repository the batch could not ask this pass is not
+	// judged on the strength of the last.
+	forkCounted map[string]collect.ForkCount
+	// forkTried is every repository this process has asked for its forks,
+	// by heldKey, which bounds forksOwed to one attempt a process for a
+	// repository that keeps failing.
+	forkTried map[string]bool
 
 	// late is the actions pass after a stop that is under way, and nil in any
 	// other pass: see latePass.
@@ -274,8 +294,11 @@ type Runner struct {
 	moved map[string]collect.Movement
 	// accountNodeID is the account's GraphQL id, read once (see accountID).
 	accountNodeID string
-	movedAsked    bool
-	unmoved       map[string]int
+	// accountsChecked says this process has asked which account each
+	// configured login is (see CheckAccounts).
+	accountsChecked bool
+	movedAsked      bool
+	unmoved         map[string]int
 
 	// headsRead is the default branch heads whose commits this sweep has read
 	// to the end and not yet delivered, by full name. settleHead and
@@ -291,6 +314,10 @@ type Runner struct {
 	// forgetFixes drops from the state file the advisory fixes the reported
 	// pass settled, once every sink took their rows: see settleFixes.
 	forgetFixes func()
+	// forgetVersions drops from the state file the container versions the
+	// profile pass wrote with tag_count 0, once every sink took their rows:
+	// see notePackageTags.
+	forgetVersions func()
 
 	// pending is what the family under way learned that narrows a later
 	// read, held until its rows are delivered: see later.
@@ -298,6 +325,9 @@ type Runner struct {
 	// released is the held runs the actions pass under way wrote the row of,
 	// let go of only once every sink took it: see settleHeld.
 	released []pendingMark
+	// goneForks is the forks the forks pass under way wrote as gone, forgotten
+	// only once every sink took the row: see settleGoneForks.
+	goneForks []pendingMark
 }
 
 // pendingMark is one mark a family's pass has learned and may not keep until
@@ -315,21 +345,25 @@ type pendingMark struct {
 // wider read would have found: a stargazer list walked whole, a star history
 // read back to its first week, the dependency head the next range starts from,
 // the day's read of the open items, the newest event and inbox thread,
-// where the advisory inbox and database were read to, and the fixes whose
-// merge or closing was settled, which the state file then forgets. Kept before the rows
-// were written, a sink that refused them, a store still starting, a wrong
-// token, left the next pass reading the narrow window past rows no store
-// holds: two -once sweeps against a store that answered 503 to the first
-// stored no gh_commit and no gh_pull_request at all, against two of each with
-// the store up. Each mark is still learned the way it was and only applied
-// later, so what a mark says is unchanged; what changed is when.
+// where the advisory inbox and database were read to, the accepted
+// discussion answers, which a later pass asks after when the list drops one,
+// and the fixes whose merge or closing was settled, which the state file then
+// forgets. Kept before the rows were written, a sink that refused them, a
+// store still starting, a wrong token, left the next pass reading the narrow
+// window past rows no store holds: two -once sweeps against a store that
+// answered 503 to the first stored no gh_commit and no gh_pull_request at
+// all, against two of each with the store up. Each mark is still learned the
+// way it was and only applied later, so what a mark says is unchanged; what
+// changed is when.
 //
 // Not every mark in State is held. commit_head, the runs whose jobs were
 // listed and the open Dependabot alerts are settled by their own rules
 // (settleHeads, settleExpanded, settleAlerts), and so are the advisory fixes
-// a pass settled (settleFixes), which are stricter. coauthored is a running total the state file
-// itself holds, rewritten whole by every pass, so a pass whose row was refused
-// leaves nothing for the next to read back. reported's repositories only widen
+// a pass settled (settleFixes), the forks a pass wrote as gone
+// (settleGoneForks) and the container versions written with tag_count 0
+// (settleVersions), which are stricter. coauthored is a running total the
+// state file itself holds, rewritten whole by every pass, so a pass whose row
+// was refused leaves nothing for the next to read back. reported's repositories only widen
 // a read, and are kept at once.
 func (r *Runner) later(repo string, apply func()) {
 	r.pending = append(r.pending, pendingMark{repo: repo, apply: apply})
@@ -425,6 +459,22 @@ const discoverFamily = "discover"
 // it came for, which is what TestStarsAndForksAreBatchedOnceWalked walked into.
 func (r *Runner) PrimeAgain() { r.primed = false }
 
+// CheckAccountsOnce is CheckAccounts once a process: the start calls it
+// before it applies any migration, since a login GitHub has given to another
+// account refuses the run, and a refusal after a store's table was set aside
+// would leave the store short until a start that is not refused; the first
+// sweep calls it too, and asks nothing again. A refusal is asked again.
+func (r *Runner) CheckAccountsOnce(ctx context.Context) error {
+	if r.accountsChecked {
+		return nil
+	}
+	if err := r.CheckAccounts(ctx); err != nil {
+		return err
+	}
+	r.accountsChecked = true
+	return nil
+}
+
 // Once runs every family whose interval has elapsed.
 //
 // A family that fails is logged and skipped; the sweep continues. One
@@ -432,8 +482,15 @@ func (r *Runner) PrimeAgain() { r.primed = false }
 // canceled context and a failed discovery stop it, and both return without
 // marking anything as run.
 func (r *Runner) Once(ctx context.Context) error {
+	// Before anything is collected, once a process: a configured login
+	// GitHub now gives another account refuses the run, and one GitHub
+	// renamed is collected under its new login from the first sweep.
+	if err := r.CheckAccountsOnce(ctx); err != nil {
+		return err
+	}
 	now := r.clock()
 	r.loadCache(now)
+	r.forgetAccounts(now)
 	r.prime = (r.Prime || r.Card) && !r.primed
 	r.primed = true
 	r.sizeFirst = r.pageSizesUnknown()
@@ -456,7 +513,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	// delivering it leaves a head nothing may record, and pending the same for
 	// every other mark.
 	r.moved, r.movedAsked, r.unmoved, r.headsRead, r.pending, r.alertsRead = nil, false, nil, nil, nil, nil
-	r.forgetFixes, r.released = nil, nil
+	r.forgetFixes, r.forgetVersions, r.released = nil, nil, nil
 	err := r.sweep(ctx, now)
 	// On the way out whatever happened, and not only when the sweep reached
 	// the end of it. The rule this measurement is read by is that a family
@@ -686,7 +743,7 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 		r.Log.Debug("no targets.user, account-wide families skipped")
 	}
 	r.family(ctx, "account", now, func() ([]sink.Point, error) {
-		return collect.Account{Login: user}.Collect(ctx, r.API, now)
+		return collect.Account{Login: user, Walk: r.walk(), Warn: r.warnOnce}.Collect(ctx, r.API, now)
 	})
 	// The lifetime numbers, asked of GitHub rather than added up here, so a
 	// tile that wants "ever" reads one row instead of scanning a table.
@@ -725,21 +782,33 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	r.family(ctx, "billing", now, func() ([]sink.Point, error) {
 		if r.Backfill {
 			// Every month GitHub still has. It stops answering somewhere in
-			// the past and the collector notices three empty months in a row.
+			// the past and the collector notices three empty months in a row,
+			// or GitHub says the month is older than it keeps.
 			return collect.Billing{Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk()}.Collect(ctx, r.API, now)
 		}
 		// Two months, because the first days of a month still need last
 		// month's rows to be complete before they stop changing.
-		return collect.Billing{Login: user, Orgs: r.Cfg.Targets.Orgs, Months: 2}.Collect(ctx, r.API, now)
+		return collect.Billing{
+			Login: user, Orgs: r.Cfg.Targets.Orgs, Months: 2, Refusals: r.refusalsFor("billing"),
+		}.Collect(ctx, r.API, now)
 	})
 	// What each organization in targets.orgs says about itself: its people,
-	// its plan and its machinery, which no repository family sees. Nothing
-	// to do without one; its bill is the billing family's.
+	// its plan, its machinery, its apps, its policy and its secrets, which no
+	// repository family sees. Nothing to do without one; its bill is the
+	// billing family's. A member is refused eighteen of its parts, each
+	// remembered for the day.
 	r.family(ctx, "orgs", now, func() ([]sink.Point, error) {
-		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs}.Collect(ctx, r.API, now)
+		return collect.Orgs{Orgs: r.Cfg.Targets.Orgs, Refusals: r.refusalsFor("orgs")}.Collect(ctx, r.API, now)
 	})
+	// The organizations' packages are read here and not by orgs: one family
+	// writes gh_package, so the measurement keeps one writer and one shape.
 	r.family(ctx, "profile", now, func() ([]sink.Point, error) {
-		return collect.Profile{Login: user, Walk: r.walk()}.Collect(ctx, r.API, now)
+		seen := &collect.PackagesSeen{}
+		points, err := collect.Profile{
+			Login: user, Orgs: r.Cfg.Targets.Orgs, Walk: r.walk(), Tagged: r.State.PackageTags, Seen: seen,
+		}.Collect(ctx, r.API, now)
+		r.notePackageTags(seen)
+		return points, err
 	})
 	// The advisories the account reported in other people's repositories,
 	// found without a list: see collect.Reported and Runner.reported.
@@ -750,10 +819,21 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// cap of a thousand results, and the rows past it are missing with nothing
 	// failing. Said once per count: the open states are read whole on every
 	// sweep, and an account past the cap stays past it.
+	//
+	// The accepted answers the walk no longer lists are asked by id, and the
+	// ids it lists are kept for the next pass through later, as every mark
+	// that narrows a read is: see collect.AcceptedAnswers.
 	r.family(ctx, "outbound", now, func() ([]sink.Point, error) {
-		return collect.Outbound{
+		answers := &collect.AcceptedAnswers{Known: r.State.AcceptedAnswers}
+		points, err := collect.Outbound{
 			Login: user, Collected: r.collected(), Walk: r.walk(), Moved: r.outboundMoved(now), Warn: r.warnOnce,
+			Answers: answers,
 		}.Collect(ctx, r.API, now)
+		if answers.Settled {
+			ids := answers.Now
+			r.later("", func() { r.State.AcceptedAnswers = ids })
+		}
+		return points, err
 	})
 	// The whole green-squares history of every past year, for one point of
 	// GraphQL each, and the year so far as a daily snapshot. Disabled by
@@ -761,7 +841,7 @@ func (r *Runner) accountFamilies(ctx context.Context, now time.Time) {
 	// past years are there after the first sweep, and a daily cadence is what
 	// keeps this year's row current.
 	r.family(ctx, "history", now, func() ([]sink.Point, error) {
-		return collect.History{Login: user}.Collect(ctx, r.API, now)
+		return collect.History{Login: user, Warn: r.warnOnce}.Collect(ctx, r.API, now)
 	})
 	// The badges on the public profile page, which no API lists. The page
 	// is read as an anonymous visitor beside the API, and a page GitHub has
@@ -920,6 +1000,8 @@ func (r *Runner) settlePass(family string, delivered bool, now time.Time) {
 		r.settleAlerts("", delivered)
 	case "joblogs":
 		r.settleLogged(delivered)
+	case "forks":
+		r.settleGoneForks("", delivered)
 	}
 }
 
@@ -1235,7 +1317,13 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 		// slice. The batch itself is never checkpointed: it is one query for
 		// every repository at once, a resume runs it again, and running it
 		// again rewrites the rows it wrote the first time.
-		pass.sent(len(batch), r.emit(ctx, family, batch, "part", "batch"))
+		delivered := r.emit(ctx, family, batch, "part", "batch")
+		pass.sent(len(batch), delivered)
+		// The marks the batch learned go with its own delivery, now: left
+		// pending, the first repository of the walk below, which a
+		// batch-only family writes nothing for, would apply them as
+		// delivered whatever became of the batch.
+		r.settleMarks(delivered)
 	} else {
 		pass.points = append(pass.points, batch...)
 	}
@@ -1305,6 +1393,7 @@ func (r *Runner) collectFamily(ctx context.Context, family string, now time.Time
 			r.settleHead(family, repo, err == nil && delivered, now)
 			r.settleRepoMarks(repo.FullName, delivered)
 			r.settleHeld(repo.FullName, delivered)
+			r.settleGoneForks(repo.FullName, delivered)
 			if err == nil && delivered {
 				r.checkpointRepo(family, repo.FullName, len(pts))
 			}
@@ -1427,24 +1516,63 @@ func (r *Runner) familyBatch(ctx context.Context, family string, now time.Time) 
 	case "repo":
 		return collect.RepoDetail{Repos: r.repos}.Collect(ctx, r.API, now)
 	case "branches":
-		// One row per live branch and how stale its tip is, fourteen
-		// repositories to a query.
-		return collect.Branches{Repos: r.repos}.Collect(ctx, r.API, now)
+		// One row per live branch and how stale its tip is, and one per tag
+		// of each repository that is not a fork, fourteen repositories to a
+		// query; a backfill pages a repository's tags past its newest
+		// hundred.
+		return collect.Branches{Repos: r.repos, Walk: r.walk()}.Collect(ctx, r.API, now)
 	case "deployments":
-		// The one family here that wants the walk: a sweep takes the newest
-		// page per repository, a backfill follows one cursor per repository
-		// back to BackfillSince.
-		return collect.Deployments{Repos: r.repos, Walk: r.walk()}.Collect(ctx, r.API, now)
+		return r.deployments(ctx, now)
 	case "policyfiles":
 		// No walk: one query reaches the birth of the repository, because
 		// what it asks for is the last commit against each path.
 		return collect.PolicyFiles{Repos: r.repos}.Collect(ctx, r.API, now)
 	case "stars", "forks":
-		// The newest hundred of every repository already walked, in one
-		// query per ten; the REST walks below take the rest.
+		// For stars the newest hundred of every repository already walked,
+		// in one query per ten, and the REST walks below take the rest; for
+		// forks GraphQL's list of every repository with forks, which the
+		// walks below compare the REST list with.
 		return r.audience(ctx, family, now)
 	}
 	return nil, nil
+}
+
+// deployments reads every repository's deployments in batches: the newest
+// page of each on a sweep, the whole list of a repository whose deployments
+// the stores do not yet hold with their statuses, and back to BackfillSince
+// on a backfill.
+//
+// A list walked to its end is recorded in deployments_read only once every
+// sink took its rows (see later), since it claims the stores hold what every
+// deployment's statuses say, and a sweep reads only the newest page after it.
+// What each repository answered of having deployed at all is kept at once:
+// it is GitHub's answer, which a store that refused the rows does not change.
+func (r *Runner) deployments(ctx context.Context, now time.Time) ([]sink.Point, error) {
+	d := collect.Deployments{
+		Repos: r.repos, Walk: r.walk(),
+		Bare:  func(full string) bool { return r.undeployed[full] },
+		Whole: r.State.DeploymentsDue,
+	}
+	points, lists, err := d.Walked(ctx, r.API, now)
+	r.learnDeployed(lists.Deployed)
+	for _, full := range lists.Read {
+		r.later(full, func() { r.State.MarkDeployments(full, now) })
+	}
+	return points, err
+}
+
+// learnDeployed keeps, of the repositories collected now, those whose last
+// answer said they have never deployed: a repository this pass did not hear
+// from keeps what the last one said, and one no longer collected is dropped.
+func (r *Runner) learnDeployed(deployed map[string]bool) {
+	next := map[string]bool{}
+	for _, repo := range r.repos {
+		has, answered := deployed[repo.FullName]
+		if answered && !has || !answered && r.undeployed[repo.FullName] {
+			next[repo.FullName] = true
+		}
+	}
+	r.undeployed = next
 }
 
 func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Repo, now time.Time) ([]sink.Point, error) {
@@ -1455,10 +1583,11 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		return collect.RepoCore{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
 	case "stars", "forks":
 		// The REST walks: a repository's whole stargazer list the first time
-		// it is seen, the forks of a fresh install, and every backfill. The
-		// batch above reads the newest hundred of both otherwise. Stars also
-		// reads every repository's daily star history here, batched or not,
-		// because that is where the dated star counts come from.
+		// it is seen and on every backfill, the batch above reading the
+		// newest hundred otherwise, and every fork list, which only REST
+		// reads whole. Stars also reads every repository's daily star history
+		// here, batched or not, because that is where the dated star counts
+		// come from.
 		return r.audienceWalk(ctx, family, repo, now)
 	case "commits":
 		return r.commitHistory(ctx, repo, now)
@@ -1475,7 +1604,12 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 			Walk: r.walk(), Refusals: r.refusalsFor(family), Details: r.Cfg.Advisories.UnpublishedDetails,
 		}.Collect(ctx, r.API, repo, now)
 	case "stats":
-		return collect.RepoActivity{}.Collect(ctx, r.API, repo, now)
+		// The contributors list rides here: it moves only with a commit on
+		// the default branch, as the weekly commits beside it do, and it
+		// answered a free 304 until it moved (measured on 2026-12-14).
+		return collect.RepoActivity{
+			Login: r.Cfg.Targets.User, Walk: r.walk(), Refusals: r.refusalsFor(family),
+		}.Collect(ctx, r.API, repo, now)
 	case "discussions":
 		return r.discussionPoints(ctx, repo, now)
 	case "activity":
@@ -1487,9 +1621,12 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 	case "deps":
 		return r.dependencies(ctx, repo, now)
 	case "inventory":
-		// Four core requests a repository a day: what a workflow's own token
-		// may do, both secret stores, and whether GitHub's default code
-		// scanning is set up.
+		// Five core requests a repository a day: what a workflow's own token
+		// may do, both secret stores, the environments, and whether GitHub's
+		// default code scanning is set up; then one more per environment, for
+		// its secrets, and one for the Pages site of a repository that has
+		// one. The environments and the site answer a free 304 until they
+		// move.
 		return collect.RepoInventory{Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
 	case "settings":
 		return r.settings().Collect(ctx, r.API, repo, now)
@@ -1498,11 +1635,13 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		// every version any ruleset measured has; the walk only matters to a
 		// backfill of a ruleset edited more than a hundred times. Then the
 		// pushes those rules, and classic branch protection, did not simply
-		// let through, which GitHub keeps for a month. A failure of either
-		// keeps what the other read.
+		// let through, which GitHub keeps for a month. Then the Actions
+		// policies, the rulesets the ruleset listing refuses, as gh_ruleset
+		// rows of target actions. A failure of any keeps what the others read.
 		versions, err := collect.RulesetHistory{Walk: r.walk()}.Collect(ctx, r.API, repo, now)
 		suites, suitesErr := collect.RuleSuites{Walk: r.walk(), Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
-		return append(versions, suites...), errors.Join(err, suitesErr)
+		policies, policiesErr := collect.ActionsRules{Refusals: r.refusalsFor(family)}.Collect(ctx, r.API, repo, now)
+		return slices.Concat(versions, suites, policies), errors.Join(err, suitesErr, policiesErr)
 	case "joblogs":
 		return r.jobLogs(now).Collect(ctx, r.API, repo, now)
 	}
@@ -1604,7 +1743,7 @@ func (r *Runner) pulls(repo collect.Repo, now time.Time) collect.Pulls {
 		// of three. Pulls halves and retries on the same cursor, so the
 		// hundred still completed, at one wasted ten second round trip
 		// per page of every busy repository.
-		return collect.Pulls{First: 50, Walk: r.walk()}
+		return r.withStatus(collect.Pulls{First: 50, Walk: r.walk()})
 	}
 	// Ten at a time, because ten is what a repository touches in two hours
 	// and costs two points against the eight of fifty; the walk goes on to
@@ -1638,7 +1777,20 @@ func (r *Runner) pulls(repo collect.Repo, now time.Time) collect.Pulls {
 			since = from
 		}
 	}
-	return collect.Pulls{First: first, Walk: collect.Walk{Pages: -1, Since: since}}
+	return r.withStatus(collect.Pulls{First: first, Walk: collect.Walk{Pages: -1, Since: since}})
+}
+
+// withStatus hands a read of issues what this process knows of the server's
+// issue statuses, and the means to learn it.
+func (r *Runner) withStatus(p collect.Pulls) collect.Pulls {
+	p.NoStatus = r.issueStatusRefused
+	p.StatusRefused = func() {
+		if !r.issueStatusRefused {
+			r.Log.Info("this server has no issue statuses: issues are read without them and written with status (unavailable)")
+		}
+		r.issueStatusRefused = true
+	}
+	return p
 }
 
 // lastDayRead is when the day's read of issues last reached repo: its own
@@ -1684,7 +1836,7 @@ func (r *Runner) openPulls(repo collect.Repo) collect.Pulls {
 	if counts, known := r.counts[repo.FullName]; known {
 		first = min(collect.PageFor(counts.MostOpen()), first)
 	}
-	return collect.Pulls{First: first, Open: true, Walk: collect.Walk{Pages: -1}}
+	return r.withStatus(collect.Pulls{First: first, Open: true, Walk: collect.Walk{Pages: -1}})
 }
 
 // outboundMoved is how far back a sweep's closed outbound searches read: a
@@ -2045,17 +2197,9 @@ func (r *Runner) commits(now time.Time) collect.Commits {
 	return collect.Commits{Since: since}
 }
 
-// pushReach is how far back the commits of a push are read: thirty days.
-//
-// history(since:) filters by when each commit was made, and GitHub dates no
-// commit by its push, so the bound is a guess at how old a commit may be when
-// it is pushed. Of the 295 commits of two repositories the two hour window
-// missed in production between 2026-11-22 and 2026-12-02, half had waited under
-// seven hours in one and under thirteen in the other; thirty days is what a
-// first sweep reads, and it holds a branch that took a month to merge. A commit
-// older than that when it reaches the default branch needs a backfill of
-// commits.
-func pushReach(now time.Time) time.Time { return now.AddDate(0, 0, -30) }
+// pushReach is how far back the commits of a push are read: thirty days,
+// collect.PushReach, which says why.
+func pushReach(now time.Time) time.Time { return collect.PushReach(now) }
 
 // commitHistory reads the commits of one repository, and nothing for one the
 // movement query says has none this pass has to read.
@@ -2292,6 +2436,61 @@ func (r *Runner) settleFixes(delivered bool) {
 		r.forgetFixes()
 	}
 	r.forgetFixes = nil
+}
+
+// notePackageTags keeps what the profile pass learned of each package's
+// tagged versions. A version written tagged is remembered at once, since that
+// claims nothing a store lacks: a row a sink refused is written again by the
+// next pass while the version is tagged, and once it is not, as untagged,
+// which no panel shows. A version written with tag_count 0 is forgotten only
+// once every sink took that row (settleVersions), for the reason a gone fork
+// is: the memory is the only record that the version carried a tag, and one
+// forgotten before a store held its untagged row lists it there with that
+// tag for good. Kept, it costs one row a pass, which the ledger sends only to
+// the stores that lack it.
+func (r *Runner) notePackageTags(seen *collect.PackagesSeen) {
+	if r.State.PackageTags == nil {
+		r.State.PackageTags = map[string]collect.TaggedPackage{}
+	}
+	for key, learned := range seen.Tagged {
+		kept := r.State.PackageTags[key]
+		if kept.Versions == nil {
+			kept.Versions = map[string]time.Time{}
+		}
+		// The repository as read now, which is what a package deleted whole
+		// is written under.
+		kept.Repo = learned.Repo
+		maps.Copy(kept.Versions, learned.Versions)
+		r.State.PackageTags[key] = kept
+	}
+	if len(seen.Untagged) == 0 {
+		return
+	}
+	untagged := seen.Untagged
+	r.forgetVersions = func() {
+		for key, ids := range untagged {
+			kept, ok := r.State.PackageTags[key]
+			if !ok {
+				continue
+			}
+			for _, id := range ids {
+				delete(kept.Versions, id)
+			}
+			if len(kept.Versions) == 0 {
+				delete(r.State.PackageTags, key)
+			}
+		}
+	}
+}
+
+// settleVersions forgets the versions the profile pass wrote with tag_count
+// 0 only when every sink took their rows, never on the day taken gives a sink
+// that keeps refusing: see notePackageTags.
+func (r *Runner) settleVersions(delivered bool) {
+	if delivered && r.forgetVersions != nil {
+		r.forgetVersions()
+	}
+	r.forgetVersions = nil
 }
 
 // settleHead records the head one repository was read up to, for a walk that
@@ -2565,6 +2764,7 @@ func (r *Runner) family(ctx context.Context, name string, now time.Time, run fun
 	taken := r.taken(name, len(points) > 0, delivered, now)
 	r.settleMarks(taken)
 	r.settleFixes(delivered)
+	r.settleVersions(delivered)
 	// An account-wide family asks about no repository, so it fails as one
 	// thing or not at all.
 	failed := 0
@@ -2724,6 +2924,7 @@ func (r *Runner) reserveFor(rate ghapi.RateState) int {
 // sends a repository at a time, and without the repository's name the journal
 // would carry fifty nine lines a family that a reader cannot tell apart.
 func (r *Runner) emit(ctx context.Context, family string, points []sink.Point, attrs ...any) bool {
+	r.learnAccounts(points)
 	if len(points) == 0 {
 		// Nothing to deliver is delivered: a repository a family has no rows
 		// for is done, and a checkpoint that refused to say so would walk it
@@ -2824,8 +3025,13 @@ func (r *Runner) Serve(ctx context.Context) error {
 	r.serving = true
 	tick, from := r.tick()
 	r.Log.Info("ghchronicle running", "tick", tick.String(), "tick_from", from)
+	var refused error
 	sweep := func() {
 		if err := r.Once(ctx); err != nil {
+			if _, ok := errors.AsType[*AccountRefusedError](err); ok {
+				refused = err
+				return
+			}
 			r.Log.Error("sweep failed", "err", err)
 		}
 		if r.AfterSweep != nil && ctx.Err() == nil {
@@ -2833,6 +3039,9 @@ func (r *Runner) Serve(ctx context.Context) error {
 		}
 	}
 	sweep()
+	if refused != nil {
+		return refused
+	}
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
@@ -2856,7 +3065,7 @@ func (r *Runner) Serve(ctx context.Context) error {
 // and the hourly ones every 69. Half a tick absorbs any such lateness and
 // still cannot let a family run a tick before its interval.
 func (r *Runner) due(family string, every time.Duration, now time.Time) bool {
-	return r.State.Due(family, every-r.slack(), now)
+	return r.State.Due(family, every-r.slack(), now) || family == "forks" && r.forksOwed()
 }
 
 // slack is half a tick: how early a sweep may find an interval elapsed.

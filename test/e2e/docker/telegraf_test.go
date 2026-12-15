@@ -80,7 +80,9 @@ func telegrafPoints(ctx context.Context, t *testing.T, s *Stack, sweep *pushSwee
 func telegrafWantKeys(t *testing.T, sweep *pushSweep) map[string]sqlStoresPoint {
 	t.Helper()
 	want := map[string]sqlStoresPoint{}
-	for _, p := range pushPoints(t, sweep) {
+	// Telegraf cannot be asked, so it keeps the old shape of every reshape
+	// until -migrate -yes records it applied there.
+	for _, p := range oldShapedPoints(t, sweep) {
 		if esHasUsableField(p) {
 			p = atItsSecond(p)
 			want[influxKeyOf(t, p)] = p

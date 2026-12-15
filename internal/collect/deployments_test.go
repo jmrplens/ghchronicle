@@ -3,6 +3,7 @@ package collect
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,11 +115,11 @@ func TestDeploymentsReadInactiveAsSupersededRatherThanFailed(t *testing.T) {
 		t.Errorf("deployment_state = %v, want the raw enum as a field", old.Fields["deployment_state"])
 	}
 	// The latest status of a superseded deployment is dated when the
-	// replacement went live, so it is not how long the deployment took.
-	// Recording it as seconds_to_status would overwrite the real duration a
-	// sweep taken while it was still ACTIVE had already stored.
-	if hasField(old, "seconds_to_status") {
-		t.Error("a superseded deployment must not claim a time to status")
+	// replacement went live, so it is not how long the deployment took: that
+	// is its SUCCESS status, 110 s after it was created, and the INACTIVE
+	// 8,041 s after is how long it stayed live.
+	if got := fieldInt(t, old, "seconds_to_status"); got != 110 {
+		t.Errorf("seconds_to_status = %d, want the 110 s to its SUCCESS status, not to INACTIVE", got)
 	}
 	if got := fieldInt(t, old, "seconds_live"); got != 8041 {
 		t.Errorf("seconds_live = %d, want 8041", got)
@@ -167,34 +168,173 @@ func TestDeploymentsKeepBothDeploymentsOfTheSameSecond(t *testing.T) {
 	}
 }
 
-func TestDeploymentsBatchFiveRepositoriesPerQuery(t *testing.T) {
+// TestBareRepositoriesAreAskedWithoutStatuses: a repository that has never
+// deployed shares a point with four others and asks for no statuses, and one
+// that has shares a query with two others, since its statuses cost a point a
+// repository and five of them answered RESOURCE_LIMITS_EXCEEDED in two tries
+// of three.
+func TestBareRepositoriesAreAskedWithoutStatuses(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
 	var queries []string
 	serveDeployments(f, &queries)
 
-	repos := make([]Repo, 7)
+	repos := make([]Repo, 14)
 	for i := range repos {
 		repos[i] = Repo{Owner: "jmrplens", Name: fmt.Sprintf("r%d", i), FullName: fmt.Sprintf("jmrplens/r%d", i)}
 	}
-	if _, err := (Deployments{Repos: repos}).Collect(ctx(t), f.Client, testNow); err != nil {
+	// The first seven never deployed; the other seven did.
+	bare := func(full string) bool {
+		return slices.ContainsFunc(repos[:7], func(r Repo) bool { return r.FullName == full })
+	}
+	if _, err := (Deployments{Repos: repos, Bare: bare}).Collect(ctx(t), f.Client, testNow); err != nil {
 		t.Fatal(err)
 	}
-	// Five and two, not ten and not seven. The gateway gives up at about ten
-	// seconds and this query asks each repository for a connection.
-	if len(queries) != 2 {
-		t.Fatalf("%d queries for 7 repositories, want 2 batches of five", len(queries))
+	var rich, plain []string
+	for _, q := range queries {
+		switch {
+		case strings.Contains(q, "fragment deploypagebare on DeploymentConnection"):
+			plain = append(plain, q)
+			if strings.Contains(q, "statuses") || strings.Contains(q, "fragment deploypage on") {
+				t.Errorf("a bare batch asks for statuses or carries the other fragment: %s", q)
+			}
+		case strings.Contains(q, "fragment deploypage on DeploymentConnection"):
+			rich = append(rich, q)
+			if !strings.Contains(q, "statuses(last: 10)") || strings.Contains(q, "deploypagebare") {
+				t.Errorf("a batch with statuses asks for none or carries the bare fragment: %s", q)
+			}
+		default:
+			t.Errorf("a query with neither fragment: %s", q)
+		}
 	}
-	if !strings.Contains(queries[0], "r4: repository") || strings.Contains(queries[0], "r5: repository") {
-		t.Error("the first batch must carry exactly five repositories")
+	// Five and two bare; three, three and one with statuses.
+	if len(plain) != 2 || !strings.Contains(plain[0], "r4: repository") || strings.Contains(plain[0], "r5: repository") {
+		t.Errorf("%d bare queries, want two, the first of five: %v", len(plain), plain)
+	}
+	if len(rich) != 3 || !strings.Contains(rich[0], "r2: repository") || strings.Contains(rich[0], "r3: repository") {
+		t.Errorf("%d queries with statuses, want three, the first of three: %v", len(rich), rich)
 	}
 	// The end-to-end fake picks a fixture by the first marker found in the
 	// query text, and both of these belong to other collectors.
-	for _, marker := range []string{"pullRequests(", "history("} {
-		if strings.Contains(queries[0], marker) {
-			t.Errorf("the query must not contain %q, which is another collector's marker", marker)
+	for _, q := range queries {
+		for _, marker := range []string{"pullRequests(", "history("} {
+			if strings.Contains(q, marker) {
+				t.Errorf("the query must not contain %q, which is another collector's marker", marker)
+			}
 		}
 	}
+}
+
+// TestABareAnswerWritesNoPhases: what a bare query did not ask for writes
+// nothing, whatever the answer carries, and the time to status comes from the
+// latest status as it did before 2.12.0.
+func TestABareAnswerWritesNoPhases(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	serveDeployments(f, nil)
+	points, lists, err := Deployments{Repos: deployRepos, Bare: func(string) bool { return true }}.Walked(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, points, "gh_deployment") {
+		for _, phase := range []string{"seconds_waiting", "seconds_queued", "seconds_running"} {
+			if hasField(p, phase) {
+				t.Errorf("deployment %s carries %s from a query that asked for no statuses", p.Tags["deployment"], phase)
+			}
+		}
+	}
+	old := find(t, points, "gh_deployment", map[string]string{"deployment": "6369856254"})
+	if hasField(old, "seconds_to_status") {
+		t.Error("a superseded deployment read bare claims a time to status")
+	}
+	// Both answered with deployments, and a bare walk is never a whole read.
+	if !lists.Deployed["jmrplens/phonometry"] || !lists.Deployed["jmrplens/gitlab-mcp-server"] || len(lists.Read) != 0 {
+		t.Errorf("lists = %+v, want both deployed and none read", lists)
+	}
+}
+
+// TestAWholeWalkReportsReadOnlyAtTheEnd: Read names a repository whose pages
+// ran out, never one whose walk stopped at a page bound or a date, or whose
+// batch failed, since it says the stores now hold every deployment's statuses.
+func TestAWholeWalkReportsReadOnlyAtTheEnd(t *testing.T) {
+	t.Parallel()
+	// A sweep: the repository with more pages stops at the first, the one
+	// whose page was its last is read.
+	f := newFixtureServer(t)
+	serveDeployments(f, nil)
+	_, lists, err := Deployments{Repos: deployRepos}.Walked(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(lists.Read, []string{"jmrplens/gitlab-mcp-server"}) {
+		t.Errorf("read after a sweep = %v, want the repository whose list ended", lists.Read)
+	}
+
+	// Walked whole: the second page ends phonometry's list, so both are read.
+	f = newFixtureServer(t)
+	var queries []string
+	serveTwoPages(t, f, &queries)
+	_, lists, err = Deployments{Repos: deployRepos, Whole: func(string) bool { return true }}.Walked(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 2 || !strings.Contains(queries[1], `after: "deploy-cursor-1"`) {
+		t.Fatalf("a whole walk on a sweep did not follow the cursor: %v", queries)
+	}
+	slices.Sort(lists.Read)
+	if !slices.Equal(lists.Read, []string{"jmrplens/gitlab-mcp-server", "jmrplens/phonometry"}) {
+		t.Errorf("read after a whole walk = %v, want both", lists.Read)
+	}
+
+	// The second page fails: phonometry's walk did not reach its end.
+	f = newFixtureServer(t)
+	queries = nil
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		queries = append(queries, query)
+		if len(queries) > 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"refused"}`))
+			return
+		}
+		f.write(w, "graphql_deployments.json")
+	})
+	_, lists, err = Deployments{Repos: deployRepos, Whole: func(string) bool { return true }}.Walked(ctx(t), f.Client, testNow)
+	if err == nil {
+		t.Fatal("a failed page reported no error")
+	}
+	if !slices.Equal(lists.Read, []string{"jmrplens/gitlab-mcp-server"}) {
+		t.Errorf("read after a failed page = %v, want only the repository whose list ended", lists.Read)
+	}
+
+	// A backfill's date bound stops phonometry before its end.
+	f = newFixtureServer(t)
+	serveDeployments(f, nil)
+	since := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, lists, err = Deployments{Repos: deployRepos, Walk: Walk{Pages: -1, Since: since}}.Walked(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(lists.Read, "jmrplens/phonometry") {
+		t.Errorf("read after a walk the date bound stopped = %v", lists.Read)
+	}
+}
+
+// serveTwoPages answers the first query with the fixture and every later one
+// with the page that ends phonometry's list.
+func serveTwoPages(t *testing.T, f *fixtureServer, queries *[]string) {
+	t.Helper()
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
+		*queries = append(*queries, query)
+		if len(*queries) == 1 {
+			f.write(w, "graphql_deployments.json")
+			return
+		}
+		var page map[string]any
+		mustUnmarshal(t, fixture(t, "graphql_deployments.json"), &page)
+		conn := page["data"].(map[string]any)["r0"].(map[string]any)["deployments"].(map[string]any)
+		conn["pageInfo"] = map[string]any{"hasNextPage": false, "endCursor": ""}
+		_, _ = w.Write(mustMarshal(t, map[string]any{"data": map[string]any{"r0": page["data"].(map[string]any)["r0"]}}))
+	})
 }
 
 func TestDeploymentsHalveTheBatchWhenTheGatewayGivesUp(t *testing.T) {

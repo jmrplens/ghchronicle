@@ -1,0 +1,11 @@
+[
+  {
+    "id": 91001,
+    "name": "sha256:7c6b5a4938271605f4e3d2c1b0a9f8e77c6b5a4938271605f4e3d2c1b0a9f8e7",
+    "url": "https://api.github.com/orgs/octo-org/packages/container/widgets/versions/91001",
+    "html_url": "https://github.com/orgs/octo-org/packages/container/widgets/91001",
+    "created_at": "@DAYS_AGO_15@T10:00:00Z",
+    "updated_at": "@DAYS_AGO_15@T10:00:00Z",
+    "metadata": {"package_type": "container", "container": {"tags": ["2.0.0"]}}
+  }
+]

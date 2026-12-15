@@ -1081,8 +1081,21 @@ func accountForkPages(t *testing.T, f *fixtureServer, sizes map[string]int) {
 			accountEmptyList(w, r)
 			return
 		}
-		_, _ = w.Write(repeat(t, "forks.json", "", n, nil))
+		_, _ = w.Write(repeat(t, "forks.json", "", n, forkNamed(r.URL.Query().Get("page"))))
 	})
+}
+
+// forkNamed gives each repeated fork an id, an owner and a name of its own, as
+// GitHub's list does: a fork is known by its id, so the rows of one id are
+// one fork.
+func forkNamed(page string) func(i int, row map[string]any) {
+	return func(i int, row map[string]any) {
+		owner := fmt.Sprintf("u%s-%d", page, i)
+		n, _ := strconv.Atoi(page)
+		row["id"] = 100000*n + i + 1
+		row["full_name"] = owner + "/hello-world"
+		row["owner"] = map[string]any{"login": owner, "id": 200000*n + i + 1}
+	}
 }
 
 // The fork walk reads full pages of a hundred until a short or empty one,
@@ -1132,7 +1145,7 @@ func TestForksTellAMissingListFromABrokenOne(t *testing.T) {
 	f = newFixtureServer(t)
 	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "1" {
-			_, _ = w.Write(repeat(t, "forks.json", "", 100, nil))
+			_, _ = w.Write(repeat(t, "forks.json", "", 100, forkNamed("1")))
 			return
 		}
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -1154,9 +1167,10 @@ func TestForksTellAMissingListFromABrokenOne(t *testing.T) {
 // fork to it and no verdict on whether it advanced.
 func TestForkNeverPushedHasNoPushFields(t *testing.T) {
 	t.Parallel()
-	rows := []forkRow{{FullName: "carol/hello-world", CreatedAt: testNow.Add(-time.Hour), HTMLURL: "https://github.com/carol/hello-world"}}
-	rows[0].Owner.Login = "carol"
-	p := forkPoints(rows, testRepo)[0]
+	p := forkPoint(ForkSeen{
+		FullName: "carol/hello-world", By: "carol", CreatedAt: testNow.Add(-time.Hour),
+		URL: "https://github.com/carol/hello-world",
+	}, testRepo, true)
 	if hasField(p, "seconds_to_push") || hasField(p, "advanced") {
 		t.Errorf("a fork never pushed = %v", p.Fields)
 	}
@@ -1198,8 +1212,8 @@ func TestDiscussionCommentNamesItsAuthorAndWhetherItIsAReply(t *testing.T) {
 		var n discussionCommentNode
 		mustUnmarshal(t, []byte(body), &n)
 		p := n.point("octocat", "alice/x")
-		if p.Tags["author"] != want[0] || p.Tags["is_reply"] != want[1] {
-			t.Errorf("%s: author %q is_reply %q, want %q and %q", body, p.Tags["author"], p.Tags["is_reply"], want[0], want[1])
+		if p.Fields["author_login"] != want[0] || p.Tags["is_reply"] != want[1] {
+			t.Errorf("%s: author %q is_reply %q, want %q and %q", body, p.Fields["author_login"], p.Tags["is_reply"], want[0], want[1])
 		}
 	}
 }
@@ -1864,7 +1878,7 @@ func accountUserFrom(t *testing.T, body string) *accountUser {
 func TestAccountRowCountsTheDaysSinceTheAccountWasMade(t *testing.T) {
 	t.Parallel()
 	u := accountUserFrom(t, `{"login":"octocat","createdAt":"2017-05-25T21:07:25Z"}`)
-	p := accountPoint(u, 0, 0, map[string]string{"user": "octocat"}, testNow)
+	p := accountPoint(u, profileREST{}, 0, map[string]string{"user": "octocat"}, testNow)
 	if got := fieldInt(t, p, "account_age_days"); got != 3392 {
 		t.Errorf("account_age_days = %d, want 3392", got)
 	}
@@ -1972,13 +1986,13 @@ func TestSponsorshipsNameTheOtherPartyAndNeedADate(t *testing.T) {
 	} {
 		var s sponsorship
 		mustUnmarshal(t, []byte(body), &s)
-		if got := s.other(); got != want {
+		if got, _ := s.other(); got != want {
 			t.Errorf("%s: other = %q, want %q", body, got, want)
 		}
 	}
 	u := accountUserFrom(t, `{"login":"octocat","sponsorshipsAsSponsor":{"nodes":[{"sponsorable":{"login":"alice"}},{"createdAt":"2021-08-31T12:00:00Z","sponsorable":{"login":"bob"}}]}}`)
 	points := sponsorshipPoints(u, map[string]string{"user": "octocat"})
-	if len(points) != 1 || points[0].Tags["sponsorable"] != "bob" {
+	if len(points) != 1 || points[0].Fields["party"] != "bob" {
 		t.Errorf("got %v, want bob's sponsorship alone", points)
 	}
 }
@@ -1993,7 +2007,8 @@ func TestAccountRowsLeaveOutWhatHasNothingToStandOn(t *testing.T) {
 	u := accountUserFrom(t, `{"login":"octocat",
 		"pinnedItems":{"nodes":[{"__typename":"Repository","nameWithOwner":""},{"__typename":"Repository","nameWithOwner":"octocat/new","stargazerCount":1}]},
 		"contributionsCollection":{
-			"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"someday","contributionCount":1},{"date":"2026-09-01","contributionCount":2}]}]},
+			"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"someday","contributionCount":1},{"date":"2026-09-01","contributionCount":2}]}]}},
+		"commitDays":{
 			"commitContributionsByRepository":[
 				{"repository":{"nameWithOwner":""},"contributions":{"nodes":[{"occurredAt":"2026-09-01T07:00:00Z","commitCount":1}]}},
 				{"repository":{"nameWithOwner":"octocat/new"},"contributions":{"nodes":[{"occurredAt":"yesterday","commitCount":1},{"occurredAt":"2026-09-02T07:00:00Z","commitCount":3}]}}]}}`)
@@ -2007,7 +2022,7 @@ func TestAccountRowsLeaveOutWhatHasNothingToStandOn(t *testing.T) {
 	if len(unshaded) != 1 || unshaded[0] != "2026-09-01" {
 		t.Errorf("unshaded = %v, want the one day that reads", unshaded)
 	}
-	byRepo := commitDayPoints(u.Contributions.ByRepository, "octocat")
+	byRepo := commitDayPoints(u.CommitDays.ByRepository, "octocat")
 	if len(byRepo) != 1 || byRepo[0].Tags["full_name"] != "octocat/new" || fieldInt(t, byRepo[0], "commits") != 3 {
 		t.Errorf("daily commits = %v, want the one named repository's one dated row", byRepo)
 	}
@@ -2025,7 +2040,7 @@ func accountHistoryServer(t *testing.T, probe string) *fixtureServer {
 	f := newFixtureServer(t)
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		switch {
-		case !strings.Contains(query, "contributionsCollection(from:"):
+		case !isHistoryQuery(query):
 			_, _ = w.Write([]byte(probe))
 		case vars["from"] == "2025-01-01T00:00:00Z":
 			_, _ = w.Write([]byte(`{"data":{"user":{"contributionsCollection":{"totalCommitContributions":4,` +

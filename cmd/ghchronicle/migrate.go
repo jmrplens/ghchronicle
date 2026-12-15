@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +55,9 @@ type migration struct {
 	fresh bool
 	// retry is -backfill-retry, which a refill honors as a backfill does.
 	retry time.Duration
+	// accounts checks the configured accounts once a process, before a
+	// start changes a store: nil where nothing is checked.
+	accounts func(context.Context) error
 }
 
 // storeWays is how this build brings each store along, by the sink's name,
@@ -147,7 +151,7 @@ func purging(m migration, ask bool) migrate.Purging {
 //
 // It returns the plan it decided on, which is also what says which stores
 // receive each run and job at its own instant (see migrate.Instants).
-func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan {
+func migrateOnStart(ctx context.Context, m migration, service bool) (migrate.Plan, error) {
 	ways, refill := storeWays(m)
 	in := migrate.Input{
 		Config: m.cfg, State: m.state, Release: version, Now: time.Now(),
@@ -181,7 +185,16 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 	}
 	purge := purging(m, m.fresh)
 	if len(chosen) == 0 && len(owed) == 0 && !purge.Owed() {
-		return start.Plan
+		return start.Plan, nil
+	}
+	// A configured login GitHub has given to another account refuses the
+	// run, which the first sweep says; asked here first, before a table is
+	// set aside that the refill's own sweep would then refuse to read back,
+	// leaving the store short of it until a start that is not refused.
+	if len(chosen)+len(owed) > 0 && m.accounts != nil {
+		if err := m.accounts(ctx); err != nil {
+			return start.Plan, err
+		}
 	}
 	// The service holds the state file for as long as it runs. A one-shot
 	// run takes it for as long as it applies or purges, and does neither
@@ -193,7 +206,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 			reason := "the state file is not this run's to change: " + err.Error()
 			start.Held(chosen, reason)
 			sayOwed(m.log, owed, reason, start.Apply, service)
-			return start.Plan
+			return start.Plan, nil
 		}
 		defer func() { _ = lock.Release() }()
 	}
@@ -209,12 +222,26 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 		_, _ = migrate.Applying{
 			Config: m.cfg, State: m.state, Save: m.state.Save, Appliers: ways, Refill: refill,
 			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: m.log,
-			Resume: "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
+			Settled: settleStores(m.sinks, start.Plan, m.state, m.log),
+			Resume:  "the next start resumes it, and " + config.CommandLine(m.configPath, flagMigrate) + " says what is left",
 		}.Apply(ctx, chosen)
 	}
 	purge.Now = time.Now()
 	purge.Run(ctx)
-	return start.Plan
+	return start.Plan, nil
+}
+
+// settleStores tells the run's sinks the instants and the shape each store
+// holds once the items of a plan are applied and recorded, before the refill
+// writes anything: they are built in the old shape, and a store reshaped, or
+// cleared and then reshaped, by this run holds the new one, which the refill
+// and what it carries back have to be written in, or the next sweep's rows in
+// the new shape are a second row beside each of them.
+func settleStores(sinks []sink.Sink, plan migrate.Plan, state *run.State, log *slog.Logger) func() {
+	return func() {
+		moveStores(sinks, migrate.Instants(plan, state), log)
+		shapeStores(sinks, migrate.Shapes(plan, state), log)
+	}
 }
 
 // holdOnItsOwn is why this start applies nothing on its own under
@@ -290,7 +317,10 @@ func migratePlan(ctx context.Context, cfg *config.Config, api *ghapi.Client, con
 	if err != nil {
 		return err
 	}
-	in := migrate.Input{Config: cfg, State: state, Release: version, Now: now, Resolve: resolver(cfg, api)}
+	in := migrate.Input{
+		Config: cfg, State: state, Release: version, Now: now, Resolve: resolver(cfg, api),
+		Accounts: accountResolver(cfg, api),
+	}
 	in.Repos, in.ReposWhy = coveredRepos(ctx, api, cfg)
 	in.ReposKnown = in.ReposWhy == ""
 	plan := migrate.Make(ctx, in)
@@ -361,7 +391,7 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 	}
 	plan := migrate.Make(ctx, migrate.Input{
 		Config: cfg, State: state, Release: version, Now: time.Now(), Repos: repos, ReposKnown: true,
-		Resolve: resolver(cfg, m.api),
+		Resolve: resolver(cfg, m.api), Accounts: accountResolver(cfg, m.api),
 	})
 	plan.PrintStores(stdout)
 	// What the plan found of a rename that nothing is applied to is
@@ -381,6 +411,7 @@ func migrateApply(ctx context.Context, m migration, o options, stdout io.Writer)
 		done, _ := migrate.Applying{
 			Config: cfg, State: state, Save: state.Save, Appliers: ways, Refill: refill,
 			Readers: itemReaders(m), Rows: rowReaders(m), Carry: carrier(m), Cleared: forgetCleared(m), Log: logger, Resume: report.Resume,
+			Settled: settleStores(m.sinks, plan, state, logger),
 		}.Apply(ctx, chosen)
 		report.Results, report.Refill = done.Results, done.Refill
 	}
@@ -451,6 +482,25 @@ func resolver(cfg *config.Config, api *ghapi.Client) migrate.Resolver {
 	}
 	return func(ctx context.Context, names []string) (map[string]collect.Followed, error) {
 		return collect.FollowNames(ctx, api, names)
+	}
+}
+
+// accountResolver asks GitHub which login an account has now, by its id: what
+// an account rename is checked against before its old login's doubles go.
+func accountResolver(cfg *config.Config, api *ghapi.Client) migrate.AccountResolver {
+	if cfg.GitHub.Token == "" || api == nil {
+		return nil
+	}
+	return func(ctx context.Context, tag string, id int64) (string, error) {
+		path := "/user/" + strconv.FormatInt(id, 10)
+		if tag == "org" {
+			path = "/organizations/" + strconv.FormatInt(id, 10)
+		}
+		var account struct {
+			Login string `json:"login"`
+		}
+		_, _, err := api.GetJSON(ctx, path, &account, "")
+		return account.Login, err
 	}
 }
 

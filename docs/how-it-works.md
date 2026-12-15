@@ -31,7 +31,7 @@ flowchart TD
     B -- "yes" --> C["Collect"]
     C --> P["Dated points"]
     P --> H["Destinations that keep the date<br/>InfluxDB, file, stdout, Telegraf, Graphite,<br/>PostgreSQL to a file, PostgreSQL,<br/>Elasticsearch"]
-    P --> L["Loki<br/>the twenty-six event renderings"]
+    P --> L["Loki<br/>the twenty-nine event renderings"]
     P --> RD["Reducer<br/>current values"]
     RD --> G["Prometheus<br/>OTLP, when raw: false"]
     C --> M["Mark the family as run<br/>in the state file"]
@@ -77,7 +77,7 @@ family carries its own.
 | `traffic`      | 6h      | The whole 14-day window, rewritten                                                       |
 | `forks`        | 12h     | Who forked, and when                                                                     |
 | `profile`      | 12h     | Packages, gists, social accounts                                                         |
-| `stats`        | 12h     | Commits per week, the punch card, the workflow definitions                               |
+| `stats`        | 12h     | Commits per week, the punch card, the workflow definitions, the contributors list        |
 | `branches`     | 24h     | Which branches are live and how stale each tip is                                        |
 | `inventory`    | 24h     | What a workflow's own token may do, both secret stores, default code scanning            |
 | `keys`         | 24h     | The account's SSH and GPG keys, and when each expires                                    |
@@ -155,10 +155,12 @@ level=WARN msg="family failed everywhere, not marking it as run" family=security
 A store that refuses the rows is the other case. A family whose rows any sink
 refused is not marked as run either, and what its pass learned that narrows
 the next read stays where it was: the one-off walks of the stargazer list and
-the star history, the dependency head, the day's read of the open items, and
-where the feed, the inbox and the advisory reads stopped. Two things move all
-the same: the `coauthored` count, a running total each pass writes whole, and
-the repositories `reported` found, which only widen the next read.
+the star history, the dependency head, the day's read of the open items,
+where the feed, the inbox and the advisory reads stopped, and the accepted
+discussion answers, which a later pass asks after when the list drops one. Two
+things move all the same: the `coauthored` count, a running total each pass
+writes whole, and the repositories `reported` found, which only widen the next
+read.
 
 So the families that read back to their last run, `commits`, `issues`,
 `issueevents`, `actions`, `outbound` and `joblogs`, and those whose marks were
@@ -181,8 +183,8 @@ level=WARN msg="a sink refused this family's rows, not marking it as run" family
 
 ### The state file
 
-`state_file` holds [fifteen things](https://docs.jmrp.io/ghchronicle/configuration/#state_file), and
-the two a sweep is judged by are when each family last ran and when each
+`state_file` holds [twenty-two things](https://docs.jmrp.io/ghchronicle/configuration/#state_file),
+and the two a sweep is judged by are when each family last ran and when each
 repository was first seen.
 
 The second is what makes the one-off full walk of the stargazer list happen
@@ -407,7 +409,7 @@ one is text:
 | `gh_contribution_day`      | History. The green calendar, one row per day                                          |
 | `gh_contribution_day_repo` | History. The same calendar split per repository, which would mint a series per day    |
 | `gh_job_log`               | Text, not a number. It belongs in a log store                                         |
-| `gh_package_version`       | History. The publication date of every tag; the count of them is a field on `gh_package` |
+| `gh_package_version`       | History. The publication date of every tagged version, with the tags it carries now; the count of them is a field on `gh_package` |
 | `gh_release_asset`         | Size. One series per file ever published                                              |
 | `gh_release_published`     | History. The publication date of every release; `gh_release` is already a series per release |
 | `gh_star_day`              | History. Stars per day, revised backwards when a star given in the last thirty weeks is taken back; the count is `gh_repo.stars` |
@@ -460,7 +462,7 @@ service name. Workflow jobs are therefore tagged `job_name`.
 
 ## Backfill
 
-One deliberate walk to the end of every surface, how far back it goes, and the three things no backfill can reach.
+One deliberate walk to the end of every surface, how far back it goes, the three things no backfill can reach, and two more GitHub has announced.
 
 Source: <https://docs.jmrp.io/ghchronicle/how/backfill/>
 
@@ -692,7 +694,9 @@ tenth. At two years, _Pull requests merged_ read a fifth of what _Pull requests
 merged, ever_ said. Stars and forks were complete, because the first sweep
 walks those to the end anyway, and so were releases, deployments and the
 alerts, because none of those repositories had more than the hundred of each
-that a sweep reads.
+that a sweep reads. Since 2.12.0 the first sweep walks every repository's
+deployments to the end as well, with their statuses, since a sweep reads only
+the newest hundred after it.
 
 ### What it reaches that a sweep does not
 
@@ -759,7 +763,14 @@ that a sweep reads.
 - The whole inbox, read threads included, where a sweep reads the unread
   threads that moved and, once a day, twenty pages of fifty with the read ones.
 - Every month of billing GitHub still answers, until three empty months in a
-  row, where a sweep reads two.
+  row or the month GitHub refuses as older than it keeps, where a sweep reads
+  two; with it the per-model AI credits and premium requests of every day the
+  bill charged them on, where a sweep asks only about the days of those two
+  months. From 2027-01-01 GitHub serves the bill for the past 24 months only,
+  so a billing backfill run before then is what keeps anything older for good.
+  Premium requests ended on 2026-05-31 and no sweep reads them, so only a
+  backfill fills `gh_premium_request_usage`, and GitHub keeps two years of it:
+  one run before about November 2027 keeps the oldest of that history.
 - The newest hundred webhook deliveries per hook, where a sweep reads thirty.
 - At most 500 failed job logs per repository, none older than ninety days,
   once `joblogs` has a cadence; a sweep reads the newest fifty of its window,
@@ -820,7 +831,7 @@ out of time on, and [the client asks it once
 more](https://docs.jmrp.io/ghchronicle/api/#an-answer-github-could-not-finish-is-asked-once-more)
 at the same size.
 
-> **Three things cannot be backfilled at any price**
+> **Three things cannot be backfilled at any price, and two soon will not be**
 >
 > No amount of waiting changes these, and they are the reason the project exists
 > at all.
@@ -837,6 +848,16 @@ at the same size.
 >   default, at most ninety on a public repository and up to four hundred on a
 >   private one, so a backfill after that date reaches only as far back as
 >   that setting.
+> - **A Dependabot alert closed two or more years ago is to be archived**, out of
+>   the list and the API, which GitHub announced from 25 September 2026. It is
+>   not seen yet: on 2026-12-14 an alert fixed in November 2022 was still listed
+>   and read here, so a backfill run now still reads it. Open alerts and those
+>   closed within two years stay; an administrator can download the archive as a
+>   CSV, which ghchronicle does not read. GitHub has announced the same policy
+>   for the other alert types, each with sixty days' notice.
+> - **The billing usage report serves the past 24 months** from 1 January 2027,
+>   as the AI credit report already does. A backfill of `billing` run before then
+>   keeps any older month GitHub still answers.
 
 ### Running one safely
 

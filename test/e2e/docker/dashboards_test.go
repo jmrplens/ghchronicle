@@ -457,10 +457,15 @@ func dashboardPromScalar(ctx context.Context, s *Stack, expr string) (float64, e
 // creates is the sink's own business (one per numeric field per tag set,
 // booleans included) and restating it here would be a second copy of that rule,
 // wrong the first time either changed.
+//
+// Six minutes, where three were enough up to 2.11.0: 2.12.0's sweep makes
+// about 1,300 leaves, and on a machine other containers held at a load of 55
+// carbon was still creating them three minutes after the sweep (2026-12-15),
+// which failed every dashboard test of the run as never drawn.
 func dashboardAwaitGraphite(ctx context.Context, s *Stack) error {
 	const quiet = 32 // WaitUntil polls every 250ms, so eight seconds without a new leaf
 	last, stable := -1, 0
-	return WaitUntil(ctx, "carbon to finish writing the sweep to whisper", 3*time.Minute,
+	return WaitUntil(ctx, "carbon to finish writing the sweep to whisper", 6*time.Minute,
 		func(ctx context.Context) error {
 			now := time.Now()
 			points, err := graphiteRender(ctx, s, "countSeries(github.**)", now.Add(-time.Hour), now)
@@ -776,28 +781,26 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 //     ordinary case for most accounts. Cache entries were a fourth until the
 //     fake answered the cache listing, with three CodeQL caches on one ref
 //     that the collector sums into one row;
-//   - gh_contribution_day_repo is the fourth missing table and the one case
-//     where the fixture rather than the account is thin. graphql_account.json
-//     carries commitContributionsByRepository with a totalCount per repository
-//     and no `contributions.nodes`, so the collector has no day to date a row
-//     at and writes none, while the per-repository totals it does write reach
-//     gh_contribution_repo and answer the panels above. Nothing but the two
-//     panels here reads the daily split, so a real account has both and this
-//     sweep has neither.
-//   - gh_repo_created is the fifth, and the fixture is thin in the same way:
-//     graphql_account.json carries totalRepositoryContributions as a number
+//   - gh_contribution_day_repo was the fourth missing table until 2.12.0,
+//     when graphql_account.json gained `contributions.nodes`: a public day of
+//     the account's repository, a private one of another of its repositories
+//     and a public one of somebody else's, so "Commits the profile hides" is
+//     run over the field repo_private, Elasticsearch's filters bucket
+//     included;
+//   - gh_repo_created is the fourth, and the fixture is thin in the way the
+//     commit days were: graphql_account.json carries totalRepositoryContributions as a number
 //     and no `repositoryContributions.nodes`, so the collector has neither a
 //     repository to name nor a date to stamp it at, and writes no row at all.
 //     Any account that created a repository inside GitHub's trailing year has
 //     them.
-//   - gh_repo_archived is the sixth and is not the fixture at all. The
+//   - gh_repo_archived is the fifth and is not the fixture at all. The
 //     measurement is written from the repository list the sweep discovers, so
 //     it needs `targets.include_archived`, and this sweep's config leaves it
 //     off. The fixture does hold an archived repository, octocat/linguist,
 //     archived a fortnight back, and with that setting off it is never asked
 //     about. An account running the default filter is in exactly the same
 //     position, which is why the panel's own description names the setting.
-//   - gh_dependency and gh_dependency_change are the seventh and eighth, beside
+//   - gh_dependency and gh_dependency_change are the sixth and seventh, beside
 //     gh_dependency_license above and for one reason shared by all three:
 //     `deps` is the one family fakegh.NotCollected leaves out, so no sweep here
 //     creates the tables, which is what a default configuration's store looks
@@ -813,37 +816,33 @@ var dashboardMissing = map[string]map[int]string{
 	"influxdb": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
-		30:  "gh_contribution_day_repo",
-		31:  "gh_contribution_day_repo",
 		51:  "gh_workflow.url",
 		55:  "gh_workflow.url",
 		58:  "gh_workflow.url",
 		69:  "gh_commit.url gh_workflow_run.url",
-		70:  "gh_label.url",
-		71:  "gh_milestone.url",
-		76:  "gh_issue_event",
-		87:  "gh_environment.url",
-		96:  "gh_release_asset.url",
+		71:  "gh_label.url",
+		72:  "gh_milestone.url",
+		77:  "gh_issue_event",
+		88:  "gh_environment.url",
 		97:  "gh_release_asset.url",
-		104: "gh_code_scanning_alert_item.seconds_to_resolve",
-		142: "gh_package.url",
-		143: "gh_gist.url",
-		146: "gh_key",
-		147: "gh_dependency_license",
-		152: "gh_dependency",
-		153: "gh_dependency_change",
+		98:  "gh_release_asset.url",
+		106: "gh_code_scanning_alert_item.seconds_to_resolve",
+		150: "gh_package.url",
+		151: "gh_gist.url",
+		155: "gh_key",
+		156: "gh_dependency_license",
+		161: "gh_dependency",
+		162: "gh_dependency_change",
 	},
 	"postgres": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
-		30:  "gh_contribution_day_repo",
-		31:  "gh_contribution_day_repo",
-		76:  "gh_issue_event",
-		104: "gh_code_scanning_alert_item.seconds_to_resolve",
-		146: "gh_key",
-		147: "gh_dependency_license",
-		152: "gh_dependency",
-		153: "gh_dependency_change",
+		77:  "gh_issue_event",
+		106: "gh_code_scanning_alert_item.seconds_to_resolve",
+		155: "gh_key",
+		156: "gh_dependency_license",
+		161: "gh_dependency",
+		162: "gh_dependency_change",
 	},
 }
 
@@ -985,6 +984,11 @@ func dashboardCheckStale(t *testing.T, run *dashboardRun, store string, list map
 const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, and the panel lists " +
 	"the ones that failed more than three times"
 
+// forksEmpty is why the forks panels draw nothing in the stores that read
+// listed and forks: bob's fork is forty-one days old, and the one inside the
+// range is mallory's, an account GitHub hides and does not count.
+const forksEmpty = "the one fork inside the range is of an account GitHub hides, which it does not count"
+
 // dashboardKnownEmpty is every panel that answers nothing although the sweep
 // wrote something inside the dashboard range for the measurement it reads. Each
 // one is a claim about why, checked by hand against the sweep's own points and
@@ -1012,39 +1016,44 @@ const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, a
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
-		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		73:  forksEmpty,
+		74:  forksEmpty,
+		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
 		// every sweep whether or not anything failed, so the measurement and
 		// every column of it exist, and a sweep that lost no repository draws
 		// an empty list instead of a planner error.
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"postgres": {
 		55:  keepsFailingEmpty,
+		73:  forksEmpty,
+		74:  forksEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
-		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		149: "one sweep is one snapshot, and the panel counts the values that changed between two",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
+		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"graphite": {
 		55:  keepsFailingEmpty,
-		97:  "one sweep is one snapshot, and the panel is the difference between two download counts",
-		104: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
-		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
+		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
+		107: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	// Prometheus lists only the panels that ask for something the exporter
 	// publishes right now and still get nothing. Everything else this dashboard
 	// leaves empty is derived by promNeedsHistory below, because the reason is
 	// the same for all of them and it is a property of the harness.
 	"prometheus": {
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"elasticsearch": {
-		104: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
-		105: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
-		165: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
+		74:  forksEmpty,
+		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
+		107: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
+		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 }
 

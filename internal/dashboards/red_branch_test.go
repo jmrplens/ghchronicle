@@ -64,21 +64,24 @@ func TestRedBranchReadsTheRunsThatFailed(t *testing.T) {
 // redBranchRows is a store of one repository and of a fork that holds a commit
 // of the same hash, in the columns the panel reads. Every commit came out
 // FAILURE, as GitHub says of a canceled check too, and its message is its hash.
+// The repository's first four commits are rows 2.11.0 wrote in a store not yet
+// reshaped, whose author is the tag author alone, bob's; the rest are alice's,
+// in the field.
 const redBranchRows = `
-CREATE TABLE gh_commit (full_name, repo, author, time, oid, headline, url, gate);
+CREATE TABLE gh_commit (full_name, repo, commit_author, author, time, oid, headline, url, gate);
 CREATE TABLE gh_workflow_run (full_name, repo, time, conclusion, run_id, run_number, head_sha, url, jobless);
 CREATE TABLE gh_workflow_job (full_name, repo, time, conclusion, run_id);
 INSERT INTO gh_commit VALUES
- ('alice/site', 'site', 'alice', 1, 'undecided', 'undecided', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 2, 'halfway', 'halfway', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 3, 'two', 'two', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 4, 'timeout', 'timeout', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 5, 'green', 'green', '', 'SUCCESS'),
- ('acme/site', 'site', 'alice', 6, 'two', 'two', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 7, 'rerun', 'rerun', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 8, 'slow', 'slow', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 9, 'unapproved', 'unapproved', '', 'FAILURE'),
- ('alice/site', 'site', 'alice', 10, 'unread', 'unread', '', 'FAILURE');
+ ('alice/site', 'site', NULL, 'bob', 1, 'undecided', 'undecided', '', 'FAILURE'),
+ ('alice/site', 'site', NULL, 'bob', 2, 'halfway', 'halfway', '', 'FAILURE'),
+ ('alice/site', 'site', NULL, 'bob', 3, 'two', 'two', '', 'FAILURE'),
+ ('alice/site', 'site', NULL, 'bob', 4, 'timeout', 'timeout', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', NULL, 5, 'green', 'green', '', 'SUCCESS'),
+ ('acme/site', 'site', 'alice', NULL, 6, 'two', 'two', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', NULL, 7, 'rerun', 'rerun', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', NULL, 8, 'slow', 'slow', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', NULL, 9, 'unapproved', 'unapproved', '', 'FAILURE'),
+ ('alice/site', 'site', 'alice', NULL, 10, 'unread', 'unread', '', 'FAILURE');
 INSERT INTO gh_workflow_run VALUES
  -- a fork's pull request nobody approved, which GitHub failed without
  -- running a job: no run failed
@@ -137,20 +140,20 @@ func TestRedBranchListsOnlyCommitsWithAFailedRun(t *testing.T) {
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 is not on PATH")
 	}
-	// SQLite has no union by name, and the fixture's table has the column.
+	// SQLite has no union by name, and the fixture's tables have the columns.
 	sql := strings.NewReplacer(
-		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'", runsRead, ciRun,
+		"$__timeFilter(time)", "1 = 1", "${repo:singlequote}", "'site'", runsRead, ciRun, commitsRead, "gh_commit",
 	).Replace(sqlOf(t, mustPanel(t, rendered(t, "influxdb"), redBranch)))
 	cmd := exec.CommandContext(t.Context(), "sqlite3", "-batch", "-csv", ":memory:")
 	cmd.Stdin = strings.NewReader(strings.ReplaceAll(redBranchRows, "CANCELED", cancelledRun) +
-		`SELECT "Commit", "Failed runs", "Run number", "Run" FROM (` + sql + ");\n")
+		`SELECT "Commit", "Author", "Failed runs", "Run number", "Run" FROM (` + sql + ");\n")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("sqlite3: %v\n%s", err, out)
 	}
 	got := strings.ReplaceAll(strings.TrimSpace(string(out)), "\r", "")
-	want := "unread,1,92,run/92\nslow,1,81,run/81\nrerun,2,61,run/61\ntwo,1,71,run/71\n" +
-		"timeout,1,41,run/41\ntwo,2,6,run/100\nhalfway,1,21,run/21"
+	want := "unread,alice,1,92,run/92\nslow,alice,1,81,run/81\nrerun,alice,2,61,run/61\ntwo,alice,1,71,run/71\n" +
+		"timeout,bob,1,41,run/41\ntwo,bob,2,6,run/100\nhalfway,bob,1,21,run/21"
 	if got != want {
 		t.Errorf("the table lists\n%s\nwant\n%s", got, want)
 	}

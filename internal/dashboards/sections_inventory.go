@@ -265,6 +265,23 @@ func repositoryList(b *builder) []Panel {
 	}
 }
 
+// packageVersions is the table of container versions.
+const packageVersions = "gh_package_version"
+
+// versionsRead is gh_package_version as a query that names version_tags and
+// tag_count reads it: with both columns whether or not the table has them, as
+// runsRead reads the runs and for the same reason. 2.12.0 adds both, and a
+// table holds them only once a profile pass of 2.12.0 has written a version to
+// it, so a store holding only the rows 2.11.0 wrote one per tag refused
+// "Container tags published" whole: after the upgrade until the first profile
+// pass, twelve hours at the built-in cadence, in a store migrate: auto does
+// not bring along, and for good in one 2.12.0 no longer writes to. A carried
+// row brings version_tags without tag_count, so a refill that fails after
+// the carry left the table without the second. PostgreSQL reads both through
+// to_jsonb of the row instead: see pgVersionsRead.
+const versionsRead = "(SELECT * FROM " + packageVersions + " UNION ALL BY NAME SELECT CAST(NULL AS BIGINT) AS tag_count," +
+	" CAST(NULL AS VARCHAR) AS version_tags WHERE false)"
+
 // whatTheyPublish is everything the account puts out under those
 // repositories: the topics they are filed under, the packages and gists, and
 // the container tags each release pushed.
@@ -273,20 +290,32 @@ func whatTheyPublish(b *builder) []Panel {
 		` url AS "Link"` +
 		" FROM gh_repo_topic WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1, 3 ORDER BY 2 DESC, 1, 3 LIMIT 30"
-	packages := `SELECT package AS "Package", versions AS "Versions", type AS "Type",` +
+	// One row per package of each owner: the account's and each
+	// organization's, which `user` names, so two packages of one name and
+	// type under two owners are two rows.
+	packages := `SELECT package AS "Package", versions AS "Versions", user AS "Owner", type AS "Type",` +
 		` tagged_versions AS "Tagged",` +
 		` days_since_update AS "Idle", url AS "Link" FROM (` +
-		"SELECT *, ROW_NUMBER() OVER (PARTITION BY package, type ORDER BY time DESC) AS rn" +
-		" FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3"
+		"SELECT *, ROW_NUMBER() OVER (PARTITION BY user, package, type ORDER BY time DESC) AS rn" +
+		" FROM gh_package WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 2 DESC, 1, 3, 4"
 	gists := `SELECT gist AS "Gist", description AS "Description", files AS "Files",` +
 		` comments AS "Comments", size_bytes AS "Size",` +
 		` days_since_update AS "Idle", url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY gist ORDER BY time DESC) AS rn" +
 		" FROM gh_gist WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY 6, 1 LIMIT 25"
-	tags := `SELECT package AS "Package", time AS "Published", tag AS "Tag",` +
-		` url AS "Link"` +
-		" FROM gh_package_version WHERE $__timeFilter(time) ORDER BY time DESC, package, tag LIMIT 30"
-	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", "gh_package_version"
+	// The owner beside each publication, for the reason the packages table
+	// names one: an organization's package can share the account's name. A
+	// version is one row with every tag it carries now, and tag_count, which
+	// every row 2.12.0 writes carries, leaves out a version whose tags all
+	// left it, a deleted one, and the rows 2.11.0 wrote one per tag, which a
+	// store not yet brought along still holds beside the new ones. Read
+	// through versionsRead, since such a store's table may hold neither
+	// column.
+	tags := `SELECT package AS "Package", time AS "Published", version_tags AS "Tags",` +
+		` user AS "Owner", url AS "Link"` +
+		ciFrom + versionsRead + " AS " + packageVersions + " WHERE $__timeFilter(time) AND tag_count > 0" +
+		" ORDER BY time DESC, package LIMIT 30"
+	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", packageVersions
 
 	topicsGR, topicsGRtf := gTbl(fmt.Sprintf(
 		`limit(sortByMaxima(groupByNode(keepLastValue(%s), %d, "sum")), 30)`,
@@ -296,12 +325,13 @@ func whatTheyPublish(b *builder) []Panel {
 	topicsES, topicsEStf := esTbl(rt, []any{b.tmBy("topic", 30, topicRepos), b.tmURL()}, []any{topicRepos},
 		[]named{{"topic.keyword", "Topic"}, {inventoryURLTerm, "Link"}, {"r", "Repositories"}}, []string{ESF})
 
-	pkgGR, pkgGRtf := gTbl(rowsOf(gp(pk, "versions"), gn(pk, "package"), gn(pk, "type")),
+	pkgGR, pkgGRtf := gTbl(rowsOf(gp(pk, "versions"), gn(pk, "user"), gn(pk, "package"), gn(pk, "type")),
 		"Package", []col{{"lastNotNull", "Versions"}})
-	pkgES, pkgEStf := esTbl(pk, []any{b.tm("package", 100), b.tm("type", 10), b.tmURL()},
+	pkgES, pkgEStf := esTbl(pk, []any{b.tm("package", 100), b.tm("user", 10), b.tm("type", 10), b.tmURL()},
 		[]any{b.mNewest("versions", "tagged_versions", "days_since_update")},
 		[]named{
 			{"package.keyword", "Package"},
+			{"user.keyword", "Owner"},
 			{"type.keyword", "Type"},
 			{inventoryURLTerm, "Link"},
 			{"versions", "Versions"},
@@ -322,15 +352,19 @@ func whatTheyPublish(b *builder) []Panel {
 			{"days_since_update", "Idle"},
 		}, nil)
 
-	tagsGR, tagsGRtf := gTbl(fmt.Sprintf(`groupByNode(%s, %d, "sum")`,
-		counted(gp(pv, "published")), gn(pv, "package")), "Package",
-		[]col{{"sum", "Tags published"}})
+	// A version that carries a tag now: tag_count at 1 or more. The old paths,
+	// two nodes deeper, are not read, since gp fixes the depth, and they
+	// counted tags, not versions.
+	tagsGR, tagsGRtf := gTbl(fmt.Sprintf(`groupByNodes(%s, "sum", %d, %d)`,
+		counted(fmt.Sprintf("removeBelowValue(%s, 1)", gp(pv, "tag_count"))), gn(pv, "user"), gn(pv, "package")),
+		"Owner, package", []col{{"sum", "Versions published"}})
 	tagsES, tagsEStf := b.esRaw(pv, 30, []named{
 		{"@timestamp", "Published"},
 		{"package", "Package"},
-		{"tag", "Tag"},
+		{"version_tags", "Tags"},
+		{"user", "Owner"},
 		{"url", "Link"},
-	}, nil)
+	}, []string{"tag_count:>0"})
 
 	return []Panel{
 		panel("table", "Topics", box{W: 6, H: 8, X: 0, Y: 19}, []Target{sqlT(topics)}, &P{
@@ -347,24 +381,27 @@ func whatTheyPublish(b *builder) []Panel {
 		}),
 		panel("table", "Packages", box{W: 9, H: 8, X: 6, Y: 19}, []Target{sqlT(packages)}, &P{
 			Prom: []Target{
-				promTbl("sum by (package, type) (github_package_versions)", "A"),
-				promTbl("sum by (package, type) (github_package_tagged_versions)", "B"),
-				promTbl("sum by (package, type) (github_package_days_since_update)", "C"),
+				promTbl("sum by (user, package, type) (github_package_versions)", "A"),
+				promTbl("sum by (user, package, type) (github_package_tagged_versions)", "B"),
+				promTbl("sum by (user, package, type) (github_package_days_since_update)", "C"),
 			},
 			PromTF: merged(map[string]string{
-				"package": "Package", "type": "Type", inventoryValueCol + "A": "Versions",
+				"package": "Package", "user": "Owner", "type": "Type", inventoryValueCol + "A": "Versions",
 				inventoryValueCol + "B": "Tagged", inventoryValueCol + "C": "Idle",
 			}, nil),
 
 			Opts: Opts{"sort": "Versions"},
-			Desc: "Version counts come from walking the version list: the documented " +
-				"version_count field arrives as zero for a personal account's packages.",
+			Desc: "The account's packages and each organization's, the owner named beside " +
+				"each. Version counts come from walking the version list: the documented " +
+				"version_count field arrives as zero for a personal account's packages. " +
+				"Tagged counts the versions that carry a tag a person can name, past the " +
+				"newest 500 a pass reads once a backfill has read the whole list.",
 			Overrides: []any{
-				width("Type", 100), width("Versions", 90), width("Tagged", 80),
+				width("Owner", 110), width("Type", 100), width("Versions", 90), width("Tagged", 80),
 				unitOf("Idle", "d", 70), linkOn("Package"),
 			},
 			GR: pkgGR, GRTF: pkgGRtf,
-			GRDesc: "Graphite names each row package and type from the path. " + grRows,
+			GRDesc: "Graphite names each row owner, package and type from the path. " + grRows,
 			ES:     pkgES, ESTF: pkgEStf,
 		}),
 		panel("table", "Gists", box{W: 9, H: 8, X: 15, Y: 19}, []Target{sqlT(gists)}, &P{
@@ -394,22 +431,27 @@ func whatTheyPublish(b *builder) []Panel {
 			ESOver: []any{width("Gist", 300)},
 		}),
 		panel("table", "Container tags published", box{W: 24, H: 8, X: 0, Y: 27}, []Target{sqlT(tags)}, &P{
-			PromNote: cannot("every tagged package version, dated when it was published.",
+			PromNote: cannot("every package version that carries a tag, dated when it was published.",
 				"The exporter skips `gh_package_version`: a publication date is "+
 					"history, and the count of versions is already a field on "+
 					"`gh_package`, shown in the Packages table."),
-			Desc: "Every tagged package version published in the range, dated when it was " +
-				"published. Untagged versions " +
-				"are counted in the table above but not listed: a build that leaves fifty " +
-				"untagged layers would bury the releases nobody can name.",
+			Desc: "Every package version published in the range that carries a tag now, with " +
+				"every tag it carries: latest is on the version it names today, not on each " +
+				"version it once named. A version whose tags all left it, or that was deleted, " +
+				"alone or with its package, leaves the table. Untagged versions are counted in the table above but not " +
+				"listed: a build that leaves fifty untagged layers would bury the releases " +
+				"nobody can name.",
 			Overrides: []any{
 				when("Published"), width("Package", 200),
 				linkOn("Package"),
 			},
 			GR: tagsGR, GRTF: tagsGRtf,
-			GRDesc: "Graphite has no way to list by date, so this counts the tags published per " +
-				"package over the range.",
-			GROver: []any{barCell("Tags published", "short", 200)},
+			GRDesc: "Graphite has no way to list by date and keeps no string beside a number, so " +
+				"it shows no Tags: this counts the versions published per owner and package over " +
+				"the range that carry a tag now. Every version of a package is one series here, " +
+				"so the versions of one package published within one storage step, an hour or a " +
+				"day, are one value, the last written, and count once.",
+			GROver: []any{barCell("Versions published", "short", 200)},
 			ES:     tagsES, ESTF: tagsEStf,
 		}),
 	}
@@ -448,7 +490,8 @@ func settingsAndKeys(b *builder) []Panel {
 		[]col{{"lastNotNull", inventoryKeyIdle}})
 	// Each key's newest document, then a max of each field inside it, and not
 	// a top_metrics: no key carries all three fields, an SSH key has either
-	// days_since_use or never_used and a GPG key neither, and a top_metrics
+	// days_since_use or never_used and a GPG key or an SSH signing key
+	// neither, and a top_metrics
 	// appends nothing for a field its document lacks. Measured against Grafana
 	// 13.2.1 and Elasticsearch 9.5.3 with one key of each kind, the whole
 	// panel failed with "frame has different field lengths, field 0 is len 2
@@ -495,6 +538,8 @@ func settingsAndKeys(b *builder) []Panel {
 			{"m", "Present"},
 		}, nil)
 
+	pagesGR, pagesGRtf, pagesES, pagesEStf := pagesSiteQueries(b)
+
 	return []Panel{
 		panel("table", "Repository settings", box{W: 24, H: 8, X: 0, Y: 35}, []Target{sqlT(
 			// Each repository's newest row, not the largest of each column over
@@ -538,7 +583,8 @@ func settingsAndKeys(b *builder) []Panel {
 			GRDesc: grRows,
 			ES:     polES, ESTF: polEStf,
 		}),
-		panel("table", "Account keys", box{W: 12, H: 7, X: 0, Y: 43}, []Target{sqlT(
+		pagesSites(pagesGR, pagesGRtf, pagesES, pagesEStf),
+		panel("table", "Account keys", box{W: 12, H: 7, X: 0, Y: 50}, []Target{sqlT(
 			// Each key's newest row. The row is a daily snapshot, so the least
 			// days since use over the range was the reading of the range's
 			// first day, a month short on a key nobody uses, and the most
@@ -555,24 +601,32 @@ func settingsAndKeys(b *builder) []Panel {
 				promTbl("min by (key, kind) (github_key_days_since_use)", "A"),
 				promTbl("max by (key, kind) (github_key_never_used)", "B"),
 				promTbl("min by (key, kind) (github_key_days_to_expiry)", "C"),
+				promTbl("max by (key, kind) (github_key_keys)", "D"),
 			},
+			// The last query is asked for and then hidden: it is the one gauge
+			// every key has, so it is what gives a row to a key the other three
+			// say nothing of, an SSH signing key or a GPG key with no expiry,
+			// which the merge would otherwise leave out.
 			PromTF: merged(map[string]string{
 				"key": "Key", "kind": "Kind", inventoryValueCol + "A": inventoryKeyIdle,
 				inventoryValueCol + "B": "Never used", inventoryValueCol + "C": "Days to expiry",
-			}, nil),
+			}, []string{inventoryValueCol + "D"}),
 
 			Desc: "The keys that sign and open everything. Two of the SSH keys here have never " +
 				"been used at all, and the expiry of the GPG key is the kind of date nobody " +
-				"remembers until the signatures stop verifying. All of them are managed in " +
+				"remembers until the signatures stop verifying. An SSH signing key has no " +
+				"use to show, since GitHub serves no last use for one. All of them are managed in " +
 				"one place, the keys settings, which is where every row links.",
 			Overrides: []any{ownerLinkOn("Key", "the keys settings")},
 			GR:        keysGR, GRTF: keysGRtf,
-			GRDesc: grRows,
-			ES:     keysES, ESTF: keysEStf,
+			GRDesc: "Graphite draws a row from each key's days since use, which only an SSH key " +
+				"that has been used writes, so an SSH key nobody has used, a GPG key and an SSH " +
+				"signing key are absent here. " + grRows,
+			ES: keysES, ESTF: keysEStf,
 		}),
 		// Eight bars and the rest folded: a license name can be a whole SPDX
 		// expression, and twelve of them in seven units of height were cut off.
-		panel("barchart", "Dependencies by license", box{W: 12, H: 7, X: 12, Y: 43}, []Target{sqlT(
+		panel("barchart", "Dependencies by license", box{W: 12, H: 7, X: 12, Y: 50}, []Target{sqlT(
 			otherRows(`SELECT license AS "License", SUM(packages) AS "Packages",`+
 				" ROW_NUMBER() OVER (ORDER BY SUM(packages) DESC, license) AS rn FROM ("+
 				"SELECT license, packages, ROW_NUMBER() OVER (PARTITION BY full_name, license"+
@@ -594,7 +648,7 @@ func settingsAndKeys(b *builder) []Panel {
 			GR: licGR, GRTF: licGRtf,
 			ES: licES, ESTF: licEStf, ESDesc: esUnfolded(12, "licenses", "bar"),
 		}),
-		panel("table", "Social accounts", box{W: 12, H: 7, X: 0, Y: 50}, []Target{sqlT(
+		panel("table", "Social accounts", box{W: 12, H: 7, X: 0, Y: 57}, []Target{sqlT(
 			`SELECT provider AS "Provider", url AS "URL" FROM (` +
 				"SELECT provider, url, ROW_NUMBER() OVER (PARTITION BY provider" +
 				" ORDER BY time DESC) AS rn FROM gh_social_account" +
@@ -613,7 +667,7 @@ func settingsAndKeys(b *builder) []Panel {
 			GRDesc: "Graphite has no strings either, so this is presence by provider.",
 			ES:     socES, ESTF: socEStf,
 		}),
-		panel("table", "Configuration changes", box{W: 12, H: 7, X: 12, Y: 50}, []Target{sqlT(
+		panel("table", "Configuration changes", box{W: 12, H: 7, X: 12, Y: 57}, []Target{sqlT(
 			`SELECT repo AS "Repository",` +
 				` COUNT(DISTINCT visibility) AS "Visibility",` +
 				` COUNT(DISTINCT archived) AS "Archived",` +
@@ -650,6 +704,110 @@ func settingsAndKeys(b *builder) []Panel {
 			Overrides: []any{repoColumn(), linkOn("Repository")},
 		}),
 	}
+}
+
+// What the Pages table calls the two columns its overrides and its sort match.
+const (
+	inventoryCertificate = "Certificate"
+	inventoryExpiresIn   = "Expires in"
+)
+
+// pagesSiteQueries is the Pages table in the two stores that cannot run its
+// SQL.
+func pagesSiteQueries(b *builder) (gr []Target, grTF []any, es []Target, esTF []any) {
+	const pg = "gh_pages"
+	grT, grTF := gTbl(rowsOf(inventoryKeepLast+rp(pg, "cert_days_left")+")", gn(pg, "repo")),
+		"Repository", []col{{"lastNotNull", inventoryExpiresIn}})
+	// Each repository's newest document, its strings as buckets under it and
+	// its numbers as a max inside it, for the reasons Repository settings
+	// gives: a top_metrics panics the plugin over a string or a boolean and
+	// fails the frame over a field the document lacks, which cert_days_left
+	// is on a site with no certificate.
+	daysLeft := b.mMax("cert_days_left")
+	esT, esTF := esTbl(pg, append(b.tmRepo(500), b.newestDoc(), b.tmURL(),
+		b.tmNewest("domain", daysLeft), b.tmNewest("cert_state", daysLeft), b.tmNewest("build_type", daysLeft)),
+		[]any{daysLeft, b.mMax("https_enforced")},
+		[]named{
+			{inventoryRepoTerm, "Repository"},
+			{inventoryURLTerm, "Link"},
+			{"domain.keyword", "Domain"},
+			{"cert_state.keyword", inventoryCertificate},
+			{"build_type.keyword", "Build"},
+			{"d", inventoryExpiresIn},
+			{"h", "HTTPS"},
+		}, []string{ESF}, hideColumns(panelFullNameField, panelESTime))
+	return grT, grTF, esT, esTF
+}
+
+// pagesSites is each repository's GitHub Pages site as the newest daily read
+// found it, the certificate that expires soonest first.
+//
+// A row is a daily snapshot, so the SQL stores keep each repository's newest
+// row only when it is of the newest day the selection holds: a site switched
+// off stops being read and leaves the table the next day, where the newest
+// row in the range would have listed it for the rest of the range. The other
+// stores read each repository's newest row and say so.
+func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
+	return panel("table", "Pages sites", box{W: 24, H: 7, X: 0, Y: 43}, []Target{sqlT(
+		`SELECT repo AS "Repository", domain AS "Domain",` +
+			` cert_state AS "Certificate", cert_days_left AS "Expires in",` +
+			` CAST(https_enforced AS INT) AS "HTTPS", build_type AS "Build",` +
+			` url AS "Link" FROM (` +
+			"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn," +
+			" MAX(time) OVER () AS newest FROM gh_pages" + ciInRange + RF +
+			") x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name",
+	)}, &P{
+		Prom: []Target{
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_pages{%s})", PF), "A"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_cert_days_left{%s})", PF), "B"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_https_enforced{%s})", PF), "C"),
+		},
+		// The first query is the one gauge every site has, asked for and
+		// hidden, so a site with no certificate keeps its row with the
+		// expiry empty, as the SQL stores draw it.
+		PromTF: merged(map[string]string{
+			"repo":                  "Repository",
+			inventoryValueCol + "B": inventoryExpiresIn, inventoryValueCol + "C": "HTTPS",
+		}, []string{"owner", "full_name", "instance", "job", "__name__", inventoryValueCol + "A"}),
+		PromDesc: "Prometheus keeps each site's numbers alone: the Domain, the Certificate's " +
+			"state and the Build are text that changes in place, which as labels would list a " +
+			"renewed site twice, once with the old state.",
+		Opts: Opts{"sort_leading": inventoryExpiresIn},
+		Desc: "Each GitHub Pages site of these repositories as the newest daily read found it, " +
+			"the certificate that expires soonest first. A project site is served under the " +
+			"account site's domain and carries its certificate, so one renewal that fails shows " +
+			"on every site under it. A certificate GitHub cannot renew stays valid until it " +
+			"expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left.",
+		Overrides: []any{
+			unitOf(inventoryExpiresIn, "d", 110), certificateStates(), onOff("HTTPS", 90),
+			width("Build", 100), rowLinkOn("Repository", "Open the site"),
+		},
+		GR: gr, GRTF: grTF,
+		GRDesc: grRows + " Graphite keeps numbers alone, so of each site it keeps the days " +
+			"its certificate has left: the domain, the certificate's state and how the site " +
+			"is built are text it does not hold, and a site switched off keeps its last row.",
+		ES: es, ESTF: esTF,
+		ESDesc: "Elasticsearch reads each repository's newest document, so a site switched off " +
+			"keeps its last row for the range.",
+	})
+}
+
+// certificateStates colors a Pages certificate's state: approved is the one
+// GitHub renews by itself, none is a site under github.io, served on GitHub's
+// own certificate, and every other state is one to look at, since the
+// certificate stops being renewed while it lasts.
+func certificateStates() any {
+	return override(inventoryCertificate, []any{
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": "color", "value": map[string]any{"mode": "fixed", "fixedColor": "orange"}},
+		map[string]any{"id": "mappings", "value": []any{map[string]any{
+			"type": "value", "options": map[string]any{
+				"approved": map[string]any{"text": "approved", "color": "green", "index": 0},
+				noneValue:  map[string]any{"text": "none", "color": "text", "index": 1},
+			},
+		}}},
+		map[string]any{"id": panelWidthField, "value": 120},
+	})
 }
 
 // policyAndDependencies is the configuration files a repository carries and
@@ -690,7 +848,7 @@ func policyAndDependencies(b *builder) []Panel {
 		" ROW_NUMBER() OVER (PARTITION BY full_name, file ORDER BY time DESC) AS rn" +
 		// The missing files first: ordered by repository the table showed six
 		// rows of whichever repository sorts first, out of 228.
-		" FROM " + pf + " " + everSince + ") x WHERE rn = 1 ORDER BY 3, 1, 2, full_name"
+		ciFrom + pf + " " + everSince + ") x WHERE rn = 1 ORDER BY 3, 1, 2, full_name"
 	// `interval` is a type name in PostgreSQL and a keyword in DataFusion, so
 	// the tag is quoted here rather than left to toPG, whose list of reserved
 	// words this one is not on.
@@ -708,7 +866,7 @@ func policyAndDependencies(b *builder) []Panel {
 		` "interval" AS "Interval" FROM (` +
 		`SELECT repo, full_name, ecosystem, "interval", blocks, time,` +
 		" MAX(time) OVER (PARTITION BY full_name) AS newest" +
-		" FROM " + de + " " + everSince + ") x WHERE time = newest ORDER BY 1, 2, full_name, 3, 4"
+		ciFrom + de + " " + everSince + ") x WHERE time = newest ORDER BY 1, 2, full_name, 3, 4"
 	packages := `SELECT ecosystem AS "Ecosystem", SUM(packages) AS "Packages" FROM (` +
 		"SELECT ecosystem, packages, ROW_NUMBER() OVER (PARTITION BY full_name, ecosystem" +
 		" ORDER BY time DESC) AS rn FROM " + dep +
@@ -795,7 +953,7 @@ func policyAndDependencies(b *builder) []Panel {
 	})
 
 	return []Panel{
-		panel("table", "Policy files", box{W: 12, H: 12, X: 0, Y: 57}, []Target{sqlT(policy)}, &P{
+		panel("table", "Policy files", box{W: 12, H: 12, X: 0, Y: 64}, []Target{sqlT(policy)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf("max by (full_name, repo, file) (github_policy_file_present{%s})", PF), "A"),
 				promTbl(fmt.Sprintf("max by (full_name, repo, file) (github_policy_file_changes{%s})", PF), "B"),
@@ -828,7 +986,7 @@ func policyAndDependencies(b *builder) []Panel {
 			ESDesc: "A url is written only for a file that is there, so the absent rows are " +
 				"kept by bucketing them under an empty one. " + esRange,
 		}),
-		panel("table", "Dependabot ecosystems", box{W: 12, H: 12, X: 12, Y: 57}, []Target{sqlT(ecosystems)}, &P{
+		panel("table", "Dependabot ecosystems", box{W: 12, H: 12, X: 12, Y: 64}, []Target{sqlT(ecosystems)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"max by (full_name, repo, ecosystem, interval) (github_dependabot_ecosystem_blocks{%s})", PF,
 			))},
@@ -858,7 +1016,7 @@ func policyAndDependencies(b *builder) []Panel {
 			ES: ecoES, ESTF: ecoEStf,
 			ESDesc: esRange,
 		}),
-		panel("barchart", "Dependencies by ecosystem", box{W: 12, H: 7, X: 0, Y: 69},
+		panel("barchart", "Dependencies by ecosystem", box{W: 12, H: 7, X: 0, Y: 76},
 			[]Target{sqlT(packages)}, &P{
 				Prom: []Target{promTbl(fmt.Sprintf(
 					"topk(12, sum by (ecosystem) (github_dependency_packages{%s}))", PF,
@@ -873,7 +1031,7 @@ func policyAndDependencies(b *builder) []Panel {
 				GR: packGR, GRTF: packGRtf,
 				ES: packES, ESTF: packEStf,
 			}),
-		panel("timeseries", "Dependency changes", box{W: 12, H: 7, X: 12, Y: 69},
+		panel("timeseries", "Dependency changes", box{W: 12, H: 7, X: 12, Y: 76},
 			[]Target{sqlTS(changes)}, &P{
 				Prom: []Target{
 					promq(fmt.Sprintf(`sum by (change) (github_dependency_change_packages{%s, change!=%q})`, PF, noneValue),

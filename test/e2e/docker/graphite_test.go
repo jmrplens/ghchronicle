@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/migrate"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
@@ -49,12 +51,57 @@ const graphitePrefix = "github"
 // table like the rest.
 var graphiteUntabled = []string{"gh_job_log"}
 
+// graphiteCarries is, by measurement, every tag a reshape made a field and the
+// field it became: what Graphite, which keeps the old shape of every reshape,
+// is handed back as a tag.
+func graphiteCarries() map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for _, m := range migrate.Registry {
+		if m.Kind != migrate.Reshape {
+			continue
+		}
+		if out[m.Measurement] == nil {
+			out[m.Measurement] = map[string]string{}
+		}
+		maps.Copy(out[m.Measurement], m.Carry)
+	}
+	return out
+}
+
+// graphitePointsByMeasurement is the oracle as Graphite receives it: each
+// point with the old shape's tags put back from their fields, by the code the
+// sink's Settle runs, so the paths it computes are the paths carbon holds.
+func graphitePointsByMeasurement(tb testing.TB, sweep *pushSweep) map[string][]sqlStoresPoint {
+	tb.Helper()
+	out := map[string][]sqlStoresPoint{}
+	for _, p := range oldShapedPoints(tb, sweep) {
+		out[p.Measurement] = append(out[p.Measurement], p)
+	}
+	return out
+}
+
+// oldShapedPoints is the oracle as a store that keeps the old shape of every
+// reshape receives it: Graphite for good, and the SQL file and Telegraf until
+// -migrate -yes records each reshape applied there, which no run of this
+// suite's sweep has.
+func oldShapedPoints(tb testing.TB, sweep *pushSweep) []sqlStoresPoint {
+	tb.Helper()
+	carries := graphiteCarries()
+	points := pushPoints(tb, sweep)
+	for i, p := range points {
+		if carry := carries[p.Measurement]; len(carry) > 0 {
+			points[i].Tags = sink.ShapedBack(sink.Point{Measurement: p.Measurement, Tags: p.Tags, Fields: p.Fields}, carry).Tags
+		}
+	}
+	return points
+}
+
 func TestGraphiteTagsMatchTheTableTheDashboardsIndexFrom(t *testing.T) {
 	s := Start(t)
 	ctx := t.Context()
 	sweep := pushSweepRun(ctx, t, s)
 	table := graphiteTable(t)
-	points := pushPointsByMeasurement(t, sweep)
+	points := graphitePointsByMeasurement(t, sweep)
 
 	t.Run("every measurement the sweep produced is in the table", func(t *testing.T) {
 		for measurement := range points {
@@ -149,7 +196,7 @@ func TestGraphitePutsEachTagValueOnTheNodeTheTableSays(t *testing.T) {
 	// what makes groupByNode(path, gn(m, "repo")) group by the repository
 	// rather than by the license: the whole path is computed from the table
 	// and the oracle, and the store is asked for that exact path.
-	for measurement, list := range pushPointsByMeasurement(t, sweep) {
+	for measurement, list := range graphitePointsByMeasurement(t, sweep) {
 		tags, ok := table[measurement]
 		if !ok {
 			continue

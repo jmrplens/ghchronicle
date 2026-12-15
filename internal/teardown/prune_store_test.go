@@ -408,9 +408,11 @@ func TestARewriteWaitsForTheOtherKind(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{StateFile: filepath.Join(t.TempDir(), "state.json")}
 	move, prune := cfg.MoveFile("gh_workflow_run"), cfg.RewriteFile("gh_workflow_run")
-	if siblingSpool(move, "gh_workflow_run") != prune || siblingSpool(prune, "gh_workflow_run") != move {
-		t.Fatalf("the spools beside %s and %s are %s and %s", move, prune, siblingSpool(move, "gh_workflow_run"),
-			siblingSpool(prune, "gh_workflow_run"))
+	reshape := cfg.ReshapeFile("gh_workflow_run")
+	for spool, want := range map[string][]string{move: {prune, reshape}, prune: {move, reshape}, reshape: {move, prune}} {
+		if got := siblingSpools(spool, "gh_workflow_run"); !slices.Equal(got, want) {
+			t.Fatalf("the spools beside %s are %v, want %v", spool, got, want)
+		}
 	}
 	s, sink := newInflux3Store(t)
 	s.waitingThenFailed()
@@ -464,7 +466,7 @@ func TestAPruneDryRunChangesNothing(t *testing.T) {
 		t.Errorf("Superseded = %v, %v, want the two rows of run 101", rows, err)
 	}
 	fromRows, toRows, held, err := store.Doubled(t.Context(), "gh_artifact",
-		[]string{"artifact", "full_name", "owner", "repo"}, "o/old", "o/new")
+		[]string{"artifact", "full_name", "owner", "repo"}, RepoNaming("o/old", "o/new"))
 	if err != nil || len(fromRows) != 1 || len(toRows) != 1 || fromRows[0].Columns["artifact"] != "logs" ||
 		toRows[0].Columns["full_name"] != "o/new" || held != 2 {
 		t.Errorf("Doubled = %v, %v, %d, %v, want the logs of each name and the 2 rows of o/old", fromRows, toRows,

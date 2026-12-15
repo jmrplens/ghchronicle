@@ -420,7 +420,7 @@ func (f *fakePruner) Superseded(context.Context, string) ([]teardown.Row, error)
 	return f.rows, nil
 }
 
-func (f *fakePruner) Doubled(context.Context, string, []string, string, string) (fromRows, toRows []teardown.Row,
+func (f *fakePruner) Doubled(context.Context, string, []string, teardown.Naming) (fromRows, toRows []teardown.Row,
 	held int, err error,
 ) {
 	return f.doubledFrom, f.doubledTo, len(f.doubledFrom), nil
@@ -491,7 +491,7 @@ func TestAPruneIsOnePassAfterTheMoves(t *testing.T) {
 	if len(spec.Drop) != 2 || !spec.Drop[0].Time.Equal(closedRow.Time) || spec.Drop[0].Tags["conclusion"] != "action_required" ||
 		!spec.Drop[1].Time.Equal(movedRow.Time) || spec.Drop[1].Tags["full_name"] != "octocat/hello-world" ||
 		!slices.Equal(spec.Steps, []string{runsPruned}) || !strings.HasSuffix(spec.Spool, "state-rewrite-gh_workflow_run.lp.gz") ||
-		!slices.Contains(spec.Tags, "actor") {
+		!slices.Contains(spec.Tags, "workflow") {
 		t.Errorf("the store was asked to prune %+v", spec)
 	}
 	if _, has := spec.Drop[0].Tags["duration_seconds"]; has {

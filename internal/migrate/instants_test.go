@@ -272,7 +272,9 @@ func TestAStoreFoundNotNeededStaysMovedWhenItDoesNotAnswer(t *testing.T) {
 // TestAStoreThatDoesNotAnswerIsHeldNotGuessed is the Action's start on a new
 // state file against a store that does not answer, at all or about the runs:
 // nothing on record says whether it was moved, so it is sent neither instant
-// and Undecided names it, with why. Asked again, it is decided as the plan
+// and Undecided names it, with why; a store that answers nothing at all is
+// not asked about the commits' shape either, which holds them back too.
+// Asked again, it is decided as the plan
 // would have decided it: moved when it holds no run on the second, not moved
 // when it does, and still an error while it does not answer.
 func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
@@ -290,9 +292,20 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	Stamp(in.State, in.Config, in.Release)
 	p := Make(t.Context(), in)
 	moved, held, why := Instants(p, in.State), Undecided(p, in.State), Unanswered(p, in.State)
-	for _, store := range []string{"postgres", "elasticsearch"} {
-		if !slices.Equal(held[store], []string{"gh_workflow_job", "gh_workflow_run"}) {
-			t.Errorf("%s, which did not answer, holds back %v, want runs and jobs", store, held[store])
+	// PostgreSQL answered nothing, so no reshape is decided there either;
+	// Elasticsearch answered all but the runs, which is all but the moves,
+	// the reviews' among them.
+	for store, want := range map[string][]string{
+		"postgres": {
+			"gh_commit", "gh_contribution_day_repo", "gh_discussion", "gh_discussion_comment", "gh_fork",
+			"gh_issue", "gh_issue_event", "gh_milestone", "gh_notification", "gh_pull_request", "gh_pull_request_review",
+			"gh_repo_activity", "gh_review_thread", "gh_rule_failure", "gh_rule_suite", "gh_sponsorship", "gh_star",
+			"gh_workflow_job", "gh_workflow_run",
+		},
+		"elasticsearch": {"gh_pull_request_review", "gh_workflow_job", "gh_workflow_run"},
+	} {
+		if got := slices.Sorted(slices.Values(held[store])); !slices.Equal(got, want) {
+			t.Errorf("%s, which did not answer, holds back %v, want %v", store, got, want)
 		}
 		if moved[store]["gh_workflow_run"] || moved[store]["gh_workflow_job"] {
 			t.Errorf("%s, which did not answer, is moved %v", store, moved[store])
@@ -310,21 +323,21 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	// Asked again with an empty record, as the writer asks.
 	again := in
 	again.State = &run.State{}
-	if _, err := again.AskInstants(t.Context(), "postgres"); err == nil {
+	if _, _, err := again.AskInstants(t.Context(), "postgres"); err == nil {
 		t.Errorf("a store that still does not answer is decided")
 	}
 	down.err = nil
 	down.server = "PostgreSQL 18.6"
-	got, err := again.AskInstants(t.Context(), "postgres")
+	got, _, err := again.AskInstants(t.Context(), "postgres")
 	if err != nil || !got["gh_workflow_run"] || !got["gh_workflow_job"] {
 		t.Errorf("a store holding no run on the second answers %v, %v, want both moved", got, err)
 	}
 	mute.wholeErr, mute.wholes = nil, movableRuns()
-	got, err = again.AskInstants(t.Context(), "elasticsearch")
+	got, _, err = again.AskInstants(t.Context(), "elasticsearch")
 	if err != nil || got["gh_workflow_run"] || !got["gh_workflow_job"] {
 		t.Errorf("a store holding runs on the second answers %v, %v, want the jobs alone moved", got, err)
 	}
-	if _, err = again.AskInstants(t.Context(), "loki"); err == nil {
+	if _, _, err = again.AskInstants(t.Context(), "loki"); err == nil {
 		t.Errorf("a store that is not configured as one a move concerns is decided")
 	}
 }

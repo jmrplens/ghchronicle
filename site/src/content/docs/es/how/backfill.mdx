@@ -1,6 +1,6 @@
 ---
 title: Relleno histórico
-description: Un recorrido deliberado hasta el final de cada superficie, hasta dónde llega, y las tres cosas que ningún relleno alcanza.
+description: Un recorrido deliberado hasta el final de cada superficie, hasta dónde llega, las tres cosas que ningún relleno alcanza y dos más que GitHub ha anunciado.
 searchTitle: Rellenar la historia de GitHub
 compactTables:
   - Valor
@@ -243,7 +243,9 @@ parte. A dos años, _Pull requests merged_ marcaba una quinta parte de lo que
 decía _Pull requests merged, ever_. Estrellas y forks estaban completos, porque
 la primera pasada los recorre hasta el final de todos modos, y también
 releases, despliegues y alertas, porque ninguno de esos repositorios pasaba de
-los cien de cada uno que lee una pasada.
+los cien de cada uno que lee una pasada. Desde 2.12.0 la primera pasada recorre
+también hasta el final los despliegues de cada repositorio, con sus estados,
+pues después una pasada solo lee los cien más recientes.
 
 ## Qué alcanza que una pasada no
 
@@ -319,7 +321,16 @@ los cien de cada uno que lee una pasada.
   leídos que se movieron y, una vez al día, veinte páginas de cincuenta con los
   leídos.
 - Cada mes de facturación que GitHub todavía responda, hasta tres meses vacíos
-  seguidos, donde una pasada lee dos.
+  seguidos o el mes que GitHub rechace por más antiguo de lo que guarda, donde
+  una pasada lee dos; con ellos los créditos de IA y las peticiones premium por
+  modelo de cada día en que la factura los cobró, donde una pasada solo
+  pregunta por los días de esos dos meses. A partir del 2027-01-01 GitHub sirve
+  la factura solo de los últimos 24 meses, así que un relleno de facturación
+  hecho antes de esa fecha es lo que guarda para siempre lo más antiguo. Las
+  peticiones premium terminaron el 2026-05-31 y ninguna pasada las lee, así que
+  solo un relleno llena `gh_premium_request_usage`, y GitHub guarda dos años:
+  uno hecho antes de noviembre de 2027 más o menos guarda lo más antiguo de esa
+  historia.
 - Las cien entregas de webhook más recientes de cada hook, donde una pasada lee
   treinta.
 - Como mucho 500 logs de jobs fallidos por repositorio, ninguno de hace más de
@@ -385,7 +396,7 @@ consulta con la que a la pasarela se le acabó el tiempo, y [el cliente la vuelv
 más](/ghchronicle/es/api/#una-respuesta-que-github-no-pudo-terminar-se-pregunta-una-vez-más)
 con el mismo tamaño.
 
-<Aside type="caution" title="Tres cosas no se pueden rellenar a ningún precio">
+<Aside type="caution" title="Tres cosas no se pueden rellenar a ningún precio, y otras dos pronto tampoco">
 Ninguna espera cambia esto, y son la razón de que el proyecto exista.
 
 - **El feed de eventos guarda trescientos eventos**, y ninguno de hace más de
@@ -401,6 +412,18 @@ Ninguna espera cambia esto, y son la razón de que el proyecto exista.
   las propias ejecuciones: noventa días por omisión, como mucho noventa en un
   repositorio público y hasta cuatrocientos en uno privado, así que un relleno
   posterior a esa fecha solo llega tan atrás como ese ajuste.
+- **Una alerta de Dependabot cerrada hace dos años o más pasará al archivo**,
+  fuera de la lista y de la API, como GitHub anunció desde el 25 de septiembre
+  de 2026. Todavía no se ve: el 2026-12-14 una alerta de aquí corregida en
+  noviembre de 2022 seguía listándose y leyéndose, así que un relleno lanzado
+  ahora todavía la lee. Las alertas abiertas y las cerradas hace menos de dos
+  años se quedan; un administrador puede descargar el archivo como CSV, que
+  ghchronicle no lee. GitHub ha anunciado la misma política para los demás
+  tipos de alerta, cada uno con sesenta días de aviso.
+- **El informe de uso de facturación sirve los últimos 24 meses** desde el 1 de
+  enero de 2027, como ya hace el informe de créditos de IA. Un relleno de
+  `billing` lanzado antes conserva cualquier mes más antiguo que GitHub todavía
+  responda.
 
 </Aside>
 

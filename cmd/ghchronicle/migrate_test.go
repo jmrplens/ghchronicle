@@ -28,8 +28,9 @@ import (
 
 // TestExecuteMigratePlansWhatItCannotCompareToo: a GitHub that refuses the
 // token, or no token at all, still gives a plan, which says what it could
-// not compare, and the move of runs and jobs and the prune of runs, which a
-// SQL file owes until somebody applies them; the plan exits 0, since a dry run that found work to do has
+// not compare, and the moves of runs, jobs and reviews, the prune of runs and
+// the reshapes of 2.12.0, which a SQL file owes until somebody applies them; the plan exits 0, since a dry run
+// that found work to do has
 // not failed; and the state file is neither created nor written. -migrate
 // -yes with no token refuses before it touches anything.
 func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
@@ -39,7 +40,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.Contains(got.stdout, "\n3 pending. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n22 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
@@ -152,6 +153,7 @@ func (s *oldComments) writes() int {
 type recordingWays struct {
 	mu       sync.Mutex
 	applied  []string
+	reshaped []string
 	at       time.Time
 	refilled []string
 	fail     error
@@ -171,6 +173,18 @@ func (r *recordingWays) Apply(_ context.Context, it migrate.Item) (migrate.Outco
 	r.applied = append(r.applied, it.Migration.ID)
 	r.at = time.Now()
 	return migrate.Outcome{Did: "set aside", Aside: it.Migration.Measurement + "-20261001T091004"}, nil
+}
+
+// Reshape notes a reshape apart from the clears: the old comments carry the
+// author as a tag, which 2.12.0 reshapes into a field.
+func (r *recordingWays) Reshape(_ context.Context, it migrate.Item) (migrate.Outcome, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail != nil {
+		return migrate.Outcome{}, r.fail
+	}
+	r.reshaped = append(r.reshaped, it.Migration.ID)
+	return migrate.Outcome{Did: "rewritten", Aside: it.Migration.Measurement + "-20261001T091005"}, nil
 }
 
 // install puts r in the place of this build's ways for the length of the
@@ -280,14 +294,49 @@ func TestAStartAppliesTheSafeOnesBeforeItsFirstSweep(t *testing.T) {
 	}
 	// What a start still asks of the table is the rename question: the
 	// catalog, to see whether it holds a repository's id beside its name,
-	// and the names of each id lately. Never its rows.
+	// and the names of each id lately; and, once, whether it still holds the
+	// author as a tag, which the reshape of 2.12.0 asks and the first start,
+	// asking before the clear, found it did. Never its rows.
 	for _, a := range store.asked {
 		switch {
 		case !strings.Contains(a, "gh_discussion_comment"), strings.Contains(a, "SELECT repo_id, full_name"),
-			strings.Contains(a, "information_schema.columns"):
+			strings.Contains(a, "information_schema.columns"),
+			strings.Contains(a, `SELECT count(*) AS n, min(time) AS oldest FROM "gh_discussion_comment"`):
 		default:
 			t.Errorf("the second start asked the store %q, which the record settles", a)
 		}
+	}
+}
+
+// TestAStartRefusedForAnotherAccountSetsNothingAside: a configured login the
+// state file holds under one id, which GitHub now gives to another account,
+// refuses the start before a migration that loses nothing is applied on its
+// own: the comments InfluxDB holds in the old shape stay where they are, and
+// nothing is written. The refusal used to come at the first sweep, after the
+// table had been set aside, and the refill's sweep refused to read it back.
+func TestAStartRefusedForAnotherAccountSetsNothingAside(t *testing.T) {
+	gh := fakegh.New(t, fixtures)
+	store := &oldComments{users: []string{fakegh.Login}}
+	ways := &recordingWays{}
+	ways.install(t)
+	dir := t.TempDir()
+	cfg := upgradedConfig(t, dir, gh.URL(), store.start(t), "")
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), fmt.Appendf(nil,
+		`{"last_run":{"repo":"2026-09-27T10:00:00Z"},"account_ids":{%q:%d}}`, fakegh.Login, fakegh.AccountID+1),
+		0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runCommand(t, "-config", cfg, "-once")
+	if got.status != 1 || !strings.Contains(got.stderr, fmt.Sprintf("is now account %d, not %d",
+		fakegh.AccountID, fakegh.AccountID+1)) {
+		t.Fatalf("-once = %d, want it refused for the other account:\n%s", got.status, got.stderr)
+	}
+	if len(ways.applied) != 0 || len(ways.refilled) != 0 || !store.wrote.IsZero() {
+		t.Errorf("a refused start applied %v, read again %v and wrote at %v", ways.applied, ways.refilled,
+			store.wrote)
+	}
+	if strings.Contains(got.stderr, `msg="migration applied"`) || strings.Contains(got.stderr, "refill starting") {
+		t.Errorf("a refused start applied a migration:\n%s", got.stderr)
 	}
 }
 
@@ -331,7 +380,8 @@ func TestAStartAppliesNothingItMayNot(t *testing.T) {
 			}
 			pending := ""
 			for line := range strings.SplitSeq(got.stderr, "\n") {
-				if strings.Contains(line, `msg="migration pending" sink=influxdb`) {
+				if strings.Contains(line, `msg="migration pending" sink=influxdb`) &&
+					strings.Contains(line, "migration="+commentsID) {
 					pending = line
 				}
 			}
@@ -373,7 +423,14 @@ func TestMigrateYesAppliesEveryPendingOneAndHoldsBackAnotherAccounts(t *testing.
 		"  applied     2.10.0/gh_star_given/language in graphite: on the Graphite host, " +
 			"remove the old paths, one node deeper than the new ones:",
 		"find <storage>/whisper/github/star_given -mindepth 6 -name '*.wsp' -delete",
-		"\n3 applied, 1 held back. Run the same command again",
+		// And the package versions of 2.12.0, two tags deeper.
+		"  applied     2.12.0/gh_package_version/tag_visibility in graphite: on the Graphite host, " +
+			"remove the old paths, 2 nodes deeper than the new ones:",
+		"find <storage>/whisper/github/package_version -mindepth 9 -name '*.wsp' -delete",
+		// The author of 2.12.0, which a reshape rewrites whoever wrote the
+		// rows, since it reads nothing back.
+		"  applied     2.12.0/gh_discussion_comment/author in influxdb: rewritten",
+		"\n5 applied, 1 held back. Run the same command again",
 	} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, got.stdout)
@@ -387,7 +444,10 @@ func TestMigrateYesAppliesEveryPendingOneAndHoldsBackAnotherAccounts(t *testing.
 	if got.status != notExited || !slices.Equal(ways.applied, []string{commentsID}) {
 		t.Fatalf("-migrate -yes -migrate-others = %d, applied %v:\n%s\n%s", got.status, ways.applied, got.stdout, got.stderr)
 	}
-	if !strings.HasSuffix(got.stdout, "\n1 applied.\n") ||
+	// The fake store answers the author column whatever was rewritten, so
+	// the reshape is found pending and handed over again: what matters here
+	// is the comments, applied once the word is given.
+	if !strings.HasSuffix(got.stdout, "\n2 applied.\n") ||
 		!strings.Contains(got.stdout, "the old rows are kept as gh_discussion_comment-20261001T091004") ||
 		strings.Contains(got.stdout, "in graphite:") {
 		t.Errorf("the second run says:\n%s", got.stdout)
@@ -707,15 +767,17 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
 	// The comments of 2.6.1, the alerts of 2.9.0, the stars and the two
-	// moves of 2.10.0 and the prune of 2.11.0, all owed by a file 2.6.0
-	// wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n6 applied.\n") {
+	// moves of 2.10.0, the prune of 2.11.0, the eighteen reshapes, the move
+	// of the reviews and the package versions of 2.12.0, all owed by a file
+	// 2.6.0 wrote, which cannot be asked.
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n26 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_dependabot_alert_item\";\n") ||
 		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_star_given\";\n") ||
-		!strings.Contains(sql, "\nDO $ghchronicle_prune$") ||
+		!strings.Contains(sql, "\nDROP TABLE IF EXISTS \"gh_package_version\";\n") ||
+		!strings.Contains(sql, "\nDO $ghchronicle_prune$") || !strings.Contains(sql, "\nDO $ghchronicle_reshape$") ||
 		strings.Contains(sql, "what this release would change") || !strings.Contains(sql, "INSERT INTO") {
 		t.Errorf("standard output is not the SQL alone:\n%s", sql)
 	}

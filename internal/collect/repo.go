@@ -2,7 +2,9 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"
@@ -26,8 +28,9 @@ type RepoCore struct {
 	// Walk bounds the release list. Default one page; a backfill walks all.
 	Walk Walk
 	// Refusals remembers the community profiles GitHub refused, which is
-	// every fork's, so the 404 is paid once a day rather than on every pass.
-	// Nil asks every time.
+	// every fork's, and the immutable releases setting of a repository the
+	// token does not administer, so the 404 is paid once a day rather than on
+	// every pass. Nil asks every time.
 	Refusals *Refusals
 }
 
@@ -36,6 +39,7 @@ type releaseRow struct {
 	Name        string    `json:"name"`
 	Draft       bool      `json:"draft"`
 	Prerelease  bool      `json:"prerelease"`
+	Immutable   bool      `json:"immutable"`
 	PublishedAt time.Time `json:"published_at"`
 	HTMLURL     string    `json:"html_url"`
 	Assets      []struct {
@@ -108,7 +112,7 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 			Status string `json:"status"`
 		} `json:"security_and_analysis"`
 	}
-	if _, _, err := c.GetJSON(ctx, "/repos/"+repo.FullName, &r, ""); err != nil {
+	if _, _, err := c.GetJSON(ctx, repoPathPrefix+repo.FullName, &r, ""); err != nil {
 		if isSkippable(err) {
 			return nil, nil
 		}
@@ -167,19 +171,14 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// already causes, where an empty alert list means both "clean" and
 	// "never scanned".
 	for _, name := range securitySettings {
-		status := "unavailable"
+		status := settingUnavailable
 		if s := r.Security[name]; s != nil && s.Status != "" {
 			status = s.Status
 		}
-		points = append(points, sink.Point{
-			Measurement: "gh_security_setting",
-			Tags:        merge(base, map[string]string{"setting": name, "status": status}),
-			Fields:      map[string]any{"enabled": status == "enabled"},
-			// Current state, like gh_repo_policy: the day a protection was
-			// switched off is read by comparing consecutive sweeps.
-			Time: now,
-		})
+		points = append(points, settingRow(base, name, status, now))
 	}
+	settings, settingsErr := rc.reportingAndImmutable(ctx, c, repo, base, r.Private || r.Archived, now)
+	points = append(points, settings...)
 
 	// Community health: the percentage plus which files exist.
 	//
@@ -195,7 +194,7 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 		Health int            `json:"health_percentage"`
 		Files  map[string]any `json:"files"`
 	}
-	if _, _, err := rc.Refusals.GetJSON(ctx, c, "/repos/"+repo.FullName+"/community/profile", &community, ""); err == nil {
+	if _, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/community/profile", &community, ""); err == nil {
 		f := map[string]any{"health_percentage": community.Health}
 		setNonEmpty(f, "url", pageURL(r.HTMLURL, "community"))
 		for _, key := range []string{"code_of_conduct", "contributing", "license", "readme", "issue_template", "pull_request_template"} {
@@ -205,11 +204,100 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 			Measurement: "gh_repo_community", Tags: base, Fields: f, Time: now,
 		})
 	} else if !isSkippable(err) {
-		return points, err
+		return points, errors.Join(settingsErr, err)
 	}
 
 	rel, err := releasePoints(ctx, c, repo, base, now, rc.Walk)
-	return append(points, rel...), err
+	return append(points, rel...), errors.Join(settingsErr, err)
+}
+
+// settingUnavailable is the status of a setting GitHub will not say anything
+// about here, which is not `disabled`.
+const settingUnavailable = "unavailable"
+
+// settingRow is one gh_security_setting row, the one shape all seven settings
+// are written in. Current state, like gh_repo_policy: the day a protection was
+// switched off is read by comparing consecutive sweeps.
+func settingRow(base map[string]string, name, status string, now time.Time) sink.Point {
+	return sink.Point{
+		Measurement: "gh_security_setting",
+		Tags:        merge(base, map[string]string{"setting": name, "status": status}),
+		Fields:      map[string]any{"enabled": status == "enabled"},
+		Time:        now,
+	}
+}
+
+// reportingAndImmutable reads the two security settings that are endpoints of
+// their own rather than keys of security_and_analysis: whether the repository
+// takes private vulnerability reports, and whether its releases are made
+// immutable. Each is a gh_security_setting row like the five, in the same
+// three states.
+//
+// Measured on 2026-12-14 over the 73 repositories collected in production,
+// private vulnerability reporting answered 200 on the 35 public repositories
+// that are not archived, 404 on all 23 private ones and 422 "Repository must be
+// public and not archived" on all 15 archived ones; neither refusal carries an
+// ETag, so asked every hour they would be 912 charged requests a day for an
+// answer the repository's own body already gives. So a private or archived
+// repository is written unavailable without asking. Immutable releases
+// answered 200 on 72, archived ones included, and 404 on the one the token
+// does not administer, which the family's refusals pay once a day. Both answer
+// 304 at no charge while nothing moves.
+//
+// A 403 or 404 is unavailable, and so is a 422 GitHub was not seen to give
+// elsewhere, which is not remembered. Any other failure writes no row for that
+// setting in this pass, never unavailable, which would be a false reading, and
+// is handed back while the rest of the repository is read.
+func (rc RepoCore) reportingAndImmutable(ctx context.Context, c *ghapi.Client, repo Repo,
+	base map[string]string, notPublic bool, now time.Time,
+) ([]sink.Point, error) {
+	var points []sink.Point
+	var errs []error
+	if notPublic {
+		points = append(points, settingRow(base, "private_vulnerability_reporting", settingUnavailable, now))
+	} else {
+		var pvr struct {
+			Enabled bool `json:"enabled"`
+		}
+		_, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/private-vulnerability-reporting", &pvr, "")
+		if status, ok := settingStatus(err, pvr.Enabled); ok {
+			points = append(points, settingRow(base, "private_vulnerability_reporting", status, now))
+		} else {
+			errs = append(errs, err)
+		}
+	}
+	var immutable struct {
+		Enabled         bool `json:"enabled"`
+		EnforcedByOwner bool `json:"enforced_by_owner"`
+	}
+	_, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/immutable-releases", &immutable, "")
+	if status, ok := settingStatus(err, immutable.Enabled); ok {
+		row := settingRow(base, "immutable_releases", status, now)
+		if err == nil {
+			// Whether the owner's own setting forces it on, which this
+			// repository cannot then switch off.
+			row.Fields["enforced_by_owner"] = immutable.EnforcedByOwner
+		}
+		points = append(points, row)
+	} else {
+		errs = append(errs, err)
+	}
+	return points, errors.Join(errs...)
+}
+
+// settingStatus is the status a setting read answers, and false where the
+// read failed in a way that says nothing about the setting.
+func settingStatus(err error, enabled bool) (string, bool) {
+	if err == nil {
+		if enabled {
+			return "enabled", true
+		}
+		return "disabled", true
+	}
+	if status, ok := errors.AsType[*ghapi.StatusError](err); isSkippable(err) || ok && status.Code == http.StatusUnprocessableEntity {
+		return settingUnavailable, true
+	}
+	return "", false
 }
 
 func releasePoints(ctx context.Context, c *ghapi.Client, repo Repo, base map[string]string, now time.Time, w Walk) ([]sink.Point, error) {
@@ -304,6 +392,12 @@ func releasePoints(ctx context.Context, c *ghapi.Client, repo Repo, base map[str
 			Tags:        merge(base, map[string]string{"tag": rel.TagName}),
 			Fields: withURL(map[string]any{
 				"published": 1, "prerelease": rel.Prerelease,
+				// Whether GitHub made this release immutable as it published
+				// it, which it fixes then: the repository's setting reaches
+				// the releases that come after it, and switching it off undoes
+				// none. A field all the same, by the rule for anything that
+				// could move after the row's date.
+				"immutable": rel.Immutable,
 			}, rel.HTMLURL),
 			Time: rel.PublishedAt,
 		})

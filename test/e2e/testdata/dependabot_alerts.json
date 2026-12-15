@@ -8,7 +8,7 @@
     "fixed_at": null,
     "dismissed_at": null,
     "security_advisory": {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "summary": "HTTP/2 rapid reset can cause excessive work", "severity": "high", "cvss": {"score": 7.5, "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"}, "cvss_severities": {"cvss_v3": {"score": 7.5, "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"}, "cvss_v4": {"score": 8.2, "vector_string": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"}}},
-    "dependency": {"package": {"ecosystem": "go", "name": "golang.org/x/net"}, "manifest_path": "go.mod", "scope": "runtime"}
+    "dependency": {"package": {"ecosystem": "go", "name": "golang.org/x/net"}, "manifest_path": "go.mod", "scope": "runtime", "version_requirement": "v0.17.0"}
   },
   {
     "number": 2,
@@ -31,6 +31,6 @@
     "dismissed_at": "@DAYS_AGO_92@T00:00:00Z",
     "dismissed_reason": "tolerable_risk",
     "security_advisory": {"ghsa_id": "GHSA-gggg-hhhh-iiii", "summary": "Regular expression denial of service", "severity": "low", "cvss": {"score": 3.1, "vector_string": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N"}},
-    "dependency": {"package": {"ecosystem": "pip", "name": "requests"}, "manifest_path": "dashboards/requirements.txt", "scope": "development"}
+    "dependency": {"package": {"ecosystem": "pip", "name": "requests"}, "manifest_path": "dashboards/requirements.txt", "scope": "development", "version_requirement": "= 2.31.0"}
   }
 ]

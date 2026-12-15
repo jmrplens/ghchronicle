@@ -101,26 +101,61 @@ names in another case is collected once, under the configured spelling.
 level=WARN msg="targets.repos names jmrplens/cxxward, which GitHub now calls jmrplens/safekeel (id 1475026730): collected as jmrplens/safekeel; update the configuration"
 ```
 
+## A renamed account
+
+`targets.user` and each of `targets.orgs` are logins, and GitHub frees a
+renamed login at once, keeps no redirect from it and gives it to whoever asks
+next. So the start of every process asks which account each configured login
+is, by its GitHub id, at one GraphQL point, and records the ids in the state
+file (`account_ids`):
+
+- A login with no id on record has its id recorded.
+- A login GitHub now answers with another account than the one on record is
+  somebody else's: the start is refused, naming both ids and
+  `GET /user/{id}`, which answers the login the recorded account has now.
+  Collecting it would write a stranger's account into the same series.
+- A login GitHub no longer knows, with an id on record, is followed: the
+  account's current login is asked at `GET /user/{id}` (or
+  `/organizations/{id}`), the run collects under it, every start warns to set
+  the setting to it, and the rename is recorded for `-migrate`, which removes
+  the rows both logins hold and leaves the old login's other rows as history.
+- A login GitHub no longer knows on a new state file, as the Action's is unless
+  its state file is restored with `actions/cache`, or on one 2.11.0 or earlier
+  wrote, refuses the start: nothing on record says which account it was, and the
+  message names `GET /user/{id}` as the way to find the new login.
+
+A failure to ask, GitHub down, refuses nothing: it is warned of and asked again
+at the next start.
+
 ## An organisation
 
 `orgs` collects every repository the organisation's listing returns to the
 token, private ones included where the account can see them, under the same
-three switches as the account's own. Three more things follow from listing one:
+three switches as the account's own. Four more things follow from listing one:
 
 - **What it says about itself.** The `orgs` family writes a row of `gh_org` for
   each: its members and owners, teams, outside collaborators, invitations,
   Copilot seats, runners, secrets, variables, webhooks, apps, projects and
-  Actions cache, which the dashboard's Organizations section draws. Most of it
-  answers an owner alone, and a member's row leaves those counts out.
+  Actions cache, which the dashboard's Organizations section draws. Beside it
+  go the GitHub Apps installed on it, each dated when it was installed
+  (`gh_org_installation`) and what each may do now (`gh_org_app`), its Actions
+  and security policy (`gh_org_policy`) and its Actions and Dependabot secrets
+  with their age and last rotation (`gh_org_secret`). Most of it answers an
+  owner alone, and a member's row leaves those counts out and writes none of
+  the other four.
 - **Its bill.** The `billing` family reads the organisation's usage report into
   `gh_org_billing_usage`, apart from the account's, since an organisation's
   repositories are billed to it and somebody else pays it. Only its owners may
   read it; for a member it is nothing to write. The days that bill charged AI
   credits on are read again by model into `gh_org_ai_credit_usage`.
-- **Its work is not work elsewhere.** The pull requests, issues and comment
-  counts of `gh_external_contribution` and the `_elsewhere` totals leave out
-  every listed organisation and every named repository, which the repository
-  families already write. An organisation the account belongs to without
+- **Its packages.** The `profile` family lists the organization's packages
+  beside the account's, into `gh_package` and `gh_package_version` with `user`
+  naming the organization, which the Inventory section's packages table shows
+  as the owner.
+- **Its work is not work elsewhere.** The pull requests, issues, discussions
+  and comment counts of `gh_external_contribution` and the `_elsewhere` totals
+  leave out every listed organisation and every named repository, which the
+  repository families already write. An organisation the account belongs to without
   listing it still counts as elsewhere.
 
 Listing is the wrong tool for an organisation the account only works in. One

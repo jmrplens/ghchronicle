@@ -65,7 +65,24 @@ type rule struct {
 	// for ever. Here every gauge is stamped at the sweep and nothing is keyed
 	// by the past, so the same value can be a label without a row ever
 	// doubling, and it has to be one for "alerts by state" to exist at all.
+	// That holds for a count, whose running total is the history, and a
+	// label there is a series of its own on purpose. For a reading kept a
+	// label is a value of the series and not its key (currentKey): the
+	// newest point replaces the series, labels and all, so a milestone that
+	// closes replaces its open series rather than leaving it republished by
+	// the OTLP sink with its numbers frozen. A range query still sees both
+	// series over the change, so a keepLast rule takes one only where its
+	// panel reads the newest value (TestAReadingKeptCarriesNoLabelThatMoves):
+	// gh_contributor's login and markers, and gh_milestone's state.
 	labels []string
+	// labelAs names, for a field in labels, the label it is published as
+	// when that is not the field's own name: a tag a reshape made a field
+	// takes a new name in the stores, since a store that holds the tag column
+	// refuses a field of that name, and keeps the label it had here, so no
+	// Prometheus series changes name at the upgrade and no panel reading it
+	// loses its history. gh_commit's commit_author is still the label author
+	// and gh_milestone's milestone_state the label state.
+	labelAs map[string]string
 	// flags lists boolean fields read as a label only when true, a marker on
 	// the few rows it sets apart: false and absent are one series. As a label
 	// of each value, the field a release adds would give every series it
@@ -82,6 +99,12 @@ type rule struct {
 	// never pushed to does not have; the dashboards read the mean of each as
 	// a share of every contribution and of every fork.
 	absentIsZero []string
+	// unless leaves out a point that says the item is no longer there, which
+	// counted would be one more item: gh_fork's row of a fork gone, listed
+	// false, would add the fork to the count of a process that never saw it
+	// listed, after a restart or in every -once, as a fork gained the day it
+	// was deleted.
+	unless func(Point) bool
 	// highest lists the fields a sum takes the largest of rather than adding
 	// up: a rate that each row repeats rather than a quantity each row adds
 	// to. The billing report prices every row of a SKU, one row per
@@ -116,6 +139,21 @@ var promRules = map[string]rule{
 	"gh_achievement_progress": {mode: keepLast, keep: []string{"user", "achievement"}},
 	"gh_package":              {mode: keepLast, keep: []string{"user", "package", "type", "visibility"}},
 	"gh_gist":                 {mode: keepLast, keep: []string{"user", "gist", "public"}},
+
+	// What an organization allows, and what each app installed on it may do
+	// and each of its secrets, all daily snapshots: the newest reading is
+	// the one that means anything. Their words carry no series, the app's
+	// selection of repositories included: a label of a reading kept is a
+	// second series the moment an owner changes it in place, and the OTLP
+	// sink republishes every series it has sent for as long as it runs, so
+	// the old one would stand beside the new with its numbers frozen.
+	"gh_org_policy": {mode: keepLast, keep: []string{"org"}},
+	"gh_org_app":    {mode: keepLast, keep: []string{"org", "app"}},
+	"gh_org_secret": {mode: keepLast, keep: []string{"org", "kind", "secret"}},
+	// Installations, dated when each was made, counted rather than kept: a
+	// gauge per organization of the apps ever installed on it, where keepLast
+	// would publish a series per installation that can never move again.
+	"gh_org_installation": {mode: count, as: "gh_org_installations", keep: []string{"org"}},
 
 	// The profile's standing furniture. The collector stamps all of it now,
 	// so the newest reading is the only one that means anything: which
@@ -185,6 +223,14 @@ var promRules = map[string]rule{
 		mode: sum, keep: []string{"org", "product", "sku", "model", "unit"},
 		highest: []string{"price_per_unit"},
 	},
+	// The same split of the bill's premium request lines, a history that
+	// ended when GitHub moved to AI credits on 2026-06-01: no sweep since
+	// reads a day of it, so a window's sum would be zero on every one of
+	// them, and the rows arrive only from a backfill, years in one batch.
+	"gh_premium_request_usage":     {mode: skip},
+	"gh_org_premium_request_usage": {mode: skip},
+	// What each budget of an organization's bill is now, a daily snapshot.
+	"gh_org_budget": {mode: keepLast, keep: []string{"org", "budget", "product", "scope", "entity"}},
 
 	// Dated items, reduced to a count and the mean of their numbers.
 	"gh_pull_request": {mode: count, as: "gh_pull_requests", keep: []string{"owner", "repo", "full_name", "state"}},
@@ -218,6 +264,15 @@ var promRules = map[string]rule{
 	// because money out and money in are not the same series; the other
 	// party does not, or every sponsor would be a series of its own.
 	"gh_sponsorship": {mode: count, as: "gh_sponsorships", keep: []string{"user", "direction"}},
+	// An activity of a sponsorship, dated when it happened: counted per
+	// action, so increase() can answer "sponsorships canceled this year".
+	// The other party is a field and is dropped, as gh_sponsorship drops it.
+	"gh_sponsors_activity": {mode: count, as: "gh_sponsors_activities", keep: []string{"user", "direction", "action"}},
+	// A task of Copilot's cloud agent, dated when it was created. Counted so
+	// increase() can say how many were started in a range, and its state is
+	// a label, since it moves for days after the row's date and a field is
+	// what the stores that key by time keep it as.
+	"gh_agent_task": {mode: count, as: "gh_agent_tasks", keep: []string{"user"}, labels: []string{"state"}},
 
 	// History with no current value: the calendar, the weekly commit series,
 	// the daily star history, per-day traffic paths, per-artifact rows and the
@@ -253,6 +308,10 @@ var promRules = map[string]rule{
 	// serves a series per release, so how many there are is a count of
 	// those.
 	"gh_release_published": {mode: skip},
+	// And so is the date every git tag was set: a tag moved is a new row
+	// where it was set again, so there is no current value to reduce it to,
+	// and gh_repo_total already counts the tags of each repository.
+	"gh_tag": {mode: skip},
 	// An advisory's rows are dated when it was published or closed, or are
 	// a daily snapshot while it waits, and whether the store already holds
 	// one is a question about the past: the exporter cannot answer it, and
@@ -277,20 +336,42 @@ var promRules = map[string]rule{
 	// which rule" is the question. A ruleset is kept by its id, and its name
 	// rides along as a label, as every gauge is stamped at the sweep: a
 	// rename moves the label on the next sweep and leaves no row behind.
-	"gh_rule_suite":   {mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type", "actor"}},
+	// Who pushed is the field actor_login since 2.12.0, published under the
+	// label it had as a tag, so no series changes at the upgrade.
+	"gh_rule_suite": {
+		mode: count, as: "gh_rule_suites", keep: []string{"owner", "repo", "full_name", "result", "ref_type"},
+		labels: []string{"actor_login"}, labelAs: map[string]string{"actor_login": "actor"},
+	},
 	"gh_rule_failure": {mode: count, as: "gh_rule_failures", keep: []string{"owner", "repo", "full_name", "result", "source", "ruleset_id", "rule_type"}, labels: []string{"ruleset_name"}},
 	"gh_environment":  {mode: keepLast, keep: []string{"owner", "repo", "full_name", "environment"}},
 	"gh_deploy_key":   {mode: keepLast, keep: []string{"owner", "repo", "full_name", "key", "read_only"}},
 
 	// Added with the coverage audit. The per-item ones become counts, the
 	// standing ones keep their newest value, and the pure history is skipped.
-	"gh_pull_request_review": {mode: count, as: "gh_reviews", keep: []string{"owner", "repo", "full_name", "reviewer", "bot", "self"}, labels: []string{"review_state"}},
+	// The reviewer is the field reviewer_login since 2.12.0, published
+	// under the label it had as a tag.
+	"gh_pull_request_review": {
+		mode: count, as: "gh_reviews", keep: []string{"owner", "repo", "full_name", "bot", "self"},
+		labels: []string{"review_state", "reviewer_login"}, labelAs: map[string]string{"reviewer_login": "reviewer"},
+	},
 	// The gate's verdict is a field, since it lands after the commit's own
 	// date; the dashboard's "commits by gate state" reads it as a label.
-	"gh_commit":                 {mode: count, as: "gh_commits", keep: []string{"owner", "repo", "full_name", "author", "signature"}, labels: []string{"gate"}},
+	"gh_commit": {
+		mode: count, as: "gh_commits", keep: []string{"owner", "repo", "full_name", "signature"},
+		labels: []string{"gate", "commit_author"}, labelAs: map[string]string{"commit_author": "author"},
+	},
 	"gh_repo_activity":          {mode: count, as: "gh_repo_activities", keep: []string{"owner", "repo", "full_name", "activity"}},
 	"gh_code_scanning_analysis": {mode: count, as: "gh_code_scanning_analyses", keep: []string{"owner", "repo", "full_name", "tool"}},
-	"gh_fork":                   {mode: count, as: "gh_forks_seen", keep: []string{"owner", "repo", "full_name"}, absentIsZero: []string{"advanced"}},
+	// A fork of an account GitHub hides is listed by REST and not counted by
+	// GitHub: marked, so a panel can leave it out, and nothing else gains a
+	// label. The row of a fork gone is no fork and is left out; a fork deleted
+	// stays counted by the exporter that saw it listed, which cannot take a
+	// count back.
+	"gh_fork": {
+		mode: count, as: "gh_forks_seen", keep: []string{"owner", "repo", "full_name"},
+		flags: []string{"hidden"}, absentIsZero: []string{"advanced"},
+		unless: func(p Point) bool { return p.Fields["listed"] == false },
+	},
 	// The language is kept because "Languages starred" groups by it, and
 	// without it the grouping was one series with no label, which the bar
 	// chart refused. It is bounded by the languages GitHub recognizes, a
@@ -306,8 +387,15 @@ var promRules = map[string]rule{
 	// label is called what the field is.
 	"gh_dependabot_alert_item": {mode: count, as: "gh_dependabot_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "alert_severity"}},
 	"gh_label":                 {mode: keepLast, keep: []string{"owner", "repo", "full_name", "label"}},
-	"gh_milestone":             {mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone", "state"}},
-	"gh_contribution_year":     {mode: keepLast, keep: []string{"user", "year"}},
+	// A milestone's state is a field since 2.12.0, a value of its series
+	// here: the newest reading replaces the series, so a milestone closed
+	// while the process runs is one series, closed, and the label keeps
+	// its name.
+	"gh_milestone": {
+		mode: keepLast, keep: []string{"owner", "repo", "full_name", "milestone"},
+		labels: []string{"milestone_state"}, labelAs: map[string]string{"milestone_state": "state"},
+	},
+	"gh_contribution_year": {mode: keepLast, keep: []string{"user", "year"}},
 
 	// Lifetime counts, which are already one row each: the exporter serves
 	// them as they are. This is the one family that needs no reduction,
@@ -333,6 +421,11 @@ var promRules = map[string]rule{
 
 	// Code scanning per item, the twin of the Dependabot rule above.
 	"gh_code_scanning_alert_item": {mode: count, as: "gh_code_scanning_alerts", keep: []string{"owner", "repo", "full_name", "severity"}, labels: []string{"alert_state"}},
+	// Secret scanning per item, the same twin: the state and the validity
+	// GitHub checks again are fields on the row and labels here, where a
+	// gauge is stamped at the sweep and nothing doubles. The secret type
+	// stays out, a label per kind of credential for no panel that reads it.
+	"gh_secret_scanning_alert_item": {mode: count, as: "gh_secret_scanning_alerts", keep: []string{"owner", "repo", "full_name"}, labels: []string{"alert_state", "validity"}},
 	// Repositories created, including the forks a sweep never discovers.
 	"gh_repo_created": {mode: count, as: "gh_repos_created", keep: []string{"user", "fork"}},
 
@@ -379,6 +472,23 @@ var promRules = map[string]rule{
 	"gh_branch":               {mode: keepLast, keep: []string{"owner", "repo", "full_name", "branch", "is_default"}},
 	"gh_branch_protection":    {mode: keepLast, keep: []string{"owner", "repo", "full_name", "pattern"}},
 	"gh_ruleset_rule":         {mode: keepLast, keep: []string{"owner", "repo", "full_name", "ruleset", "rule"}},
+
+	// A Pages site is one series per repository, its numbers alone. The
+	// certificate's state and how the site is built change in place, a
+	// renewal moving bad_authz to approved, and as labels of a gauge each
+	// change opened a second series the OTLP sink republishes beside the new
+	// one until the process restarts, and the exporter for a day: the site
+	// listed twice, once with the alarm already cleared.
+	// TestAReadingKeptCarriesNoLabelThatMoves holds every keepLast rule to it.
+	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}},
+	// A repository's contributors list, a daily snapshot: each contributor's
+	// newest count is the whole answer. The login is a label beside the id
+	// the row is keyed by, so a panel can name the person, and the two
+	// markers set the account and GitHub's apps apart.
+	"gh_contributor": {
+		mode: keepLast, keep: []string{"owner", "repo", "full_name", "contributor"},
+		labels: []string{"login"}, flags: []string{"bot", "own"},
+	},
 
 	// Dated items, the same reduction their siblings get.
 	//
@@ -432,6 +542,12 @@ var notAveraged = map[string]bool{
 	// has a field. Averaged it is 1.0 for ever, which is what `count` already
 	// says honestly.
 	"sponsorship": true,
+	// gh_sponsors_activity's marker, 1 for every activity, and the other
+	// party's id, which names an account and measures nothing.
+	"activities": true, "party_id": true,
+	// gh_org_installation's marker, and the app it installed, a number GitHub
+	// names an app by rather than a quantity.
+	"installed": true, "app_id": true,
 
 	// Identifiers. Each is a field rather than a tag because it is unbounded,
 	// which is right, and each is there so one row can be joined to another:
@@ -555,7 +671,7 @@ func (rd *Reducer) Reduce(points []Point) (gauges []Point, taken int) {
 func rows(points []Point) (out []Point, taken int) {
 	at := map[string]int{}
 	for _, p := range points {
-		if r, known := promRules[p.Measurement]; !known || r.mode == skip || p.Past {
+		if r, known := promRules[p.Measurement]; !known || r.mode == skip || p.Past || r.unless != nil && r.unless(p) {
 			continue
 		}
 		taken++
@@ -622,20 +738,25 @@ func (rd *Reducer) fold(s *series, p Point) {
 		name = r.as
 	}
 	tags := keptTags(p.Tags, r.keep)
-	promote(tags, p.Fields, r.labels)
+	// A reading kept is keyed by its kept tags alone: its labels are values
+	// of the series, taken from the newest point (see labels).
+	key := name + "|" + tagKey(tags)
+	promote(tags, p.Fields, r.labels, r.labelAs)
 	for _, k := range r.flags {
 		if p.Fields[k] == true {
 			tags[k] = "true"
 		}
 	}
-	key := name + "|" + tagKey(tags)
+	if r.mode != keepLast {
+		key = name + "|" + tagKey(tags)
+	}
 
 	a := s.at(key, name, r, tags)
 	a.n++
 	switch r.mode {
 	case keepLast:
 		if p.Time.After(a.newest) || a.last == nil {
-			a.newest, a.last = p.Time, p.Fields
+			a.newest, a.last, a.tags = p.Time, p.Fields, tags
 		}
 	case count:
 		a.total = rd.countDistinct(key, p)
@@ -658,10 +779,11 @@ func keptTags(tags map[string]string, keep []string) map[string]string {
 }
 
 // promote copies the fields a rule names into the reduced label set, as
-// text: a string as it is, a boolean as true or false, a number in decimal.
-// A field the point does not carry, or carries empty, adds no label, the
-// same way keptTags treats a tag.
-func promote(tags map[string]string, fields map[string]any, labels []string) {
+// text: a string as it is, a boolean as true or false, a number in decimal,
+// each under the label as names for it, or its own name. A field the point
+// does not carry, or carries empty, adds no label, the same way keptTags
+// treats a tag.
+func promote(tags map[string]string, fields map[string]any, labels []string, as map[string]string) {
 	for _, k := range labels {
 		v, ok := fields[k]
 		if !ok {
@@ -678,10 +800,54 @@ func promote(tags map[string]string, fields map[string]any, labels []string) {
 				text = strconv.FormatFloat(n, 'g', -1, 64)
 			}
 		}
-		if text != "" {
-			tags[k] = text
+		if text == "" {
+			continue
 		}
+		if label := as[k]; label != "" {
+			tags[label] = text
+			continue
+		}
+		tags[k] = text
 	}
+}
+
+// LabelFields is, for a measurement, the field each label its rule
+// publishes from a field is read from, by label: a field under its own name,
+// or under the one labelAs gives it. The dashboards' checker feeds the
+// exporter the fields a panel's labels come from through it.
+func LabelFields(measurement string) map[string]string {
+	r := promRules[measurement]
+	out := map[string]string{}
+	for _, f := range slices.Concat(r.labels, r.flags) {
+		label := f
+		if as := r.labelAs[f]; as != "" {
+			label = as
+		}
+		out[label] = f
+	}
+	return out
+}
+
+// currentKey is what a reduced point replaces in a sink that keeps the
+// current state, the OTLP sink's republished series and the exporter's page:
+// the measurement and its labels, less those a reading kept holds as values
+// (see labels). Keyed by every label, a milestone closed while the process
+// ran left its open series beside the closed one, republished until a
+// restart. A count is keyed by every label, each one a series on purpose.
+func currentKey(p Point) string {
+	r, known := promRules[p.Measurement]
+	if !known || r.mode != keepLast || len(r.labels)+len(r.flags) == 0 {
+		return p.Measurement + "|" + tagKey(p.Tags)
+	}
+	kept := maps.Clone(p.Tags)
+	for _, k := range r.labels {
+		delete(kept, k)
+		delete(kept, r.labelAs[k])
+	}
+	for _, k := range r.flags {
+		delete(kept, k)
+	}
+	return p.Measurement + "|" + tagKey(kept)
 }
 
 // countDistinct remembers this item under its reduced series and reports how

@@ -97,6 +97,39 @@ func TestPromForgetsASeriesNobodyWrites(t *testing.T) {
 	}
 }
 
+// TestPromServesARenamedContributorUnderItsNewestLogin pins what the Outside
+// contributors panel's Prometheus description says: the login is a label of
+// a reading kept, a value of the series and not its key, so a contributor
+// renamed between two sweeps replaces its one series rather than opening a
+// second beside it, as the stores that keep rows key the row by the id.
+func TestPromServesARenamedContributorUnderItsNewestLogin(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	listed := func(login string, at time.Time) Point {
+		return Point{
+			Measurement: "gh_contributor",
+			Tags: map[string]string{
+				"owner": "octocat", "repo": "hello-world", "full_name": "octocat/hello-world", "contributor": "7",
+			},
+			Fields: map[string]any{
+				"contributors": 1, "contributions": 3, "login": login, "bot": false, "own": false,
+			},
+			Time: at,
+		}
+	}
+	p := NewProm("127.0.0.1:0", "")
+	if _, err := p.Write(t.Context(), []Point{listed("before", day)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Write(t.Context(), []Point{listed("after", day.AddDate(0, 0, 1))}); err != nil {
+		t.Fatal(err)
+	}
+	got := exposition(t, p)
+	if strings.Contains(got, `login="before"`) || strings.Count(got, `login="after"`) != 4 {
+		t.Errorf("exposition =\n%s\nwant the contributor once in each of its four metrics, under its newest login", got)
+	}
+}
+
 // TestPromServesOverHTTP starts the exporter on a real port, serves the page at
 // its path and redirects everything else there, and stops.
 func TestPromServesOverHTTP(t *testing.T) {

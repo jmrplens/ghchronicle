@@ -4,13 +4,7 @@
       "section": "Overview",
       "image": "overview.png",
       "captured": "2026-09-15",
-      "shown": [
-        "",
-        "Repositories",
-        "Traffic in range",
-        "Community",
-        "Account"
-      ],
+      "shown": ["", "Repositories", "Traffic in range", "Community", "Account"],
       "missing": []
     },
     {
@@ -21,10 +15,14 @@
         "Since the account began",
         "Every repository, ever",
         "Repositories created",
-        "Repositories archived",
-        "Workflow runs, ever"
+        "Repositories archived"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Workflow runs GitHub holds",
+          "why": "the image shows it under the title it had until 2.12.0, Workflow runs, ever, and counts taken before GitHub cut the runs it holds on 2026-10-11; retake it once every 2.12.0 change to the section is merged"
+        }
+      ]
     },
     {
       "section": "Audience",
@@ -132,7 +130,12 @@
         "Checks that are not Actions",
         "Commits behind a red branch"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Outside contributors",
+          "why": "added in 2.12.0, after the image was taken, below the panels it shows"
+        }
+      ]
     },
     {
       "section": "Planning and community",
@@ -184,7 +187,12 @@
         "Release assets",
         "Downloads gained"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Tags",
+          "why": "added in 2.12.0, after the image was taken, below the panels it shows"
+        }
+      ]
     },
     {
       "section": "Security",
@@ -210,7 +218,12 @@
         "Fixes sent for advisories",
         "Rules bypassed"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Secret scanning alerts",
+          "why": "added in 2.12.0, after the image was taken; the third value of Open alerts is not in it either"
+        }
+      ]
     },
     {
       "section": "Cost",
@@ -225,7 +238,13 @@
         "Cache entries by key",
         "Cache against the ceiling"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Premium requests by model",
+          "why": "added in 2.12.0, after the image; retake it"
+        }
+      ],
+      "stale": "AI credits by model is drawn two thirds wide since 2.12.0, with Premium requests by model beside it"
     },
     {
       "section": "Organizations",
@@ -239,7 +258,24 @@
         "Organization Actions minutes",
         "Organization usage by repo"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Organizations: budgets",
+          "why": "added in 2.12.0, after the image; retake it"
+        },
+        {
+          "title": "Organizations: policy",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        },
+        {
+          "title": "Organizations: apps",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        },
+        {
+          "title": "Organizations: secrets",
+          "why": "added in 2.12.0, after the image was taken on 2026-12-08; shown once the image is retaken from the demonstration account"
+        }
+      ]
     },
     {
       "section": "Activity",
@@ -280,7 +316,12 @@
         "Dependencies by ecosystem",
         "Dependency changes"
       ],
-      "missing": []
+      "missing": [
+        {
+          "title": "Pages sites",
+          "why": "added in 2.12.0, after the image was taken; every panel below Repository settings sits seven rows lower since"
+        }
+      ]
     },
     {
       "section": "Profile and sponsorship",
@@ -296,7 +337,10 @@
         "Achievements",
         "Achievement progress"
       ],
-      "missing": []
+      "missing": [
+        {"title": "Sponsorship activity", "why": "added in 2.12.0, after the image was taken"},
+        {"title": "Private side", "why": "added in 2.12.0, after the image was taken"}
+      ]
     },
     {
       "section": "The collector itself",

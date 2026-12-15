@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -413,5 +414,29 @@ func TestOnlyAFailureIsEverJobless(t *testing.T) {
 				t.Errorf("%s, a listing naming no job %v: jobless %v, want %v", conclusion, none, got, want)
 			}
 		}
+	}
+}
+
+// TestRunsLeftUnaskedByTheCallerAreAPrintableFailure: told by Collect not to
+// ask any listing, runPoints leaves a failure unwritten with a
+// *JobsUnaskedError whose cause is the caller's and not its own. Printed, as
+// every failure of a sweep is, it panicked.
+func TestRunsLeftUnaskedByTheCallerAreAPrintableFailure(t *testing.T) {
+	t.Parallel()
+	f := newHeldFake(t)
+	start := testNow.Add(-time.Hour)
+	end := start.Add(10 * time.Minute)
+	all := []runRow{{
+		ID: 1000163502, RunAttempt: 1, Status: "completed", Conclusion: "failure",
+		CreatedAt: start, RunStartedAt: start, UpdatedAt: end,
+	}}
+	a := Actions{Since: testNow.Add(-2 * time.Hour), Jobs: true, Expanded: map[RunKey]time.Time{}, Jobless: map[RunKey]bool{}, Walk: Walk{Pages: 1}}
+	_, _, err := a.runPoints(ctx(t), f.Client, testRepo, all, nil, false)
+	unasked, ok := errors.AsType[*JobsUnaskedError](err)
+	if !ok {
+		t.Fatalf("the pass answered %v, want a *JobsUnaskedError", err)
+	}
+	if got := errors.Join(errors.New("run listing refused"), unasked).Error(); !strings.Contains(got, "job listings stopped") {
+		t.Errorf("printed %q", got)
 	}
 }

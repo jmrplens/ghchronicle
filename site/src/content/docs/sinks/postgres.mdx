@@ -273,6 +273,24 @@ repository, in the same transaction as any prune of the table; into the SQL
 file each measurement with a `full_name` tag gets one `DELETE` that compares
 the same columns: [what a renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
 
+**A reshape is in place.** When a release makes tags fields (see [what a
+reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, copies the table to
+`<measurement>-<instant>` and, in one transaction, writes each old tag into
+its field where the field is empty, keeps one row of each new identity, the
+one the fold keeps, drops the old tags' columns and makes the primary key again
+of the time and every other column it had. Before the commit the table is held
+to the copy: one row for each new identity the copy holds, or the transaction
+is undone. Every comparison of an old tag and every joined value says `COLLATE
+"C"`, since the database's default collation does not order logins bytewise as
+the other stores do: **measured against PostgreSQL 18.6** with `en_US.utf8`,
+`Zed` and `abc` order the other way round under it. The SQL file gets one `DO`
+block that does the same wherever it is replayed, holds every statement to the
+measurement, and does nothing where the table, or every old tag's column, is
+not there. Until the table is reshaped the sink is handed each old tag back
+from its field, so the table takes the rows keyed as it is.
+
 ## TimescaleDB
 
 Turn each table into a hypertable once it exists. The primary key already
@@ -290,28 +308,28 @@ Nothing in the dashboard changes.
 <Steps>
 
 1. Choose the sink. The one that connects needs `sinks.postgres.dsn` and a
-    database this machine can reach, and declares its tables on its first
-    write. The file sink needs `sinks.sql.path`, a file or `-` for standard
-    output.
+   database this machine can reach, and declares its tables on its first
+   write. The file sink needs `sinks.sql.path`, a file or `-` for standard
+   output.
 
 2. With the file sink, load what it wrote. The connecting sink has nothing to
-    load.
+   load.
 
-    ```sh
-    psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
-    ```
+   ```sh
+   psql "$DATABASE_URL" -f /var/lib/ghchronicle/points.sql
+   ```
 
-    Or, for the streaming arrangement, run the collector with `-once` from a
-    scheduler and pipe it straight in.
+   Or, for the streaming arrangement, run the collector with `-once` from a
+   scheduler and pipe it straight in.
 
 3. Point Grafana's PostgreSQL datasource at the database and import
-    `ghchronicle-postgres.json`, or, with the connecting sink, let
-    `-publish-dashboard` make the datasource out of the DSN and publish the
-    dashboard.
+   `ghchronicle-postgres.json`, or, with the connecting sink, let
+   `-publish-dashboard` make the datasource out of the DSN and publish the
+   dashboard.
 
-    ```sql
-    SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
-    ```
+   ```sql
+   SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = $repo
+   ```
 
 </Steps>
 

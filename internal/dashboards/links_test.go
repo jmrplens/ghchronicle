@@ -217,7 +217,9 @@ var ownerOnlyURL = map[string]bool{
 	"gh_repo_policy": true, "gh_key": true, "gh_billing_usage": true, "gh_org_billing_usage": true,
 	"gh_branch_protection": true, "gh_traffic": true,
 	"gh_dependabot_alert": true, "gh_dependabot_alert_item": true,
-	"gh_code_scanning_alert": true, "gh_code_scanning_alert_item": true,
+	// A secret scanning alert's page answered an anonymous GET 404 on
+	// 2026-12-14, as the other two kinds of alert do.
+	"gh_code_scanning_alert": true, "gh_code_scanning_alert_item": true, "gh_secret_scanning_alert_item": true,
 	"gh_ruleset": true, "gh_deployment": true, "gh_environment": true,
 	"gh_star": true, "gh_security_feature": true,
 	// Until it is published, an advisory's page opens for its author and the
@@ -254,7 +256,10 @@ func TestOwnerOnlyPagesSaySo(t *testing.T) {
 			statement, _ := target["rawSql"].(string)
 			statements = append(statements, statement)
 		}
-		sql := strings.Join(statements, "\n")
+		// A table read through a union by name, which gives it a column it
+		// may lack, is that table: the subquery's own parentheses would
+		// otherwise hide it from the side a qualifier closes.
+		sql := strings.NewReplacer(commitsRead, "gh_commit", runsRead, ciRun).Replace(strings.Join(statements, "\n"))
 		owner := false
 		if q := qualified.FindStringSubmatch(sql); q != nil {
 			side := regexp.MustCompile(`FROM (gh_[a-z_]+)\b[^()]*(?:\([^()]*\)[^()]*)*\) ` + q[1] + `\b`)

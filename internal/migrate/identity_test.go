@@ -242,11 +242,12 @@ func explained(registry []Migration, want, got map[string][]string) []string {
 	return out
 }
 
-// registeredOldTags is every tag the registry says a migration of m removed.
+// registeredOldTags is every tag the registry says a migration of m removed:
+// an identity change, or a reshape, which made it a field.
 func registeredOldTags(registry []Migration, measurement string) []string {
 	var out []string
 	for _, m := range registry {
-		if m.Measurement == measurement && m.Kind == Identity {
+		if m.Measurement == measurement && (m.Kind == Identity || m.Kind == Reshape) {
 			out = append(out, m.OldTags...)
 		}
 	}

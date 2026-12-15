@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -56,7 +57,19 @@ func githubRootedPage(path string) string {
 // withURL writes the row's page onto its fields and writes nothing when there
 // is no page. It returns the map so it can wrap a field literal where the
 // point is built, rather than forcing a variable on every collector.
-func withURL(fields map[string]any, url string) map[string]any {
-	setNonEmpty(fields, "url", url)
+func withURL(fields map[string]any, page string) map[string]any {
+	setNonEmpty(fields, "url", page)
 	return fields
+}
+
+// escapedSegments is a git ref name as path segments, each one escaped on its
+// own: release/1.0 is two segments, release and 1.0, which is how GitHub
+// addresses it, while a # or a space inside one would otherwise end the path
+// or break it.
+func escapedSegments(name string) []string {
+	parts := strings.Split(name, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return parts
 }

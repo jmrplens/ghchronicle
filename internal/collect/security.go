@@ -15,7 +15,8 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// Security counts open alerts by severity and state.
+// Security counts open alerts by severity and state, from three lists:
+// Dependabot's, code scanning's and secret scanning's.
 //
 // Every one of these endpoints answers 403 or 404 when the feature is switched
 // off for a repository, which is normal rather than broken: of 52 repos, 45
@@ -180,6 +181,10 @@ type alertDependency struct {
 	ManifestPath string `json:"manifest_path"`
 	Scope        string `json:"scope"`
 	Relationship string `json:"relationship"`
+	// VersionRequirement is what the manifest asks for ("= 12.3.0",
+	// "8.21.0"), read against the vulnerable range. It moves when the manifest
+	// does while the alert stays open, so it is a field, never a tag.
+	VersionRequirement string `json:"version_requirement"`
 }
 
 type scanRow struct {
@@ -239,7 +244,11 @@ func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	base := repoTags(repo.Owner, repo.Name)
 	points, unasked, err := sc.dependabot(ctx, c, repo, base, now)
 	if err != nil {
-		return points, err
+		// Secret scanning is a list of its own, which a Dependabot failure
+		// says nothing about, so it is read all the same and its rows travel
+		// with the error.
+		secret, secretErr := sc.secretScanning(ctx, c, repo, base, now)
+		return append(points, secret...), errors.Join(err, secretErr)
 	}
 	scanning, err := sc.codeScanning(ctx, c, repo, base, now)
 	// Dependabot answered and code scanning did not: the rows above are as
@@ -247,7 +256,8 @@ func (sc Security) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 	// thrown away with it. A kept alert that could not be asked about is a
 	// failure too, but of that one read: the list answered, so code scanning
 	// is read all the same.
-	return append(points, scanning...), errors.Join(unasked, err)
+	secret, secretErr := sc.secretScanning(ctx, c, repo, base, now)
+	return append(append(points, scanning...), secret...), errors.Join(unasked, err, secretErr)
 }
 
 // dependabot renders the Dependabot alert list: a row per alert the walk
@@ -437,7 +447,8 @@ func (sc Security) codeScanning(ctx context.Context, c *ghapi.Client, repo Repo,
 	}
 	total := len(rows)
 	if more {
-		if total, err = codeScanningTotal(ctx, c, repo, total); err != nil {
+		one := fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName)
+		if total, err = alertTotal[scanRow](ctx, c, one, total); err != nil {
 			return points, err
 		}
 	}
@@ -507,19 +518,24 @@ func openAlerts[T any](ctx context.Context, c *ghapi.Client, path string, read [
 	return open, read, nil
 }
 
-// codeScanningTotal is how many alerts the code scanning list holds, for a
-// walk that stopped before its end; read is what it read, and stands when the
-// list will not say.
+// alertTotal is how many alerts a list that pages by number holds, for a
+// walk that stopped before its end, asked at path with per_page=1; read is
+// what it read, and stands when the list will not say.
 //
-// The list pages by number, so a page of one alert declares the total as its
-// last page. Measured on 2026-09-26 on jmrplens/Cloudflare-DNS-Updater:
+// A page of one alert declares the total as its last page. Measured on
+// 2026-09-26 on jmrplens/Cloudflare-DNS-Updater: the code scanning list at
 // per_page=1 answers page=1393 under rel="last", the 1,393 distinct alerts a
-// backfill read, where a sweep had been writing 100. GitHub's 304 carries no
-// Link at all, and the client replays the one its 200 came with, so a total
-// that did not move is read for nothing.
-func codeScanningTotal(ctx context.Context, c *ghapi.Client, repo Repo, read int) (int, error) {
-	var one []scanRow
-	link, _, err := c.GetJSON(ctx, fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName), &one, "")
+// backfill read, where a sweep had been writing 100. The secret scanning list
+// pages the same way: on 2026-12-15 page 2 of a list of one alert at
+// per_page=1 answered rel="last" at page 1. GitHub's 304 carries no Link at
+// all, and the client replays the one its 200 came with, so a total that did
+// not move is read for nothing.
+//
+// T is the type the list's own walk decodes into, so the answer is cached
+// under the same shape it always was.
+func alertTotal[T any](ctx context.Context, c *ghapi.Client, path string, read int) (int, error) {
+	var one []T
+	link, _, err := c.GetJSON(ctx, path, &one, "")
 	if err != nil {
 		if isSkippable(err) {
 			// Past the refusal memory for the reason openAlerts gives.
@@ -567,38 +583,6 @@ func dependabotPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w W
 		if after == "" || len(batch) < 100 {
 			return rows, true, false, nil
 		}
-		if w.past(batch[len(batch)-1].CreatedAt) {
-			break
-		}
-	}
-	return rows, true, true, nil
-}
-
-// codeScanningPages walks a code scanning alert list.
-//
-// It is written out rather than handed to pages() because pages() folds a
-// switched-off feature into an empty result, and that is exactly the
-// distinction wanted here.
-func codeScanningPages(ctx context.Context, c *ghapi.Client, memory *Refusals, w Walk, path string) (rows []scanRow, answered, more bool, err error) {
-	most := w.limit(1)
-	for page := 1; page <= most; page++ {
-		var batch []scanRow
-		if _, _, e := memory.GetJSON(ctx, c, fmt.Sprintf("%s&page=%d", path, page), &batch, ""); e != nil {
-			if isSkippable(e) {
-				return rows, page > 1, page > 1, nil
-			}
-			if isPaginationLimit(e) {
-				return rows, true, false, nil
-			}
-			return nil, false, false, e
-		}
-		rows = append(rows, batch...)
-		if len(batch) < 100 {
-			return rows, true, false, nil
-		}
-		// The list is newest first, so a backfill bounded by date stops here
-		// the way the Dependabot walk does, rather than paying for every page
-		// back to the first scan and discarding what lies past the bound.
 		if w.past(batch[len(batch)-1].CreatedAt) {
 			break
 		}
@@ -737,6 +721,7 @@ func dependabotAlertFields(a *DependabotAlert) map[string]any {
 	}
 	setNonEmpty(f, "summary", a.SecurityAdvisory.Summary)
 	setNonEmpty(f, "vulnerable_range", a.SecurityVulnerability.VulnerableVersionRange)
+	setNonEmpty(f, "version_requirement", a.Dependency.VersionRequirement)
 	setNonEmpty(f, "dismissed_reason", a.DismissedReason)
 	setNonEmpty(f, "dismissed_comment", a.DismissedComment)
 	if a.DismissedBy != nil {

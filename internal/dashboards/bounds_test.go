@@ -211,12 +211,18 @@ var wholeHistoryPanels = map[string]string{
 		"347 three days earlier because every sweep rewrote every open alert to move its age " +
 		"along. The collector no longer writes that age, so these two grow with the alerts " +
 		"rather than with the clock",
+	"Secret scanning alerts": "an alert is dated when it was raised and the table lists every one " +
+		"still open, as Oldest open alerts does, so a window drops exactly the alerts it is for; " +
+		"gh_secret_scanning_alert_item, one row per alert rewritten in place, 1 alert in production " +
+		"on 2026-12-14",
 	"Policy files": "each row is dated at the last commit that touched the path, so a file " +
 		"nobody has touched in a year is outside any window; gh_policy_file, 149 files",
 	"Dependabot ecosystems": "dated at the last commit to dependabot.yml, the same way; " +
 		"gh_dependabot_ecosystem, 45 files",
 	"Sponsorships": "dated the day the sponsorship began, one of them in 2021; " +
 		"gh_sponsorship, 4 files",
+	"Sponsorship activity": "dated when each activity happened, one of them in 2021; " +
+		"gh_sponsors_activity, new in 2.12.0, a handful of rows a year",
 	// The five below joined in 2.11.0. Production's InfluxDB 3 Enterprise
 	// lists no parquet file, so each gives the files its query opened under
 	// EXPLAIN ANALYZE on a 3.12.3 Core loaded with production's rows in time
@@ -236,6 +242,12 @@ var wholeHistoryPanels = map[string]string{
 		"files, the table Oldest open alerts already reads whole",
 	"Scanning alerts resolved": "the same, by severity: 1,297 of 1,636 resolved alerts took over " +
 		"thirty days; gh_code_scanning_alert_item, 1,641 rows in 87 files, the same",
+	// 2.12.0. The table is new, so its size is the bill's: production's bill
+	// named its premium request lines on 2026-12-14.
+	"Premium requests by model": "the history ended when GitHub moved to AI credits on 2026-06-01, " +
+		"so any range of the last months holds none of it; gh_premium_request_usage, at most a " +
+		"row per model and day of the 42 days the bill charged premium requests on, 2025-11-13 " +
+		"to 2026-05-29, written once by a backfill and by no sweep since",
 }
 
 // saysItKeepsItsOwnWindow is how a panel tells the reader that the range

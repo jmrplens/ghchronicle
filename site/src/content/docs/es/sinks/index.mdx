@@ -15,18 +15,18 @@ excepción, y existe porque Prometheus insiste.
 
 ## La comparación
 
-| Almacén                                               | Guarda                                         | Bueno para                                       | Configuración                   |
-| ----------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ------------------------------- |
-| [InfluxDB](/ghchronicle/es/sinks/influxdb/)           | la historia fechada                            | "a qué velocidad fusionábamos en julio"          | `url`, `token`, `org`, `bucket` |
-| [PostgreSQL](/ghchronicle/es/sinks/postgres/)         | la historia fechada, en una base a la que conecta | quien usa Grafana con un Postgres y sin InfluxDB | `dsn`, `batch`                  |
-| [PostgreSQL, a fichero](/ghchronicle/es/sinks/postgres/) | las mismas tablas, como SQL que pasas a psql | una carga que ocurre después, o en otro sitio    | `dialect`, `path`               |
-| [Graphite](/ghchronicle/es/sinks/graphite/)           | la historia fechada                            | un Graphite que ya está ahí                      | `addr`, `prefix`                |
-| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/) | la historia fechada, como documentos           | buscar en todo lo recogido                       | `url`, `prefix`, `api_key`      |
-| [Prometheus](/ghchronicle/es/sinks/prometheus/)       | el valor actual                                | alertas, y un número en una pared                | `listen`, `path`                |
-| [OpenTelemetry](/ghchronicle/es/sinks/otlp/)          | una cosa u otra, según el backend              | un pipeline de collector ya existente            | `endpoint`, `raw`               |
-| [Loki](/ghchronicle/es/sinks/loki/)                   | los eventos, como líneas de log                | "qué pasó, en orden"                             | `url`, `labels`, `max_age`      |
-| [Telegraf](/ghchronicle/es/sinks/telegraf/)           | lo que guarden sus salidas                     | alcanzar todo lo que alcance Telegraf            | `url`                           |
-| [Fichero y stdout](/ghchronicle/es/sinks/file/)       | line protocol o JSON                           | un agente de envío que ya tengas, y un búfer          | `path`, `format`                |
+| Almacén                                                  | Guarda                                            | Bueno para                                       | Configuración                   |
+| -------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| [InfluxDB](/ghchronicle/es/sinks/influxdb/)              | la historia fechada                               | "a qué velocidad fusionábamos en julio"          | `url`, `token`, `org`, `bucket` |
+| [PostgreSQL](/ghchronicle/es/sinks/postgres/)            | la historia fechada, en una base a la que conecta | quien usa Grafana con un Postgres y sin InfluxDB | `dsn`, `batch`                  |
+| [PostgreSQL, a fichero](/ghchronicle/es/sinks/postgres/) | las mismas tablas, como SQL que pasas a psql      | una carga que ocurre después, o en otro sitio    | `dialect`, `path`               |
+| [Graphite](/ghchronicle/es/sinks/graphite/)              | la historia fechada                               | un Graphite que ya está ahí                      | `addr`, `prefix`                |
+| [Elasticsearch](/ghchronicle/es/sinks/elasticsearch/)    | la historia fechada, como documentos              | buscar en todo lo recogido                       | `url`, `prefix`, `api_key`      |
+| [Prometheus](/ghchronicle/es/sinks/prometheus/)          | el valor actual                                   | alertas, y un número en una pared                | `listen`, `path`                |
+| [OpenTelemetry](/ghchronicle/es/sinks/otlp/)             | una cosa u otra, según el backend                 | un pipeline de collector ya existente            | `endpoint`, `raw`               |
+| [Loki](/ghchronicle/es/sinks/loki/)                      | los eventos, como líneas de log                   | "qué pasó, en orden"                             | `url`, `labels`, `max_age`      |
+| [Telegraf](/ghchronicle/es/sinks/telegraf/)              | lo que guarden sus salidas                        | alcanzar todo lo que alcance Telegraf            | `url`                           |
+| [Fichero y stdout](/ghchronicle/es/sinks/file/)          | line protocol o JSON                              | un agente de envío que ya tengas, y un búfer     | `path`, `format`                |
 
 No hay destino para ningún proveedor gestionado concreto, y es deliberado. A un
 backend gestionado se llega por uno de los dos destinos que existen para eso:
@@ -215,7 +215,7 @@ que Loki había guardado.
   />
   <LinkCard
     title="Quieres leer qué pasó"
-    description="Loki convierte veintiséis de las medidas en líneas de log que se leen como frases y llevan detrás cada etiqueta en logfmt."
+    description="Loki convierte veintinueve de las medidas en líneas de log que se leen como frases y llevan detrás cada etiqueta en logfmt."
     href="/ghchronicle/es/sinks/loki/"
   />
   <LinkCard

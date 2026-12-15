@@ -46,7 +46,7 @@ func TestIdentityHoldsEveryMeasurementACollectorWrites(t *testing.T) {
 }
 
 // TestNamedIsEveryMeasurementWithARepositoryName holds the list a rename is
-// looked for in to what it says, counted from the file: the 85 measurements
+// looked for in to what it says, counted from the file: the 89 measurements
 // that carry full_name, the four that 2.11.0's first list lacked among them.
 func TestNamedIsEveryMeasurementWithARepositoryName(t *testing.T) {
 	t.Parallel()

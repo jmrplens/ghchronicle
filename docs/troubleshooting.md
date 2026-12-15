@@ -8,6 +8,19 @@ Source: <https://docs.jmrp.io/ghchronicle/reference/troubleshooting/>
 
 ## Things that look like errors and are not
 
+**`targets.user names X, which GitHub now calls Y (id N); set targets.user: Y`.**
+The configured account was renamed, and the run follows it by its id: it
+collects under the new login and warns at every start until the setting says
+it. `-migrate` removes the rows both logins hold. See [a renamed
+account](https://docs.jmrp.io/ghchronicle/configuration/targets/#a-renamed-account).
+
+**`account renamed: rows read from now on carry the new login`.** Another
+account a row names, a stargazer, an author, a reviewer, renamed itself, which
+the id beside its login says. Since 2.12.0 the login is a field, so nothing is
+doubled in a store that holds this release's shape: a row already stored keeps
+the old login until a pass reads the item again. Said once a process, with the
+id, both logins and the measurement.
+
 **`not available (403)` or `(404)`.** The feature is switched off for that
 repository, or the token cannot see it. Dependabot, code scanning, discussions
 and the dependency graph all answer this way when disabled. The collector
@@ -35,10 +48,11 @@ In a `collector failed` line of the `deps` family it is an SBOM report GitHub
 had not built after fifteen seconds. Nothing is lost: the family's next pass
 asks for the same report, and the repository's change rows wait with it.
 
-Two of the `stats/*` endpoints never answer. On a personal account
-`stats/code_frequency` and `stats/contributors` return 202 with an empty body
-indefinitely, which is why this project does not call them: the lines added and
-removed come from the commits collector instead.
+Two of the `stats/*` endpoints are never asked, so they never appear here.
+`stats/code_frequency` and `stats/contributors` returned 202 with an empty body
+on every ask in September 2026, and answer 200 since once a 202 has started the
+computation (measured on 2026-12-14); either way the lines added and removed
+come from the commits collector, per commit.
 
 **`pagination is limited for this resource` (422).** The end of an activity
 feed, not a failure. GitHub serves three pages of the event feed and refuses
@@ -105,6 +119,21 @@ behind another one, which the log names under `waiting` in
 ## Things that are errors
 
 **`github.token is empty and GITHUB_TOKEN is unset`.** Exactly what it says.
+
+**`targets.user X is now account M, not N whose history this state file
+holds`.** GitHub gave the configured login to another account: the account
+whose history the state file and the stores hold renamed it, and somebody took
+the old login. `GET /user/N` answers the login account N has now; set
+`targets.user` to it. To collect the new holder of the login instead, start
+from another state file and other stores. The same for `targets.orgs`, with
+`GET /organizations/N`. See [a renamed
+account](https://docs.jmrp.io/ghchronicle/configuration/targets/#a-renamed-account).
+
+**`targets.user X is no account GitHub knows`.** The configured login answers
+nothing and the state file holds no id for it, which a new state file never
+does, nor one 2.11.0 or earlier wrote, and the Action's is new unless it is
+restored with `actions/cache`: a renamed account keeps no redirect from its old
+login. `GET /user/{id}` with the account's id names its login now.
 
 **`every.families.<name>: unknown collector`.** The name is not a family. The
 message lists the thirty-six that exist, in one parenthesis after the colon.
@@ -228,17 +257,27 @@ one that counts issues.
 **Artifact storage looks too small.** Compare `walked` against `count` in
 `gh_artifact_total`. When they disagree the live size is a floor: the repository
 has more artifacts than the page cap walked, or a page of the listing failed on
-that sweep and the row was written from the pages before it. It can also be
-smaller than expected for a second reason: `count` is GitHub's total and
-includes the artifacts it has already expired, while the size is over the live
-ones alone, which `live_count` counts.
+that sweep and the row was written from the pages before it. Rows from before
+2026-09-25, and GitHub Enterprise Server if it still lists them, have a second
+reason: `count` is GitHub's total and there included the artifacts it had
+already expired, while the size is over the live ones alone, which `live_count`
+counts. Since that day github.com lists an artifact only until it deletes it,
+and `count` fell to what it still holds.
 
 **A panel answers with a schema error rather than No data.** InfluxDB 3 creates
 a column the first time a row carries it, so a query naming one that no row has
 written fails at planning. A release that adds a field does that to an existing
 database until the family that writes it has swept once: `gh_fork.seconds_to_push`
 and `gh_artifact_total.live_count` were two, which the Forks and "Artifact
-storage counted" panels name, and the `forks` family runs every twelve hours. A
+storage counted" panels name, and the `forks` family runs every twelve hours.
+`gh_fork.listed`, which every fork panel names since 2.12.0, is the exception:
+while a repository with forks has no fork list in the state file the family is
+due at once and starts before any other slow family waiting its turn, so the
+first sweep after the upgrade writes it. Only where some repository collected
+still has a fork, though: on an account whose every fork was deleted before
+2.12.0 no fork row is written again, the column never exists, and the fork
+panels are refused in InfluxDB 3 and PostgreSQL until somebody forks one of its
+repositories. A
 release that adds a measurement a panel joins does the same to the whole panel,
 in PostgreSQL as well, where the table rather than the column is missing: the
 "Work elsewhere" table joins `gh_upstream_repo` for each repository's stars, and
@@ -303,28 +342,42 @@ log:
 
 A family that is not due yet simply does not appear.
 
-> **Deleting the state file costs quota, and eight things more**
+> **Deleting the state file costs quota, and fourteen things more**
 >
-> It remembers fifteen things, and seven of them cost only quota when they go:
-> what is collected again is keyed by measurement, tags and timestamp and
+> It remembers twenty-two things, and eight of them cost only quota when they
+> go: what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
 > repositories that only an inbox thread since gone had named, and the fixes
-> whose merge is read upstream once the advisory's fork is deleted. `commit_head`
-> holds which commits were written: without it the last thirty days are written
-> again, and one whose branch, author or signature changed gets a second row.
-> `stores` is what the file records of each store, a refill a migration still
-> owes among it, and without it nothing reads that history back until a
-> `-backfill -families` does. `open_alerts` holds the Dependabot alerts last
-> seen open: one GitHub withdraws while the file is gone is never asked about by
-> number, and its row stays open. `repo_ids` and `renames` are each
-> repository's id and the renames found: a repository renamed while the file
-> is gone is read as a new one under its new name, and an `exclude` entry
-> naming its old name no longer excludes it. `held_runs` are the runs waiting
-> for approval and the failures waiting for their job listing: one approved or
-> closed while the file is gone gets no row. See
-> [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
-> quota and nothing more: see [the cache beside
+> whose merge is read upstream once the advisory's fork is deleted.
+> `commit_head` holds which commits were written: without it the last thirty
+> days are written again, and one whose signature changed gets a second row, as
+> does one whose branch or author changed in a store still in the shape before
+> 2.12.0 (Graphite and InfluxDB 2 for good, any other until `-migrate -yes`
+> reshapes it). `stores` is what the file records of each store, a refill a
+> migration still owes among it, and without it nothing reads that history back
+> until a `-backfill -families` does. `open_alerts` holds the Dependabot alerts
+> last seen open: one GitHub withdraws while the file is gone is never asked
+> about by number, and its row stays open. `repo_ids` and `renames` are each
+> repository's id and the renames found: a repository renamed while the file is
+> gone is read as a new one under its new name, and an `exclude` entry naming
+> its old name no longer excludes it. `held_runs` are the runs waiting for
+> approval and the failures waiting for their job listing: one approved or
+> closed while the file is gone gets no row. `fork_lists` holds the forks last
+> listed of each repository: one deleted while the file is gone is never written
+> gone, and the fork panels keep counting it. `package_tags` holds the container
+> versions written with a tag: one whose tags all leave it, or that is deleted,
+> while the file is gone keeps on its row the tags it last carried.
+> `accepted_answers` are the accepted discussion answers last listed: one whose
+> acceptance is taken back while the file is gone, once older than the newest
+> hundred comments, stays an answer in the stores. `account_ids` is the id of
+> each configured login: without it a login GitHub renamed meanwhile refuses the
+> start rather than being followed, and one it gave another account is not
+> caught. `accounts_seen` is every other account rows named, by id, and costs
+> only the warning of a rename. `account_renames` is the configured account's
+> renames: without them the rows both logins hold stay until removed by hand.
+> See [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file
+> beside it costs quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 
 ## Why does Loki drop entries?

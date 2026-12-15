@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
@@ -17,6 +18,21 @@ import (
 type Mover interface {
 	// Move moves the item's measurement in the store, or says why not.
 	Move(ctx context.Context, it Item) (Outcome, error)
+}
+
+// Reshaper is an Applier that can rewrite a store's rows in the shape a
+// Reshape entry gives them. Only a Reshaper applies a Reshape entry: any
+// other way of bringing a store along clears the measurement and reads it
+// again, which loses what GitHub no longer serves.
+type Reshaper interface {
+	// Reshape rewrites the item's measurement in the store, or says why not.
+	Reshape(ctx context.Context, it Item) (Outcome, error)
+}
+
+// Reshape is the instructions again: Telegraf's store is rewritten by
+// whoever runs it, and applying the entry is their word that it was.
+func (Instructions) Reshape(_ context.Context, it Item) (Outcome, error) {
+	return Outcome{Did: it.Action, Commands: it.Commands}, nil
 }
 
 // Move is the instructions again: Telegraf's store is moved by whoever runs
@@ -56,16 +72,25 @@ func Instants(p Plan, state *run.State) map[string]map[string]bool {
 	return out
 }
 
-// Undecided is, by the sink's name, the measurements of an Instant entry a
-// store neither answered about at this start nor has a record of: what
-// Instants cannot say it was moved or not.
+// Undecided is, by the sink's name, the measurements of an Instant or a
+// Reshape entry a store neither answered about at this start nor has a
+// record of: what Instants cannot say it was moved or not, and Shapes which
+// shape it holds.
 func Undecided(p Plan, state *run.State) map[string][]string {
 	out := map[string][]string{}
 	for _, st := range p.Stores {
 		if st.Quiet != "" {
 			continue
 		}
-		if _, open := instantsOf(st, recordOf(st, state)); len(open) > 0 {
+		rec := recordOf(st, state)
+		_, open := instantsOf(st, rec)
+		_, unshaped := shapesOf(st, rec)
+		for _, m := range unshaped {
+			if !slices.Contains(open, m) {
+				open = append(open, m)
+			}
+		}
+		if len(open) > 0 {
 			out[st.Name] = open
 		}
 	}
@@ -87,13 +112,16 @@ func Unanswered(p Plan, state *run.State) map[string]error {
 }
 
 // AskInstants asks one store again what the plan asks it about each Instant
-// entry, and nothing else, and answers as Instants does for that store: for a
-// store held back because it did not answer at the start. The answer is an
-// error while it still does not answer, or does not say.
+// and Reshape entry, and nothing else, and answers as Instants and Shapes do
+// for that store: for a store held back because it did not answer at the
+// start. The answer is an error while it still does not answer, or does not
+// say.
 //
 // in.State is the record it reads; a store is held only when no record
-// settles its moves, so an empty one answers the same.
-func (in *Input) AskInstants(ctx context.Context, name string) (map[string]bool, error) {
+// settles its moves and reshapes, so an empty one answers the same.
+func (in *Input) AskInstants(ctx context.Context, name string) (moved map[string]bool,
+	old map[string]map[string]string, err error,
+) {
 	inspectors := in.Inspectors
 	if inspectors == nil {
 		inspectors = teardown.Inspectors(in.Config)
@@ -109,27 +137,35 @@ func (in *Input) AskInstants(ctx context.Context, name string) (map[string]bool,
 			continue
 		}
 		if st.reach == untouched {
-			return nil, fmt.Errorf("%s keeps nothing a move concerns: %s", name, st.quiet)
+			return nil, nil, fmt.Errorf("%s keeps nothing a move concerns: %s", name, st.quiet)
 		}
 		sp := StorePlan{Name: st.name, Destination: st.destination}
-		switch server, err := describe(ctx, st, asker); {
-		case err != nil:
-			sp.Err = err
+		switch server, describeErr := describe(ctx, st, asker); {
+		case describeErr != nil:
+			sp.Err = describeErr
 		default:
+			sp.Server = server
 			for _, m := range Registry {
-				if m.Kind == Instant {
+				if m.Kind == Instant || m.Kind == Reshape {
 					sp.Items = append(sp.Items, in.item(ctx, st, asker, server, m))
 				}
 			}
 		}
-		moved, open := instantsOf(sp, recordOf(sp, in.State))
+		rec := recordOf(sp, in.State)
+		var open []string
+		moved, open = instantsOf(sp, rec)
 		if len(open) > 0 {
-			return nil, fmt.Errorf("%s did not say whether it holds %s on the second: %w", name,
+			return nil, nil, fmt.Errorf("%s did not say whether it holds %s on the second: %w", name,
 				strings.Join(open, " and "), unanswered(sp))
 		}
-		return moved, nil
+		old, open = shapesOf(sp, rec)
+		if len(open) > 0 {
+			return nil, nil, fmt.Errorf("%s did not say which shape it holds %s in: %w", name,
+				strings.Join(open, " and "), unanswered(sp))
+		}
+		return moved, old, nil
 	}
-	return nil, fmt.Errorf("no store %s is configured", name)
+	return nil, nil, fmt.Errorf("no store %s is configured", name)
 }
 
 // describe is the server a store that can be asked says it is, as plan asks.
@@ -144,7 +180,7 @@ func describe(ctx context.Context, st store, asker teardown.Inspector) (string, 
 }
 
 // unanswered is why a store did not answer: its own error, or the evidence of
-// the first Instant entry it did not answer about.
+// the first Instant or Reshape entry it did not answer about.
 func unanswered(sp StorePlan) error {
 	if sp.Err != nil {
 		return sp.Err
@@ -219,8 +255,9 @@ func settledOn(rec *run.StoreRecord, id string) bool {
 }
 
 // settledFor says the plan found the store holds nothing an entry would
-// change, that the change was applied there, or that a move set the table
-// aside and is writing it back, which leaves only rows at their own instants.
+// change, that the change was applied there, or that a move or a reshape set
+// the table aside and is writing it back, which leaves only rows at their own
+// instants, or in the new shape.
 func settledFor(items []Item, id string) bool {
 	for _, it := range items {
 		if it.Migration.ID == id {

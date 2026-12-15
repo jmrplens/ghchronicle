@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -62,15 +63,15 @@ func (f *fakeStore) Superseded(_ context.Context, m string) ([]teardown.Row, err
 	return f.superseded[m], f.supersededErr
 }
 
-func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, from, to string) (fromRows, toRows []teardown.Row,
-	held int, err error,
+func (f *fakeStore) Doubled(_ context.Context, m string, tags []string, n teardown.Naming) (fromRows,
+	toRows []teardown.Row, held int, err error,
 ) {
 	f.doubledAsked = append(f.doubledAsked, m)
 	if f.doubledErr != nil {
 		return nil, nil, 0, f.doubledErr
 	}
-	fromRows, toRows, err = doubledOf(f.doubled[m][from], f.doubled[m][to], tags)
-	return fromRows, toRows, len(f.doubled[m][from]), err
+	fromRows, toRows, err = doubledOf(f.doubled[m][n.From], f.doubled[m][n.To], tags, n)
+	return fromRows, toRows, len(f.doubled[m][n.From]), err
 }
 
 func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.RenamedID, error) {
@@ -80,21 +81,23 @@ func (f *fakeStore) Renamed(_ context.Context, since time.Time) ([]teardown.Rena
 
 // doubledOf is what a store's Doubled answers: the rows under each name
 // whose instant and every other tag the other name also holds.
-func doubledOf(fromAll, toAll []teardown.Row, tags []string) (fromRows, toRows []teardown.Row, err error) {
+func doubledOf(fromAll, toAll []teardown.Row, tags []string, n teardown.Naming) (fromRows, toRows []teardown.Row,
+	err error,
+) {
 	fromKeys, toKeys := map[string]bool{}, map[string]bool{}
 	for _, r := range fromAll {
-		fromKeys[renameKey(r, tags)] = true
+		fromKeys[n.Key(r, tags)] = true
 	}
 	for _, r := range toAll {
-		toKeys[renameKey(r, tags)] = true
+		toKeys[n.Key(r, tags)] = true
 	}
 	for _, r := range fromAll {
-		if toKeys[renameKey(r, tags)] {
+		if toKeys[n.Key(r, tags)] {
 			fromRows = append(fromRows, r)
 		}
 	}
 	for _, r := range toAll {
-		if fromKeys[renameKey(r, tags)] {
+		if fromKeys[n.Key(r, tags)] {
 			toRows = append(toRows, r)
 		}
 	}
@@ -247,25 +250,31 @@ func itemOf(t *testing.T, p Plan, storeName, id string) Item {
 }
 
 const (
-	comments   = "2.6.1/gh_discussion_comment/is_answer"
-	dependabot = "1.0.0/gh_dependabot_alert_item/state"
-	scanning   = "1.0.0/gh_code_scanning_alert_item/state"
-	caches     = "2.6.0/gh_actions_cache_entry/sum"
-	alerts     = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
-	rulesets   = "2.10.0/gh_ruleset_version/ruleset"
-	stars      = "2.10.0/gh_star_given/language"
-	jobsMoved  = "2.10.0/gh_workflow_job/instant"
-	runsMoved  = "2.10.0/gh_workflow_run/instant"
-	runsPruned = "2.11.0/gh_workflow_run/superseded"
+	comments     = "2.6.1/gh_discussion_comment/is_answer"
+	dependabot   = "1.0.0/gh_dependabot_alert_item/state"
+	scanning     = "1.0.0/gh_code_scanning_alert_item/state"
+	caches       = "2.6.0/gh_actions_cache_entry/sum"
+	alerts       = "2.9.0/gh_dependabot_alert_item/severity_relationship_scope"
+	rulesets     = "2.10.0/gh_ruleset_version/ruleset"
+	stars        = "2.10.0/gh_star_given/language"
+	jobsMoved    = "2.10.0/gh_workflow_job/instant"
+	runsMoved    = "2.10.0/gh_workflow_run/instant"
+	reviewsMoved = "2.12.0/gh_pull_request_review/instant"
+	runsPruned   = "2.11.0/gh_workflow_run/superseded"
+	daysShaped   = "2.12.0/gh_contribution_day_repo/private"
+	milestones   = "2.12.0/gh_milestone/state"
+	versions     = "2.12.0/gh_package_version/tag_visibility"
 )
 
 // TestAFreshInstallHasNothingToMigrate is every Action run and every first
 // start: stores this release created, or none yet, and a state file with no
 // history. Nothing is pending in a store that can be asked. The move of runs
-// and jobs, and the prune of runs, stay pending in the SQL file and Telegraf,
-// which cannot be asked:
+// and jobs, the prune of runs and the reshapes of the commits, the commit
+// days and the milestones stay pending in the SQL file and Telegraf, which
+// cannot be asked:
 // a new state file and a new file say nothing of the store they are replayed
-// into or feed, and the Action starts every run on both.
+// into or feed, and the Action starts every run on both. Graphite keeps the
+// old shape of a reshape for good, which the plan only notes.
 func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -284,17 +293,8 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	p := Make(t.Context(), in)
 	for _, st := range p.Stores {
 		for _, it := range st.Items {
-			blind := (it.Migration.Kind == Instant || it.Migration.Kind == Prune) && (st.Name == "sql" || st.Name == "telegraf")
-			byYes := movedOnlyByYes
-			if it.Migration.Kind == Prune {
-				byYes = prunedOnlyByYes
-			}
-			switch {
-			case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
-				t.Errorf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
-					"somebody's word", it.Migration.ID, st.Name, it.Status, it.Evidence)
-			case !blind && it.Status != NotNeeded:
-				t.Errorf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, st.Name, it.Status, it.Evidence)
+			if problem := freshProblem(st.Name, it); problem != "" {
+				t.Error(problem)
 			}
 		}
 	}
@@ -305,9 +305,33 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "6 pending. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "44 pending, 18 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
+}
+
+// freshProblem is what is wrong with one item of a fresh install's plan in a
+// store, or nothing: a move, a prune and a reshape are pending by somebody's
+// word in the SQL file and Telegraf, which cannot be asked, a reshape is a
+// note in Graphite, which keeps the old shape, and every other item is not
+// needed.
+func freshProblem(store string, it Item) string {
+	kind := it.Migration.Kind
+	blind := (kind == Instant || kind == Prune || kind == Reshape) && (store == "sql" || store == "telegraf")
+	byYes := map[Kind]string{Instant: movedOnlyByYes, Prune: prunedOnlyByYes, Reshape: reshapedOnlyByYes}[kind]
+	switch {
+	case kind == Reshape && store == "graphite":
+		if it.Status != Noted {
+			return fmt.Sprintf("%s in graphite is %s (%s) on a fresh install, want a note: it keeps the old shape",
+				it.Migration.ID, it.Status, it.Evidence)
+		}
+	case blind && (it.Status != Pending || !slices.Contains(it.Unsafe, byYes)):
+		return fmt.Sprintf("%s in %s, which cannot be asked, is %s (%s) on a fresh install, want pending by "+
+			"somebody's word", it.Migration.ID, store, it.Status, it.Evidence)
+	case !blind && it.Status != NotNeeded:
+		return fmt.Sprintf("%s in %s is %s (%s) on a fresh install", it.Migration.ID, store, it.Status, it.Evidence)
+	}
+	return ""
 }
 
 // TestTheAlertsOfTwoEightAreBroughtAlong is the store 2.8.1 left: the
@@ -520,6 +544,32 @@ func TestAStoreSharedWithAnotherCollectorIsNotSafe(t *testing.T) {
 	scan := itemOf(t, Make(t.Context(), in), "influxdb", scanning)
 	if scan.Safe || !strings.Contains(strings.Join(scan.Unsafe, " "), "repository list could not be read") {
 		t.Errorf("owners compared with no repository list: safe %v, %v", scan.Safe, scan.Unsafe)
+	}
+}
+
+// TestAnOrganizationsUserValueIsThisConfigurations: the profile family
+// writes an organization's packages and versions with `user` naming the
+// organization, so rows under a configured organization's login are this
+// configuration's own and the store is not shared with anybody; a login
+// nobody configured still is somebody else's.
+func TestAnOrganizationsUserValueIsThisConfigurations(t *testing.T) {
+	t.Parallel()
+	in := upgradeInput(t, oldShape(), oldShape(), nil, "octocat", "octo-org")
+	in.Config.Targets.Orgs = []string{"octo-org"}
+	if err := in.Config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if mine, known := in.accountsOf(t.Context(), "user"); !known || !slices.Equal(mine, []string{"octocat", "octo-org"}) {
+		t.Errorf("the user values of this configuration are %v (known %v), want the account and its organization", mine, known)
+	}
+	it := itemOf(t, Make(t.Context(), in), "postgres", comments)
+	if it.Status != Pending || !it.AccountsChecked || len(it.Others) > 0 {
+		t.Errorf("rows under the configured organization: %s, checked %v, others %v", it.Status, it.AccountsChecked, it.Others)
+	}
+	in.Config.Targets.Orgs = []string{"acme"}
+	it = itemOf(t, Make(t.Context(), in), "postgres", comments)
+	if it.Safe || !slices.Equal(it.Others, []string{"octo-org"}) {
+		t.Errorf("rows under an organization nobody configured: safe %v, others %v", it.Safe, it.Others)
 	}
 }
 

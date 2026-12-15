@@ -37,9 +37,10 @@ func TestEveryStoreThatKeepsACopyMovesPrunesAndIsAsked(t *testing.T) {
 	clearers := Clearers(cfg)
 	want := []string{"elasticsearch", "influxdb", "postgres"}
 	for name, got := range map[string][]string{
-		"Movers":  slices.Sorted(maps.Keys(Movers(clearers))),
-		"Pruners": slices.Sorted(maps.Keys(Pruners(clearers))),
-		"Finders": slices.Sorted(maps.Keys(Finders(clearers))),
+		"Movers":    slices.Sorted(maps.Keys(Movers(clearers))),
+		"Pruners":   slices.Sorted(maps.Keys(Pruners(clearers))),
+		"Finders":   slices.Sorted(maps.Keys(Finders(clearers))),
+		"Reshapers": slices.Sorted(maps.Keys(Reshapers(clearers))),
 	} {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)
@@ -126,14 +127,14 @@ func TestThePostgresFinderRefusesBeforeConnecting(t *testing.T) {
 	if _, err := p.Superseded(t.Context(), "gh_artifact"); err == nil || !strings.Contains(err.Error(), "only gh_workflow_run") {
 		t.Errorf("Superseded of gh_artifact = %v, want it refused before connecting", err)
 	}
-	if _, _, _, err := p.Doubled(t.Context(), "artifact", artifactTags, "o/old", "o/new"); err == nil ||
+	if _, _, _, err := p.Doubled(t.Context(), "artifact", artifactTags, RepoNaming("o/old", "o/new")); err == nil ||
 		strings.Contains(err.Error(), "127.0.0.1") {
 		t.Errorf("Doubled of a table that is not ours = %v, want it refused before connecting", err)
 	}
 	if rows, err := p.Superseded(t.Context(), "gh_workflow_run"); err == nil {
 		t.Errorf("Superseded of a database that cannot be reached = %v, want a failure", rows)
 	}
-	if from, _, _, err := p.Doubled(t.Context(), "gh_artifact", artifactTags, "o/old", "o/new"); err == nil {
+	if from, _, _, err := p.Doubled(t.Context(), "gh_artifact", artifactTags, RepoNaming("o/old", "o/new")); err == nil {
 		t.Errorf("Doubled of a database that cannot be reached = %v, want a failure", from)
 	}
 	if renamed, err := p.Renamed(t.Context(), time.Time{}); err == nil {

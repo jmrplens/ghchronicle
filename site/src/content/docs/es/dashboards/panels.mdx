@@ -1,12 +1,12 @@
 ---
 title: Qué muestran
-description: Las diecisiete secciones y sus ciento sesenta y seis paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
+description: Las diecisiete secciones y sus ciento setenta y siete paneles, una captura de cada una, y qué cambia cuando el almacén no puede responder.
 searchTitle: Qué muestran los dashboards de métricas de GitHub
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento sesenta y seis paneles, en los mismos sitios y con los mismos títulos sea cual
+Un dashboard, renderizado una vez por almacén. Diecisiete secciones, ciento setenta y siete paneles, en los mismos sitios y con los mismos títulos sea cual
 sea la base de datos elegida. Abajo hay una captura por sección, en el orden en
 que el dashboard las coloca.
 
@@ -187,7 +187,7 @@ fila por repositorio con su vida entera: pull requests fusionadas y revisadas al
 commits totales, issues abiertas, lo fusionado en repositorios ajenos y en
 cuántos hilos se comentó allí.
 
-![La sección Lifetime: un grupo de tarjetas con 1,18 mil pull requests fusionadas, 386 revisadas, 6,68 mil commits, 148 issues abiertas, 27 fusionadas fuera y 96 comentarios fuera; la tabla de todos los repositorios de siempre con commits, fusionadas, issues, releases, estrellas, ramas y etiquetas; y debajo los repositorios creados, el único repositorio archivado y las ejecuciones de workflow de siempre como una barra por repositorio](../../../../assets/dashboards/lifetime.png)
+![La sección Lifetime: un grupo de tarjetas con 1,18 mil pull requests fusionadas, 386 revisadas, 6,68 mil commits, 148 issues abiertas, 27 fusionadas fuera y 96 comentarios fuera; la tabla de todos los repositorios de siempre con commits, fusionadas, issues, releases, estrellas, ramas y etiquetas; y debajo los repositorios creados, el único repositorio archivado y una barra de ejecuciones de workflow por repositorio](../../../../assets/dashboards/lifetime.png)
 
 La última tarjeta cuenta hilos y no comentarios, cada issue o pull request una
 vez por muchos comentarios que dejara la cuenta en ella, y solo en repositorios
@@ -235,8 +235,13 @@ no archivado.
 
 Debajo de la tabla, los repositorios creados y los archivados, cada uno con la
 fecha en que ocurrió y no la de la pasada que lo vio, y las ejecuciones de
-workflow que ha tenido cada repositorio, del total del propio listado de
-ejecuciones.
+workflow que GitHub aún guarda de cada repositorio, del total del propio
+listado de ejecuciones, que desde octubre de 2026 ya no son todas las de
+siempre: el 2026-10-11 cayó el de todos los repositorios, uno de 4.527 a 19, y
+de las ejecuciones anteriores a ese día GitHub lista solo la más reciente de
+cada workflow, sin que se sepa por qué. Las ejecuciones que guardan los almacenes
+sobreviven a las de GitHub y son las filas `gh_workflow_run` de Continuous
+integration.
 
 Lee `gh_account_total`, `gh_repo_total`, `gh_repo_created`,
 `gh_repo_archived` y `gh_workflow_run_total`.
@@ -288,6 +293,10 @@ ella, así que también puede quedar por encima: solo un backfill que llegue has
 su día rebaja ese día, y solo mientras el día conserve otra estrella. Recent
 stars nombra a personas, así que lee `gh_star`, y un repositorio cuya lista está
 oculta tiene sus estrellas en los dos paneles de encima y ningún nombre ahí.
+Dos estrellas dadas a un repositorio en el mismo segundo son una fila que nombra
+a las dos, como dos forks de un segundo en la tabla Forks: desde la 2.12.0 el
+stargazer y el dueño del fork son campos, y una fila guardada no lleva ningún id
+que pudiera darle a cada una su propio instante.
 Prometheus sigue contando Stars gained y Recent stars desde la lista de
 stargazers, así que solo donde el token puede leerla, mientras que su Stars over
 time es el número actual de cada repositorio; en Graphite y Elasticsearch la
@@ -300,8 +309,16 @@ repositorios recogidos y 79 de los 17 archivados.
 Los forks en el tiempo son también un recuento acumulado en InfluxDB y
 PostgreSQL, desde `gh_fork`, cada fork con la fecha en que se hizo, así que
 también se remontan más allá del día en que arrancó el colector en vez de
-empezar en la primera instantánea. Los otros tres dibujan el número de forks
-que leyó cada pasada, desde el día en que arrancó el colector o el exportador. Las dos
+empezar en la primera instantánea. Cuenta los forks que cuenta GitHub, sumando
+`forks`, que vale 1 en un fork listado y sin `hidden` y que una fila de dos
+forks de un segundo suma: un fork borrado después, o uno de una
+cuenta que GitHub oculta, conserva su fila y sale de la curva, que puede quedar
+uno o dos por debajo de la cuenta de GitHub, porque esa cuenta también forks que
+ninguna lista enseña. Antes de la 2.12.0 contaba cada fila de fork escrita, 22
+por encima de las cuentas de GitHub en seis repositorios el 2026-12-14. Forks
+gained over time y la tabla Forks cuentan los mismos forks. Los otros tres
+dibujan el número de forks que leyó cada pasada, desde el día en que arrancó el
+colector o el exportador. Las dos
 curvas se dibujan hasta los dos bordes del rango: un recuento acumulado sobre
 filas fechadas solo tiene punto donde hay fila, así que una curva de forks sobre
 un mes tranquilo era una línea del primer fork al último y nada a los lados, lo
@@ -388,6 +405,13 @@ de arriba dentro del bucket de cada repositorio, así que guarda los que llevan
 más tiempo abiertos en cada uno y la tabla los corta a veinticinco; antes de
 2.6.1 guardaba los veinticinco de cada repositorio con más filas, que en un
 repositorio con más elementos abiertos podían ser cualesquiera.
+En los dashboards de InfluxDB, PostgreSQL y Elasticsearch, "Open issues the
+longest" muestra además el estado de cada issue entre los estados de issue de
+su repositorio (Backlog, In progress), según su fila más reciente, porque GitHub
+no guarda historia de un estado; la celda queda vacía en una fila que escribió
+una versión anterior a 2.12.0. Graphite, que no guarda texto junto a un número,
+no tiene columna Status, y Prometheus, que no guarda ninguna issue suelta, no
+tiene esa tabla.
 
 ![La sección Pull requests and issues: un grupo de tarjetas con 467 pull requests fusionadas, 10,3 horas hasta fusionar, 9,81 horas hasta la primera revisión, 137 issues cerradas, 1,75 días hasta cerrar una y 75 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por review-bot con 209 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
 
@@ -572,13 +596,17 @@ Prometheus no guarda ninguno de los dos.
 
 "Artifact storage counted" existe porque el total es un suelo. GitHub dice cuántos artefactos tiene un repositorio, el colector anota
 cuántos recorrió de verdad, y cuando el segundo es menor el tamaño vivo se queda
-corto: en un repositorio de aquí, por un factor de cincuenta y seis. El
+corto: en un repositorio de aquí, por un factor de cincuenta y seis antes de
+finales de septiembre de 2026, y el 2026-12-14 el recorrido de otro aún se
+paraba en 500 de los 12.483 artefactos que guarda. El
 recorrido de una pasada se para en cinco páginas, quinientos artefactos, y
 cualquier recorrido se para antes cuando falla una página del listado y la
 pasada se queda con lo que había leído, así que cualquiera de las dos cosas
 puede dejarlo corto. Lleva una tercera cuenta, los artefactos vivos entre los
-recorridos, porque el total del propio GitHub incluye los que ya ha caducado y
-el tamaño no. Las cuentas salen de la fila más reciente de cada repositorio, la
+recorridos, porque antes de finales de septiembre de 2026 el total del propio
+GitHub incluía los que ya había caducado y el tamaño no; desde entonces los dos
+coinciden en github.com, salvo un artefacto leído entre su caducidad y su
+borrado, y la serie declarada se corta ahí. Las cuentas salen de la fila más reciente de cada repositorio, la
 misma que lee la tarjeta, así que un recorrido más completo antes dentro del
 rango no puede tapar uno corto. La tarjeta del principio de la sección se llama
 por aquello sobre lo que está, y todo panel que enseña el tamaño enseña esas
@@ -592,7 +620,8 @@ archivado y de fork, `gh_repo`.
 
 Commits, líneas añadidas y eliminadas, la proporción de commits firmados, líneas
 cambiadas en el tiempo, actividad del repositorio por tipo, commits por autor y
-por firma, y los force push con quién los hizo y en qué rama.
+por firma, los force push con quién los hizo y en qué rama, y quién más
+contribuyó.
 
 ![La sección Code: un grupo de tarjetas con 752 commits, 49,0 mil líneas añadidas, 20,0 mil eliminadas y un 55,6 por ciento firmados en los últimos 90 días; líneas añadidas y eliminadas por día; actividad del repositorio por tipo; la tabla de commits por autor; commits por firma; la tabla de force push; commits por día según el estado de la puerta de CI; la tabla de checks que no son de Actions; y la tabla de commits que quedan detrás de una rama en rojo](../../../../assets/dashboards/code.png)
 
@@ -600,10 +629,24 @@ por firma, y los force push con quién los hizo y en qué rama.
 de una firma que no se pudo verificar. Son hechos distintos y el gráfico de
 barras los mantiene separados.
 
+"Commits by author" agrupa por `commit_author`, la cuenta con la que GitHub
+asoció el correo del commit la última vez que se leyó, o el nombre que guardó
+git cuando no lo asoció con ninguna, así que un commit que GitHub deja de
+asociar pasa de una fila a otra en vez de contar en las dos. Graphite guarda el
+autor en la ruta, como antes de 2.12.0, y cuenta ese commit con los dos. Hasta
+que `-migrate -yes` reforma un almacén, InfluxDB 3 y PostgreSQL leen el autor de
+una fila escrita antes de actualizar de su etiqueta antigua, y Elasticsearch deja
+esa fila fuera de la tabla.
+
 Los tres últimos paneles van de la puerta, no del código. "Commits by
 gate state" no dice lo mismo que una ejecución fallida: una ejecución dice que
 falló un job, el rollup dice que el commit salió en rojo, y en la cuenta medida
-veintisiete de cincuenta commits de la rama principal salieron así. "Checks that
+veintisiete de cincuenta commits de la rama principal salieron así. GitHub
+olvida las comprobaciones de los commits más antiguos, así que un commit de más
+de un mes que contesta sin ellas no lleva puerta, y el gráfico lo dibuja como
+`unknown` en InfluxDB y PostgreSQL donde ningún almacén guardaba antes su
+puerta, y en Elasticsearch, que pierde la que guardaba; Prometheus y Graphite lo
+dejan fuera. "Checks that
 are not Actions" guarda lo que las dos secciones anteriores no ven, el servicio
 de calidad de código y el bot de dependencias. Y "Commits behind a red branch"
 une los commits y las ejecuciones por el hash del commit, que es el único panel
@@ -614,6 +657,18 @@ omitida o a la espera de aprobación, y no como un fallo que no ejecutó ningún
 job, o se canceló con un job fallido dentro. Una ejecución cuenta una vez
 por muchas veces que se relance. Cada fila abre el commit, y su enlace Run y su
 número de ejecución son los de la ejecución fallida más reciente.
+
+"Outside contributors" es quién más escribió los repositorios de la cuenta,
+según la propia lista de contribuidores de GitHub: los commits de cada cuenta en
+la rama por defecto en toda la vida del repositorio, en la lectura diaria más
+reciente de cada repositorio dentro del rango, los veinticinco con más. Quedan
+fuera las apps de GitHub y la propia cuenta, y también los forks, cuya lista es
+la de su upstream. Una fila es el id de GitHub del contribuidor, así que en los
+almacenes que guardan filas una cuenta que cambia de nombre sigue siendo una
+fila con su login más reciente. Prometheus guarda el login como etiqueta, un
+valor de la serie y no su clave, así que también allí una cuenta renombrada
+aparece con su login más reciente desde el primer barrido que la lista. En Graphite, que no guarda cadenas, una fila nombra ese id en vez del
+login, y las apps y la cuenta están en ella.
 
 <Aside type="caution" title="Esta sección tiene su propio rango">
   Los seis paneles sobre `gh_commit` están fijados a noventa días diga lo que
@@ -626,8 +681,8 @@ número de ejecución son los de la ejecución fallida más reciente.
   creciendo.
 </Aside>
 
-Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job` y
-`gh_repo_activity`.
+Lee `gh_commit`, `gh_commit_check`, `gh_workflow_run`, `gh_workflow_job`,
+`gh_repo_activity` y `gh_contributor`.
 
 ## Planning and community
 
@@ -678,6 +733,14 @@ setenta y ocho de sus últimas cien entregas y no había nada en ninguna parte
 que lo dijera. Solo se guarda el host de la URL del webhook, porque la ruta
 suele llevar un secreto.
 
+La tabla de rulesets lista también las políticas de Actions de cada
+repositorio, como target `actions`: qué eventos y actores pueden lanzar qué
+workflows, que GitHub guarda aparte de los demás rulesets y sin historial. Una
+política no tiene actores que la puedan saltar, así que sus reglas tienen las
+celdas de bypass vacías en la tabla de reglas de los rulesets, y ninguna fila
+allí en Graphite y Prometheus, cuya tabla solo lee una regla de su recuento
+de bypass.
+
 Un panel es texto en los ficheros exportados, "Where failure output went",
 porque la salida de un job fallido es texto y su sitio es un almacén de logs, y
 quien importa el dashboard puede no tener ninguno: un dashboard atado a un solo
@@ -703,11 +766,21 @@ La lista se escribe una vez al día, y hasta 2.9.0 la tabla guardaba cada rama
 que cualquier día del rango había tenido, así que una rama borrada seguía hasta
 que su última fila salía del rango: en treinta días, 560 filas donde las listas
 más recientes tenían 178. Una rama borrada después de la pasada del día sigue
-hasta la siguiente. Elasticsearch lee la misma lista más reciente; Graphite no
-puede encontrarla y se queda con las ramas listadas en los dos días anteriores
-al final del rango; Prometheus guarda una rama borrada hasta que el exportador
+hasta la pasada de un día posterior, y un día leído dos veces tiene cada rama
+que listó cualquiera de las dos lecturas. Elasticsearch lee la misma lista más
+reciente; Graphite no puede encontrarla y se queda con las ramas listadas en
+los dos días anteriores al final del rango; Prometheus guarda una rama borrada hasta que el exportador
 la suelta un día después o, a través del sink OTLP, hasta que el colector se
 reinicia.
+
+"Deployments by environment" da, junto a cuántos despliegues recibió cada
+entorno y la mediana del tiempo hasta el estado que concluyó cada uno, la
+mediana del tiempo que las reglas del entorno retuvieron un despliegue,
+revisores o un temporizador de espera, como Waited, y la del tiempo que luego
+esperó a un runner, como Queued, ambas leídas de los propios estados del
+despliegue desde 2.12.0. Un despliegue retenido en una aprobación que nunca
+concluyó no tiene ninguna. Prometheus da la media de cada una en lugar de la
+mediana, y Graphite ninguna.
 
 Lee `gh_webhook_delivery`, `gh_webhook`, `gh_ruleset`, `gh_ruleset_rule`,
 `gh_ruleset_version`, `gh_deploy_key`, `gh_environment`, `gh_branch`,
@@ -729,16 +802,30 @@ que cada asset ganó de verdad. Un día de eso en la cuenta medida mostró que e
 noventa y siete por ciento de las descargas van a un único binario de Linux y a
 su fichero de checksums, que es un instalador y no una persona.
 
-Lee `gh_release` y `gh_release_asset`.
+Debajo, Tags lista cada tag de git de los repositorios que no son forks,
+fechado cuando se puso: un tag anotado en la fecha de quien lo etiquetó, uno
+ligero en la de su commit, la fecha más cercana que GitHub guarda de él.
+Released dice si se publicó una release de ese tag, así que un tag sin ella, el
+`v2` móvil de la Action o una versión sacada sin notas, se lee como tal. Un tag
+movido a otro commit aparece donde se puso por última vez, salvo un tag ligero
+movido atrás a un commit más antiguo, que aparece donde estaba antes, y un tag
+borrado sigue apareciendo, porque GitHub no dice nada de él. Elasticsearch no tiene columna
+Released y lista cada fila del rango; Graphite cuenta los tags puestos por
+repositorio, y Prometheus los tags que tiene cada repositorio ahora.
+
+Lee `gh_release`, `gh_release_asset`, `gh_tag` y `gh_release_published`.
 
 ## Security
 
-Alertas abiertas de Dependabot y de code scanning, los desgloses por severidad y
-por ecosistema, las alertas abiertas en el tiempo, la tabla de funciones y el
-tiempo que se tarda en resolver una alerta según su severidad. Debajo, las
-alertas abiertas más antiguas, los ajustes de seguridad, la configuración por
+Alertas abiertas de Dependabot, de code scanning y de secret scanning, los
+desgloses por severidad y por ecosistema, las alertas abiertas en el tiempo, la
+tabla de funciones y el tiempo que se tarda en resolver una alerta según su
+severidad. Debajo, las alertas abiertas más antiguas, las alertas de secret
+scanning, los ajustes de seguridad, la configuración por
 defecto de code scanning, los permisos del token de los workflows y los
-secretos con cuándo se rotó cada uno por última vez. Al pie, los advisories de
+secretos con cuándo se rotó cada uno por última vez, los de un entorno de
+despliegue entre ellos como kind `environment`, con el nombre
+`entorno:secreto` porque dos entornos pueden guardar el mismo nombre. Al pie, los advisories de
 seguridad en las dos direcciones: los de estos repositorios, reportes recibidos
 y los de los propios mantenedores, y los que esta cuenta reportó en repositorios
 ajenos.
@@ -805,6 +892,30 @@ sigue listada. Una alerta de code scanning arreglada mientras estaba detrás de
 las cien más recientes sigue listada como abierta, hasta que un relleno
 histórico lee la lista entera.
 
+"Secret scanning alerts" lista cada alerta de secret scanning que sigue
+abierta, sea cual sea el rango del dashboard, y cada una abierta dentro del
+rango, las abiertas primero: el tipo de credencial, cuándo se abrió, si la
+última comprobación de GitHub la encontró aún válida (Validity), si también se
+encontró filtrada en público, si alguien la empujó saltándose la protección de
+push y cómo se resolvió. El secreto nunca se pide y dónde se encontró no se
+guarda, así que el enlace, en el nombre del secreto, abre la alerta, que GitHub
+muestra solo a los administradores del repositorio. Es una tabla propia y no
+parte de "Oldest open alerts": esa es una sola sentencia sobre las otras dos
+tablas de alertas, y una rama sobre una tabla de la que GitHub nunca dio una
+fila, que es la de la mayoría de las cuentas, haría fallar la sentencia entera
+en InfluxDB y PostgreSQL. El tercer valor del recuadro de alertas abiertas es
+su recuento, leído de la fila de `gh_security_feature` más reciente de cada
+repositorio para secret scanning, que un repositorio con la función apagada
+escribe como 0. Prometheus cuenta las alertas por estado y validez, Graphite
+lista cada alerta desde su ruta con el número de sitios donde se encontró, y
+Elasticsearch lista solo las alertas abiertas dentro del rango.
+
+La tabla de ajustes de seguridad lista siete ajustes por repositorio: las cinco
+claves del bloque de seguridad del propio repositorio, el reporte privado de
+vulnerabilidades y las releases inmutables. El reporte privado de
+vulnerabilidades dice `unavailable` en un repositorio privado o archivado,
+donde GitHub no lo ofrece.
+
 "Security advisories" y "Advisories reported" listan cada advisory una vez, su
 fila más reciente, sea cual sea el rango del dashboard: uno aún en triage o en
 borrador es una fila al día, y uno publicado o cerrado se fecha cuando ocurrió,
@@ -843,7 +954,8 @@ destinos.
 
 Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 `gh_code_scanning_alert`, `gh_code_scanning_alert_item`,
-`gh_code_scanning_analysis`, `gh_security_feature`, `gh_security_setting`,
+`gh_code_scanning_analysis`, `gh_secret_scanning_alert_item`,
+`gh_security_feature`, `gh_security_setting`,
 `gh_code_scanning_setup`, `gh_actions_policy`, `gh_secret`, `gh_repo_advisory`,
 `gh_advisory_reported`, `gh_advisory_fix` y
 `gh_rule_failure`.
@@ -852,7 +964,8 @@ Lee `gh_dependabot_alert`, `gh_dependabot_alert_item`,
 
 Bruto, la parte cubierta por el plan, lo que de verdad se facturó, los minutos
 de Actions, el coste en el tiempo por producto, los minutos en el tiempo por SKU,
-el uso por repositorio y los créditos de IA por modelo.
+el uso por repositorio, los créditos de IA por modelo y las peticiones premium
+por modelo.
 
 ![La sección Cost: un grupo de tarjetas con 386 dólares brutos, 312 cubiertos por el plan, 74,0 facturados de verdad y 22,1 mil minutos de Actions; coste por día y producto; minutos por día y SKU; la tabla de uso por repositorio con SKU, cantidad, unidad y precio; los créditos de IA por día apilados por modelo; las entradas de caché por clave; y la caché frente al tope](../../../../assets/dashboards/cost.png)
 
@@ -875,6 +988,17 @@ recuentos de tokens se guardan pero no se dibujan, porque GitHub solo los lleva
 desde diciembre de 2026 y una columna que ninguna fila ha escrito haría que se
 rechazara el panel.
 
+Premium requests by model es el mismo reparto de las peticiones premium de la
+factura, la unidad en que se facturaba Copilot hasta que GitHub pasó a créditos
+de IA el 2026-06-01. Es una tabla de toda la historia, sea cual sea el rango,
+porque esa historia está cerrada: cualquier rango reciente no tendría nada de
+ella. Sus filas llegan de un relleno de facturación, porque una pasada solo lee
+los dos últimos meses de la factura, y GitHub guarda dos años. Una petición no
+es un crédito, que es por lo que no está en el gráfico de al lado. Graphite suma
+las peticiones de cada modelo en el rango y no en toda la historia, y Prometheus
+no tiene respuesta: el exportador se salta una historia que solo llega de un
+relleno.
+
 Los dos paneles de caché van del techo. GitHub limita cada repositorio a diez
 gigabytes y expulsa la entrada menos usada al pasarlo, así que la barra es cada
 repositorio contra ese tope y el panel se lee por lo que queda de margen; la
@@ -895,14 +1019,16 @@ empujado de cada ref, así que una ref expulsada sigue contando ahí hasta que e
 exportador la descarta un día después o, empujada por OTLP, hasta que el
 proceso se reinicia.
 
-Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_actions_cache` y
-`gh_actions_cache_entry`.
+Lee `gh_billing_usage`, `gh_ai_credit_usage`, `gh_premium_request_usage`,
+`gh_actions_cache` y `gh_actions_cache_entry`.
 
 ## Organizations
 
-Dos tablas de cada organización de `targets.orgs`, su gente y su maquinaria, y
-después su propia factura: a cuánto ascendió, el coste y los minutos de Actions
-a lo largo del tiempo por organización, y el uso por repositorio.
+Tres tablas de cada organización de `targets.orgs`, su gente, su maquinaria y
+su política, después las GitHub Apps instaladas en ella, sus secretos y sus
+presupuestos, y después su propia factura: a cuánto ascendió, el coste y los
+minutos de Actions a lo largo del tiempo por organización, y el uso por
+repositorio.
 
 ![La sección Organizations de dos organizaciones: la tabla de gente, acme-oss con 23 miembros, 4 propietarios y 18 asientos de Copilot de los que se usaron 12, y acme-labs con 6 miembros; la tabla de maquinaria con repositorios, runners, secretos, variables, webhooks, apps, proyectos y caché de Actions; un grupo de tarjetas con 1,21 mil dólares brutos, 140 cubiertos por el plan, 1,07 mil facturados y 23,2 mil minutos de Actions; el coste y los minutos de Actions por día y organización; y el uso por repositorio encabezado por acme-oss/website](../../../../assets/dashboards/organizations.png)
 
@@ -919,8 +1045,37 @@ responden solo a un propietario, y una organización de la que la cuenta solo es
 miembro los tiene vacíos; en InfluxDB y PostgreSQL una columna que ninguna fila
 ha escrito se rechaza, así que las dos tablas responden en cuanto una
 organización de la configuración es de la cuenta. Graphite no dibuja ninguna de
-las dos: reduce una serie a una fila, y una organización es una serie por
-recuento.
+las tres: reduce una serie a una fila, y una organización es una serie por
+número.
+
+La política es lo que la organización permite: qué repositorios suyos pueden
+ejecutar Actions y qué acciones, si una acción tiene que fijarse a un SHA de
+commit completo, qué puede hacer el token de un workflow y si puede aprobar una
+pull request, de quién esperan aprobación las pull requests desde un fork y si
+el fork de un repositorio privado recibe sus secretos, cuántos días se guardan
+los logs y los artefactos, qué repositorios tienen releases inmutables, a qué
+llega Dependabot por defecto, y la configuración de seguridad de código que
+recibe un repositorio nuevo. GitHub no fecha ninguno de estos cambios, así que
+la fila es una instantánea diaria. Prometheus dibuja sus cuatro números, porque
+el exportador no lleva palabras.
+
+La tabla de apps lista cada GitHub App instalada en una organización: si llega a
+todos los repositorios o a unos seleccionados y a cuántos, cuántos permisos
+tiene y cuántos
+de ellos escriben, ordenada por eso, a cuántos eventos de webhook se suscribe,
+si está suspendida, y los días desde que se instaló y desde que su instalación
+cambió por última vez. Los almacenes SQL leen las apps del día de la lectura más
+reciente de cada organización en el rango, así que una app desinstalada sale de
+la tabla al día siguiente, también la última; Elasticsearch lee el documento
+más reciente de cada app, así que se queda mientras haya uno en el rango;
+Graphite guarda cuántos permisos escriben; Prometheus no tiene columna
+Selection, porque el exportador no lleva palabras y como etiqueta dejaría una
+segunda fila de una app que pasa de todos los repositorios a unos
+seleccionados.
+La tabla de secretos es la gemela de Secret rotation de Security para los
+secretos que una organización comparte con sus repositorios, de Actions y de
+Dependabot: Last rotated es igual a Age hasta que alguien cambia el valor, y
+Visibility dice qué repositorios pueden leerlo.
 
 La factura va aparte de Cost a propósito. Un repositorio de una organización se
 factura a la organización y no a la cuenta, y la paga otro, así que sumarla al
@@ -929,7 +1084,21 @@ dibujados sobre las facturas de las organizaciones y separados por organización
 y cada fila de la tabla de uso enlaza con la factura de la que se leyó, que solo
 pueden abrir los propietarios de la organización.
 
-Lee `gh_org` y `gh_org_billing_usage`.
+La tabla de presupuestos son los presupuestos de cada organización tal como están
+ahora, según su instantánea diaria más reciente del rango: el producto o SKU que
+limita cada uno, si cubre la organización, un repositorio o un centro de coste y
+cuál, el importe, si GitHub corta el gasto al llegar a él y si se avisa a
+alguien. GitHub no guarda historia de un presupuesto, así que estas filas son el
+único registro de cuándo se subió o se bajó uno. Un presupuesto borrado
+desaparece de la tabla al día siguiente en InfluxDB, PostgreSQL y
+Elasticsearch, que leen el día más reciente, también el último, porque una
+organización que se queda sin ninguno escribe una fila que lo dice; Graphite y Prometheus leen el valor
+más reciente de cada presupuesto y lo conservan hasta que el rango lo deja
+atrás, o hasta que el exportador lo descarta un día después. Graphite muestra
+solo el importe.
+
+Lee `gh_org`, `gh_org_policy`, `gh_org_app`, `gh_org_secret`, `gh_org_budget` y
+`gh_org_billing_usage`.
 
 ## Activity
 
@@ -1001,7 +1170,7 @@ Lee `gh_event`, `gh_notification`, `gh_external_contribution`,
 Código por lenguaje, la puntuación del perfil de comunidad de cada repositorio,
 la tabla de repositorios, los temas, los paquetes, los gists y las etiquetas de
 contenedor con el momento en que se publicó cada una. Debajo, los ajustes del
-repositorio, las claves de la cuenta, las cuentas sociales, los cambios de
+repositorio, los sitios de Pages, las claves de la cuenta, las cuentas sociales, los cambios de
 configuración, los ficheros de política, los ecosistemas de Dependabot, y las
 dependencias por licencia, por ecosistema y según cambiaron.
 
@@ -1025,9 +1194,20 @@ los dashboards de InfluxDB, PostgreSQL y Prometheus; Graphite y Elasticsearch no
 pueden unir dos medidas en un panel y conservan la bandera de la API,
 diciéndolo. La tabla de ajustes es la misma idea para lo que permite un repositorio, y
 `codeowners_errors` es la entrada que falla en silencio, porque un fichero
-CODEOWNERS roto deja de pedir revisiones y no dice nada. La tabla de claves de la
+CODEOWNERS roto deja de pedir revisiones y no dice nada. "Pages sites" lista el
+sitio de GitHub Pages de cada repositorio según lo pronto que caduca su
+certificado: un sitio de proyecto se sirve bajo el dominio del sitio de la
+cuenta y repite su certificado, así que una renovación que GitHub no puede hacer
+se ve en todos los sitios que cuelgan de él, que el 2026-12-14 era la del sitio
+de la cuenta, en estado `bad_authz` con 29 días por delante. La tabla de claves de la
 cuenta es donde aparece una clave SSH que no se ha usado nunca, y donde queda
-apuntada la caducidad de la que firma todos los commits.
+apuntada la caducidad de la que firma todos los commits; una clave de firma SSH
+aparece sin ninguna de las dos cosas, porque GitHub no sirve su último uso.
+Graphite, que saca cada fila de los días desde el último uso, solo lista las
+claves SSH que se han usado. La tabla de paquetes y la de etiquetas de
+contenedor nombran el dueño de cada paquete, la cuenta o una de las
+organizaciones de `targets.orgs`, así que un nombre de paquete con dos dueños
+son dos filas.
 
 El último panel está vacío casi siempre, y esa es la gracia: una fila en
 "Configuration changes" significa que un repositorio se
@@ -1037,7 +1217,7 @@ defecto. La columna de identidad cuenta valores distintos de `repo_id`, que es l
 publica ningún historial de renombrados.
 
 Lee `gh_repo`, `gh_repo_language`, `gh_repo_community`, `gh_repo_topic`,
-`gh_repo_policy`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
+`gh_repo_policy`, `gh_pages`, `gh_package`, `gh_package_version`, `gh_gist`, `gh_key`,
 `gh_social_account`, `gh_policy_file`, `gh_dependabot_ecosystem`,
 `gh_dependency`, `gh_dependency_license` y `gh_dependency_change`.
 
@@ -1219,15 +1399,17 @@ que no guarda, y cada panel suyo que dibuja todas las series lo dice.
 Cada panel cuyo gemelo en otro almacén es más rico lo dice en una frase de su
 descripción.
 
-## Veinticuatro paneles no tienen respuesta en Prometheus
+## Veintinueve paneles no tienen respuesta en Prometheus
 
 Top paths, el calendario de contribuciones, los dos punch cards de commits y los
 dos repartos por repositorio del calendario, las pull requests más grandes, pull
 requests por autor, las issues abiertas más tiempo, la deuda de revisión, los
-pasos más lentos, los pasos que fallan, los workflows sin ejecuciones en el
-rango, los artefactos creados a lo largo del tiempo, los commits que dejaron la
-rama en rojo, las últimas discusiones y las respuestas dejadas fuera, los assets
-de release, lo que ganó cada asset, las alertas abiertas más antiguas, los
+pasos más lentos, los jobs que pasaron al relanzarlos, los pasos que fallan, los
+workflows sin ejecuciones en el rango, los artefactos creados a lo largo del
+tiempo, los commits que dejaron la rama en rojo, las últimas discusiones y las
+respuestas dejadas fuera, los assets de release, lo que ganó cada asset, las
+alertas abiertas más antiguas, los security advisories, los advisories
+reportados y los arreglos enviados para ellos, las peticiones premium por modelo, los
 eventos por repositorio, las últimas notificaciones, las etiquetas de contenedor
 y la configuración que cambió. El exportador o se salta la medida, o descarta la
 identidad de la que trata el panel, o el panel es un cruce entre dos medidas.
@@ -1235,13 +1417,17 @@ identidad de la que trata el panel, o el panel es un cruce entre dos medidas.
 Adónde fue la salida de los fallos es un panel de texto en todos los almacenes,
 este incluido: es una nota sobre dónde mirar, no una consulta.
 
-Tres de esos son cruces o diferencias de conjuntos y tampoco tienen respuesta
-en Graphite ni en Elasticsearch, por lo mismo: una agregación corre dentro de un
-índice o de un árbol, y estos necesitan dos. El calendario no la tiene en
-ninguno de los dos por otra razón: la rejilla necesita la semana en un eje y el
-día de la semana en el otro, y un histograma de fechas o un summarize agrupan
-por un solo intervalo. Cada uno de los dos pierde algo más por su cuenta:
-Graphite las alertas abiertas más antiguas y las últimas notificaciones, porque
+Cuatro de esos tampoco tienen respuesta en Graphite ni en Elasticsearch. Los
+workflows sin ejecuciones y los commits que dejaron la rama en rojo son cruces
+entre dos medidas, y una agregación corre dentro de un índice o de un árbol; los
+jobs que pasaron al relanzarlos emparejan dos intentos de un job dentro de una
+ejecución, cosa que ninguno de los dos puede; y la configuración que cambió
+cuenta los ajustes distintos de cada repositorio, cosa que las funciones de
+ninguno de los dos hacen. El calendario no la tiene en ninguno de los dos por
+otra razón: la rejilla necesita la semana en un eje y el día de la semana en el
+otro, y un histograma de fechas o un summarize agrupan por un solo intervalo.
+Cada uno de los dos pierde algo más por su cuenta: Graphite las alertas abiertas
+más antiguas, las tres tablas de advisories y las últimas notificaciones, porque
 guarda números y no las cadenas de las que están hechas esas tablas, y
 Elasticsearch lo que ganó cada asset, que es la diferencia entre el primer y el
 último valor del rango.

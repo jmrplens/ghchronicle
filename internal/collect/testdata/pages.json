@@ -1,0 +1,24 @@
+{
+  "url": "https://api.github.com/repos/jmrplens/jmrplens.github.io/pages",
+  "status": "built",
+  "cname": "docs.jmrp.io",
+  "custom_404": false,
+  "html_url": "https://docs.jmrp.io/",
+  "build_type": "workflow",
+  "source": {
+    "branch": "main",
+    "path": "/"
+  },
+  "public": true,
+  "protected_domain_state": "verified",
+  "pending_domain_unverified_at": null,
+  "https_certificate": {
+    "state": "bad_authz",
+    "description": "The ACME authorization is in a bad state. We need to start over.",
+    "domains": [
+      "docs.jmrp.io"
+    ],
+    "expires_at": "2027-01-12"
+  },
+  "https_enforced": true
+}

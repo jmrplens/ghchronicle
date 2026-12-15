@@ -38,8 +38,9 @@ targets:
   user: your-github-login
 
   # Organisations to include as well: every repository each one lists, a row of
-  # what it says about itself (members, teams, seats, runners) and its bill,
-  # both fuller when the account is one of its owners. Their work no longer
+  # what it says about itself (members, teams, seats, runners), the GitHub Apps
+  # installed on it, its Actions and security policy, its secrets and its bill,
+  # all fuller when the account is one of its owners. Their work no longer
   # counts as work elsewhere. For an organisation the account only works in,
   # name its few repositories under repos instead of listing thousands here.
   orgs: []
@@ -134,7 +135,7 @@ sinks:
 
   # The events, not the numbers. A star given, a release published, a workflow
   # failed: each happened once at a known moment, and what you want later is to
-  # read them in order, not to average them. Twenty-six measurements have an
+  # read them in order, not to average them. Twenty-nine measurements have an
   # event rendering; the rest are gauges in disguise and are not sent.
   # loki:
   #   url: http://loki:3100/loki/api/v1/push
@@ -293,18 +294,18 @@ every:
   #   events: 15m       # one request a pass; the feed keeps the last 300 events, none older than 30 days
   #   notifs: 15m       # one request a pass, and a thread shows only its latest move
   #   billing: 1h       # the month in progress moves while continuous integration runs
-  #   orgs: 1h          # members, teams and seats, edited by hand; unmoved parts answer 304
-  #   profile: 12h      # packages, gists, social accounts, all of them edited by hand
+  #   orgs: 1h          # members, seats, apps, secrets, policy, edited by hand; unmoved parts answer 304
+  #   profile: 12h      # packages (the organizations' too), gists, social accounts, Copilot tasks
   #   outbound: 1h      # stars given, work in other people's repositories, answers accepted there
   #   settings: 6h      # webhooks and their deliveries, rulesets, environments, keys: changed by hand
   #   branches: 24h     # one row per live branch, and which are stale is a daily question
-  #   inventory: 24h    # workflow token policy, secret ages, code scanning setup: changed by hand
+  #   inventory: 24h    # workflow token policy, secret ages, code scanning setup, Pages sites: changed by hand
   #   deployments: 30m  # deployments and their outcome, one GraphQL point per five repositories
   #   policyfiles: 24h  # SECURITY.md, CODEOWNERS, dependabot.yml, FUNDING.yml move about once a quarter
   #   rulesets: 24h     # every saved version of every ruleset, edited a few times a year
   #   issueevents: 1h   # labelled, closed, reopened, read only where an issue or a pull request moved
   #   totals: 1h        # the lifetime counts, asked of GitHub, which move with every star, merge and push
-  #   keys: 24h         # the account's SSH and GPG keys, where what matters is the expiry date
+  #   keys: 24h         # the account's SSH, SSH signing and GPG keys; what matters is the expiry
   #   achievements: 1h  # the profile's badges, which no API lists, and how far each is from its next tier
   #   ratelimit: 15m    # the collector's own budget, in all fifteen buckets; costs nothing
   #   # The tail of every failed job's log. Off by default: it is text rather

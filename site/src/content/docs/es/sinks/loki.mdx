@@ -1,6 +1,6 @@
 ---
 title: Loki
-description: Las veintiséis medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
+description: Las veintinueve medidas que son eventos y no números, y el horizonte de antigüedad que evita que se rechace un envío.
 searchTitle: Enviar eventos de GitHub a Loki
 ---
 
@@ -27,16 +27,29 @@ las 03:03, se publicó esta release, aquel workflow falló en main, se abrió es
 alerta" son eventos: cada uno ocurrió una vez, en un momento conocido, y lo que
 uno quiere después es leerlos en orden y buscarlos, no promediarlos.
 
-**Veintiséis medidas tienen una representación de evento**: estrellas en
+**Veintinueve medidas tienen una representación de evento**: estrellas en
 ambas direcciones, forks, releases, versiones de paquete publicadas, pull
 requests, revisiones, hilos de revisión, issues, commits, ejecuciones de
 workflows, logs de jobs, actividad del repositorio, alertas de Dependabot,
-análisis de code scanning, el feed de eventos, las notificaciones, las
+alertas de secret scanning, análisis de code scanning, el feed de eventos, las notificaciones, las
 discusiones, las entregas de webhook, los despliegues, las versiones de ruleset,
 los push que se saltaron o incumplieron una regla, las contribuciones externas,
 los advisories de seguridad, recibidos y reportados, cuando se publican o se
 cierran, y los arreglos enviados por el fork privado de un advisory reportado,
-cuando se mergean o se cierran. Todo lo demás es un gauge disfrazado y no se envía.
+cuando se mergean o se cierran, y las GitHub Apps instaladas en una
+organización, cada una fechada cuando se instaló, y los tags de git de cada
+repositorio que no es un fork, cada uno fechado cuando se puso. Todo lo demás
+es un gauge disfrazado y no se envía.
+
+La línea de una instalación nombra la app por su slug, que el dueño de la app
+puede renombrar. La línea se fecha cuando se instaló la app, así que solo la
+envían las pasadas dentro de la mirada atrás de su stream, la cadencia de
+`orgs` más `max_age`, dos horas por omisión, como explica la sección sobre
+`max_age` más abajo. Un cambio de nombre posterior cambia la fila de los
+almacenes, que se identifica por el id de la instalación, y nada en Loki, cuya
+línea conserva el nombre que tenía la app; solo un cambio de nombre dentro de
+esas horas deja en Loki una segunda línea en el mismo instante, junto a la que
+escribió el nombre antiguo.
 
 Una medida sin representación se descarta en silencio, lo cual está bien para un
 gauge y mal para un evento que nadie ha llegado a escribir: los despliegues y los

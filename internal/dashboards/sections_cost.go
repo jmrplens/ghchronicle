@@ -189,7 +189,7 @@ func cost(b *builder) []Panel {
 			GRDesc: "Graphite names each row repository and SKU from the path. " + grRows,
 			ES:     byRepoES, ESTF: byRepoEStf,
 		}),
-		panel("timeseries", "AI credits by model", box{W: 24, H: 8, X: 0, Y: 21},
+		panel("timeseries", "AI credits by model", box{W: 16, H: 8, X: 0, Y: 21},
 			[]Target{sqlTS(aiPerDay)}, &P{
 				Prom: []Target{promq("sum by (model) (github_ai_credit_usage_gross)",
 					legend("{{model}}"))},
@@ -206,6 +206,7 @@ func cost(b *builder) []Panel {
 				GR:       []Target{grq(perBucket(gp(ai, "gross"), gn(ai, "model")))},
 				ES:       []Target{b.esDaily(ai, b.mSum("gross"), "model", "", nil, "")},
 			}),
+		premiumByModel(b),
 		cacheEntries(b),
 		panel("table", "Cache against the ceiling", box{W: 24, H: 8, X: 0, Y: 37}, []Target{sqlT(
 			// Each repository's newest row. A cache is what GitHub holds now,
@@ -250,6 +251,46 @@ func cost(b *builder) []Panel {
 			ES: cacheES, ESTF: cacheEStf,
 		}),
 	}
+}
+
+// premiumByModel is "Premium requests by model": the bill's premium request
+// lines split by the model that spent them, gh_premium_request_usage.
+//
+// It reads the whole history and not the range, because the history is
+// closed: GitHub billed premium requests until it moved to AI credits on
+// 2026-06-01, so any range of the last months holds none of it and a table
+// that followed the picker would be empty on every default. The rows arrive
+// from a billing backfill, at most one per model and day; production's bill
+// names 44 premium request lines on 42 days, 2025-11-13 to 2026-05-29.
+func premiumByModel(b *builder) Panel {
+	const m = "gh_premium_request_usage"
+	query := `SELECT model AS "Model", SUM(quantity) AS "Requests", SUM(gross) AS "Gross"` +
+		" FROM " + m + " WHERE " + wholeHistory + " GROUP BY model ORDER BY 2 DESC, 1"
+	grT, grTF := gTbl(grGroupBy(gp(m, "quantity"), m, "sum", "model"), "Model", []col{{"sum", "Requests"}})
+	esT, esTF := esTbl(m, []any{b.tm("model", 100)}, []any{b.mSum("quantity"), b.mSum("gross")},
+		[]named{{"model.keyword", "Model"}, {"q", "Requests"}, {"g", "Gross"}}, nil)
+	return panel("table", "Premium requests by model", box{W: 8, H: 8, X: 16, Y: 21}, []Target{sqlT(query)}, &P{
+		Desc: "The premium requests Copilot spent, by the model that spent them, at list price, " +
+			"whatever the dashboard range: GitHub billed premium requests until it moved to AI " +
+			"credits on 2026-06-01, so the history is closed and any recent range would hold none " +
+			"of it. A sweep reads only the last two months of the bill, so these rows come from a " +
+			"billing backfill, which reaches back two years. It is the same money as the bill's " +
+			"premium request lines, split another way, so it is added to nothing; a request is " +
+			"not an AI credit, which is why it is not in the chart beside it.",
+		Opts: mergeOpts(Opts{"sort": "Requests"}, ownerPageLink("Open the bill", billingPage)),
+		Overrides: []any{
+			barCell("Requests", "short", 110), unitOf("Gross", "currencyUSD", 90),
+		},
+		PromNote: cannot("each model's premium requests over the whole history.",
+			"The history ended when GitHub moved to AI credits on 2026-06-01, and its rows arrive "+
+				"only from a backfill, dated in the past, which the exporter cannot publish."),
+		GR: grT, GRTF: grTF,
+		GRDesc: "Graphite adds up each model's requests over the dashboard range and not the whole " +
+			"history, since its queries carry the range: widen it to before 2026-06 to see them. " +
+			"It keeps the requests alone. " + grRows,
+		ES: esT, ESTF: esTF,
+		ESOpts: Opts{"time_from": esWholeHistory},
+	})
 }
 
 // cacheEntries is "Cache entries by key", out of cost for the length of what

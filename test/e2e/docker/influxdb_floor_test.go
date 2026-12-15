@@ -112,7 +112,10 @@ func floorTargets(t *testing.T) map[string]string {
 			for _, rawTarget := range targets {
 				target, _ := rawTarget.(map[string]any)
 				sql, _ := target["rawSql"].(string)
-				if strings.Contains(sql, "UNION ALL BY NAME") {
+				// The runs' union alone: since 2.12.0 a union by name also
+				// reads a login, a milestone's state or a version's tags in
+				// either shape, over tables floorLines does not write.
+				if strings.Contains(sql, "FROM gh_workflow_run UNION ALL BY NAME") {
 					out[fmt.Sprintf("%v %v", panel["title"], target["refId"])] = sql
 				}
 			}

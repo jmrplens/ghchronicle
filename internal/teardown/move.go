@@ -45,9 +45,9 @@ func moveStatements(table string, spec MoveSpec, cols map[string]bool) []string 
 	where := onTheSecond + " AND ((" + strings.Join(alts, ") OR (") + "))"
 	id := quoteIdent(spec.Moved)
 	out = append(out, "CREATE TEMP TABLE "+movingTable+" AS SELECT * FROM "+table+" WHERE "+where)
-	if spec.MovedFrom != "" && cols[spec.MovedFrom] {
+	if pattern := idGroupInURL(spec.Measurement); spec.MovedFrom != "" && cols[spec.MovedFrom] && pattern != "" {
 		out = append(out, "UPDATE "+movingTable+" SET "+id+" = substring("+quoteIdent(spec.MovedFrom)+
-			" from '/job/([0-9]+)$')::bigint WHERE "+id+" IS NULL")
+			" from '"+pattern+"')::bigint WHERE "+id+" IS NULL")
 	}
 	out = append(out,
 		// The instant sink.Within gives: the second, then 1 ms and the id

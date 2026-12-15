@@ -5,7 +5,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -181,6 +183,9 @@ func TestTheTagTableIsWhatTheSweepWrites(t *testing.T) {
 	sort.Strings(names)
 	for _, name := range names {
 		swept, ok := migrate.Tags(name)
+		// Graphite keeps the old shape of every reshape, so a tag a
+		// reshape made a field is still a node of its path.
+		swept = slices.Sorted(slices.Values(slices.Concat(swept, slices.Collect(maps.Keys(migrate.OldShapes()[name])))))
 		switch {
 		case !ok:
 			t.Errorf("the tag table carries %s, which identity.json does not hold", name)

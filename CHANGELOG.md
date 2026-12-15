@@ -13,6 +13,357 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.12.0 - 2026-12-14
+
+- **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
+  start it again.** 2.12.0 adds twenty-two entries to the registry. Eighteen
+  are reshapes, a new kind that rewrites each stored row where it is and turns
+  a tag into a field: `2.12.0/gh_commit/author_branch`,
+  `2.12.0/gh_contribution_day_repo/private`, `2.12.0/gh_milestone/state`,
+  `2.12.0/gh_notification/private` and the fourteen of the logins, `2.12.0/gh_star/user` to
+  `2.12.0/gh_sponsorship/sponsorable` (each below). One is a move,
+  `2.12.0/gh_pull_request_review/instant`, each review to an instant of its
+  own inside its second, which the reshape of the reviews waits for. One is
+  cleared and read again, `2.12.0/gh_package_version/tag_visibility`, and two
+  are notes that change nothing, `2.12.0/gh_fork/forks` and
+  `2.12.0/gh_package/tagged_versions`. `-migrate -yes` applies every one in
+  every store that can be brought along: the reshapes and the move without
+  asking GitHub anything, each table set aside once and the reviews twice,
+  which InfluxDB 3 keeps 72 hours; the container versions by setting the old
+  rows aside, writing every one back in the new shape and reading the versions
+  again, about 48 requests here, 26 to 30 of them charged; and it removes the rows a renamed account,
+  `targets.user` or one of `targets.orgs`, left under both logins. A start
+  never applies a reshape or the move, under any `migrate` setting, nor do the
+  Action's ordinary runs. Until they are applied each store keeps receiving
+  the shape it holds, so the upgrade doubles nothing however long it waits,
+  and the panels that name a column that changed read it in either shape in
+  InfluxDB and PostgreSQL;
+  Elasticsearch reads the new field alone, so until the reshape a document
+  written before the upgrade is grouped under `(before 2.12.0)`, shows an
+  empty value, or, in "Commits by author", is left out. What a start does on its own, under `migrate: auto`,
+  the default, is the container versions in InfluxDB 3, PostgreSQL and
+  Elasticsearch, since that loses nothing: a one-shot run on a new state file,
+  which is the Action's, does not. Every start also asks GitHub which account
+  each configured login is, one GraphQL point, records the ids, follows a
+  renamed one with a warning and refuses a login GitHub has given to another
+  account. A configured login GitHub no longer knows stops the first start
+  too, where 2.11.0 went on, since no id is on record yet to follow it by: an
+  organization renamed before the upgrade is one. Set the login it has now,
+  which `GET /user/{id}` or `/organizations/{id}` names. And the start says
+  what is owed, with the command that plans it and the
+  one that applies it. Graphite and InfluxDB 2, which cannot rewrite a row,
+  keep the old shape of every reshape, and the Prometheus labels keep their
+  names. With the Action, dispatch one run with `mode: migrate`, the state
+  file restored from its cache, and do not cancel it. The [upgrading
+  page](https://jmrp.io/docs/ghchronicle/install/upgrading/#to-2120) says what
+  each store does and what it costs.
+- **One commit is one row.** `gh_commit` tagged each commit with its author,
+  the account GitHub matched the commit's email to or the name git recorded
+  when it matched none, and GitHub changes that match after the commit:
+  3fa2df962b9d of jmrplens/gitlab-mcp-server was stored as `bfs2021` and again
+  as `zgy`. The default branch's name, a tag too, would have doubled every
+  commit read again after a repository renamed or switched its default. Both
+  are fields now, `commit_author` and `default_branch`, and `-migrate -yes`
+  rewrites every stored row in place (`2.12.0/gh_commit/author_branch`), the
+  two rows of one commit folded into one. In place and not cleared and read
+  again, because GitHub no longer serves the checks of older commits the rows
+  hold: every gated commit stored here from before March 2026, 34 of 34,
+  answered no rollup and no check suite on 2026-12-14. For the same reason a
+  backfill no longer writes `gate=none` over a commit older than thirty days
+  that GitHub answers without checks: it leaves the gate the store holds.
+  The Prometheus exporter keeps the label `author`, read from the new field.
+  Graphite keeps the old shape, where a commit GitHub stops matching is still
+  counted under both authors. Not proven: the time the InfluxDB 3 rewrite
+  takes on a long history, measured only on this account's 25,840 rows.
+- **The discussions the account opened in other people's repositories are work
+  elsewhere.** `gh_external_contribution` takes `discussion` as a `kind` beside
+  `pull_request` and `issue`, written by the `outbound` family from the
+  account's own list of discussions, `user(login).repositoryDiscussions`, every
+  page on every pass at a GraphQL point a hundred. Up to 2.11.0 no family wrote
+  them: `gh_discussion` is each collected repository's forum and the account's
+  comments elsewhere are `gh_discussion_comment`, but a thread it opened in a
+  stranger's repository was nowhere. Measured on 2026-12-09 and 2026-12-14 on
+  the account this was written against: 13 discussions, one page that cost 1
+  point and answered in about a second, 9 of them in its own repositories or in
+  the organisation it collects, which `gh_discussion` holds, and 4 elsewhere
+  that no store held, alshedivat/al-folio #457, l5yth/potato-mesh #415 and
+  community/community #207705 and #207706. A search would not have done:
+  `search(type: DISCUSSION)` with the same qualifiers found 2 of the 4, leaving
+  out the two on github.com/orgs/community. A discussion in a repository the
+  configuration collects (the account's own, a listed organisation's or one
+  named in `targets.repos`) is left out, as the searches leave out the pull
+  requests and issues there. Its `state` is `open`, a daily snapshot at 00:00
+  UTC, or `closed`, dated when it closed. What can change after that date is a
+  field, never a tag: `has_answer` and `seconds_to_answer`, `upvotes`,
+  `category`, `answerable` and `state_reason`, the names `gh_discussion` uses.
+  No tag is added or removed, so nothing is owed to `-migrate`: the rows arrive
+  at the first `outbound` pass, and the repositories they went to join
+  `gh_upstream_repo`. The family's pass is about ten points where it was nine.
+  The Work elsewhere table lists the discussions with their kind in every store
+  that has a Kind column, and its Elasticsearch query keeps three kinds a
+  repository where it kept two, which would have dropped the least documented
+  of the three; Loki says a closed one "was closed", and Prometheus counts them
+  among each repository's contributions. Not proven: an account with more than
+  a hundred discussions, whose later pages were read only against the fake.
+- **Every commit day of every repository in the contribution calendar, and
+  every repository the account created.** GraphQL lists a repository's commit
+  days a hundred at a time and up to 2.11.0 the collector read only the first
+  hundred, so a busy repository's oldest days of each year were never dated:
+  547, 317, 1,032 and 472 commits for 2022 to 2025 here, and in 2026
+  phonometry kept 17 days at twice GitHub's count, which no read had rewritten
+  since GitHub lowered them. The days are now paged, by a cursor measured to
+  be an offset shared by every repository of the window, and a window that
+  answers GitHub's limit of a hundred repositories is split in halves. With
+  `history` on, `gh_repo_created` holds every year back to the account's
+  creation and not a trailing year: 21 creations from 2017 to 2024 here.
+  `gh_account` gains the private numbers GitHub gives the account itself
+  (private repositories and gists, disk use, collaborators, two-factor and
+  plan), read from `/user` only when the token is the account's own, and
+  `gh_sponsors_activity` dates every sponsorship started, cancelled, changed
+  or refunded, a row per activity at its own instant. Not proven: an account
+  past a hundred repositories in one year, met only in the fake.
+- **A repository made public no longer doubles its commit days.**
+  `gh_contribution_day_repo` tagged each day with whether the repository was
+  private, and a repository whose visibility changed wrote every day again
+  under the other value, both kept: 20 days here, 19 of them of one
+  repository. It is the field `repo_private` now, and the same `-migrate -yes`
+  rewrites the stored rows in place
+  (`2.12.0/gh_contribution_day_repo/private`), keeping the private row of a
+  doubled day, which the next `history` pass rewrites with today's value
+  wherever GitHub still lists it. Graphite and InfluxDB 2 keep the old shape,
+  and "Commits the profile hides" is unchanged there. The inbox had the same
+  tag: `gh_notification` wrote a thread of a repository made public, read
+  again, beside its row at the same instant (4 seconds here, 3 of them of the
+  same repository), and its `repo_private` is a field too
+  (`2.12.0/gh_notification/private`). The two rows of such a second are one
+  thread, which the folded row counts twice, as the store did, until a pass
+  reads that thread again.
+- **A milestone closed during the day is one row.** `gh_milestone` is a
+  daily snapshot rewritten by every pass, and its `state` was a tag, so a
+  milestone closed after the day's first pass was written that day as open
+  and as closed, both kept: 7 days here, of 9 milestones closed.
+  Elasticsearch listed such a milestone twice over any range holding its
+  close, and Prometheus kept the open series published until a restart. It is
+  the field `milestone_state` now, and the same `-migrate -yes` rewrites the
+  stored rows in place (`2.12.0/gh_milestone/state`), keeping the closed row
+  of a doubled day, which on every one of them was the day's last reading.
+  The Milestones table reads the state in either shape in InfluxDB and
+  PostgreSQL, before the reshape as after. Prometheus keeps the label `state`,
+  now a value of each milestone's one series rather than its key. Graphite and
+  InfluxDB 2 keep the old shape and its doubled days. Not proven: a milestone
+  reopened on the day it closed, which none here was, whose day would be kept
+  as closed.
+- **Premium requests by model, and an organization's budgets.** The bill
+  says what Copilot's premium requests cost each day and not which model
+  spent them: GitHub's premium request report does, and
+  `gh_premium_request_usage` (and its organization twin) writes its lines for
+  each day the bill charged requests, as `gh_ai_credit_usage` does for AI
+  credits. Premium requests ended when GitHub moved to AI credits on
+  2026-06-01, so a sweep asks about no day, and the history comes from a
+  billing backfill, which GitHub serves for two years: here 44 days,
+  2025-11-13 to 2026-05-29, 272.7 requests. `gh_org_budget` is each
+  organization's budgets as a daily snapshot, the only record of when one was
+  raised or lowered, since GitHub keeps none. From 2027-01-01 GitHub's usage
+  report serves 24 months, and a backfill that walks past them ends at that
+  answer instead of failing.
+- **An organization's packages, the account's Copilot agent tasks and its
+  SSH signing keys.** The `profile` family reads each listed organization's
+  packages beside the account's, with `user` naming the owner, and
+  `gh_agent_task` dates each task of Copilot's cloud agent when it was
+  created, with its state, sessions and whether it opened a pull request or a
+  branch; never its name or its prompt. The `keys` family reads the account's
+  SSH signing keys as `gh_key` of kind `ssh_signing`. Not proven: an
+  organization package, since no organization here has one, and the agent
+  tasks API's retention, which GitHub does not document.
+- **A container version is one row, with every tag it carries.**
+  `gh_package_version` wrote a row per container tag, so a version tagged
+  both `v2.11.0` and `latest` was two rows, and `latest`, which every release
+  moves to the new version, stayed on every version it had named: 57 of the
+  64 `latest` rows here named a version that no longer carries it. A version
+  is one row now, dated when it was published as before, with its tags in
+  the field `version_tags` and how many in `tag_count`, and the package's
+  visibility, also a tag that could change after the date, is the field
+  `package_visibility`. A start under `migrate: auto` brings InfluxDB 3,
+  PostgreSQL and Elasticsearch along on its own
+  (`2.12.0/gh_package_version/tag_visibility`): the old rows are set aside,
+  written back in the new shape and read again from GitHub, about 48
+  requests here, 26 to 30 of them charged, since the version pages answer
+  200 once to the new type they are decoded into. InfluxDB 2, Graphite, the SQL file and a store behind
+  Telegraf keep no copy, so a version deleted before the upgrade does not come
+  back there, which the plan says, and it prints the command that removes
+  Graphite's old files. A version whose tags all moved off it, or that was
+  deleted, is written with `tag_count` 0 and leaves "Container tags
+  published", which lists each version with the tags it carries now.
+  `tagged_versions` on `gh_package` counts versions, where it counted tags,
+  and no longer depends on how far a pass walked (a package of 735 versions
+  read 35 in a sweep and 67 in a backfill). Not proven: a package that moves a
+  tag such as `nightly` off versions that carry no other, met only in the
+  tests.
+- **What an organization has installed, allows and keeps secret.** Up to
+  2.11.0 the GitHub Apps installed on an organization and its Actions secrets
+  were counts on `gh_org`. `gh_org_installation` dates each installation when
+  it was made, and `gh_org_app` is a daily snapshot of what each app may do
+  (repositories, permissions and how many write, events, suspended), since
+  GitHub changes those in place: two of the six apps here changed on
+  2026-12-11. `gh_org_policy` is the organization's Actions and security
+  policy as a daily snapshot (which actions may run, the workflow token,
+  forks, retention, the default security configuration, Dependabot's access,
+  immutable releases), and `gh_org_secret` its Actions and Dependabot secrets
+  with their age and last rotation. A part an organization refuses (a member
+  is refused eighteen) is asked once a day instead of every hour, and one
+  organization that fails no longer stops the next.
+- **Secret scanning alerts.** `gh_secret_scanning_alert_item` writes each
+  alert GitHub raised on a repository, dated when it was raised, with its
+  state, resolution, validity, whether it leaked publicly and whether push
+  protection was bypassed, and the Security section lists every open one and
+  counts them beside Dependabot's and code scanning's. The secret itself is
+  never asked for (`hide_secret=true`, measured to drop it from the answer)
+  and no store gets where it was found, its path, line or commit, which in a
+  public history would point at a working credential; the row's link opens
+  the alert. `gh_security_setting` gains private vulnerability reporting and
+  immutable releases, `gh_release_published` whether each release was
+  published immutable, and `gh_dependabot_alert_item` the version the
+  manifest asks for. Past a page of a hundred, the feature's `alerts` is the
+  list's total, read from its last page as code scanning's is. Not proven: a
+  repository with more than a hundred alerts.
+- **Environment secrets and Pages sites.** A deployment environment's
+  secrets are `gh_secret` rows of kind `environment`, named
+  `environment:secret`, since one repository here holds the same name in two
+  environments. `gh_pages` is each repository's Pages site as a daily
+  snapshot: how it is built, its domain, whether HTTPS is enforced and its
+  certificate's state and days left. The Inventory section lists the sites by
+  how soon their certificate expires: measured on 2026-12-14, the account
+  site's certificate, which ten project sites share, was in a state GitHub
+  cannot renew from, 29 days before it expires.
+- **How long a deployment waited for approval, for a runner and to run.**
+  `gh_deployment` reads each deployment's oldest statuses and writes
+  `seconds_waiting` (held by the environment's rules), `seconds_queued` (for
+  a runner) and `seconds_running`, and `seconds_to_status` from the status
+  that concluded it rather than from the last, so a deployment first read
+  after a newer one superseded it gets one: 1,428 of 3,384 successful
+  deployments here had none, and GitHub still serves every one, so the first
+  pass after the upgrade walks each repository's whole list once. The chain
+  reproduced every stored value it could be checked against, 88 of 88.
+  "Deployments by environment" shows the median wait and queue.
+- **What GitHub stopped keeping, said where it shows.** Since 2026-10-01
+  GitHub deletes workflow runs at the repository's retention, so the run
+  listing's total is the runs it still holds, not every run ever (one
+  repository here went from 4,527 to 743 in two weeks): the panel says so in
+  its title. Since about 2026-09-24 it no longer lists expired artifacts, so
+  `gh_artifact.live` was true on every row and is no longer written; whether
+  an artifact is still held is its date and `retention_days`. github.com's
+  event feed no longer carries a push's commits, so `gh_event.commits` is
+  written only where GitHub Enterprise Server sends them.
+- **Actions policies.** A repository's Actions policy (which events and
+  actors may start which workflows) is a ruleset GitHub keeps apart and the
+  ruleset listing refuses: it is written as `gh_ruleset` of target `actions`,
+  with its rules in `gh_ruleset_rule`, by the `rulesets` family, one
+  conditional request per repository a day. GitHub keeps no history of them.
+- **An issue's status.** `gh_issue` carries the issue's status and its
+  category (`Done` and `completed`, `In progress` and `started`, and so on),
+  always written: `none` when the issue has none, `unavailable` on a server
+  whose schema has no issue statuses, where the query is asked again at once
+  without the field. GitHub records no history of a status, so the row holds
+  the status as of its last read.
+- **Every git tag, dated.** `gh_repo_total.tags` counted them; `gh_tag` dates
+  each tag of a repository that is not a fork, an annotated one when it was
+  tagged and a lightweight one at its commit's date, the nearest GitHub
+  serves, with the commit it points at. A tag without a release now has a
+  date: here `v2`, the Action's moving major tag, and `v2.6.2`. A tag moved is
+  a new row where it was set again, and the old row stays as where it was.
+  The tags ride on the query that reads branches, at no extra point.
+- **Who else contributes.** `gh_contributor` is each repository's
+  contributors list as GitHub counts it, commits on the default branch per
+  account over the repository's whole life, as a daily snapshot, with bots
+  flagged, and the Code section lists the people other than the account who
+  contributed most: 32 in 21 repositories here.
+- **The forks curve counts the forks GitHub counts.** It counted every fork
+  row ever written, so it sat above GitHub's own count wherever a fork had
+  been deleted or belonged to an account GitHub hides: 22 too many over six
+  repositories here, phonometry 34 against 25. `gh_fork` gains `listed`
+  (false once a whole read of the list no longer holds the fork) and `hidden`
+  (listed by REST but not by GraphQL, which GitHub's count follows, as nine
+  spam accounts created in one quarter of an hour are), and `forks` is 1 only
+  for a fork that is both. The rows stay, as history. A fork deleted before
+  the upgrade is in no read to compare with, so it keeps 1 and no `listed`:
+  the SQL panels leave it out and Graphite still counts it, as `-migrate`
+  notes (`2.12.0/gh_fork/forks`). Not proven: a repository past five hundred
+  forks, where no deletion is seen.
+- **A renamed account no longer doubles a row.** GitHub frees a renamed
+  login without a redirect and gives it to the next account that asks, and
+  fourteen measurements tagged rows about other people with their login, so
+  a pass that read an item again after its author, stargazer, reviewer or
+  actor renamed the account wrote it a second time beside the first: here
+  six accounts, four stars, three forks and an issue, and one of the old
+  logins now names somebody else. The login is a field in every one of them
+  (`stargazer`, `forked_by`, `author_login`, `reviewer_login`,
+  `actor_login`, `mentioned_login`, `requested_reviewer_login`,
+  `review_requester_login`, `party`), with the account's GitHub id beside it,
+  except on workflow runs and repository activity, whose rows carry the login
+  alone, and items are told apart by what GitHub
+  names them by: their number or id, a review's own instant inside its
+  second, and for stars, forks, issue events and sponsorships, which stored
+  rows give no id, one row per second that counts them and names every login
+  of the second. The same `-migrate -yes` rewrites the stored rows in place
+  (fourteen reshapes and a move of the reviews, the `2.12.0/...` entries),
+  keeping every item and every login; a doubled star or fork counts two until
+  it is read again. Graphite and InfluxDB 2, which cannot rewrite, keep the
+  old shape, and the Prometheus labels keep their names (`reviewer`,
+  `actor`). Your own account is known by its id too: a renamed
+  `targets.user` is followed with a warning to update it, `-migrate` removes
+  the rows both logins hold, and a configured login GitHub has given to
+  another account refuses to start. The first pass after the upgrade asks the
+  stargazer, fork and issue event listings once without the condition the
+  cache would send. Not proven: a repository whose stars arrive several a
+  second, and an organization's rename, met only in the fake.
+- **What GitHub keeps, corrected.** `stats/code_frequency` and
+  `stats/contributors` now answer, once GitHub has computed them, where up to
+  September 2026 they answered 202 for good; they are still not called, since
+  `gh_commit` holds what they would give, per commit. A branch row of a day
+  means a read of that day listed it. Closed Dependabot alerts leave the API
+  two years after closing, since 2026-09-25, and alerts are paused on
+  repositories with no push in a year: the documentation says what each does
+  to the stored rows.
+- **An accepted answer taken back is written as no answer.** The account's
+  comments are read again from the newest hundred, and its accepted answers
+  from GitHub's list of them, so a comment whose acceptance was taken back
+  once it had left the newest hundred was read by neither and kept `answers`
+  1 for good. The state file now keeps the ids of the accepted answers the
+  last whole read of that list named (`accepted_answers`), and each one the
+  next whole read no longer names is asked for by id, 25 to a GraphQL point:
+  a comment that is no longer the answer is written again at its own instant
+  with `answers` 0, and one GitHub no longer serves, deleted or out of the
+  token's sight, is left as it was. A read cut short by its page bound, a
+  timeout or an error asks nothing, and the mark moves only once every sink
+  took the rows. Checked on 2026-12-14: the 30 accepted answers GitHub lists
+  are the 30 stored with `answers` above 0, so nothing here is wrong today.
+  Not proven: an acceptance taken back on GitHub, met only in the fake.
+- **An aliased query GitHub answers with `RESOURCE_LIMITS_EXCEEDED` is asked
+  again in halves.** GitHub answers such a query with HTTP 200, an error per
+  node past its limit and those nodes' fields null, and up to 2.11.0 that
+  failed the whole family. Measured on 2026-12-14: five repositories with a
+  hundred deployments and their statuses answered so in two tries of three,
+  three repositories in 5.3 seconds every time. An aliased batch now halves
+  on it as it does on GitHub's timeout, down to one repository, and the error
+  GitHub sends with no data is a typed value whose text is the same as
+  before. Not proven: a limit met by a batch of one, which stays a failure.
+- **A migration can now rewrite rows in place.** A fifth kind of registry
+  entry, a reshape, turns tags into fields by rewriting each stored row where
+  it is, the old tag kept as a field and two rows the new identity makes one
+  folded into one, without reading anything from GitHub: InfluxDB 3 through
+  the rewrite engine and a spool of its own, PostgreSQL in one transaction
+  after a copy, Elasticsearch with create before delete, the SQL file and
+  Telegraf with one guarded block. Like a move and a prune it is applied only
+  by `-migrate -yes`, and until then each store keeps receiving the shape it
+  holds, so a 2.12.0 binary that runs before the migration doubles nothing.
+  Graphite and InfluxDB 2, which cannot rewrite a row, keep the old shape for
+  good.
+- **Built with Go 1.27.5**, which fixes GO-2026-7038, GO-2026-7049,
+  GO-2026-7051 and GO-2026-7052 in the standard library that govulncheck
+  reported in Go 1.27.4.
+- No family's cadence changed; eleven families' descriptions of what a pass
+  costs did, `outbound` among them.
+
 ## 2.11.0 - 2026-12-10
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and

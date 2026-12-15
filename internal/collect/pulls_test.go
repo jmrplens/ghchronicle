@@ -141,7 +141,7 @@ func checkReviewThreadRows(t *testing.T, points []sink.Point) {
 
 	// A deleted account leaves a thread with a null author.
 	ghost := find(t, points, "gh_review_thread", map[string]string{"number": "43"})
-	if ghost.Tags["author"] != "(ghost)" || ghost.Tags["bot"] != "false" {
+	if ghost.Fields["author_login"] != "(ghost)" || ghost.Tags["bot"] != "false" {
 		t.Errorf("a deleted thread author must become (ghost) and not a bot: %v", ghost.Tags)
 	}
 }
@@ -154,7 +154,7 @@ func checkBotReviewThread(t *testing.T, points []sink.Point) {
 	bot := find(t, points, "gh_review_thread", map[string]string{"thread": "3979413666"})
 	// GraphQL says `coderabbitai` with __typename Bot; the login is written
 	// the way REST spells the same app, so one bot is one author everywhere.
-	if bot.Tags["number"] != "42" || bot.Tags["bot"] != "true" || bot.Tags["author"] != "coderabbitai[bot]" {
+	if bot.Tags["number"] != "42" || bot.Tags["bot"] != "true" || bot.Fields["author_login"] != "coderabbitai[bot]" {
 		t.Errorf("bot thread tags = %v", bot.Tags)
 	}
 	// Resolution and outdatedness are current state on a row whose date never
@@ -194,7 +194,7 @@ func checkBotReviewThread(t *testing.T, points []sink.Point) {
 // nobody resolved it.
 func checkHumanReviewThread(t *testing.T, points []sink.Point) {
 	t.Helper()
-	human := find(t, points, "gh_review_thread", map[string]string{"author": "alice"})
+	human := findWith(t, points, "gh_review_thread", map[string]string{"author_login": "alice"})
 	if human.Tags["bot"] != "false" {
 		t.Errorf("human thread tags = %v", human.Tags)
 	}
@@ -274,7 +274,7 @@ func checkMergedPullRequest(t *testing.T, points []sink.Point) {
 	t.Helper()
 	// The number is what makes this a per-item measurement, so it is a tag.
 	merged := find(t, points, "gh_pull_request", map[string]string{"number": "42"})
-	if merged.Tags["state"] != "MERGED" || merged.Tags["author"] != "alice" {
+	if merged.Tags["state"] != "MERGED" || merged.Fields["author_login"] != "alice" {
 		t.Errorf("merged PR tags = %v", merged.Tags)
 	}
 	// Both move while the row's date stays, so as tags a draft marked ready
@@ -348,24 +348,9 @@ func TestFirstHumanReviewIsAbsentWhenOnlyBotsReviewed(t *testing.T) {
 	pr := &pullNode{Number: 9, State: "OPEN", CreatedAt: opened, Author: &actor{Login: "carol", Typename: "User"}}
 	pr.Reviews.TotalCount = 3
 	pr.Reviews.Nodes = append(pr.Reviews.Nodes,
-		struct {
-			Author      *actor     `json:"author"`
-			State       string     `json:"state"`
-			SubmittedAt *time.Time `json:"submittedAt"`
-			URL         string     `json:"url"`
-		}{Author: &actor{Login: "carol", Typename: "User"}, State: "COMMENTED", SubmittedAt: &bot},
-		struct {
-			Author      *actor     `json:"author"`
-			State       string     `json:"state"`
-			SubmittedAt *time.Time `json:"submittedAt"`
-			URL         string     `json:"url"`
-		}{Author: &actor{Login: "sourcery-ai", Typename: "Bot"}, State: "COMMENTED", SubmittedAt: &bot},
-		struct {
-			Author      *actor     `json:"author"`
-			State       string     `json:"state"`
-			SubmittedAt *time.Time `json:"submittedAt"`
-			URL         string     `json:"url"`
-		}{Author: &actor{Login: "dependabot[bot]", Typename: "User"}, State: "COMMENTED", SubmittedAt: &bot},
+		reviewNode{Author: &actor{Login: "carol", Typename: "User"}, State: "COMMENTED", SubmittedAt: &bot},
+		reviewNode{Author: &actor{Login: "sourcery-ai", Typename: "Bot"}, State: "COMMENTED", SubmittedAt: &bot},
+		reviewNode{Author: &actor{Login: "dependabot[bot]", Typename: "User"}, State: "COMMENTED", SubmittedAt: &bot},
 	)
 	if _, ok := firstHumanReview(pr); ok {
 		t.Error("two bot reviews and the author's own reply must not produce a human wait")
@@ -376,9 +361,9 @@ func TestFirstHumanReviewIsAbsentWhenOnlyBotsReviewed(t *testing.T) {
 		t.Errorf("seconds_to_first_human_review must be absent, got %v", row.Fields["seconds_to_first_human_review"])
 	}
 	for _, rv := range only(t, points, "gh_pull_request_review") {
-		self := rv.Tags["reviewer"] == "carol"
+		self := rv.Fields["reviewer_login"] == "carol"
 		if rv.Tags["bot"] != boolTag(!self) || rv.Tags["self"] != boolTag(self) {
-			t.Errorf("reviewer %q must be tagged bot=%t self=%t, got %v", rv.Tags["reviewer"], !self, self, rv.Tags)
+			t.Errorf("reviewer %q must be tagged bot=%t self=%t, got %v", rv.Fields["reviewer_login"], !self, self, rv.Tags)
 		}
 	}
 }
@@ -392,8 +377,8 @@ func checkOpenPullRequest(t *testing.T, points []sink.Point) {
 	if !open.Time.Equal(startOfDay(testNow)) {
 		t.Errorf("open PR stamped %s, want start of day %s", open.Time, startOfDay(testNow))
 	}
-	if open.Tags["author"] != "(ghost)" {
-		t.Errorf("a null author must become (ghost), got %q", open.Tags["author"])
+	if open.Fields["author_login"] != "(ghost)" {
+		t.Errorf("a null author must become (ghost), got %q", open.Fields["author_login"])
 	}
 	if open.Fields["is_draft"] != true || open.Tags["state"] != "OPEN" {
 		t.Errorf("open PR = %v %v", open.Tags, open.Fields)
@@ -419,8 +404,8 @@ func checkReviewRows(t *testing.T, points []sink.Point) {
 	if len(reviews) != 4 {
 		t.Fatalf("got %d review points, want 4", len(reviews))
 	}
-	bob := find(t, points, "gh_pull_request_review", map[string]string{"reviewer": "bob"})
-	if bob.Tags["number"] != "42" || bob.Tags["author"] != "alice" || bob.Tags["bot"] != "false" || bob.Tags["self"] != "false" {
+	bob := findWith(t, points, "gh_pull_request_review", map[string]string{"reviewer_login": "bob"})
+	if bob.Tags["number"] != "42" || bob.Fields["author_login"] != "alice" || bob.Tags["bot"] != "false" || bob.Tags["self"] != "false" {
 		t.Errorf("review tags = %v", bob.Tags)
 	}
 	// An approval can be dismissed afterwards and keeps its submittedAt, so
@@ -437,13 +422,13 @@ func checkReviewRows(t *testing.T, points []sink.Point) {
 	// The author's reply in a thread arrives as a COMMENTED review under
 	// her own name. It is a row, since it happened, and it is tagged so a
 	// reviewers table can leave it out: nobody reviews their own work.
-	alice := find(t, points, "gh_pull_request_review", map[string]string{"reviewer": "alice"})
+	alice := findWith(t, points, "gh_pull_request_review", map[string]string{"reviewer_login": "alice"})
 	if alice.Tags["self"] != "true" || alice.Tags["bot"] != "false" || fieldInt(t, alice, "seconds_to_review") != 3600 {
 		t.Errorf("self review = %v %v", alice.Tags, alice.Fields)
 	}
 	// The bot is a review row like any other, told apart by its tag so the
 	// reviewers table can show it apart or leave it out.
-	sourcery := find(t, points, "gh_pull_request_review", map[string]string{"reviewer": "sourcery-ai[bot]"})
+	sourcery := findWith(t, points, "gh_pull_request_review", map[string]string{"reviewer_login": "sourcery-ai[bot]"})
 	if sourcery.Tags["bot"] != "true" || fieldInt(t, sourcery, "seconds_to_review") != 5 {
 		t.Errorf("bot review = %v %v", sourcery.Tags, sourcery.Fields)
 	}
@@ -455,7 +440,7 @@ func checkReviewRows(t *testing.T, points []sink.Point) {
 	}
 	// A deleted reviewer becomes (ghost), and a ghost was a person: GitHub
 	// retires accounts, not apps, so it is not tagged as a bot.
-	ghost := find(t, points, "gh_pull_request_review", map[string]string{"reviewer": "(ghost)"})
+	ghost := findWith(t, points, "gh_pull_request_review", map[string]string{"reviewer_login": "(ghost)"})
 	if ghost.Fields["review_state"] != "COMMENTED" || ghost.Tags["bot"] != "false" || ghost.Tags["self"] != "false" {
 		t.Errorf("ghost review tags = %v", ghost.Tags)
 	}
@@ -474,7 +459,7 @@ func checkIssueRows(t *testing.T, points []sink.Point) {
 		t.Errorf("closed issue fields = %v", closed.Fields)
 	}
 	openIssue := find(t, points, "gh_issue", map[string]string{"number": "8"})
-	if !openIssue.Time.Equal(startOfDay(testNow)) || openIssue.Tags["author"] != "(ghost)" {
+	if !openIssue.Time.Equal(startOfDay(testNow)) || openIssue.Fields["author_login"] != "(ghost)" {
 		t.Errorf("open issue = %s %v", openIssue.Time, openIssue.Tags)
 	}
 }

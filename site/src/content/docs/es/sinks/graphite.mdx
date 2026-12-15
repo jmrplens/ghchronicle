@@ -156,6 +156,15 @@ guarda a un día. Una retención que guarda más de 5.000 pasos de un rango, una
 hora por paso durante más de ciento veinte días o cualquier cosa más fina,
 vuelve a encajarse en bandas.
 
+Una serie guarda un valor por paso de almacenamiento, así que dos filas de una
+serie dentro de un paso son un valor, el último escrito. Las versiones de
+contenedor de un paquete son una serie desde la 2.12.0, donde antes lo era cada
+uno de sus tags, así que Container tags published cuenta
+una vez las versiones de un paquete publicadas dentro de un mismo paso: 26 de
+las 185 versiones con tag de aquí compartían día con otra de su paquete, todas
+de hace más de los ciento veinte días que se guardan a una hora, y ninguna
+compartía hora (2026-12-14).
+
 Una gráfica o una gráfica de barras que nombra sus series más activas y junta
 el resto en una llamada other hace aquí lo mismo que en los dashboards SQL: se
 nombran las más activas de todo el rango, y other es todas las series menos
@@ -195,9 +204,22 @@ necesario. Los ids que la 2.10.0 escribe por primera vez, el `job_id` de un job
 y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad, y
 tampoco el `repo_id` que la 2.11.0 añade a `gh_star_given`,
 `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` y
-`gh_notification`; `run_id` en una ejecución, un job o un artefacto, `suite_id`
-en una suite de reglas y `repo_id` en `gh_repo` y `gh_repo_total` conservan las
-rutas que siempre tuvieron.
+`gh_notification`, ni los ids que añade la 2.12.0: el id de cuenta junto a cada
+login que hizo campo, `party_id` en `gh_sponsors_activity`, `repo_id` en
+`gh_agent_task` y `app_id` en `gh_org_installation`; `run_id` en una ejecución,
+un job o un artefacto, `suite_id` en una suite de reglas, `actor_id` en una
+suite de reglas y una versión de ruleset, y `repo_id` en `gh_repo` y
+`gh_repo_total` conservan las rutas que siempre tuvieron.
+
+Una reforma, etiquetas que una versión hizo campos, tampoco se aplica aquí,
+ni hace falta: Graphite conserva la forma antigua de toda reforma, cada una de
+esas etiquetas devuelta desde su campo de camino a él, así que sus rutas, y la
+historia que cada panel lee a su profundidad, se quedan como estaban. El
+defecto que arregla una reforma se queda con ellas: desde la 2.12.0 todo login
+de otra cuenta es un campo, y aquí un stargazer, autor, revisor o actor
+renombrado sigue escribiendo una segunda ruta. Los ids que la 2.12.0 escribe
+junto a los logins, y el `review_id` de una revisión y el `fork_id` de un fork,
+no tienen ruta.
 
 Una poda, las filas que una versión ya no escribe quitadas donde el almacén
 guarda la fila que sustituye a cada una, no se puede aplicar aquí: whisper no
@@ -208,6 +230,15 @@ Tampoco se pueden quitar los duplicados de un repositorio renombrado: los
 puntos del nombre antiguo siguen en sus propias series, y borrar su directorio a
 mano quitaría también el historial que solo ese nombre guarda: [lo que deja un
 repositorio renombrado](/ghchronicle/es/install/upgrading/#lo-que-deja-un-repositorio-renombrado).
+
+Una reforma, etiquetas que una versión convierte en campos, no se aplica aquí:
+Graphite conserva la forma antigua de cada reforma (ver [qué hace una reforma
+en cada
+almacén](/ghchronicle/es/install/upgrading/#qué-hace-una-reforma-en-cada-almacén)).
+Al sink se le entrega cada etiqueta antigua devuelta desde el campo en que se
+convirtió, así que una ruta conserva su profundidad y cada panel su historial.
+Lo que una reforma arregla se queda aquí: un elemento cuya etiqueta antigua
+cambió es una segunda ruta, como antes.
 
 ## Por dónde seguir
 

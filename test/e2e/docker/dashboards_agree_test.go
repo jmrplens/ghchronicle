@@ -135,6 +135,18 @@ var dashboardsDiffer = []dashboardDiffer{
 		reason: "Named in full here, for the reason Graphite gives: the label summed by is the label shown",
 		only:   []string{"Repository"},
 	},
+	// The fixture's commit days are a public day of hello-world, a private
+	// one of dotfiles and a public one of someone/else: three bars in the SQL
+	// stores, named by both splits in words, three named by the two path
+	// nodes in Graphite, and two, private and public, in Elasticsearch.
+	{
+		title: "Commits the profile hides", stores: []string{"graphite"},
+		reason: "Graphite labels each bar from the path nodes it grouped by, so the two tag values arrive joined by a dot",
+	},
+	{
+		title: "Commits the profile hides", stores: []string{"elasticsearch"},
+		reason: "this is the private split alone with both owners added together",
+	},
 	// The two years before this one are outside the thirty days.
 	{
 		title: "Contributions by year", stores: []string{"graphite", "elasticsearch"},
@@ -171,6 +183,12 @@ var dashboardsDiffer = []dashboardDiffer{
 			"runner time the InfluxDB and PostgreSQL dashboards add up",
 		only: []string{"Wasted", "Total", "Share"},
 	},
+	// The fixture's list holds the account and two of GitHub's apps beside
+	// the two people the other stores list.
+	{
+		title: "Outside contributors", stores: []string{"graphite"},
+		reason: "it cannot leave out GitHub's apps or the account itself",
+	},
 	{
 		title: "Force pushes", stores: []string{"graphite"},
 		reason: "Graphite has no way to sort by date, so this counts them per repository, branch and actor over the range",
@@ -194,6 +212,12 @@ var dashboardsDiffer = []dashboardDiffer{
 	{
 		title: "Deploy keys", stores: []string{"graphite", "prometheus"},
 		reason: "so such a key has no row here",
+	},
+	// The Actions policy's rule, which the SQL stores and Elasticsearch list
+	// with empty bypass cells.
+	{
+		title: "Ruleset rules and bypasses", stores: []string{"graphite", "prometheus"},
+		reason: "since GitHub gives a policy no bypass actors, so they have no row here",
 	},
 	{
 		title: "Ruleset changes", stores: []string{"graphite"},
@@ -231,15 +255,43 @@ var dashboardsDiffer = []dashboardDiffer{
 		title: "Oldest open alerts", stores: []string{"elasticsearch"},
 		reason: "Elasticsearch lists the Dependabot alerts alone, the two families being two indices",
 	},
-	// The tags were published before the thirty days.
+	// The account's two tagged versions were published ten and twenty days
+	// back and the organization's one fifteen: the other stores list each
+	// version with its tags, and Graphite counts them per owner and package.
 	{
 		title: "Container tags published", stores: []string{"graphite"},
-		reason: "Graphite has no way to list by date, so this counts the tags published per package over the range",
+		reason: "Graphite has no way to list by date and keeps no string beside a number, so it shows no Tags",
 	},
 	// Both files were last changed before the thirty days.
 	{
 		title: "Policy files", stores: []string{"graphite", "elasticsearch"},
 		reason: "answers only inside the dashboard range, so years outside it are missing",
+	},
+	// The one sponsorship activity is of 2021, as the sponsorship is.
+	{
+		title: "Sponsorship activity", stores: []string{"graphite", "elasticsearch"},
+		reason: "answers only inside the dashboard range, so years outside it are missing",
+	},
+	// The one fork inside the thirty days is of an account GitHub hides,
+	// which the other stores leave out.
+	{
+		title: "Forks", kind: "table", stores: []string{"graphite"},
+		reason: "a deleted one and one of a hidden account are listed too",
+	},
+	// Three tags, two of them set inside the thirty days.
+	{
+		title: "Tags", stores: []string{"graphite"},
+		reason: "its twin is how many tags were set in the range in each repository",
+	},
+	{
+		title: "Tags", stores: []string{"prometheus"},
+		reason: "the twin is how many tags each repository holds now",
+	},
+	// Each alert is open: the stores that list alerts list it, and Graphite
+	// keeps a count of places.
+	{
+		title: "Secret scanning alerts", stores: []string{"graphite"},
+		reason: "keeps the number of places it was found",
 	},
 	// The one sponsorship began in 2021.
 	{

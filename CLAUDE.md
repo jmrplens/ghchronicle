@@ -16,8 +16,12 @@ The reason it exists: GitHub keeps almost nothing. Traffic is a rolling
 fourteen days, the event feed is the last three hundred events of the past
 thirty days, inbox notifications go after three months unless saved, job logs
 after the repository's retention period (ninety days by default), and from
-1 October 2026 workflow runs follow that same retention. If it is not
-collected while it is there, it is gone.
+1 October 2026 workflow runs follow that same retention. GitHub announced
+that a Dependabot alert closed two years before leaves the API from
+25 September 2026 (not seen yet: one fixed in November 2022 was still listed
+and read on 2026-12-14), and from 1 January 2027 the billing usage report
+serves the past 24 months only. If it is not collected while it is there, it
+is gone.
 
 ## Layout
 
@@ -50,8 +54,9 @@ internal/teardown   what -uninstall drops from each store, what a migration
                     asks it and sets aside there, found by asking the store,
                     the Movers that move runs and jobs to their own instants,
                     the Finders that read the rows a prune or a rename names,
-                    the Pruners that remove them, and InfluxDB 3's rewrite
-                    engine both share. Destructive by design, and the caller confirms
+                    the Pruners that remove them, the Reshapers that rewrite
+                    each row with tags made fields, and InfluxDB 3's rewrite
+                    engine all three share. Destructive by design, and the caller confirms
 internal/migrate    the registry of every change to what a stored row is keyed
                     by, the prune rules, the renames found in the stores and
                     on GitHub, the plan -migrate prints, what a start applies
@@ -97,10 +102,29 @@ in the past, where each move would rewrite history: the stars of the
 repository an outbound item went to are `gh_upstream_repo`, stamped now, beside
 `gh_external_contribution`, dated when the item closed; a release's downloads
 are `gh_release`, stamped now, and its publication `gh_release_published`.
-One exception is deliberate: a starred repository's language and stars ride
-on the star's row as the fields `repo_language` and `repo_stars`, because no
-store but SQL could join a row stamped now onto a star, and they are only as
-fresh as the last read of that star, which each pass makes of the newest 500.
+Three exceptions are deliberate, and the rule that decides them is that a panel
+must combine an item's own date with its current state, which no store but SQL
+could do by joining a row stamped now onto the dated one. A starred
+repository's language and stars ride on the star's row as the fields
+`repo_language` and `repo_stars`, only as fresh as the last read of that star,
+which each pass makes of the newest 500. A fork's `stars`, `listed`, `hidden`
+and `forks` ride on `gh_fork`, dated when the fork was made, because the forks
+curve counts each fork at its date only while GitHub still counts it.
+`listed` is true on every fork either list returned in the pass that wrote the
+row, and false, written once, on a fork the state file remembers that a read of
+the REST list to its end no longer holds; `hidden` is true when REST lists the
+fork and GraphQL's list, which GitHub's count follows, does not; `forks` is 1
+only for a fork listed and not hidden, and 0 since 2.12.0 for the rest, a
+`Value` entry (`2.12.0/gh_fork/forks`). A container version's `version_tags`
+and `tag_count` ride on `gh_package_version`, dated when it was published,
+because Container tags published lists each version with the tags it carries
+now; `package_visibility` rides with them as read. A version whose tags all
+leave it, or that is deleted, alone or with its package, is written once more
+with `tag_count` 0 by a state file that remembers it tagged (`package_tags`,
+which keeps the package's repository for a package deleted whole), and only
+once its own element answers 404: the version list pages by offset, so a
+version deleted during a walk moves the next one past it. A panel that asks only
+what is true now reads a snapshot and gets no exception.
 
 **Prometheus cannot hold that.** Measured, not assumed: against Prometheus 3.14
 with `--web.enable-otlp-receiver` and `out_of_order_time_window: 30m`, a sample
@@ -113,17 +137,48 @@ The Actions runner name looks like a good tag until you notice a hosted runner
 is named uniquely per run ("GitHub Actions 1000163135"), which would create a
 series per job ever run. It is a field.
 
+A login is a value: GitHub frees a renamed login, keeps no redirect from it,
+and gives it to whoever asks (AntFi03, a stargazer here, names another account
+since 2026-11-06), so a row about somebody else carries their login as a field,
+written on every row with the word the tag had where GitHub names nobody
+(`(none)`, `(ghost)`, `private`), their GitHub id beside it where the answer
+carries one, and is told apart by the item's number or id, its own instant, or
+a fold of its second. Only the account's own login and its organizations' are
+tags, the Account tag. Up to 2.11.0 fourteen measurements tagged another
+account's login, and six renamed accounts left eight doubled rows (four stars,
+three forks, an issue); since 2.12.0 they are `stargazer`, `forked_by`,
+`author_login`, `reviewer_login`, `actor_login`, `mentioned_login`,
+`requested_reviewer_login`, `review_requester_login` and `party`, each
+reshaped in place (`2.12.0/gh_*/...`), and every panel that names one reads it
+in either shape until a store is reshaped (`loginsRead`, `loginOf`).
+
 A value that can change after the row's own date is a field too, never a tag:
 as a tag the change opens a second series at the same instant and the stale
 row stays for ever. `state` on the alert rows became the field `alert_state`,
 `prerelease` is a field on `gh_release_published` because a pre-release is
 promoted in place, and since 2.6.1 whether a discussion comment is the
 accepted answer is only the `answers` field, where `is_answer` was also a
-tag. A tag moved to a field takes a new name or an existing field that says
-the same, because a store that holds the tag column refuses a field of that
-name. And an existing measurement gains fields, not tags: a tag changes every
-row's identity, and PostgreSQL keys each table on the tags it was created
-with. A tag a later release adds to a table an earlier release made gets no
+tag. `tag` on `gh_package_version` became the list `version_tags` in 2.12.0,
+since `latest` moves to each new version and stayed on every version it had
+named (57 of 64 `latest` rows in production). A daily snapshot is no exception: its row is rewritten all day, so a tag
+that changes within the day doubles that day; `gh_milestone.state` did on 7
+days of 9 closes and is the field `milestone_state` since 2.12.0. A tag moved
+to a field takes a new name or an existing field that says the same, because a
+store that holds the tag column refuses a field of that name: since 2.12.0
+`gh_commit`'s `author`, the account GitHub matched the commit's email to or the
+name git recorded, is `commit_author`, since GitHub changes the match after the
+commit (one commit of jmrplens/gitlab-mcp-server was stored as `bfs2021` and
+again as `zgy`), and `branch` is `default_branch`. The exporter can keep the
+old name as the label, a rule's `labelAs`, so a series does not change name at
+the upgrade: `commit_author` is the label `author` and `milestone_state` the
+label `state`. Until `-migrate -yes` reshapes a store, its rows from before the
+upgrade hold the old tag alone and the table may lack the new field, so a SQL
+panel reads the two together (`commitsRead` and `commitAuthor`, as `runsRead`
+does for `jobless`, and Milestones `milestone_state` beside `state` through
+`loginsRead` and `loginOf`), and Elasticsearch's terms, which read one field, leave
+those rows out. And an existing measurement gains fields, not tags: a tag
+changes every row's identity, and PostgreSQL keys each table on the tags it was
+created with. A tag a later release adds to a table an earlier release made gets no
 column from either PostgreSQL sink, so every insert of that measurement is
 refused until the table is dropped or altered by hand; only a tag first seen
 within one process or one file becomes a plain column outside the key. A tag
@@ -183,12 +238,14 @@ only the state file says a refill is still owed. The refill is recorded as owed
 before a store is touched, and taken back only when the store says a failure
 left it as it was. Whole is about what GitHub lists, and GitHub lists no
 item it withdrew: a Dependabot alert whose advisory was withdrawn is in no list
-in any state. So an entry whose items GitHub can withdraw names in `Carry` the
-field each old tag became, and after the refill every row of an item it did not
-write again is read from the copy the clear set aside (`teardown.RowReader`,
-which reads only a copy named the way the clear names one) and written in the
-new shape through that store's sink alone. A carry that fails leaves the refill
-owed, and no copy is purged while its store owes the refill it backs. An entry
+in any state, and once GitHub's announced archiving reaches an account,
+neither is one closed two years before, which then goes to an archive the API
+does not serve. So an entry whose items GitHub can withdraw names in `Carry`
+the field each old tag became, and after the refill every row of an item it
+did not write again is read from the copy the clear set aside
+(`teardown.RowReader`, which reads only a copy named the way the clear names
+one) and written in the new shape through that store's sink alone. A carry
+that fails leaves the refill owed, and no copy is purged while its store owes the refill it backs. An entry
 whose items GitHub stops listing in the ordinary course, a star taken back,
 sets `CarryAll` as well: every row of the copy is written back before the walk,
 each copy recorded in the refill's `carried` once written, so a resumed refill
@@ -256,6 +313,64 @@ Every store refuses an identity that names two rows before it changes anything.
 `storesOf` says for each store whether a Pruner, the record or a note removes
 them, which `TestEverySinkIsAStoreThePlannerKnows` holds.
 
+A reshape is the fifth kind, `Reshape` (2.12.0): tags became fields. No tag is
+added and nothing is read from GitHub; each row is rewritten where it is, each
+old tag written as the field `Carry` names (a boolean where `CarryBool` says),
+and the rows the new identity makes one are folded by one rule, written once in
+Go (`teardown.reshapeFold`) and once in SQL (`reshapeStatements`), held to
+agree against a PostgreSQL whose collation is not "C" by
+`TestTheReshapeFoldAgreesInGoAndSQL`, which needs `GHC_TEST_POSTGRES` and which
+the containerised suite runs: the row already in the new shape wins, otherwise
+the row whose old tags sort last, or, where the entry names an `Order`, rank
+last; a measurement `Settle` folds (`sink.FoldRuleOf`) is summed and its
+`joined` fields joined, sorted bytewise, and its `concat` fields kept whole in
+the order of the rows' `concatBy` (`gh_repo_activity`'s branches, by actor).
+No collector folds a measurement a reshape folds before `Settle` sees it: the
+old shape is put back before the fold, and a collector's fold would hand a
+store still in the old shape a row naming two actors beside the two it holds.
+Every comparison of an old tag or a joined value in SQL says
+`COLLATE "C"`. An entry keeps two items apart in exactly one way, `Item`, the
+fold, or `After`, a move of the same measurement it waits for, which
+`TestTheRegistryHoldsTogether` holds; one that did none would fold distinct
+items into one row with nothing to count them. Its `Reach` is `Current`, and
+like a move and a prune it is never applied on its own nor by the Action's
+ordinary runs, only by `-migrate -yes`, after the clears and the moves and
+before the prunes and renames, whose `dropSets` then read the new shape; the
+refill follows them, and the run's sinks are first told the shape each store
+holds once they are recorded (`Applying.Settled`), a row carried back from a
+copy put in that shape (`migrate.InShape`), so a table cleared and reshaped in
+one run is refilled in the new shape. A
+`teardown.Reshaper` applies it: InfluxDB 3 through the rewrite engine with a
+spool of its own, `<state>-reshape-<measurement>.lp.gz` (`config.ReshapeFile`),
+whose state records its kind, so a move or a prune never finishes it; PostgreSQL
+in one transaction after a copy, held to one row per new identity of the copy;
+Elasticsearch writing each identity's one document before it deletes the ones
+it came from; the SQL file one guarded `teardown.ReshapeBlock`, and Telegraf
+`teardown.TelegrafReshapeBlock`, which fits the table Telegraf's
+`outputs.postgresql` makes: no key, nullable tags, every write appended. It
+keeps the last row appended of each old identity before the fold, so an item
+written twice is counted once, keeps one of any tie left by `ctid`, and adds no
+key, since a key on the new identity failed on two appended rows of one and,
+where it held, refused Telegraf's next write of any stored identity (measured
+on PostgreSQL 17). It refuses a table with `tag_id`, whose tags
+`tags_as_foreign_keys` keeps apart.
+InfluxDB 2 and Graphite keep the old shape for good, a note. Until a store is
+reshaped it holds the old shape, and `sink.Settled.Shape` hands it each old tag
+back from its field, before the fold, so two items of one second stay two rows
+there and a binary run before `-migrate -yes` doubles nothing:
+`migrate.Shapes`, decided per store at each start as `migrate.Instants` is,
+from the store's answer or the record, the new shape only once the store holds
+no old tag or the record says the reshape was applied or found not needed there,
+never while its `After` move is not; the SQL file and Telegraf only once the
+reshape is recorded applied there, whoever first wrote them, as for a move
+(`recallReshape`); a store that neither answered nor has a
+record is held back (`Undecided`, `AskInstants`). Every store that keeps rows
+is built in the old shape (`oldShaped`), the dumps in the new. A pinned entry
+naming a tag a reshape made a field is asked of the field where that reshape is
+settled (`askedAs`), which is only done for its `Author` and which
+`TestTheRegistryHoldsTogether` takes from a later release's reshape
+(`reshapedLater`), and the tag table of Graphite keeps the reshaped tags.
+
 InfluxDB 3's rewrite engine (`internal/teardown/move_influx.go`) is the one way
 rows leave or move there: every kept row of the table is spooled as gzipped
 line protocol beside the state file, read a day at a time against the server's
@@ -266,8 +381,8 @@ the lines spooled, and removed only once every day is back; then the rows
 removed are asked for again. A prune's spool is `<state>-rewrite-<measurement>.lp.gz`
 (`config.RewriteFile`), its state records the steps it applies, so a resumed
 rewrite records exactly those whatever is pending now, and a table holding none
-of the rows named is never spooled. A move and a prune of one table refuse
-each other while the other's spool waits (`teardown.Unfinished`). The table is
+of the rows named is never spooled. A move, a prune and a reshape of one table
+refuse each other while another's spool waits (`teardown.Unfinished`). The table is
 short until it is written back, so nothing is decided on what it answers, and
 the next `-migrate -yes` writes back every table a rewrite left set aside,
 whether or not anything pending still names it (`StorePlan.Unwritten`, chosen
@@ -285,7 +400,7 @@ change of the tag key there is unreachable until then.
 A renamed repository's rows are not a registry entry: a rename changes a tag
 value, not a key, and happens to any repository at any time, so the registry
 and its tests are not involved. `identity.json` is: every measurement it gives
-a `full_name` tag (`migrate.Named`, 85) is where a rename is looked for, and its
+a `full_name` tag (`migrate.Named`, 89) is where a rename is looked for, and its
 tags are what two rows are compared by. Builds of 2.11.0 before its release
 looked in 81, and in production recorded a rename removed with 9 of its rows
 still under both names in `gh_repo_created` and `gh_contribution_day_repo`.
@@ -377,6 +492,41 @@ fails on a map keyed by name that a rename neither carries nor lists in
 `notByName` with its reason. The cache file is not carried: an answer kept
 under the old name's URL misses once.
 
+**An account is known by its id.** The first sweep of every process asks, in
+one GraphQL query of aliases (`Runner.CheckAccounts`, one point, which also
+gives the node id a fork's commits are filtered by), which account each
+configured login is, and holds the answer to the state file's `account_ids`:
+no id on record is recorded; another id than the one on record refuses the run
+(`AccountRefusedError`, which ends `Serve` too), since the login is somebody
+else's now; a login GitHub answers NOT_FOUND for, with an id on record, is
+followed through `GET /user/{id}` or `/organizations/{id}`, collected under
+GitHub's login with a warning at every start, and recorded as a
+`run.AccountRename`, whose `Key` is `account/<id>/<from>`, beside and never
+colliding with a repository's `rename/<id>/<from>`; with no id on record it
+refuses, naming the lookup. An answer that names neither, or a failure, refuses
+nothing. A start that is about to apply a migration or a refill on its own asks
+the same question first (`CheckAccountsOnce`, `migration.accounts`), so a
+refused login stops it before a table is set aside, never after, when the
+refill's own sweep would refuse to read it back. Every other account a row names is remembered by the id beside its
+login (`accounts_seen`, forgotten after 180 days unseen): `learnAccounts`, run
+on the points `emit` hands the sinks, before `Settle`, warns once a process of
+a known id under another login, and two spellings that differ by a trailing
+`[bot]` are one. `collect.LoginFields` names every login field and its id
+field, or why it has none (runs and repository activity), and
+`TestEveryLoginFieldCarriesItsID`, `TestOneIDIsOneLoginInTheSweep` and
+`TestEveryNewIDIsAGraphiteIdentifier` hold the sweep to it. `-migrate` plans
+each recorded account rename as a repository rename is planned, looked for in
+every measurement with an Account tag (`migrate.Owned`), the owner and the
+full name's owner read under the new login too (`teardown.AccountNaming`),
+checked with GitHub by the id (`Input.Accounts`), and removed through the same
+drop sets and Pruners, or `accountSQL` for the SQL file and Telegraf; a doubled
+row of the old login dated after the rename was recorded refuses it in that
+store, since only another configuration could have written it. Every tag of
+`identity.json` is on `tagLogins` (`internal/migrate/logins_test.go`) with what
+it holds: `TestEveryTagIsALoginOrSaysWhyNot` fails on one missing, and
+`TestNoTagHoldsAnotherAccountsLogin` sweeps the fake and fails on a tag value
+that is another account's login.
+
 **The activity feeds end with a 422.** Past their ceiling GitHub answers 422
 "pagination is limited for this resource". `isPaginationLimit` treats that as
 the end of the data, not a failure. Measured: the event feed serves three pages
@@ -435,11 +585,22 @@ and every other paged walk (through `collect.smallerPage`, since 2.7.1) halve
 their page on the same cursor while it is larger than ten (fifty is asked again
 at 25, 12 and 6), and an aliased batch (`aliasBatch`, `Branches`' own, the
 co-authored commits and `collect.FollowNames`) halves the batch down to one.
-`FollowNames` reads an alias's NOT_FOUND or FORBIDDEN beside the others' data
-(`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
+An aliased batch halves the same way on `RESOURCE_LIMITS_EXCEEDED`
+(`ghapi.ResourceLimited`, `collect.askedTooMuch`), which GitHub sends with HTTP
+200, the fields it gave up on null and an error for each, about a query and not
+about any one repository in it; one repository that still meets it alone is a
+failure. It is read off the errors' `Type`, never their text: a query's errors
+come back as `ghapi.QueryError` (or `PartialError`), whose text is the first
+error's as it always was, and a refusal by the schema, which names no type, is
+`ghapi.UndefinedField` from its extensions. `FollowNames` reads an alias's
+NOT_FOUND or FORBIDDEN beside the others' data (`ghapi.GraphQLPartial`, whose `PartialError` keeps each error's path), since
 most of its names are somebody else's and a few of each batch can be gone, and
 halves only on an error that names no alias, where `aliasBatch` asks such a
-batch again one name at a time. A query that pages nothing
+batch again one name at a time. The accepted answers taken back
+(`collect.AcceptedAnswers`) take the same shape without aliases: one
+`nodes(ids:)` query of 25, whose NOT_FOUND or FORBIDDEN at a comment's index
+is read beside the others' data, halved down to one on `collect.askedTooMuch`
+or on a NOT_FOUND or FORBIDDEN at no index of its own. A query that pages nothing
 and is made of parts that answer on their own (`collect.partedQuery`: the
 account's, its calendar years' shades, a year of history, the achievement
 counts) asks each half of its parts on its own, down to a part a query,
@@ -496,14 +657,19 @@ changes it.
 state file, keeps the client's conditional answers, the workflow runs whose
 jobs were written and whether each listing named a job (`jobless`, which a
 lost file lists again), the failed jobs whose log every sink took (`Logged`,
-which a lost file fetches again), the standing refusals and the page sizes
-`totals` set.
+which a lost file fetches again), the standing refusals, the page sizes
+`totals` set and the repositories that have never deployed (`Undeployed`,
+which a lost file asks with their statuses once).
 Losing it costs one full-price pass of each family and nothing else, and it
 has to stay that way: anything whose loss loses data, which is `last_head`
 and `held_runs` among others, or that claims a store holds rows, which is `commit_head`, belongs in the
 state file, never here. An answer is keyed by its URL and a digest of the shape
 of the type it was decoded into (`decodingName`), so a struct that gains a field
-asks again unconditionally rather than replaying a body stored without it. Three
+asks again unconditionally rather than replaying a body stored without it.
+The body kept is that value encoded again, not what GitHub sent, so what
+must never reach the disk is never decoded: a secret scanning alert's first
+location is decoded as the names of its keys alone (`locationKeys`), since
+the Action keeps the file in the repository's Actions cache. Three
 versions are raised by hand, since nothing derives them: `cacheMagic` for the
 file's layout, `ledgerMagic` for the write ledger's record, and `coauthoredRule`
 for what the Pair Extraordinaire tally counts, raised with any change to its
@@ -562,13 +728,23 @@ the two reads of the day's pull requests and issues go through
 `sink.Distinct`.
 
 Some items have no id GitHub dates apart and are counted instead: inbox
-threads, code scanning analyses, artifacts and rule suites (and their rule
-failures) of one second and one tag set are one row, folded by `sink.Settle`
-per store from the `Point.Member` each carries into a count (`notifications`,
-`analyses`, `artifacts`, `suites`, `failures`), sums and the newest member's
+threads, code scanning analyses, artifacts, rule suites (and their rule
+failures), sponsors activities, and since 2.12.0 stars (by the stargazer's id),
+forks (by the fork's id), issue events (by the event's node id) and
+sponsorships (by the sponsorship's node id) of one second and one tag set are
+one row, folded by `sink.Settle` per store from the `Point.Member` each
+carries into a count (`notifications`, `analyses`, `artifacts`, `suites`,
+`failures`, `activities`, `starred`, `forked`, `events`, `sponsorship`), sums,
+every login of the second joined, sorted bytewise, in its field (nothing a fold
+drops is a login), and the newest member's
 other fields; `sink.Key`, the identity at the item's own instant and its
 member, is what `sink.Distinct` and the Reducer count by, so two members are
-two. Loki is handed every item unfolded. A listing that stops with more to read
+two. Repository activity folds too, since 2.12.0: the entries of one activity
+in one second are one row, `events` summed with no count field of its own,
+actors joined and `ref_name` concatenated by actor (`concat`, `concatBy`). Loki
+is handed every item unfolded, as OTLP and the exporters are, so
+each item carries its count as 1 (`TestEveryFoldedItemCountsItselfOnce`): a
+fork without `forked` reached them with nothing to count. A listing that stops with more to read
 (a page cap on a full page, `Walk.past`, an error after page one) leaves its
 oldest second out of the fold (`withoutEdge`): a fold of part of it would
 overwrite a whole row with a smaller count. The windowed inbox read asks
@@ -638,8 +814,9 @@ out of every failure count.
 **A family is marked, and its marks move, only once every sink took its rows.**
 A mark that narrows the next read (`last_run`, a stargazer list or star history
 read whole, the dependency head, the day's read of the open items, the newest
-event and inbox thread, the advisory read marks) is a
-claim that a store holds what the wider read would have found. Kept before the
+event and inbox thread, the advisory read marks, the accepted answers) is a
+claim that a store holds what the wider read would have found. A deployment list
+walked whole with its statuses (`deployments_read`) is one more. Kept before the
 rows were written, a sink that refused them left the next pass reading the
 narrow window past rows no store held: two `-once` sweeps against a store that
 answered 503 to the first stored no `gh_commit` and no `gh_pull_request`. So
@@ -650,9 +827,12 @@ point and writes only events. A refused family runs again at the next tick and
 then backs off, doubling up to its cadence (`backingOff`), and after a day it is
 marked whatever that sink says, so one store gone for good does not hold the
 others back. commit_head, the runs whose jobs were listed, the open
-Dependabot alerts, the advisory fixes a pass settled and the held runs it let
-go keep their own stricter rules (`settleHeads`, `settleExpanded`,
-`settleAlerts`, `settleFixes`, `settleHeld`), which no day overrides. A family that reads only the newest page of
+Dependabot alerts, the advisory fixes a pass settled, the held runs it let
+go, the forks it wrote as gone and the container versions it wrote with
+`tag_count` 0 keep their own stricter rules (`settleHeads`, `settleExpanded`,
+`settleAlerts`, `settleFixes`, `settleHeld`, `settleGoneForks`,
+`settleVersions`), which no day overrides; `package_tags` adds a version
+written tagged at once, since that claims nothing a store lacks. A family that reads only the newest page of
 a list, or a current state, does not get back what fell off it while a store
 refused; the How it works page lists which families do.
 
@@ -699,7 +879,7 @@ ledger gets back only what changes until the ledger file is deleted or a run is
 made with `dedupe_file: off`, the service's rule since the ledger existed and a
 `-once`'s from 2.11.0.
 
-**A `url` field is absolute or it is absent.** 75 of the 104 measurements
+**A `url` field is absolute or it is absent.** 87 of the 117 measurements
 carry one (the measurements page says which), and a table listing the rows of
 one selects it as a column called Link. The column itself is
 hidden: the row's link hangs on the table's first column, `linkOn()`, reading
@@ -725,7 +905,14 @@ Elasticsearch buckets a missing url under.
 and Elasticsearch are all pushed to. The Prometheus exporter still exists for the
 dashboard checker, but production feeds Prometheus through its OTLP receiver.
 A gauge pushed once is invisible to an instant query five minutes later, so
-the OTLP sink republishes the current state on `repeat`. The
+the OTLP sink republishes the current state on `repeat`. A label on a
+snapshot rule (`keepLast`) is a value of the series, not its key
+(`sink.currentKey`): a milestone that closes, or a contributor renamed,
+replaces its series in the republished state and on the exporter's page,
+where up to 2.11.0 the old one stayed beside it, for a day on the exporter's
+page (`Prom.Stale`) and until a restart in the OTLP sink's state; `labelAs`
+publishes a field under the label the tag it replaced had, `milestone_state`
+as `state`, so no series changes at the upgrade. The
 Reducer also publishes `total`, a running distinct-item count per series,
 which is what lets a Prometheus dashboard say "per day" through `increase()`.
 
@@ -740,7 +927,8 @@ account's node id (`Runner.accountID`), never from before the fork was created
 (`Repo.CreatedAt`, since GitHub walks the history to filter it and a whole
 upstream's took 9.3 s for six commits), `gh_commits_week` writes the owner's
 commits as `commits`, and there is no punch card, which GitHub does not split
-by author. A new per-repository measurement of commits does the same.
+by author. A new per-repository measurement of commits does the same. Its tags
+are its upstream's too, so `gh_tag` asks a fork for none.
 
 **Weekly rows are anchored to the week, not to today.** `gh_commits_week` is
 stamped at the Sunday that starts each week. A sweep on Tuesday and one on
@@ -755,8 +943,19 @@ switched off as on. So a count that can reach zero owes a row of 0 when it does
 (`openByGroup`): a group of alerts that wrote nothing once its last one was
 fixed left its last count as the newest row. And a 0 is written only when what
 it counts was read to its end (`openAlerts`), or a refusal overwrites a true
-count. Archived repositories are the other trap. One set aside by the filter
-gets two rows from a sweep and no `gh_repo`: `gh_repo_total` dated now and
+count. So any refusal leaves each group's last open count standing as the
+newest row until the range passes it: a list of open alerts refused part way,
+and a feature switched off, by its owner or by GitHub, which since 2026-12-08
+switches Dependabot alerts off on a repository with no push in a year,
+archiving them until the next push. A list its owner switched off answers 403,
+and a paused one is taken to answer the same (none paused here yet,
+2026-12-14); either way `gh_security_feature`, written `enabled` false with 0
+open, is what says the feature went off. A table that reads an owner's newest
+snapshot day as its list owes the same when the list empties: an
+organization's budget list read to its end with none writes one row of
+`(none)` that the table leaves out (`gh_org_budget`). Archived
+repositories are the other trap. One set aside by the filter gets two rows
+from a sweep and no `gh_repo`: `gh_repo_total` dated now and
 `gh_repo_archived` dated at its archive, read with no repository filter. The SQL
 stores let the first through with `RFA`, under All and only when it has a row
 inside the picker's seven days (`setAsideCollected`), and Elasticsearch and
@@ -787,8 +986,12 @@ the table aside would meet every time.
 
 Verified, so nobody spends an afternoon on it again:
 
-- `stats/code_frequency` and `stats/contributors`: 202 with an empty body,
-  forever. `stats/participation` and `stats/punch_card` do work.
+- `stats/code_frequency` and `stats/contributors` are not called, though they
+  answer now. On 2026-09-07 they answered 202 with an empty body on every ask;
+  on 2026-12-14 a 202 started the computation and a later ask answered 200
+  (jmrplens/kleidos, 5,269 commits: 202 twice, then 200 twenty seconds later,
+  and three other repositories 200 at once). `gh_commit` holds what they would
+  give, per commit, and `stats/participation` and `stats/punch_card` are read.
 - `/settings/billing/{actions,packages,shared-storage}`: 410 Gone.
   `/user/settings/billing/usage`: 404. Only `/users/{login}/settings/billing/usage`
   works, and it returns full RFC 3339 timestamps in a field documented as a date.
@@ -799,9 +1002,24 @@ Verified, so nobody spends an afternoon on it again:
   day, so `billing` asks it about those days alone. A period that begins more
   than two years back is a 400, not an empty list, and the token counts were zero
   on every line before December 2026.
+- A date on the premium request report either. `.../premium_request/usage?day=`
+  answered the same lines as the AI credit report on the two days checked
+  (2025-11-13 and 2025-12-21, asked on 2026-12-14), at `requests` and with no
+  token counts, and the same 400 for a day more than two years back (on
+  2026-12-14, 2024-12-14 answered and 2024-12-13 did not). The bill names its
+  days as `unitType` `Requests`, and none after 2026-05-29: premium requests
+  ended when GitHub moved to AI credits on 2026-06-01, so only a backfill reads
+  them.
+- Billing budgets of a personal account. `/users/{login}/settings/billing/budgets`
+  is a 404; only `/organizations/{org}/settings/billing/budgets` answers, to
+  its owners, with no history of a budget's past amounts.
 - Custom repository properties, classic projects, cost centres, the audit log:
   organisation or enterprise only.
-- `/user/installations`: 403 without a GitHub App.
+- `/user/installations`: 403 without a GitHub App. Yet
+  `/user/installations/{id}/repositories` answers an organisation owner's
+  personal access token for each app installed there (7, 1, 5 and 9
+  repositories for four apps on kleidos-dev, 2026-12-14, with a 304 when
+  unmoved), which is where `gh_org_app.repositories` comes from.
 - `workflows/{id}/timing`: 200 with an always-empty `billable`.
 - GraphQL reports zero packages while REST lists them. Packages come from REST.
 - The stargazer list, since July 2026, to anyone but a repository's admins and
@@ -846,6 +1064,15 @@ Verified, so nobody spends an afternoon on it again:
   step, so the collector writes it with no `steps` field when that list is
   empty, and no `gh_workflow_step` rows. Any other job keeps `steps` as the
   list's length: a skipped job really has 0.
+- The checks of older commits. Every gated commit stored in production from
+  before March 2026, 34 of 34, answered `statusCheckRollup: null` and
+  `checkSuites.totalCount: 0` on 2026-12-14, exactly as a commit no gate ran
+  on, while 81 of 81 sampled from 2026-03-31 to 2026-11-14 still answered one.
+  Whether the cutoff rolls is not known. So a commit
+  older than `collect.PushReach` that GitHub answers with no rollup is written
+  without `gate`, `checks_total` and `checks_failed` (`gateOf`), and a backfill
+  leaves the gate a store holds; and the 2.12.0 reshape of `gh_commit` rewrites
+  the rows in place rather than reading them again.
 - The traffic window for a repository with no traffic is stale, not empty:
   GitHub keeps returning the last fourteen days that had data.
 - A fork's `community/profile`: 404, for all 28 forks of this account and none
@@ -864,7 +1091,14 @@ Verified, so nobody spends an afternoon on it again:
   `RESOURCE_LIMITS_EXCEEDED` for every alias past the sixty-fifth; fifty
   movement aliases took up to 7.8 s on busy repositories, and fifty archived
   lifetime rows met the 502 twice at 10.7 and 11.1 s. Both batch 25
-  (2026-09-26 and 27).
+  (2026-09-26 and 27). Asked again on 2026-12-14 of the same search's
+  hundred, it answered 164 such errors in 6.6 s with every alias null. Nested
+  connections meet it sooner: five repositories by a hundred deployments with
+  their statuses answered HTTP 200 with 1,483 of them, `state`, `latestStatus`
+  and `creator` null on every node, in 2 of 3 tries, while 3 repositories
+  answered in 5.3 s at cost 3 every time; asked again the same day with
+  `statuses(last: 10)`, the five answered all three times, in 8.0 to 9.4 s at
+  cost 5, so the limit comes and goes with GitHub's load.
 - GitHub's GraphQL timeout is not always the 502 or 504 it documents. The
   production proxy's log from 2026-09-11 to 2026-12-09, 205,250 queries, holds
   ten answers of status 200 after 11.13 to 11.19 seconds, nine with an empty
@@ -894,6 +1128,21 @@ Verified, so nobody spends an afternoon on it again:
 - The Actions cache listing orders by last use by default, which every cache
   hit changes, so a walk across pages reads one entry twice and another never.
   `sort=created_at` is honoured, and a hit moves nothing in that order.
+- A count of every workflow run ever. Since 2026-10-01 GitHub deletes runs at
+  the repository's Actions retention, so the run listing's `total_count`,
+  which `gh_workflow_run_total` stores, is the runs it still holds:
+  jmrplens/jmrp.io's went from 4,527 (fortnight of 2026-10-08) to 743 two weeks
+  later, and was 1,726 on 2026-12-14. The `gh_workflow_run` rows a store holds
+  outlive GitHub's.
+- Expired artifacts. Since about 2026-09-24 github.com no longer lists or
+  serves an expired artifact, so `gh_artifact_total.count` is the artifacts it
+  still holds: jmrp.io's weekly maximum went from 30,297 to 686, and the 544
+  it listed on 2026-12-14 held none expired.
+- A push's size and commits in the event feed. github.com's `PushEvent`
+  payload carries `before`, `head`, `push_id`, `ref` and `repository_id` and
+  nothing else (measured 2026-12-14), so `gh_event.commits` is never written
+  there; GitHub Enterprise Server's documentation of 3.19 still lists both. A
+  push's commits are `gh_commit`'s.
 - Search serves 1,000 results of any query and no more, without an error. Its
   default order is newest created first, `sort:updated-desc` is honoured, a
   `merged:` range is of UTC days, and the index's `updatedAt` can lag the
@@ -903,6 +1152,15 @@ Verified, so nobody spends an afternoon on it again:
   `onlyAnswers: true` exists on github.com and in the schema of GHES 3.17, lists
   the same way and costs a point a page.
 - A draft release has `published_at` null.
+- A date on a container tag's move. A version's `updated_at` does not move when
+  a tag leaves it: 0 of the 1,695 versions of the account's 7 container
+  packages had one other than its `created_at` (2026-12-14), the versions
+  `latest` had left included. The version list is newest created first, and
+  each of the 185 tagged versions had one attestation manifest beside it, an
+  untagged version but for its `sha256-<digest>` referrer tag. A version's own
+  element, `{owner}/{type}/{name}/versions/{id}`, answers 404 for an id GitHub
+  does not hold and 200 with the list's shape and an ETag otherwise
+  (2026-12-14).
 - A completed workflow run's `updated_at` that stays put. Seven of the newest
   hundred runs of forty repositories, all created in June 2026, were moved to
   2026-12-05 and 07 with nothing else changed (why is not known: the
@@ -936,6 +1194,15 @@ Verified, so nobody spends an afternoon on it again:
   cannot take a count back, and kept the wait as its duration in the stores
   that merge a later row's fields. Every run's row carries the field, false
   on all but those, so the column the panels name exists from the first pass.
+- A superseded deployment's statuses past 90 days. GitHub serves a deployment
+  replaced by a newer one with its INACTIVE status alone once it is 90 days
+  old: of the 3,532 deployments of this account walked on 2026-12-14, all
+  1,394 that carried nothing but INACTIVE were created before 2026-09-15T17Z,
+  and every superseded one created after still carried the status that
+  concluded it. So `seconds_waiting`, `seconds_queued`, `seconds_running` and
+  the time to the status that concluded a deployment are read in its first 90
+  days or never. The statuses list newest first, inside `last:` as well, and
+  none of those deployments carried more than six.
 - `/users/{login}` all but never answers 304: 1 of 48 conditional reads in the
   production proxy log from 2026-09-12 to 2026-09-27. The billing month in
   progress answered 200 to all 56 conditional reads there, and the month
@@ -954,6 +1221,15 @@ Verified, so nobody spends an afternoon on it again:
   nothing after them were of runs that now answer 404. GitHub documents an
   expiry after 30 days, not measured. `/attempts/{n}` dated an earlier attempt
   1 s after the listing in 8 of 50, so reading it would double rows.
+- A renamed account's old login. `GET /users/{login}` answers 404, never a
+  redirect: all 26 stored logins that no longer resolve did on 2026-12-14. The
+  old login can be taken by a new account (AntFi03, since 2026-11-06), so only
+  the id says who. A hidden account is listed by REST with its id (the forks
+  of arifulislamsanto, owner 342022503) and answers 404 by login and by id.
+  `GET /user/{id}` and `GET /organizations/{id}` answer an account's current
+  login. REST's issue event `node_id` is GraphQL's timeline `id`, measured equal
+  on five events of ghchronicle#154, and a review's `databaseId` is the number
+  at the end of its url (13,592 of 13,592 stored).
 - A renamed repository's old name for good. REST answers it with a 301 to
   `/repositories/{id}`, and GraphQL's
   `repository(owner, name, followRenames: true)` with the current
@@ -996,6 +1272,24 @@ Verified, so nobody spends an afternoon on it again:
   "identical" is merged, anything else `unknown`, since a head rewritten after
   the last read ends the same way as one never merged. A closed advisory keeps
   its fork.
+- A secret scanning alert's secret, unless asked for. The list sends each
+  alert's `secret` unless the request carries `hide_secret=true`, which drops
+  the key from the answer (measured 2026-12-14), and `state=all` answers 400
+  "State needs to be either 'open' or 'resolved'": every state is listed by
+  leaving `state` off. `sort=updated` is honoured with `page=`. Its
+  `first_location_detected` carries the details of the first location and no
+  `type`, which only the locations endpoint names, so the kind is read from
+  the keys. A repository with the feature off answers 404 "Secret scanning is
+  disabled on this repository.", one the token does not administer a plain
+  404, neither with an ETag (38 and 1 of production's 73); the list and an
+  alert's locations answer 304 at no charge.
+- Private vulnerability reporting on a repository that is private or archived.
+  `GET /repos/{r}/private-vulnerability-reporting` answered 404 on all 23
+  private repositories of production and 422 "Repository must be public and
+  not archived" on all 15 archived ones, neither with an ETag (2026-12-14), so
+  neither is asked. `immutable-releases` answers 200 on an archived
+  repository too, and 404 only to a token without admin, though its
+  documentation says 404 means not enabled.
 - The SBOM in one call, for much longer. GitHub said `dependency-graph/sbom`
   would not be accessible after 2026-11-13; on 2026-12-02 it still answered,
   with a Sunset header. `generate-report` answers 201 with a new report's
@@ -1030,6 +1324,26 @@ Verified, so nobody spends an afternoon on it again:
   error. The default window ends on the viewer's local date. Bounds at other
   times than midnight answered inconsistently. Nor is the level the profile
   page's: 6 of 367 days, and 45 of the 365 of the 2025 view, differ.
+- A repository's commit days past the first hundred in one answer, or more
+  than a hundred repositories of one window. `commitContributionsByRepository`
+  lists a repository's days a hundred at a time, and its cursor is an offset,
+  base64 of the count of days before it, shared by every repository at that
+  depth: on 2026-12-14 the trailing year's first page ended at `"MTAw"`
+  ("100") for all five repositories with more, and asked again after it each
+  answered its own days 101 to 200, or none, at one point; two aliases of
+  `contributionsCollection` with two `after` values answered in one query at
+  cost 1. So `moreCommitDays` asks one page for every repository at once, of
+  the very window the first page was asked for, and stops on two cursors that
+  disagree. The repositories are not pageable: `maxRepositories` is 100 at
+  most and the least active past it are left out without an error (2026
+  answered 74), so a window at a hundred is asked again in halves that meet at
+  a UTC midnight, which shared no day on 2026-12-14 (32 repositories, 1 to 15
+  and 16 to 30 November, every total and day the sum of the halves').
+- The private numbers of `GET /user` to anyone but the account itself:
+  `total_private_repos`, `owned_private_repos`, `private_gists`, `disk_usage`
+  (KB), `collaborators`, `two_factor_authentication` and `plan` come only with
+  the account's own token, `GET /users/{login}` never carries them, and which
+  scopes serve `plan` and `two_factor_authentication` is not measured.
 - A ruleset's history past about 180 days. `rulesets/{id}/history` served a
   version 142 days old and not one 190 days old (2026-12-08), and the
   documentation of Enterprise Cloud says 180; 15 of production's 67 stored
@@ -1102,8 +1416,9 @@ each measurement it writes in `internal/migrate/identity.json`, written by
 `go test ./internal/migrate -run TestEveryChangeOfIdentityIsRegistered -update`
 once the fake answers it, in `fakegh.EveryMeasurement` when the suites' own
 account has none of it, which `TestIdentityHoldsEveryMeasurementACollectorWrites`
-fails without. An account family's measurement that names a repository in
-`full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
+fails without. A login of another account is a field with its id field in
+`collect.LoginFields`, never a tag, and every tag name goes on `tagLogins`.
+An account family's measurement that names a repository in `full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
 `-migrate` never finds a rename only it names:
 `TestAccountWideIsEveryMeasurementAnAccountFamilyNamesARepositoryIn` fails on
 one the list lacks, and on one whose fixture names no repository unless

@@ -547,7 +547,7 @@ func TestBarChartsFitTheirBars(t *testing.T) {
 	t.Parallel()
 	panels := rendered(t, "influxdb")
 	for title, n := range map[string]string{
-		"Workflow runs, ever": "10", "Events by repository": "10",
+		lifetimeRunsHeld: "10", "Events by repository": "10",
 		"Dependencies by license": "8", "Stars by repository": "12",
 	} {
 		sql := sqlOf(t, mustPanel(t, panels, title))
@@ -869,29 +869,55 @@ func TestASummedClimbStartsFromZeroRatherThanNull(t *testing.T) {
 	}
 }
 
-// TestTheForkClimbIsTheStatementItWas: the climb was generalised so the star
-// curve could sum a day's count, and the forks, one row per fork, pass
-// COUNT(*) on both sides. The five dashboard files are what a user imports,
-// so the generalisation must not have touched a byte of the fork curve.
-func TestTheForkClimbIsTheStatementItWas(t *testing.T) {
+// TestTheForkClimbCountsTheForksGitHubCounts: the climb was generalised so the
+// star curve could sum a day's count, and the forks pass SUM(forks) on both
+// sides: forks is 1 for a fork GitHub counts, listed and not hidden, and a row
+// folds the forks of one second, so it may count two. Counting rows, the
+// curve counted every fork row ever written, 22 above GitHub's counts over
+// six repositories on 2026-12-14. The
+// five dashboard files are what a user imports, so every byte of the
+// statement is pinned.
+func TestTheForkClimbCountsTheForksGitHubCounts(t *testing.T) {
 	t.Parallel()
+	// The table is read through forksRead in InfluxDB, which gives listed to
+	// a table 2.12.0 has not written to yet, and listed through to_jsonb of
+	// the row in PostgreSQL, for the same reason.
+	pgCounted := "to_jsonb(gh_fork) ->> 'listed' IS NOT NULL"
 	want := map[string]string{
-		"influxdb": `SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time < $__timeFrom() ` +
-			`AND repo IN (${repo:singlequote})) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
-			`(SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, COUNT(*) AS n ` +
-			`FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ` +
+		"influxdb": `SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM ` + forksReadAs + ` WHERE time < $__timeFrom() ` +
+			`AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
+			`(SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, SUM(forks) AS n ` +
+			`FROM ` + forksReadAs + ` WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 ` +
 			`UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ` +
 			`ORDER BY time`,
-		"postgres": `SELECT time, (SELECT COUNT(*) FROM gh_fork WHERE time < $__timeFrom() ` +
-			`AND repo IN (${repo:sqlstring})) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
+		"postgres": `SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time < $__timeFrom() ` +
+			`AND repo IN (${repo:sqlstring}) AND ` + pgCounted + `) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
 			`(SELECT time, SUM(n) AS n FROM (SELECT $__timeGroupAlias(time, $__interval), ` +
-			`COUNT(*) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) ` +
-			`GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) ` +
+			`SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND ` + pgCounted +
+			` GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) ` +
 			`a GROUP BY 1) x ORDER BY time`,
 	}
 	for store, sql := range want {
 		if got := sqlOf(t, mustPanel(t, rendered(t, store), "Forks over time")); got != sql {
 			t.Errorf("%s: the fork curve changed:\n got %s\nwant %s", store, got, sql)
+		}
+	}
+	// The planning panels count the same forks, in every store that can
+	// filter on a field: the curve adds forks up over the rows that say
+	// whether a fork is listed, and the table lists the rows of a fork
+	// GitHub counts.
+	filters := map[string]map[string]string{
+		"influxdb": {"Forks gained over time": forkCounted, "Forks": forkListed},
+		"postgres": {
+			"Forks gained over time": pgCounted,
+			"Forks":                  "(to_jsonb(gh_fork) ->> 'listed')::boolean AND forks > 0",
+		},
+	}
+	for store, byTitle := range filters {
+		for title, filter := range byTitle {
+			if sql := sqlOf(t, mustPanel(t, rendered(t, store), title)); !strings.Contains(sql, filter) {
+				t.Errorf("%s: %s counts forks GitHub does not: %s", store, title, sql)
+			}
 		}
 	}
 }
@@ -1011,8 +1037,9 @@ func TestNoPanelCountsAStarTwice(t *testing.T) {
 // `live_bytes` is the size of the artifacts the walk reached, and the walk
 // stops at five hundred: on the account this was developed against it read
 // 11.5 GB beside a declared 29,361, short by a factor of fifty six, with
-// nothing beside it saying so. `count` is not its denominator either, since
-// GitHub counts the artifacts it has already expired in it. So a panel that
+// nothing beside it saying so. `count` was not its denominator either, since
+// until 2026-09-25 GitHub counted the artifacts it had already expired in it,
+// and GitHub Enterprise Server is not known to have stopped. So a panel that
 // shows the size either shows the counts it is over or says in its
 // description that it is a floor. Both is what the two panels do.
 func TestEveryPanelReadingTheArtifactSizeSaysWhatItIsOver(t *testing.T) {

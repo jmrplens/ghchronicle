@@ -6,7 +6,9 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,7 +31,7 @@ func TestForks(t *testing.T) {
 	if len(points) != 3 {
 		t.Fatalf("got %d forks, want 3", len(points))
 	}
-	alice := find(t, points, "gh_fork", map[string]string{"by": "alice"})
+	alice := findWith(t, points, "gh_fork", map[string]string{"forked_by": "alice"})
 	if want := time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC); !alice.Time.Equal(want) {
 		t.Errorf("fork stamped %s, want created_at %s", alice.Time, want)
 	}
@@ -43,7 +45,7 @@ func TestForks(t *testing.T) {
 		t.Errorf("seconds_to_push = %v, want the ten days between the fork and its last push", alice.Fields["seconds_to_push"])
 	}
 	// Pushed thirty seconds after forking: the fork itself, a bookmark.
-	bob := find(t, points, "gh_fork", map[string]string{"by": "bob"})
+	bob := findWith(t, points, "gh_fork", map[string]string{"forked_by": "bob"})
 	if bob.Fields["advanced"] != false {
 		t.Errorf("bob's fork = %v", bob.Fields)
 	}
@@ -55,9 +57,273 @@ func TestForks(t *testing.T) {
 	// 28 forks of jmrplens/TFG-TFM_EPS and 27 of 34 of jmrplens/phonometry.
 	// So a negative gap is the common case, not an edge, and what it says is
 	// that this fork has never been pushed to at all.
-	carol := find(t, points, "gh_fork", map[string]string{"by": "carol"})
+	carol := findWith(t, points, "gh_fork", map[string]string{"forked_by": "carol"})
 	if carol.Fields["advanced"] != false || fieldInt(t, carol, "seconds_to_push") != -2*86400 {
 		t.Errorf("carol's fork = %v, want the two days GitHub reports its push before the fork", carol.Fields)
+	}
+}
+
+// forkFixture serves the REST fork list as forks.json, with dave's fork
+// added when the list is to hold one GraphQL does not, and pages GraphQL's
+// list of the repository from graphql_audience.json's three forks, in pages
+// of the size asked, when graphQLPages is set. ForkCount is what the batch
+// would have reported: the three forks, whole or not.
+func forkFixture(t *testing.T, withDave, graphQLPages bool) *fixtureServer {
+	t.Helper()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
+		var rows []map[string]any
+		if err := json.Unmarshal(fixture(t, "forks.json"), &rows); err != nil {
+			t.Fatal(err)
+		}
+		if withDave {
+			rows = append(rows, map[string]any{
+				"id": 2004, "full_name": "dave/hello-world", "html_url": "https://github.com/dave/hello-world",
+				"owner": map[string]any{"login": "dave", "id": 104}, "created_at": "2026-08-25T10:00:00Z",
+				"pushed_at": "2026-08-25T10:00:00Z", "stargazers_count": 0,
+			})
+		}
+		body, _ := json.Marshal(rows)
+		_, _ = w.Write(body)
+	})
+	if graphQLPages {
+		f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
+			if !strings.Contains(query, "forks(first: $first, after: $after") {
+				t.Errorf("not the fork list's query:\n%s", query)
+			}
+			var fx struct {
+				Data struct {
+					R0 struct {
+						Forks struct {
+							Nodes []json.RawMessage `json:"nodes"`
+						} `json:"forks"`
+					} `json:"r0"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(fixture(t, "graphql_audience.json"), &fx); err != nil {
+				t.Fatal(err)
+			}
+			nodes := fx.Data.R0.Forks.Nodes
+			from := 0
+			if after, _ := vars["after"].(string); after != "" {
+				from, _ = strconv.Atoi(after)
+			}
+			first := int(vars["first"].(float64))
+			to := min(from+first, len(nodes))
+			body, _ := json.Marshal(map[string]any{"data": map[string]any{"repository": map[string]any{
+				"forks": map[string]any{
+					"pageInfo": map[string]any{"hasNextPage": to < len(nodes), "endCursor": strconv.Itoa(to)},
+					"nodes":    nodes[from:to],
+				},
+			}}})
+			_, _ = w.Write(body)
+		})
+	}
+	return f
+}
+
+// counted is the batch's report of the three forks of graphql_audience.json.
+func counted(t *testing.T, whole bool) *ForkCount {
+	t.Helper()
+	var fx struct {
+		Data struct {
+			R0 audienceNode `json:"r0"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(fixture(t, "graphql_audience.json"), &fx); err != nil {
+		t.Fatal(err)
+	}
+	return &ForkCount{rows: forkRows(fx.Data.R0.Forks.Nodes), whole: whole}
+}
+
+// A fork REST lists and GitHub's GraphQL list does not is one GitHub does not
+// count: on 2026-12-14, 34 REST forks of jmrplens/phonometry against 25 in
+// GraphQL and in its forkCount, every extra of an account answering 404. It is
+// written hidden and counts 0; the others count 1; all four are listed.
+func TestAForkGitHubDoesNotCountIsHidden(t *testing.T) {
+	t.Parallel()
+	f := forkFixture(t, true, false)
+	pass, err := Forks{Counted: counted(t, true)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, pass.Points)
+	if len(pass.Points) != 4 {
+		t.Fatalf("got %d forks, want 4", len(pass.Points))
+	}
+	for _, p := range pass.Points {
+		hidden := p.Fields["forked_by"] == "dave"
+		want := map[string]any{"listed": true, "hidden": hidden, "forks": 1}
+		if hidden {
+			want["forks"] = 0
+		}
+		for k, v := range want {
+			if p.Fields[k] != v {
+				t.Errorf("%s's fork: %s = %v, want %v", p.Fields["forked_by"], k, p.Fields[k], v)
+			}
+		}
+	}
+	if len(pass.Memory) != 4 || len(pass.Gone) != 0 {
+		t.Errorf("memory %d, gone %v, want the four forks remembered and none gone", len(pass.Memory), pass.Gone)
+	}
+}
+
+// A GraphQL list longer than the batch's hundred is paged here, to its end;
+// one the walk cannot finish says nothing about hidden, since a fork missing
+// from part of the list is not known to be missing from it.
+func TestAForkListGraphQLCannotFinishSaysNothingOfHidden(t *testing.T) {
+	t.Parallel()
+	f := forkFixture(t, true, true)
+	pass, err := Forks{Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dave := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "dave"}); dave.Fields["hidden"] != true {
+		t.Errorf("paged to its end, the list still did not call dave's fork hidden: %v", dave.Fields)
+	}
+	if n := len(f.calls("/graphql")); n != 1 {
+		t.Errorf("paged GraphQL %d times, want once for three forks", n)
+	}
+
+	// A walk of one page asked for a list served ten at a time, so ten is
+	// what it reads, which leaves it unfinished.
+	f = forkFixture(t, true, true)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"forks":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[]}}}}`))
+	})
+	pass, err = Forks{Walk: Walk{Pages: 1}, Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pass.Points {
+		if hasField(p, "hidden") || p.Fields["forks"] != 1 || p.Fields["listed"] != true {
+			t.Errorf("%s's fork from a list not read whole = %v, want listed, counted and no hidden", p.Fields["forked_by"], p.Fields)
+		}
+	}
+
+	// And one GraphQL fails to page writes nothing at all.
+	f = forkFixture(t, true, false)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		_, _ = w.Write([]byte(`{"errors":[{"type":"INTERNAL","message":"boom"}]}`))
+	})
+	pass, err = Forks{Counted: counted(t, false)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err == nil || len(pass.Points) != 0 {
+		t.Errorf("a GraphQL list that failed: %d rows and %v, want none and the error", len(pass.Points), err)
+	}
+}
+
+// A fork GraphQL lists and REST does not, because REST lags a new fork or the
+// fork lies past its bound, is one GitHub counts, and is written.
+func TestAForkOnlyGraphQLListsIsWritten(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	})
+	pass, err := Forks{Counted: counted(t, true)}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Points) != 3 || len(pass.Memory) != 3 {
+		t.Fatalf("got %d forks and %d remembered, want the 3 GraphQL lists", len(pass.Points), len(pass.Memory))
+	}
+	for _, p := range pass.Points {
+		if p.Fields["listed"] != true || p.Fields["hidden"] != false || p.Fields["forks"] != 1 {
+			t.Errorf("%s's fork = %v", p.Fields["forked_by"], p.Fields)
+		}
+	}
+}
+
+// A fork the state file remembers and neither list holds any longer is gone,
+// deleted or renamed with its owner, and is written once with listed false and
+// every field it was last written with, since Elasticsearch replaces a
+// document whole. Only once the REST list was read to its end: a fork missing
+// from a list read in part is not known to be gone, and such a list offers no
+// memory to keep, so the runner keeps the one it had.
+func TestARememberedForkNeitherListHoldsIsGone(t *testing.T) {
+	t.Parallel()
+	notHidden := false
+	erin := ForkSeen{
+		FullName: "erin/hello-world", ID: 2005, By: "erin", ByID: 105, CreatedAt: time.Date(2025, 5, 1, 9, 0, 0, 0, time.UTC),
+		PushedAt: time.Date(2025, 5, 3, 9, 0, 0, 0, time.UTC), Stars: 4,
+		URL: "https://github.com/erin/hello-world", Hidden: &notHidden,
+	}
+	f := forkFixture(t, false, false)
+	pass, err := Forks{Counted: counted(t, true), Memory: []ForkSeen{erin}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "erin"})
+	want := map[string]any{
+		"listed": false, "hidden": false, "forks": 0, "stars": 4, "seconds_to_push": 2 * 86400,
+		"advanced": true, "url": "https://github.com/erin/hello-world",
+	}
+	for k, v := range want {
+		if gone.Fields[k] != v {
+			t.Errorf("the gone fork: %s = %v, want %v", k, gone.Fields[k], v)
+		}
+	}
+	if !gone.Time.Equal(erin.CreatedAt) {
+		t.Errorf("the gone fork is dated %s, want when it was made, %s", gone.Time, erin.CreatedAt)
+	}
+	if len(pass.Gone) != 1 || !pass.Gone[0].Same(erin) || len(pass.Memory) != 4 || !pass.Whole {
+		t.Errorf("gone %v, memory %d, want erin gone and still remembered beside the three", pass.Gone, len(pass.Memory))
+	}
+
+	// Past the walk's bound: every page full, so the end is never reached.
+	f = newFixtureServer(t)
+	accountForkPages(t, f, map[string]int{"1": 100, "2": 100})
+	pass, err = Forks{Walk: Walk{Pages: 2}, Memory: []ForkSeen{erin}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Points) != 200 || len(pass.Gone) != 0 || len(pass.Memory) != 0 || pass.Whole {
+		t.Errorf("a list past its bound wrote %d rows, %v gone and kept %d, whole %v; want 200, none, nothing and not whole",
+			len(pass.Points), pass.Gone, len(pass.Memory), pass.Whole)
+	}
+}
+
+// A fork its owner renamed in place is the same row under its new name: the
+// fork's id names it, not the name. Remembered under the old name,
+// it was written gone after REST's row under the new one, two points of one
+// identity of which the store keeps the last, so a fork GitHub still counts
+// left every curve until the next pass. It is written once, listed and
+// counted, and the old name leaves the memory.
+func TestAForkRenamedByItsOwnerIsNotGone(t *testing.T) {
+	t.Parallel()
+	notHidden := false
+	oldName := ForkSeen{
+		FullName: "alice/old-name", ID: 2001, By: "alice", ByID: 101, CreatedAt: time.Date(2025, 2, 10, 10, 0, 0, 0, time.UTC),
+		Stars: 2, URL: "https://github.com/alice/old-name", Hidden: &notHidden,
+	}
+	f := forkFixture(t, false, false)
+	pass, err := Forks{Counted: counted(t, true), Memory: []ForkSeen{oldName}}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int{}
+	for _, p := range pass.Points {
+		ids[sink.Identity(p)]++
+	}
+	for id, n := range ids {
+		if n > 1 {
+			t.Errorf("%s carried %d times in one pass", id, n)
+		}
+	}
+	alice := findWith(t, pass.Points, "gh_fork", map[string]string{"forked_by": "alice"})
+	if alice.Fields["listed"] != true || alice.Fields["forks"] != 1 || alice.Fields["url"] != "https://github.com/alice/hello-world" {
+		t.Errorf("alice's renamed fork = %v, want listed and counted under its new name", alice.Fields)
+	}
+	if len(pass.Gone) != 0 {
+		t.Errorf("gone %v, want none: the fork was renamed, not deleted", pass.Gone)
+	}
+	for _, m := range pass.Memory {
+		if m.FullName == "alice/old-name" {
+			t.Errorf("the old name is still remembered beside the new one: %+v", pass.Memory)
+		}
+	}
+	if len(pass.Memory) != 3 {
+		t.Errorf("remembered %d forks, want the three listed", len(pass.Memory))
 	}
 }
 
@@ -91,8 +357,9 @@ func TestPlanning(t *testing.T) {
 	}
 
 	open := find(t, points, "gh_milestone", map[string]string{"milestone": "v2.0"})
-	if open.Tags["state"] != "OPEN" || !open.Time.Equal(day) {
-		t.Errorf("open milestone = %v at %s", open.Tags, open.Time)
+	if fmt.Sprint(open.Tags) != "map[full_name:octocat/hello-world milestone:v2.0 owner:octocat repo:hello-world]" ||
+		open.Fields["milestone_state"] != "OPEN" || !open.Time.Equal(day) {
+		t.Errorf("open milestone = %v %v at %s, want its state a field and no tag", open.Tags, open.Fields, open.Time)
 	}
 	due := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	if fieldInt(t, open, "days_to_due") != int64(due.Sub(testNow).Hours()/24) || open.Fields["progress"] != 37.5 {
@@ -102,10 +369,54 @@ func TestPlanning(t *testing.T) {
 		t.Error("an open milestone has no close time")
 	}
 	closed := find(t, points, "gh_milestone", map[string]string{"milestone": "v1.2"})
+	if _, tagged := closed.Tags["state"]; tagged || closed.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("closed milestone = %v %v, want its state the field milestone_state", closed.Tags, closed.Fields)
+	}
 	created := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	closedAt := time.Date(2026, 8, 10, 9, 30, 0, 0, time.UTC)
 	if fieldInt(t, closed, "seconds_to_close") != int64(closedAt.Sub(created).Seconds()) {
 		t.Errorf("seconds_to_close = %v", closed.Fields["seconds_to_close"])
+	}
+}
+
+// TestAMilestoneClosedInTheDayIsOneRow: the day's row of a milestone is
+// rewritten by every pass of the day, and a milestone closed between two of
+// them is the same row, closed, never a second row beside the open one, which
+// is what a state tag made of 7 of the 9 closes stored in production.
+func TestAMilestoneClosedInTheDayIsOneRow(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	var closed atomic.Bool
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
+		state, closedAt := "OPEN", "null"
+		if closed.Load() {
+			state = "CLOSED"
+			closedAt = `"2026-11-14T14:48:01Z"`
+		}
+		_, _ = fmt.Fprintf(w, `{"data":{"repository":{"labels":{"nodes":[]},"milestones":{"nodes":[{
+			"title":"3.5.0","state":%q,"createdAt":"2026-10-29T13:08:22Z","closedAt":%s,
+			"progressPercentage":62.26,"issues":{"totalCount":125},"pullRequests":{"totalCount":87}}]}}}}`,
+			state, closedAt)
+	})
+	morning := time.Date(2026, 11, 14, 6, 0, 0, 0, time.UTC)
+	first, err := Planning{}.Collect(ctx(t), f.Client, testRepo, morning)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Store(true)
+	second, err := Planning{}.Collect(ctx(t), f.Client, testRepo, morning.Add(12*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("the two passes wrote %d and %d milestones, want one each", len(first), len(second))
+	}
+	if a, b := sink.Identity(first[0]), sink.Identity(second[0]); a != b {
+		t.Errorf("the milestone closed in the day is two rows:\n%s\n%s", a, b)
+	}
+	if first[0].Fields["milestone_state"] != "OPEN" || second[0].Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the two passes say %v and %v, want OPEN and then CLOSED",
+			first[0].Fields["milestone_state"], second[0].Fields["milestone_state"])
 	}
 }
 
@@ -121,8 +432,8 @@ func TestPlanningGraphQLErrorIsSilent(t *testing.T) {
 	}
 }
 
-// outboundFixture answers the four GraphQL shapes Outbound asks for, all of
-// them from `viewer` or from search, one query each, and records the search
+// outboundFixture answers the five GraphQL shapes Outbound asks for, from
+// `viewer`, from the account's `user` or from search, one query each, and records the search
 // queries and the starred variables it was sent.
 func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any) *fixtureServer {
 	t.Helper()
@@ -146,6 +457,14 @@ func outboundFixture(t *testing.T, searches *[]string, starred *[]map[string]any
 				"stargazerCount", "forkCount", "isPrivate", "url primaryLanguage { name }",
 				"nameWithOwner databaseId")
 			f.write(w, "graphql_search_issues.json")
+		case strings.Contains(query, "repositoryDiscussions(first:"):
+			wantSelected(t, query, "user(login: $login)", "closed closedAt stateReason",
+				"isAnswered answerChosenAt upvoteCount", "category { name isAnswerable }",
+				"nameWithOwner databaseId stargazerCount")
+			if vars["login"] != "octocat" {
+				t.Errorf("the discussions were asked of %v, want the account", vars["login"])
+			}
+			f.write(w, "graphql_discussions_elsewhere.json")
 		case strings.Contains(query, "repositoryDiscussionComments"):
 			// gh_discussion_comment is written by two collectors from two
 			// queries. The other one is checked the same way in
@@ -201,7 +520,153 @@ func TestOutbound(t *testing.T) {
 	// The rows are the ones the REST paths wrote for the same three stars and
 	// two items, recorded before the move to GraphQL, with the size and the
 	// visibility the REST search never read added to the contributions.
-	checkGolden(t, "outbound", points, "gh_star_given", "gh_external_contribution")
+	checkDiscussionsElsewhere(t, points)
+	// The discussions are not in the recording, which predates them.
+	recorded := slices.DeleteFunc(slices.Clone(points), func(p sink.Point) bool { return p.Tags["kind"] == "discussion" })
+	checkGolden(t, "outbound", recorded, "gh_star_given", "gh_external_contribution")
+}
+
+// checkDiscussionsElsewhere reads the discussions the account opened in other
+// people's repositories: dated as a pull request or an issue is, the state
+// open or closed, and everything that can move after that date a field.
+func checkDiscussionsElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	var discussions []sink.Point
+	for _, p := range only(t, points, "gh_external_contribution") {
+		if p.Tags["kind"] == "discussion" {
+			discussions = append(discussions, p)
+		}
+	}
+	// The one in the account's own repository is gh_discussion's, whatever
+	// the case GitHub spells its owner in.
+	if len(discussions) != 3 {
+		t.Fatalf("got %d discussions elsewhere, want the 3 outside the account's own: %v", len(discussions), discussions)
+	}
+	checkOpenDiscussionElsewhere(t, points)
+	checkAnsweredDiscussionElsewhere(t, points)
+	checkOutdatedDiscussionElsewhere(t, points)
+	for _, p := range discussions {
+		for _, name := range []string{"has_answer", "upvotes", "category", "answerable", "state_reason", "seconds_to_answer"} {
+			if _, tag := p.Tags[name]; tag {
+				t.Errorf("%s is a tag, and it can change after the row's date: %v", name, p.Tags)
+			}
+		}
+	}
+}
+
+// checkOpenDiscussionElsewhere reads the question still open: a daily
+// snapshot, with nothing that only a close or an answer writes.
+func checkOpenDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	open := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "140"})
+	if open.Tags["state"] != "open" || !open.Time.Equal(startOfDay(testNow)) {
+		t.Errorf("an open discussion = %s %v, want state open at the start of the day", open.Time, open.Tags)
+	}
+	opened := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	if fieldInt(t, open, "seconds_open") != int64(startOfDay(testNow).Sub(opened).Seconds()) {
+		t.Errorf("seconds_open = %v, want the start of the day less the opening", open.Fields["seconds_open"])
+	}
+	if open.Fields["has_answer"] != false || open.Fields["answerable"] != true ||
+		fieldInt(t, open, "upvotes") != 2 || fieldInt(t, open, "comments") != 1 ||
+		open.Fields["category"] != "Q&A" || open.Fields["private"] != false {
+		t.Errorf("open discussion fields = %v", open.Fields)
+	}
+	for _, name := range []string{"state_reason", "seconds_to_answer", "merged"} {
+		if hasField(open, name) {
+			t.Errorf("an open question nobody answered carries %s: %v", name, open.Fields)
+		}
+	}
+}
+
+// checkAnsweredDiscussionElsewhere reads the question answered and then
+// closed: dated when it closed, with how long the answer took.
+func checkAnsweredDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	answered := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "12"})
+	if want := time.Date(2026, 8, 4, 9, 0, 0, 0, time.UTC); answered.Tags["state"] != "closed" || !answered.Time.Equal(want) {
+		t.Errorf("a closed discussion = %s %v, want state closed at closedAt %s", answered.Time, answered.Tags, want)
+	}
+	if answered.Fields["has_answer"] != true || fieldInt(t, answered, "seconds_to_answer") != 2*86400 ||
+		fieldInt(t, answered, "seconds_open") != 3*86400 || answered.Fields["state_reason"] != "RESOLVED" {
+		t.Errorf("answered discussion fields = %v", answered.Fields)
+	}
+	if answered.Fields["private"] != true || fieldInt(t, answered, "repo_id") != 4000002 {
+		t.Errorf("answered discussion's repository = %v", answered.Fields)
+	}
+}
+
+// checkOutdatedDiscussionElsewhere reads a thread closed as outdated in a
+// category that takes no answer. A discussion of the whole organization lives
+// in one of its repositories and is linked under the organization, and the
+// link is GitHub's own.
+func checkOutdatedDiscussionElsewhere(t *testing.T, points []sink.Point) {
+	t.Helper()
+	outdated := find(t, points, "gh_external_contribution", map[string]string{"kind": "discussion", "number": "150"})
+	if outdated.Fields["url"] != "https://github.com/orgs/someone/discussions/150" || outdated.Tags["full_name"] != "someone/else" {
+		t.Errorf("outdated discussion = %v %v", outdated.Tags, outdated.Fields)
+	}
+	if outdated.Fields["state_reason"] != "OUTDATED" || outdated.Fields["answerable"] != false ||
+		outdated.Fields["has_answer"] != false {
+		t.Errorf("outdated discussion fields = %v", outdated.Fields)
+	}
+}
+
+// TestDiscussionsElsewhereLeaveOutWhatIsCollected: the account's list holds
+// the discussions of its own repositories, of the organizations it collects
+// and of the repositories it names, which are each gh_discussion already, and
+// no qualifier keeps them out of a list, so the collector does.
+func TestDiscussionsElsewhereLeaveOutWhatIsCollected(t *testing.T) {
+	t.Parallel()
+	f := outboundFixture(t, nil, nil)
+	collected := Collected{Orgs: []string{"Someone"}, Repos: []string{"another/PROJECT"}}
+	points, err := (Outbound{Login: "octocat", Collected: collected}).Collect(ctx(t), f.Client, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range only(t, points, "gh_external_contribution") {
+		if p.Tags["kind"] == "discussion" {
+			t.Errorf("a discussion in a collected repository was written as work elsewhere: %v", p.Tags)
+		}
+	}
+}
+
+// TestDiscussionsElsewhereReadEveryPage: an open discussion is rewritten each
+// day it stays open, so the list is read to its end on a sweep too, whatever
+// the Walk says, and a repository it reaches is an upstream one.
+func TestDiscussionsElsewhereReadEveryPage(t *testing.T) {
+	t.Parallel()
+	var cursors []any
+	f := newFixtureServer(t)
+	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
+		if !strings.Contains(query, "repositoryDiscussions(first:") {
+			_, _ = w.Write([]byte(`{"data":{}}`))
+			return
+		}
+		cursors = append(cursors, vars["after"])
+		if vars["after"] == nil {
+			// A first page that holds only the account's own discussion,
+			// which writes nothing and still leads on to the next.
+			_, _ = w.Write([]byte(`{"data":{"user":{"repositoryDiscussions":{` +
+				`"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[{"number":1,` +
+				`"createdAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"octocat/a"}}]}}}}`))
+			return
+		}
+		f.write(w, "graphql_discussions_elsewhere.json")
+	})
+	upstream := map[string]upstreamRepository{}
+	points, err := (Outbound{Login: "octocat", Walk: Walk{Pages: 1}}).discussions(ctx(t), f.Client, testNow, upstream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cursors) != 2 || cursors[1] != "c1" {
+		t.Errorf("asked with cursors %v, want the first page and then c1", cursors)
+	}
+	if len(points) != 3 {
+		t.Errorf("got %d discussions, want the 3 of the second page outside the account's own", len(points))
+	}
+	if _, ok := upstream["someone/else"]; !ok || len(upstream) != 2 {
+		t.Errorf("upstream repositories = %v, want someone/else and another/project", slices.Collect(maps.Keys(upstream)))
+	}
 }
 
 // checkOutboundComments reads the comments: whose repository they were left
@@ -396,8 +861,8 @@ func checkSearchesAreScoped(t *testing.T, searches []string) {
 func checkExternalContributions(t *testing.T, points []sink.Point) {
 	t.Helper()
 	contribs := only(t, points, "gh_external_contribution")
-	if len(contribs) != 10 {
-		t.Errorf("got %d contributions, want 2 items from each of 5 searches", len(contribs))
+	if len(contribs) != 13 {
+		t.Errorf("got %d contributions, want 2 items from each of 5 searches and 3 discussions", len(contribs))
 	}
 	merged := find(t, points, "gh_external_contribution", map[string]string{"kind": "pull_request", "state": "merged", "number": "118"})
 	if merged.Tags["full_name"] != "someone/else" || merged.Tags["user"] != "octocat" {
@@ -456,7 +921,7 @@ func checkUpstreamRepositories(t *testing.T, points []sink.Point) {
 	t.Helper()
 	upstream := only(t, points, "gh_upstream_repo")
 	if len(upstream) != 2 {
-		t.Fatalf("got %d upstream repositories from 10 items in 5 searches, want the 2 distinct ones", len(upstream))
+		t.Fatalf("got %d upstream repositories from 10 items in 5 searches and 3 discussions, want the 2 distinct ones", len(upstream))
 	}
 	for _, p := range upstream {
 		if !p.Time.Equal(testNow) {
@@ -646,6 +1111,8 @@ func TestOutboundCommentsAreReadFromTheNewestEnd(t *testing.T) {
 			f.write(w, "graphql_starred.json")
 		case strings.Contains(query, "search(type: ISSUE"):
 			f.write(w, "graphql_search_issues.json")
+		case strings.Contains(query, "repositoryDiscussions(first:"):
+			f.write(w, "graphql_discussions_elsewhere.json")
 		case strings.Contains(query, "onlyAnswers: true"):
 			answers = append(answers, vars)
 			f.write(w, "viewer_discussion_answers.json")
@@ -1196,7 +1663,7 @@ func TestAcceptingAnAnswerLeavesTheCommentItsIdentity(t *testing.T) {
 		"the repository walk": func(accepted bool) sink.Point {
 			d := &discussionNode{Number: 7, IsAnswered: accepted}
 			return discussionComment("octocat", Repo{Owner: "o", Name: "r", FullName: "o/r"}, d,
-				threadComment{ID: 11, By: "someone", IsAnswer: accepted, When: written})
+				threadComment{ID: 11, By: &actor{Login: "someone"}, IsAnswer: accepted, When: written})
 		},
 	}
 	for walk, render := range renders {

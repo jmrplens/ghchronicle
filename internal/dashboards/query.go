@@ -373,6 +373,10 @@ func sqlQuoted(qs []Target) []Target {
 // when the query names one.
 var pgJobless = regexp.MustCompile(`\b(?:(\w+)\.)?jobless IS TRUE`)
 
+// pgToJSONB opens the read of one column of a row through to_jsonb, which
+// answers NULL where the table has no such column.
+const pgToJSONB = "(to_jsonb("
+
 // pgRunsRead reads the run table as runsRead does, for PostgreSQL: the table
 // itself, and jobless through to_jsonb of the row, NULL where the table has no
 // such column. IS TRUE stays, so that under NOT a run without the column is
@@ -384,8 +388,107 @@ func pgRunsRead(s string) string {
 		if row == "" {
 			row = ciRun
 		}
-		return "(to_jsonb(" + row + ") ->> 'jobless')::boolean IS TRUE"
+		return pgToJSONB + row + ") ->> 'jobless')::boolean IS TRUE"
 	})
+}
+
+// pgCommitAuthor is commitAuthor for PostgreSQL, read as commitsRead reads it
+// in InfluxDB: each column through to_jsonb of the row, NULL where the table
+// has no such column, so a table 2.12.0 has not written to and a table a
+// reshape has taken author from both answer. The queries that name it read
+// gh_commit under its own name.
+const pgCommitAuthor = "COALESCE(to_jsonb(gh_commit) ->> 'commit_author', to_jsonb(gh_commit) ->> 'author')"
+
+// pgDayRepoRead reads gh_contribution_day_repo as dayRepoRead does, for
+// PostgreSQL: the table itself, and repo_private and private through to_jsonb
+// of the row, NULL where the table has no such column.
+func pgDayRepoRead(s string) string {
+	s = strings.ReplaceAll(s, dayRepoRead, "gh_contribution_day_repo")
+	row := "to_jsonb(gh_contribution_day_repo)"
+	return strings.ReplaceAll(s, dayRepoPrivate,
+		"COALESCE(("+row+" ->> 'repo_private')::boolean, "+row+" ->> 'private' = 'true')")
+}
+
+// pgVersionColumns is how pgVersionsRead reads each column 2.12.0 added to
+// the container versions.
+var pgVersionColumns = []struct {
+	re   *regexp.Regexp
+	cast string
+}{
+	{regexp.MustCompile(`\btag_count\b`), pgToJSONB + packageVersions + ") ->> 'tag_count')::numeric"},
+	{regexp.MustCompile(`\bversion_tags\b`), pgToJSONB + packageVersions + ") ->> 'version_tags')"},
+}
+
+// pgVersionsRead reads the container versions as versionsRead does, for
+// PostgreSQL: the table itself, and version_tags and tag_count through
+// to_jsonb of the row, NULL where the table has no such column. Only a query
+// that reads versionsRead is touched, and that query reads the table alone.
+func pgVersionsRead(s string) string {
+	read := versionsRead + " AS " + packageVersions
+	if !strings.Contains(s, read) {
+		return s
+	}
+	s = strings.ReplaceAll(s, read, packageVersions)
+	return outsideQuotes(s, func(run string) string {
+		for _, c := range pgVersionColumns {
+			run = c.re.ReplaceAllString(run, c.cast)
+		}
+		return run
+	})
+}
+
+// pgForks reads gh_fork as forksRead does, for PostgreSQL: the table itself,
+// and listed through to_jsonb of the row, NULL where the table has no such
+// column. Every query that reads forksRead names listed only through
+// forkCounted and forkListed.
+var pgForks = strings.NewReplacer(
+	forksReadAs, "gh_fork",
+	forkListed, "(to_jsonb(gh_fork) ->> 'listed')::boolean AND forks > 0",
+	forkCounted, "to_jsonb(gh_fork) ->> 'listed' IS NOT NULL",
+)
+
+// pgForksRead is pgForks on a query that reads gh_fork through forksRead or
+// through loginsReadWith, which pgLoginsRead has made the table already.
+func pgForksRead(s string) string {
+	if !strings.Contains(s, "gh_fork") || !strings.Contains(s, forkCounted) && !strings.Contains(s, forkListed) {
+		return s
+	}
+	return pgForks.Replace(s)
+}
+
+// pgDeployments reads gh_deployment as deploymentsRead does, for PostgreSQL:
+// the table itself, and each median of the two columns 2.12.0 added through
+// to_jsonb of the row, NULL where the table has no such column. Written
+// whole, since the median's own translation reads a bare column alone.
+var pgDeployments = strings.NewReplacer(
+	deploymentsRead+" AS gh_deployment", "gh_deployment",
+	"median(CAST(seconds_waiting AS DOUBLE))",
+	"percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) ->> 'seconds_waiting')::double precision)",
+	"median(CAST(seconds_queued AS DOUBLE))",
+	"percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) ->> 'seconds_queued')::double precision)",
+)
+
+// pgDeploymentsRead is pgDeployments on the one query that reads
+// deploymentsRead.
+func pgDeploymentsRead(s string) string {
+	if !strings.Contains(s, deploymentsRead) {
+		return s
+	}
+	return pgDeployments.Replace(s)
+}
+
+// pgStatus is a row's status as issuesRead names it.
+var pgStatus = regexp.MustCompile(`\b(\w+)\.status\b`)
+
+// pgIssuesRead reads the issue table as issuesRead does, for PostgreSQL: the
+// table itself, and status through to_jsonb of the row, NULL where the table
+// has no such column. Only a query that reads issuesRead is touched.
+func pgIssuesRead(s string) string {
+	if !strings.Contains(s, issuesRead) {
+		return s
+	}
+	s = strings.ReplaceAll(s, issuesRead+" AS gh_issue", "gh_issue")
+	return pgStatus.ReplaceAllString(s, "(to_jsonb($1) ->> 'status')")
 }
 
 // toPG translates a panel's InfluxDB SQL into PostgreSQL.
@@ -398,13 +501,22 @@ func pgRunsRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgRunsRead(q)
+	s := pgDeploymentsRead(pgForksRead(pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q)))))))
+	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
 	s = pgDateBinAlias.ReplaceAllString(s, "$$__timeGroupAlias(${1}, $$__interval)")
 	s = pgDateBin.ReplaceAllString(s, "$$__timeGroup(${1}, $$__interval)")
 	s = pgBareBucket.ReplaceAllString(s, "(${1}),")
 	s = pgAgo.ReplaceAllString(s, "${1} * INTERVAL '1 second'")
+	// The PostgreSQL datasource writes $__timeFrom() as a quoted string, and
+	// a string less an interval is read as an interval less an interval,
+	// whose first operand then fails to parse (measured on PostgreSQL 18:
+	// invalid input syntax for type interval). InfluxDB's writes
+	// cast('...' as timestamp), which DataFusion takes as it is (measured
+	// through Grafana 13.3.2 on 2026-12-14, where a bare string less an
+	// interval is refused by DataFusion too).
+	s = strings.ReplaceAll(s, rangeOpenedWeekBefore, "$__timeFrom()::timestamptz - INTERVAL '7 days'")
 	// The anchors of the cumulative curves. Their bucket column is whatever
 	// the bucket macro returns, and the two datasources disagree about that:
 	// $__dateBin gives InfluxDB a timestamp, while $__timeGroupAlias gives
@@ -1030,6 +1142,27 @@ func (b *builder) tm(tag string, size int, order ...string) any {
 	return b.terms(tag+".keyword", size, order...)
 }
 
+// esFilterColumn is the column the datasource answers a filters bucket in,
+// whatever its queries read: measured on Grafana 13.3.2 against
+// Elasticsearch 9.5.7, a string field called filter holding each label.
+const esFilterColumn = "filter"
+
+// filters is a filters bucket, one bucket per query in the order given, each
+// keyed by its label, so a bar is named by a word of the panel's own rather
+// than by a key the store chose: a terms bucket on a boolean answers its keys
+// as the numbers 1 and 0, which a bar chart cannot take for its axis. Each
+// pair is the query and then its label.
+func (b *builder) filters(queries ...[2]string) any {
+	list := make([]any, 0, len(queries))
+	for _, q := range queries {
+		list = append(list, map[string]any{"query": q[0], "label": q[1]})
+	}
+	return map[string]any{
+		"type": "filters", "id": b.nextESID(),
+		"settings": map[string]any{"filters": list},
+	}
+}
+
 // terms is a terms bucket on a field as it is mapped, keeping `size` values.
 // It orders by document count, largest first, unless `order` names what to
 // order by and, after that, the direction.
@@ -1254,6 +1387,9 @@ func settingStrings(m map[string]any, key string) []string {
 // always name one, and the table renames its column by that name.
 func bucketField(raw any) string {
 	b := agg(raw)
+	if b["type"] == "filters" {
+		return esFilterColumn
+	}
 	field, ok := b["field"].(string)
 	if !ok {
 		panic(fmt.Sprintf("a %v bucket names no field to group by", b["type"]))
@@ -1680,6 +1816,14 @@ func (b *builder) esLatestSum(ref, name, m, field string, by ...string) Target {
 	return esq(m, metrics, append(buckets, newest), ref, []string{ESF}, name)
 }
 
+// esLatestSumWhere is esLatestSum over the documents a query string keeps,
+// for a snapshot whose series are one tag of a wider index.
+func (b *builder) esLatestSumWhere(ref, name, m, field, where string) Target {
+	t := b.esLatestSum(ref, name, m, field)
+	t.Query = lq(m, ESF, where)
+	return t
+}
+
 // esNamedTotal is one value of a stat that esSumPerName draws, over the
 // dashboard range, as a series named `name`. A count is taken in
 // esOverRange's one date histogram bucket a century wide rather than in the
@@ -1832,6 +1976,8 @@ func (b *builder) esDaily(m string, met any, by, span string, where []string, re
 	case "":
 	case "repo":
 		buckets = b.tmRepo(esDailyTerms)
+	case reviewerName.field:
+		buckets = append(buckets, b.tmLogin(by, esDailyTerms))
 	default:
 		buckets = append(buckets, b.tm(by, esDailyTerms))
 	}

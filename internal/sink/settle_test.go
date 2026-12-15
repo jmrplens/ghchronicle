@@ -80,12 +80,12 @@ func TestAHeldStoreIsHandedNeitherInstantUntilItAnswers(t *testing.T) {
 	s := Settle(inner, nil).(*Settled)
 	asked := 0
 	answer := errors.New("context deadline exceeded")
-	s.Hold([]string{"gh_workflow_run"}, func(context.Context) (func(string) bool, error) {
+	s.Hold([]string{"gh_workflow_run"}, func(context.Context) (Decision, error) {
 		asked++
 		if answer != nil {
-			return nil, answer
+			return Decision{}, answer
 		}
-		return func(m string) bool { return m == "gh_workflow_run" }, nil
+		return Decision{Moved: func(m string) bool { return m == "gh_workflow_run" }}, nil
 	}, time.Hour, errors.New("no answer at the start"))
 	star := Point{
 		Measurement: "gh_star", Tags: map[string]string{"user": "u"}, Fields: map[string]any{"n": 1},
@@ -201,15 +201,15 @@ func TestEveryFoldRuleSumsAndKeepsWhatItSays(t *testing.T) {
 			Fields: map[string]any{"analyses": 1, "results": results, "rules": rules, "commit": commit}, Member: id,
 		}
 	}
-	artifact := func(id string, size int64, live bool, run int64) Point {
+	artifact := func(id string, size, run int64) Point {
 		return Point{
 			Measurement: "gh_artifact", Tags: map[string]string{"artifact": "dist"}, Time: second,
-			Fields: map[string]any{"artifacts": 1, "size_bytes": size, "live": live, "run_id": run}, Member: id,
+			Fields: map[string]any{"artifacts": 1, "size_bytes": size, "run_id": run}, Member: id,
 		}
 	}
 	got := Fold([]Point{
 		analysis("7", 3, 40, "aaa"), analysis("8", 2, 41, "bbb"),
-		artifact("100", 10, false, 1), artifact("99", 5, true, 2),
+		artifact("100", 10, 1), artifact("99", 5, 2),
 	})
 	if len(got) != 2 {
 		t.Fatalf("folded into %v, want a row of each", got)
@@ -218,8 +218,8 @@ func TestEveryFoldRuleSumsAndKeepsWhatItSays(t *testing.T) {
 	if a["analyses"] != 2 || a["results"] != int64(5) || a["rules"] != int64(41) || a["commit"] != "bbb" {
 		t.Errorf("analyses folded into %v, want 2, results summed, the most rules and the newest commit", a)
 	}
-	if b["artifacts"] != 2 || b["size_bytes"] != int64(15) || b["live"] != true || b["run_id"] != int64(1) {
-		t.Errorf("artifacts folded into %v, want 2, sizes summed, live, the newest one's run", b)
+	if b["artifacts"] != 2 || b["size_bytes"] != int64(15) || b["run_id"] != int64(1) {
+		t.Errorf("artifacts folded into %v, want 2, sizes summed and the newest one's run", b)
 	}
 }
 
@@ -272,5 +272,259 @@ func TestDistinctKeepsTwoItemsOfOneSecondApart(t *testing.T) {
 	got = Distinct([]Point{thread("1", "a", true), thread("2", "b", true)})
 	if len(got) != 2 {
 		t.Errorf("Distinct kept %d of two threads of one second", len(got))
+	}
+}
+
+// inboxThread is an inbox thread of one second, written as a collector would once
+// a login it names is a field: the login gone from the tags, and the thread
+// a member of its second.
+func inboxThread(login string, id int64) Point {
+	return Point{
+		Measurement: "gh_notification", Time: second, Member: login,
+		Tags:   map[string]string{"full_name": "o/r", "reason": "mention"},
+		Fields: map[string]any{"login": login, "is_unread": true, "id": id},
+	}
+}
+
+// TestTheShapeIsPutBackBeforeTheFold: a store that holds the measurement in
+// its old shape gets each member back under the tag the reshape made a field,
+// one row each as before, and the field beside it; a store reshaped folds the
+// two into one row that counts them and joins nothing it was not told to.
+func TestTheShapeIsPutBackBeforeTheFold(t *testing.T) {
+	t.Parallel()
+	batch := []Point{inboxThread("AntFi03", 1), inboxThread("antonfm-itx", 2)}
+	old := &recorder{name: "influxdb"}
+	s := Settle(old, nil).(*Settled)
+	s.Shape(map[string]map[string]string{"gh_notification": {"author": "login"}})
+	if _, err := s.Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	got := old.writes[0]
+	if len(got) != 2 {
+		t.Fatalf("a store in the old shape got %d rows, want one per member as before the reshape: %v", len(got), got)
+	}
+	for _, p := range got {
+		if p.Tags["author"] == "" || p.Tags["author"] != p.Fields["login"] {
+			t.Errorf("a row of the old shape is %v, want the tag put back from the field and the field kept", p)
+		}
+		if p.Fields["notifications"] != 1 {
+			t.Errorf("a row of the old shape counts %v, want 1", p.Fields["notifications"])
+		}
+	}
+	if len(batch[0].Tags) != 2 {
+		t.Errorf("putting the tag back changed the collector's point: %v", batch[0].Tags)
+	}
+
+	reshaped := &recorder{name: "postgres"}
+	if _, err := Settle(reshaped, nil).Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	if folded := reshaped.writes[0]; len(folded) != 1 || folded[0].Fields["notifications"] != 2 ||
+		folded[0].Tags["author"] != "" {
+		t.Errorf("a reshaped store got %v, want one row counting both members and no old tag", folded)
+	}
+}
+
+// TestABooleanFieldGoesBackAsTheWordTheTagHeld: a field a collector writes as
+// a boolean is put back as true or false, and a field the point lacks leaves
+// the tag out.
+func TestABooleanFieldGoesBackAsTheWordTheTagHeld(t *testing.T) {
+	t.Parallel()
+	inner := &recorder{name: "influxdb"}
+	s := Settle(inner, nil).(*Settled)
+	s.Shape(map[string]map[string]string{"gh_x": {"private": "repo_private", "kind": "repo_kind"}})
+	p := Point{
+		Measurement: "gh_x", Time: second, Tags: map[string]string{"full_name": "o/r"},
+		Fields: map[string]any{"repo_private": false, "n": 1},
+	}
+	if _, err := s.Write(context.Background(), []Point{p}); err != nil {
+		t.Fatal(err)
+	}
+	got := inner.writes[0][0]
+	if got.Tags["private"] != "false" || got.Fields["repo_private"] != false {
+		t.Errorf("a boolean field went back as %v, want the tag false and the field kept", got)
+	}
+	if _, has := got.Tags["kind"]; has {
+		t.Errorf("a field the point lacks put a tag back: %v", got.Tags)
+	}
+	if shaped := s.OldShape(); len(shaped["gh_x"]) != 2 {
+		t.Errorf("the store says it holds %v of the old shape", shaped)
+	}
+}
+
+func TestJoinedValuesAreDistinctSortedAndNameNoneOnlyAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"b", "a", "b"}, "a,b"},
+		{[]string{"(none)", "zgy"}, "zgy"},
+		{[]string{"(none)", "(none)"}, "(none)"},
+		{[]string{"a,c", "b", ""}, "a,b,c"},
+		{[]string{"antonfm-itx", "AntFi03"}, "AntFi03,antonfm-itx"},
+		{nil, ""},
+	} {
+		if got := JoinValues(c.in); got != c.want {
+			t.Errorf("JoinValues(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestAJoinedFieldOfAFoldIsEveryMembersValue(t *testing.T) {
+	t.Parallel()
+	rule := foldRule{count: "n", joined: []string{"logins"}}
+	members := map[string]Point{
+		"1": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "zgy"}},
+		"2": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "(none)"}},
+		"3": {Measurement: "gh_test_joined", Fields: map[string]any{"logins": "bfs2021"}},
+	}
+	row := foldWith(rule, members, []string{"1", "2", "3"})
+	if row.Fields["logins"] != "bfs2021,zgy" || row.Fields["n"] != 3 {
+		t.Errorf("a joined fold is %v, want every login but (none), sorted, and the count", row.Fields)
+	}
+}
+
+// TestAMilestoneGoesToAStoreNotYetReshapedWithItsStateTag: a store that
+// still holds gh_milestone keyed by its state is handed each milestone with
+// the tag put back from milestone_state and the field kept, so the day's row
+// a 2.12.0 sweep rewrites is the row 2.11.0 wrote there, not a second one
+// beside it; a store reshaped is handed the four tags alone.
+func TestAMilestoneGoesToAStoreNotYetReshapedWithItsStateTag(t *testing.T) {
+	t.Parallel()
+	milestone := Point{
+		Measurement: "gh_milestone", Time: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
+		Tags: map[string]string{
+			"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+			"milestone": "3.5.0",
+		},
+		Fields: map[string]any{"milestone_state": "CLOSED", "progress": 100.0, "issues": 49},
+	}
+	old, reshaped := &recorder{name: "influxdb"}, &recorder{name: "postgres"}
+	held := Settle(old, nil).(*Settled)
+	held.Shape(map[string]map[string]string{"gh_milestone": {"state": "milestone_state"}})
+	for _, s := range []Sink{held, Settle(reshaped, nil)} {
+		if _, err := s.Write(context.Background(), []Point{milestone}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := old.writes[0][0]; got.Tags["state"] != "CLOSED" || got.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the store not reshaped got %v %v, want the state tag back and the field kept", got.Tags, got.Fields)
+	}
+	if got := reshaped.writes[0][0]; len(got.Tags) != 4 || got.Fields["milestone_state"] != "CLOSED" {
+		t.Errorf("the store reshaped got %v %v, want the four tags and the field", got.Tags, got.Fields)
+	}
+	if milestone.Tags["state"] != "" {
+		t.Error("putting the tag back changed the point the other sinks are handed")
+	}
+}
+
+// TestAStoreNotYetReshapedStillDoublesAMilestoneClosedInTheDay: the tag put
+// back makes a 2.12.0 row the row 2.11.0 wrote, and so it makes the day a
+// milestone closes after the day's first pass two rows there, open and
+// closed, as 2.11.0 did, until -migrate -yes folds them; a store reshaped
+// rewrites one. The upgrading page says so, and this is what it rests on.
+func TestAStoreNotYetReshapedStillDoublesAMilestoneClosedInTheDay(t *testing.T) {
+	t.Parallel()
+	pass := func(state string) Point {
+		return Point{
+			Measurement: "gh_milestone", Time: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
+			Tags: map[string]string{
+				"owner": "jmrplens", "repo": "gitlab-mcp-server", "full_name": "jmrplens/gitlab-mcp-server",
+				"milestone": "3.5.0",
+			},
+			Fields: map[string]any{"milestone_state": state},
+		}
+	}
+	old, reshaped := &recorder{name: "influxdb"}, &recorder{name: "postgres"}
+	held := Settle(old, nil).(*Settled)
+	held.Shape(map[string]map[string]string{"gh_milestone": {"state": "milestone_state"}})
+	for _, s := range []Sink{held, Settle(reshaped, nil)} {
+		for _, state := range []string{"OPEN", "CLOSED"} {
+			if _, err := s.Write(context.Background(), []Point{pass(state)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	identities := func(r *recorder) map[string]bool {
+		out := map[string]bool{}
+		for _, batch := range r.writes {
+			for _, p := range batch {
+				out[Key(p)] = true
+			}
+		}
+		return out
+	}
+	if got := identities(old); len(got) != 2 {
+		t.Errorf("the store not reshaped got %d identities for the day, want 2, open and closed: %v", len(got), got)
+	}
+	if got := identities(reshaped); len(got) != 1 {
+		t.Errorf("the store reshaped got %d identities for the day, want 1: %v", len(got), got)
+	}
+}
+
+// TestAnAppsDiscussionGoesBackAsTheOldShapeSpelledIt: 2.12.0 spells an app
+// that wrote a discussion or a comment with [bot], and up to 2.11.0 the author
+// tag held GraphQL's login without it, so a store in the old shape is handed
+// the tag as it holds it, or the item read again is a second row beside the
+// first. The field keeps the new spelling, and no other measurement's tag is
+// respelled: the pull request rows always carried [bot].
+func TestAnAppsDiscussionGoesBackAsTheOldShapeSpelledIt(t *testing.T) {
+	t.Parallel()
+	inner := &recorder{name: "graphite"}
+	s := Settle(inner, nil).(*Settled)
+	carry := map[string]string{"author": "author_login"}
+	s.Shape(map[string]map[string]string{
+		"gh_discussion": carry, "gh_discussion_comment": carry, "gh_pull_request": carry,
+	})
+	point := func(measurement, number, login string) Point {
+		return Point{
+			Measurement: measurement, Time: second,
+			Tags:   map[string]string{"full_name": "o/r", "number": number},
+			Fields: map[string]any{"author_login": login},
+		}
+	}
+	batch := []Point{
+		point("gh_discussion", "1", "github-actions[bot]"),
+		point("gh_discussion_comment", "2", "github-actions[bot]"),
+		point("gh_discussion_comment", "3", "carol"),
+		point("gh_discussion_comment", "4", "(ghost)"),
+		point("gh_pull_request", "5", "dependabot[bot]"),
+	}
+	if _, err := s.Write(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"1": {"github-actions", "github-actions[bot]"},
+		"2": {"github-actions", "github-actions[bot]"},
+		"3": {"carol", "carol"},
+		"4": {"(ghost)", "(ghost)"},
+		"5": {"dependabot[bot]", "dependabot[bot]"},
+	}
+	for _, p := range inner.writes[0] {
+		w := want[p.Tags["number"]]
+		if p.Tags["author"] != w[0] || p.Fields["author_login"] != w[1] {
+			t.Errorf("%s #%s went back as author=%q with author_login %v, want %q and %q",
+				p.Measurement, p.Tags["number"], p.Tags["author"], p.Fields["author_login"], w[0], w[1])
+		}
+	}
+}
+
+// ShapedBack is what Graphite, which keeps the old shape of every reshape, is
+// handed: the tag put back from its field as the release before spelled it,
+// a boolean as true or false, the field kept, and nothing for a field the
+// point lacks.
+func TestShapedBackIsTheOldShapeSettleHands(t *testing.T) {
+	t.Parallel()
+	p := ShapedBack(Point{
+		Measurement: "gh_discussion",
+		Tags:        map[string]string{"repo": "r"},
+		Fields:      map[string]any{"author_login": "renovate[bot]", "private": true},
+	}, map[string]string{"author": "author_login", "visibility": "private", "state": "milestone_state"})
+	if p.Tags["author"] != "renovate" || p.Tags["visibility"] != "true" || p.Fields["author_login"] != "renovate[bot]" {
+		t.Errorf("handed %v %v", p.Tags, p.Fields)
+	}
+	if _, has := p.Tags["state"]; has {
+		t.Errorf("a field the point lacks put a tag back: %v", p.Tags)
 	}
 }

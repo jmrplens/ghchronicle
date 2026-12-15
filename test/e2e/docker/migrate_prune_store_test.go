@@ -179,7 +179,7 @@ func whatAFinderNames(ctx context.Context, t *testing.T, cfg *config.Config, nam
 			runs.Drop = append(runs.Drop, teardown.IdentityOf(r, tags))
 		}
 	}
-	fromRows, toRows, held, err := f.Doubled(ctx, "gh_artifact", artifactTags, "o/old", "o/new")
+	fromRows, toRows, held, err := f.Doubled(ctx, "gh_artifact", artifactTags, teardown.RepoNaming("o/old", "o/new"))
 	if err != nil || len(fromRows) != 1 || len(toRows) != 1 || fromRows[0].Columns["artifact"] != "logs" || held != 2 {
 		t.Fatalf("%s: Doubled = %v, %v, %d, %v, want the logs under each name and the 2 rows of o/old", name,
 			fromRows, toRows, held, err)

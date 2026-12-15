@@ -3,6 +3,7 @@ package collect
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -87,21 +88,35 @@ func audienceFixture(t *testing.T, queries *[]string) *fixtureServer {
 	return f
 }
 
-// The batch replaces the REST walks of two families in ordinary sweeps, so
-// the rows it writes have to be the rows they wrote: the golden files are the
-// REST path's own output for the same four stars and two forks.
+// counts gathers what a forks batch reports, by repository.
+func counts(lists map[string]ForkCount) func(Repo, ForkCount) {
+	return func(repo Repo, list ForkCount) { lists[repo.FullName] = list }
+}
+
+// The batch replaces the REST walk of the star list in ordinary sweeps, so
+// the rows it writes have to be the rows it wrote: the golden file is the
+// REST path's own output for the same four stars. The forks it reads it
+// renders nothing of: it reports them, and the forks family renders every
+// fork from the REST list beside them.
 func TestAudienceWritesTheRowsTheRESTWalksWrote(t *testing.T) {
 	t.Parallel()
 	var queries []string
 	f := audienceFixture(t, &queries)
 
-	points, err := Audience{Repos: []Repo{testRepo}, Stars: true, Forks: true}.Collect(ctx(t), f.Client, testNow)
+	lists := map[string]ForkCount{}
+	a := Audience{Repos: []Repo{testRepo}, Stars: true, Forks: true, Counted: counts(lists)}
+	points, err := a.Collect(ctx(t), f.Client, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkPoints(t, points)
 	checkGolden(t, "stars", points, "gh_star")
-	checkGolden(t, "forks", points, "gh_fork")
+	if got := byMeasurement(points)["gh_fork"]; len(got) != 0 {
+		t.Errorf("the batch wrote %d fork rows, want none", len(got))
+	}
+	if got := lists[testRepo.FullName]; len(got.rows) != 3 || !got.whole {
+		t.Errorf("the batch reported %d forks, whole %v, want the 3 it was served and whole", len(got.rows), got.whole)
+	}
 	if len(queries) != 1 {
 		t.Fatalf("%d queries for one repository asking both connections, want 1", len(queries))
 	}
@@ -110,7 +125,7 @@ func TestAudienceWritesTheRowsTheRESTWalksWrote(t *testing.T) {
 	for _, want := range []string{
 		"stargazers(last: 100, orderBy: {field: STARRED_AT, direction: ASC})",
 		"forks(last: 100, orderBy: {field: CREATED_AT, direction: ASC})",
-		"starredAt node { login }",
+		"starredAt node { login databaseId }",
 	} {
 		if !strings.Contains(queries[0], want) {
 			t.Errorf("query does not ask for %s:\n%s", want, queries[0])
@@ -121,34 +136,77 @@ func TestAudienceWritesTheRowsTheRESTWalksWrote(t *testing.T) {
 	}
 }
 
+// withoutForkState is the line protocol of the fork rows without the three
+// fields 2.12.0 added, which the golden file, recorded before them, lacks.
+func withoutForkState(points []sink.Point) []sink.Point {
+	out := make([]sink.Point, 0, len(points))
+	for _, p := range points {
+		fields := maps.Clone(p.Fields)
+		delete(fields, "listed")
+		delete(fields, "hidden")
+		delete(fields, "forked")
+		p.Fields = fields
+		out = append(out, p)
+	}
+	return out
+}
+
+// A fork GraphQL lists and REST does not is rendered from GraphQL's node, so
+// the node has to render the row the REST list would have: the golden file
+// is the REST path's own output for the same three forks.
+func TestAForkOnlyGraphQLListsWritesTheRowRESTWould(t *testing.T) {
+	t.Parallel()
+	f := audienceFixture(t, nil)
+	lists := map[string]ForkCount{}
+	if _, err := (Audience{Repos: []Repo{testRepo}, Forks: true, Counted: counts(lists)}).Collect(ctx(t), f.Client, testNow); err != nil {
+		t.Fatal(err)
+	}
+	f.handle("/repos/octocat/hello-world/forks", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	})
+	list := lists[testRepo.FullName]
+	pass, err := Forks{Counted: &list}.Read(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkGolden(t, "forks", withoutForkState(pass.Points), "gh_fork")
+	for _, p := range pass.Points {
+		if p.Fields["listed"] != true || p.Fields["hidden"] != false {
+			t.Errorf("a fork GraphQL lists is %v, want listed and not hidden", p.Fields)
+		}
+	}
+}
+
 // The two families run on different cadences, so each asks for its own
-// connection only: a stars sweep must not pay for, or write, the forks.
+// connection only: a stars sweep must not pay for the forks.
 func TestAudienceAsksOnlyForTheFamilyThatIsDue(t *testing.T) {
 	t.Parallel()
 	var queries []string
 	f := audienceFixture(t, &queries)
 
-	points, err := Audience{Repos: []Repo{testRepo}, Stars: true}.Collect(ctx(t), f.Client, testNow)
+	lists := map[string]ForkCount{}
+	points, err := Audience{Repos: []Repo{testRepo}, Stars: true, Counted: counts(lists)}.Collect(ctx(t), f.Client, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(queries[0], "forks(") {
 		t.Errorf("a stars sweep asked for forks:\n%s", queries[0])
 	}
-	if got := byMeasurement(points); len(got["gh_fork"]) != 0 || len(got["gh_star"]) != 4 {
-		t.Errorf("stars sweep wrote %v", measurements(points))
+	if got := byMeasurement(points); len(got["gh_fork"]) != 0 || len(got["gh_star"]) != 4 || len(lists) != 0 {
+		t.Errorf("stars sweep wrote %v and reported %d fork lists", measurements(points), len(lists))
 	}
 
 	queries = nil
-	points, err = Audience{Repos: []Repo{testRepo}, Forks: true}.Collect(ctx(t), f.Client, testNow)
+	points, err = Audience{Repos: []Repo{testRepo}, Forks: true, Counted: counts(lists)}.Collect(ctx(t), f.Client, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(queries[0], "stargazers(") {
 		t.Errorf("a forks sweep asked for stargazers:\n%s", queries[0])
 	}
-	if got := byMeasurement(points); len(got["gh_star"]) != 0 || len(got["gh_fork"]) != 3 {
-		t.Errorf("forks sweep wrote %v", measurements(points))
+	if len(points) != 0 || len(lists[testRepo.FullName].rows) != 3 {
+		t.Errorf("forks sweep wrote %v and reported %d forks, want nothing written and 3 reported",
+			measurements(points), len(lists[testRepo.FullName].rows))
 	}
 }
 
@@ -163,7 +221,8 @@ func TestAudienceBatchesTenRepositoriesToAQuery(t *testing.T) {
 	for i := range repos {
 		repos[i] = Repo{Owner: "octocat", Name: fmt.Sprintf("r%d", i), FullName: fmt.Sprintf("octocat/r%d", i)}
 	}
-	points, err := Audience{Repos: repos, Stars: true, Forks: true}.Collect(ctx(t), f.Client, testNow)
+	lists := map[string]ForkCount{}
+	points, err := Audience{Repos: repos, Stars: true, Forks: true, Counted: counts(lists)}.Collect(ctx(t), f.Client, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +232,11 @@ func TestAudienceBatchesTenRepositoriesToAQuery(t *testing.T) {
 	if got := len(only(t, points, "gh_star")); got != 23*4 {
 		t.Errorf("got %d stars for 23 repositories, want %d", got, 23*4)
 	}
-	// Every repository's rows carry its own name, not the batch's first.
-	find(t, points, "gh_fork", map[string]string{"full_name": "octocat/r22", "by": "bob"})
+	// Every repository's list is reported under its own name, not the
+	// batch's first.
+	if len(lists) != 23 || len(lists["octocat/r22"].rows) != 3 {
+		t.Errorf("fork lists reported for %d repositories, want 23", len(lists))
+	}
 }
 
 func TestAudienceWithNothingToAskWritesNothing(t *testing.T) {
@@ -187,33 +249,26 @@ func TestAudienceWithNothingToAskWritesNothing(t *testing.T) {
 	}
 }
 
-// The batch reads the newest hundred forks and a row past them never gets
-// its star count or days_since_push refreshed again, so a repository whose
-// list holds more than that is reported for the REST walk; one that fits is
-// not.
-func TestAudienceReportsTheForkListsItCannotFinish(t *testing.T) {
+// The batch reads the newest hundred forks, and a list longer than that is
+// reported as not whole, which the forks family then pages itself; one that
+// fits is whole.
+func TestAudienceSaysWhetherAForkListIsWhole(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		total int
-		want  []string
-	}{{total: 150, want: []string{"octocat/hello-world"}}, {total: 100, want: nil}} {
+		whole bool
+	}{{total: 150, whole: false}, {total: 3, whole: true}} {
 		f := newFixtureServer(t)
 		f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
 			body := strings.Replace(string(fixture(t, "graphql_audience.json")), `"totalCount": 3`, fmt.Sprintf(`"totalCount": %d`, tc.total), 1)
 			_, _ = w.Write([]byte(body))
 		})
-		var overflow []string
-		a := Audience{Repos: []Repo{testRepo}, Forks: true, Overflow: func(repo Repo) { overflow = append(overflow, repo.FullName) }}
-		points, err := a.Collect(ctx(t), f.Client, testNow)
-		if err != nil {
+		lists := map[string]ForkCount{}
+		if _, err := (Audience{Repos: []Repo{testRepo}, Forks: true, Counted: counts(lists)}).Collect(ctx(t), f.Client, testNow); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(overflow, tc.want) {
-			t.Errorf("with %d forks the batch reported %v for the walk, want %v", tc.total, overflow, tc.want)
-		}
-		// The hundred it did read are written either way.
-		if got := len(only(t, points, "gh_fork")); got != 3 {
-			t.Errorf("with %d forks the batch wrote %d rows, want the 3 it was served", tc.total, got)
+		if got := lists[testRepo.FullName]; got.whole != tc.whole || len(got.rows) != 3 {
+			t.Errorf("with %d forks the batch reported %d rows, whole %v, want 3 and %v", tc.total, len(got.rows), got.whole, tc.whole)
 		}
 	}
 }

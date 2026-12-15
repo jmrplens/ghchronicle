@@ -308,3 +308,257 @@ func TestRepoInventorySpentBudgetIsNotAState(t *testing.T) {
 		}
 	}
 }
+
+// inventoryDay is when the environment and Pages fixtures were captured,
+// 2026-12-14: every secret they hold is older than it, which testNow is not.
+var inventoryDay = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
+// environmentRoutes serves three environments of one repository: the two of
+// jmrplens/kleidos that hold one name, measured on 2026-12-14, and one whose
+// name a path must escape.
+func environmentRoutes(f *fixtureServer) {
+	const envs = "/repos/octocat/hello-world/environments"
+	f.file(envs, "environments_secrets_list.json")
+	f.file(envs+"/kleidos-dev/secrets", "environment_secrets_kleidos_dev.json")
+	f.file(envs+"/api-reference/secrets", "environment_secrets_api_reference.json")
+	f.handle(envs+"/review/pr 7/secrets", func(w http.ResponseWriter, r *http.Request) {
+		// Unescaped, the slash would make this two segments and the
+		// route below it a different path.
+		if got, want := r.URL.EscapedPath(), envs+"/review%2Fpr%207/secrets"; got != want {
+			f.t.Errorf("the environment's secrets were asked at %s, want %s", got, want)
+		}
+		f.write(w, "environment_secrets_review.json")
+	})
+}
+
+// TestRepoInventoryEnvironmentSecrets is why the environment is part of the
+// secret's name: one repository holds CLOUDFLARE_API_TOKEN in two
+// environments, created three days apart and one of them rotated, and as one
+// name they would be one row.
+func TestRepoInventoryEnvironmentSecrets(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	environmentRoutes(f)
+
+	points, err := RepoInventory{}.Collect(ctx(t), f.Client, testRepo, inventoryDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	var env []sink.Point
+	for _, p := range only(t, points, "gh_secret") {
+		if p.Tags["kind"] == "environment" {
+			env = append(env, p)
+		}
+	}
+	if len(env) != 3 {
+		t.Fatalf("got %d environment secrets, want one per environment and name: %v", len(env), env)
+	}
+	day := startOfDay(inventoryDay)
+	dev := find(t, points, "gh_secret", map[string]string{"kind": "environment", "secret": "kleidos-dev:CLOUDFLARE_API_TOKEN"})
+	ref := find(t, points, "gh_secret", map[string]string{"kind": "environment", "secret": "api-reference:CLOUDFLARE_API_TOKEN"})
+	find(t, points, "gh_secret", map[string]string{"kind": "environment", "secret": "review/pr 7:PREVIEW_TOKEN"})
+	for _, p := range []sink.Point{dev, ref} {
+		if !p.Time.Equal(day) {
+			t.Errorf("%s stamped %s, want the start of the UTC day", p.Tags["secret"], p.Time)
+		}
+		if fieldInt(t, p, "secrets") != 1 {
+			t.Errorf("%s: secrets = %v", p.Tags["secret"], p.Fields["secrets"])
+		}
+		if _, tagged := p.Tags["environment"]; tagged {
+			t.Error("an environment tag would change every gh_secret row's identity")
+		}
+	}
+	if dev.Fields["environment"] != "kleidos-dev" || ref.Fields["environment"] != "api-reference" {
+		t.Errorf("environment fields = %v and %v", dev.Fields["environment"], ref.Fields["environment"])
+	}
+	created := time.Date(2026, 11, 26, 10, 58, 17, 0, time.UTC)
+	rotated := time.Date(2026, 11, 26, 11, 3, 34, 0, time.UTC)
+	if want := int64(inventoryDay.Sub(created).Hours() / 24); fieldInt(t, ref, "age_days") != want {
+		t.Errorf("age_days = %v, want %d", ref.Fields["age_days"], want)
+	}
+	if want := int64(inventoryDay.Sub(rotated).Hours() / 24); fieldInt(t, ref, "days_since_rotation") != want {
+		t.Errorf("days_since_rotation = %v, want %d", ref.Fields["days_since_rotation"], want)
+	}
+	// The repository's own secrets carry no environment field.
+	if act := find(t, points, "gh_secret", map[string]string{"kind": "actions", "secret": "SONAR_TOKEN"}); hasField(act, "environment") {
+		t.Errorf("a repository secret carries environment = %v", act.Fields["environment"])
+	}
+}
+
+// TestRepoInventoryEnvironmentListRefused keeps the repository's own secrets
+// when the environment list is refused, and asks no environment's secrets.
+func TestRepoInventoryEnvironmentListRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	environmentRoutes(f)
+	f.status("/repos/octocat/hello-world/environments", http.StatusNotFound, "Not Found")
+
+	points, err := RepoInventory{}.Collect(ctx(t), f.Client, testRepo, inventoryDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(only(t, points, "gh_secret")); got != 12 {
+		t.Errorf("got %d secrets, want the repository's 12", got)
+	}
+	if calls := f.calls("/repos/octocat/hello-world/environments/kleidos-dev/secrets"); len(calls) != 0 {
+		t.Errorf("an environment of a refused list was asked %d times", len(calls))
+	}
+	// A failure that is not a refusal is reported, with the rows read
+	// before it.
+	f = newFixtureServer(t)
+	inventoryRoutes(f)
+	environmentRoutes(f)
+	reposFail(f, "/repos/octocat/hello-world/environments/api-reference/secrets")
+	points, err = RepoInventory{}.Collect(ctx(t), f.Client, testRepo, inventoryDay)
+	if err == nil {
+		t.Fatal("a 500 on an environment's secrets was not reported")
+	}
+	find(t, points, "gh_secret", map[string]string{"kind": "environment", "secret": "kleidos-dev:CLOUDFLARE_API_TOKEN"})
+}
+
+// TestRepoInventoryPages reads the account site of jmrplens.github.io and a
+// project site under it, as GitHub answered both on 2026-12-14.
+func TestRepoInventoryPages(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	f.file("/repos/octocat/hello-world/pages", "pages.json")
+	repo := testRepo
+	repo.HasPages = true
+
+	points, err := RepoInventory{}.Collect(ctx(t), f.Client, repo, inventoryDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPoints(t, points)
+	sites := only(t, points, "gh_pages")
+	if len(sites) != 1 {
+		t.Fatalf("got %d Pages rows, want one per repository", len(sites))
+	}
+	p := sites[0]
+	if len(p.Tags) != 3 || p.Tags["full_name"] != "octocat/hello-world" || p.Tags["owner"] != "octocat" || p.Tags["repo"] != "hello-world" {
+		t.Errorf("tags = %v, want the repository's three and nothing else", p.Tags)
+	}
+	if !p.Time.Equal(startOfDay(inventoryDay)) {
+		t.Errorf("stamped %s, want the start of the UTC day", p.Time)
+	}
+	want := map[string]any{
+		"pages": 1, "status": "built", "cname": "docs.jmrp.io", "build_type": "workflow",
+		"https_enforced": true, "public": true, "protected_domain": "verified",
+		"cert_state": "bad_authz", "cert_domain": "docs.jmrp.io", "url": "https://docs.jmrp.io/",
+		"domain": "docs.jmrp.io",
+		// 2027-01-12 is 29 days from 2026-12-14, whatever the hour.
+		"cert_days_left": 29,
+	}
+	for k, v := range want {
+		if p.Fields[k] != v {
+			t.Errorf("%s = %#v, want %#v", k, p.Fields[k], v)
+		}
+	}
+	if len(p.Fields) != len(want) {
+		t.Errorf("fields = %v, want exactly %d", p.Fields, len(want))
+	}
+}
+
+// TestRepoInventoryProjectSite is a site with no status, no domain of its own
+// and HTTPS not enforced, whose certificate is the account site's.
+func TestRepoInventoryProjectSite(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	f.file("/repos/octocat/hello-world/pages", "pages_project.json")
+	repo := testRepo
+	repo.HasPages = true
+
+	points, err := RepoInventory{}.Collect(ctx(t), f.Client, repo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, points, "gh_pages")[0]
+	for _, absent := range []string{"status", "cname", "protected_domain"} {
+		if hasField(p, absent) {
+			t.Errorf("%s = %v, which GitHub sent as null", absent, p.Fields[absent])
+		}
+	}
+	if p.Fields["https_enforced"] != false || p.Fields["url"] != "http://docs.jmrp.io/arcane-mcp/" ||
+		p.Fields["domain"] != "docs.jmrp.io" || p.Fields["cert_domain"] != "docs.jmrp.io" {
+		t.Errorf("fields = %v", p.Fields)
+	}
+	expires := time.Date(2027, 1, 12, 0, 0, 0, 0, time.UTC)
+	if want := int64(expires.Sub(startOfDay(testNow)).Hours() / 24); fieldInt(t, p, "cert_days_left") != want {
+		t.Errorf("cert_days_left = %v, want %d", p.Fields["cert_days_left"], want)
+	}
+
+	// A site under github.io, served on GitHub's own certificate, answers
+	// with no certificate at all (octocat/octocat.github.io, 2026-12-14):
+	// it says so, and has no expiry to count to.
+	f.handle("/repos/octocat/hello-world/pages", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":null,"cname":null,"html_url":"https://octocat.github.io/hello-world/",` +
+			`"build_type":"legacy","public":true,"https_certificate":null,"https_enforced":false}`))
+	})
+	f.Client = ghapi.New("test-token", 0)
+	f.Client.SetBaseURL(f.srv.URL)
+	points, err = RepoInventory{}.Collect(ctx(t), f.Client, repo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = only(t, points, "gh_pages")[0]
+	if p.Fields["cert_state"] != "(none)" || hasField(p, "cert_days_left") || hasField(p, "cert_domain") ||
+		p.Fields["domain"] != "octocat.github.io" || p.Fields["build_type"] != "legacy" {
+		t.Errorf("a site without a certificate wrote %v", p.Fields)
+	}
+}
+
+// TestRepoInventoryAsksPagesOnlyWhereThereIsASite holds the cost: a
+// repository whose listing names no site is never asked about one, and a site
+// switched off since the listing was read writes nothing.
+func TestRepoInventoryAsksPagesOnlyWhereThereIsASite(t *testing.T) {
+	t.Parallel()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	f.file("/repos/octocat/hello-world/pages", "pages.json")
+	points, err := RepoInventory{}.Collect(ctx(t), f.Client, testRepo, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.calls("/repos/octocat/hello-world/pages"); len(calls) != 0 {
+		t.Errorf("a repository without a site was asked about it %d times", len(calls))
+	}
+	if sites := pagesRows(points); len(sites) != 0 {
+		t.Errorf("got %d Pages rows for a repository without a site", len(sites))
+	}
+
+	f = newFixtureServer(t)
+	inventoryRoutes(f)
+	f.status("/repos/octocat/hello-world/pages", http.StatusNotFound, "Not Found")
+	repo := testRepo
+	repo.HasPages = true
+	refusals := &Refusals{}
+	points, err = RepoInventory{Refusals: refusals}.Collect(ctx(t), f.Client, repo, testNow)
+	if err != nil {
+		t.Fatalf("a 404 on the site stopped the inventory: %v", err)
+	}
+	if sites := pagesRows(points); len(sites) != 0 {
+		t.Errorf("a site switched off wrote %v", sites)
+	}
+	if _, err = (RepoInventory{Refusals: refusals}).Collect(ctx(t), f.Client, repo, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.calls("/repos/octocat/hello-world/pages"); len(calls) != 1 {
+		t.Errorf("a refused site was asked %d times in one day, want once", len(calls))
+	}
+}
+
+// pagesRows is the gh_pages rows of a pass, which may be none.
+func pagesRows(points []sink.Point) []sink.Point {
+	var out []sink.Point
+	for _, p := range points {
+		if p.Measurement == "gh_pages" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

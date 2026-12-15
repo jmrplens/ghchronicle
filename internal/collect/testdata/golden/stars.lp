@@ -1,4 +1,4 @@
-gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world,user=alice starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/alice" 1709287200000000000
-gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world,user=bob starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/bob" 1718476200000000000
-gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world,user=carol starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/carol" 1737362700000000000
-gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world,user=dave starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/dave" 1788127800000000000
+gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world stargazer="alice",stargazer_id=101i,starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/alice" 1709287200000000000
+gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world stargazer="bob",stargazer_id=102i,starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/bob" 1718476200000000000
+gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world stargazer="carol",stargazer_id=103i,starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/carol" 1737362700000000000
+gh_star,full_name=octocat/hello-world,owner=octocat,repo=hello-world stargazer="dave",stargazer_id=104i,starred=1i,url="https://github.com/octocat/hello-world/stargazers",user_url="https://github.com/dave" 1788127800000000000

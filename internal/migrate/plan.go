@@ -110,6 +110,9 @@ type Item struct {
 	// record it: the store answered a start's narrower question, or kept rows
 	// a later row of the same item can still come to replace.
 	provisional bool
+	// afterSettled says, of a Reshape entry that waits for a move, that the
+	// plan found the move applied or not needed in the store.
+	afterSettled bool
 }
 
 // StorePlan is one configured store and what the planner found in it.
@@ -214,6 +217,11 @@ type Input struct {
 	// how a rename of somebody else's repository is found. Nil asks GitHub
 	// nothing, which is what a start does.
 	Resolve Resolver
+	// Accounts asks GitHub which login a renamed account has now, by its id,
+	// which is how an account rename is checked before anything is removed
+	// under its old login. Nil asks GitHub nothing, which is what a start
+	// does.
+	Accounts AccountResolver
 	// StoreTimeout bounds the questions put to each store. Zero is no bound.
 	// A start sets one, so that a store that does not answer delays it by
 	// that much and is then said to be unreachable.
@@ -335,6 +343,7 @@ func (in *Input) plan(ctx context.Context, st store, asker teardown.Inspector) S
 		}
 		sp.Items = append(sp.Items, in.item(ctx, st, asker, sp.Server, m))
 	}
+	markAfterSettled(sp.Items)
 	if st.name == "influxdb" && st.reach == asked {
 		sp.Unwritten = in.unwritten()
 	}
@@ -492,6 +501,8 @@ func (in *Input) item(ctx context.Context, st store, asker teardown.Inspector, s
 		held = in.instant(ctx, &it, st, asker, server, rec)
 	case m.Kind == Prune:
 		held = in.prune(ctx, &it, st, asker, server, rec, retargeted)
+	case m.Kind == Reshape:
+		held = in.reshape(ctx, &it, st, asker, server, rec)
 	case st.reach == asked:
 		held = in.ask(ctx, &it, asker, rec)
 	default:
@@ -578,13 +589,13 @@ func (in *Input) instant(ctx context.Context, it *Item, st store, asker teardown
 	}
 	when, applied := appliedOn(rec, m.ID)
 	if st.name == "influxdb" && in.Config != nil {
-		// Whole reads the move's own spool. A prune's or a rename's rewrite
-		// of the same table that set it aside leaves it short, or missing,
-		// and the rows its spool still holds come back where they were,
-		// on the second where nothing moved them: read as holding no row
-		// to move, a start would record the move not needed and send each
-		// item at its own instant beside them.
-		why, err := teardown.Unfinished(in.Config.RewriteFile(m.Measurement), m.Measurement)
+		// Whole reads the move's own spool. A prune's, a rename's or a
+		// reshape's rewrite of the same table that set it aside leaves it
+		// short, or missing, and the rows its spool still holds come back
+		// where they were, on the second where nothing moved them: read as
+		// holding no row to move, a start would record the move not needed
+		// and send each item at its own instant beside them.
+		why, err := otherRewrite(in.Config, m.Measurement)
 		switch {
 		case err != nil:
 			it.Status, it.Evidence, it.unanswered = Unreachable, err.Error(), true
@@ -739,14 +750,26 @@ func (in *Input) prune(ctx context.Context, it *Item, st store, asker teardown.I
 }
 
 // unfinishedRewrite says why InfluxDB 3's table of the measurement is short of
-// rows: a prune's rewrite or a move set it aside and has not written all of
-// its spool back. Empty when neither did, or there is no state file to spool
-// beside.
+// rows: a prune's rewrite, a move or a reshape set it aside and has not
+// written all of its spool back. Empty when none did, or there is no state
+// file to spool beside.
 func unfinishedRewrite(cfg *config.Config, measurement string) (string, error) {
 	if cfg == nil {
 		return "", nil
 	}
-	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement)} {
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.MoveFile(measurement), cfg.ReshapeFile(measurement)} {
+		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
+			return why, err
+		}
+	}
+	return "", nil
+}
+
+// otherRewrite says why InfluxDB 3's table of the measurement is short of the
+// rows a rewrite other than a move set aside: a prune's, a rename's or a
+// reshape's.
+func otherRewrite(cfg *config.Config, measurement string) (string, error) {
+	for _, spool := range []string{cfg.RewriteFile(measurement), cfg.ReshapeFile(measurement)} {
 		if why, err := teardown.Unfinished(spool, measurement); err != nil || why != "" {
 			return why, err
 		}
@@ -850,12 +873,16 @@ func (in *Input) recall(it *Item, st store, rec *run.StoreRecord, retargeted boo
 func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.Inspector, server string) {
 	m := it.Migration
 	on, off := in.families(m)
+	// A move or a reshape that set the table aside and has not written it
+	// back is finished whatever writes the measurement now: the table is
+	// short of what its spool holds.
+	freezes := !it.Unfinished
 	switch {
-	case slices.Contains(st.exclude, m.Measurement):
+	case freezes && slices.Contains(st.exclude, m.Measurement):
 		it.Status, it.Action = Frozen, "this sink is told not to write "+m.Measurement+
 			", so its rows are history and are left as they are"
 		return
-	case len(on) == 0:
+	case freezes && len(on) == 0:
 		it.Status, it.Action = Frozen, fmt.Sprintf("nothing this configuration runs writes %s any more "+
 			"(%s off), so its rows are history and are left as they are", m.Measurement, quoted(off))
 		return
@@ -880,6 +907,19 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 		it.Action, it.Commands = pruneAction(in.Config, st, server, m)
 		it.AccountsChecked = true
 		it.Unsafe = []string{prunedOnlyByYes}
+		return
+	case m.Kind == Reshape:
+		// Before Reach, which would make it a note, as for a prune: a
+		// reshape reads nothing again and rewrites every row where it is,
+		// whoever's. Never on its own, for the reason a move never is.
+		it.Status = Pending
+		it.Action, it.Commands = reshapeAction(in.Config, st, server, m)
+		if m.After != "" && !it.Unfinished && !in.moveSettledIn(st, m.After) {
+			it.Action += "; it waits for " + m.After + ", which -migrate -yes applies first, and is applied in the " +
+				"same run once that move is"
+		}
+		it.AccountsChecked = true
+		it.Unsafe = []string{reshapedOnlyByYes}
 		return
 	case m.Kind == Value:
 		it.Status, it.Action = Noted, "nothing is changed"
@@ -908,7 +948,7 @@ func (in *Input) decide(ctx context.Context, it *Item, st store, asker teardown.
 	// and the plan did not say so.
 	if st.reach == asked {
 		it.Since = dayOf(it.Oldest)
-		in.whose(ctx, it, asker)
+		in.whose(ctx, it, st, asker)
 	}
 	it.Unsafe = unsafe(st, server, it)
 	it.Safe = len(it.Unsafe) == 0
@@ -938,7 +978,11 @@ func (in *Input) families(m Migration) (on, off []string) {
 // gh_discussion_comment, written by discussions and by outbound, was never
 // asked about its repositories at all, and a store holding other people's
 // comments on a repository no longer covered was set aside as safe.
-func (in *Input) whose(ctx context.Context, it *Item, asker teardown.Inspector) {
+//
+// The tag that names who wrote a row is asked under the name the store holds
+// it as: a pinned entry names the tags of its own release, and in a store
+// where a later reshape made that tag a field, the field is what holds it.
+func (in *Input) whose(ctx context.Context, it *Item, st store, asker teardown.Inspector) {
 	m := it.Migration
 	user := in.Config.Targets.User
 	questions := []teardown.Distinct{{Tag: m.Account}}
@@ -946,7 +990,11 @@ func (in *Input) whose(ctx context.Context, it *Item, asker teardown.Inspector) 
 	if perRepo {
 		repo := teardown.Distinct{Tag: "full_name"}
 		if m.Author != "" {
-			repo.ExceptTag, repo.Except = m.Author, user
+			rec := in.State.Stores[st.name]
+			if rec != nil && rec.Destination != st.destination {
+				rec = nil
+			}
+			repo.ExceptTag, repo.Except = askedAs(rec, m.Measurement, m.Author), user
 		}
 		questions = append(questions, repo)
 	}
@@ -1015,11 +1063,17 @@ func unchecked(it *Item, why string) {
 // run and name nobody. The empty value is then its own, and a user any row
 // names is somebody else's. With a user, a row with none is somebody else's:
 // another configuration's that collects organizations alone.
+//
+// The organizations are this configuration's under `user` as well: the
+// profile family writes each one's packages and versions with `user` naming
+// the organization that owns them, and without it a store holding one would
+// read as shared with another configuration and never be brought along on
+// its own. No other family writes an organization's login there.
 func (in *Input) accountsOf(ctx context.Context, tag string) ([]string, bool) {
 	t := in.Config.Targets
 	out := []string{t.User}
 	if tag == "user" {
-		return out, true
+		return append(out, t.Orgs...), true
 	}
 	repos, known := in.list(ctx)
 	out = append(out, t.Orgs...)
@@ -1204,14 +1258,16 @@ func deeper(nodes int) string {
 // else. A path is a node per tag and then the field, so the old shape's files
 // sit one level deeper for every tag it had and the new one lacks; measured
 // on graphite-statsd 1.1.10-5, -mindepth 11 under discussion_comment took
-// the 2.6.0 files and left the 2.6.1 ones.
+// the 2.6.0 files and left the 2.6.1 ones. Graphite keeps the old shape of
+// every reshape, each tag a reshape made a field put back on the way to it,
+// so those tags are nodes of the paths this release writes too.
 func graphiteCommands(st store, m Migration) []string {
 	tags, known := Tags(m.Measurement)
 	if !known {
 		return nil
 	}
 	dir := "<storage>/whisper/" + strings.ReplaceAll(st.prefix, ".", "/") + "/" + strings.TrimPrefix(m.Measurement, "gh_")
-	depth := len(tags) + len(m.OldTags) + 1
+	depth := len(tags) + len(OldShapes()[m.Measurement]) + len(m.OldTags) + 1
 	return []string{
 		fmt.Sprintf("find %s -mindepth %d -name '*.wsp' -delete", dir, depth),
 		fmt.Sprintf("find %s -type d -empty -delete", dir),

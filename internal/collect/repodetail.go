@@ -244,6 +244,11 @@ func (d *repoDetail) points(repo Repo, now, day time.Time) []sink.Point {
 	// Rulesets, and when each was last changed. A 404 on branch protection
 	// does not mean unprotected: a repository can be governed entirely by
 	// rulesets, which that endpoint knows nothing about.
+	//
+	// gh_ruleset and gh_ruleset_rule are written by two families: this one,
+	// and rulesets, whose ActionsRules writes the Actions policies GraphQL
+	// does not list, with these tag keys and target actions. A registry
+	// entry that ever names either measurement names both families.
 	for i := range d.Rulesets.Nodes {
 		r := &d.Rulesets.Nodes[i]
 		points = append(points, sink.Point{

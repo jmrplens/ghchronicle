@@ -115,14 +115,13 @@ func checkAccountHeadline(t *testing.T, points []sink.Point) {
 }
 
 // TestCommitTotalsCountTheDatedCommits pins the one number that says whether
-// the hundred-day page dropped anything.
+// a page of commit days went unread.
 //
 // contributions.totalCount counts commits and the nodes count days: measured
-// live on all 39 repositories of this account, the two agree exactly, and the
-// busiest repository used 80 of the 100 available days. A repository that goes
-// past a hundred commit days in one window has not been observed here, so it
-// is asserted against the shape rather than served from a fixture pretending
-// GitHub sent it.
+// live on all 39 repositories of this account, the two agree exactly, and on
+// 2026-12-14 the pages of every year from 2022 to 2026 added up to it too.
+// The pages are TestEveryCommitDayOfABusyRepositoryIsRead's; this is the
+// count a page that failed leaves short.
 func TestCommitTotalsCountTheDatedCommits(t *testing.T) {
 	t.Parallel()
 	var rs commitContributionRepos
@@ -141,8 +140,8 @@ func TestCommitTotalsCountTheDatedCommits(t *testing.T) {
 	if got[0].total != 9 || got[0].dated != 9 || got[0].days != 2 {
 		t.Errorf("a complete breakdown = %+v", got[0])
 	}
-	// 896 commits happened on days GitHub did not serve. Nothing else in the
-	// output would say so.
+	// 896 commits happened on days no page read. Nothing else in the output
+	// would say so.
 	if got[1].total != 900 || got[1].dated != 4 || got[1].days != 1 {
 		t.Errorf("a truncated breakdown = %+v", got[1])
 	}
@@ -164,13 +163,14 @@ func TestAccountSplitsTheCalendarByRepository(t *testing.T) {
 	if len(days) != 5 {
 		t.Fatalf("got %d daily rows, want one per repository per day", len(days))
 	}
-	// Every row carries all four tags, whatever its values: a tag written
+	// Every row carries all five tags, whatever its values: a tag written
 	// under an `if` would give the measurement two path depths.
-	checkEveryRowTagged(t, days, "user", "owner", "repo", "full_name", "private", "own")
+	checkEveryRowTagged(t, days, "user", "owner", "repo", "full_name", "own")
+	checkVisibilityIsAField(t, days)
 
 	own := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/hello-world"})
-	if own.Tags["own"] != "true" || own.Tags["private"] != "false" || own.Tags["user"] != "octocat" {
-		t.Errorf("own repository row = %v", own.Tags)
+	if own.Tags["own"] != "true" || own.Fields["repo_private"] != false || own.Tags["user"] != "octocat" {
+		t.Errorf("own repository row = %v %v", own.Tags, own.Fields)
 	}
 	// The date is the day the commits belong to, taken from occurredAt, and
 	// occurredAt is not the day boundary it looks like: see calendarDay.
@@ -194,15 +194,59 @@ func TestAccountSplitsTheCalendarByRepository(t *testing.T) {
 	}
 
 	private := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/secret-thing"})
-	if private.Tags["private"] != "true" || private.Tags["own"] != "true" {
-		t.Errorf("private repository row = %v", private.Tags)
+	if private.Fields["repo_private"] != true || private.Tags["own"] != "true" {
+		t.Errorf("private repository row = %v %v", private.Tags, private.Fields)
 	}
 	third := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "someone/else"})
-	if third.Tags["own"] != "false" || third.Tags["private"] != "false" {
-		t.Errorf("third party row = %v", third.Tags)
+	if third.Tags["own"] != "false" || third.Fields["repo_private"] != false {
+		t.Errorf("third party row = %v %v", third.Tags, third.Fields)
 	}
 
 	checkDailyCommitsAddUp(t, points)
+}
+
+// TestARepositoryMadePublicKeepsOneRowADay is the defect 2.12.0 fixed: a
+// commit day read while its repository was private and read again once it is
+// public is one identity, the visibility the newer read's field. Measured on
+// 2026-12-14, production held 20 days twice, once under each value of the
+// tag private, 19 of them of one repository.
+func TestARepositoryMadePublicKeepsOneRowADay(t *testing.T) {
+	t.Parallel()
+	read := func(private bool) sink.Point {
+		var r commitContributionRepo
+		r.Repository.NameWithOwner, r.Repository.IsPrivate = "octocat/secret-thing", private
+		r.Contributions.Nodes = []commitDay{{OccurredAt: "2026-02-25T08:00:00Z", CommitCount: 11}}
+		points := commitDayPoints(commitContributionRepos{r}, "octocat")
+		if len(points) != 1 {
+			t.Fatalf("one day read as %d rows", len(points))
+		}
+		return points[0]
+	}
+	before, after := read(true), read(false)
+	if sink.Identity(before) != sink.Identity(after) {
+		t.Errorf("the day read private and then public is two rows:\n%s\n%s", sink.Identity(before),
+			sink.Identity(after))
+	}
+	if before.Fields["repo_private"] != true || after.Fields["repo_private"] != false {
+		t.Errorf("repo_private reads %v and then %v, want true and then false", before.Fields["repo_private"],
+			after.Fields["repo_private"])
+	}
+}
+
+// checkVisibilityIsAField reports a commit day that carries whether its
+// repository is private as a tag, or lacks the field: a repository made public
+// after the day would write the day again under the other tag value, both kept
+// at one instant, which is why 2.12.0 made it the field repo_private.
+func checkVisibilityIsAField(t *testing.T, rows []sink.Point) {
+	t.Helper()
+	for _, p := range rows {
+		if _, tagged := p.Tags["private"]; tagged {
+			t.Errorf("%v carries private as a tag", p.Tags)
+		}
+		if _, ok := p.Fields["repo_private"].(bool); !ok {
+			t.Errorf("%v: repo_private = %#v, want a boolean on every row", p.Tags, p.Fields["repo_private"])
+		}
+	}
 }
 
 // checkEveryRowTagged reports every row that leaves one of the tags out.
@@ -284,6 +328,13 @@ func accountServer(t *testing.T) *fixtureServer {
 // operation's name, as the fake GitHub of the end-to-end suites does.
 func isShadesQuery(query string) bool {
 	return strings.Contains(query, "query contributionShades(")
+}
+
+// isHistoryQuery tells a year of the history family from the account query,
+// which asks a range of its own too, by the account query's name.
+func isHistoryQuery(query string) bool {
+	return strings.Contains(query, "contributionsCollection(from:") &&
+		!strings.Contains(query, "query account(") && !isShadesQuery(query)
 }
 
 // answerAccount answers either query of the account family from its fixture.
@@ -407,7 +458,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 	if got := len(only(t, points, "gh_sponsorship")); got != 3 {
 		t.Fatalf("got %d sponsorships, want both directions including the lapsed ones", got)
 	}
-	out := find(t, points, "gh_sponsorship", map[string]string{"direction": "sponsor", "sponsorable": "unifiedjs"})
+	out := findWith(t, points, "gh_sponsorship", map[string]string{"direction": "sponsor", "party": "unifiedjs"})
 	if want := time.Date(2026, 9, 3, 20, 41, 47, 0, time.UTC); !out.Time.Equal(want) {
 		t.Errorf("stamped %s, want the moment the money moved %s", out.Time, want)
 	}
@@ -415,7 +466,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 		out.Fields["tier"] != "$5 one time" || out.Fields["active"] != true {
 		t.Errorf("outgoing sponsorship = %v", out.Fields)
 	}
-	in := find(t, points, "gh_sponsorship", map[string]string{"direction": "maintainer", "sponsorable": "mwp4444"})
+	in := findWith(t, points, "gh_sponsorship", map[string]string{"direction": "maintainer", "party": "mwp4444"})
 	if want := time.Date(2021, 8, 31, 6, 42, 50, 0, time.UTC); !in.Time.Equal(want) {
 		t.Errorf("stamped %s, want %s", in.Time, want)
 	}
@@ -424,7 +475,7 @@ func checkSponsorships(t *testing.T, points []sink.Point) {
 	}
 	// A private sponsorship names nobody. The row still needs an identity, and
 	// it must not claim a profile URL for a login it does not have.
-	private := find(t, points, "gh_sponsorship", map[string]string{"sponsorable": "private"})
+	private := findWith(t, points, "gh_sponsorship", map[string]string{"party": "private"})
 	if hasField(private, "url") || hasField(private, "tier") {
 		t.Errorf("private sponsorship = %v", private.Fields)
 	}
@@ -511,7 +562,7 @@ func historyServer(t *testing.T, f *fixtureServer, record *[]map[string]any) {
 	t.Helper()
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		*record = append(*record, vars)
-		if strings.Contains(query, "contributionsCollection(from:") {
+		if isHistoryQuery(query) {
 			f.write(w, "graphql_history.json")
 			return
 		}
@@ -572,9 +623,10 @@ func TestHistoryWalksEveryPastYearFromCreation(t *testing.T) {
 	if len(byRepo) != 6 {
 		t.Fatalf("got %d per-repository daily rows, want 2 per year", len(byRepo))
 	}
+	checkVisibilityIsAField(t, byRepo)
 	row := find(t, points, "gh_contribution_day_repo", map[string]string{"full_name": "octocat/hello-world"})
-	if row.Tags["user"] != "octocat" || row.Tags["own"] != "true" || row.Tags["private"] != "false" {
-		t.Errorf("backfilled row = %v", row.Tags)
+	if row.Tags["user"] != "octocat" || row.Tags["own"] != "true" || row.Fields["repo_private"] != false {
+		t.Errorf("backfilled row = %v %v", row.Tags, row.Fields)
 	}
 	if row.Time.Year() > 2025 {
 		t.Errorf("a backfilled row is dated in its own year, got %s", row.Time)
@@ -713,11 +765,11 @@ func checkHistoryDays(t *testing.T, points []sink.Point) {
 // records what the account created, not what it owns.
 func TestARepositoryCreatedElsewhereKeepsItsOwner(t *testing.T) {
 	t.Parallel()
-	u := accountUserFrom(t, `{"login":"octocat","contributionsCollection":{
+	u := accountUserFrom(t, `{"login":"octocat","created":{
 		"repositoryContributions":{"nodes":[
 			{"occurredAt":"2026-09-01T10:00:00Z","repository":{"nameWithOwner":"acme/telemetry","isFork":false,"isPrivate":true}},
 			{"occurredAt":"2026-09-02T10:00:00Z","repository":{"nameWithOwner":"octocat/hello-world","isFork":true,"isPrivate":false}}]}}}`)
-	points := repoCreatedPoints(u, map[string]string{"user": "octocat"})
+	points := repoCreatedPoints(u.Created.RepositoryContributions, map[string]string{"user": "octocat"})
 	if len(points) != 2 {
 		t.Fatalf("got %d rows, want one per repository created", len(points))
 	}

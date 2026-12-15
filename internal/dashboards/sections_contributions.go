@@ -339,6 +339,36 @@ const yearsDesc = "Every year, backfilled at one GraphQL point per year, reachin
 	"daily until it ends. A table rather than a chart because the past years sit " +
 	"outside any dashboard time range you would pick for the rest of the page."
 
+// dayRepoRead is gh_contribution_day_repo as "Commits the profile hides"
+// reads it: with both repo_private, the field 2.12.0 writes, and private, the
+// tag it replaced, whether or not the table has either. InfluxDB 3 and
+// PostgreSQL refuse a whole query that names a column the table lacks, and
+// the table holds repo_private only once 2.12.0 has written to it and private
+// only until -migrate -yes reshapes it (2.12.0/gh_contribution_day_repo/private),
+// while a store not reshaped yet holds days 2.12.0 has not read again with the
+// tag alone. The union by name is runsRead's, and PostgreSQL reads both
+// columns through to_jsonb of the row (pgDayRepoRead). Measured on
+// 2026-12-14 over a table with the tag alone, with the tag and the field on
+// some rows, and with the field alone: InfluxDB 3 Core 3.4.0 and 3.12.3 and
+// PostgreSQL 19.0 answered each with the sums of the rows as written, and
+// production's InfluxDB 3 (DataFusion 52.5.0), which holds the tag alone,
+// with the same four sums as the query on the tag.
+const dayRepoRead = "(SELECT * FROM gh_contribution_day_repo UNION ALL BY NAME" +
+	" SELECT CAST(NULL AS BOOLEAN) AS repo_private, CAST(NULL AS VARCHAR) AS private WHERE false)"
+
+// dayRepoPrivate is whether a row of dayRepoRead is of a private repository:
+// the field where the row has it, and the tag of a row written before it.
+const dayRepoPrivate = "COALESCE(repo_private, private = 'true')"
+
+// esDayRepoPrivate is the Lucene query for a document of
+// gh_contribution_day_repo whose repository was private ("true") or public
+// ("false"): the field where the document has it, and the tag of one written
+// before it, which a store not reshaped yet holds for every day 2.12.0 has
+// not read again.
+func esDayRepoPrivate(value string) string {
+	return "repo_private:" + value + ` OR (private.keyword:"` + value + `" AND NOT _exists_:repo_private)`
+}
+
 // commitsPerRepository is gh_contribution_day_repo: the green calendar split
 // per repository per day, and the only surface that sees the private and
 // third-party repositories a per-repository sweep never touches.
@@ -353,32 +383,31 @@ const yearsDesc = "Every year, backfilled at one GraphQL point per year, reachin
 // with the same tags, in Elasticsearch too, which derives a document id from
 // the point's identity, so a plain date_bin plus SUM is exact and none of the
 // newest-row-per-series machinery above applies here. What would end that is a
-// tag changing value: a repository renamed, transferred or turned public
-// writes its whole window again under a second tag set, and both sets survive
-// at the same timestamps. The row carries no collection time to prefer the
-// newer set by, so that is a property of the measurement rather than something
-// a query can undo.
+// tag changing value: a repository renamed or transferred writes its whole
+// window again under a second name, and both survive at the same timestamps
+// until -migrate removes the old name's doubles.
+// Whether the repository is private is the field repo_private since 2.12.0,
+// so a repository turned public rewrites its days where they are.
 func commitsPerRepository(b *builder) []Panel {
 	dayRepo := "gh_contribution_day_repo"
 	// Named in full: these rows are third-party and private repositories as
 	// much as the account's own, and a bare name would stack two owners'
 	// repositories of the same name into one series.
 	perRepoDay := topSeries(dayRepo, "full_name", "commits", "commits", "commits > 0")
-	hidden := `SELECT CASE WHEN private = 'true' AND own = 'true' THEN 'Yours, private'` +
-		` WHEN private = 'true' THEN 'Somebody else''s, private'` +
+	hidden := `SELECT CASE WHEN ` + dayRepoPrivate + ` AND own = 'true' THEN 'Yours, private'` +
+		` WHEN ` + dayRepoPrivate + ` THEN 'Somebody else''s, private'` +
 		` WHEN own = 'true' THEN 'Yours, public'` +
 		` ELSE 'Somebody else''s, public' END AS "Where",` +
-		` SUM(commits) AS "Commits" FROM ` + dayRepo +
+		` SUM(commits) AS "Commits" FROM ` + dayRepoRead + " AS " + dayRepo +
 		" WHERE $__timeFilter(time) GROUP BY 1 ORDER BY 2 DESC, 1"
 
 	why := "The exporter skips `gh_contribution_day_repo` for the reason it skips " +
 		"`gh_contribution_day`: it is history with no current value, and counting it would " +
 		"mint a series per repository per day. There is no such metric to look for."
-	cap100 := "GraphQL caps the daily breakdown at a hundred repositories per window " +
-		"and, inside each, a hundred distinct commit days returned newest first, so a " +
-		"busier repository loses its oldest days silently: " +
-		"`gh_contribution_repo.commits` minus `commits_dated` is exactly how many " +
-		"commits never got a date."
+	cap100 := "GraphQL lists at most a hundred repositories per window, which the " +
+		"collector splits the window around, and a hundred commit days of each at a " +
+		"time, which it pages, so `gh_contribution_repo.commits` minus `commits_dated` " +
+		"is what a failed page left undated, normally 0."
 
 	// Graphite names each bar from the path nodes it grouped by, so the label
 	// is the two tag values joined by a dot, `own` first.
@@ -388,9 +417,18 @@ func commitsPerRepository(b *builder) []Panel {
 	// One bucket, because a bar's label in Elasticsearch is a bucket's key and
 	// a second bucket is a second column rather than part of that label. So
 	// this store answers the half of the split the panel is named after, and
-	// says so in its own description.
-	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.tm("private", 2)}, []any{b.mSum("commits")},
-		[]named{{"private.keyword", "Private"}, {"commits", "Commits"}}, nil)
+	// says so in its own description. Each half is a query rather than a
+	// terms bucket on repo_private, whose keys come back as the numbers 1 and
+	// 0, and a query can read the tag of a document that lacks the field, as
+	// dayRepoPrivate does in the SQL stores. Measured on 2026-12-14 against
+	// Elasticsearch 9.5.7 through Grafana 13.3.2: an index holding the field
+	// alone, and one holding a document with the tag alone, one with both and
+	// one with the field alone, each summed as written; a query naming
+	// private where no document carries it matches nothing and fails nothing.
+	hiddenES, hiddenEStf := esTbl(dayRepo, []any{b.filters(
+		[2]string{esDayRepoPrivate("true"), "private"},
+		[2]string{esDayRepoPrivate("false"), "public"},
+	)}, []any{b.mSum("commits")}, []named{{esFilterColumn, "Where"}, {"commits", "Commits"}}, nil)
 
 	return []Panel{
 		panel("timeseries", "Commits by repository, dated", box{W: 16, H: 8, X: 0, Y: 34},

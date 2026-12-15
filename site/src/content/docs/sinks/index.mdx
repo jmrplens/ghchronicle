@@ -15,18 +15,18 @@ exception, and it exists because Prometheus insists.
 
 ## The comparison
 
-| Store                                              | Keeps                                        | Good for                                       | Config                          |
-| -------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- | ------------------------------- |
-| [InfluxDB](/ghchronicle/sinks/influxdb/)           | the dated history                            | "how fast were we merging in July"             | `url`, `token`, `org`, `bucket` |
-| [PostgreSQL](/ghchronicle/sinks/postgres/)         | the dated history, in a database it connects to | a Grafana user with a Postgres and no InfluxDB | `dsn`, `batch`                  |
-| [PostgreSQL, to a file](/ghchronicle/sinks/postgres/) | the same tables, as SQL you pipe into psql | a load that happens later, or elsewhere        | `dialect`, `path`               |
-| [Graphite](/ghchronicle/sinks/graphite/)           | the dated history                            | a Graphite that is already there               | `addr`, `prefix`                |
-| [Elasticsearch](/ghchronicle/sinks/elasticsearch/) | the dated history, as documents              | search across everything collected             | `url`, `prefix`, `api_key`      |
-| [Prometheus](/ghchronicle/sinks/prometheus/)       | the current value                            | alerting, and a number on a wall               | `listen`, `path`                |
-| [OpenTelemetry](/ghchronicle/sinks/otlp/)          | either, depending on the backend             | an existing collector pipeline                 | `endpoint`, `raw`               |
-| [Loki](/ghchronicle/sinks/loki/)                   | the events, as log lines                     | "what happened, in order"                      | `url`, `labels`, `max_age`      |
-| [Telegraf](/ghchronicle/sinks/telegraf/)           | whatever its outputs keep                    | reaching anything Telegraf can reach           | `url`                           |
-| [File and stdout](/ghchronicle/sinks/file/)        | line protocol or JSON                        | a shipper you already run, and a buffer        | `path`, `format`                |
+| Store                                                 | Keeps                                           | Good for                                       | Config                          |
+| ----------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- | ------------------------------- |
+| [InfluxDB](/ghchronicle/sinks/influxdb/)              | the dated history                               | "how fast were we merging in July"             | `url`, `token`, `org`, `bucket` |
+| [PostgreSQL](/ghchronicle/sinks/postgres/)            | the dated history, in a database it connects to | a Grafana user with a Postgres and no InfluxDB | `dsn`, `batch`                  |
+| [PostgreSQL, to a file](/ghchronicle/sinks/postgres/) | the same tables, as SQL you pipe into psql      | a load that happens later, or elsewhere        | `dialect`, `path`               |
+| [Graphite](/ghchronicle/sinks/graphite/)              | the dated history                               | a Graphite that is already there               | `addr`, `prefix`                |
+| [Elasticsearch](/ghchronicle/sinks/elasticsearch/)    | the dated history, as documents                 | search across everything collected             | `url`, `prefix`, `api_key`      |
+| [Prometheus](/ghchronicle/sinks/prometheus/)          | the current value                               | alerting, and a number on a wall               | `listen`, `path`                |
+| [OpenTelemetry](/ghchronicle/sinks/otlp/)             | either, depending on the backend                | an existing collector pipeline                 | `endpoint`, `raw`               |
+| [Loki](/ghchronicle/sinks/loki/)                      | the events, as log lines                        | "what happened, in order"                      | `url`, `labels`, `max_age`      |
+| [Telegraf](/ghchronicle/sinks/telegraf/)              | whatever its outputs keep                       | reaching anything Telegraf can reach           | `url`                           |
+| [File and stdout](/ghchronicle/sinks/file/)           | line protocol or JSON                           | a shipper you already run, and a buffer        | `path`, `format`                |
 
 There is no sink for a specific hosted vendor, and that is deliberate. A managed
 backend is reached through one of the two sinks that exist to route onward:
@@ -204,7 +204,7 @@ stored.
   />
   <LinkCard
     title="You want to read what happened"
-    description="Loki turns twenty-six of the measurements into log lines that read as sentences and carry every tag after them in logfmt."
+    description="Loki turns twenty-nine of the measurements into log lines that read as sentences and carry every tag after them in logfmt."
     href="/ghchronicle/sinks/loki/"
   />
   <LinkCard

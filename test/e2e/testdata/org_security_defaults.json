@@ -1,0 +1,22 @@
+[
+  {
+    "default_for_new_repos": "all",
+    "configuration": {
+      "id": 17,
+      "target_type": "global",
+      "name": "GitHub recommended",
+      "description": "Suggested settings for Dependabot, secret scanning, and code scanning.",
+      "advanced_security": "enabled",
+      "dependency_graph": "enabled",
+      "dependabot_alerts": "enabled",
+      "code_scanning_default_setup": "enabled",
+      "secret_scanning": "enabled",
+      "secret_scanning_push_protection": "enabled",
+      "enforcement": "unenforced",
+      "url": "https://api.github.com/orgs/octo-org/code-security/configurations/17",
+      "html_url": "https://github.com/organizations/octo-org/settings/security_products/configurations/view/17",
+      "created_at": "2023-12-04T15:58:07Z",
+      "updated_at": "2025-03-04T20:57:43Z"
+    }
+  }
+]

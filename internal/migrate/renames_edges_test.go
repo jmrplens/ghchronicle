@@ -83,11 +83,11 @@ func (d *deadlineStore) Renamed(ctx context.Context, since time.Time) ([]teardow
 	return d.fakeStore.Renamed(ctx, since)
 }
 
-func (d *deadlineStore) Doubled(ctx context.Context, m string, tags []string, from, to string) (fromRows,
+func (d *deadlineStore) Doubled(ctx context.Context, m string, tags []string, n teardown.Naming) (fromRows,
 	toRows []teardown.Row, held int, err error,
 ) {
 	d.note(ctx)
-	return d.fakeStore.Doubled(ctx, m, tags, from, to)
+	return d.fakeStore.Doubled(ctx, m, tags, n)
 }
 
 // renameKeyOf is the record key of the rename every test here is about.

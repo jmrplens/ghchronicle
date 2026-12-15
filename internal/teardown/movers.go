@@ -58,19 +58,21 @@ func idOf(spec MoveSpec, columns map[string]any) (int64, bool) {
 	if spec.MovedFrom == "" {
 		return 0, false
 	}
-	return jobOfURL(columns[spec.MovedFrom])
+	return idOfURL(spec.Measurement, columns[spec.MovedFrom])
 }
 
-// jobOfURL is the id at the end of a job's url, ".../job/<id>", read the way
-// jobInURL matches it in SQL: the digits after the last "/job/" and nothing
-// after them. A repository or an owner named job puts a "/job/" earlier in the
-// url, and cut at the first one, such a row was movable to PostgreSQL and to
-// the plan and never moved by InfluxDB 3 or Elasticsearch, which left the move
-// pending for good.
-func jobOfURL(v any) (int64, bool) {
+// idOfURL is the id at the end of an item's url, read the way idInURL matches
+// it in SQL: the digits after the last marker of the measurement, ".../job/"
+// for a job and "#pullrequestreview-" for a review, and nothing after them. A
+// repository or an owner named job puts a "/job/" earlier in the url, and cut
+// at the first one, such a row was movable to PostgreSQL and to the plan and
+// never moved by InfluxDB 3 or Elasticsearch, which left the move pending for
+// good.
+func idOfURL(measurement string, v any) (int64, bool) {
+	marker, known := idMarkers[measurement]
 	u, _ := v.(string)
-	_, tail, found := strings.CutLast(u, "/job/")
-	if !found || tail == "" || strings.Trim(tail, "0123456789") != "" {
+	_, tail, found := strings.CutLast(u, marker)
+	if !known || !found || tail == "" || strings.Trim(tail, "0123456789") != "" {
 		return 0, false
 	}
 	n, err := strconv.ParseInt(tail, 10, 64)

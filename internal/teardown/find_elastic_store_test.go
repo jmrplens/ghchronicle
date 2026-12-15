@@ -276,7 +276,7 @@ func TestElasticsearchDoubledComparesTheRowsAtTheNewNamesInstants(t *testing.T) 
 		for n := range esMovePage + 40 {
 			c.put(t, esArtifact, esArtifactOf(at.Add(time.Duration(n+1)*time.Minute), "s", "c"))
 		}
-		from, to, held, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, "o/r", "o/s")
+		from, to, held, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, RepoNaming("o/r", "o/s"))
 		if err != nil {
 			t.Fatalf("keyword %v: Doubled = %v", keyword, err)
 		}
@@ -316,18 +316,18 @@ func TestElasticsearchDoubledRefusesWhatItCannotCompare(t *testing.T) {
 	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	tags := []string{"artifact", "full_name", "owner", "repo"}
 	c := newESCluster()
-	if from, to, held, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, "o/r", "o/s"); err != nil ||
+	if from, to, held, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, RepoNaming("o/r", "o/s")); err != nil ||
 		from != nil || to != nil || held != 0 {
 		t.Errorf("an index that is not there = %v, %v, %d, %v", from, to, held, err)
 	}
-	if _, _, _, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact,gh_repo", tags, "o/r", "o/s"); err == nil ||
+	if _, _, _, err := (&elastic{sink: c.serve(t)}).Doubled(t.Context(), "gh_artifact,gh_repo", tags, RepoNaming("o/r", "o/s")); err == nil ||
 		len(c.q.seen) > 1 {
 		t.Errorf("Doubled of two indices at once = %v after %v", err, c.q.seen)
 	}
 	text := newESCluster()
 	text.mapped(esArtifact, map[string]esMapped{esTime: {Type: "date"}, "full_name": {Type: "text"}, "artifact": {Type: "keyword"}})
 	text.put(t, esArtifact, esArtifactOf(at, "r", "a"))
-	if _, _, _, err := (&elastic{sink: text.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, "o/r", "o/s"); err == nil ||
+	if _, _, _, err := (&elastic{sink: text.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, RepoNaming("o/r", "o/s")); err == nil ||
 		!strings.Contains(err.Error(), "neither a keyword nor text with a keyword sub-field") {
 		t.Errorf("a name mapped as text alone = %v", err)
 	}
@@ -341,7 +341,7 @@ func TestElasticsearchDoubledRefusesWhatItCannotCompare(t *testing.T) {
 		refused := newESCluster()
 		refused.put(t, esArtifact, esArtifactOf(at, "r", "a"), esArtifactOf(at, "s", "a"))
 		refused.refuse = refuse
-		if _, _, _, err := (&elastic{sink: refused.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, "o/r", "o/s"); err == nil {
+		if _, _, _, err := (&elastic{sink: refused.serve(t)}).Doubled(t.Context(), "gh_artifact", tags, RepoNaming("o/r", "o/s")); err == nil {
 			t.Errorf("Doubled answered when the %s was refused", name)
 		}
 	}

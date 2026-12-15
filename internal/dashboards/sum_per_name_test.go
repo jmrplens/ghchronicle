@@ -88,7 +88,7 @@ func TestTheElasticsearchSnapshotsSayNotReadOverNothing(t *testing.T) {
 func TestTheElasticsearchTotalsDrawEveryTileOverNothing(t *testing.T) {
 	t.Parallel()
 	runs := []string{ciRunCount, ciSuccessRate, ciUndecidedRuns, ciRunTime, ciQueueWait, ciArtifactStorage, ciCacheSize}
-	alerts := []string{"Dependabot", securityCodeScanning}
+	alerts := []string{"Dependabot", securityCodeScanning, securitySecretScanning}
 	for _, tc := range []struct {
 		title, about string
 		read         map[string][]any
@@ -139,18 +139,18 @@ func TestTheElasticsearchTotalsDrawEveryTileOverNothing(t *testing.T) {
 		},
 		{
 			title: securityOpenAlerts, about: "a range no sweep reached", order: alerts,
-			want: map[string]any{"Dependabot": "none open", securityCodeScanning: "none open"},
+			want: map[string]any{"Dependabot": "none open", securityCodeScanning: "none open", securitySecretScanning: "none open"},
 		},
 		{
 			title: securityOpenAlerts, about: "documents", order: alerts,
-			read: map[string][]any{"Dependabot": {2.0, 5.0}, securityCodeScanning: {1.0, 3.0}},
-			want: map[string]any{"Dependabot": 7.0, securityCodeScanning: 4.0},
+			read: map[string][]any{"Dependabot": {2.0, 5.0}, securityCodeScanning: {1.0, 3.0}, securitySecretScanning: {0.0, 1.0}},
+			want: map[string]any{"Dependabot": 7.0, securityCodeScanning: 4.0, securitySecretScanning: 1.0},
 		},
 		{
 			// The tile of the value read first keeps its place.
 			title: securityOpenAlerts, about: "code scanning alone", order: alerts,
 			read: map[string][]any{securityCodeScanning: {1.0, 3.0}},
-			want: map[string]any{"Dependabot": "none open", securityCodeScanning: 4.0},
+			want: map[string]any{"Dependabot": "none open", securityCodeScanning: 4.0, securitySecretScanning: "none open"},
 		},
 	} {
 		p := tilesPanel(t, "elasticsearch", tc.title)

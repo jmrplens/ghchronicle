@@ -135,6 +135,15 @@ func eventPoint(ev *eventRow) sink.Point {
 	if json.Unmarshal(ev.Payload, &p) == nil {
 		tags["action"] = orNone(p.Action)
 		tags["ref_type"] = orNone(p.RefType)
+		// github.com stopped sending a push's size and commits in the feed:
+		// its payload has before, head, push_id, ref and repository_id
+		// (measured on 2026-12-14, 25 pushes of 25, and so says GitHub's
+		// page of the event types), so there the field is never written,
+		// and production's gh_event has no commits column over 6,124
+		// pushes since 2026-09-15. GitHub Enterprise Server's page for 3.19
+		// still lists size and commits, which is why the decode stays. The
+		// commits of a push are gh_commit's; a compare call per push is not
+		// worth its request.
 		if p.Size > 0 {
 			fields["commits"] = p.Size
 		} else if n := len(p.Commits); n > 0 {
@@ -279,11 +288,14 @@ func (n *Notifications) threadPoint(it *inboxThread) sink.Point {
 	// Every thread of a folded row is of one repository, so the id the fold
 	// keeps, the newest member's, is that repository's.
 	withRepoID(fields, it.Repository.ID)
+	// Whether the repository is private is a field for the same reason:
+	// as the tag private, a repository made public wrote every thread of
+	// it read again beside the row it had (2.12.0/gh_notification/private).
+	fields["repo_private"] = it.Repository.Private
 	return sink.Point{
 		Measurement: "gh_notification",
 		Tags: merge(fullNameTags(it.Repository.FullName), map[string]string{
-			"reason": it.Reason, "private": boolTag(it.Repository.Private),
-			"subject_type": it.Subject.Type,
+			"reason": it.Reason, "subject_type": it.Subject.Type,
 		}),
 		Fields: fields,
 		Time:   it.UpdatedAt,

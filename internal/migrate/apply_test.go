@@ -93,33 +93,48 @@ func TestApplyingRecordsEachItemAndRefillsOnlyWhatItCleared(t *testing.T) {
 		}
 		ok = append(ok, id)
 	}
-	// The alerts of 2.9.0 and the stars of 2.10.0 are pending in every store
-	// that follows the record, first written by a release before them, and
-	// in neither store asked: the fixture's alert and star tables carry no
-	// old tag. The moves of 2.10.0 are pending in the two stores that follow
+	// The alerts of 2.9.0, the stars of 2.10.0 and the package versions of
+	// 2.12.0 are pending in every store that follows the record, first
+	// written by a release before them, and in neither store asked: the
+	// fixture's alert and star tables carry no old tag, and it has no
+	// package versions. The moves of 2.10.0 are pending in the two stores that follow
 	// the record and can hold rows: Telegraf's is its operator's word, and
-	// the SQL file has no way here, as for every other change. So is the
-	// prune of 2.11.0, which comes after every other item.
-	wantOK := []string{
+	// the SQL file has no way here, as for every other change. So are the
+	// reshapes of 2.12.0, after the moves, and the prune of 2.11.0, which
+	// comes after every other item.
+	// The reshapes of the logins of 2.12.0 sort among the others by ID, and
+	// the move of the reviews they wait for goes with the moves.
+	reshapes := func(store string) []string {
+		var out []string
+		for _, m := range Registry {
+			if m.Kind == Reshape {
+				out = append(out, store+":"+m.ID)
+			}
+		}
+		return out
+	}
+	wantOK := slices.Concat([]string{
 		"influxdb:" + scanning, "influxdb:" + comments, "telegraf:" + comments, "telegraf:" + alerts,
-		"telegraf:" + stars, "telegraf:" + jobsMoved, "telegraf:" + runsMoved,
-		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars, "telegraf:" + runsPruned,
-	}
-	wantFailed := []string{
+		"telegraf:" + stars, "telegraf:" + jobsMoved, "telegraf:" + runsMoved, "telegraf:" + versions,
+		"telegraf:" + reviewsMoved,
+		"graphite:" + comments, "graphite:" + alerts, "graphite:" + stars, "graphite:" + versions,
+	}, reshapes("telegraf"), []string{"telegraf:" + runsPruned})
+	wantFailed := slices.Concat([]string{
 		"sql:" + comments, "sql:" + alerts, "sql:" + stars, "sql:" + jobsMoved, "sql:" + runsMoved,
-		"postgres:" + scanning, "sql:" + runsPruned,
-	}
+		"sql:" + versions, "sql:" + reviewsMoved, "postgres:" + scanning,
+	}, reshapes("sql"), []string{"sql:" + runsPruned})
 	if !slices.Equal(ok, wantOK) || !slices.Equal(failed, wantFailed) {
 		t.Errorf("applied %v and failed %v, want %v and %v", ok, failed, wantOK, wantFailed)
 	}
 	// Once after each item a store was handed, once more before each of
-	// those that owes a refill, which is every one but Telegraf's six, its
-	// two moves and its prune among them since neither reads anything
-	// again, and once when the refill ended and was no longer owed. The SQL
-	// file's are handed to no store: this build has no way to bring it
-	// along.
+	// those that owes a refill, which is every one but Telegraf's, its
+	// three moves, its reshapes and its prune among them since none reads
+	// anything again, and once when the refill ended and was no longer
+	// owed. The SQL file's are handed to no store: this build has no way to
+	// bring it along.
 	handed := len(wantOK) + 1
-	if want := handed + (handed - 6) + 1; saves != want {
+	telegraf := 8 + len(reshapes("telegraf"))
+	if want := handed + (handed - telegraf) + 1; saves != want {
 		t.Errorf("the state file was saved %d times, want %d", saves, want)
 	}
 	for _, id := range wantOK {
@@ -241,11 +256,11 @@ func checkOneRefill(t *testing.T, refilled []RefillWalk, owedAtRefill map[string
 	w := refilled[0]
 	wantKeep := map[string][]string{
 		"influxdb": {"gh_code_scanning_alert_item", "gh_discussion_comment"},
-		"graphite": {"gh_dependabot_alert_item", "gh_discussion_comment", "gh_star_given"},
+		"graphite": {"gh_dependabot_alert_item", "gh_discussion_comment", "gh_package_version", "gh_star_given"},
 	}
 	if !maps.EqualFunc(w.Keep, wantKeep, slices.Equal) ||
-		!slices.Equal(w.Families, []string{"discussions", "outbound", "security"}) || !w.Since.IsZero() {
-		t.Errorf("the refill walks %+v, want %v from discussions, outbound and security with no bound, "+
+		!slices.Equal(w.Families, []string{"discussions", "outbound", "profile", "security"}) || !w.Since.IsZero() {
+		t.Errorf("the refill walks %+v, want %v from discussions, outbound, profile and security with no bound, "+
 			"which Graphite's backfill.since, unset, gives", w, wantKeep)
 	}
 	for _, store := range []string{"influxdb", "graphite"} {

@@ -183,7 +183,11 @@ nueva los sirve con su forma, así que
 [`-migrate`](/ghchronicle/es/install/upgrading/#migraciones) no tiene nada que
 hacer aquí. El servidor de Prometheus conserva las series antiguas hasta su
 retención, y terminan donde empiezan las nuevas, así que ninguna consulta
-cuenta un elemento dos veces.
+cuenta un elemento dos veces. Un campo que una versión hizo de una etiqueta se publica con la etiqueta que
+tenía: desde la 2.12.0, el `commit_author` de un commit como `author`, el
+`milestone_state` de un milestone como `state`, el `reviewer_login` de una
+revisión como `reviewer` y el `actor_login` de una rule suite como `actor`, así
+que ninguna serie cambia con la actualización.
 
 ## Por dónde seguir
 

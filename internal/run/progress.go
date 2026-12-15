@@ -709,30 +709,50 @@ func (p *Progress) Restore(s *State) {
 	// is complete when its last repository reached every sink, which is later
 	// than the mark the interrupted process had written for it.
 	if p.Learned != nil {
-		maps.Copy(s.LastRun, p.Learned.LastRun)
-		maps.Copy(s.FirstSaw, p.Learned.FirstSaw)
-		maps.Copy(s.LastHead, p.Learned.LastHead)
-		maps.Copy(s.CommitHead, p.Learned.CommitHead)
-		maps.Copy(s.LastFull, p.Learned.LastFull)
-		// Added to, run by run, rather than copied over: a run the stopped
-		// walk let go and the state file still holds is asked about once
-		// more and written again on its own identity, which costs a request,
-		// where a run it held and this one dropped would lose its row.
-		if s.HeldRuns == nil {
-			s.HeldRuns = map[string][]collect.HeldRun{}
-		}
-		for key, runs := range p.Learned.HeldRuns {
-			holdIn(s.HeldRuns, key, runs)
-		}
-		if p.Learned.LastNotified.After(s.LastNotified) {
-			s.LastNotified = p.Learned.LastNotified
-		}
-		if p.Learned.LastEvent != "" {
-			s.LastEvent = p.Learned.LastEvent
-		}
+		restoreLearned(s, p.Learned)
 	}
 	for _, done := range p.Complete {
 		s.Mark(done.Family, done.At)
+	}
+}
+
+// restoreLearned puts into s what the stopped walk had learned and never
+// saved.
+func restoreLearned(s, learned *State) {
+	maps.Copy(s.LastRun, learned.LastRun)
+	maps.Copy(s.FirstSaw, learned.FirstSaw)
+	maps.Copy(s.DeploymentsRead, learned.DeploymentsRead)
+	maps.Copy(s.LastHead, learned.LastHead)
+	maps.Copy(s.CommitHead, learned.CommitHead)
+	maps.Copy(s.LastFull, learned.LastFull)
+	// Added to, run by run, rather than copied over: a run the stopped
+	// walk let go and the state file still holds is asked about once
+	// more and written again on its own identity, which costs a request,
+	// where a run it held and this one dropped would lose its row.
+	if s.HeldRuns == nil {
+		s.HeldRuns = map[string][]collect.HeldRun{}
+	}
+	for key, runs := range learned.HeldRuns {
+		holdIn(s.HeldRuns, key, runs)
+	}
+	// What the stopped walk read of each repository's forks, so that a
+	// fork it saw is still remembered when a later read finds it gone.
+	if s.ForkLists == nil {
+		s.ForkLists = map[string]collect.ForkList{}
+	}
+	maps.Copy(s.ForkLists, learned.ForkLists)
+	// And of each package's tagged versions, a package at a time: the
+	// stopped walk's is the newer, and holds what it forgot as well as
+	// what it added.
+	if s.PackageTags == nil {
+		s.PackageTags = map[string]collect.TaggedPackage{}
+	}
+	maps.Copy(s.PackageTags, learned.PackageTags)
+	if learned.LastNotified.After(s.LastNotified) {
+		s.LastNotified = learned.LastNotified
+	}
+	if learned.LastEvent != "" {
+		s.LastEvent = learned.LastEvent
 	}
 }
 

@@ -147,6 +147,17 @@ func (s *SQL) Drop(measurement string) error {
 	return nil
 }
 
+// Forget forgets what the stream declared of a measurement's table, so that
+// its next point declares it again: a migration that rewrote the table where
+// it is, with another key, writes it.
+func (s *SQL) Forget(measurement string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.schema != nil {
+		delete(s.schema.tables, measurement)
+	}
+}
+
 // Statement writes one statement a migration made, as it is, between the
 // rows before it and the rows after it.
 func (s *SQL) Statement(stmt string) error {

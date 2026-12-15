@@ -30,8 +30,8 @@ func TestLokiSendsOnlyEvents(t *testing.T) {
 	now := time.Now()
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "someone", "full_name": "o/r"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"},
+			Fields: map[string]any{"stargazer": "someone", "starred": 1}, Time: now,
 		},
 		// A gauge, not an event. Sending it would make the log a slow copy of
 		// the metrics.
@@ -53,7 +53,7 @@ func TestLokiSendsOnlyEvents(t *testing.T) {
 	if !strings.HasPrefix(line, "someone starred o/r") {
 		t.Errorf("line does not read as a sentence: %q", line)
 	}
-	if !strings.Contains(line, `user="someone"`) {
+	if !strings.Contains(line, `stargazer="someone"`) {
 		t.Errorf("line carries no structured pairs: %q", line)
 	}
 }
@@ -70,8 +70,8 @@ func TestLokiOrdersEntriesInEachStream(t *testing.T) {
 	now := time.Now()
 	// Deliberately out of order: Loki rejects a stream whose entries descend.
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
-		{Measurement: "gh_star", Tags: map[string]string{"user": "b"}, Fields: map[string]any{"starred": 1}, Time: now},
-		{Measurement: "gh_star", Tags: map[string]string{"user": "a"}, Fields: map[string]any{"starred": 1}, Time: now.Add(-time.Minute)},
+		{Measurement: "gh_star", Tags: map[string]string{}, Fields: map[string]any{"stargazer": "b", "starred": 1}, Time: now},
+		{Measurement: "gh_star", Tags: map[string]string{}, Fields: map[string]any{"stargazer": "a", "starred": 1}, Time: now.Add(-time.Minute)},
 	})
 	if err != nil {
 		t.Fatalf("write: %v", err)
@@ -153,12 +153,12 @@ func TestLokiDropsEntriesLokiWouldReject(t *testing.T) {
 	// to leave it out rather than lose the batch.
 	_, err := NewLoki(srv.URL, "", nil, 0, 24*time.Hour, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "old"},
-			Fields: map[string]any{"starred": 1}, Time: now.AddDate(-3, 0, 0),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "old", "starred": 1}, Time: now.AddDate(-3, 0, 0),
 		},
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "new"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "new", "starred": 1}, Time: now,
 		},
 	})
 	var dropped *DroppedError
@@ -180,8 +180,8 @@ func TestLokiReportsWhenEverythingWasTooOld(t *testing.T) {
 
 	_, err := NewLoki(srv.URL, "", nil, 0, time.Hour, 0).Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "old"},
-			Fields: map[string]any{"starred": 1}, Time: time.Now().AddDate(-1, 0, 0),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "old", "starred": 1}, Time: time.Now().AddDate(-1, 0, 0),
 		},
 	})
 	if _, ok := errors.AsType[*DroppedError](err); !ok {
@@ -209,8 +209,8 @@ func TestLokiRefusesToFallBehindItsOwnStream(t *testing.T) {
 	// A recent entry establishes the stream's high-water mark.
 	if _, err := l.Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "new"},
-			Fields: map[string]any{"starred": 1}, Time: now,
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "new", "starred": 1}, Time: now,
 		},
 	}); err != nil {
 		t.Fatalf("first push: %v", err)
@@ -222,8 +222,8 @@ func TestLokiRefusesToFallBehindItsOwnStream(t *testing.T) {
 	// holding 19:14 rejected 00:35 of the same day.
 	_, err := l.Write(context.Background(), []Point{
 		{
-			Measurement: "gh_star", Tags: map[string]string{"user": "behind"},
-			Fields: map[string]any{"starred": 1}, Time: now.Add(-45 * time.Minute),
+			Measurement: "gh_star", Tags: map[string]string{},
+			Fields: map[string]any{"stargazer": "behind", "starred": 1}, Time: now.Add(-45 * time.Minute),
 		},
 	})
 	var dropped *DroppedError
@@ -473,9 +473,9 @@ func TestLokiRendersTheTwoDatedEventsThatHadNoLine(t *testing.T) {
 		{
 			Measurement: "gh_review_thread",
 			Tags: map[string]string{
-				"full_name": "o/r", "number": "494", "author": "reviewer", "bot": "false",
+				"full_name": "o/r", "number": "494", "bot": "false",
 			},
-			Fields: map[string]any{"path": "internal/sink/loki.go", "comments": 3, "resolved": 0},
+			Fields: map[string]any{"author_login": "reviewer", "path": "internal/sink/loki.go", "comments": 3, "resolved": 0},
 			Time:   now,
 		},
 	})
@@ -612,18 +612,20 @@ func TestLokiRendersAPushPastTheRules(t *testing.T) {
 	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{
 		{
 			Measurement: "gh_rule_suite",
-			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch", "actor": "octocat"},
+			Tags:        map[string]string{"full_name": "o/r", "result": "bypass", "ref_type": "branch"},
 			Fields: map[string]any{
-				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main",
+				"suites": 1, "suite_id": int64(5462078537), "ref": "refs/heads/main", "actor_login": "octocat",
 				"failed_rules": "pull_request,required_status_checks",
 			},
 			Time: now.Add(-time.Minute),
 		},
 		{
 			Measurement: "gh_rule_suite",
-			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch", "actor": "hubot"},
-			Fields:      map[string]any{"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward"},
-			Time:        now,
+			Tags:        map[string]string{"full_name": "o/r", "result": "fail", "ref_type": "branch"},
+			Fields: map[string]any{
+				"suites": 1, "ref": "refs/heads/main", "failed_rules": "non_fast_forward", "actor_login": "hubot",
+			},
+			Time: now,
 		},
 		{
 			Measurement: "gh_rule_failure",
@@ -682,14 +684,14 @@ func TestLokiReadsTheDemotedStatesFromFields(t *testing.T) {
 		},
 		{
 			Measurement: "gh_repo_activity",
-			Tags:        map[string]string{"activity": "force_push", "full_name": "o/r", "actor": "octocat"},
-			Fields:      map[string]any{"events": 1, "ref_name": "feature/x"},
+			Tags:        map[string]string{"activity": "force_push", "full_name": "o/r"},
+			Fields:      map[string]any{"events": 1, "ref_name": "feature/x", "actor_login": "octocat"},
 			Time:        now.Add(2 * time.Second),
 		},
 		{
 			Measurement: "gh_pull_request_review",
-			Tags:        map[string]string{"reviewer": "bob", "full_name": "o/r", "number": "42"},
-			Fields:      map[string]any{"reviews": 1, "review_state": "DISMISSED"},
+			Tags:        map[string]string{"full_name": "o/r", "number": "42"},
+			Fields:      map[string]any{"reviews": 1, "review_state": "DISMISSED", "reviewer_login": "bob"},
 			Time:        now.Add(3 * time.Second),
 		},
 	})
@@ -745,12 +747,43 @@ func TestLokiNamesAStarredRepositorysLanguageByItsField(t *testing.T) {
 	}
 }
 
+// TestLokiNamesACommitsAuthorByItsField: the author is the field
+// commit_author since 2.12.0, and a point handed to Loki carries no author
+// tag, so the sentence reads the field.
+func TestLokiNamesACommitsAuthorByItsField(t *testing.T) {
+	var got lokiPush
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	_, err := NewLoki(srv.URL, "", nil, 0, 0, 0).Write(context.Background(), []Point{{
+		Measurement: "gh_commit",
+		Tags:        map[string]string{"owner": "o", "repo": "r", "full_name": "o/r", "sha": "3fa2df962b9d", "signature": "VALID"},
+		Fields: map[string]any{
+			"commit_author": "zgy", "default_branch": "main", "headline": "fix: a thing", "additions": 3, "deletions": 1,
+		},
+		Time: time.Now(),
+	}})
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(got.Streams) != 1 || len(got.Streams[0].Values) != 1 {
+		t.Fatalf("pushed %+v, want one line", got.Streams)
+	}
+	if line := got.Streams[0].Values[0][1]; !strings.HasPrefix(line, "3fa2df962b9d zgy: fix: a thing (+3 -1)") {
+		t.Errorf("the line reads %q", line)
+	}
+}
+
 // TestLokiSaysWhatHappenedToAnExternalContribution walks every kind, state and
 // merged flag an outbound item can carry, through Write, since what matters is
 // the line Loki is sent or that none is. Every line used to read "USER merged
 // REPO#N", open issues included, when who merged a pull request in someone
 // else's repository is not in the row and is seldom its author. The three
-// closings the searches produce each get their own sentence, and a closed row
+// closings the searches produce and a discussion's closing each get their own
+// sentence, and a closed row
 // that contradicts itself, an issue merged or a pull request whose state and
 // merged flag disagree, gets the neutral one, as does a closing of a kind
 // nobody wrote. A row whose state is not a closing sends nothing: an open
@@ -768,6 +801,8 @@ func TestLokiSaysWhatHappenedToAnExternalContribution(t *testing.T) {
 		{"pull_request", "closed", nil, "octocat's pull request o/r#%d was closed without merging"},
 		{"issue", "open", nil, ""},
 		{"issue", "closed", nil, "octocat's issue o/r#%d was closed"},
+		{"discussion", "open", nil, ""},
+		{"discussion", "closed", nil, "octocat's discussion o/r#%d was closed"},
 
 		{"pull_request", "open", 1, ""},
 		{"pull_request", "merged", nil, neutral},
@@ -777,8 +812,8 @@ func TestLokiSaysWhatHappenedToAnExternalContribution(t *testing.T) {
 		{"issue", "merged", nil, neutral},
 		{"issue", "merged", 1, neutral},
 
-		{"discussion", "closed", nil, neutral},
-		{"discussion", "open", nil, ""},
+		{"discussion", "closed", 1, neutral},
+		{"discussion", "merged", nil, neutral},
 		{"pull_request", "draft", nil, ""},
 		{"", "", nil, ""},
 	}
@@ -927,8 +962,8 @@ func newLokiRecorder(t *testing.T, status int) (*lokiRecorder, string) {
 // starAt is one star event by user at the given time.
 func starAt(user string, at time.Time) Point {
 	return Point{
-		Measurement: "gh_star", Tags: map[string]string{"user": user, "full_name": "o/r"},
-		Fields: map[string]any{"starred": 1}, Time: at,
+		Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"},
+		Fields: map[string]any{"stargazer": user, "starred": 1}, Time: at,
 	}
 }
 
@@ -957,6 +992,58 @@ func TestLokiRendersAnAbsentFieldAsNothing(t *testing.T) {
 	}}
 	if got := lokiEvents["gh_code_scanning_analysis"].message(p); got != "CodeQL analyzed o/r (refs/heads/main):  results" {
 		t.Errorf("message = %q", got)
+	}
+}
+
+// TestLokiNamesThePackagesOwner is the Loki half of an organization's
+// packages: one package name under the account and under an organization is
+// two packages, and a line that named the package alone said the same of both.
+// A version is one line with every tag it carries, and a version written again
+// with tag_count 0, its tags gone or the version deleted, is no line at all.
+func TestLokiNamesThePackagesOwner(t *testing.T) {
+	t.Parallel()
+	for owner, want := range map[string]string{
+		"octocat":  "published octocat/ghchronicle:1.2.0, latest",
+		"octo-org": "published octo-org/ghchronicle:1.2.0, latest",
+	} {
+		p := Point{
+			Measurement: "gh_package_version",
+			Tags:        map[string]string{"user": owner, "package": "ghchronicle", "type": "container"},
+			Fields:      map[string]any{"published": 1, "version_tags": "1.2.0,latest", "tag_count": 2},
+		}
+		if got := lokiEvents["gh_package_version"].message(p); got != want {
+			t.Errorf("message = %q, want %q", got, want)
+		}
+		if !lokiEvents["gh_package_version"].only(p) {
+			t.Error("a tagged version is no line")
+		}
+	}
+	untagged := Point{
+		Measurement: "gh_package_version",
+		Tags:        map[string]string{"user": "octocat", "package": "ghchronicle", "type": "container"},
+		Fields:      map[string]any{"tag_count": 0, "package_visibility": "public"},
+	}
+	if lokiEvents["gh_package_version"].only(untagged) {
+		t.Error("a version whose tags all left it is a line")
+	}
+}
+
+// TestLokiNamesATagWhereItWasSet: a tag's line names the commit it was set
+// on, abbreviated as git does, so the two lines of a moved tag say where each
+// one was.
+func TestLokiNamesATagWhereItWasSet(t *testing.T) {
+	t.Parallel()
+	p := Point{
+		Measurement: "gh_tag",
+		Tags:        map[string]string{"owner": "jmrplens", "repo": "ghchronicle", "full_name": "jmrplens/ghchronicle", "tag": "v2.6.2"},
+		Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a"},
+	}
+	e := lokiEvents["gh_tag"]
+	if e.kind != "tag" || e.family != "branches" {
+		t.Errorf("stream = %s from %s, want tag from branches", e.kind, e.family)
+	}
+	if got, want := e.message(p), "tag v2.6.2 in jmrplens/ghchronicle at 3f2a1b0"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
 	}
 }
 
@@ -1277,8 +1364,8 @@ func TestAPushLokiTookButForEntriesBehindIsWritten(t *testing.T) {
 			l := NewLoki(srv.URL, "", nil, 0, 0, time.Second)
 			now := time.Now()
 			written, err := l.Write(t.Context(), []Point{
-				{Measurement: "gh_star", Tags: map[string]string{"user": "a", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now.Add(-time.Minute)},
-				{Measurement: "gh_star", Tags: map[string]string{"user": "b", "full_name": "o/r"}, Fields: map[string]any{"stars": 1}, Time: now},
+				{Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"}, Fields: map[string]any{"stargazer": "a", "stars": 1}, Time: now.Add(-time.Minute)},
+				{Measurement: "gh_star", Tags: map[string]string{"full_name": "o/r"}, Fields: map[string]any{"stargazer": "b", "stars": 1}, Time: now},
 			})
 			d, dropped := errors.AsType[*DroppedError](err)
 			switch {
@@ -1330,5 +1417,104 @@ func TestLokiWritesEveryThreadOfOneSecond(t *testing.T) {
 	want := []string{"o/r: CI failed on main (ci_activity)", "o/r: CI passed on dev (ci_activity)"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("the two threads of one second are the lines %q, want %q", lines, want)
+	}
+}
+
+// TestLokiSaysWhichAppAnOrganizationInstalled: the installation is the event,
+// named by the app's slug, which is a field, since the row is keyed by the
+// installation's id.
+func TestLokiSaysWhichAppAnOrganizationInstalled(t *testing.T) {
+	ev, ok := lokiEvents["gh_org_installation"]
+	if !ok || ev.kind != "app_installed" || ev.family != "orgs" {
+		t.Fatalf("gh_org_installation renders as %+v", ev)
+	}
+	msg := ev.message(Point{
+		Measurement: "gh_org_installation",
+		Tags:        map[string]string{"org": "kleidos-dev", "installation": "184747537"},
+		Fields:      map[string]any{"installed": 1, "app": "greptile-apps", "app_id": 867647},
+	})
+	if msg != "kleidos-dev installed the GitHub App greptile-apps" {
+		t.Errorf("message = %q", msg)
+	}
+}
+
+// TestARenamedAppGivesLokiASecondLineOnlyInsideItsLookback: an installation's
+// line is dated when the app was installed, so a rename read by a pass inside
+// the stream's lookback writes a second line at that instant, and one read
+// days later writes nothing, the old line keeping the name the app had.
+func TestARenamedAppGivesLokiASecondLineOnlyInsideItsLookback(t *testing.T) {
+	l := NewLoki("", "", nil, 0, time.Hour, 0)
+	l.Lookback = map[string]time.Duration{"app_installed": time.Hour + time.Hour}
+	installed := func(app string, ago time.Duration) Point {
+		return Point{
+			Measurement: "gh_org_installation",
+			Tags:        map[string]string{"org": "acme", "installation": "184747537"},
+			Fields:      map[string]any{"installed": 1, "app": app, "app_id": 867647},
+			Time:        time.Now().Add(-ago),
+		}
+	}
+	lines, dropped := l.eventsByStream([]Point{installed("greptile-apps", 90*time.Minute)})
+	if len(lines["app_installed"]) != 1 || dropped != 0 {
+		t.Errorf("a rename inside the lookback gave %v, dropped %d, want a line", lines, dropped)
+	}
+	lines, dropped = l.eventsByStream([]Point{installed("greptile-apps", 3*24*time.Hour)})
+	if len(lines["app_installed"]) != 0 || dropped != 1 {
+		t.Errorf("a rename three days after the installation gave %v, dropped %d, want no line", lines, dropped)
+	}
+}
+
+// TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent: a fork of an
+// account GitHub hides keeps its line, a fork made, and its series in the
+// exporter carries hidden="true" so a panel can leave it out, while a counted
+// fork's series gains no label at all. A row that says a fork is gone is no
+// fork made: Loki sends nothing for it, and the exporter does not count it,
+// or a process that never saw the fork listed, after a restart or in a -once,
+// would count its deletion as a fork gained.
+func TestAForkGitHubDoesNotCountIsMarkedAndAGoneForkIsNoEvent(t *testing.T) {
+	at := time.Now().Add(-time.Minute)
+	fork := func(by string, fields map[string]any) Point {
+		return Point{
+			Measurement: "gh_fork",
+			Tags:        map[string]string{"by": by, "full_name": "o/r", "owner": "o", "repo": "r"},
+			Fields:      fields, Time: at,
+		}
+	}
+	counted := fork("alice", map[string]any{"forks": 1, "listed": true, "hidden": false})
+	hidden := fork("mallory", map[string]any{"forks": 0, "listed": true, "hidden": true})
+	gone := fork("erin", map[string]any{"forks": 0, "listed": false, "hidden": false})
+
+	gauges, _ := NewReducer().Reduce([]Point{counted, hidden})
+	labels := map[string]bool{}
+	for _, g := range gauges {
+		labels[g.Tags["hidden"]] = true
+	}
+	if len(gauges) != 2 || !labels[""] || !labels["true"] {
+		t.Errorf("a counted and a hidden fork reduced to %v, want one series unmarked and one hidden=\"true\"", gauges)
+	}
+	gauges, taken := NewReducer().Reduce([]Point{gone})
+	if len(gauges) != 0 || taken != 0 {
+		t.Errorf("a gone fork alone reduced to %v, taken %d, want nothing counted", gauges, taken)
+	}
+	gauges, _ = NewReducer().Reduce([]Point{counted, gone})
+	if len(gauges) != 1 || fmt.Sprint(gauges[0].Fields["count"]) != "1" || fmt.Sprint(gauges[0].Fields["total"]) != "1" {
+		t.Errorf("a counted and a gone fork reduced to %v, want the one counted", gauges)
+	}
+
+	rec, url := newLokiRecorder(t, 0)
+	written, err := NewLoki(url, "", nil, 0, 0, 0).Write(context.Background(), []Point{counted, hidden, gone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written != 2 {
+		t.Errorf("wrote %d lines for a counted, a hidden and a gone fork, want the two forks made", written)
+	}
+	for _, push := range rec.pushes {
+		for _, s := range push.Streams {
+			for _, v := range s.Values {
+				if strings.Contains(v[1], "erin") {
+					t.Errorf("a gone fork was sent as a fork made: %s", v[1])
+				}
+			}
+		}
 	}
 }

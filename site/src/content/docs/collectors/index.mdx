@@ -6,7 +6,7 @@ searchTitle: What ghchronicle collects from GitHub
 
 import { Aside } from "@astrojs/starlight/components";
 
-Thirty-six families, one hundred and four measurements. This page is what each family
+Thirty-six families, one hundred and seventeen measurements. This page is what each family
 is _for_; the [measurements reference](/ghchronicle/collectors/measurements/)
 is every tag and field.
 
@@ -62,13 +62,15 @@ other repository has its stars counted per day and nobody named (see
 [what GitHub will not give](/ghchronicle/api/limits/)).
 
 **`forks`** collects who forked and when. The repository snapshot carries a
-fork count, which says how many but never when or by whom. The list is walked
-through REST on the first sweep of a fresh install and in a backfill; after
-that the newest hundred of every repository ride in the same kind of batch
-the stars do. A fork row is not static the way a star is: it carries the
-fork's own stars and how long since it was pushed, so a repository the batch
-reports holding more than a hundred forks is walked through REST as well,
-which refreshes those on up to five hundred forks as it always did.
+fork count, which says how many but never when or by whom. Only a repository
+whose listing counts a fork, or with forks remembered, is asked. GraphQL's list
+of each rides in the same kind of batch the stars do, and the REST list is read
+beside it on every pass, conditionally, up to five hundred forks: REST also
+names the forks of accounts GitHub hides, which GitHub's count, like GraphQL's
+list, leaves out. So each row says whether GitHub counts the fork, and a fork
+the state file remembers that a whole read of the REST list no longer finds is
+written once as gone (see
+[`gh_fork`](/ghchronicle/collectors/measurements/#stars-and-forks)).
 
 ## Repositories
 
@@ -133,9 +135,9 @@ whatever it was last updated, which is the only read that rewrites an open
 pull request nobody touched.
 
 **`commits`** collects the commit history with its size and its signature. This
-is what replaces `stats/code_frequency`, which answers 202 with an empty body
-forever on a personal account. GraphQL gives lines added and removed per
-commit, attributed to an author and dated to the commit rather than to a week,
+is what replaces `stats/code_frequency`, which is not called: it answered 202
+on every ask in September 2026, and answers 200 since once a 202 has started
+the computation, but GraphQL gives lines added and removed per commit, attributed to an author and dated to the commit rather than to a week,
 and the signature comes with it for the same query. A push is noticed by the id
 of the branch's head, so a commit made hours or days before it was pushed is
 read too, up to thirty days back; an older one needs a backfill of `commits`.
@@ -222,10 +224,12 @@ than plain numbers.
 
 ## Security
 
-**`security`** counts open alerts by severity and state, and records
-**explicitly which features are switched on**. That last part is why no data
-and no alerts are distinguishable: without it, a repository with Dependabot off
-looks exactly like one with nothing to fix.
+**`security`** counts open alerts by severity and state, from the Dependabot,
+code scanning and secret scanning lists, and records **explicitly which
+features are switched on**. That last part is why no data and no alerts are
+distinguishable: without it, a repository with Dependabot off looks exactly
+like one with nothing to fix. A secret scanning alert is written without its
+secret, which is never asked for, and without where it was found.
 
 **`analyses`** collects the code scanning analyses themselves, not just the
 alerts. An alert says what is wrong now. An analysis says the scan ran, when,
@@ -307,7 +311,10 @@ want of budget looks exactly like a family with nothing to report.
 used, and when the key that signs every commit expires.
 
 **`stats`** collects commits per week and the hour-of-week punch card, the two
-`stats` endpoints that actually answer for a personal account.
+`stats` endpoints that actually answer for a personal account, and each
+repository's contributors list: GitHub's own count of commits on the default
+branch per account over the repository's whole life, apps included, which no
+backfill of commits reaches past the window it reads.
 
 **`history`** walks every past year's contribution calendar, one GraphQL point
 per year, back to the day the account was created. Off by default because it

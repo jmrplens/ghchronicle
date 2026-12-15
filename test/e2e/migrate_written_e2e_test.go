@@ -62,6 +62,13 @@ func writtenBy260(t *testing.T, at time.Time) []sink.Point {
 		accepted := p.Fields["answers"] == int64(1)
 		point.Tags = maps.Clone(p.Tags)
 		point.Tags["is_answer"] = strconv.FormatBool(accepted)
+		// 2.6.0 tagged the comment with its author, a field since 2.12.0.
+		point.Fields = maps.Clone(p.Fields)
+		if author, ok := point.Fields["author_login"].(string); ok {
+			point.Tags["author"] = author
+		}
+		delete(point.Fields, "author_login")
+		delete(point.Fields, "author_id")
 		out = append(out, point)
 		if accepted {
 			before := point
@@ -238,11 +245,18 @@ func appliedByHand(t *testing.T, u *upgraded) {
 		"  applied     2.9.0/gh_dependabot_alert_item/severity_relationship_scope in sql: wrote DROP TABLE IF EXISTS " +
 			"\"gh_dependabot_alert_item\";",
 		"  applied     2.10.0/gh_star_given/language in sql: wrote DROP TABLE IF EXISTS \"gh_star_given\";",
-		"  refill      read discussions, outbound and security again, with no bound, writing gh_discussion_comment " +
-			"to influxdb; gh_dependabot_alert_item, gh_discussion_comment and gh_star_given to sql\n",
+		// And the package versions of 2.12.0, for the same reason.
+		"  applied     2.12.0/gh_package_version/tag_visibility in sql: wrote DROP TABLE IF EXISTS \"gh_package_version\";",
+		"  refill      read discussions, outbound, profile and security again, with no bound, writing " +
+			"gh_discussion_comment to influxdb; gh_dependabot_alert_item, gh_discussion_comment, gh_package_version " +
+			"and gh_star_given to sql\n",
 		fmt.Sprintf("  reconciled  gh_discussion_comment in influxdb: %d items in %s, %[1]d now; GitHub served every one again\n",
 			countComments(u.old), aside),
-		"\n7 applied.\n",
+		// The reshape of the comments' author finds the table the clear set
+		// aside, and the refill writes the new shape.
+		"  applied     2.12.0/gh_discussion_comment/author in influxdb: the store held no row of " +
+			"gh_discussion_comment in the old shape any more",
+		"\n28 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)

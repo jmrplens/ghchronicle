@@ -111,8 +111,12 @@ type cacheHeader struct {
 	Logged []loggedJob
 	// Stores is the sinks the jobs of Expanded and the logs of Logged were
 	// offered to, by name.
-	Stores  []string
-	Answers int
+	Stores []string
+	// Undeployed is the repositories whose last answer said they have never
+	// deployed (see Runner.undeployed). A file an earlier release wrote has
+	// none, which asks every repository with its statuses once.
+	Undeployed []string
+	Answers    int
 }
 
 // expandedRun is one workflow run attempt whose jobs were written, when a
@@ -231,8 +235,14 @@ func (r *Runner) loadCache(now time.Time) {
 	}
 	r.expandedKept = maps.Clone(r.expanded)
 	r.loggedKept = maps.Clone(r.logged)
+	// What GitHub answered, read whatever the stores hold, as jobless is.
+	r.undeployed = make(map[string]bool, len(head.Undeployed))
+	for _, full := range head.Undeployed {
+		r.undeployed[full] = true
+	}
 	r.Log.Info("cache file read", "file", r.CacheFile, "written", head.Written.Format(time.RFC3339),
 		"answers", taken, "runs", len(r.expanded), "logs", len(r.logged), "refusals", refused, "page_sizes", len(r.counts),
+		"undeployed", len(r.undeployed),
 		"age", now.Sub(head.Written).Round(time.Second).String())
 }
 
@@ -350,12 +360,13 @@ func (r *Runner) saveCache() error {
 	horizon := r.cacheHorizon()
 	answers := keptAnswers(r.API.Answers(), wall.Add(-horizon).Unix(), cacheMaxAnswer, cacheMaxBytes)
 	head := cacheHeader{
-		Written:  now,
-		Counts:   r.counts,
-		Refusals: r.standingRefusals(),
-		Expanded: listedSince(r.expandedKept, r.jobless, now.Add(-horizon)),
-		Logged:   loggedSince(r.loggedKept, now.Add(-horizon)),
-		Stores:   r.storeNames(),
+		Written:    now,
+		Counts:     r.counts,
+		Refusals:   r.standingRefusals(),
+		Expanded:   listedSince(r.expandedKept, r.jobless, now.Add(-horizon)),
+		Logged:     loggedSince(r.loggedKept, now.Add(-horizon)),
+		Stores:     r.storeNames(),
+		Undeployed: slices.Sorted(maps.Keys(r.undeployed)),
 	}
 	if err := writeCache(r.CacheFile, &head, answers); err != nil {
 		return err

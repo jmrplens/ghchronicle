@@ -76,7 +76,8 @@ about why rather than letting someone discover it as an empty dashboard:
 
 So: create a personal access token, store it as a repository secret, and pass
 it as the `token` input. A classic token needs `repo`, `read:user`,
-`read:org`, `read:packages`, `security_events`, `read:public_key` and
-`read:gpg_key`. A fine-grained token needs read access to the repositories,
-including the repository permission Administration, plus the account
-permissions for followers, gists, packages, plan, Git SSH keys and GPG keys.
+`read:org`, `read:packages`, `security_events`, `read:public_key`,
+`read:ssh_signing_key` and `read:gpg_key`. A fine-grained token needs read
+access to the repositories, including the repository permission
+Administration, plus the account permissions for followers, gists, packages,
+plan, Git SSH keys, SSH signing keys and GPG keys.

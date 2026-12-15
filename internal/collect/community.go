@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -13,19 +14,105 @@ import (
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
-// Forks collects who forked a repository and when.
+// Forks collects who forked a repository and when, and whether GitHub still
+// counts each fork.
 //
 // The repository snapshot carries a fork count, which says how many but never
 // when or by whom. The list carries a creation date per fork and, unlike the
 // star list, it is short enough to walk in one page even after eight years.
+//
+// The REST list and GitHub's count disagree, and the count is what a reader
+// compares a curve with. Measured on 2026-12-14 against production: the REST
+// list of jmrplens/phonometry held 34 forks where GraphQL's held 25 and
+// forkCount said 25, and over six repositories the 131 stored rows sat 22
+// above GitHub's counts. Every fork REST lists and GraphQL does not belongs to
+// an account that answers 404 at /users/{login}, accounts GitHub hides, spam
+// among them (the nine phonometry extras were created in one quarter of an
+// hour), and ten stored rows were forks deleted since they were read, in
+// neither list. GraphQL's list is GitHub's count to the row; the count can sit
+// one above it, on two repositories, for a fork no list shows. So each row
+// says `listed`, true on every fork either list returned in the pass that
+// wrote it and false, written once, on a remembered fork that a read of the
+// REST list to its end no longer holds, and `hidden`, whether REST lists it
+// and GraphQL does not, and `forks` is 1 only for a fork that is listed and
+// not hidden, which is what lets Graphite, which cannot filter on a field,
+// count what GitHub counts.
+//
+// Both are current states on a row dated when the fork was made, the
+// exception CLAUDE.md makes for a value no store but SQL could join onto the
+// dated row: the curve has to combine each fork's date with whether it is
+// still counted, and a row per fork stamped now would be a series per fork
+// per sweep. A flip is rare and rewrites one row.
 type Forks struct {
 	Walk Walk
+	// Counted is what the forks batch listed of the repository through
+	// GraphQL, the list GitHub's own count follows. Nil where no batch asked,
+	// as the probe does: the rows then say nothing about hidden.
+	Counted *ForkCount
+	// Memory is the forks the state file remembers of the repository, each
+	// as a pass that read the REST list to its end last wrote it.
+	Memory []ForkSeen
 }
 
-// forkRow is one fork as the REST list reports it. The GraphQL batch in
-// audience.go converts its nodes into this shape, so both paths render a fork
-// through forkPoints and cannot drift apart.
+// ForkCount is one repository's fork list as GraphQL served it.
+type ForkCount struct {
+	rows []forkRow
+	// whole says the rows are every fork GraphQL lists, which is what lets a
+	// fork missing from them be called hidden.
+	whole bool
+}
+
+// ForkSeen is one fork as a pass last wrote it, which is what the state file
+// keeps of it: the whole row, because Elasticsearch replaces a document whole
+// and the row that says a fork is gone has to carry its stars, its push and
+// its url as they were.
+type ForkSeen struct {
+	FullName string `json:"full_name"`
+	// ID is the fork repository's GitHub id, which is what the fork is
+	// known by: neither its name nor its owner's login survives a rename.
+	ID int64  `json:"id,omitempty"`
+	By string `json:"by"`
+	// ByID is the owner's GitHub id.
+	ByID      int64     `json:"by_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	PushedAt  time.Time `json:"pushed_at,omitzero"`
+	Stars     int       `json:"stars,omitempty"`
+	URL       string    `json:"url,omitempty"`
+	// Hidden is what the row last said, nil where it said nothing.
+	Hidden *bool `json:"hidden,omitempty"`
+}
+
+// ForkList is what the state file keeps of one repository's forks: when they
+// were last read, and every fork of the last REST list read to its end. A list
+// read in part changes no fork of it, since a fork missing from such a list is
+// not known to be gone.
+type ForkList struct {
+	Read  time.Time  `json:"read"`
+	Forks []ForkSeen `json:"forks,omitempty"`
+}
+
+// ForkPass is what one read of a repository's forks found.
+type ForkPass struct {
+	Points []sink.Point
+	// Memory is what the state file keeps of the repository from now on:
+	// every fork either list held, and every fork this pass wrote as gone,
+	// which leaves only once the row saying so reached every sink. Set only
+	// when Whole is.
+	Memory []ForkSeen
+	// Whole says the REST list was read to its end. A list that was not
+	// says nothing of a fork it does not hold, so the memory stays as the
+	// last whole read left it: a repository past the walk's 500 forks is
+	// never read whole and remembers nothing it did not before, and a list
+	// GitHub refused once does not cost the forks remembered of it.
+	Whole bool
+	// Gone is every remembered fork this pass wrote with listed false.
+	Gone []ForkSeen
+}
+
+// forkRow is one fork as the REST list reports it. The GraphQL lists are
+// converted into this shape, so both render a fork the same way.
 type forkRow struct {
+	ID        int64     `json:"id"`
 	FullName  string    `json:"full_name"`
 	CreatedAt time.Time `json:"created_at"`
 	PushedAt  time.Time `json:"pushed_at"`
@@ -33,66 +120,321 @@ type forkRow struct {
 	HTMLURL   string    `json:"html_url"`
 	Owner     struct {
 		Login string `json:"login"`
+		ID    int64  `json:"id"`
 	} `json:"owner"`
 }
 
-func (f Forks) Collect(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) ([]sink.Point, error) {
-	var points []sink.Point
+// forkNode is one fork as GraphQL serves it, in the batch and in the walk of a
+// list longer than the batch reads.
+type forkNode struct {
+	DatabaseID    int64     `json:"databaseId"`
+	NameWithOwner string    `json:"nameWithOwner"`
+	CreatedAt     time.Time `json:"createdAt"`
+	PushedAt      time.Time `json:"pushedAt"`
+	Stars         int       `json:"stargazerCount"`
+	URL           string    `json:"url"`
+	Owner         struct {
+		Login      string `json:"login"`
+		DatabaseID int64  `json:"databaseId"`
+	} `json:"owner"`
+}
+
+// forkNodeFields is the selection both GraphQL reads ask of a fork.
+const forkNodeFields = "nodes { databaseId nameWithOwner createdAt pushedAt stargazerCount url " +
+	"owner { login ... on User { databaseId } ... on Organization { databaseId } } }"
+
+// forkRows converts GraphQL's nodes into the rows the REST list decodes.
+func forkRows(nodes []forkNode) []forkRow {
+	rows := make([]forkRow, 0, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		var row forkRow
+		row.FullName, row.CreatedAt, row.PushedAt = n.NameWithOwner, n.CreatedAt, n.PushedAt
+		row.Stars, row.HTMLURL, row.Owner.Login = n.Stars, n.URL, n.Owner.Login
+		row.ID, row.Owner.ID = n.DatabaseID, n.Owner.DatabaseID
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// Same reports whether two forks are one fork: by the fork's id, which
+// neither a rename of the fork nor one of its owner's account changes, and
+// where either lacks one, by who made it and when.
+func (s ForkSeen) Same(o ForkSeen) bool {
+	if s.ID > 0 && o.ID > 0 {
+		return s.ID == o.ID
+	}
+	return s.maker() == o.maker()
+}
+
+// maker is who made the fork and when: what told one fork from another before
+// the fork's id was kept, and what a fork remembered without one, by a build
+// before 2.12.0 kept the id, is still matched by.
+func (s ForkSeen) maker() string {
+	return s.By + "@" + strconv.FormatInt(s.CreatedAt.UnixNano(), 10)
+}
+
+// forkSet is forks a pass holds, matched as Same matches them.
+type forkSet struct {
+	byID map[int64]bool
+	// byMaker is every fork by who made it and when, and unnamed those of
+	// them no answer gave an id.
+	byMaker, unnamed map[string]bool
+}
+
+func newForkSet() forkSet {
+	return forkSet{byID: map[int64]bool{}, byMaker: map[string]bool{}, unnamed: map[string]bool{}}
+}
+
+func (w forkSet) add(s ForkSeen) {
+	w.byMaker[s.maker()] = true
+	if s.ID > 0 {
+		w.byID[s.ID] = true
+		return
+	}
+	w.unnamed[s.maker()] = true
+}
+
+// has says whether the set holds the fork: by its id, or by who made it and
+// when where the fork or the one held has no id. A fork remembered without
+// its id and listed with it is the same fork, not one gone and one new.
+func (w forkSet) has(s ForkSeen) bool {
+	if s.ID > 0 {
+		return w.byID[s.ID] || w.unnamed[s.maker()]
+	}
+	return w.byMaker[s.maker()]
+}
+
+// seen is the row as the state file keeps it.
+func (f *forkRow) seen(hidden *bool) ForkSeen {
+	return ForkSeen{
+		FullName: f.FullName, ID: f.ID, By: f.Owner.Login, ByID: f.Owner.ID, CreatedAt: f.CreatedAt,
+		PushedAt: f.PushedAt, Stars: f.Stars, URL: f.HTMLURL, Hidden: hidden,
+	}
+}
+
+// Collect reads the forks and renders them, for a caller that keeps no
+// memory and asked no batch: every fork REST lists, listed, and nothing said
+// about hidden.
+func (f Forks) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
+	pass, err := f.Read(ctx, c, repo, now)
+	return pass.Points, err
+}
+
+// Read reads the REST list, and GraphQL's past the batch's hundred, and
+// renders every fork either holds, and each remembered fork neither holds
+// once the REST list was read to its end.
+//
+// A repository whose GraphQL list could not be read whole past the batch
+// fails and writes nothing: a row without hidden would take the field out of
+// the fork's Elasticsearch document.
+func (f Forks) Read(ctx context.Context, c *ghapi.Client, repo Repo, _ time.Time) (ForkPass, error) {
+	counted := f.Counted
+	if counted != nil && !counted.whole {
+		more, err := f.countAll(ctx, c, repo)
+		if err != nil {
+			return ForkPass{}, err
+		}
+		counted = &more
+	}
+	rest, whole, restErr := f.restList(ctx, c, repo)
+
+	// Every comparison below is by the fork's id, and not by its name: a fork
+	// its owner renamed keeps its row, and read by name the old name in the
+	// memory was written gone after the new one was written listed, two
+	// points of one row of which the store kept the last, the fork GitHub
+	// still counts out of every curve. Nor by who made it: an owner who
+	// renamed the account is the same fork. Only a fork remembered without
+	// its id, by a build that kept none, is matched by who made it and when.
+	in := newForkSet()
+	if counted != nil {
+		for i := range counted.rows {
+			in.add(counted.rows[i].seen(nil))
+		}
+	}
+	hidden := func(row *forkRow) *bool {
+		if counted == nil || !counted.whole {
+			return nil
+		}
+		h := !in.has(row.seen(nil))
+		return &h
+	}
+
+	var pass ForkPass
+	written := newForkSet()
+	var seen []ForkSeen
+	add := func(row *forkRow, hide *bool) {
+		s := row.seen(hide)
+		if written.has(s) {
+			return
+		}
+		written.add(s)
+		seen = append(seen, s)
+		pass.Points = append(pass.Points, forkPoint(s, repo, true))
+	}
+	for i := range rest {
+		add(&rest[i], hidden(&rest[i]))
+	}
+	if restErr != nil {
+		return pass, restErr
+	}
+	// A fork GraphQL lists and REST does not: REST lags a new fork, or the
+	// fork lies past the REST walk's bound. GitHub counts it either way.
+	if counted != nil {
+		notHidden := false
+		for i := range counted.rows {
+			add(&counted.rows[i], &notHidden)
+		}
+	}
+	if !whole {
+		return pass, nil
+	}
+	// The list was read to its end, so a remembered fork in neither list is
+	// gone: deleted. Written once, from the memory, and kept there until
+	// every sink took the row. A fork renamed by its owner, or whose owner
+	// renamed the account, is the fork just written, by its id, and the old
+	// names leave the memory with nothing written.
+	for _, m := range f.Memory {
+		if written.has(m) {
+			continue
+		}
+		written.add(m)
+		seen = append(seen, m)
+		pass.Gone = append(pass.Gone, m)
+		pass.Points = append(pass.Points, forkPoint(m, repo, false))
+	}
+	pass.Memory, pass.Whole = seen, true
+	return pass, nil
+}
+
+// restList reads the REST list oldest first, conditionally, to its end or the
+// walk's bound, and says whether it reached the end: a page shorter than a
+// hundred. A list GitHub refuses to show, or to page further, was not read to
+// its end, so no fork missing from it is called gone.
+func (f Forks) restList(ctx context.Context, c *ghapi.Client, repo Repo) ([]forkRow, bool, error) {
+	var rows []forkRow
 	most := f.Walk.limit(5)
 	for page := 1; page <= most; page++ {
 		var batch []forkRow
 		path := fmt.Sprintf("/repos/%s/forks?per_page=100&sort=oldest&page=%d", repo.FullName, page)
 		if _, _, err := c.GetJSON(ctx, path, &batch, ""); err != nil {
 			if isSkippable(err) || isPaginationLimit(err) {
-				break
+				return rows, false, nil
 			}
-			return points, err
+			return rows, false, err
 		}
-		if len(batch) == 0 {
-			break
-		}
-		points = append(points, forkPoints(batch, repo)...)
+		rows = append(rows, batch...)
 		if len(batch) < 100 {
-			break
+			return rows, true, nil
 		}
 	}
-	return points, nil
+	return rows, false, nil
 }
 
-// forkPoints stamps each fork at the moment it was created, so re-reading the
-// list rewrites the same rows rather than adding to them.
-func forkPoints(rows []forkRow, repo Repo) []sink.Point {
-	base := repoTags(repo.Owner, repo.Name)
-	points := make([]sink.Point, 0, len(rows))
-	for i := range rows {
-		f := &rows[i]
-		fields := map[string]any{"forks": 1, "stars": f.Stars}
-		// Whether the fork was ever pushed to separates a real derivative
-		// from a bookmark, which is most of them, and how long after the fork
-		// that last push came says how long it stayed a derivative. Negative
-		// when GitHub reports a push older than the fork itself, which is
-		// what a fork of a repository nobody has touched since looks like.
-		//
-		// Counted from the fork's own date rather than from now, because the
-		// row is dated at the fork. As `days_since_push` this was one more
-		// day every day, on a row dated whenever the fork was made: the value
-		// meant "when the sweep ran" rather than anything about the fork, and
-		// every rewrite cost a parquet file in the fork's original bucket,
-		// 569 files for 592 rows measured on 2026-09-17. What a reader wants,
-		// how long it has been idle, is that bucket's own arithmetic:
-		// now() less the row's time, less this.
-		if !f.PushedAt.IsZero() {
-			fields["seconds_to_push"] = int(f.PushedAt.Sub(f.CreatedAt).Seconds())
-			fields["advanced"] = f.PushedAt.After(f.CreatedAt.Add(time.Minute))
+// forkListQuery pages one repository's forks oldest first, for a list longer
+// than the hundred the batch reads.
+const forkListQuery = `
+query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    forks(first: $first, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      ` + forkNodeFields + `
+    }
+  }
+}`
+
+// countAll pages GraphQL's list of one repository, as far as the walk allows,
+// and says whether it reached the end.
+func (f Forks) countAll(ctx context.Context, c *ghapi.Client, repo Repo) (ForkCount, error) {
+	var out ForkCount
+	after, first := "", 100
+	most := f.Walk.limit(5)
+	for page := 1; page <= most; page++ {
+		var res struct {
+			Repository *struct {
+				Forks struct {
+					PageInfo pageInfo   `json:"pageInfo"`
+					Nodes    []forkNode `json:"nodes"`
+				} `json:"forks"`
+			} `json:"repository"`
 		}
-		points = append(points, sink.Point{
-			Measurement: "gh_fork",
-			Tags:        merge(base, map[string]string{"by": f.Owner.Login}),
-			Fields:      withURL(fields, f.HTMLURL),
-			Time:        f.CreatedAt,
-		})
+		vars := map[string]any{"owner": repo.Owner, "name": repo.Name, "first": first}
+		if after != "" {
+			vars["after"] = after
+		}
+		if err := c.GraphQL(ctx, forkListQuery, vars, &res); err != nil {
+			if n := smallerPage(err, first); n > 0 {
+				first = n
+				page--
+				continue
+			}
+			if isSkippableGraphQL(err) {
+				return out, nil
+			}
+			return out, err
+		}
+		if res.Repository == nil {
+			return out, nil
+		}
+		forks := res.Repository.Forks
+		out.rows = append(out.rows, forkRows(forks.Nodes)...)
+		if !forks.PageInfo.HasNextPage {
+			out.whole = true
+			return out, nil
+		}
+		after = forks.PageInfo.EndCursor
 	}
-	return points
+	return out, nil
+}
+
+// forkPoint stamps a fork at the moment it was created, so re-reading the
+// list rewrites the same row rather than adding to it.
+func forkPoint(f ForkSeen, repo Repo, listed bool) sink.Point {
+	counted := 0
+	if listed && (f.Hidden == nil || !*f.Hidden) {
+		counted = 1
+	}
+	// forked is the fork itself, 1, as every item Settle folds carries its
+	// count: the fold sums it into the row, and Loki, OTLP and the
+	// exporters, handed each fork unfolded, read it as it is.
+	fields := map[string]any{"forked": 1, "forks": counted, "stars": f.Stars, "listed": listed}
+	if f.Hidden != nil {
+		fields["hidden"] = *f.Hidden
+	}
+	// Whether the fork was ever pushed to separates a real derivative from a
+	// bookmark, which is most of them, and how long after the fork that last
+	// push came says how long it stayed a derivative. Negative when GitHub
+	// reports a push older than the fork itself, which is what a fork of a
+	// repository nobody has touched since looks like.
+	//
+	// Counted from the fork's own date rather than from now, because the row
+	// is dated at the fork. As `days_since_push` this was one more day every
+	// day, on a row dated whenever the fork was made: the value meant "when
+	// the sweep ran" rather than anything about the fork, and every rewrite
+	// cost a parquet file in the fork's original bucket, 569 files for 592
+	// rows measured on 2026-09-17. What a reader wants, how long it has been
+	// idle, is that bucket's own arithmetic: now() less the row's time, less
+	// this.
+	if !f.PushedAt.IsZero() {
+		fields["seconds_to_push"] = int(f.PushedAt.Sub(f.CreatedAt).Seconds())
+		fields["advanced"] = f.PushedAt.After(f.CreatedAt.Add(time.Minute))
+	}
+	// Who made it is a field and never a tag: an owner who renamed the
+	// account was a second row of the fork at the same instant (three here).
+	// Two forks made in one second are then one identity, folded into one
+	// row that counts them in forked, adds up forks and names both owners
+	// (sink.Settle), told apart by the fork's id; a stored fork row carries
+	// no id a move to an instant of its own could read.
+	fields["forked_by"] = orNone(f.By)
+	withID(fields, "forked_by_id", f.ByID)
+	withID(fields, "fork_id", f.ID)
+	return sink.Point{
+		Measurement: "gh_fork",
+		Tags:        repoTags(repo.Owner, repo.Name),
+		Fields:      withURL(fields, f.URL),
+		Time:        f.CreatedAt,
+		Member:      memberOf(f.ID),
+	}
 }
 
 // Planning collects labels and milestones.
@@ -238,8 +580,8 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 	}
 	for _, m := range milestones {
 		fields := map[string]any{
-			"progress": m.ProgressPercentage,
-			"issues":   m.Issues.TotalCount, "pull_requests": m.PullRequests.TotalCount,
+			"progress": m.ProgressPercentage, "milestone_state": m.State,
+			"issues": m.Issues.TotalCount, "pull_requests": m.PullRequests.TotalCount,
 			"url": m.URL,
 		}
 		if m.DueOn != nil {
@@ -250,9 +592,13 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 		}
 		// Stamped at the day rather than at the sweep: a milestone is a
 		// standing intention, and one row a day is enough to draw its progress.
+		// Its state is a field: the day's row is rewritten by every pass, and
+		// as a tag a milestone closed after the day's first pass was written
+		// under both states at one instant (7 of the 9 closes stored here,
+		// 2026-12-14).
 		points = append(points, sink.Point{
 			Measurement: "gh_milestone",
-			Tags:        merge(base, map[string]string{"milestone": m.Title, "state": m.State}),
+			Tags:        merge(base, map[string]string{"milestone": m.Title}),
 			Fields:      fields,
 			Time:        day,
 		})
@@ -278,8 +624,9 @@ func (Planning) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now tim
 type Outbound struct {
 	Login string
 	// Collected is left out of every search beside the account's own
-	// repositories: its pull requests and issues are the repository
-	// families' rows already. See Collected.
+	// repositories, and of the account's discussions: its pull requests,
+	// issues and discussions are the repository families' rows already. See
+	// Collected.
 	Collected Collected
 	Walk      Walk
 	// Moved bounds a sweep's closed searches by time rather than by page:
@@ -294,6 +641,9 @@ type Outbound struct {
 	// GitHub serves a thousand results of any search and no more, and the
 	// rows past that are missing without anything failing. Nil means silence.
 	Warn func(msg string, args ...any)
+	// Answers carries the accepted answers the last whole walk named in, and
+	// what they are now out: see AcceptedAnswers. Nil asks nothing by id.
+	Answers *AcceptedAnswers
 }
 
 // starredQuery is the stars the account gave, newest first, which is the
@@ -435,12 +785,23 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			return append(points, upstreamPoints(upstream, now)...), err
 		}
 	}
+	// The discussions it opened there, from the account's own list rather
+	// than a search: measured on 2026-12-14, search(type: DISCUSSION) with
+	// the same qualifiers found 2 of the 4 the list holds, leaving out the
+	// two on github.com/orgs/community. Kept whatever the error, as the
+	// searches' are.
+	opened, failed := o.discussions(ctx, c, now, upstream)
+	points = append(points, opened...)
+	if failed != nil && !isSkippableGraphQL(failed) {
+		return append(points, upstreamPoints(upstream, now)...), failed
+	}
 	points = append(points, upstreamPoints(upstream, now)...)
 
 	// Comments and discussion answers, anywhere. Both come from `viewer`, a
 	// GraphQL point a page, and both see other people's repositories, which
 	// is the half of the work that owning no repository there makes
 	// invisible.
+	var unsettled error
 	for _, collect := range []func(context.Context, *ghapi.Client, time.Time) ([]sink.Point, error){
 		o.discussionComments, o.issueComments,
 	} {
@@ -453,17 +814,37 @@ func (o Outbound) Collect(ctx context.Context, c *ghapi.Client, now time.Time) (
 			if isSkippable(err) {
 				continue
 			}
+			// The answers taken back are asked after once both comment
+			// walks are read, so their failure costs the mark and not the
+			// issue comments still to read.
+			if _, ok := errors.AsType[*answersUnsettledError](err); ok {
+				unsettled = err
+				continue
+			}
 			return points, err
 		}
 	}
-	return points, nil
+	return points, unsettled
 }
+
+// answersUnsettledError is the asking after the accepted answers taken back
+// failing, once every page of both discussion walks was read.
+type answersUnsettledError struct{ err error }
+
+func (e *answersUnsettledError) Error() string {
+	return "asking after the accepted answers taken back: " + e.err.Error()
+}
+
+func (e *answersUnsettledError) Unwrap() error { return e.err }
 
 // discussionCommentNode is one comment on a discussion, wherever it was left.
 // It is a named type because two collectors read the same shape: the walk over
 // everything this account wrote anywhere, and the walk over everything anyone
 // wrote in this account's own repositories.
 type discussionCommentNode struct {
+	// ID is the comment's node id, which is what it is asked again by once
+	// it leaves the accepted answers: see AcceptedAnswers.
+	ID          string    `json:"id"`
 	CreatedAt   time.Time `json:"createdAt"`
 	IsAnswer    bool      `json:"isAnswer"`
 	UpvoteCount int       `json:"upvoteCount"`
@@ -472,9 +853,7 @@ type discussionCommentNode struct {
 	ReplyTo     *struct {
 		DatabaseID int64 `json:"databaseId"`
 	} `json:"replyTo"`
-	Author *struct {
-		Login string `json:"login"`
-	} `json:"author"`
+	Author     *actor           `json:"author"`
 	Discussion discussionThread `json:"discussion"`
 }
 
@@ -606,9 +985,11 @@ func (c *discussionContext) addTo(fields map[string]any) {
 // point renders one discussion comment. The identity is the comment's own id,
 // so the same comment reached from either walk is the same row rather than two.
 func (n *discussionCommentNode) point(login, repo string) sink.Point {
-	author := login
-	if n.Author != nil && n.Author.Login != "" {
-		author = n.Author.Login
+	// The viewer's own walk names its own comments, whose author is the
+	// account: a null author there is the account, not a deleted one.
+	author := n.Author
+	if author == nil || author.Login == "" {
+		author = &actor{Login: login}
 	}
 	fields := map[string]any{
 		"comments": 1, "upvotes": n.UpvoteCount,
@@ -627,6 +1008,7 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 	}
 	n.context().addTo(fields)
 	withRepoID(fields, n.Discussion.Repository.DatabaseID)
+	authorFields(fields, "author", author)
 	return sink.Point{
 		Measurement: "gh_discussion_comment",
 		Tags: merge(fullNameTags(repo), map[string]string{
@@ -635,7 +1017,6 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 			// A reply to a reply is a different thing from a comment on the
 			// discussion itself, and only this tag separates them.
 			"is_reply": boolTag(n.ReplyTo != nil),
-			"author":   author,
 			"comment":  strconv.FormatInt(n.DatabaseID, 10),
 			"number":   strconv.Itoa(n.Discussion.Number),
 		}),
@@ -644,17 +1025,15 @@ func (n *discussionCommentNode) point(login, repo string) sink.Point {
 	}
 }
 
-// discussionCommentPage is what both walks of the account's discussion
-// comments ask of a page. One text for both, because a comment the two see
-// has to render to one row: a field only one of them asked for would be a
-// zero value on the other's copy of it.
-const discussionCommentPage = `
-      totalCount
-      pageInfo { hasPreviousPage startCursor }
-      nodes {
-        createdAt isAnswer upvoteCount url databaseId
+// discussionCommentFields is what every read of one of the account's
+// discussion comments asks of it: both walks, and the answers taken back,
+// asked by id. One text for all three, because a comment two of them see has
+// to render to one row: a field only one of them asked for would be a zero
+// value on the other's copy of it.
+const discussionCommentFields = `
+        id createdAt isAnswer upvoteCount url databaseId
         replyTo { databaseId }
-        author { login }
+        author { ` + actorFields + ` }
         discussion {
           number title createdAt
           isAnswered answerChosenAt answerChosenBy { login }
@@ -662,7 +1041,14 @@ const discussionCommentPage = `
           closed closedAt stateReason
           category { name isAnswerable }
           repository { nameWithOwner isPrivate databaseId }
-        }
+        }`
+
+// discussionCommentPage is what both walks of the account's discussion
+// comments ask of a page.
+const discussionCommentPage = `
+      totalCount
+      pageInfo { hasPreviousPage startCursor }
+      nodes {` + discussionCommentFields + `
       }`
 
 const discussionCommentsQuery = `
@@ -731,28 +1117,54 @@ type discussionCommentConnection struct {
 // An answer the first walk rendered is not rendered again. The store would
 // keep one row of the two, but both reach the sinks in one batch, which the
 // ledger does not dedupe within, and the exporter would count it twice.
+//
+// An answer taken back leaves the accepted list, and once it is older than
+// the newest hundred neither walk reads it again, so it would stay answers=1
+// for good: see AcceptedAnswers, which asks each one by id.
 func (o Outbound) discussionComments(ctx context.Context, c *ghapi.Client, _ time.Time) ([]sink.Point, error) {
 	var points []sink.Point
 	seen := map[int64]bool{}
+	// Whether each comment rendered was the answer when it was read, by node
+	// id, which is what the accepted answers are remembered by.
+	rendered := map[string]bool{}
 	render := func(n *discussionCommentNode) {
 		seen[n.DatabaseID] = true
+		if n.ID != "" {
+			rendered[n.ID] = n.IsAnswer
+		}
 		points = append(points, n.point(o.Login, n.Discussion.Repository.NameWithOwner))
 	}
-	if err := viewerDiscussionComments(ctx, c, discussionCommentsQuery, o.Walk.limit(1), o.Walk, render); err != nil {
+	if _, err := viewerDiscussionComments(ctx, c, discussionCommentsQuery, o.Walk.limit(1), o.Walk, render); err != nil {
 		return points, err
 	}
-	err := viewerDiscussionComments(ctx, c, discussionAnswersQuery, o.Walk.limit(5), Walk{}, func(n *discussionCommentNode) {
+	listed := map[string]bool{}
+	whole, err := viewerDiscussionComments(ctx, c, discussionAnswersQuery, o.Walk.limit(5), Walk{}, func(n *discussionCommentNode) {
+		if n.ID != "" {
+			listed[n.ID] = true
+		}
 		if !seen[n.DatabaseID] {
 			render(n)
 		}
 	})
-	return points, err
+	if err != nil || !whole || o.Answers == nil {
+		return points, err
+	}
+	if unsettled := o.Answers.settle(ctx, c, listed, rendered, func(n *discussionCommentNode) {
+		if !seen[n.DatabaseID] {
+			render(n)
+		}
+	}); unsettled != nil {
+		return points, &answersUnsettledError{err: unsettled}
+	}
+	return points, nil
 }
 
 // viewerDiscussionComments walks one query of the account's discussion
 // comments back from its newest page, handing each comment to visit, until
 // the pages run out, most have been read, or a page begins past walk's bound.
-func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string, most int, walk Walk, visit func(*discussionCommentNode)) error {
+// whole says the pages ran out, so every comment the connection lists was
+// handed to visit.
+func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string, most int, walk Walk, visit func(*discussionCommentNode)) (whole bool, _ error) {
 	before, last := "", 100
 	for page := 1; page <= most; page++ {
 		var res struct {
@@ -770,19 +1182,22 @@ func viewerDiscussionComments(ctx context.Context, c *ghapi.Client, query string
 				page--
 				continue
 			}
-			return err
+			return false, err
 		}
 		cs := res.Viewer.Comments
 		for i := range cs.Nodes {
 			visit(&cs.Nodes[i])
 		}
+		if !cs.PageInfo.HasPreviousPage || len(cs.Nodes) == 0 {
+			return true, nil
+		}
 		// The page is oldest first, so its first node is the oldest seen.
-		if !cs.PageInfo.HasPreviousPage || len(cs.Nodes) == 0 || walk.past(cs.Nodes[0].CreatedAt) {
-			return nil
+		if walk.past(cs.Nodes[0].CreatedAt) {
+			return false, nil
 		}
 		before = cs.PageInfo.StartCursor
 	}
-	return nil
+	return false, nil
 }
 
 const issueCommentsQuery = `

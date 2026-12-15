@@ -418,12 +418,42 @@ func execute(args []string, stdout, stderr io.Writer) {
 	publishOnStart(ctx, cfg, o, logger)
 
 	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
-	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
+	m := migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry}
+	if err = stampStores(ctx, runner, cfg, &o, m); err != nil {
+		closeSinks()
+		fatal(stderr, err)
+		return
+	}
+	err = runMode(ctx, runner, cfg, accumulator, &o, logger)
+	// Before the error is looked at, because a sweep that failed or was
+	// stopped still learned what it asked, and the next start pays for
+	// whatever is not written here.
+	if saveErr := runner.SaveCache(); saveErr != nil {
+		logger.Warn("cache file not saved", "file", cfg.CacheFile(), "err", saveErr)
+	}
+	if err != nil {
+		// Closed first for the same reason, which fatal's exit would skip:
+		// closing is what saves the write ledger, and a -once stopped by a
+		// signal or a timer, or one a failure ended, has recorded every row
+		// a store took up to there. Left unsaved, the next run sent them all
+		// again, which on InfluxDB 3 Core is a file per partition.
+		closeSinks()
+		fatal(stderr, err)
+	}
+}
+
+// runMode runs what the command line asked for once the stores are stamped: a
+// backfill's walk, a one-shot sweep or card, or the service's loop until its
+// context ends.
+func runMode(ctx context.Context, runner *run.Runner, cfg *config.Config, accumulator *render.Accumulator,
+	o *options, logger *slog.Logger,
+) error {
+	var err error
 	switch {
 	case o.backfill:
-		err = runBackfill(ctx, runner, cfg, accumulator, &o, logger)
+		err = runBackfill(ctx, runner, cfg, accumulator, o, logger)
 	case o.once || o.card != "":
-		err = runSweep(ctx, runner, accumulator, &o, logger)
+		err = runSweep(ctx, runner, accumulator, o, logger)
 	case ctx.Err() != nil:
 		// A service stopped while a migration read back what it cleared,
 		// which can take minutes: what it wrote is in the stores and its
@@ -444,21 +474,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 			err = nil
 		}
 	}
-	// Before the error is looked at, because a sweep that failed or was
-	// stopped still learned what it asked, and the next start pays for
-	// whatever is not written here.
-	if saveErr := runner.SaveCache(); saveErr != nil {
-		logger.Warn("cache file not saved", "file", cfg.CacheFile(), "err", saveErr)
-	}
-	if err != nil {
-		// Closed first for the same reason, which fatal's exit would skip:
-		// closing is what saves the write ledger, and a -once stopped by a
-		// signal or a timer, or one a failure ended, has recorded every row
-		// a store took up to there. Left unsaved, the next run sent them all
-		// again, which on InfluxDB 3 Core is a file per partition.
-		closeSinks()
-		fatal(stderr, err)
-	}
+	return err
 }
 
 // stampStores brings the state file's record of each store up to date before
@@ -470,11 +486,15 @@ func execute(args []string, stdout, stderr io.Writer) {
 //
 // Then each store is told whether it receives each run and job at its own
 // instant, which the plan the start made decides, before anything is written.
-func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) {
+//
+// The one failure it returns is the configured accounts' check, which the
+// start runs before it applies anything (see migrateOnStart).
+func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) error {
 	if o.cardOnly {
-		return
+		return nil
 	}
 	m.cfg, m.state, m.configPath, m.fresh = cfg, runner.State, o.path, runner.State.Fresh()
+	m.accounts = runner.CheckAccountsOnce
 	// Before Stamp, which settles the difference it looks for.
 	runner.Retargeted = migrate.Retargeted(runner.State, cfg)
 	for _, store := range runner.Retargeted {
@@ -487,10 +507,38 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	// Before anything is written: a migration applied by an earlier run has
 	// to be forgotten by this run's ledger too.
 	saltLedger(m.ledger, runner.State)
-	plan := migrateOnStart(ctx, m, !o.oneShot())
+	plan, err := migrateOnStart(ctx, m, !o.oneShot())
+	if err != nil {
+		return err
+	}
 	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
+	shapeStores(m.sinks, migrate.Shapes(plan, runner.State), m.log)
 	holdStores(m.sinks, migrate.Undecided(plan, runner.State), askAgain(m.cfg),
 		migrate.Unanswered(plan, runner.State), m.log)
+	return nil
+}
+
+// shapeStores tells each store behind sink.Settle which tags of an old shape
+// it still holds, and so is handed back from their fields. A store the plan
+// does not name keeps what it was built with: the dumps get the new shape
+// from the start, and every store that keeps rows the old one until the plan
+// says it holds none.
+func shapeStores(sinks []sink.Sink, shapes map[string]map[string]map[string]string, log *slog.Logger) {
+	for _, s := range sinks {
+		settled, ok := s.(*sink.Settled)
+		if !ok {
+			continue
+		}
+		old, named := shapes[s.Name()]
+		if !named {
+			continue
+		}
+		settled.Shape(old)
+		for measurement, carry := range old {
+			log.Debug("this store holds the old shape: each tag is put back from its field", "sink", s.Name(),
+				"measurement", measurement, "tags", strings.Join(slices.Sorted(maps.Keys(carry)), ","))
+		}
+	}
 }
 
 // moveStores tells each store behind sink.Settle which measurements it now
@@ -524,12 +572,13 @@ const holdAgain = 2 * time.Minute
 
 // holdStores keeps runs and jobs back from each store that neither said at
 // this start whether it holds them on the second nor has a record that says,
-// until it answers. Sent the second or the instant on a guess, such a store
-// doubles every one read again, which on the Action's new state file is a
-// month of runs: held back, they are refused, the family stays unmarked, and
-// they are read again once the store has said.
+// until it answers, and so with the measurements of a reshape it did not say
+// the shape of. Sent the second or the instant, or either shape, on a guess,
+// such a store doubles every one read again, which on the Action's new state
+// file is a month of runs: held back, they are refused, the family stays
+// unmarked, and they are read again once the store has said.
 func holdStores(sinks []sink.Sink, undecided map[string][]string,
-	ask func(store string) func(context.Context) (func(string) bool, error), why map[string]error, log *slog.Logger,
+	ask func(store string) func(context.Context) (sink.Decision, error), why map[string]error, log *slog.Logger,
 ) {
 	for _, s := range sinks {
 		settled, ok := s.(*sink.Settled)
@@ -541,28 +590,28 @@ func holdStores(sinks []sink.Sink, undecided map[string][]string,
 			continue
 		}
 		settled.Hold(held, ask(s.Name()), holdAgain, why[s.Name()])
-		log.Warn("this store did not say whether it holds runs and jobs on the second, and nothing on record "+
-			"does: they are held back from it until it answers, and read again then",
+		log.Warn("this store did not say whether it holds these on the second or in an earlier shape, and nothing "+
+			"on record does: they are held back from it until it answers, and read again then",
 			"sink", s.Name(), "measurements", strings.Join(held, ","), "err", why[s.Name()])
 	}
 }
 
-// askAgain asks one store what the start asked it about each move, within
-// the time the start gave it.
-func askAgain(cfg *config.Config) func(store string) func(context.Context) (func(string) bool, error) {
-	return func(store string) func(context.Context) (func(string) bool, error) {
-		return func(ctx context.Context) (func(string) bool, error) {
+// askAgain asks one store what the start asked it about each move and each
+// reshape, within the time the start gave it.
+func askAgain(cfg *config.Config) func(store string) func(context.Context) (sink.Decision, error) {
+	return func(store string) func(context.Context) (sink.Decision, error) {
+		return func(ctx context.Context) (sink.Decision, error) {
 			ctx, cancel := context.WithTimeout(ctx, storeQuestionTimeout)
 			defer cancel()
-			// The store is held only when no record settles its moves,
-			// which an empty record answers the same, and the runner's own
-			// is not read from a writer's goroutine.
+			// The store is held only when no record settles its moves and
+			// reshapes, which an empty record answers the same, and the
+			// runner's own is not read from a writer's goroutine.
 			in := migrate.Input{Config: cfg, State: &run.State{}, Release: version, Now: time.Now()}
-			moved, err := in.AskInstants(ctx, store)
+			moved, old, err := in.AskInstants(ctx, store)
 			if err != nil {
-				return nil, err
+				return sink.Decision{}, err
 			}
-			return func(measurement string) bool { return moved[measurement] }, nil
+			return sink.Decision{Moved: func(measurement string) bool { return moved[measurement] }, Old: old}, nil
 		}
 	}
 }
@@ -1586,7 +1635,7 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot, keep bool) ([]sin
 		influx.OnReject = func(line string) {
 			log.Error("influxdb rejected a line as unparseable", "line", line)
 		}
-		out = append(out, sink.Settle(sink.OnlyChanged(influx, dedupe(i.Dedupe)), nil))
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(influx, dedupe(i.Dedupe)), nil)))
 	}
 	if o := cfg.Sinks.OTLP; o != nil {
 		otlp := sink.NewOTLP(o.Endpoint, o.Service, o.Headers, o.Raw, o.Batch, cfg.GitHub.HTTPTimeout())
@@ -1615,30 +1664,33 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot, keep bool) ([]sin
 		out = append(out, exporter)
 	}
 	if t := cfg.Sinks.Telegraf; t != nil {
-		out = append(out, sink.Settle(sink.OnlyChanged(
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(
 			sink.NewTelegraf(t.URL, t.Username, t.Password, t.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(t.Dedupe),
-		), nil))
+		), nil)))
 	}
 	if g := cfg.Sinks.Graphite; g != nil {
-		out = append(out, sink.Settle(sink.OnlyChanged(
+		// A path holds one value a second, so an item's own instant lands
+		// where it was; and a path is a node per tag, so Graphite keeps the
+		// old shape of every reshape, which its panels read.
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(
 			sink.NewGraphite(g.Addr, g.Prefix, g.Batch, cfg.GitHub.HTTPTimeout()),
 			dedupe(g.Dedupe),
-		), sink.Moved)) // a path holds one value a second, so an item's own instant lands where it was
+		), sink.Moved)))
 	}
 	if s := cfg.Sinks.SQL; s != nil {
-		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep),
-			dedupe(sqlDedupe(s, oneShot))), nil))
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(sink.NewSQL(s.Dialect, s.Path, s.MaxBytes, s.Keep),
+			dedupe(sqlDedupe(s, oneShot))), nil)))
 	}
 	if s := cfg.Sinks.Postgres; s != nil {
-		out = append(out, sink.Settle(sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)), nil))
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(sink.NewPostgres(s.DSN, s.Batch), dedupe(s.Dedupe)), nil)))
 	}
 	if e := cfg.Sinks.Elasticsearch; e != nil {
 		es := sink.NewElasticsearch(e.URL, e.Prefix, e.Username, e.Password, e.APIKey, e.Batch, cfg.GitHub.HTTPTimeout())
 		es.OnReject = func(reason string) {
 			log.Error("elasticsearch rejected a document", "reason", reason)
 		}
-		out = append(out, sink.Settle(sink.OnlyChanged(es, dedupe(e.Dedupe)), nil))
+		out = append(out, oldShaped(sink.Settle(sink.OnlyChanged(es, dedupe(e.Dedupe)), nil)))
 	}
 	if cfg.Sinks.Stdout {
 		if cfg.Sinks.StdoutFormat == "json" {
@@ -1648,6 +1700,17 @@ func buildSinks(cfg *config.Config, log *slog.Logger, oneShot, keep bool) ([]sin
 		}
 	}
 	return out, ledger, nil
+}
+
+// oldShaped is a store that keeps rows as it is built: every measurement a
+// reshape made fields of in its old shape, as it is moved to no instant, until
+// the plan of the start says otherwise (see shapeStores). A run that makes no
+// plan, a card's, writes the shape every store held before the reshape.
+func oldShaped(s sink.Sink) sink.Sink {
+	if settled, ok := s.(*sink.Settled); ok {
+		settled.Shape(migrate.OldShapes())
+	}
+	return s
 }
 
 // writeCard renders the SVG through a temporary file, so a reader watching the

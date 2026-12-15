@@ -77,6 +77,13 @@ const (
 	orgPath = "/orgs/" + Org
 )
 
+// AccountID and OrgID are the GitHub ids of Login and Org, which the start
+// check asks for and GET /user/{id} and /organizations/{id} answer.
+const (
+	AccountID = 583231
+	OrgID     = 9919
+)
+
 // The two answers that are not a fixture. emptyPage is a page past the first:
 // an empty JSON array, which is how the real API ends a paginated walk.
 // graphQLUnknown is a query no marker matches, which GraphQL reports as a
@@ -138,52 +145,95 @@ var rest = map[string]string{
 	"/repos/someone/elsewhere-ghsa-e2e0-bbbb-0003/pulls": "advisory_fork_pulls.json",
 	repoPath + "/code-scanning/alerts":                   "code_scanning_alerts.json",
 	repoPath + "/code-scanning/analyses":                 "code_scanning_analyses.json",
-	repoPath + "/stats/participation":                    "stats_participation.json",
-	repoPath + "/stats/punch_card":                       "stats_punch_card.json",
-	repoPath + "/activity":                               "repo_activity.json",
-	repoPath + "/forks":                                  "forks.json",
-	repoPath + "/hooks":                                  "hooks.json",
-	repoPath + "/hooks/12345678/deliveries":              "hook_deliveries.json",
-	repoPath + "/rulesets":                               "rulesets.json",
-	repoPath + "/rulesets/21/history":                    "ruleset_history.json",
-	repoPath + "/rulesets/22/history":                    "ruleset_history_single.json",
-	repoPath + "/rulesets/21/history/48940500":           "ruleset_version_48940500.json",
-	repoPath + "/rulesets/21/history/45163272":           "ruleset_version_45163272.json",
-	repoPath + "/rulesets/21/history/36188810":           "ruleset_version_36188810.json",
-	repoPath + "/rulesets/22/history/49010001":           "ruleset_version_49010001.json",
-	repoPath + "/rulesets/rule-suites/5462078537":        "rule_suite_5462078537.json",
-	repoPath + "/rulesets/rule-suites/5277256979":        "rule_suite_5277256979.json",
-	repoPath + "/rulesets/rule-suites/5501234567":        "rule_suite_5501234567.json",
-	repoPath + "/rulesets/rule-suites/5501234568":        "rule_suite_5501234568.json",
-	repoPath + "/actions/permissions/workflow":           "actions_permissions_workflow.json",
-	repoPath + "/actions/secrets":                        "actions_secrets.json",
-	repoPath + "/dependabot/secrets":                     "dependabot_secrets.json",
-	repoPath + "/code-scanning/default-setup":            "code_scanning_setup.json",
-	repoPath + "/environments":                           "environments.json",
-	repoPath + "/keys":                                   "deploy_keys.json",
-	"/users/octocat/events":                              "events.json",
-	"/notifications":                                     "notifications.json",
-	"/users/octocat/settings/billing/usage":              "billing_usage.json",
-	"/organizations/" + Org + "/settings/billing/usage":  "billing_usage_org.json",
+	// One open alert, found in two places, and one resolved; route() answers
+	// the list as GitHub does, see secretAlertsAnswer.
+	repoPath + "/secret-scanning/alerts":             secretAlertsFixture,
+	repoPath + "/secret-scanning/alerts/2/locations": "secret_scanning_locations.json",
+	// The two settings that are endpoints of their own. Without them the
+	// suites write unavailable, which would hide a broken enabled path.
+	repoPath + "/private-vulnerability-reporting": "private_vulnerability_reporting.json",
+	repoPath + "/immutable-releases":              "immutable_releases.json",
+	repoPath + "/stats/participation":             "stats_participation.json",
+	repoPath + "/stats/punch_card":                "stats_punch_card.json",
+	repoPath + "/contributors":                    "repo_contributors.json",
+	repoPath + "/activity":                        "repo_activity.json",
+	repoPath + "/forks":                           "forks.json",
+	repoPath + "/hooks":                           "hooks.json",
+	repoPath + "/hooks/12345678/deliveries":       "hook_deliveries.json",
+	repoPath + "/rulesets":                        "rulesets.json",
+	repoPath + "/rulesets/21/history":             "ruleset_history.json",
+	repoPath + "/rulesets/22/history":             "ruleset_history_single.json",
+	repoPath + "/rulesets/21/history/48940500":    "ruleset_version_48940500.json",
+	repoPath + "/rulesets/21/history/45163272":    "ruleset_version_45163272.json",
+	repoPath + "/rulesets/21/history/36188810":    "ruleset_version_36188810.json",
+	repoPath + "/rulesets/22/history/49010001":    "ruleset_version_49010001.json",
+	repoPath + "/rulesets/rule-suites/5462078537": "rule_suite_5462078537.json",
+	repoPath + "/rulesets/rule-suites/5277256979": "rule_suite_5277256979.json",
+	repoPath + "/rulesets/rule-suites/5501234567": "rule_suite_5501234567.json",
+	repoPath + "/rulesets/rule-suites/5501234568": "rule_suite_5501234568.json",
+	repoPath + "/actions/permissions/workflow":    "actions_permissions_workflow.json",
+	repoPath + "/actions/policies":                "actions_policies.json",
+	repoPath + "/actions/policies/27121":          "actions_policy_27121.json",
+	repoPath + "/actions/secrets":                 "actions_secrets.json",
+	repoPath + "/dependabot/secrets":              "dependabot_secrets.json",
+	repoPath + "/code-scanning/default-setup":     "code_scanning_setup.json",
+	repoPath + "/environments":                    "environments.json",
+	repoPath + "/environments/production/secrets": "environment_secrets.json",
+	repoPath + "/pages":                           "pages.json",
+	repoPath + "/keys":                            "deploy_keys.json",
+	// The token's own account, which the account family reads its follow
+	// count and its private numbers from.
+	"/user": "user.json",
+	// The account and the organization by id, which is how a renamed
+	// configured login is followed: GitHub keeps no redirect from a login.
+	"/user/583231":                                      "user.json",
+	"/organizations/9919":                               "org.json",
+	"/users/octocat/events":                             "events.json",
+	"/notifications":                                    "notifications.json",
+	"/users/octocat/settings/billing/usage":             "billing_usage.json",
+	"/organizations/" + Org + "/settings/billing/usage": "billing_usage_org.json",
 	// Asked about each day the bill above charged AI credits on.
 	"/users/octocat/settings/billing/ai_credit/usage":             "ai_credit_usage.json",
 	"/organizations/" + Org + "/settings/billing/ai_credit/usage": "ai_credit_usage_org.json",
-	orgPath:                                         "org.json",
-	orgPath + "/repos":                              emptyPage,
-	orgPath + "/members":                            "org_members.json",
-	orgPath + "/teams":                              "org_teams.json",
-	orgPath + "/outside_collaborators":              emptyPage,
-	orgPath + "/invitations":                        emptyPage,
-	orgPath + "/projectsV2":                         emptyPage,
-	orgPath + "/properties/schema":                  emptyPage,
-	orgPath + "/hooks":                              emptyPage,
-	orgPath + "/installations":                      "org_installations.json",
-	orgPath + "/actions/runners":                    "org_runners.json",
-	orgPath + "/actions/secrets":                    "org_secrets.json",
-	orgPath + "/actions/variables":                  "org_variables.json",
-	orgPath + "/copilot/billing":                    "org_copilot.json",
-	orgPath + "/actions/cache/usage":                "org_cache_usage.json",
-	"/user/packages/container/ghchronicle/versions": "package_versions.json",
+	// And about each day it charged premium requests on.
+	"/users/octocat/settings/billing/premium_request/usage":             "premium_request_usage.json",
+	"/organizations/" + Org + "/settings/billing/premium_request/usage": "premium_request_usage_org.json",
+	"/organizations/" + Org + "/settings/billing/budgets":               "org_budgets.json",
+	orgPath:                            "org.json",
+	orgPath + "/repos":                 emptyPage,
+	orgPath + "/members":               "org_members.json",
+	orgPath + "/teams":                 "org_teams.json",
+	orgPath + "/outside_collaborators": emptyPage,
+	orgPath + "/invitations":           emptyPage,
+	orgPath + "/projectsV2":            emptyPage,
+	orgPath + "/properties/schema":     emptyPage,
+	orgPath + "/hooks":                 emptyPage,
+	orgPath + "/installations":         "org_installations.json",
+	orgPath + "/actions/runners":       "org_runners.json",
+	orgPath + "/actions/secrets":       "org_secrets.json",
+	orgPath + "/actions/variables":     "org_variables.json",
+	orgPath + "/copilot/billing":       "org_copilot.json",
+	orgPath + "/actions/cache/usage":   "org_cache_usage.json",
+	orgPath + "/dependabot/secrets":    "org_dependabot_secrets.json",
+	// The policy, every part as kleidos-dev answered it on 2026-12-14, the
+	// allowed actions selected so the part only that asks for is asked too.
+	orgPath + "/actions/permissions":                                 "org_actions_permissions.json",
+	orgPath + "/actions/permissions/selected-actions":                "org_selected_actions.json",
+	orgPath + "/actions/permissions/workflow":                        "org_workflow_permissions.json",
+	orgPath + "/actions/permissions/artifact-and-log-retention":      "org_retention.json",
+	orgPath + "/actions/permissions/fork-pr-contributor-approval":    "org_fork_approval.json",
+	orgPath + "/actions/permissions/fork-pr-workflows-private-repos": "org_fork_private.json",
+	orgPath + "/code-security/configurations/defaults":               "org_security_defaults.json",
+	orgPath + "/dependabot/repository-access":                        "org_dependabot_access.json",
+	orgPath + "/settings/immutable-releases":                         "org_immutable_releases.json",
+	// How many repositories each installation of org_installations.json
+	// reaches.
+	"/user/installations/184747537/repositories":     "installation_repositories_selected.json",
+	"/user/installations/189050968/repositories":     "installation_repositories_all.json",
+	"/user/packages/container/ghchronicle/versions":  "package_versions.json",
+	orgPath + "/packages/container/widgets/versions": "org_package_versions.json",
+	// Copilot's cloud agent tasks, charged to mission_control.
+	"/agents/tasks":                  "agent_tasks.json",
 	"/gists":                         "gists.json",
 	"/users/octocat/social_accounts": "social_accounts.json",
 	"/user/starred":                  "user_starred.json",
@@ -225,9 +275,20 @@ const (
 // pullRequests( among them, and would otherwise be answered with pull
 // requests.
 var graphQL = []struct{ marker, fixture string }{
+	// Which account each configured login is, asked once a process. Named,
+	// since it asks user(login:) as the account query does.
+	{"query accountCheck(", "graphql_account_check.json"},
 	{"fragment archived on Repository", "graphql_repo_archived.json"},
 	{"fragment branchInventory on Repository", "graphql_branches.json"},
+	// The page after the first ends every list it is asked for, since a
+	// repository whose deployments no store holds with their statuses yet
+	// is walked to the end of its list on a sweep too, and the first page
+	// says there is more. Before the fragments, which every page spells.
+	{`after: "deploy-cursor-1"`, "graphql_deployments_page2.json"},
 	{"fragment deploypage on DeploymentConnection", "graphql_deployments.json"},
+	// A repository that has never deployed is asked without its statuses,
+	// and the collector reads none of what this answers.
+	{"fragment deploypagebare on DeploymentConnection", "graphql_deployments.json"},
 	{"fragment policyfiles on Repository", "graphql_policy_files.json"},
 	{"fragment audience on Repository", "graphql_audience.json"},
 	// The movement query asks each repository for its newest pull request,
@@ -237,10 +298,20 @@ var graphQL = []struct{ marker, fixture string }{
 	// ago, and the review comment left on the open pull request later that
 	// morning.
 	{"fragment moved on Repository", "graphql_moved.json"},
+	// The accepted answers the outbound family remembers and the list no
+	// longer names, asked by id. Only a state file seeded with such ids asks
+	// it: the comment AnswerTakenBack, its answer taken back, and
+	// AnswerDeleted, which GitHub serves nowhere, in that order.
+	{"nodes(ids:", "graphql_discussion_nodes.json"},
 	// The accepted answers are the comments connection filtered, so the
 	// filter is the marker, and it has to come before the connection's.
 	{"onlyAnswers: true", "graphql_discussion_answers.json"},
 	{"repositoryDiscussionComments", "graphql_discussion_comments.json"},
+	// The discussions the account opened anywhere, which the outbound family
+	// keeps where the configuration collects nothing. Before the
+	// repository's "discussions(", which the capital D keeps it from
+	// spelling anyway.
+	{"repositoryDiscussions(first:", "graphql_discussions_elsewhere.json"},
 	// The two queries of the achievements family are named, so the name is
 	// the marker: the counts also search ISSUE and the walk also pages a
 	// search, and neither may fall through to those.
@@ -264,6 +335,11 @@ var graphQL = []struct{ marker, fixture string }{
 	// history query does, so the operation's name is the marker and has to
 	// come before the history's.
 	{"query contributionShades(", "graphql_contribution_shades.json"},
+	// The account query asks its commit days and creations of a range too,
+	// and so does the page after a busy repository's first hundred days,
+	// so both are told from the history query by their names.
+	{"query commitPages(", "graphql_commit_pages.json"},
+	{"query account(", "graphql_account.json"},
 	{"contributionsCollection(from:", "graphql_history.json"},
 	{"user(login: $login) { createdAt } }", "graphql_created_at.json"},
 	{"contributionCalendar", "graphql_account.json"},
@@ -332,7 +408,7 @@ type Server struct {
 
 // budgets is the limit of each bucket the fake prices. Search has its own
 // small budget, and the collector scales its reserve to it.
-var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30, "dependency_sbom": 100}
+var budgets = map[string]int{"core": 5000, "graphql": 5000, "search": 30, "dependency_sbom": 100, "mission_control": 60}
 
 // New starts a fake serving the fixtures in dir, which is testdata relative to
 // the calling suite's own directory. It stops when the test ends.
@@ -494,7 +570,8 @@ func OffAPI(path string) bool {
 
 // bucketOf names the budget a path is charged to, the way the client infers
 // it: GraphQL has its own, anything under /search has its own, asking for an
-// SBOM report has its own, everything else on the API is core, the fetching of
+// SBOM report has its own, Copilot's agent tasks have theirs (mission_control),
+// everything else on the API is core, the fetching of
 // that report included, and object storage is no bucket at all.
 func bucketOf(path string) string {
 	switch {
@@ -504,6 +581,8 @@ func bucketOf(path string) string {
 		return "search"
 	case path == sbomPath+"/generate-report":
 		return "dependency_sbom"
+	case strings.HasPrefix(path, "/agents/"):
+		return "mission_control"
 	case OffAPI(path):
 		return ""
 	}
@@ -586,9 +665,7 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 		if name == outboundSearchFixture {
 			a.body = s.narrowSearch(a.body, graphQLVariable(body, "query"))
 		}
-		if strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN") {
-			a.body = s.openOnly(a.body)
-		}
+		a.body = s.narrowed(name, query, r.URL.Query(), a.body)
 		switch {
 		case OffAPI(r.URL.Path):
 			// Off the API: nothing to charge and nothing to validate.
@@ -685,6 +762,60 @@ const outboundSearchFixture = "graphql_search_issues.json"
 // pullsFixture answers both reads of pull requests and issues: what moved, and
 // the day's read of every open item.
 const pullsFixture = "graphql_pulls.json"
+
+// narrowed is a fixture's body as GitHub answers the request's own filters:
+// the open items of the pulls answer to a query that asks for those alone,
+// and the secret scanning list as secretAlertsAnswer says.
+func (s *Server) narrowed(name, query string, q map[string][]string, body []byte) []byte {
+	switch {
+	case strings.HasSuffix(name, pullsFixture) && strings.Contains(query, "states: OPEN"):
+		return s.openOnly(body)
+	case strings.HasSuffix(name, secretAlertsFixture):
+		return secretAlertsAnswer(body, q)
+	}
+	return body
+}
+
+// secretAlertsFixture answers a repository's secret scanning alert list.
+const secretAlertsFixture = "secret_scanning_alerts.json"
+
+// Secret is the value the fake hands back as each alert's secret to a
+// request that does not hide it, as GitHub does; no suite may find it in a
+// store.
+const Secret = "ghp_FAKEGHSECRETTHATNOSTOREMAYHOLD000000" //nolint:gosec // made up, so a leak of it can be looked for
+
+// secretAlertsAnswer is the secret scanning list as GitHub answers it, which
+// the collector depends on in two ways: a `state` filters the alerts, and
+// each alert carries its secret unless the request says hide_secret=true. The
+// fixture is already in the order sort=updated&direction=desc asks for.
+func secretAlertsAnswer(body []byte, q map[string][]string) []byte {
+	var alerts []map[string]any
+	if err := json.Unmarshal(body, &alerts); err != nil {
+		return body
+	}
+	state, hidden := "", false
+	if v := q["state"]; len(v) > 0 {
+		state = v[0]
+	}
+	if v := q["hide_secret"]; len(v) > 0 {
+		hidden = v[0] == "true"
+	}
+	out := alerts[:0]
+	for _, a := range alerts {
+		if state != "" && a["state"] != state {
+			continue
+		}
+		if !hidden {
+			a["secret"] = Secret
+		}
+		out = append(out, a)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return body
+	}
+	return b
+}
 
 // openOnly keeps the open pull requests and issues of a pulls answer, which
 // is what GitHub answers connections asked with states: OPEN. Served whole,
@@ -905,6 +1036,13 @@ func route(r *http.Request, body []byte) string {
 	case "/user/packages":
 		if q.Get("package_type") == "container" {
 			return "packages_container.json"
+		}
+		return emptyPage
+	case orgPath + "/packages":
+		// The organization's own package, attached to no repository, read
+		// by the profile family under user octo-org.
+		if q.Get("package_type") == "container" {
+			return "org_packages_container.json"
 		}
 		return emptyPage
 	case repoPath + "/rulesets/rule-suites":

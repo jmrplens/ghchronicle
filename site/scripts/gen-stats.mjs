@@ -94,6 +94,28 @@ const panels = countPanels(
 		.panels,
 );
 
+// The panels Prometheus has no answer for: a text panel in its dashboard where
+// the InfluxDB one queries. The dashboards page states the count in its
+// heading, and it said twenty-four, then twenty-five, while the files held
+// twenty-eight and twenty-nine, since nothing read it.
+/** @param {any[]} list @param {Map<string, string>} out @returns {Map<string, string>} */
+const panelTypes = (list, out = new Map()) => {
+	for (const p of list) {
+		if (p.type === "row") panelTypes(p.panels ?? [], out);
+		else out.set(p.title, p.type);
+	}
+	return out;
+};
+/** @param {string} name @returns {Map<string, string>} */
+const typesOf = (name) =>
+	panelTypes(
+		JSON.parse(fs.readFileSync(path.join(dashboardDir, name), "utf8")).panels,
+	);
+const influxTypes = typesOf("ghchronicle-influxdb.json");
+const promUnanswered = [...typesOf("ghchronicle-prometheus.json")].filter(
+	([title, type]) => type === "text" && influxTypes.get(title) !== "text",
+).length;
+
 // The measurements a rename is looked for in, which the upgrading page states
 // in prose: every one identity.json, the tag keys each measurement is written
 // with, gives a full_name tag (migrate.Named).
@@ -128,6 +150,7 @@ const stats = {
 	sinks: sinks.size,
 	dashboards: dashboards.length,
 	panels,
+	promUnanswered,
 	renamedIn,
 	accountWide,
 };
@@ -154,6 +177,10 @@ const NUMBER_WORDS = {
 		5: "five",
 		10: "ten",
 		11: "eleven",
+		26: "twenty-six",
+		27: "twenty-seven",
+		28: "twenty-eight",
+		29: "twenty-nine",
 		34: "thirty-four",
 		36: "thirty-six",
 		37: "thirty-seven",
@@ -167,6 +194,19 @@ const NUMBER_WORDS = {
 		104: "one hundred and four",
 		105: "one hundred and five",
 		106: "one hundred and six",
+		107: "one hundred and seven",
+		108: "one hundred and eight",
+		109: "one hundred and nine",
+		110: "one hundred and ten",
+		111: "one hundred and eleven",
+		112: "one hundred and twelve",
+		113: "one hundred and thirteen",
+		114: "one hundred and fourteen",
+		115: "one hundred and fifteen",
+		116: "one hundred and sixteen",
+		117: "one hundred and seventeen",
+		118: "one hundred and eighteen",
+		119: "one hundred and nineteen",
 		154: "one hundred and fifty four",
 		156: "one hundred and fifty six",
 		162: "one hundred and sixty two",
@@ -177,11 +217,25 @@ const NUMBER_WORDS = {
 		167: "one hundred and sixty seven",
 		168: "one hundred and sixty eight",
 		169: "one hundred and sixty nine",
+		170: "one hundred and seventy",
+		171: "one hundred and seventy one",
+		172: "one hundred and seventy two",
+		173: "one hundred and seventy three",
+		174: "one hundred and seventy four",
+		175: "one hundred and seventy five",
+		176: "one hundred and seventy six",
+		177: "one hundred and seventy seven",
+		178: "one hundred and seventy eight",
+		179: "one hundred and seventy nine",
 	},
 	es: {
 		5: "cinco",
 		10: "diez",
 		11: "once",
+		26: "veintiséis",
+		27: "veintisiete",
+		28: "veintiocho",
+		29: "veintinueve",
 		34: "treinta y cuatro",
 		36: "treinta y seis",
 		37: "treinta y siete",
@@ -196,6 +250,19 @@ const NUMBER_WORDS = {
 		104: "ciento cuatro",
 		105: "ciento cinco",
 		106: "ciento seis",
+		107: "ciento siete",
+		108: "ciento ocho",
+		109: "ciento nueve",
+		110: "ciento diez",
+		111: "ciento once",
+		112: "ciento doce",
+		113: "ciento trece",
+		114: "ciento catorce",
+		115: "ciento quince",
+		116: "ciento dieciséis",
+		117: "ciento diecisiete",
+		118: "ciento dieciocho",
+		119: "ciento diecinueve",
 		154: "ciento cincuenta y cuatro",
 		156: "ciento cincuenta y seis",
 		162: "ciento sesenta y dos",
@@ -206,6 +273,16 @@ const NUMBER_WORDS = {
 		167: "ciento sesenta y siete",
 		168: "ciento sesenta y ocho",
 		169: "ciento sesenta y nueve",
+		170: "ciento setenta",
+		171: "ciento setenta y uno",
+		172: "ciento setenta y dos",
+		173: "ciento setenta y tres",
+		174: "ciento setenta y cuatro",
+		175: "ciento setenta y cinco",
+		176: "ciento setenta y seis",
+		177: "ciento setenta y siete",
+		178: "ciento setenta y ocho",
+		179: "ciento setenta y nueve",
 	},
 };
 
@@ -338,6 +415,24 @@ const CLAIMS = [
 		key: "panels",
 		pattern:
 			/Diecisiete secciones, ([a-zá-ú\n ]+?) paneles, en los mismos sitios/,
+	},
+	{
+		file: `${docs}/dashboards/panels.mdx`,
+		locale: "en",
+		key: "promUnanswered",
+		pattern: /^## ([A-Za-z-]+) panels have no Prometheus answer at all$/m,
+	},
+	{
+		file: `${docs}/es/dashboards/panels.mdx`,
+		locale: "es",
+		key: "promUnanswered",
+		pattern: /^## ([A-Za-zá-ú-]+) paneles no tienen respuesta en Prometheus$/m,
+	},
+	{
+		file: "../dashboards/README.md",
+		locale: "en",
+		key: "promUnanswered",
+		pattern: /^([A-Za-z-]+) panels have no Prometheus answer at all,/m,
 	},
 	// One row per generated file, each holding its own count. Only the
 	// InfluxDB row used to be checked, and the four below it said 152 while

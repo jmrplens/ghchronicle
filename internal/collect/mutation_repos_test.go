@@ -1351,7 +1351,7 @@ func TestStargazersReportWhatBrokeAndSkipWhatIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(points) != 1 || points[0].Tags["user"] != "alice" {
+	if len(points) != 1 || points[0].Fields["stargazer"] != "alice" {
 		t.Errorf("got %d stars, want only alice's, the one with a date", len(points))
 	}
 }

@@ -577,6 +577,31 @@ func TestTheDailyStarHistoryIsNotAGauge(t *testing.T) {
 	}
 }
 
+// TestAGitTagIsNotAGauge: a tag's row is where it was set and when, and a tag
+// moved is a second row, so there is no current value to reduce the history
+// to. The count of tags per repository is gh_repo_total's.
+func TestAGitTagIsNotAGauge(t *testing.T) {
+	at := time.Date(2026, 9, 1, 7, 47, 51, 0, time.UTC)
+	pts := []Point{
+		{
+			Measurement: "gh_tag",
+			Tags:        map[string]string{"full_name": "o/a", "owner": "o", "repo": "a", "tag": "v2"},
+			Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "aaaa"}, Time: at,
+		},
+		{
+			Measurement: "gh_tag",
+			Tags:        map[string]string{"full_name": "o/a", "owner": "o", "repo": "a", "tag": "v2"},
+			Fields:      map[string]any{"tags": 1, "annotated": true, "commit": "bbbb"}, Time: at.AddDate(0, 1, 0),
+		},
+	}
+	if out := Summarize(pts); len(out) != 0 {
+		t.Fatalf("the tags were reduced to %+v, want nothing", out)
+	}
+	if tag := promRules["gh_tag"]; tag.mode != skip {
+		t.Errorf("gh_tag reduces with mode %v, want skip", tag.mode)
+	}
+}
+
 func TestSummarizeIgnoresUnknownMeasurements(t *testing.T) {
 	out := Summarize([]Point{{
 		Measurement: "gh_something_new",
@@ -884,7 +909,7 @@ func TestIdentifiersAreNeverAveraged(t *testing.T) {
 		},
 		{
 			"gh_commit", "gh_commits",
-			map[string]string{"repo": "a", "author": "octocat", "signature": "VALID"},
+			map[string]string{"repo": "a", "signature": "VALID"},
 			"pull_request",
 			[2]any{494, 496},
 			"additions",
@@ -1213,16 +1238,42 @@ func TestKeptTagsLeavesOutAnEmptyValue(t *testing.T) {
 
 // TestPromoteWritesEachKindOfFieldAsItsText writes a number in full decimal,
 // never rounded to one digit, and adds no label for an empty string, a missing
-// field or a value that is not a number.
+// field or a value that is not a number, and a field labelAs names under that
+// label.
 func TestPromoteWritesEachKindOfFieldAsItsText(t *testing.T) {
 	tags := map[string]string{}
 	promote(tags, map[string]any{
 		"parent": 12345, "share": 0.25, "answered": false, "state": "open",
 		"empty": "", "when": time.Unix(1, 0),
-	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"})
-	want := map[string]string{"parent": "12345", "share": "0.25", "answered": "false", "state": "open"}
+	}, []string{"parent", "share", "answered", "state", "empty", "when", "absent"}, map[string]string{"state": "status"})
+	want := map[string]string{"parent": "12345", "share": "0.25", "answered": "false", "status": "open"}
 	if !maps.Equal(tags, want) {
 		t.Errorf("labels = %v, want %v", tags, want)
+	}
+}
+
+// TestACommitsAuthorKeepsItsLabel: commit_author is a field of gh_commit
+// since 2.12.0, where author was a tag, and the exporter still labels each
+// series author, so no series changes name at the upgrade. A commit whose
+// author GitHub stops matching moves from one series to the other, counted
+// once in each over a range that holds the move, which is the exporter's
+// limit and not a row.
+func TestACommitsAuthorKeepsItsLabel(t *testing.T) {
+	at := time.Date(2026, 11, 9, 0, 6, 59, 0, time.UTC)
+	out := Summarize([]Point{{
+		Measurement: "gh_commit",
+		Tags:        map[string]string{"owner": "o", "repo": "r", "full_name": "o/r", "sha": "3fa2df962b9d", "signature": "VALID"},
+		Fields:      map[string]any{"commit_author": "zgy", "default_branch": "main", "gate": "SUCCESS", "additions": 3},
+		Time:        at,
+	}})
+	if len(out) != 1 {
+		t.Fatalf("one commit reduces to %d points", len(out))
+	}
+	want := map[string]string{
+		"owner": "o", "repo": "r", "full_name": "o/r", "signature": "VALID", "gate": "SUCCESS", "author": "zgy",
+	}
+	if !maps.Equal(out[0].Tags, want) {
+		t.Errorf("labels = %v, want %v", out[0].Tags, want)
 	}
 }
 
@@ -1340,5 +1391,92 @@ func TestAPastRowIsNeitherCountedNorAveraged(t *testing.T) {
 	}
 	if gauges, taken = rd.Reduce([]Point{commit("a", 900, true)}); taken != 0 || len(gauges) != 0 {
 		t.Errorf("a batch of history alone published %v", gauges)
+	}
+}
+
+// TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest: an installation is
+// dated when it was made and re-read every hour, so it is counted, once
+// however often it is read, with no mean of its marker or of the app's
+// number; the app, the policy and the secrets are daily snapshots, kept at
+// their newest reading, keyed by what names them and nothing that moves.
+func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
+	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	installed := Point{
+		Measurement: "gh_org_installation",
+		Tags:        map[string]string{"org": "acme", "installation": "184747537"},
+		Fields:      map[string]any{"installed": 1, "app": "greptile-apps", "app_id": 867647, "url": "https://github.com/x"},
+		Time:        time.Date(2026, 11, 22, 18, 27, 20, 0, time.UTC),
+	}
+	app := Point{
+		Measurement: "gh_org_app",
+		Tags:        map[string]string{"org": "acme", "app": "greptile-apps"},
+		Fields:      map[string]any{"selection": "selected", "permissions_held": 14, "permissions_write": 6, "webhook_events": 7},
+		Time:        day,
+	}
+	policy := Point{
+		Measurement: "gh_org_policy",
+		Tags:        map[string]string{"org": "acme"},
+		Fields:      map[string]any{"allowed_actions": "selected", "retention_days": 90, "sha_pinning_required": 0},
+		Time:        day,
+	}
+	secret := Point{
+		Measurement: "gh_org_secret",
+		Tags:        map[string]string{"org": "acme", "kind": "actions", "secret": "KLEIDOS_DENY_EXTRA"},
+		Fields:      map[string]any{"secrets": 1, "age_days": 24, "days_since_rotation": 24, "visibility": "all"},
+		Time:        day,
+	}
+	rd := NewReducer()
+	rd.Reduce([]Point{installed, app, policy, secret})
+	gauges, _ := rd.Reduce([]Point{installed, app, policy, secret})
+	got := map[string]Point{}
+	for _, g := range gauges {
+		got[g.Measurement] = g
+	}
+	count, ok := got["gh_org_installations"]
+	if !ok {
+		t.Fatalf("no gh_org_installations among %v", gauges)
+	}
+	if count.Fields["total"] != 1 || len(count.Tags) != 1 || count.Tags["org"] != "acme" {
+		t.Errorf("installations = %v %v, want one installation of acme however often it is read", count.Tags, count.Fields)
+	}
+	for _, f := range []string{"installed_mean", "app_id_mean"} {
+		if _, published := count.Fields[f]; published {
+			t.Errorf("installations publish %s, the mean of a marker or of an app's number", f)
+		}
+	}
+	if a := got["gh_org_app"]; len(a.Tags) != 2 || a.Fields["permissions_write"] != 6 {
+		t.Errorf("app = %v %v, want its newest reading under its organization and app alone", a.Tags, a.Fields)
+	}
+	if p := got["gh_org_policy"]; p.Fields["retention_days"] != 90 {
+		t.Errorf("policy = %v", p.Fields)
+	}
+	if s := got["gh_org_secret"]; s.Tags["secret"] != "KLEIDOS_DENY_EXTRA" || s.Fields["days_since_rotation"] != 24 {
+		t.Errorf("secret = %v %v", s.Tags, s.Fields)
+	}
+}
+
+// TestAReadingKeptCarriesNoLabelThatMoves: a keepLast rule publishes the
+// newest reading of a series. A field read as a label there, which an owner
+// can change in place, is a value of the series and not its key (currentKey),
+// so the OTLP sink and the exporter replace the series when it moves; up to
+// 2.11.0 they kept the series of the old value beside the new one with its
+// numbers frozen, and gh_org_app with its selection of repositories as a
+// label drew the app twice once it moved from selected to all. A range query
+// over Prometheus's own history still sees both series across the change,
+// so a reading kept takes a label only where its panel reads the newest
+// value alone. A count may carry one, since its running total is the
+// history.
+//
+// gh_contributor and gh_milestone are the exceptions, and their labels are
+// what their panels name: the login names the person beside the id the
+// series is keyed by, and bot and own leave GitHub's apps and the account
+// out; a milestone's state is the State column of a table of the newest
+// readings, and was a tag until 2.12.0.
+func TestAReadingKeptCarriesNoLabelThatMoves(t *testing.T) {
+	named := map[string]bool{"gh_contributor": true, "gh_milestone": true}
+	for m, r := range promRules {
+		if r.mode == keepLast && !named[m] && (len(r.labels) > 0 || len(r.flags) > 0) {
+			t.Errorf("%s keeps its newest reading and reads %v %v as labels", m, r.labels, r.flags)
+		}
 	}
 }

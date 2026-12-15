@@ -145,6 +145,14 @@ the 4,380 days of the twelve years it keeps at a day. A retention that keeps
 more than 5,000 steps of a range, an hour a step for longer than a hundred and
 twenty days or anything finer, is fitted into bands again.
 
+A series holds one value a storage step, so two rows of one series inside a
+step are one value, the last written. The container versions of one package
+are one series since 2.12.0, where each of their tags was one before, so
+Container tags published counts the versions of a package published within one
+step once: 26 of the 185 tagged versions here shared a day with another of
+their package, all older than the hundred and twenty days kept at an hour,
+and none shared an hour (2026-12-14).
+
 A chart or a bar chart that names its busiest series and folds the rest into
 one called other does the same here as in the SQL dashboards: the busiest over
 the whole range are named, and other is every series less those, point by
@@ -181,9 +189,21 @@ single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
 writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
 quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
 `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` and
-`gh_notification`; `run_id` on a run, a job or an artifact, `suite_id` on a
-rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
-always had.
+`gh_notification`, nor do the ids 2.12.0 adds: the account id beside each
+login it made a field, `party_id` on `gh_sponsors_activity`, `repo_id` on
+`gh_agent_task` and `app_id` on `gh_org_installation`; `run_id` on a run, a job
+or an artifact, `suite_id` on a rule suite, `actor_id` on a rule suite and a
+ruleset version, and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths
+they always had.
+
+A reshape, tags a release made fields, is not applied here either, and
+nothing needs it: Graphite keeps the old shape of every reshape, each such tag
+put back from its field on the way to it, so its paths, and the history every
+panel reads at their depth, stay as they were. The defect a reshape fixes stays
+with them: since 2.12.0 every login of another account is a field, and here a
+renamed stargazer, author, reviewer or actor still writes a second path. The
+ids 2.12.0 writes beside the logins, and a review's `review_id` and a fork's
+`fork_id`, get no path.
 
 A prune, rows a release no longer writes removed where the store holds the row
 that replaces each, cannot be applied here: whisper deletes no point, so those
@@ -193,6 +213,13 @@ Nor can a renamed repository's doubles be removed: the old name's points stay
 in its own series, and removing its directory by hand would also remove the
 history only that name holds: [what a renamed repository
 leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
+A reshape, tags a release made fields, is not applied here: Graphite keeps the
+old shape of every reshape (see [what a reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)). The
+sink is handed each old tag back from the field it became, so a path keeps its
+depth and every panel its history. What a reshape fixes stays here: an item
+whose old tag changed is a second path, as before.
 
 ## Where to go next
 

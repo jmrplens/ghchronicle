@@ -2,12 +2,13 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,8 +18,8 @@ import (
 )
 
 // audienceRequests counts, over one slice of the fake's log, the REST reads of
-// the star and fork lists and the GraphQL batches that replace them.
-func audienceRequests(requests []fakegh.Request) (stargazers, forks, batches int) {
+// the star and fork lists and the GraphQL batches of each family.
+func audienceRequests(requests []fakegh.Request) (stargazers, forks, starBatches, forkBatches int) {
 	for _, req := range requests {
 		switch {
 		case strings.HasSuffix(req.Path, "/stargazers"):
@@ -26,29 +27,34 @@ func audienceRequests(requests []fakegh.Request) (stargazers, forks, batches int
 		case strings.HasSuffix(req.Path, "/forks"):
 			forks++
 		case strings.Contains(req.GraphQL, "fragment audience on Repository"):
-			batches++
+			if strings.Contains(req.GraphQL, "stargazers(") {
+				starBatches++
+			}
+			if strings.Contains(req.GraphQL, "forks(") {
+				forkBatches++
+			}
 		}
 	}
-	return stargazers, forks, batches
+	return stargazers, forks, starBatches, forkBatches
 }
 
-// TestStarsAndForksAreBatchedOnceWalked runs the two families three times in
-// one process: the first sweep walks both lists through REST, page by page,
-// because the repository has never been seen and the install is fresh; the
-// next ordinary sweep asks GraphQL for the newest hundred of each in one
-// batch and reads no REST list at all; a backfill walks REST again.
-func TestStarsAndForksAreBatchedOnceWalked(t *testing.T) {
+// TestStarsAreBatchedOnceWalkedAndEveryForkListIsRead runs the two families
+// three times in one process. Stars: the first sweep walks the list through
+// REST, page by page, because the repository has never been seen; the next
+// ordinary sweep asks GraphQL for the newest hundred in one batch and reads
+// no REST list; a backfill walks REST again. Forks: every pass asks the batch
+// for GraphQL's list and reads the REST list beside it, conditionally, since
+// only the two together say which forks GitHub counts.
+func TestStarsAreBatchedOnceWalkedAndEveryForkListIsRead(t *testing.T) {
 	t.Parallel()
 	r, fake, log := fakeRunner(t)
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatalf("Once: %v\n%s", err, log)
 	}
-	stargazers, forks, batches := audienceRequests(fake.Requests())
-	if stargazers == 0 || forks == 0 {
-		t.Fatalf("the first sweep read the stargazers %d times and the forks %d, want both walked", stargazers, forks)
-	}
-	if batches != 0 {
-		t.Errorf("the first sweep sent %d batches for lists it had not walked yet", batches)
+	stargazers, forks, starBatches, forkBatches := audienceRequests(fake.Requests())
+	if stargazers == 0 || forks != 1 || starBatches != 0 || forkBatches != 1 {
+		t.Fatalf("the first sweep read the stargazers %d times, the forks %d and sent %d star and %d fork batches, "+
+			"want the stars walked and one of each for the forks", stargazers, forks, starBatches, forkBatches)
 	}
 
 	// Only stars and forks are due again: everything else was marked a
@@ -61,12 +67,10 @@ func TestStarsAndForksAreBatchedOnceWalked(t *testing.T) {
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatalf("second Once: %v\n%s", err, log)
 	}
-	stargazers, forks, batches = audienceRequests(fake.Requests()[before:])
-	if stargazers != 0 || forks != 0 {
-		t.Errorf("an ordinary sweep read the stargazers %d times and the forks %d through REST, want the batch", stargazers, forks)
-	}
-	if batches != 2 {
-		t.Errorf("an ordinary sweep sent %d batches, want one per family", batches)
+	stargazers, forks, starBatches, forkBatches = audienceRequests(fake.Requests()[before:])
+	if stargazers != 0 || starBatches != 1 || forks != 1 || forkBatches != 1 {
+		t.Errorf("an ordinary sweep read the stargazers %d times and the forks %d, and sent %d star and %d fork batches, "+
+			"want the star batch, and the fork list beside the fork batch", stargazers, forks, starBatches, forkBatches)
 	}
 	if strings.Contains(log.String(), "batched collector failed") {
 		t.Errorf("the batch failed:\n%s", log)
@@ -81,37 +85,164 @@ func TestStarsAndForksAreBatchedOnceWalked(t *testing.T) {
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatalf("backfill Once: %v\n%s", err, log)
 	}
-	stargazers, forks, batches = audienceRequests(fake.Requests()[before:])
-	if stargazers == 0 || forks == 0 || batches != 0 {
-		t.Errorf("a backfill read the stargazers %d times, the forks %d and sent %d batches, want REST only", stargazers, forks, batches)
+	stargazers, forks, starBatches, forkBatches = audienceRequests(fake.Requests()[before:])
+	if stargazers == 0 || starBatches != 0 || forks != 1 || forkBatches != 1 {
+		t.Errorf("a backfill read the stargazers %d times and the forks %d, and sent %d star and %d fork batches, "+
+			"want the stars walked and the forks read as ever", stargazers, forks, starBatches, forkBatches)
 	}
 }
 
-// audienceRunner is a runner over handler with only the forks family enabled,
-// past its first sweep and with its one repository already seen, which is the
-// state in which the batch serves the family.
-func audienceRunner(t *testing.T, handler http.HandlerFunc) *Runner {
+// forkGitHub answers the forks family of the repositories of owner o: the
+// batch with the forks GraphQL lists of each, or a 500 when batchFails, and
+// each REST list with the forks REST lists of it. Every request is counted by
+// path, and the batch's query text kept. restStatus, when set, is what every
+// REST list answers instead.
+type forkGitHub struct {
+	graphQL    map[string][]string
+	rest       map[string][]string
+	batchFails bool
+	restStatus int
+
+	mu      sync.Mutex
+	asked   map[string]int
+	queries []string
+}
+
+// forkJSON is one fork of name, owned by its first path segment.
+func forkJSON(name string, graphQL bool) string {
+	owner, _, _ := strings.Cut(name, "/")
+	if graphQL {
+		return fmt.Sprintf(`{"nameWithOwner":%q,"createdAt":"2025-02-10T10:00:00Z","pushedAt":"2025-02-20T10:00:00Z",`+
+			`"stargazerCount":1,"url":"https://github.com/%s","owner":{"login":%q}}`, name, name, owner)
+	}
+	return fmt.Sprintf(`{"full_name":%q,"created_at":"2025-02-10T10:00:00Z","pushed_at":"2025-02-20T10:00:00Z",`+
+		`"stargazers_count":1,"html_url":"https://github.com/%s","owner":{"login":%q}}`, name, name, owner)
+}
+
+func (g *forkGitHub) handler(w http.ResponseWriter, req *http.Request) {
+	g.mu.Lock()
+	if g.asked == nil {
+		g.asked = map[string]int{}
+	}
+	g.asked[req.URL.Path]++
+	g.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if req.URL.Path == "/graphql" {
+		if g.batchFails {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		var body struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		g.mu.Lock()
+		g.queries = append(g.queries, body.Query)
+		g.mu.Unlock()
+		var aliases []string
+		for i := 0; ; i++ {
+			at := strings.Index(body.Query, fmt.Sprintf("r%d: repository(owner: ", i))
+			if at < 0 {
+				break
+			}
+			var owner, name string
+			_, _ = fmt.Sscanf(body.Query[at:], "r%d: repository(owner: %q, name: %q)", new(int), &owner, &name)
+			var nodes []string
+			for _, f := range g.graphQL[owner+"/"+name] {
+				nodes = append(nodes, forkJSON(f, true))
+			}
+			aliases = append(aliases, fmt.Sprintf(`"r%d":{"forks":{"totalCount":%d,"nodes":[%s]}}`,
+				i, len(nodes), strings.Join(nodes, ",")))
+		}
+		_, _ = fmt.Fprintf(w, `{"data":{%s}}`, strings.Join(aliases, ","))
+		return
+	}
+	if full, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/repos/"), "/forks"); ok {
+		if g.restStatus != 0 {
+			http.Error(w, `{"message":"refused"}`, g.restStatus)
+			return
+		}
+		var rows []string
+		for _, f := range g.rest[full] {
+			rows = append(rows, forkJSON(f, false))
+		}
+		_, _ = fmt.Fprintf(w, "[%s]", strings.Join(rows, ","))
+		return
+	}
+	_, _ = w.Write([]byte("[]"))
+}
+
+// forksRunner is a runner over g with only the forks family enabled, marked a
+// moment ago, and the repositories given.
+func forksRunner(t *testing.T, g *forkGitHub, repos ...collect.Repo) *Runner {
 	t.Helper()
-	r := sweepRunner(t, handler)
+	r := sweepRunner(t, g.handler)
 	r.Cfg.Every = everyOnly("forks")
 	if err := r.Cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	r.State.LastRun["forks"] = time.Now().Add(-time.Hour)
-	r.State.FirstSaw["o/n"] = time.Now().Add(-time.Hour)
+	r.repos = repos
 	return r
 }
 
-// TestAForksBatchThatFailsLeavesTheFamilyUnmarked: once a repository has been
-// walked, the batch is the whole of the forks family for it, and a sweep
-// whose batch failed collected nothing. Marking the family would hide that
-// until its next cadence, half a day, the way a family that failed on every
-// repository would be hidden.
+// TestTheForksBatchAsksOnlyRepositoriesWithForksOrAMemory: a repository whose
+// listing counts no fork and of which nothing is remembered has nothing to
+// read, and on 2026-12-14 that was 65 of the 73 repositories collected. One
+// with forks remembered is asked, so that the deletion of its last fork is
+// seen.
+func TestTheForksBatchAsksOnlyRepositoriesWithForksOrAMemory(t *testing.T) {
+	t.Parallel()
+	g := &forkGitHub{
+		graphQL: map[string][]string{"o/a": {"alice/a"}},
+		rest:    map[string][]string{"o/a": {"alice/a"}, "o/c": nil},
+	}
+	r := forksRunner(t, g,
+		collect.Repo{ID: 1, Owner: "o", Name: "a", FullName: "o/a", Forks: 1},
+		collect.Repo{ID: 2, Owner: "o", Name: "b", FullName: "o/b"},
+		collect.Repo{ID: 3, Owner: "o", Name: "c", FullName: "o/c"},
+	)
+	r.State.ForkLists["3"] = collect.ForkList{Read: time.Now().Add(-time.Hour), Forks: []collect.ForkSeen{
+		{FullName: "carol/c", By: "carol", CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)},
+	}}
+	store := &kept{}
+	r.Sinks = []sink.Sink{store}
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.queries) != 1 || !strings.Contains(g.queries[0], `name: "a"`) ||
+		!strings.Contains(g.queries[0], `name: "c"`) || strings.Contains(g.queries[0], `name: "b"`) {
+		t.Errorf("the batch asked %q, want o/a and o/c and not o/b", g.queries)
+	}
+	if g.asked["/repos/o/b/forks"] != 0 || g.asked["/repos/o/a/forks"] != 1 || g.asked["/repos/o/c/forks"] != 1 {
+		t.Errorf("the REST lists asked: %v", g.asked)
+	}
+	// carol's fork, the last of o/c, is gone: written once as such.
+	rows := store.rows("gh_fork")
+	if len(rows) != 2 {
+		t.Fatalf("wrote %d fork rows, want alice's and carol's", len(rows))
+	}
+	for _, p := range rows {
+		if p.Fields["listed"] != (p.Fields["forked_by"] == "alice") {
+			t.Errorf("%s's fork is listed %v", p.Fields["forked_by"], p.Fields["listed"])
+		}
+	}
+	if _, marked := r.State.LastRun["forks"]; !marked {
+		t.Error("the family was not marked as run")
+	}
+}
+
+// TestAForksBatchThatFailsLeavesTheFamilyUnmarked: without the batch no
+// repository can say which of its forks GitHub counts, so none writes a row,
+// and a pass whose batch answered for none did nothing. Marking it would hide
+// that until the family's next cadence, half a day, the way a family that
+// failed on every repository would be hidden.
 func TestAForksBatchThatFailsLeavesTheFamilyUnmarked(t *testing.T) {
 	t.Parallel()
-	r := audienceRunner(t, func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
-	})
+	g := &forkGitHub{batchFails: true, rest: map[string][]string{"o/n": {"alice/n"}}}
+	r := forksRunner(t, g, collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1})
+	store := &kept{}
+	r.Sinks = []sink.Sink{store}
 	before := r.State.LastRun["forks"]
 	if err := r.repoFamilies(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
@@ -119,49 +250,150 @@ func TestAForksBatchThatFailsLeavesTheFamilyUnmarked(t *testing.T) {
 	if when := r.State.LastRun["forks"]; !when.Equal(before) {
 		t.Errorf("a sweep whose batch failed marked forks as run at %s", when)
 	}
-}
-
-// answerForksBatch answers the audience batch with one fork and the total
-// the caller names, and every REST request with an empty page, counting the
-// reads of the fork list.
-func answerForksBatch(total int, walked *atomic.Int32) http.HandlerFunc {
-	return func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if req.URL.Path == "/graphql" {
-			_, _ = fmt.Fprintf(w, `{"data":{"r0":{"forks":{"totalCount":%d,"nodes":[{"nameWithOwner":"a/n",`+
-				`"createdAt":"2025-02-10T10:00:00Z","pushedAt":"2025-02-20T10:00:00Z","stargazerCount":2,`+
-				`"url":"https://github.com/a/n","owner":{"login":"a"}}]}}}}`, total)
-			return
-		}
-		if strings.HasSuffix(req.URL.Path, "/forks") {
-			walked.Add(1)
-		}
-		_, _ = w.Write([]byte("[]"))
+	if n := store.measured("gh_fork"); n != 0 || g.asked["/repos/o/n/forks"] != 0 {
+		t.Errorf("a repository the batch did not answer for wrote %d rows and read its REST list %d times",
+			n, g.asked["/repos/o/n/forks"])
+	}
+	if _, kept := r.State.ForkLists["7"]; kept {
+		t.Error("a repository the batch did not answer for has a fork list on record")
 	}
 }
 
-// TestARepositoryWithMoreForksThanTheBatchReadsIsStillWalked: the batch reads
-// the newest hundred, and a fork row past them carries a star count and a
-// days_since_push the REST walk used to refresh on up to five hundred forks a
-// sweep. A repository the batch reports as holding more than its page is
-// walked the old way in the same sweep; one that fits is not.
-func TestARepositoryWithMoreForksThanTheBatchReadsIsStillWalked(t *testing.T) {
+// TestAGoneForkIsRememberedUntilEverySinkTookItsRow: the row that says a fork
+// is gone is written once, and only once it reached every sink does the state
+// file forget the fork: one a sink refused is written as gone again, a day of
+// refusals later too, when the family is marked as run whatever the sink
+// says, since forgotten then the fork would be counted in that store for good.
+func TestAGoneForkIsRememberedUntilEverySinkTookItsRow(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		total  int
-		walked int32
-	}{{total: 150, walked: 1}, {total: 2, walked: 0}} {
-		var walked atomic.Int32
-		r := audienceRunner(t, answerForksBatch(tc.total, &walked))
-		if err := r.repoFamilies(context.Background(), time.Now()); err != nil {
-			t.Fatal(err)
+	g := &forkGitHub{
+		graphQL: map[string][]string{"o/n": {"alice/n"}},
+		rest:    map[string][]string{"o/n": {"alice/n"}},
+	}
+	repo := collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1}
+	r := forksRunner(t, g, repo)
+	erin := collect.ForkSeen{FullName: "erin/n", By: "erin", CreatedAt: time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)}
+	r.State.ForkLists["7"] = collect.ForkList{Forks: []collect.ForkSeen{erin}}
+	remembers := func() bool {
+		return slices.ContainsFunc(r.State.ForkLists["7"].Forks, func(f collect.ForkSeen) bool { return f.FullName == "erin/n" })
+	}
+
+	r.Sinks = []sink.Sink{refusing{}}
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !remembers() {
+		t.Fatal("a fork whose gone row a sink refused was forgotten")
+	}
+	if !slices.ContainsFunc(r.State.ForkLists["7"].Forks, func(f collect.ForkSeen) bool { return f.FullName == "alice/n" }) {
+		t.Error("a fork the pass listed was not remembered at once")
+	}
+
+	// The sink has refused for more than a day: the family is marked as
+	// run, and the fork is still remembered.
+	r.State.LastRun["forks"+refusedSince] = time.Now().Add(-25 * time.Hour)
+	delete(r.State.LastRun, "forks"+refusedLast)
+	before := r.State.LastRun["forks"]
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !r.State.LastRun["forks"].After(before) {
+		t.Fatal("a family refused for a day was not marked as run, so this does not test the day")
+	}
+	if !remembers() {
+		t.Fatal("a fork whose gone row a sink refused for a day was forgotten")
+	}
+
+	// The store is back, and the wait a refusal sets is over.
+	store := &kept{}
+	r.Sinks = []sink.Sink{store}
+	r.State.LastRun["forks"] = time.Now().Add(-time.Hour)
+	delete(r.State.LastRun, "forks"+refusedLast)
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	gone := slices.DeleteFunc(store.rows("gh_fork"), func(p sink.Point) bool { return p.Fields["forked_by"] != "erin" })
+	if len(gone) != 1 || gone[0].Fields["listed"] != false || gone[0].Fields["forks"] != 0 {
+		t.Fatalf("erin's fork was written %v, want once as gone", gone)
+	}
+	if remembers() {
+		t.Error("a fork whose gone row every sink took is still remembered")
+	}
+}
+
+// TestAForkListReadInPartKeepsWhatWasRemembered: a REST list GitHub refused
+// to show, or one past the walk's bound, says nothing of the forks it does not
+// hold, so the forks remembered of it stay, and the repository is on record.
+func TestAForkListReadInPartKeepsWhatWasRemembered(t *testing.T) {
+	t.Parallel()
+	// The REST list answers 404, so it is never read to its end.
+	g := &forkGitHub{graphQL: map[string][]string{"o/n": {"alice/n"}}, restStatus: http.StatusNotFound}
+	r := forksRunner(t, g, collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1})
+	erin := collect.ForkSeen{FullName: "erin/n", By: "erin", CreatedAt: time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)}
+	r.State.ForkLists["7"] = collect.ForkList{Forks: []collect.ForkSeen{erin}}
+	store := &kept{}
+	r.Sinks = []sink.Sink{store}
+	if err := r.repoFamilies(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	list, ok := r.State.ForkLists["7"]
+	if !ok || list.Read.IsZero() || len(list.Forks) != 1 || list.Forks[0].FullName != "erin/n" {
+		t.Errorf("fork list after a list read in part = %+v, want erin still remembered and the read on record", list)
+	}
+	for _, p := range store.rows("gh_fork") {
+		if p.Tags["by"] == "erin" {
+			t.Errorf("a list read in part wrote erin's fork as %v", p.Fields)
 		}
-		if got := walked.Load(); got != tc.walked {
-			t.Errorf("with %d forks the REST list was read %d times, want %d", tc.total, got, tc.walked)
-		}
-		if _, marked := r.State.LastRun["forks"]; !marked {
-			t.Errorf("with %d forks the family was not marked as run", tc.total)
-		}
+	}
+}
+
+// TestTheForksFamilyIsDueWhileARepositoryLacksItsList: until a repository
+// with forks has its list on record, its rows carry no listed and the SQL
+// panels leave them out, so the family is due whatever its cadence, once a
+// process: a repository that keeps failing waits for the cadence like any.
+func TestTheForksFamilyIsDueWhileARepositoryLacksItsList(t *testing.T) {
+	t.Parallel()
+	g := &forkGitHub{graphQL: map[string][]string{"o/n": {"alice/n"}}, rest: map[string][]string{"o/n": {"alice/n"}}}
+	r := forksRunner(t, g, collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1})
+	now := time.Now()
+	r.State.LastRun["forks"] = now
+	every, _ := r.Cfg.Interval("forks")
+	if !r.due("forks", every, now) {
+		t.Fatal("a repository with forks and no list on record left the family waiting for its cadence")
+	}
+	if err := r.repoFamilies(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := r.State.ForkLists["7"]; !kept || r.due("forks", every, now) {
+		t.Errorf("after a pass the list is on record %v and the family due %v, want on record and not due", kept, r.due("forks", every, now))
+	}
+
+	// One the batch could not answer for is not asked again in the process.
+	g = &forkGitHub{batchFails: true}
+	r = forksRunner(t, g, collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n", Forks: 1})
+	r.State.LastRun["forks"] = now.Add(-2 * every)
+	if err := r.repoFamilies(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	r.State.LastRun["forks"] = now
+	if r.due("forks", every, now) {
+		t.Error("a repository the batch failed for keeps the family due on every tick")
+	}
+}
+
+// TestAForkListKeptUnderANameMovesToTheID: a list kept while the repository's
+// id was not known moves under the id once it is, so a rename after that does
+// not leave it behind.
+func TestAForkListKeptUnderANameMovesToTheID(t *testing.T) {
+	t.Parallel()
+	r := forksRunner(t, &forkGitHub{})
+	r.State.ForkLists["o/n"] = collect.ForkList{Forks: []collect.ForkSeen{{FullName: "erin/n", By: "erin"}}}
+	repo := collect.Repo{ID: 7, Owner: "o", Name: "n", FullName: "o/n"}
+	if !r.asksForks(repo) {
+		t.Fatal("a repository with forks remembered under its name is not asked")
+	}
+	if _, byName := r.State.ForkLists["o/n"]; byName || len(r.State.ForkLists["7"].Forks) != 1 {
+		t.Errorf("fork lists after the id was known: %v", r.State.ForkLists)
 	}
 }
 

@@ -131,7 +131,7 @@ La reserva se escala por cubo; ver [límites de la API](/ghchronicle/es/api/).
 state_file: /var/lib/ghchronicle/state.json
 ```
 
-Quince cosas, y borrar el fichero cuesta una distinta por cada una:
+Veintidós cosas, y borrar el fichero cuesta una distinta por cada una:
 
 - `last_run`, cuándo corrió cada familia por última vez. Sin él todas las
   familias vencen a la vez, así que la pasada siguiente es completa, salvo que
@@ -161,6 +161,11 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   final del historial, no tras uno que un error o un 403 o 404 de una página
   posterior cortó. Sin él ese historial se vuelve a leer entero, una página por cada
   treinta semanas de vida del repositorio.
+- `deployments_read`, cuándo se recorrió por última vez la lista de despliegues
+  de cada repositorio hasta el final con sus estados, escrito cuando todos los
+  sinks aceptaron las filas. Sin él cada lista se vuelve a recorrer entera, que
+  aquí fueron 46 puntos de GraphQL para 3.532 despliegues, donde una pasada lee
+  los cien más recientes de cada una.
 - `last_head`, el commit en que estaba cada repositorio cuando corrió el diff
   de dependencias. Sin él los cambios de dependencias del hueco se pierden: la
   pasada siguiente tiene la fotografía y no el diff.
@@ -170,8 +175,11 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   almacenes, con esa cabeza o con una anterior. Es como se nota un push, sea
   cual sea la fecha de sus commits, y como el siguiente push escribe solo los
   suyos. Sin él se vuelven a leer y a escribir una vez los últimos treinta días
-  de cada repositorio que tiene commits en ellos, y un commit cuya rama, autor o
-  firma haya cambiado desde que se escribió tiene una segunda fila. Un
+  de cada repositorio que tiene commits en ellos, y un commit cuya firma haya
+  cambiado desde que se escribió tiene una segunda fila, como la tiene uno cuya
+  rama o autor haya cambiado en un almacén aún con la forma anterior a 2.12.0
+  (Graphite e InfluxDB 2 para siempre, cualquier otro hasta que `-migrate -yes`
+  lo reforme). Un
   repositorio renombrado o transferido conserva su entrada, que sigue a su id
   (`repo_ids`, más abajo). Nada se anota hasta que todos los destinos aceptan las filas, así que
   mientras uno las rechace, un repositorio que no lo tiene se lee y se ofrece
@@ -188,6 +196,15 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   el buzón entero.
 - `last_event`, el evento más reciente que tenía el feed. Sin él vacío lee el
   feed entero.
+- `accepted_answers`, los ids de nodo de las respuestas aceptadas de la cuenta
+  en discusiones, tal como las nombró la última lectura completa de esa lista.
+  Cada una que una lectura completa posterior ya no nombra se pide por su id, y
+  se escribe con `answers` a 0 si se retiró su aceptación. No se registra nada
+  hasta que todos los destinos aceptan las filas, o hasta que un destino lleva
+  un día rechazándolas, que marca la familia diga lo que diga ese destino, como
+  hace con cada marca que una pasada retiene. Sin él una respuesta retirada
+  antes de la siguiente lectura completa, una vez más antigua que los cien
+  comentarios más recientes, sigue siendo respuesta en los almacenes.
 - `coauthored`, el recuento de Pair Extraordinaire que la familia
   `achievements` ha dado por cerrado, el último día UTC que cubre, la versión de
   la regla con la que se contó y el día en que se recorrió entero el historial
@@ -221,7 +238,7 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   cada repositorio, incluidos los archivados que se dejan aparte. Una pasada que
   lista un id con otro nombre sabe que es un renombrado o una transferencia, no
   un repositorio nuevo, y lleva al nombre nuevo cada marca de arriba que se
-  guarda por nombre (`first_saw`, `history_read`, `last_head`, `commit_head`,
+  guarda por nombre (`first_saw`, `history_read`, `deployments_read`, `last_head`, `commit_head`,
   la lectura del día de `last_full` y `open_alerts`), conservando la que el
   nombre nuevo ya tenga, y lo dice:
   `repository renamed; -migrate removes the rows both names hold`. Sin él, un
@@ -234,6 +251,19 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   listado es lo que hace que una entrada de `exclude` que nombra el nombre
   antiguo siga excluyendo el repositorio, con un aviso que nombra los dos. Sin
   él esa entrada deja de excluirlo.
+- `account_ids`, el id de GitHub de la cuenta configurada y de cada
+  organización configurada, con el que el arranque de cada proceso compara la
+  respuesta de GitHub (ver [`targets`](/ghchronicle/es/configuration/targets/)).
+  Sin él un login que GitHub renombró entretanto impide arrancar en vez de
+  seguirse, y uno que GitHub dio a otra cuenta no se detecta.
+- `accounts_seen`, cada otra cuenta que una fila nombró en un campo de login,
+  por su id, con su login y el día en que se vio por última vez, olvidada tras
+  180 días sin verse. Es lo que dice que esa cuenta se renombró. Sin él solo se
+  pierde el aviso de un renombrado, hasta que la cuenta se ve dos veces.
+- `account_renames`, cada renombrado de la cuenta configurada o de una
+  organización configurada que encontró el arranque, por el que `-migrate`
+  quita las filas duplicadas del login antiguo. Sin él las filas que tienen los
+  dos logins se quedan hasta quitarlas a mano.
 - `held_runs`, las ejecuciones de workflow que esperan aprobación, por el id de
   su repositorio, cada una con cuándo se creó. Una ejecución se retiene en
   cuanto una pasada la encuentra esperando, y se suelta cuando todos los
@@ -247,6 +277,19 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   mientras el fichero no está, una vez fuera de la página más nueva de su
   listado, no se vuelve a preguntar y no recibe fila: el listado diario de las
   ejecuciones que esperan vuelve a retener solo las que siguen esperando.
+- `fork_lists`, los forks de cada repositorio tal como los escribió la última
+  pasada que leyó su lista de forks hasta el final, por el id del repositorio,
+  para que un fork que una lectura entera posterior ya no encuentra se escriba
+  una vez como desaparecido. Sin él un fork borrado mientras el fichero no está
+  nunca se escribe como desaparecido, y los paneles de forks lo siguen
+  contando.
+- `package_tags`, cada versión de contenedor que una pasada escribió con un
+  tag que una persona puede nombrar, por paquete, con cuándo se publicó, y el
+  repositorio que nombra el paquete. Una versión se recuerda en cuanto una
+  pasada la escribe con tag, y se olvida cuando todos los destinos aceptaron su
+  fila con `tag_count` 0, escrita cuando se fueron todos sus tags o GitHub la
+  borró, sola o con su paquete. Sin él esa versión conserva en su fila los tags que llevaba, y
+  `tagged_versions` cuenta solo lo que leyó la pasada.
 - `stores`, para cada almacén en el que escribe una ejecución, adónde apunta,
   la versión que escribió en él primero, la que lo hizo por última vez, las
   [migraciones](/ghchronicle/es/install/upgrading/#migraciones) que se le han
@@ -258,7 +301,7 @@ Quince cosas, y borrar el fichero cuesta una distinta por cada una:
   así que nada vuelve a leer su historial hasta que lo haga un
   `-backfill -families` de las familias que nombraba la relectura.
 
-Siete de las quince cuestan solo cuota, porque lo que se vuelve a recoger se
+Ocho de las veintidós cuestan solo cuota, porque lo que se vuelve a recoger se
 indexa por medida, etiquetas y marca de tiempo y sobrescribe lo que ya está
 guardado. `last_head` pierde algo: los cambios de dependencias entre la cabeza
 que tenía y la siguiente se leen de un rango que nadie puede nombrar una vez que
@@ -270,7 +313,16 @@ nunca. Y
 de todos los listados antes de que una lectura la vuelva a guardar, y su fila
 dice abierta para siempre. También `held_runs`: una ejecución que dejó de
 esperar mientras el fichero no estaba, o un fallo que aún esperaba su listado
-de jobs, no tiene fila una vez fuera de la página más nueva. `repo_ids` y `renames`
+de jobs, no tiene fila una vez fuera de la página más nueva. También
+`fork_lists` y `package_tags`: un fork borrado mientras el fichero no está nunca
+se escribe como desaparecido, y una versión de contenedor de la que se fueron
+todos sus tags los conserva en su fila. También `accepted_answers`: una
+respuesta cuya aceptación se retira mientras el fichero no está, una vez más
+antigua que los cien comentarios más recientes, sigue siendo respuesta en los
+almacenes. También las marcas de las cuentas: sin `account_ids` no se detecta
+un login que GitHub dio a otra cuenta, sin `accounts_seen` no se avisa del
+renombrado de otra cuenta, y sin `account_renames` se quedan las filas que
+tienen los dos logins de la cuenta. `repo_ids` y `renames`
 cuestan lo que costaba un renombrado antes de guardarse: un repositorio
 renombrado mientras el fichero no está se lee como uno nuevo con su nombre
 nuevo, sus marcas se quedan con el antiguo, y una entrada de `exclude` que nombra
@@ -290,7 +342,7 @@ registró de los almacenes desde que ella lo leyó, así que dos ejecuciones que
 se solapan, un `-once` de cron a la vez que un `-migrate -yes`, no deshacen
 cada una los registros de los almacenes de la otra.
 
-Una pasada con `-card-only` no escribe ninguna de las quince. Sus puntos llegan a
+Una pasada con `-card-only` no escribe ninguna de las veintidós. Sus puntos llegan a
 [la tarjeta](/ghchronicle/es/card/) y a ningún almacén, así que una marca suya
 haría que la siguiente recogida se saltara una familia, o estrechara una
 lectura, cuyos datos fueron a parar a una imagen y a ningún otro sitio. El
@@ -322,7 +374,7 @@ una ruta persistente:
 
 Junto a `state_file`, como `<nombre>-cache.bin`, está lo que una pasada aprendió
 de GitHub y que abarata la siguiente. No hay nada que configurar: su sitio es el
-del fichero de estado. Guarda cinco cosas:
+del fichero de estado. Guarda seis cosas:
 
 - la [caché condicional](/ghchronicle/es/api/#los-etags-y-por-qué-un-304-es-gratis):
   cada respuesta pedida dentro del doble de la cadencia más larga que corre la
@@ -341,7 +393,11 @@ del fichero de estado. Guarda cinco cosas:
 - los [rechazos](/ghchronicle/es/api/#un-rechazo-también-se-recuerda), cada uno
   hasta el final de su propio día;
 - los tamaños de página que la familia `totals` dio a la consulta de pull
-  requests.
+  requests;
+- los repositorios cuya última respuesta dijo que nunca han desplegado, a los
+  que la familia `deployments` pregunta sin sus estados, cinco por punto en
+  lugar de un punto cada uno; si se pierden, a cada uno de ellos se le
+  pregunta una vez con sus estados, a un punto cada uno.
 
 Las cuatro primeras vivían antes en el proceso, y cada reinicio las volvía a
 pagar.

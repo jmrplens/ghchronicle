@@ -1,0 +1,19 @@
+{
+  "login": "octocat",
+  "id": 583231,
+  "type": "User",
+  "html_url": "https://github.com/octocat",
+  "public_repos": 42,
+  "public_gists": 8,
+  "followers": 1200,
+  "following": 9,
+  "created_at": "2011-01-25T18:44:36Z",
+  "updated_at": "2026-09-01T10:00:00Z",
+  "private_gists": 1,
+  "total_private_repos": 19,
+  "owned_private_repos": 18,
+  "disk_usage": 3741012,
+  "collaborators": 1,
+  "two_factor_authentication": true,
+  "plan": {"name": "pro", "space": 976562499, "collaborators": 0, "private_repos": 9999}
+}

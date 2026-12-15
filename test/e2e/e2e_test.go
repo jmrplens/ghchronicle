@@ -9,6 +9,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -17,6 +18,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -237,15 +239,19 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertEveryFamilyIsRepresented(t, points)
 	assertOneShapeNamesEveryRepository(t, points)
 	assertTheForkWasFiltered(t, points)
+	assertTheForksSayWhichGitHubCounts(t, points)
 	assertDatingRulesSurvived(t, points)
 	assertStarDaysWereWritten(t, points, time.Now())
 	assertOneValuePerIdentity(t, points, "gh_contribution_day")
 	assertAcceptedAnswersWereRead(t, points)
 	assertAICreditsWereReadByModel(t, points)
+	assertPremiumRequestsAndBudgetsWereRead(t, points)
 	assertCacheRowsAddUpToTheTotals(t, points)
 	assertOutboundSaysWhereTheWorkWent(t, points)
 	assertEachItemElsewhereIsInItsOwnState(t, points)
 	assertDiscussionsSayWhetherTheyTakeAnAnswer(t, points)
+	assertNoSecretLeftGitHub(t, points, gh.Requests(), filepath.Join(dir, "points.jsonl"), filepath.Join(dir, "state-cache.bin"))
+	assertActionsPoliciesAreRulesets(t, points)
 	assertAchievementProgressAgreesWithThePage(t, points, out)
 	assertStateRecordsTheSweep(t, readState(t, filepath.Join(dir, "state.json")))
 
@@ -306,6 +312,7 @@ func TestTheSecondSweepIsPricedByTheCache(t *testing.T) {
 	}
 	assertRepeatsWereRevalidated(t, first, second)
 	assertNothingMovedWasLeftUnread(t, second, p.Output())
+	assertTheDeploymentListsWereWalkedOnce(t, first, second)
 	core1, gql1 := sweepCost(first)
 	core2, gql2 := sweepCost(second)
 	t.Logf("first sweep: %d core, %d graphql; second sweep: %d core, %d graphql", core1, gql1, core2, gql2)
@@ -336,6 +343,36 @@ func assertNothingMovedWasLeftUnread(t *testing.T, sweep []fakegh.Request, outpu
 	}
 	if !strings.Contains(output, "repositories left unread") {
 		t.Errorf("the second sweep did not say what it left unread:\n%s", output)
+	}
+}
+
+// assertTheDeploymentListsWereWalkedOnce holds the deployments family to its
+// one whole walk: the first sweep asks each list with its statuses and follows
+// its cursor to the end, since no store holds its deployments' statuses yet,
+// and the sweep after it, every row taken, reads the newest page alone.
+func assertTheDeploymentListsWereWalkedOnce(t *testing.T, first, second []fakegh.Request) {
+	t.Helper()
+	paged := func(sweep []fakegh.Request) (pages, statuses int) {
+		for _, req := range sweep {
+			if !strings.Contains(req.GraphQL, "deployments(") {
+				continue
+			}
+			if strings.Contains(req.GraphQL, `after: "deploy-cursor-1"`) {
+				pages++
+			}
+			if strings.Contains(req.GraphQL, "statuses(last: 10)") {
+				statuses++
+			}
+		}
+		return pages, statuses
+	}
+	pages1, statuses1 := paged(first)
+	pages2, _ := paged(second)
+	if pages1 == 0 || statuses1 == 0 {
+		t.Errorf("the first sweep followed %d deployment cursors in %d queries with statuses, want the whole list walked with them", pages1, statuses1)
+	}
+	if pages2 != 0 {
+		t.Errorf("the second sweep followed %d deployment cursors, want the newest page alone once the list was read", pages2)
 	}
 }
 
@@ -764,6 +801,48 @@ func assertAICreditsWereReadByModel(t *testing.T, points []point) {
 	}
 }
 
+// assertPremiumRequestsAndBudgetsWereRead: the day the bill charged premium
+// requests on is read again from the premium request report, into a row of
+// that day per model and a measurement of its own, for the account and for the
+// organization, and the organization's budgets are a snapshot of today.
+func assertPremiumRequestsAndBudgetsWereRead(t *testing.T, points []point) {
+	t.Helper()
+	var day string
+	for _, p := range points {
+		if p.Measurement == "gh_billing_usage" && p.Tags["sku"] == "Copilot Premium Request" {
+			day = p.Time
+		}
+	}
+	models := map[string]bool{}
+	org, budgets := 0, 0
+	for _, p := range points {
+		switch p.Measurement {
+		case "gh_premium_request_usage":
+			models[p.Tags["model"]] = true
+			if p.Time != day {
+				t.Errorf("%s dated %s, want the bill's premium request day %s", p.Tags["model"], p.Time, day)
+			}
+			if _, has := p.Fields["token_input"]; has {
+				t.Errorf("a premium request line counts no tokens, and wrote %v", p.Fields)
+			}
+		case "gh_org_premium_request_usage":
+			org++
+			if p.Tags["org"] != fakegh.Org {
+				t.Errorf("an organization's premium requests name %v", p.Tags)
+			}
+		case "gh_org_budget":
+			budgets++
+			if p.Tags["org"] != fakegh.Org || p.Tags["budget"] == "" || p.Tags["product"] == "" {
+				t.Errorf("a budget names %v", p.Tags)
+			}
+		}
+	}
+	if len(models) != 2 || org != 1 || budgets != 2 {
+		t.Errorf("got premium request rows for %d models, %d of the organization's and %d budgets, want 2, 1 and 2",
+			len(models), org, budgets)
+	}
+}
+
 // assertAcceptedAnswersWereRead: the accepted answers are a walk of their own
 // beside the newest page of discussion comments. The fake's answers hold one
 // comment older than that page, which reaches the sink only through them,
@@ -848,6 +927,10 @@ func assertEachItemElsewhereIsInItsOwnState(t *testing.T, points []point) {
 		"someone/else#124":  "pull_request closed",
 		"another/project#9": "issue open",
 		"another/project#7": "issue closed",
+		// The account's discussions are a list of its own, not a search,
+		// and the one in its own repository is gh_discussion's.
+		"another/project#15": "discussion open",
+		"another/project#14": "discussion closed",
 	}
 	got := map[string][]string{}
 	for _, p := range points {
@@ -897,6 +980,40 @@ func assertDiscussionsSayWhetherTheyTakeAnAnswer(t *testing.T, points []point) {
 		if !seen[category] {
 			t.Errorf("no discussion in %q was written, so whether it takes an answer was not asked", category)
 		}
+	}
+}
+
+// assertActionsPoliciesAreRulesets holds the rulesets family to writing the
+// Actions policy the fake serves as a ruleset of target actions beside the
+// branch ruleset the repo family writes, and its rule with the events it
+// allows: the listing of rulesets refuses that target, so nothing else would.
+func assertActionsPoliciesAreRulesets(t *testing.T, points []point) {
+	t.Helper()
+	targets := map[string]bool{}
+	var policy, rule *point
+	for i := range points {
+		p := &points[i]
+		switch {
+		case p.Measurement == "gh_ruleset":
+			targets[p.Tags["target"]] = true
+			if p.Tags["target"] == "actions" {
+				policy = p
+			}
+		case p.Measurement == "gh_ruleset_rule" && p.Tags["rule"] == "restrict_action_events":
+			rule = p
+		}
+	}
+	if policy == nil || !targets["branch"] {
+		t.Fatalf("gh_ruleset targets written: %v, want the branch ruleset and the Actions policy", targets)
+	}
+	if policy.Fields["source_type"] != "Repository" || policy.Tags["enforcement"] != "active" {
+		t.Errorf("the Actions policy row is %v %v", policy.Tags, policy.Fields)
+	}
+	if rule == nil {
+		t.Fatal("no gh_ruleset_rule of the Actions policy was written")
+	}
+	if got := rule.Fields["allowed_events"]; got != "pull_request_target workflow_dispatch issues" {
+		t.Errorf("allowed_events = %v", got)
 	}
 }
 
@@ -1180,4 +1297,84 @@ func truncate(b []byte) string {
 		return string(b[:2000]) + "..."
 	}
 	return string(b)
+}
+
+// cacheContents is the cache file inside its gzip stream: the gob messages
+// keep each answer's body as raw bytes, so a value in a body can be looked
+// for there as it is.
+func cacheContents(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("cache file not written: %v", err)
+	}
+	_, stream, found := bytes.Cut(raw, []byte("\n"))
+	if !found {
+		t.Fatalf("the cache file %s has no magic line", path)
+	}
+	z, err := gzip.NewReader(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatalf("the cache file %s is not gzip after its magic: %v", path, err)
+	}
+	out, err := io.ReadAll(z)
+	if err != nil {
+		t.Fatalf("the cache file %s: %v", path, err)
+	}
+	return out
+}
+
+// assertNoSecretLeftGitHub holds the secret scanning alerts to what reaches a
+// store: every list request hid the secret, which the fake sends otherwise,
+// neither the points file nor the cache file holds it or where the alert was
+// found, and both alerts were written, the one in two places counted from
+// its locations.
+func assertNoSecretLeftGitHub(t *testing.T, points []point, reqs []recorded, file, cache string) {
+	t.Helper()
+	asked := 0
+	for _, r := range reqs {
+		if !strings.HasSuffix(r.Path, "/secret-scanning/alerts") {
+			continue
+		}
+		asked++
+		if q, err := url.ParseQuery(r.Query); err != nil || q.Get("hide_secret") != "true" {
+			t.Errorf("%s?%s asked without hide_secret=true", r.Path, r.Query)
+		}
+	}
+	if asked == 0 {
+		t.Error("no secret scanning list was asked")
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The cache file keeps each answer with an ETag as the value it was
+	// decoded into, and the Action keeps the file in the repository's
+	// Actions cache, so it is held to the same as a store.
+	kept := cacheContents(t, cache)
+	if !bytes.Contains(kept, []byte("/secret-scanning/alerts?")) {
+		t.Error("the cache file keeps no secret scanning list, so it proves nothing about one")
+	}
+	for _, leak := range []string{fakegh.Secret, ".env.example", "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", "0d1c2b3a4f5e6d7c8b9a"} {
+		if bytes.Contains(raw, []byte(leak)) {
+			t.Errorf("the points file holds %q, which no store may", leak)
+		}
+		if bytes.Contains(kept, []byte(leak)) {
+			t.Errorf("the cache file holds %q, which no store may", leak)
+		}
+	}
+	alerts := map[string]point{}
+	for _, p := range points {
+		if p.Measurement == "gh_secret_scanning_alert_item" && p.Tags["full_name"] == "octocat/hello-world" {
+			alerts[p.Tags["number"]] = p
+		}
+	}
+	if len(alerts) != 2 {
+		t.Fatalf("got %d secret scanning alerts of hello-world, want 2", len(alerts))
+	}
+	if n, _ := alerts["2"].Fields["locations"].(float64); n != 2 {
+		t.Errorf("alert 2 locations = %v, want the two of its list", alerts["2"].Fields["locations"])
+	}
+	if alerts["1"].Fields["alert_state"] != "resolved" || alerts["1"].Fields["resolution"] != "revoked" {
+		t.Errorf("alert 1 = %v", alerts["1"].Fields)
+	}
 }

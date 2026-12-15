@@ -182,20 +182,30 @@ func fieldOf(p Point, k string) string {
 	return fmt.Sprint(v)
 }
 
+// shortSHA is a commit's id as git abbreviates it, which names it well enough
+// in a line a reader scans, while the field keeps the whole id.
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
 // Every sentence that names a repository names it in full. `repo` is the short
 // name on every measurement now, and these four are about other people's
 // repositories more often than the account's own: "octocat starred go" says
 // nothing a reader can act on, and two owners can name a repository the same.
 var lokiEvents = map[string]lokiEvent{
 	"gh_star": {kind: "star", family: "stars", message: func(p Point) string {
-		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
+		return fmt.Sprintf("%s starred %s", fieldOf(p, "stargazer"), tagOf(p, "full_name"))
 	}},
 	"gh_star_given": {kind: "star_given", family: "outbound", message: func(p Point) string {
 		return fmt.Sprintf("%s starred %s", tagOf(p, "user"), tagOf(p, "full_name"))
 	}},
+	// A row with listed false says a fork is gone, which is no fork made.
 	"gh_fork": {kind: "fork", family: "forks", message: func(p Point) string {
-		return fmt.Sprintf("%s forked %s", tagOf(p, "by"), tagOf(p, "full_name"))
-	}},
+		return fmt.Sprintf("%s forked %s", fieldOf(p, "forked_by"), tagOf(p, "full_name"))
+	}, only: func(p Point) bool { return fieldOf(p, "listed") != "false" }},
 	// The publication, not gh_release. That row is stamped at the sweep
 	// because its download count moves, so rendered it pushed every release
 	// again on every repository pass, each line saying a release had happened
@@ -211,25 +221,47 @@ var lokiEvents = map[string]lokiEvent{
 		}
 		return fmt.Sprintf("published %s %s of %s", what, tagOf(p, "tag"), tagOf(p, "full_name"))
 	}},
-	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
-		return fmt.Sprintf("published %s:%s", tagOf(p, "package"), tagOf(p, "tag"))
+	// A tag moved to another commit is a line for each place it was set,
+	// which is what happened: v2, the Action's major tag, is a line per
+	// release.
+	"gh_tag": {kind: "tag", family: "branches", message: func(p Point) string {
+		return fmt.Sprintf("tag %s in %s at %s", tagOf(p, "tag"), tagOf(p, "full_name"), shortSHA(fieldOf(p, "commit")))
 	}},
+	// The installation, dated when it was made. The app is named by its
+	// slug, a field, and the line goes out only from the passes inside the
+	// stream's horizon, the orgs cadence plus MaxAge: an owner who renames the
+	// app within those hours gives the same instant a second line, which Loki
+	// keeps beside the first, and a rename after them changes nothing here,
+	// a cost against a stream keyed by a number nobody reads.
+	"gh_org_installation": {kind: "app_installed", family: "orgs", message: func(p Point) string {
+		return fmt.Sprintf("%s installed the GitHub App %s", tagOf(p, "org"), fieldOf(p, "app"))
+	}},
+	// The owner leads, the way a container image is named: an organization's
+	// package can share the account's name, and the stream's labels name
+	// neither. One line per version, every tag it carries, and none for a
+	// version written again because its tags all left it or it was deleted.
+	"gh_package_version": {kind: "package", family: "profile", message: func(p Point) string {
+		return fmt.Sprintf("published %s/%s:%s", tagOf(p, "user"), tagOf(p, "package"),
+			strings.ReplaceAll(fieldOf(p, "version_tags"), ",", ", "))
+	}, only: func(p Point) bool { return fieldOf(p, "tag_count") != "0" }},
 	"gh_pull_request": {kind: "pull_request", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("pull request %s#%s %s by %s, %s lines changed",
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(tagOf(p, "state")),
-			tagOf(p, "author"), fieldOf(p, "churn"))
+			fieldOf(p, "author_login"), fieldOf(p, "churn"))
 	}},
 	// The state is a field: a dismissal moves it after the review's own date.
 	"gh_pull_request_review": {kind: "review", family: "issues", message: func(p Point) string {
-		return fmt.Sprintf("%s reviewed %s#%s: %s", tagOf(p, "reviewer"),
+		return fmt.Sprintf("%s reviewed %s#%s: %s", fieldOf(p, "reviewer_login"),
 			tagOf(p, "full_name"), tagOf(p, "number"), strings.ToLower(fieldOf(p, "review_state")))
 	}},
 	"gh_issue": {kind: "issue", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("issue %s#%s %s by %s", tagOf(p, "full_name"),
-			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), tagOf(p, "author"))
+			tagOf(p, "number"), strings.ToLower(tagOf(p, "state")), fieldOf(p, "author_login"))
 	}},
+	// The author is a field: GitHub matches a commit's email to an account
+	// after the commit, so as a tag it made one commit two rows.
 	"gh_commit": {kind: "commit", family: "commits", message: func(p Point) string {
-		return fmt.Sprintf("%s %s: %s (+%s -%s)", tagOf(p, "sha"), tagOf(p, "author"),
+		return fmt.Sprintf("%s %s: %s (+%s -%s)", tagOf(p, "sha"), fieldOf(p, "commit_author"),
 			fieldOf(p, "headline"), fieldOf(p, "additions"), fieldOf(p, "deletions"))
 	}},
 	// The workflow tag is the file path now, not the human name, and the
@@ -255,11 +287,17 @@ var lokiEvents = map[string]lokiEvent{
 	}, unsaid: []string{"jobless"}},
 	"gh_repo_activity": {kind: "repo_activity", family: "activity", message: func(p Point) string {
 		return fmt.Sprintf("%s %s on %s by %s", tagOf(p, "activity"), fieldOf(p, "ref_name"),
-			tagOf(p, "full_name"), tagOf(p, "actor"))
+			tagOf(p, "full_name"), fieldOf(p, "actor_login"))
 	}},
 	"gh_dependabot_alert_item": {kind: "alert", family: "security", message: func(p Point) string {
 		return fmt.Sprintf("%s alert on %s in %s (%s), state %s", fieldOf(p, "alert_severity"),
 			tagOf(p, "package"), tagOf(p, "full_name"), tagOf(p, "ecosystem"), fieldOf(p, "alert_state"))
+	}},
+	// Named by what leaked and never by where: the line carries every tag
+	// and field of the row, none of which is the secret or its location.
+	"gh_secret_scanning_alert_item": {kind: "secret_alert", family: "security", message: func(p Point) string {
+		return fmt.Sprintf("%s secret alert in %s, state %s, validity %s", fieldOf(p, "secret_name"),
+			tagOf(p, "full_name"), fieldOf(p, "alert_state"), fieldOf(p, "validity"))
 	}},
 	// An advisory is an event when it is published or closed. The rows of
 	// one still in triage or a draft are a daily snapshot, the same row
@@ -328,7 +366,7 @@ var lokiEvents = map[string]lokiEvent{
 	// time rather than at the moment the line describes.
 	"gh_review_thread": {kind: "review_thread", family: "issues", message: func(p Point) string {
 		return fmt.Sprintf("%s opened a thread on %s#%s (%s), %s comments",
-			tagOf(p, "author"), tagOf(p, "full_name"), tagOf(p, "number"),
+			fieldOf(p, "author_login"), tagOf(p, "full_name"), tagOf(p, "number"),
 			fieldOf(p, "path"), fieldOf(p, "comments"))
 	}},
 	// The moment a protection changed, which is the one thing gh_ruleset's
@@ -349,7 +387,7 @@ var lokiEvents = map[string]lokiEvent{
 		if rules == "" {
 			rules = "the rules"
 		}
-		return fmt.Sprintf("%s %s %s pushing %s of %s", tagOf(p, "actor"), verb, rules,
+		return fmt.Sprintf("%s %s %s pushing %s of %s", fieldOf(p, "actor_login"), verb, rules,
 			fieldOf(p, "ref"), tagOf(p, "full_name"))
 	}},
 }
@@ -363,15 +401,17 @@ type contributionState struct {
 
 // contributionPredicates is what can truthfully be said about an item the
 // account opened in someone else's repository and that has since closed, by
-// the combinations the three closed outbound searches produce. The account
-// opened the item, and that is all the row says it did: who merged or closed
-// it is not in the row, and in someone else's repository it is usually a
-// maintainer, so those are said of the item and not put in the account's
-// name.
+// the combinations the three closed outbound searches and the account's
+// discussions produce. The account opened the item, and that is all the row
+// says it did: who merged or closed it is not in the row, and in someone
+// else's repository it is usually a maintainer, so those are said of the item
+// and not put in the account's name. A closed discussion's reason, resolved,
+// outdated or a duplicate, stays in the logfmt tail as state_reason.
 var contributionPredicates = map[contributionState]string{
 	{"pull_request", "merged", true}:  "was merged",
 	{"pull_request", "closed", false}: "was closed without merging",
 	{"issue", "closed", false}:        "was closed",
+	{"discussion", "closed", false}:   "was closed",
 }
 
 // contributionClosed is whether a row is its item's closing: its state names
@@ -452,6 +492,12 @@ var lokiNotEvents = map[string]string{
 		"re-emits every archived repository",
 	"gh_sponsorship": "a payment rather than something that happened in a repository, a " +
 		"handful a year, and every value a line would carry is already a gauge",
+	"gh_sponsors_activity": "a handful a year, as gh_sponsorship, and each value is a column " +
+		"of the Sponsorship activity table",
+	"gh_agent_task": "a few a year (seven from December 2025 to July 2026 on the account " +
+		"measured, none in the five months after) whose state moves after its row's date, " +
+		"which a line written once cannot follow, and the pull requests they open are already " +
+		"the copilot_work events of gh_issue_event",
 	"gh_rule_failure": "the push is rendered and names every rule it failed; a line per " +
 		"rule would repeat the push once for each, and the reason GitHub gives is a value " +
 		"the tables show beside the rule",

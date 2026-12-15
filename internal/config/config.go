@@ -636,7 +636,7 @@ var defaultEvery = map[string]family{
 	},
 	"repo": {
 		every: 1 * time.Hour, group: "repos",
-		why: "stars, forks, languages and topics move slowly, and a pass is three REST requests per repository, most of them a free 304, and two GraphQL points per ten repositories",
+		why: "stars, forks, languages and topics move slowly, and a pass is five REST requests per repository, most of them a free 304, and two GraphQL points per ten repositories",
 	},
 	"stars": {
 		every: 1 * time.Hour, group: "audience",
@@ -676,19 +676,19 @@ var defaultEvery = map[string]family{
 	},
 	"account": {
 		every: 1 * time.Hour, group: "account",
-		why: "the contribution calendar moves with every contribution and the profile's counts with every follow and star, and a pass is two GraphQL points and seven REST requests, of which only the profile is charged: GitHub all but never answered it with a 304, once in 48 conditional reads, and the six package listings answer one until a package changes",
+		why: "the contribution calendar moves with every contribution and the profile's counts with every follow and star, and a pass is two GraphQL points, one more for each further hundred commit days a repository has in the trailing year, and seven REST requests, of which only the profile is charged, read twice with a token of another account: GitHub all but never answered it with a 304, once in 48 conditional reads, and the six package listings answer one until a package changes",
 	},
 	"billing": {
 		every: 1 * time.Hour, group: "account",
-		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, and one more for each day of the two that the bill charged AI credits on, which answers 304 once that day stops moving",
+		why: "the month in progress moves while continuous integration runs: it had changed at every one of 46 six-hourly reads measured, and a pass is two requests, that month and the one before, of which only the first is charged, one more for each day of the two that the bill charged AI credits or premium requests on, which answers 304 once that day stops moving, and one per organization for its budgets, which answers 304 until one is edited",
 	},
 	"orgs": {
 		every: 1 * time.Hour, group: "account",
-		why: "members, teams, invitations and seats are edited by hand, and every part of an organization that has not moved answers 304 at no cost",
+		why: "members, teams, invitations, seats, apps, secrets and the Actions and security policy are edited by hand, and every part of an organization that has not moved answers 304 at no cost",
 	},
 	"profile": {
 		every: 12 * time.Hour, group: "account",
-		why: "packages, gists and social accounts, all of them edited by hand",
+		why: "the account's and its organizations' packages, gists, social accounts and Copilot agent tasks, all of them made or edited by hand",
 	},
 	"artifacts": {
 		every: 1 * time.Hour, group: "ci",
@@ -720,7 +720,7 @@ var defaultEvery = map[string]family{
 	},
 	"outbound": {
 		every: 1 * time.Hour, group: "account",
-		why: "stars given, work in other people's repositories and the answers accepted there, for about nine GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon",
+		why: "stars given, work in other people's repositories, the discussions opened there and the answers accepted there, for about ten GraphQL points a pass, so the hour costs nothing that shows and an answer accepted this afternoon is on the dashboard this afternoon",
 	},
 	"issueevents": {
 		every: 1 * time.Hour, group: "work",
@@ -732,7 +732,7 @@ var defaultEvery = map[string]family{
 	},
 	"keys": {
 		every: 24 * time.Hour, group: "account",
-		why: "an SSH or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed",
+		why: "an SSH, SSH signing or GPG key changes when somebody changes it, and what matters is its expiry date, not the hour it was noticed",
 	},
 	"deps": {
 		every: 0, group: "repos",
@@ -760,15 +760,15 @@ var defaultEvery = map[string]family{
 	},
 	"branches": {
 		every: 24 * time.Hour, group: "repos",
-		why: "branches are created and deleted all day, but the question the row answers is which are stale right now, which is a daily one",
+		why: "branches are created and deleted all day, but the question the row answers is which are stale right now, which is a daily one; the tags of each repository that is not a fork ride on the same query, at no extra point",
 	},
 	"inventory": {
 		every: 24 * time.Hour, group: "repos",
-		why: "four core requests per repository, for settings that change only when somebody changes them",
+		why: "five core requests per repository, one more per environment and one more for each repository with a Pages site, for settings that change only when somebody changes them; the environments' secrets and the Pages site answer a free 304 until they move",
 	},
 	"deployments": {
 		every: 30 * time.Minute, group: "ci",
-		why: "the surface a delivery dashboard reads, and the newest page is one GraphQL point per five repositories, which brought up to four new rows a pass measured, so the half hour costs little",
+		why: "the surface a delivery dashboard reads, and a pass is one GraphQL point per repository that has deployed, whose statuses ride along, and one per five that never have, which brought up to four new rows a pass measured, so the half hour costs little",
 	},
 	"policyfiles": {
 		every: 24 * time.Hour, group: "repos",
@@ -776,7 +776,7 @@ var defaultEvery = map[string]family{
 	},
 	"rulesets": {
 		every: 24 * time.Hour, group: "repos",
-		why: "a ruleset is edited a few times a year and every version keeps its own date, and a push that walked past a rule stays listed for a month, 17 in the month measured over 83 repositories; every request answers a free 304 until somebody edits a rule or walks past one, the first pass after a restart included, since the ETag cache is kept beside the state file",
+		why: "a ruleset is edited a few times a year and every version keeps its own date, and a push that walked past a rule stays listed for a month, 17 in the month measured over 83 repositories; every request answers a free 304 until somebody edits a rule or walks past one, the first pass after a restart included, since the ETag cache is kept beside the state file; and each repository's Actions policies, one more conditional request",
 	},
 }
 
@@ -794,7 +794,7 @@ var groupDescriptions = map[string]string{
 	"repos":     "what each repository is: metadata and releases, live branches, webhooks and environments, governance files, dependencies",
 	"work":      "the work done in them: pull requests, issues and their transitions, commits, discussions, labels and milestones",
 	"ci":        "continuous integration and deployment: runs, jobs, steps, artifacts, caches and deployments",
-	"security":  "Dependabot alerts and code scanning",
+	"security":  "Dependabot, code scanning and secret scanning alerts",
 	"feeds":     "the three feeds GitHub keeps only briefly: the event feed, notifications and each repository's log",
 	"collector": "what the collector has left to spend",
 }
@@ -1014,6 +1014,10 @@ func (c *Config) BackfillProgressFile() string {
 	return strings.TrimSuffix(c.StateFile, ".json") + "-progress.json"
 }
 
+// spoolSuffix ends the name of every spool a rewrite of InfluxDB 3 writes
+// beside the state file: gzipped line protocol.
+const spoolSuffix = ".lp.gz"
+
 // MoveFile is where a move of InfluxDB 3's rows to their own instants writes
 // every row of the measurement before it sets the table aside: beside the
 // state file, since the state file is what a run that resumes the move reads.
@@ -1022,7 +1026,7 @@ func (c *Config) MoveFile(measurement string) string {
 	if c.StateFile == "" {
 		return ""
 	}
-	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + ".lp.gz"
+	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + spoolSuffix
 }
 
 // RewriteFile is where InfluxDB 3 writes every row of the measurement it keeps
@@ -1034,7 +1038,19 @@ func (c *Config) RewriteFile(measurement string) string {
 	if c.StateFile == "" {
 		return ""
 	}
-	return strings.TrimSuffix(c.StateFile, ".json") + "-rewrite-" + measurement + ".lp.gz"
+	return strings.TrimSuffix(c.StateFile, ".json") + "-rewrite-" + measurement + spoolSuffix
+}
+
+// ReshapeFile is where InfluxDB 3 writes every row of the measurement, each
+// already in the shape a reshape gives it, before it sets the table aside:
+// beside the state file, as MoveFile and RewriteFile, and apart from both, so
+// that a spool a run left is resumed as the kind of rewrite that wrote it.
+// Empty when there is no state file, and InfluxDB 3 is then not reshaped.
+func (c *Config) ReshapeFile(measurement string) string {
+	if c.StateFile == "" {
+		return ""
+	}
+	return strings.TrimSuffix(c.StateFile, ".json") + "-reshape-" + measurement + spoolSuffix
 }
 
 // RefillProgressFile is where the refill of a migration keeps its checkpoint:

@@ -315,6 +315,12 @@ func (e *elastic) movePage(ctx context.Context, spec MoveSpec, index string, typ
 // bulk sends one bulk request and fails on any item that did not end in one
 // of the statuses named.
 func (e *elastic) bulk(ctx context.Context, body []byte, op string, ok ...int) error {
+	return e.bulkOf(ctx, body, map[string][]int{op: ok})
+}
+
+// bulkOf sends one bulk request of one or more kinds of action and fails on
+// any item that did not end in one of the statuses its kind allows.
+func (e *elastic) bulkOf(ctx context.Context, body []byte, ok map[string][]int) error {
 	res, err := exchange(ctx, request{
 		method: http.MethodPost, endpoint: strings.TrimSuffix(e.sink.URL, "/") + "/_bulk", payload: body,
 		prepare: func(r *http.Request) {
@@ -338,13 +344,14 @@ func (e *elastic) bulk(ctx context.Context, body []byte, op string, ok ...int) e
 		return decodeErr
 	}
 	for _, item := range answer.Items {
-		got := item[op]
-		if !slices.Contains(ok, got.Status) {
-			reason := ""
-			if got.Error != nil {
-				reason = ": " + got.Error.Reason
+		for op, got := range item {
+			if !slices.Contains(ok[op], got.Status) {
+				reason := ""
+				if got.Error != nil {
+					reason = ": " + got.Error.Reason
+				}
+				return fmt.Errorf("%s %s answered %d%s", op, got.ID, got.Status, reason)
 			}
-			return fmt.Errorf("%s %s answered %d%s", op, got.ID, got.Status, reason)
 		}
 	}
 	return nil

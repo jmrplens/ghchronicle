@@ -259,7 +259,7 @@ func TestCheckHoldsEveryLinkColumnToItsValues(t *testing.T) {
 		columns := columnsOf(q)
 		sql, _ := q["rawSql"].(string)
 		switch {
-		case strings.Contains(sql, "FROM gh_pull_request WHERE") && strings.Contains(sql, "state = 'OPEN'"):
+		case strings.Contains(sql, "FROM gh_pull_request UNION ALL BY NAME") && strings.Contains(sql, "state = 'OPEN'"):
 			for i := range columns {
 				if columns[i].name == "Link" {
 					columns[i].values = []any{"octocat"}

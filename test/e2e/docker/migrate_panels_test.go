@@ -187,7 +187,9 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 	}
 	// Graphite and the SQL file cannot be asked, so the stars of 2.10.0 are
 	// pending there too; the three stores asked hold them in the new shape
-	// already, written by this release's sweep.
+	// already, written by this release's sweep. The container versions are
+	// not: no family this configuration runs writes them, so their rows are
+	// history there and left as they are.
 	if !strings.Contains(stdout, "  refill      read discussions and outbound again, ") ||
 		!strings.Contains(stdout, "writing gh_discussion_comment to elasticsearch, influxdb and postgres; "+
 			"gh_discussion_comment and gh_star_given to graphite and sql\n") {
@@ -202,8 +204,7 @@ func (n *panelsNS) afterMigrateYes(ctx context.Context, t *testing.T, stdout str
 			commands = append(commands, c)
 		}
 	}
-	// Two for the comments and two for the stars, whose old paths are one
-	// node deeper than the ones the seed wrote, so they remove nothing here.
+	// Two for the comments and two for the stars.
 	if len(commands) != 4 {
 		t.Fatalf("-migrate -yes printed %q for the Graphite host", commands)
 	}
@@ -272,8 +273,16 @@ state_file: %s
 			out = append(out, point)
 			continue
 		}
+		// This release's sweep is the source, so the comment's author goes
+		// back to being the tag 2.6.0 wrote: left in author_login alone it
+		// was a comment by nobody, and the start counted the account's own
+		// comments elsewhere as rows of repositories it no longer covers,
+		// and refused to set them aside. The comments alone: the other
+		// measurements stay as this release writes them, so the reshapes
+		// -migrate -yes applies are the comments' and nothing else's.
+		point = writtenBefore212(point)
 		accepted := p.fields["answers"] == int64(1)
-		point.Tags = maps.Clone(p.tags)
+		point.Tags = maps.Clone(point.Tags)
 		point.Tags["is_answer"] = strconv.FormatBool(accepted)
 		out = append(out, point)
 		if accepted {
@@ -289,6 +298,22 @@ state_file: %s
 		t.Fatalf("2.6.0's shape holds no accepted row of comment %s", fakegh.TakenBack)
 	}
 	return out
+}
+
+// writtenBefore212 is p as a release before 2.12.0's reshapes wrote it: each
+// tag they made a field put back, as Settle hands a store that keeps the old
+// shape, and the field itself, which no earlier release wrote, left out.
+func writtenBefore212(p sink.Point) sink.Point {
+	carry := graphiteCarries()[p.Measurement]
+	if len(carry) == 0 {
+		return p
+	}
+	p = sink.ShapedBack(p, carry)
+	p.Fields = maps.Clone(p.Fields)
+	for _, field := range carry {
+		delete(p.Fields, field)
+	}
+	return p
 }
 
 // panelsNS is one namespace in every store, and the Grafana datasources

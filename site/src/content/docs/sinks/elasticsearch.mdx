@@ -77,6 +77,13 @@ same fourteen-day traffic window every six hours replaces fourteen documents
 instead of adding fourteen more, which is the same convergence InfluxDB gives
 for free.
 
+The one difference is that `index` replaces a document whole, where InfluxDB
+and PostgreSQL merge a later row's fields into the one they hold. A field a
+later write leaves out is therefore gone here: a backfill of `commits` writes
+no gate on an older commit whose checks GitHub no longer serves, so InfluxDB
+and PostgreSQL keep the gate they held and Elasticsearch loses it, and the
+dashboard counts that commit's gate as `unknown`.
+
 <Aside type="caution" title="A bulk request answers 200 even when items failed">
   Elasticsearch reports per-item verdicts inside a successful response. The sink
   reads them, logs each refused document with the cluster's own reason, and
@@ -214,6 +221,25 @@ deleted by `-migrate -yes` alone, after GitHub says the old name still leads to
 the same repository, from the same clone as any prune of the index. A start
 asks for the names of each id over the last thirty days by GET alone: [what a
 renamed repository leaves](/ghchronicle/install/upgrading/#what-a-renamed-repository-leaves).
+
+**A reshape writes before it deletes.** When a release makes tags fields (see
+[what a reshape does in each
+store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)),
+`-migrate -yes` alone, never a start, counts the documents that hold an old
+tag, and an index that holds none is not cloned; otherwise it is cloned to
+`<index>-<instant>`, and every document is read from a point in time, in the
+order of its instant. The documents of each new identity that hold an old tag
+are folded into the one document of the identity's new `_id`, written with
+`create`, a 409 being a document a sweep wrote there since, or written over
+where the document already there is in the new shape and the fold counts or
+joins what another held; only then is each old document deleted, by the `_id`
+it was read with. The index is counted again, and no document may hold an old
+tag. A run cut short between a write and its delete leaves both shapes of
+those identities, which the next run folds again; where the rows count several
+items, a document written over then counts the old ones a second time until
+they are read again, and the clone holds them as they were. ghchronicle deletes
+the clone 24 hours later. Until the index is reshaped the sink is handed each
+old tag back from its field, so a document keeps the `_id` it had.
 
 ## Where to go next
 

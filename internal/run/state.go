@@ -20,9 +20,9 @@ import (
 
 // State is what a sweep has to remember between runs.
 //
-// Fifteen things, and deleting the file costs a different thing for each of
-// them. Seven of the fifteen cost only rate limit, because what is collected
-// again overwrites what is already stored. last_head loses something: the
+// Twenty-two things, and deleting the file costs a different thing for each
+// of them. Eight of the twenty-two cost only rate limit, because what is
+// collected again overwrites what is already stored. last_head loses something: the
 // dependency changes between the head it held and the next one are read from
 // a range that nothing can name once the head is gone. So does reported: a
 // repository only an inbox thread named, once the thread has gone, is found
@@ -36,8 +36,15 @@ import (
 // So does held_runs: a run waiting for approval that is approved or closed
 // while the file is gone, or a failure still waiting for its job listing to
 // answer, once it has left the newest page of its listing, is never asked
-// about again. repo_ids and renames cost what a rename cost before
-// they were kept: a repository renamed while the file is gone is read under
+// about again. So does package_tags: a container version whose tags all
+// leave it, or that is deleted, while the file is gone keeps on its row the
+// tags it last carried. So does accepted_answers: an accepted answer taken
+// back while the file is gone, once it has left the newest hundred comments,
+// stays an answer in the stores. So do the account marks: without
+// account_ids a login GitHub gave another account is not caught, without
+// accounts_seen another account's rename is not warned of, and without
+// account_renames the rows both logins of the account hold stay. repo_ids
+// and renames cost what a rename cost before they were kept: a repository renamed while the file is gone is read under
 // its new name as a new one, its marks left under the old name, and an
 // exclude entry naming the old name no longer excludes it.
 //
@@ -61,6 +68,11 @@ import (
 //     back to the week it was created, so that walk happens once and a sweep
 //     reads only its newest page. Absent reads as never, which is what makes
 //     the first sweep after an upgrade read every history whole.
+//   - deployments_read: when each repository's deployments were last walked
+//     to the end of the list with their statuses and every sink took the
+//     rows, so that walk happens once and a sweep reads the newest page.
+//     Absent reads as never, which is what makes the first sweep after an
+//     upgrade to 2.12.0 walk every list whole.
 //   - last_head: the commit each repository was on when the dependency diff
 //     last ran. Without it the next sweep has only the photograph, no diff.
 //   - commit_head: the default branch head each repository's commits were
@@ -68,7 +80,9 @@ import (
 //     its commits are dated, and the commits of the last thirty days that
 //     reached the stores. Absent reads the repository's last thirty days once
 //     and writes them all again, which leaves a second row of a commit whose
-//     branch, author or signature is another than when it was first written.
+//     signature is another than when it was first written, and of one whose
+//     branch or author is in a store still in the shape before 2.12.0, where
+//     both were tags.
 //     A repository renamed or transferred has its entry carried to its new
 //     name when a sweep's listing finds the rename, as every mark kept by
 //     name is (see Runner.followRenames); one renamed before its id was on
@@ -84,6 +98,10 @@ import (
 //   - last_notified: where the inbox window was cut. Zero asks for the whole
 //     inbox.
 //   - last_event: the newest event the feed had. Empty reads the whole feed.
+//   - accepted_answers: the node ids of the account's accepted discussion
+//     answers the last whole walk of that list named, so that one a later
+//     walk no longer names is asked by id and written as no answer if its
+//     acceptance was taken back. See collect.AcceptedAnswers.
 //   - coauthored: the Pair Extraordinaire count and the last day it covers,
 //     so the achievements family walks the pull requests merged since instead
 //     of the account's whole history. Absent walks the whole history.
@@ -113,6 +131,30 @@ import (
 //     the runs that concluded and could not be written yet, a failure whose
 //     job listing did not answer among them, asked about until a pass writes
 //     them. See collect.HeldRun and collect.Holding.Unwritten.
+//   - fork_lists: each repository's forks as the last pass that read its REST
+//     fork list to the end wrote them, by repository id in decimal, so a
+//     fork a later whole read no longer finds is written once as gone. Absent
+//     keeps nothing, which is every repository after an upgrade to 2.12.0: a
+//     fork deleted before it keeps its row as it was. See collect.ForkList.
+//   - package_tags: every container version a pass wrote carrying a tag a
+//     person can name, by package, with the repository the package names, so
+//     that one whose tags all leave it, or that is deleted, alone or with its
+//     package, is written once more with tag_count 0. Absent keeps
+//     nothing, which is every package after an upgrade to 2.12.0: a version
+//     that loses its last tag before a pass has seen it tagged keeps the tags
+//     its row last carried. See PackageTags.
+//   - account_ids: the GitHub id of the configured account and of each
+//     configured organization, by login, which the start holds GitHub's
+//     answer to: a login another account holds now refuses the start, and one
+//     GitHub no longer knows is followed by its id. Absent is a first start,
+//     which records them. See Runner.CheckAccounts.
+//   - accounts_seen: every other account a row named, by id, with its login
+//     and the day it was last seen, which is what says it was renamed. Absent
+//     loses only the warning of a rename until the account is seen twice.
+//   - account_renames: every rename of the configured account or of a
+//     configured organization the start found, which -migrate removes the
+//     old login's doubles of. Absent loses them, and the rows both logins
+//     hold stay until removed by hand. See AccountRename.
 //   - stores: per configured store, where it points, which release first
 //     wrote it and which last did, the migrations applied to it, the copies
 //     set aside there and the refill still owed. See StoreRecord.
@@ -127,6 +169,13 @@ type State struct {
 	// whole again on the next sweep rather than staying partial until
 	// somebody runs a backfill.
 	HistoryRead map[string]time.Time `json:"history_read"`
+	// DeploymentsRead is when each repository's deployments were last walked
+	// whole with their statuses, recorded once every sink took the rows. Here
+	// and not in the cache file because it claims the stores hold what every
+	// deployment's statuses say: lost, it costs one more walk, and kept past
+	// rows no store holds, it would leave them without their phases for good,
+	// since a sweep reads only the newest page.
+	DeploymentsRead map[string]time.Time `json:"deployments_read,omitempty"`
 	// LastHead is the commit each repository was on when the dependency diff
 	// last ran, which is what makes the next diff a range rather than a guess.
 	LastHead map[string]string `json:"last_head"`
@@ -148,6 +197,14 @@ type State struct {
 	// LastEvent is the id of the newest event the feed had, which is the page
 	// the next sweep stops at. Empty reads the whole feed.
 	LastEvent string `json:"last_event,omitempty"`
+	// AcceptedAnswers is the node ids of the account's accepted discussion
+	// answers as the last whole walk of the list read them, which is what
+	// an answer taken back is found by: see collect.AcceptedAnswers. It is
+	// the account's, not a repository's, so a rename leaves it as it is.
+	// Here and not in the cache file because an id forgotten is a row no
+	// later pass rewrites. Empty, which is what an older state file reads
+	// as, asks nothing and is filled by the next whole walk.
+	AcceptedAnswers []string `json:"accepted_answers,omitempty"`
 	// Coauthored is the co-authored pull request count as far as the
 	// achievements family has settled it. Zero, which is what an older state
 	// file reads as, is a count made by no rule, and the next pass walks the
@@ -171,9 +228,44 @@ type State struct {
 	// kept the name the id has now, so a chain A to B to C reads A to C and
 	// B to C.
 	Renames []Rename `json:"renames,omitempty"`
+	// AccountIDs is the GitHub id of the configured account and of each
+	// configured organization, by the login as GitHub spells it, which a
+	// configured login matches whatever its case: what the start
+	// check holds GitHub's answer to (Runner.CheckAccounts). Kept at once,
+	// since it claims nothing about a store.
+	AccountIDs map[string]int64 `json:"account_ids,omitempty"`
+	// AccountsSeen is every other account a row named in a login field with
+	// its id, by the id in decimal: its login and the day it was last seen,
+	// forgotten after 180 days unseen. What says an account was renamed
+	// (Runner.learnAccounts). Kept at once.
+	AccountsSeen map[string]AccountSeen `json:"accounts_seen,omitempty"`
+	// AccountRenames is every rename of the configured account or a
+	// configured organization the start found, each once by its Key, which
+	// -migrate plans the removal of the old login's doubles from.
+	AccountRenames []AccountRename `json:"account_renames,omitempty"`
 	// HeldRuns is the runs waiting for approval, by the decimal id of their
 	// repository, which a rename does not change.
 	HeldRuns map[string][]collect.HeldRun `json:"held_runs,omitempty"`
+	// ForkLists is each repository's forks as the last pass that read its
+	// REST fork list to the end wrote them, by the decimal id of the
+	// repository, which a rename does not change. It is what says a fork is
+	// gone: one remembered here that a later whole read no longer holds is
+	// written once with listed false. In the state file and not the cache
+	// file, since losing it loses that row of every fork deleted meanwhile.
+	// A repository no longer collected keeps its entry, which nothing reads.
+	ForkLists map[string]collect.ForkList `json:"fork_lists,omitempty"`
+	// PackageTags is, per package ("<owner>/<type>/<name>", see
+	// collect.PackageKey), every version a pass wrote carrying a tag a person
+	// can name, by version id, with its created_at, and the repository the
+	// package names: the versions to write again with tag_count 0 when the
+	// tag leaves them or they are deleted, alone or with their package, which
+	// no untagged version GitHub lists can say by itself, and the repository
+	// their rows name, which a package deleted whole no longer says. In the state
+	// file and not the cache file, since losing it leaves such a version's
+	// row carrying a tag it no longer has. A version is added once a pass
+	// writes it tagged and forgotten once every sink took its row with
+	// tag_count 0: see Runner.notePackageTags.
+	PackageTags map[string]collect.TaggedPackage `json:"package_tags,omitempty"`
 	// Stores is what this file remembers about each store it has written,
 	// keyed by the sink's name in the configuration. Absent in a state file
 	// written before 2.6.2, which is itself an answer: every store it served
@@ -198,15 +290,28 @@ type Rename struct {
 	// -migrate also finds "store" (a store holds the id under two names)
 	// and "github" (GitHub answered the old name with another), never saved.
 	By string `json:"by"`
+	// AccountID is set, and RepoID not, for a rename of the configured
+	// account or a configured organization, the plan's form of an
+	// AccountRename: Tag is the tag its rows are written under. Never in the
+	// state file's renames, which are repositories'.
+	AccountID int64  `json:"account_id,omitempty"`
+	Tag       string `json:"tag,omitempty"`
 }
 
 // Key names the rename in a store's record of what was applied there. It is
 // the id and the old name, never the new one, which a later rename rewrites,
 // so a record keeps meaning the same rows. Never reused: a name another
-// repository takes later is another id.
+// repository takes later is another id. An account's is AccountRename's, in
+// a namespace of its own.
 func (r Rename) Key() string {
+	if r.Account() {
+		return AccountRename{ID: r.AccountID, From: r.From}.Key()
+	}
 	return "rename/" + strconv.FormatInt(r.RepoID, 10) + "/" + r.From
 }
+
+// Account says the rename is an account's, not a repository's.
+func (r Rename) Account() bool { return r.AccountID > 0 }
 
 // Former is every name each repository id had before a rename on record,
 // which is what keeps an exclude entry written for an old name excluding the
@@ -299,6 +404,7 @@ func (s *State) byName(full, to string, move bool) []string {
 	}
 	take("first_saw", s.FirstSaw)
 	take("history_read", s.HistoryRead)
+	take("deployments_read", s.DeploymentsRead)
 	take("last_head", s.LastHead)
 	take("commit_head", s.CommitHead)
 	take("open_alerts", s.OpenAlerts)
@@ -503,6 +609,9 @@ func decodeState(b []byte) *State {
 	if s.HistoryRead == nil {
 		s.HistoryRead = map[string]time.Time{}
 	}
+	if s.DeploymentsRead == nil {
+		s.DeploymentsRead = map[string]time.Time{}
+	}
 	if s.LastHead == nil {
 		s.LastHead = map[string]string{}
 	}
@@ -517,6 +626,18 @@ func decodeState(b []byte) *State {
 	}
 	if s.HeldRuns == nil {
 		s.HeldRuns = map[string][]collect.HeldRun{}
+	}
+	if s.ForkLists == nil {
+		s.ForkLists = map[string]collect.ForkList{}
+	}
+	if s.PackageTags == nil {
+		s.PackageTags = map[string]collect.TaggedPackage{}
+	}
+	if s.AccountIDs == nil {
+		s.AccountIDs = map[string]int64{}
+	}
+	if s.AccountsSeen == nil {
+		s.AccountsSeen = map[string]AccountSeen{}
 	}
 	if s.Stores == nil {
 		s.Stores = map[string]*StoreRecord{}
@@ -698,6 +819,20 @@ func (s *State) HistoryDue(full string) bool {
 // MarkHistory records that a repository's daily star history was read back to
 // its first week. Only a walk that got there calls it.
 func (s *State) MarkHistory(full string, now time.Time) { s.HistoryRead[full] = now }
+
+// DeploymentsDue reports whether a repository's deployments have never been
+// walked whole with their statuses, which a repository seen for the first
+// time and every repository of a state file older than the field both answer
+// yes to.
+func (s *State) DeploymentsDue(full string) bool {
+	_, read := s.DeploymentsRead[full]
+	return !read
+}
+
+// MarkDeployments records that a repository's deployments were walked whole
+// with their statuses. Only a walk that got to the end of the list calls it,
+// once every sink took the rows.
+func (s *State) MarkDeployments(full string, now time.Time) { s.DeploymentsRead[full] = now }
 
 // KeepOpenAlerts records a repository's open Dependabot alerts, and forgets
 // the repository when it has none, so a file does not keep a key for every

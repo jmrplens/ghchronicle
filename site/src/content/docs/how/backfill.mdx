@@ -1,6 +1,6 @@
 ---
 title: Backfill
-description: One deliberate walk to the end of every surface, how far back it goes, and the three things no backfill can reach.
+description: One deliberate walk to the end of every surface, how far back it goes, the three things no backfill can reach, and two more GitHub has announced.
 searchTitle: Backfilling GitHub history
 compactTables:
   - Value
@@ -236,7 +236,9 @@ tenth. At two years, _Pull requests merged_ read a fifth of what _Pull requests
 merged, ever_ said. Stars and forks were complete, because the first sweep
 walks those to the end anyway, and so were releases, deployments and the
 alerts, because none of those repositories had more than the hundred of each
-that a sweep reads.
+that a sweep reads. Since 2.12.0 the first sweep walks every repository's
+deployments to the end as well, with their statuses, since a sweep reads only
+the newest hundred after it.
 
 ## What it reaches that a sweep does not
 
@@ -303,7 +305,14 @@ that a sweep reads.
 - The whole inbox, read threads included, where a sweep reads the unread
   threads that moved and, once a day, twenty pages of fifty with the read ones.
 - Every month of billing GitHub still answers, until three empty months in a
-  row, where a sweep reads two.
+  row or the month GitHub refuses as older than it keeps, where a sweep reads
+  two; with it the per-model AI credits and premium requests of every day the
+  bill charged them on, where a sweep asks only about the days of those two
+  months. From 2027-01-01 GitHub serves the bill for the past 24 months only,
+  so a billing backfill run before then is what keeps anything older for good.
+  Premium requests ended on 2026-05-31 and no sweep reads them, so only a
+  backfill fills `gh_premium_request_usage`, and GitHub keeps two years of it:
+  one run before about November 2027 keeps the oldest of that history.
 - The newest hundred webhook deliveries per hook, where a sweep reads thirty.
 - At most 500 failed job logs per repository, none older than ninety days,
   once `joblogs` has a cadence; a sweep reads the newest fifty of its window,
@@ -364,7 +373,7 @@ out of time on, and [the client asks it once
 more](/ghchronicle/api/#an-answer-github-could-not-finish-is-asked-once-more)
 at the same size.
 
-<Aside type="caution" title="Three things cannot be backfilled at any price">
+<Aside type="caution" title="Three things cannot be backfilled at any price, and two soon will not be">
 No amount of waiting changes these, and they are the reason the project exists
 at all.
 
@@ -380,6 +389,16 @@ at all.
   default, at most ninety on a public repository and up to four hundred on a
   private one, so a backfill after that date reaches only as far back as
   that setting.
+- **A Dependabot alert closed two or more years ago is to be archived**, out of
+  the list and the API, which GitHub announced from 25 September 2026. It is
+  not seen yet: on 2026-12-14 an alert fixed in November 2022 was still listed
+  and read here, so a backfill run now still reads it. Open alerts and those
+  closed within two years stay; an administrator can download the archive as a
+  CSV, which ghchronicle does not read. GitHub has announced the same policy
+  for the other alert types, each with sixty days' notice.
+- **The billing usage report serves the past 24 months** from 1 January 2027,
+  as the AI credit report already does. A backfill of `billing` run before then
+  keeps any older month GitHub still answers.
 
 </Aside>
 

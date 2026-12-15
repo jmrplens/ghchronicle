@@ -108,7 +108,7 @@ each one draws and how to put one in a profile README.
 The full documentation is at
 **<https://docs.jmrp.io/ghchronicle/>**, in English and Spanish:
 [quickstart](https://docs.jmrp.io/ghchronicle/start/quickstart/),
-[the 104 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
+[the 117 measurements](https://docs.jmrp.io/ghchronicle/collectors/measurements/),
 [choosing a store](https://docs.jmrp.io/ghchronicle/sinks/),
 [the cost of a sweep](https://docs.jmrp.io/ghchronicle/api/cost/) and
 [troubleshooting](https://docs.jmrp.io/ghchronicle/reference/troubleshooting/).
@@ -121,7 +121,7 @@ left unproven; the notes on each tag say what landed.
 
 ## What it collects
 
-One hundred and four measurements across thirty-seven families, covering every surface
+One hundred and seventeen measurements across thirty-seven families, covering every surface
 a personal or organisation account exposes.
 
 | Area          | What is kept                                                                                                                                                                                                                                                                                                                                                                               |
@@ -138,7 +138,7 @@ a personal or organisation account exposes.
 | Activity      | The event feed, which GitHub caps at three hundred events and thirty days, and the notification inbox, which it keeps for three months unless saved                                                                                                                                                                                                                                        |
 | Billing       | Usage per day, product, SKU and repository, with gross, discount and net                                                                                                                                                                                                                                                                                                                   |
 | Account       | Followers, following, packages, gists, social accounts, sponsors                                                                                                                                                                                                                                                                                                                           |
-| Elsewhere     | Pull requests and issues in other people's repositories, with their size and what became of them, the comments and accepted answers left there, and the stars of each repository they went to                                                                                                                                                                                              |
+| Elsewhere     | Pull requests, issues and discussions in other people's repositories, with their size and what became of them, the comments and accepted answers left there, and the stars of each repository they went to                                                                                                                                                                                 |
 
 ## Where it writes
 
@@ -253,7 +253,8 @@ The token needs read access. Traffic additionally needs push access to the
 repository and, on a fine-grained token, the repository permission
 Administration (read), which a workflow's automatic `GITHUB_TOKEN` cannot be
 granted; Dependabot alerts need `security_events`, and the `keys` family
-needs `read:public_key` and `read:gpg_key`, which no other scope implies.
+needs `read:public_key`, `read:ssh_signing_key` and `read:gpg_key`, which no
+other scope implies.
 Anything the token
 cannot see is recorded as unavailable and skipped, not treated as a failure: a
 repository with a feature switched off must not stop the sweep for the other
@@ -261,10 +262,12 @@ forty.
 
 ## What GitHub will not give you
 
-Written down so nobody spends an afternoon rediscovering it. On a personal
-account, `stats/code_frequency` and `stats/contributors` answer 202 with an
-empty body indefinitely. The three per-product billing endpoints are 410 Gone
-and only the `/users/{login}/` form of the usage report works. Custom
+Written down so nobody spends an afternoon rediscovering it.
+`stats/code_frequency` and `stats/contributors` are not called: in September
+2026 they answered 202 with an empty body on every ask, and though they now
+answer once a 202 has started the computation, `gh_commit` already holds what
+they would give, per commit. The three per-product billing endpoints are 410
+Gone and only the `/users/{login}/` form of the usage report works. Custom
 repository properties, classic projects, cost centres and the audit log are
 organisation or enterprise only. `workflows/{id}/timing` returns 200 with an
 always-empty `billable`. GraphQL reports zero packages while REST lists them,

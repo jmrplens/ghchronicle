@@ -1,0 +1,13 @@
+{
+  "total_count": 3,
+  "repository_selection": "selected",
+  "repositories": [
+    {
+      "id": 1460346622,
+      "name": ".github",
+      "full_name": "octo-org/.github",
+      "private": false,
+      "html_url": "https://github.com/octo-org/.github"
+    }
+  ]
+}
