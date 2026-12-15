@@ -739,7 +739,10 @@ every login of the second joined, sorted bytewise, in its field (nothing a fold
 drops is a login), and the newest member's
 other fields; `sink.Key`, the identity at the item's own instant and its
 member, is what `sink.Distinct` and the Reducer count by, so two members are
-two. Loki is handed every item unfolded, as OTLP and the exporters are, so
+two. Repository activity folds too, since 2.12.0: the entries of one activity
+in one second are one row, `events` summed with no count field of its own,
+actors joined and `ref_name` concatenated by actor (`concat`, `concatBy`). Loki
+is handed every item unfolded, as OTLP and the exporters are, so
 each item carries its count as 1 (`TestEveryFoldedItemCountsItselfOnce`): a
 fork without `forked` reached them with nothing to count. A listing that stops with more to read
 (a page cap on a full page, `Walk.past`, an error after page one) leaves its
