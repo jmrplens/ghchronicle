@@ -2136,7 +2136,7 @@ guessed at, so a good part of the rows carry no link.
 | `gh_policy_file`          | dated, when the path last changed       | `file` (dependabot, codeowners, security, funding)                          | `present`, `bytes`, `changes`, `path`, `blocks`, `ecosystems`, `url`                                                                                                                                                                                                                                                                                                                                                                                              |
 | `gh_dependabot_ecosystem` | dated, when dependabot.yml last changed | `ecosystem`, `interval`                                                     | `blocks`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_environment`          | daily                                   | `environment`                                                               | `environments`, `days_since_change`, `age_days`, `protection_rules`, `has_branch_policy`, `protected_branches`, `custom_branch_policies`, `can_admins_bypass`, `url`                                                                                                                                                                                                                                                                                              |
-| `gh_pages`                | daily                                   |                                                                             | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `url`                                                                                                                                                                                                                                                                                                          |
+| `gh_pages`                | daily                                   |                                                                             | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `served_valid`, `served_error`, `served_issuer`, `served_issuer_cn`, `served_domains`, `served_days_left`, `served_by_github`, `url`                                                                                                                                                                           |
 | `gh_deploy_key`           | daily                                   | `key`, `read_only`                                                          | `keys`, `days_since_use`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_repo_policy`          | now                                     |                                                                             | `security_policy`, `forking_allowed`, `discussions`, `issues`, `wiki`, `sponsorships`, `blank_issues`, `auto_merge`, `delete_branch_on_merge`, `merge_commit`, `rebase_merge`, `squash_merge`, `funding_links`, `issue_templates`, `pull_request_templates`, `branch_protection_rules`, `codeowners`, `codeowners_errors`, `vulnerability_alerts`, `url`                                                                                                          |
 | `gh_repo_total`           | now                                     | `visibility`, `archived`, `fork`                                            | `commits`, `stars`, `forks`, `watchers`, `issues`, `issues_open`, `issues_closed`, `pulls`, `pulls_open`, `pulls_merged`, `pulls_closed`, `releases`, `discussions`, `labels`, `milestones`, `branches`, `tags`, `size_kb`, `repo_id`, `age_days`, `days_since_push`, `url`                                                                                                                                                                                       |
@@ -2161,6 +2161,30 @@ shows on every site under it: on 2026-12-14 the account site's certificate here
 was `bad_authz`, a state GitHub does not renew from, with 29 days left, and
 ten project sites said the same. `status` is written only when GitHub sends it,
 which it did only for the account site.
+
+GitHub's certificate is not always the one a visitor gets. A site whose domain
+is served through a proxy, such as Cloudflare's, is served the proxy's
+certificate, and GitHub cannot renew its own, since the ACME challenge reaches
+the proxy: that `bad_authz` was the account site's domain behind Cloudflare
+since 2026-10-14. So since 2.12.0 the inventory family also shakes hands with
+each site's host on 443, once a pass per host, with no request after the
+handshake and no token, and writes what the host served. `served_valid` is
+whether that certificate verifies for the host against the system's roots, as
+a browser would; `served_error` is why not, in a few fixed words (`unknown
+authority`, `expired`, `not valid yet`, `not valid for this host`, `invalid
+certificate`, `connection refused`, `no such host`, `timed out`, `handshake
+failed`), and a host that does not answer is written so on the row and fails
+nothing. `served_issuer` is the issuing organization, `served_issuer_cn` the
+issuer's common name, `served_domains` the names the certificate covers and
+`served_days_left` its days left, counted as `cert_days_left` is.
+`served_by_github` says whether it is GitHub's own, expiring on the day GitHub
+names and covering every domain it lists, and is written only where GitHub
+names a certificate. Measured on 2026-12-15, the twelve sites here were two
+hosts, both behind Cloudflare and both served Google Trust Services' WE1,
+valid, with 63 and 68 days left, while GitHub named its own with 28
+(`bad_authz`) and 35 (`approved`); three public sites served on GitHub's own
+certificate, jekyllrb.com, blog.rust-lang.org and mermaid.js.org, matched it
+to the day.
 
 A `gh_deployment` is read with its statuses since 2.12.0, oldest first,
 statuses of one second in the order a deployment goes through them.

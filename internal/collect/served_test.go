@@ -1,0 +1,360 @@
+package collect
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jmrplens/ghchronicle/v2/internal/sink"
+)
+
+// testCA signs the certificates a test calls valid, and is the only root the
+// reader is given, so nothing here depends on the machine's own roots.
+type testCA struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+	pool *x509.CertPool
+}
+
+func newTestCA(t *testing.T) testCA {
+	t.Helper()
+	key := newKey(t)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{Organization: []string{"Test Trust Services"}, CommonName: "TT1"},
+		NotBefore:    testNow.AddDate(-1, 0, 0), NotAfter: testNow.AddDate(5, 0, 0),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	return testCA{cert: cert, key: key, pool: pool}
+}
+
+func serial(t *testing.T) *big.Int {
+	t.Helper()
+	n, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func newKey(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// leaf is a server certificate for names, valid between the two instants and
+// signed by ca, or by itself when ca is nil.
+func leaf(t *testing.T, ca *testCA, names []string, from, until time.Time) tls.Certificate {
+	t.Helper()
+	key := newKey(t)
+	tmpl := &x509.Certificate{
+		SerialNumber: serial(t),
+		Subject:      pkix.Name{Organization: []string{"Somebody"}, CommonName: names[0]},
+		NotBefore:    from, NotAfter: until,
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil {
+			tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
+		} else {
+			tmpl.DNSNames = append(tmpl.DNSNames, n)
+		}
+	}
+	parent, signer := tmpl, key
+	if ca != nil {
+		parent, signer = ca.cert, ca.key
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// siteServer is a TLS server presenting cert, which counts the connections it
+// was asked for and keeps the host name each handshake presented.
+type siteServer struct {
+	srv   *httptest.Server
+	mu    sync.Mutex
+	sni   []string
+	conns int
+}
+
+func newSiteServer(t *testing.T, cert tls.Certificate) *siteServer {
+	t.Helper()
+	s := &siteServer{srv: httptest.NewUnstartedServer(http.NotFoundHandler())}
+	// The certificate twice: a handshake that names no host, as one with an
+	// address does not, is served Certificates and never asks
+	// GetCertificate, which keeps the name every other one presented.
+	s.srv.TLS = &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{cert},
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			s.mu.Lock()
+			s.sni = append(s.sni, hello.ServerName)
+			s.mu.Unlock()
+			return &cert, nil
+		},
+	}
+	// The reader hangs up after the handshake and refuses the certificates
+	// it does not trust, which the server would print on every case.
+	s.srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			s.mu.Lock()
+			s.conns++
+			s.mu.Unlock()
+		}
+	}
+	s.srv.StartTLS()
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+func (s *siteServer) port() string {
+	_, port, _ := net.SplitHostPort(s.srv.Listener.Addr().String())
+	return port
+}
+
+// connections is how many times the host was dialed.
+func (s *siteServer) connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conns
+}
+
+func (s *siteServer) asked() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.sni...)
+}
+
+// pagesAt answers the repository's Pages endpoint with a site at siteURL
+// whose certificate GitHub names as expiring on expires for domains.
+func pagesAt(t *testing.T, f *fixtureServer, siteURL, expires string, domains ...string) {
+	t.Helper()
+	cert := "null"
+	if expires != "" {
+		named, err := json.Marshal(namedCertificate{State: "bad_authz", Domains: domains, ExpiresAt: expires})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert = string(named)
+	}
+	f.handle("/repos/octocat/hello-world/pages", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"status":null,"cname":null,"html_url":%q,"build_type":"workflow",`+
+			`"public":true,"https_enforced":true,"https_certificate":%s}`, siteURL, cert)
+	})
+}
+
+// servedRow is the gh_pages row one inventory pass writes for a site at
+// siteURL, read through served.
+func servedRow(t *testing.T, served *ServedSites, siteURL, expires string, domains ...string) sink.Point {
+	t.Helper()
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	pagesAt(t, f, siteURL, expires, domains...)
+	repo := testRepo
+	repo.HasPages = true
+	points, err := RepoInventory{Served: served}.Collect(ctx(t), f.Client, repo, testNow)
+	if err != nil {
+		t.Fatalf("a site that cannot be read failed the family: %v", err)
+	}
+	return only(t, points, "gh_pages")[0]
+}
+
+// The certificates each kind of host below presents are valid from a month
+// before testNow to two months after it, unless the case is their expiry.
+var (
+	servedFrom  = testNow.AddDate(0, -1, 0)
+	servedUntil = testNow.AddDate(0, 2, 0)
+	// 2026-11-08 00:00 UTC is 61 days after the day of testNow, 2026-09-08.
+	servedDaysLeft = int64(startOfDay(servedUntil).Sub(startOfDay(testNow)).Hours() / 24)
+)
+
+// TestServedCertificateValidForItsHost is the one kind of host below whose
+// certificate a browser takes: it is valid, says who issued it, the names it
+// covers and its days left, and the handshake presented the site's host.
+func TestServedCertificateValidForItsHost(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	site := newSiteServer(t, leaf(t, &ca, []string{"localhost"}, servedFrom, servedUntil))
+	p := servedRow(t, &ServedSites{Roots: ca.pool}, "https://localhost:"+site.port()+"/project/", "")
+	if p.Fields["served_valid"] != true || hasField(p, "served_error") {
+		t.Errorf("a valid certificate wrote %v", p.Fields)
+	}
+	if p.Fields["served_issuer"] != "Test Trust Services" || p.Fields["served_issuer_cn"] != "TT1" ||
+		p.Fields["served_domains"] != "localhost" || fieldInt(t, p, "served_days_left") != servedDaysLeft {
+		t.Errorf("fields = %v, want the issuer, the names and %d days", p.Fields, servedDaysLeft)
+	}
+	// GitHub names no certificate for the site, so whether it is GitHub's is
+	// not a question this row can answer.
+	if hasField(p, "served_by_github") {
+		t.Errorf("served_by_github = %v with no certificate named", p.Fields["served_by_github"])
+	}
+	if got := site.asked(); len(got) != 1 || got[0] != "localhost" {
+		t.Errorf("the handshakes presented %q, want the site's host once", got)
+	}
+}
+
+// TestServedCertificatesABrowserRefuses are the kinds of host that present a
+// certificate a browser does not take: self-signed, expired, and one for
+// another host. Each is written as not valid, with why in a few fixed words
+// and what it is beside it, and none fails the family.
+func TestServedCertificatesABrowserRefuses(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	for _, c := range []struct {
+		name      string
+		cert      tls.Certificate
+		why, cn   string
+		days      int64
+		certNames string
+	}{
+		{
+			"self-signed", leaf(t, nil, []string{"127.0.0.1"}, servedFrom, servedUntil),
+			"unknown authority", "127.0.0.1", servedDaysLeft, "127.0.0.1",
+		},
+		{
+			"expired", leaf(t, &ca, []string{"127.0.0.1"}, servedFrom, testNow.AddDate(0, 0, -3)),
+			"expired", "TT1", -3, "127.0.0.1",
+		},
+		{
+			"for another host", leaf(t, &ca, []string{"elsewhere.example"}, servedFrom, servedUntil),
+			"not valid for this host", "TT1", servedDaysLeft, "elsewhere.example",
+		},
+	} {
+		site := newSiteServer(t, c.cert)
+		p := servedRow(t, &ServedSites{Roots: ca.pool}, "https://127.0.0.1:"+site.port()+"/", "")
+		if p.Fields["served_valid"] != false || p.Fields["served_error"] != c.why ||
+			p.Fields["served_issuer_cn"] != c.cn || p.Fields["served_domains"] != c.certNames ||
+			fieldInt(t, p, "served_days_left") != c.days {
+			t.Errorf("%s: wrote %v, want %q, issued by %s for %s with %d days",
+				c.name, p.Fields, c.why, c.cn, c.certNames, c.days)
+		}
+	}
+}
+
+// TestServedHostThatRefuses is a host that does not answer: the row says so,
+// carries nothing a certificate would have told, keeps GitHub's answer whole,
+// and the family does not fail.
+func TestServedHostThatRefuses(t *testing.T) {
+	t.Parallel()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := l.Addr().String()
+	_ = l.Close()
+	p := servedRow(t, &ServedSites{}, "https://"+address+"/", "2027-01-12", "docs.example.com")
+	if p.Fields["served_valid"] != false {
+		t.Errorf("a host that refused wrote %v", p.Fields)
+	}
+	// Windows names the refusal with an error of its own.
+	if want := "connection refused"; runtime.GOOS != "windows" && p.Fields["served_error"] != want {
+		t.Errorf("served_error = %v, want %q", p.Fields["served_error"], want)
+	}
+	for _, absent := range []string{"served_issuer", "served_days_left", "served_domains", "served_by_github"} {
+		if hasField(p, absent) {
+			t.Errorf("%s = %v, with no certificate read", absent, p.Fields[absent])
+		}
+	}
+	if p.Fields["cert_state"] != "bad_authz" || !hasField(p, "cert_days_left") {
+		t.Errorf("fields = %v, want GitHub's certificate beside the failure", p.Fields)
+	}
+}
+
+// TestServedCertificateIsGitHubs tells the certificate GitHub names from
+// another one served at the same host: GitHub names its expiry by day and
+// its domains, and only a leaf that expires that day and covers every one of
+// them is GitHub's.
+func TestServedCertificateIsGitHubs(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	until := time.Date(2026, 11, 20, 8, 16, 48, 0, time.UTC)
+	site := newSiteServer(t, leaf(t, &ca, []string{"localhost", "www.localhost"}, testNow.AddDate(0, -2, 0), until))
+	siteURL := "https://localhost:" + site.port() + "/"
+	for _, c := range []struct {
+		expires string
+		domains []string
+		want    bool
+	}{
+		{"2026-11-20", []string{"localhost", "www.localhost"}, true},
+		{"2026-11-20", []string{"localhost"}, true},
+		// A proxy's certificate for the same host, renewed on another day.
+		{"2026-10-13", []string{"localhost"}, false},
+		{"2026-11-20", []string{"localhost", "docs.localhost"}, false},
+	} {
+		p := servedRow(t, &ServedSites{Roots: ca.pool}, siteURL, c.expires, c.domains...)
+		if p.Fields["served_by_github"] != c.want {
+			t.Errorf("GitHub naming %v to %s: served_by_github = %v, want %v",
+				c.domains, c.expires, p.Fields["served_by_github"], c.want)
+		}
+	}
+}
+
+// TestServedSitesAskEachHostOncePerPass holds the cost of a project site:
+// every site under one host is served the same certificate, so a pass asks
+// the host once and writes the answer on each of them, and the next pass asks
+// again.
+func TestServedSitesAskEachHostOncePerPass(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	site := newSiteServer(t, leaf(t, &ca, []string{"localhost"}, testNow.AddDate(0, -1, 0), testNow.AddDate(0, 2, 0)))
+	pass := &ServedSites{Roots: ca.pool}
+	for _, path := range []string{"/", "/one/", "/two/"} {
+		p := servedRow(t, pass, "https://localhost:"+site.port()+path, "")
+		if p.Fields["served_valid"] != true {
+			t.Errorf("the site at %s wrote %v", path, p.Fields)
+		}
+	}
+	if got := site.connections(); got != 1 {
+		t.Errorf("three sites under one host cost %d handshakes in one pass, want 1", got)
+	}
+	servedRow(t, &ServedSites{Roots: ca.pool}, "https://localhost:"+site.port()+"/", "")
+	if got := site.connections(); got != 2 {
+		t.Errorf("the next pass made %d handshakes in all, want it to ask again", got)
+	}
+}
+
+// TestNoServedReaderAsksNoHost is what the existing callers of the collector
+// rely on: without a reader no host is asked and no served field is written.
+func TestNoServedReaderAsksNoHost(t *testing.T) {
+	t.Parallel()
+	site := newSiteServer(t, leaf(t, nil, []string{"127.0.0.1"}, testNow.AddDate(0, -1, 0), testNow.AddDate(0, 2, 0)))
+	p := servedRow(t, nil, "https://127.0.0.1:"+site.port()+"/", "")
+	if hasField(p, "served_valid") || site.connections() != 0 {
+		t.Errorf("a collector with no reader asked the host %d times and wrote %v", site.connections(), p.Fields)
+	}
+}

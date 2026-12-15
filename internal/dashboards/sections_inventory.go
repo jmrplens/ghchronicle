@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -713,41 +714,68 @@ func settingsAndKeys(b *builder) []Panel {
 	}
 }
 
-// What the Pages table calls the two columns its overrides and its sort match.
+// What the Pages table calls the columns its overrides and its sort match: the
+// verdict on what a visitor is served, who issued that certificate and the
+// days it has left, and GitHub's certificate for the domain beside it.
 const (
-	inventoryCertificate = "Certificate"
+	inventoryStatus      = "Status"
+	inventoryValid       = "Valid"
+	inventoryServedBy    = "Served by"
 	inventoryExpiresIn   = "Expires in"
+	inventoryCertificate = "GitHub's certificate"
+	inventoryGitHubLeft  = "GitHub's expiry"
 )
+
+// servedSoon is where the Pages table begins to call the certificate a site
+// serves near its end, collect.servedSoon: every certificate served on
+// 2026-12-15 was a 90-day one, which its issuer renews about thirty days
+// ahead, so with fourteen left a renewal is two weeks late and two weeks of
+// daily reads still leave time to act.
+const servedSoon = 14
 
 // pagesSiteQueries is the Pages table in the two stores that cannot run its
 // SQL.
 func pagesSiteQueries(b *builder) (gr []Target, grTF []any, es []Target, esTF []any) {
 	const pg = "gh_pages"
-	grT, grTF := gTbl(rowsOf(inventoryKeepLast+rp(pg, "cert_days_left")+")", gn(pg, "repo")),
+	grT, grTF := gTbl(rowsOf(inventoryKeepLast+rp(pg, "served_days_left")+")", gn(pg, "repo")),
 		"Repository", []col{{"lastNotNull", inventoryExpiresIn}})
 	// Each repository's newest document, its strings as buckets under it and
 	// its numbers as a max inside it, for the reasons Repository settings
 	// gives: a top_metrics panics the plugin over a string or a boolean and
-	// fails the frame over a field the document lacks, which cert_days_left
-	// is on a site with no certificate.
-	daysLeft := b.mMax("cert_days_left")
+	// fails the frame over a field the document lacks, which served_days_left
+	// is on a site whose host did not answer and cert_days_left on a site with
+	// no certificate GitHub names.
+	daysLeft := b.mMax("served_days_left")
 	esT, esTF := esTbl(pg, append(b.tmRepo(500), b.newestDoc(), b.tmURL(),
-		b.tmNewest("domain", daysLeft), b.tmNewest("cert_state", daysLeft), b.tmNewest("build_type", daysLeft)),
-		[]any{daysLeft, b.mMax("https_enforced")},
+		b.tmNewest("domain", daysLeft), b.tmNewest("served_issuer", daysLeft),
+		b.tmNewest("cert_state", daysLeft), b.tmNewest("build_type", daysLeft)),
+		[]any{b.mMax("served_valid"), daysLeft, b.mMax("cert_days_left"), b.mMax("https_enforced")},
 		[]named{
 			{inventoryRepoTerm, "Repository"},
 			{inventoryURLTerm, "Link"},
 			{"domain.keyword", "Domain"},
+			{"served_issuer.keyword", inventoryServedBy},
 			{"cert_state.keyword", inventoryCertificate},
 			{"build_type.keyword", "Build"},
+			{"v", inventoryValid},
 			{"d", inventoryExpiresIn},
+			{"g", inventoryGitHubLeft},
 			{"h", "HTTPS"},
 		}, []string{ESF}, hideColumns(panelFullNameField, panelESTime))
 	return grT, grTF, esT, esTF
 }
 
+// pagesStatus is the SQL stores' verdict on what a visitor of the site is
+// served: the reason a browser would refuse it, expiring under servedSoon
+// days, valid otherwise, and not read on a row written before the host was
+// asked or of a site whose host could not be named.
+var pagesStatus = fmt.Sprintf("CASE WHEN served_valid IS NULL THEN 'not read'"+
+	" WHEN NOT served_valid THEN COALESCE(served_error, 'invalid')"+
+	" WHEN served_days_left < %d THEN 'expiring' ELSE 'valid' END", servedSoon)
+
 // pagesSites is each repository's GitHub Pages site as the newest daily read
-// found it, the certificate that expires soonest first.
+// found it: what its visitors are served first, the certificate that expires
+// soonest first, and GitHub's own certificate for the domain beside it.
 //
 // A row is a daily snapshot, so the SQL stores keep each repository's newest
 // row only when it is of the newest day the selection holds: a site switched
@@ -756,53 +784,125 @@ func pagesSiteQueries(b *builder) (gr []Target, grTF []any, es []Target, esTF []
 // stores read each repository's newest row and say so.
 func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
 	return panel("table", "Pages sites", box{W: 24, H: 7, X: 0, Y: 43}, []Target{sqlT(
-		`SELECT repo AS "Repository", domain AS "Domain",` +
-			` cert_state AS "Certificate", cert_days_left AS "Expires in",` +
+		`SELECT repo AS "Repository", ` + pagesStatus + ` AS "Status", domain AS "Domain",` +
+			` served_issuer AS "Served by", served_days_left AS "Expires in",` +
+			` cert_state AS "GitHub's certificate", cert_days_left AS "GitHub's expiry",` +
 			` CAST(https_enforced AS INT) AS "HTTPS", build_type AS "Build",` +
 			` url AS "Link" FROM (` +
 			"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn," +
 			" MAX(time) OVER () AS newest FROM gh_pages" + ciInRange + RF +
-			") x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name",
+			") x WHERE rn = 1 AND time = newest ORDER BY served_days_left, cert_days_left, full_name",
 	)}, &P{
 		Prom: []Target{
 			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_pages{%s})", PF), "A"),
-			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_cert_days_left{%s})", PF), "B"),
-			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_https_enforced{%s})", PF), "C"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_served_valid{%s})", PF), "B"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_served_days_left{%s})", PF), "C"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_cert_days_left{%s})", PF), "D"),
+			promTbl(fmt.Sprintf("max by (full_name, repo) (github_pages_https_enforced{%s})", PF), "E"),
 		},
 		// The first query is the one gauge every site has, asked for and
 		// hidden, so a site with no certificate keeps its row with the
 		// expiry empty, as the SQL stores draw it.
 		PromTF: merged(map[string]string{
 			"repo":                  "Repository",
-			inventoryValueCol + "B": inventoryExpiresIn, inventoryValueCol + "C": "HTTPS",
+			inventoryValueCol + "B": inventoryValid, inventoryValueCol + "C": inventoryExpiresIn,
+			inventoryValueCol + "D": inventoryGitHubLeft, inventoryValueCol + "E": "HTTPS",
 		}, []string{"owner", "full_name", "instance", "job", "__name__", inventoryValueCol + "A"}),
-		PromDesc: "Prometheus keeps each site's numbers alone: the Domain, the Certificate's " +
-			"state and the Build are text that changes in place, which as labels would list a " +
-			"renewed site twice, once with the old state.",
+		PromDesc: "Prometheus keeps each site's numbers alone: whether what it serves is " +
+			"valid, the days that certificate and GitHub's have left, and HTTPS. Served by, " +
+			"the reason a certificate is refused, the Domain, GitHub's certificate and the " +
+			"Build are text that changes in place, which as labels would list a renewed site twice. So " +
+			"there is no Status: Valid says whether the certificate is, and Expires in turns red under " +
+			strconv.Itoa(servedSoon) + " days.",
 		Opts: Opts{"sort_leading": inventoryExpiresIn},
 		Desc: "Each GitHub Pages site of these repositories as the newest daily read found it, " +
-			"the certificate that expires soonest first. A project site is served under the " +
-			"account site's domain and carries its certificate, so one renewal that fails shows " +
-			"on every site under it. A certificate GitHub cannot renew stays valid until it " +
-			"expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left.",
+			"the certificate its visitors are served that expires soonest first. Status is the " +
+			"verdict on that certificate, read by a TLS handshake with the site's host: valid; " +
+			"expiring, under " + strconv.Itoa(servedSoon) + " days, where a 90-day certificate " +
+			"renewed thirty days ahead is two weeks late; or the reason a browser would refuse " +
+			"it. GitHub's certificate is the one GitHub holds for the domain and its renewal: " +
+			"behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, " +
+			"GitHub's renewal cannot reach the domain, and `bad_authz` beside a valid Status is " +
+			"expected, not a fault (on 2026-12-15, the eleven sites under docs.jmrp.io). A " +
+			"project site is served under the account site's domain, so one fault shows on " +
+			"every site under it.",
 		Overrides: []any{
-			unitOf(inventoryExpiresIn, "d", 110), certificateStates(), onOff("HTTPS", 90),
+			servedStatus(), servedValid(), width(inventoryServedBy, 150), servedDays(),
+			certificateStates(), unitOf(inventoryGitHubLeft, "d", 110), onOff("HTTPS", 90),
 			width("Build", 100), rowLinkOn("Repository", "Open the site"),
 		},
 		GR: gr, GRTF: grTF,
 		GRDesc: grRows + " Graphite keeps numbers alone, so of each site it keeps the days " +
-			"its certificate has left: the domain, the certificate's state and how the site " +
-			"is built are text it does not hold, and a site switched off keeps its last row.",
+			"the certificate its visitors are served has left, red under " + strconv.Itoa(servedSoon) +
+			" days: Status, Served by, the Domain, GitHub's certificate and GitHub's expiry, " +
+			"HTTPS and the Build are not here, and a site switched off keeps its last row.",
 		ES: es, ESTF: esTF,
 		ESDesc: "Elasticsearch reads each repository's newest document, so a site switched off " +
-			"keeps its last row for the range.",
+			"keeps its last row for the range, and has no Status: Valid says whether the " +
+			"certificate is, without the reason, and Expires in turns red under " +
+			strconv.Itoa(servedSoon) + " days.",
 	})
 }
 
-// certificateStates colors a Pages certificate's state: approved is the one
-// GitHub renews by itself, none is a site under github.io, served on GitHub's
-// own certificate, and every other state is one to look at, since the
-// certificate stops being renewed while it lasts.
+// servedStatus colors the SQL stores' verdict on what a site serves: valid in
+// green, expiring in orange, a row not read yet in the reading color, and
+// anything else, the reason a browser would refuse the certificate, in red.
+func servedStatus() any {
+	return override(inventoryStatus, []any{
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": "color", "value": map[string]any{"mode": "fixed", "fixedColor": "red"}},
+		map[string]any{"id": "mappings", "value": []any{map[string]any{
+			"type": "value", "options": map[string]any{
+				"valid":    map[string]any{"text": "valid", "color": "green", "index": 0},
+				"expiring": map[string]any{"text": "expiring", "color": "orange", "index": 1},
+				"not read": map[string]any{"text": "not read", "color": "text", "index": 2},
+			},
+		}}},
+		map[string]any{"id": panelWidthField, "value": 130},
+	})
+}
+
+// servedValid is the flag served_valid where a store keeps numbers alone and
+// cannot draw Status, Prometheus and Elasticsearch: a column of its own name,
+// since the reason Status gives is a word these answer as invalid, and two
+// stores that draw one column differently disagree about the site.
+func servedValid() any {
+	return override(inventoryValid, []any{
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": "mappings", "value": []any{map[string]any{
+			"type": "value", "options": map[string]any{
+				"1":     map[string]any{"text": "valid", "color": "green", "index": 0},
+				"0":     map[string]any{"text": "invalid", "color": "red", "index": 1},
+				"true":  map[string]any{"text": "valid", "color": "green", "index": 2},
+				"false": map[string]any{"text": "invalid", "color": "red", "index": 3},
+			},
+		}}},
+		map[string]any{"id": panelWidthField, "value": 90},
+	})
+}
+
+// servedDays draws the days the served certificate has left in red under
+// servedSoon, and in the reading color otherwise.
+func servedDays() any {
+	ov := unitOf(inventoryExpiresIn, "d", 110)
+	m, _ := ov.(map[string]any)
+	props, _ := m["properties"].([]any)
+	m["properties"] = append(append([]any{}, props...),
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": "color", "value": map[string]any{"mode": "thresholds"}},
+		map[string]any{"id": "thresholds", "value": map[string]any{"mode": "absolute", "steps": []any{
+			map[string]any{"color": "red", "value": nil},
+			map[string]any{"color": "text", "value": servedSoon},
+		}}},
+	)
+	return m
+}
+
+// certificateStates colors GitHub's state of the certificate it holds for a
+// domain: approved is the one GitHub renews by itself, none is a site under
+// github.io, served on GitHub's own certificate, and every other state is one
+// GitHub stopped renewing, which matters only where Status says it is what
+// visitors are served.
 func certificateStates() any {
 	return override(inventoryCertificate, []any{
 		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},

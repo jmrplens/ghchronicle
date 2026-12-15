@@ -3,7 +3,7 @@
   "status": null,
   "cname": "docs.example.com",
   "custom_404": false,
-  "html_url": "https://docs.example.com/",
+  "html_url": "https://@PAGES_SITE@/",
   "build_type": "workflow",
   "source": {
     "branch": "main",

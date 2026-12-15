@@ -244,6 +244,7 @@ func TestOnceAgainstFakeGitHub(t *testing.T) {
 	assertStarDaysWereWritten(t, points, time.Now())
 	assertOneValuePerIdentity(t, points, "gh_contribution_day")
 	assertAcceptedAnswersWereRead(t, points)
+	assertThePagesSiteSaysWhatItServes(t, points)
 	assertAICreditsWereReadByModel(t, points)
 	assertPremiumRequestsAndBudgetsWereRead(t, points)
 	assertCacheRowsAddUpToTheTotals(t, points)
@@ -867,6 +868,32 @@ func assertAcceptedAnswersWereRead(t *testing.T, points []point) {
 	}
 	if written["7654321"] != 1 || written["18283966"] != 1 {
 		t.Errorf("discussion comments written %v, want the older answer and the one both walks see once each", written)
+	}
+}
+
+// assertThePagesSiteSaysWhatItServes: the Pages site's row carries what its
+// host served the handshake, which is the fake's own TLS server presenting a
+// certificate no system trusts, beside GitHub's answer, and the sweep that
+// found it refused did not count that as a failure.
+func assertThePagesSiteSaysWhatItServes(t *testing.T, points []point) {
+	t.Helper()
+	var sites []point
+	for _, p := range points {
+		if p.Measurement == "gh_pages" {
+			sites = append(sites, p)
+		}
+	}
+	if len(sites) != 1 {
+		t.Fatalf("got %d Pages rows, want the one site", len(sites))
+	}
+	f := sites[0].Fields
+	if f["served_valid"] != false || f["served_error"] != "unknown authority" || f["served_issuer"] != "Acme Co" ||
+		f["served_by_github"] != false || f["cert_state"] != "bad_authz" || f["domain"] != fakegh.PagesSite() {
+		t.Errorf("the Pages site wrote %v", f)
+	}
+	// httptest's certificate is valid to 2084-01-29, whatever the day.
+	if left, ok := f["served_days_left"].(float64); !ok || left < 365*50 {
+		t.Errorf("served_days_left = %v, want the decades httptest's certificate has", f["served_days_left"])
 	}
 }
 

@@ -118,7 +118,7 @@ var (
 		"duration_seconds", "events", "health_percentage", "items", "limit", "live_bytes", "percent",
 		"permissions_write",
 		"position", "price_per_unit", "progress", "queued_seconds", "remaining", "repos",
-		"rules", "run_id", "runs", "seconds_open", "size_bytes", "stars", "time",
+		"rules", "run_id", "runs", "seconds_open", "served_days_left", "size_bytes", "stars", "time",
 		"tier_number", "upvotes", "used", "used_ratio", "version_id", "versions",
 	}
 )

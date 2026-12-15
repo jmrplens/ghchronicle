@@ -144,6 +144,7 @@ func TestOTLPRepublishesTheCurrentState(t *testing.T) {
 func TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed(t *testing.T) {
 	_, url := newOTLPCollector(t, http.StatusOK)
 	o := NewOTLP(url, "test", nil, false, 0, 0)
+	issuers := map[string]string{"bad_authz": "Google Trust Services", "approved": "Let's Encrypt"}
 	site := func(day int, state string, left int) Point {
 		return Point{
 			Measurement: "gh_pages",
@@ -151,6 +152,9 @@ func TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed(t *testing.T
 			Fields: map[string]any{
 				"pages": 1, "https_enforced": true, "public": true, "cert_state": state,
 				"build_type": "workflow", "domain": "docs.jmrp.io", "cert_days_left": left,
+				// What the host serves moves too: a proxy taken away hands the
+				// site back to GitHub's certificate, issued by somebody else.
+				"served_issuer": issuers[state], "served_valid": true, "served_days_left": left + 30,
 			},
 			Time: time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC),
 		}
@@ -169,8 +173,13 @@ func TestOTLPRepublishesOneSeriesForASiteWhoseCertificateWasRenewed(t *testing.T
 		if n, _ := numeric(p.Fields["cert_days_left"]); n != 89 {
 			t.Errorf("the series republished says %v days left, want the renewal's 89", p.Fields["cert_days_left"])
 		}
-		if _, isLabel := p.Tags["cert_state"]; isLabel {
-			t.Errorf("the certificate's state is a label of the gauge: %v", p.Tags)
+		if n, _ := numeric(p.Fields["served_days_left"]); n != 119 {
+			t.Errorf("the series republished says the served certificate has %v days left, want 119", p.Fields["served_days_left"])
+		}
+		for _, moves := range []string{"cert_state", "served_issuer"} {
+			if _, isLabel := p.Tags[moves]; isLabel {
+				t.Errorf("%s is a label of the gauge: %v", moves, p.Tags)
+			}
 		}
 	}
 }

@@ -19805,7 +19805,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate its visitors are served that expires soonest first. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` beside a valid Status is expected, not a fault (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19819,6 +19819,116 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Status"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "red",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "expiring": {
+                            "color": "orange",
+                            "index": 1,
+                            "text": "expiring"
+                          },
+                          "not read": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "not read"
+                          },
+                          "valid": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Valid"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "invalid"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "invalid"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Served by"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -19846,13 +19956,41 @@
                         "type": "value"
                       }
                     ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "text",
+                          "value": 14
+                        }
+                      ]
+                    }
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Certificate"
+                  "options": "GitHub's certificate"
                 },
                 "properties": [
                   {
@@ -19890,7 +20028,37 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 156
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GitHub's expiry"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 123
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
                   }
                 ]
               },
@@ -20016,7 +20184,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", domain AS \"Domain\", cert_state AS \"Certificate\", cert_days_left AS \"Expires in\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name COLLATE \"C\"",
+              "rawSql": "SELECT repo AS \"Repository\", CASE WHEN served_valid IS NULL THEN 'not read' WHEN NOT served_valid THEN COALESCE(served_error, 'invalid') WHEN served_days_left \u003c 14 THEN 'expiring' ELSE 'valid' END AS \"Status\", domain AS \"Domain\", served_issuer AS \"Served by\", served_days_left AS \"Expires in\", cert_state AS \"GitHub's certificate\", cert_days_left AS \"GitHub's expiry\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 AND time = newest ORDER BY served_days_left, cert_days_left, full_name COLLATE \"C\"",
               "refId": "A"
             }
           ],
