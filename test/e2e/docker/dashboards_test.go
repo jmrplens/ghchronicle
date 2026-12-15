@@ -979,6 +979,11 @@ func dashboardCheckStale(t *testing.T, run *dashboardRun, store string, list map
 const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, and the panel lists " +
 	"the ones that failed more than three times"
 
+// forksEmpty is why the forks panels draw nothing in the stores that read
+// listed and forks: bob's fork is forty-one days old, and the one inside the
+// range is mallory's, an account GitHub hides and does not count.
+const forksEmpty = "the one fork inside the range is of an account GitHub hides, which it does not count"
+
 // dashboardKnownEmpty is every panel that answers nothing although the sweep
 // wrote something inside the dashboard range for the measurement it reads. Each
 // one is a claim about why, checked by hand against the sweep's own points and
@@ -1006,6 +1011,8 @@ const keepsFailingEmpty = "the fixture's one workflow failed once in two runs, a
 var dashboardKnownEmpty = map[string]map[int]string{
 	"influxdb": {
 		55:  keepsFailingEmpty,
+		73:  forksEmpty,
+		74:  forksEmpty,
 		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
@@ -1016,6 +1023,8 @@ var dashboardKnownEmpty = map[string]map[int]string{
 	},
 	"postgres": {
 		55:  keepsFailingEmpty,
+		73:  forksEmpty,
+		74:  forksEmpty,
 		69:  "no commit in the fixture shares a sha with a failed run",
 		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
 		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
@@ -1036,6 +1045,7 @@ var dashboardKnownEmpty = map[string]map[int]string{
 		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",
 	},
 	"elasticsearch": {
+		74:  forksEmpty,
 		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
 		107: "the Dependabot alert inside the range is open, so it has no seconds_to_resolve",
 		176: "nothing failed in the sweep, and this panel lists the repositories a collector could not collect",

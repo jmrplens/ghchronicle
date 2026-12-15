@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/migrate"
 	"github.com/jmrplens/ghchronicle/v2/internal/run"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 	"github.com/jmrplens/ghchronicle/v2/test/e2e/pointset"
@@ -133,6 +134,41 @@ func supersededGone(p sink.Point) bool {
 
 // pointsAsSet is the rows a store keeps of the points, every identity and
 // the JSON of each field, as test/e2e/pointset compares them.
+// reshapedByMigrateYes is the points as the reshapes -migrate -yes applies
+// leave them: each tag a Reshape entry carries is the field it became, a
+// boolean where the entry says so, and a field the row already held kept.
+func reshapedByMigrateYes(points []sink.Point) []sink.Point {
+	out := make([]sink.Point, len(points))
+	for i, p := range points {
+		for _, m := range migrate.Registry {
+			if m.Kind != migrate.Reshape || m.Measurement != p.Measurement {
+				continue
+			}
+			for tag, field := range m.Carry {
+				value, ok := p.Tags[tag]
+				if !ok {
+					continue
+				}
+				p.Tags, p.Fields = maps.Clone(p.Tags), maps.Clone(p.Fields)
+				if p.Fields == nil {
+					p.Fields = map[string]any{}
+				}
+				delete(p.Tags, tag)
+				if _, held := p.Fields[field]; held {
+					continue
+				}
+				if slices.Contains(m.CarryBool, field) {
+					p.Fields[field] = value == "true"
+				} else {
+					p.Fields[field] = value
+				}
+			}
+		}
+		out[i] = p
+	}
+	return out
+}
+
 func pointsAsSet(t *testing.T, points []sink.Point) pointset.Set {
 	t.Helper()
 	set := pointset.Set{}
@@ -409,8 +445,12 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 	}
 	t.Logf("-migrate -yes:\n%s", stdout)
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+pruneYesNamespace+"-*/_refresh", "", "")
+	// The same -migrate -yes reshapes the runs too (2.12.0/gh_workflow_run/actor):
+	// what is kept is the rows the prune leaves, each with its actor a field.
+	reshaped := reshapedByMigrateYes(points)
+	kept = pointsAsSet(t, slices.DeleteFunc(reshapedByMigrateYes(points), supersededGone))
 	replayTheSQLFile(ctx, t, s, dir, pruneYesReplay, points)
-	got := supersededSets(ctx, t, s, points, true)
+	got := supersededSets(ctx, t, s, reshaped, true)
 	holdExactly(t, "after -migrate -yes", got, kept, append(slices.Clone(stores), "sql")...)
 	state := run.LoadState(filepath.Join(dir, "state.json"))
 	for _, store := range append(slices.Clone(stores), "sql") {
@@ -427,7 +467,7 @@ func TestTheSupersededRowsAreRemovedByMigrateYesAndNothingElse(t *testing.T) {
 		t.Errorf("a second -migrate -yes still finds the prune pending:\n%s", stdout)
 	}
 	storeCall(ctx, t, "POST", s.ElasticsearchURL+"/"+pruneYesNamespace+"-*/_refresh", "", "")
-	holdExactly(t, "after a second -migrate -yes", supersededSets(ctx, t, s, points, false), kept, stores...)
+	holdExactly(t, "after a second -migrate -yes", supersededSets(ctx, t, s, reshaped, false), kept, stores...)
 	file, err := os.ReadFile(filepath.Join(dir, "points.sql"))
 	if err != nil {
 		t.Fatal(err)

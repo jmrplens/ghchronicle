@@ -267,6 +267,40 @@ var dashboardsDiffer = []dashboardDiffer{
 		title: "Policy files", stores: []string{"graphite", "elasticsearch"},
 		reason: "answers only inside the dashboard range, so years outside it are missing",
 	},
+	// The one sponsorship activity is of 2021, as the sponsorship is.
+	{
+		title: "Sponsorship activity", stores: []string{"graphite", "elasticsearch"},
+		reason: "answers only inside the dashboard range, so years outside it are missing",
+	},
+	{
+		title: "Sponsorship activity", stores: []string{"prometheus"},
+		reason: "Prometheus counts the activities per direction and action and drops the other party",
+	},
+	// The one fork inside the thirty days is of an account GitHub hides,
+	// which the other stores leave out.
+	{
+		title: "Forks", kind: "table", stores: []string{"graphite"},
+		reason: "a deleted one and one of a hidden account are listed too",
+	},
+	// Three tags, two of them set inside the thirty days.
+	{
+		title: "Tags", stores: []string{"graphite"},
+		reason: "its twin is how many tags were set in the range in each repository",
+	},
+	{
+		title: "Tags", stores: []string{"prometheus"},
+		reason: "the twin is how many tags each repository holds now",
+	},
+	// Each alert is open: the stores that list alerts list it, Graphite
+	// keeps a count of places and Prometheus a count by state.
+	{
+		title: "Secret scanning alerts", stores: []string{"graphite"},
+		reason: "keeps the number of places it was found",
+	},
+	{
+		title: "Secret scanning alerts", stores: []string{"prometheus"},
+		reason: "Prometheus counts the alerts by state and validity",
+	},
 	// The one sponsorship began in 2021.
 	{
 		title: "Sponsorships", stores: []string{"graphite", "elasticsearch"},

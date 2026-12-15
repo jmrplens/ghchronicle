@@ -152,7 +152,11 @@ func TestARenameRecordedBeforeEveryMeasurementWasListedIsLookedForAgain(t *testi
 	t.Logf("-migrate -yes:\n%s", stdout)
 	refresh()
 	replayTheSQLFile(ctx, t, s, dir, renameSettledReplay, points)
-	holdExactly(t, "after -migrate -yes", heldSets(ctx, t, s, renameSettledNamespace, renameSettledReplay, points),
+	// The same -migrate -yes reshapes the commit days, whose private is the
+	// field repo_private after it.
+	reshaped := reshapedByMigrateYes(points)
+	kept = pointsAsSet(t, keptOf(reshaped, removes))
+	holdExactly(t, "after -migrate -yes", heldSets(ctx, t, s, renameSettledNamespace, renameSettledReplay, reshaped),
 		kept, append(slices.Clone(stores), "sql")...)
 	renameRecordedIn(t, dir, append(slices.Clone(stores), "sql"), migrate.Named())
 	// A record that names nowhere is handed a block only for each of the
@@ -172,7 +176,7 @@ func TestARenameRecordedBeforeEveryMeasurementWasListedIsLookedForAgain(t *testi
 		t.Errorf("a second -migrate -yes still finds the rename pending:\n%s", stdout)
 	}
 	refresh()
-	holdExactly(t, "after a second -migrate -yes", heldSets(ctx, t, s, renameSettledNamespace, "", points), kept,
+	holdExactly(t, "after a second -migrate -yes", heldSets(ctx, t, s, renameSettledNamespace, "", reshaped), kept,
 		stores...)
 	if n := sqlBlocks(t, dir); n != blocks {
 		t.Errorf("a second -migrate -yes wrote %d more blocks into the file", n-blocks)
