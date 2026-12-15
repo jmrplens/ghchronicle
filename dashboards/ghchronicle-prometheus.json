@@ -20380,7 +20380,7 @@
         },
         {
           "datasource": "${DS_PROMETHEUS}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate its visitors are served that expires soonest first. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` beside a valid Status is expected, not a fault (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it. Prometheus keeps each site's numbers alone: whether what it serves is valid, the days that certificate and GitHub's have left, and HTTPS. Served by, the reason a certificate is refused, the Domain, GitHub's certificate and the Build are text that changes in place, which as labels would list a renewed site twice. So there is no Status: Valid says whether the certificate is, and Expires in turns red under 14 days. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, every fault first, then the certificate its visitors are served that expires soonest. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; renewal failing, where visitors are served GitHub's own certificate and GitHub has stopped renewing it (bad_authz, errored, authorization_revoked or destroy_pending), which keeps serving until the day it expires; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` there is expected, not a fault, which Status tells apart (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it. Prometheus keeps each site's numbers alone: whether what it serves is valid and is GitHub's own, the days that certificate and GitHub's have left, and HTTPS. Served by, the reason a certificate is refused, the Domain, GitHub's certificate and the Build are text that changes in place, which as labels would list a renewed site twice. So there is no Status: Valid says whether the certificate is, invalid ones first, Serves GitHub's whether it is the one GitHub renews, without GitHub's state of it, and Expires in turns red under 14 days. The Prometheus exporter carries no url, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -20489,6 +20489,54 @@
                   {
                     "id": "custom.width",
                     "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Serves GitHub's"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 128
                   }
                 ]
               },
@@ -20719,6 +20767,14 @@
             "sortBy": [
               {
                 "desc": false,
+                "displayName": "Status"
+              },
+              {
+                "desc": false,
+                "displayName": "Valid"
+              },
+              {
+                "desc": false,
                 "displayName": "Expires in"
               }
             ]
@@ -20741,6 +20797,15 @@
               "instant": true,
               "range": false,
               "refId": "B"
+            },
+            {
+              "datasource": "${DS_PROMETHEUS}",
+              "editorMode": "code",
+              "expr": "max by (full_name, repo) (github_pages_served_by_github{repo=~\"$repo\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "F"
             },
             {
               "datasource": "${DS_PROMETHEUS}",
@@ -20794,6 +20859,7 @@
                   "Value #C": "Expires in",
                   "Value #D": "GitHub's expiry",
                   "Value #E": "HTTPS",
+                  "Value #F": "Serves GitHub's",
                   "repo": "Repository"
                 }
               }

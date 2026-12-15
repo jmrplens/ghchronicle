@@ -96,6 +96,21 @@ func optAny(o Opts, key string) (any, bool) {
 	return v, ok
 }
 
+// leadingSorts is the columns a table is sorted by ascending ahead of `sort`:
+// `sort_leading`, one name or a list of them.
+func leadingSorts(o Opts) []string {
+	if s := optString(o, "sort_leading", ""); s != "" {
+		return []string{s}
+	}
+	var out []string
+	for _, v := range optList(o, "sort_leading") {
+		if s, ok := v.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func optList(o Opts, key string) []any {
 	if v, ok := o[key].([]any); ok {
 		return v
@@ -323,9 +338,10 @@ func table(a panelArgs, o Opts) map[string]any {
 	// where the title promises they are. A store whose frame has no such
 	// column is not left unsorted: measured on Grafana 13.2.1, a sort key
 	// naming a column that is not there is skipped and the next one still
-	// sorts.
+	// sorts. So a list of leading columns names each store's own, where the
+	// stores draw one verdict under different names (Pages sites).
 	sortBy := []any{}
-	if s := optString(o, "sort_leading", ""); s != "" {
+	for _, s := range leadingSorts(o) {
 		sortBy = append(sortBy, map[string]any{"displayName": s, "desc": false})
 	}
 	if s := optString(o, "sort", ""); s != "" {
@@ -586,7 +602,10 @@ func colorOf(name, color string) any {
 // set below its own heading. The overrides are copied, since one list is
 // handed to every store's panel.
 func roomForHeadings(overrides []any, o Opts) []any {
-	sorted := map[string]bool{optString(o, "sort", ""): true, optString(o, "sort_leading", ""): true}
+	sorted := map[string]bool{optString(o, "sort", ""): true}
+	for _, s := range leadingSorts(o) {
+		sorted[s] = true
+	}
 	out := make([]any, len(overrides))
 	for i, raw := range overrides {
 		out[i] = raw

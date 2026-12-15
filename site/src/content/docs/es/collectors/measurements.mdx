@@ -1922,18 +1922,22 @@ ACME llega al proxy: aquel `bad_authz` era el dominio del sitio de la cuenta,
 detrás de Cloudflare desde el 2026-10-14. Así que desde 2.12.0 la familia
 inventory también hace un handshake con el host de cada sitio en el 443, una
 vez por pasada y host, sin ninguna petición después del handshake y sin token,
-y escribe lo que sirvió el host. `served_valid` dice si ese certificado se
-verifica para el host contra las raíces del sistema, como lo haría un
-navegador; `served_error` dice por qué no, en unas pocas palabras fijas
-(`unknown authority`, `expired`, `not valid yet`, `not valid for this host`,
-`invalid certificate`, `connection refused`, `no such host`, `timed out`,
-`handshake failed`), y un host que no responde queda así escrito en la fila y
-no hace fallar nada. `served_issuer` es la organización emisora,
+y escribe lo que sirvió el host. El handshake va por donde iría un navegador en
+la misma máquina: directo al host, o por un túnel CONNECT del proxy que
+`HTTPS_PROXY` nombre para él, respetando `NO_PROXY`, como van las peticiones a
+la API. `served_valid` dice si ese certificado se verifica para el host contra
+las raíces del sistema, como lo haría un navegador; `served_error` dice por qué
+no, en unas pocas palabras fijas (`unknown authority`, `expired`, `not valid
+yet`, `not valid for this host`, `invalid certificate`, `connection refused`,
+`no such host`, `timed out`, `proxy refused`, `handshake failed`), y un host
+que no responde queda así escrito en la fila y no hace fallar nada. `served_issuer` es la organización emisora,
 `served_issuer_cn` el nombre común del emisor, `served_domains` los nombres que
 cubre el certificado y `served_days_left` los días que le quedan, contados como
 `cert_days_left`. `served_by_github` dice si es el propio de GitHub, que caduca
 el día que GitHub nombra y cubre todos los dominios que lista, y solo se
-escribe donde GitHub nombra un certificado. Medido el 2026-12-15, los doce
+escribe donde GitHub nombra un certificado: donde se cumple, un `cert_state`
+desde el que GitHub ya no renueva es un certificado que reciben los visitantes
+hasta el día en que caduca, y donde no, es cosa del proxy. Medido el 2026-12-15, los doce
 sitios de aquí eran dos hosts, ambos detrás de Cloudflare y ambos servidos con
 el WE1 de Google Trust Services, válido, con 63 y 68 días por delante, mientras
 GitHub nombraba el suyo con 28 (`bad_authz`) y 35 (`approved`); tres sitios

@@ -481,8 +481,9 @@ var promRules = map[string]rule{
 	// listed twice, once with the alarm already cleared. So does the
 	// certificate the site's host serves: its issuer changes with a renewal
 	// through another authority or a proxy put in front of the site, and the
-	// days it has left change every day, so served_days_left and served_valid
-	// are values and served_issuer is text the exporter does not carry.
+	// days it has left change every day, so served_days_left, served_valid
+	// and served_by_github are values and served_issuer is text the exporter
+	// does not carry.
 	// TestAReadingKeptCarriesNoLabelThatMoves holds every keepLast rule to it.
 	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}},
 	// A repository's contributors list, a daily snapshot: each contributor's

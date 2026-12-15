@@ -1109,18 +1109,21 @@ The settings table is the same idea for what a repository allows, and
 `codeowners_errors` is the entry in it that fails silently, since a broken
 CODEOWNERS file stops requesting reviews and says nothing. "Pages sites" lists
 each repository's GitHub Pages site by how soon the certificate its visitors
-are served expires, which a TLS handshake with the site's host reads, and
-Status is the verdict on it: valid, expiring under 14 days, where a 90-day
-certificate renewed thirty days ahead is two weeks late, or the reason a
-browser would refuse it. GitHub's certificate and its expiry sit beside it,
-and only Status flags a fault: a domain behind a proxy such as Cloudflare's is
-served the proxy's certificate, GitHub's renewal cannot reach it, and
-`bad_authz` there is expected, as it was on 2026-12-15 for the eleven sites
-under the account site's domain, served a valid certificate with 63 days left.
-A project site is served under the account site's domain, so one fault shows on
-every site under it. Prometheus and Elasticsearch draw Valid in its place,
-valid or invalid without the reason, and Graphite keeps the served days left
-alone. The account keys
+are served expires, every fault first, which a TLS handshake with the site's
+host reads, and Status is the verdict on it: valid, expiring under 14 days,
+where a 90-day certificate renewed thirty days ahead is two weeks late, renewal
+failing where visitors are served GitHub's own certificate and GitHub has
+stopped renewing it, or the reason a browser would refuse it. GitHub's
+certificate and its expiry sit beside it, and only Status flags a fault: a
+domain behind a proxy such as Cloudflare's is served the proxy's certificate,
+GitHub's renewal cannot reach it, and `bad_authz` there is expected, as it was
+on 2026-12-15 for the eleven sites under the account site's domain, served a
+valid certificate with 63 days left, while the same `bad_authz` on a site
+served GitHub's own certificate is renewal failing. A project site is served
+under the account site's domain, so one fault shows on every site under it.
+Prometheus and Elasticsearch draw Valid in its place, valid or invalid without
+the reason, and Serves GitHub's beside it, whether visitors get the
+certificate GitHub renews, and Graphite keeps the served days left alone. The account keys
 table is where an SSH key that has never been used shows up, and where the
 expiry of the key that signs every commit is written down; an SSH signing key
 is listed with neither, since GitHub serves no last use for one. Graphite,

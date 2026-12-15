@@ -1196,19 +1196,24 @@ diciéndolo. La tabla de ajustes es la misma idea para lo que permite un reposit
 `codeowners_errors` es la entrada que falla en silencio, porque un fichero
 CODEOWNERS roto deja de pedir revisiones y no dice nada. "Pages sites" lista el
 sitio de GitHub Pages de cada repositorio según lo pronto que caduca el
-certificado que se sirve a sus visitantes, que lee un handshake TLS con el host
-del sitio, y Status es el veredicto sobre él: valid, expiring por debajo de 14
-días, donde un certificado de 90 días renovado treinta días antes lleva dos
-semanas de retraso, o el motivo por el que un navegador lo rechazaría. El
-certificado de GitHub y su caducidad van al lado, y solo Status señala un
-fallo: a un dominio detrás de un proxy como el de Cloudflare se le sirve el
-certificado del proxy, la renovación de GitHub no llega a él y ahí `bad_authz`
-es lo esperado, como lo era el 2026-12-15 en los once sitios bajo el dominio del
-sitio de la cuenta, servidos con un certificado válido con 63 días por delante.
-Un sitio de proyecto se sirve bajo el dominio del sitio de la cuenta, así que un
-fallo se ve en todos los sitios que cuelgan de él. Prometheus y Elasticsearch
-dibujan Valid en su lugar, valid o invalid sin el motivo, y Graphite solo guarda
-los días que le quedan al certificado servido. La tabla de claves de la
+certificado que se sirve a sus visitantes, primero cada fallo, que lee un
+handshake TLS con el host del sitio, y Status es el veredicto sobre él: valid,
+expiring por debajo de 14 días, donde un certificado de 90 días renovado
+treinta días antes lleva dos semanas de retraso, renewal failing donde a los
+visitantes se les sirve el certificado propio de GitHub y GitHub ha dejado de
+renovarlo, o el motivo por el que un navegador lo rechazaría. El certificado de
+GitHub y su caducidad van al lado, y solo Status señala un fallo: a un dominio
+detrás de un proxy como el de Cloudflare se le sirve el certificado del proxy,
+la renovación de GitHub no llega a él y ahí `bad_authz` es lo esperado, como lo
+era el 2026-12-15 en los once sitios bajo el dominio del sitio de la cuenta,
+servidos con un certificado válido con 63 días por delante, mientras que el
+mismo `bad_authz` en un sitio servido con el certificado propio de GitHub es
+renewal failing. Un sitio de proyecto se sirve bajo el dominio del sitio de la
+cuenta, así que un fallo se ve en todos los sitios que cuelgan de él.
+Prometheus y Elasticsearch dibujan Valid en su lugar, valid o invalid sin el
+motivo, y Serves GitHub's a su lado, si los visitantes reciben el certificado
+que renueva GitHub, y Graphite solo guarda los días que le quedan al
+certificado servido. La tabla de claves de la
 cuenta es donde aparece una clave SSH que no se ha usado nunca, y donde queda
 apuntada la caducidad de la que firma todos los commits; una clave de firma SSH
 aparece sin ninguna de las dos cosas, porque GitHub no sirve su último uso.

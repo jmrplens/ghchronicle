@@ -285,8 +285,11 @@ func codeScanningSetup(ctx context.Context, c *ghapi.Client, m *Refusals, repo R
 // cannot renew keeps serving until the day it expires, and nothing else says
 // so before then. Unless the site is served through a proxy, which GitHub's
 // answer cannot say: what the site's host really serves is read beside it
-// (ServedSites), and a state that is not approved is a fault only when that
-// is a certificate near its end or one a visitor's browser refuses.
+// (ServedSites). A state GitHub no longer renews from is a fault where
+// visitors are served GitHub's own certificate (served_by_github), which
+// keeps serving until the day it expires, and the proxy's doing where they
+// are not; there the fault is a certificate a browser refuses or one near its
+// end.
 func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, served *ServedSites, repo Repo, base map[string]string, now, day time.Time) ([]sink.Point, error) {
 	var site struct {
 		// A null decodes as the empty string, which setNonEmpty leaves out.

@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"bufio"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -15,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"runtime"
 	"sync"
 	"testing"
@@ -356,5 +358,120 @@ func TestNoServedReaderAsksNoHost(t *testing.T) {
 	p := servedRow(t, nil, "https://127.0.0.1:"+site.port()+"/", "")
 	if hasField(p, "served_valid") || site.connections() != 0 {
 		t.Errorf("a collector with no reader asked the host %d times and wrote %v", site.connections(), p.Fields)
+	}
+}
+
+// connectProxy is an HTTP proxy that opens a CONNECT tunnel, or answers
+// status instead when it is not 200, and keeps what each request asked.
+type connectProxy struct {
+	addr   string
+	status int
+	mu     sync.Mutex
+	asked  []string
+	auth   []string
+}
+
+func newConnectProxy(t *testing.T, status int) *connectProxy {
+	t.Helper()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	p := &connectProxy{addr: l.Addr().String(), status: status}
+	go func() {
+		for {
+			conn, acceptErr := l.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go p.serve(conn)
+		}
+	}()
+	return p
+}
+
+func (p *connectProxy) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	req, err := http.ReadRequest(bufio.NewReader(conn))
+	if err != nil {
+		return
+	}
+	p.mu.Lock()
+	p.asked = append(p.asked, req.Method+" "+req.Host)
+	p.auth = append(p.auth, req.Header.Get("Proxy-Authorization"))
+	p.mu.Unlock()
+	if p.status != http.StatusOK || req.Method != http.MethodConnect {
+		_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d Refused\r\nContent-Length: 0\r\n\r\n", p.status)
+		return
+	}
+	target, err := (&net.Dialer{}).Dial("tcp", req.Host)
+	if err != nil {
+		_, _ = io.WriteString(conn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+		return
+	}
+	defer func() { _ = target.Close() }()
+	_, _ = io.WriteString(conn, "HTTP/1.1 200 Connection established\r\n\r\n")
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(target, conn); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(conn, target); done <- struct{}{} }()
+	<-done
+}
+
+func (p *connectProxy) requests() ([]string, []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.asked...), append([]string(nil), p.auth...)
+}
+
+// TestServedHandshakeGoesThroughTheProxy is a network whose only way out is a
+// proxy: the handshake is tunneled through the one named for the host, with
+// its credentials, and reads the certificate the site serves, where a direct
+// dial would have written every site as one whose host did not answer.
+func TestServedHandshakeGoesThroughTheProxy(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	site := newSiteServer(t, leaf(t, &ca, []string{"localhost"}, servedFrom, servedUntil))
+	proxy := newConnectProxy(t, http.StatusOK)
+	address := "localhost:" + site.port()
+	var named []string
+	served := &ServedSites{Roots: ca.pool, Proxy: func(a string) (*url.URL, error) {
+		named = append(named, a)
+		return &url.URL{Scheme: "http", Host: proxy.addr, User: url.UserPassword("me", "secret")}, nil
+	}}
+	p := servedRow(t, served, "https://"+address+"/", "")
+	if p.Fields["served_valid"] != true || fieldInt(t, p, "served_days_left") != servedDaysLeft {
+		t.Errorf("a site reached through the proxy wrote %v", p.Fields)
+	}
+	asked, auth := proxy.requests()
+	if len(asked) != 1 || asked[0] != "CONNECT "+address {
+		t.Errorf("the proxy was asked %q, want one CONNECT to %s", asked, address)
+	}
+	if len(auth) != 1 || auth[0] != "Basic bWU6c2VjcmV0" {
+		t.Errorf("the proxy was handed %q, want the credentials its address carries", auth)
+	}
+	if len(named) != 1 || named[0] != address {
+		t.Errorf("the proxy was looked up for %q, want the site's host and port", named)
+	}
+	if got := site.asked(); len(got) != 1 || got[0] != "localhost" {
+		t.Errorf("the handshake through the tunnel presented %q, want the site's host", got)
+	}
+}
+
+// TestServedProxyThatRefuses is a proxy that will not open the tunnel: the
+// site is written with that reason, which is not a fault of its certificate,
+// and nothing fails.
+func TestServedProxyThatRefuses(t *testing.T) {
+	t.Parallel()
+	proxy := newConnectProxy(t, http.StatusProxyAuthRequired)
+	served := &ServedSites{Proxy: func(string) (*url.URL, error) {
+		return &url.URL{Scheme: "http", Host: proxy.addr}, nil
+	}}
+	p := servedRow(t, served, "https://docs.example.com/", "")
+	if p.Fields["served_valid"] != false || p.Fields["served_error"] != "proxy refused" {
+		t.Errorf("a proxy that refused wrote %v", p.Fields)
+	}
+	if asked, _ := proxy.requests(); len(asked) != 1 || asked[0] != "CONNECT docs.example.com:443" {
+		t.Errorf("the proxy was asked %q, want a CONNECT to the site's host on 443", asked)
 	}
 }

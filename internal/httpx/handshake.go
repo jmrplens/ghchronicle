@@ -1,12 +1,16 @@
 package httpx
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -15,38 +19,133 @@ import (
 // for is the certificate a site serves its visitors, and that is all a
 // handshake needs.
 //
-// The connection is its own, as every client of this program's is, and goes
-// straight to the host: not through a proxy from the environment, which is
-// there for the GitHub API, and never with a token, which is the API's alone.
+// The connection is its own, as every client of this program's is, and never
+// carries a token, which is the API's alone. It goes the way a browser on the
+// same machine would: straight to the host, or, where proxy names one, through
+// a CONNECT tunnel of that proxy, the way the API client goes through the
+// proxy the environment names (ProxyFor). On a network whose only way out is
+// a proxy, a direct dial reached no site, and every site was written as one
+// whose host did not answer.
+//
 // The certificate is verified as a browser would, for serverName against
 // roots (nil is the system's) at the instant at hands it, so a verdict is
 // dated by the caller's clock and not the wall's. A certificate that does not
 // verify ends the handshake with a *tls.CertificateVerificationError, which
 // still carries what the server presented, so the caller can say what it was.
-func Handshake(ctx context.Context, address, serverName string, roots *x509.CertPool, at func() time.Time, timeout time.Duration) (tls.ConnectionState, error) {
+func Handshake(ctx context.Context, proxy *url.URL, address, serverName string, roots *x509.CertPool, at func() time.Time, timeout time.Duration) (tls.ConnectionState, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	dialer := &tls.Dialer{
-		NetDialer: &net.Dialer{Timeout: timeout},
-		Config: &tls.Config{
-			ServerName: serverName,
-			RootCAs:    roots,
-			Time:       at,
-			MinVersion: tls.VersionTLS12,
-		},
-	}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+	conn, err := reach(ctx, proxy, address)
 	if err != nil {
 		return tls.ConnectionState{}, err
 	}
 	// The handshake is what was asked for and it is done: a close that fails
 	// says nothing about the certificate.
 	defer func() { _ = conn.Close() }()
-	tlsConn, ok := conn.(*tls.Conn)
-	if !ok {
-		return tls.ConnectionState{}, fmt.Errorf("a TLS dial to %s answered a %T", address, conn)
+	tlsConn := tls.Client(conn, &tls.Config{
+		ServerName: serverName,
+		RootCAs:    roots,
+		Time:       at,
+		MinVersion: tls.VersionTLS12,
+	})
+	if refused := tlsConn.HandshakeContext(ctx); refused != nil {
+		return tls.ConnectionState{}, refused
 	}
 	return tlsConn.ConnectionState(), nil
+}
+
+// ProxyFor is the proxy the environment names for a TLS connection to
+// address, as the API client's transport reads HTTPS_PROXY and NO_PROXY, and
+// nil where it names none.
+func ProxyFor(address string) (*url.URL, error) {
+	return http.ProxyFromEnvironment(&http.Request{URL: &url.URL{Scheme: "https", Host: address}})
+}
+
+// ProxyRefusedError is a proxy that would not open the tunnel asked of it:
+// a status other than 200 to the CONNECT, or a scheme this tunnel cannot
+// speak.
+type ProxyRefusedError struct{ Reason string }
+
+func (e *ProxyRefusedError) Error() string { return "the proxy refused the tunnel: " + e.Reason }
+
+// reach is a connection that leads to address: dialed, or tunneled through
+// proxy.
+func reach(ctx context.Context, proxy *url.URL, address string) (net.Conn, error) {
+	dialer := &net.Dialer{}
+	if proxy == nil {
+		return dialer.DialContext(ctx, "tcp", address)
+	}
+	port := proxy.Port()
+	switch {
+	case proxy.Scheme != "http" && proxy.Scheme != "https":
+		// A SOCKS proxy is not a CONNECT, and dialing around it would be the
+		// direct route the environment says is not there.
+		return nil, &ProxyRefusedError{Reason: "scheme " + proxy.Scheme + " is not one a tunnel is asked of"}
+	case port == "" && proxy.Scheme == "https":
+		port = "443"
+	case port == "":
+		port = "80"
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(proxy.Hostname(), port))
+	if err != nil {
+		return nil, err
+	}
+	if proxy.Scheme == "https" {
+		toProxy := tls.Client(conn, &tls.Config{ServerName: proxy.Hostname(), MinVersion: tls.VersionTLS12})
+		if refused := toProxy.HandshakeContext(ctx); refused != nil {
+			_ = conn.Close()
+			return nil, refused
+		}
+		conn = toProxy
+	}
+	if refused := connect(ctx, conn, proxy, address); refused != nil {
+		_ = conn.Close()
+		return nil, refused
+	}
+	return conn, nil
+}
+
+// connect asks the proxy on conn for a tunnel to address and reads its
+// answer, which ends before the tunnel carries anything: the server speaks
+// only once the client's hello reaches it.
+func connect(ctx context.Context, conn net.Conn, proxy *url.URL, address string) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		if err := conn.SetDeadline(deadline); err != nil {
+			return err
+		}
+		defer func() { _ = conn.SetDeadline(time.Time{}) }()
+	}
+	req := &http.Request{
+		Method: http.MethodConnect,
+		URL:    &url.URL{Opaque: address},
+		Host:   address,
+		Header: http.Header{},
+	}
+	if user := proxy.User; user != nil {
+		password, _ := user.Password()
+		req.Header.Set("Proxy-Authorization",
+			"Basic "+base64.StdEncoding.EncodeToString([]byte(user.Username()+":"+password)))
+	}
+	if err := req.Write(conn); err != nil {
+		return err
+	}
+	answer := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(answer, req)
+	if err != nil {
+		return err
+	}
+	// A 200 to CONNECT has no body, and reading one would wait for the
+	// server's first words, which never come before the client's hello.
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return &ProxyRefusedError{Reason: fmt.Sprintf("it answered %d to CONNECT", resp.StatusCode)}
+	}
+	// Bytes read past the answer would be the server's, lost to the
+	// handshake that comes next.
+	if answer.Buffered() > 0 {
+		return &ProxyRefusedError{Reason: "it sent more than its answer to CONNECT"}
+	}
+	return nil
 }
 
 // Unverified is the chain a server presented when the handshake ended because

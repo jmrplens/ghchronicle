@@ -764,7 +764,7 @@ var defaultEvery = map[string]family{
 	},
 	"inventory": {
 		every: 24 * time.Hour, group: "repos",
-		why: "five core requests per repository, one more per environment and one more for each repository with a Pages site, for settings that change only when somebody changes them; the environments' secrets and the Pages site answer a free 304 until they move, and the certificate a Pages site serves is one TLS handshake with each host a pass, which asks GitHub nothing",
+		why: "five core requests per repository, one more per environment and one more for each repository with a Pages site, for settings that change only when somebody changes them; the environments' secrets and the Pages site answer a free 304 until they move, and the certificate a Pages site serves is one TLS handshake with each host a pass, through the proxy the environment names for it as the API's requests go, which asks GitHub nothing",
 	},
 	"deployments": {
 		every: 30 * time.Minute, group: "ci",

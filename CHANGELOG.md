@@ -239,13 +239,18 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   certificate's, and a domain behind a proxy is served the proxy's: the
   `bad_authz` above is the account site's domain behind Cloudflare. So the
   inventory family shakes hands with each site's host, once a pass per host,
-  with no request after it and no token, and writes on `gh_pages` what the
-  host served: `served_valid` (verified for the host against the system's
+  with no request after it and no token, straight or through the proxy
+  `HTTPS_PROXY` names as the API's requests go, and writes on `gh_pages` what
+  the host served: `served_valid` (verified for the host against the system's
   roots), `served_error`, `served_issuer`, `served_issuer_cn`,
   `served_domains`, `served_days_left` and `served_by_github`. A host that does
-  not answer is written so and fails nothing. Pages sites leads with a Status
-  that flags a fault only when what visitors get is refused or has fewer than
-  14 days left. Measured on 2026-12-15: the twelve sites were two hosts, both
+  not answer is written so and fails nothing. Pages sites puts every fault
+  first, under a Status that flags one only when what visitors get is refused,
+  has fewer than 14 days left, or is GitHub's own certificate in a state GitHub
+  no longer renews from (renewal failing), so a `bad_authz` behind a proxy reads
+  valid and the same state on a site GitHub serves does not. A table a build
+  without these columns made answers its rows as not read until the next pass
+  writes them. Measured on 2026-12-15: the twelve sites were two hosts, both
   served Google Trust Services' WE1, valid with 63 and 68 days left, while
   GitHub named its own with 28 (`bad_authz`) and 35 (`approved`).
 - **How long a deployment waited for approval, for a runner and to run.**

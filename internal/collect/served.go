@@ -31,9 +31,10 @@ import (
 // One handshake per host and pass: a project site under a custom domain
 // shares the account site's host, so the twelve sites of the account above
 // are two handshakes. It is a handshake and nothing more, no request is sent
-// after it, through httpx.Handshake, never through the API's client, and a
-// host that does not answer is written as such on its rows and never fails
-// the family: one unreachable site is a fact about that site.
+// after it, through httpx.Handshake, never through the API's client, through
+// the proxy the environment names where it names one, and a host that does
+// not answer is written as such on its rows and never fails the family: one
+// unreachable site is a fact about that site.
 type ServedSites struct {
 	// Roots is what a certificate is verified against; nil is the system's,
 	// which is what a visitor's browser has.
@@ -41,6 +42,11 @@ type ServedSites struct {
 	// Timeout bounds each handshake, the dial included. Zero is
 	// servedTimeout.
 	Timeout time.Duration
+	// Proxy is the proxy a handshake with address goes through, nil for
+	// none; a nil Proxy is httpx.ProxyFor, the one the environment names for
+	// the API client, so that a network whose only way out is a proxy still
+	// reaches each site the way a browser there would.
+	Proxy func(address string) (*url.URL, error)
 
 	mu    sync.Mutex
 	hosts map[string]*servedRead
@@ -92,7 +98,16 @@ func (s *ServedSites) read(ctx context.Context, siteURL string, now time.Time) (
 		if timeout <= 0 {
 			timeout = servedTimeout
 		}
-		state, handshakeErr := httpx.Handshake(ctx, address, host, s.Roots, func() time.Time { return now }, timeout)
+		proxyFor := s.Proxy
+		if proxyFor == nil {
+			proxyFor = httpx.ProxyFor
+		}
+		proxy, proxyErr := proxyFor(address)
+		if proxyErr != nil {
+			r.err = proxyErr
+			return
+		}
+		state, handshakeErr := httpx.Handshake(ctx, proxy, address, host, s.Roots, func() time.Time { return now }, timeout)
 		if handshakeErr != nil {
 			r.chain, r.err = httpx.Unverified(handshakeErr), handshakeErr
 			return
@@ -167,6 +182,7 @@ func servedProblem(err error, chain []*x509.Certificate, now time.Time) string {
 		invalid  x509.CertificateInvalidError
 		dns      *net.DNSError
 		netErr   net.Error
+		proxy    *httpx.ProxyRefusedError
 	)
 	switch {
 	case errors.As(err, &unknown):
@@ -182,6 +198,8 @@ func servedProblem(err error, chain []*x509.Certificate, now time.Time) string {
 		return "invalid certificate"
 	case errors.As(err, &dns):
 		return "no such host"
+	case errors.As(err, &proxy):
+		return "proxy refused"
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "connection refused"
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():

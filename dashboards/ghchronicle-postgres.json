@@ -19805,7 +19805,7 @@
         },
         {
           "datasource": "${DS_POSTGRES}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate its visitors are served that expires soonest first. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` beside a valid Status is expected, not a fault (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, every fault first, then the certificate its visitors are served that expires soonest. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; renewal failing, where visitors are served GitHub's own certificate and GitHub has stopped renewing it (bad_authz, errored, authorization_revoked or destroy_pending), which keeps serving until the day it expires; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` there is expected, not a fault, which Status tells apart (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19914,6 +19914,54 @@
                   {
                     "id": "custom.width",
                     "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Serves GitHub's"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 128
                   }
                 ]
               },
@@ -20174,6 +20222,14 @@
             "sortBy": [
               {
                 "desc": false,
+                "displayName": "Status"
+              },
+              {
+                "desc": false,
+                "displayName": "Valid"
+              },
+              {
+                "desc": false,
                 "displayName": "Expires in"
               }
             ]
@@ -20184,7 +20240,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", CASE WHEN served_valid IS NULL THEN 'not read' WHEN NOT served_valid THEN COALESCE(served_error, 'invalid') WHEN served_days_left \u003c 14 THEN 'expiring' ELSE 'valid' END AS \"Status\", domain AS \"Domain\", served_issuer AS \"Served by\", served_days_left AS \"Expires in\", cert_state AS \"GitHub's certificate\", cert_days_left AS \"GitHub's expiry\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 AND time = newest ORDER BY served_days_left, cert_days_left, full_name COLLATE \"C\"",
+              "rawSql": "SELECT repo AS \"Repository\", CASE WHEN served_valid IS NULL THEN 'not read' WHEN NOT served_valid THEN COALESCE(served_error, 'invalid') WHEN served_by_github AND cert_state IN ('bad_authz', 'errored', 'authorization_revoked', 'destroy_pending') THEN 'renewal failing' WHEN served_days_left \u003c 14 THEN 'expiring' ELSE 'valid' END COLLATE \"C\" AS \"Status\", domain AS \"Domain\", served_issuer AS \"Served by\", served_days_left AS \"Expires in\", cert_state AS \"GitHub's certificate\", cert_days_left AS \"GitHub's expiry\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT repo, full_name, time, domain, cert_state, cert_days_left, https_enforced, build_type, url, CAST(to_jsonb(gh_pages) -\u003e\u003e 'served_valid' AS BOOLEAN) AS served_valid, (to_jsonb(gh_pages) -\u003e\u003e 'served_error') AS served_error, (to_jsonb(gh_pages) -\u003e\u003e 'served_issuer') AS served_issuer, CAST(to_jsonb(gh_pages) -\u003e\u003e 'served_days_left' AS BIGINT) AS served_days_left, CAST(to_jsonb(gh_pages) -\u003e\u003e 'served_by_github' AS BOOLEAN) AS served_by_github, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring})) x WHERE rn = 1 AND time = newest ORDER BY \"Status\", served_days_left, cert_days_left, full_name COLLATE \"C\"",
               "refId": "A"
             }
           ],

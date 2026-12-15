@@ -107,6 +107,7 @@ var conditionalColumns = []conditionalColumn{
 	{"seconds_to_merge", "gh_pull_request", "pulls.go", "the pull request was merged, so a fresh install and anyone who pushes to main has none"},
 	{"seconds_to_push", "gh_fork", "community.go", "the fork has ever been pushed to"},
 	{"security_default", "gh_org_policy", "orgs.go", "the organization answers its default code security configuration, which an owner alone may read"},
+	{"served_by_github", "gh_pages", "repoinventory.go", "the site's host presented a certificate and GitHub names one for the site, which a site under github.io never has"},
 	{"served_days_left", "gh_pages", "repoinventory.go", "the site's host presented a certificate, which one that did not answer never does"},
 	{"served_error", "gh_pages", "repoinventory.go", "what the site's host serves is not valid for it, or the host did not answer"},
 	{"served_issuer", "gh_pages", "repoinventory.go", "the site's host presented a certificate, which one that did not answer never does"},
