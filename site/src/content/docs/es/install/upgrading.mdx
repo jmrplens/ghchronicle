@@ -1427,7 +1427,8 @@ cuentas en producción, cuatro estrellas, tres forks y un issue, y uno de los
 logins viejos, AntFi03, nombra a otra cuenta desde el 2026-11-06. Desde la
 2.12.0 cada login es un campo, escrito en todas las filas con la palabra que
 tenía la etiqueta cuando GitHub no nombra a nadie, con el id de GitHub de la
-cuenta al lado cuando la respuesta lo trae, y los elementos se distinguen por
+cuenta al lado, salvo en las ejecuciones de workflows y la actividad del
+repositorio, cuyas filas llevan solo el login, y los elementos se distinguen por
 lo que GitHub usa para nombrarlos: su número o su id, el instante propio de
 una revisión dentro de su segundo, y en estrellas, forks, eventos de issue y
 patrocinios una fila por segundo que los cuenta y nombra todos los logins del
@@ -1479,6 +1480,11 @@ impide arrancar, y uno que GitHub renombró se sigue por su id, se recoge con el
 login nuevo con un aviso para actualizar el ajuste, y se apunta para
 `-migrate`, que quita las filas que tienen los dos logins (ver [Una cuenta
 renombrada](/ghchronicle/es/configuration/targets/#una-cuenta-renombrada)).
+Un login que GitHub ya no conoce detiene el primer arranque tras la
+actualización, donde 2.11.0 seguía, porque aún no hay un id guardado por el que
+seguirlo: una organización renombrada antes de actualizar es uno. Pon el login
+que tiene ahora, que nombra `GET /user/{id}` o `/organizations/{id}`, y vuelve
+a arrancar.
 
 <Aside type="note" title="Qué más cambió">
   Las notas de cada versión, con lo que se midió y lo que no, están en [el

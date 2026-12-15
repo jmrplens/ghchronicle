@@ -122,7 +122,8 @@ el fichero de estado (`account_ids`):
   y el renombrado se apunta para `-migrate`, que quita las filas que tienen los
   dos logins y deja como historia las demás filas del login viejo.
 - Un login que GitHub ya no conoce en un fichero de estado nuevo, como el del
-  Action siempre, impide arrancar: nada guardado dice qué cuenta era, y el
+  Action salvo que se restaure con `actions/cache`, o en uno que escribió 2.11.0
+  o anterior, impide arrancar: nada guardado dice qué cuenta era, y el
   mensaje nombra `GET /user/{id}` como la forma de encontrar el login nuevo.
 
 Un fallo al preguntar, con GitHub caído, no rechaza nada: se avisa y se vuelve

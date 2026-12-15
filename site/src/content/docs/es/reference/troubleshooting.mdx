@@ -136,7 +136,8 @@ renombrada](/ghchronicle/es/configuration/targets/#una-cuenta-renombrada).
 
 **`targets.user X is no account GitHub knows`.** El login configurado no
 responde nada y el fichero de estado no guarda id para él, lo que nunca hace
-uno nuevo, el del Action siempre: una cuenta renombrada no deja redirección
+uno nuevo, ni uno que escribió 2.11.0 o anterior, y el del Action es nuevo
+salvo que se restaure con `actions/cache`: una cuenta renombrada no deja redirección
 desde su login viejo. `GET /user/{id}` con el id de la cuenta dice su login
 actual.
 

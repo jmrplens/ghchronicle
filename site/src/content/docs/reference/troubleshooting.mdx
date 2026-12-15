@@ -130,8 +130,9 @@ from another state file and other stores. The same for `targets.orgs`, with
 account](/ghchronicle/configuration/targets/#a-renamed-account).
 
 **`targets.user X is no account GitHub knows`.** The configured login answers
-nothing and the state file holds no id for it, which a new state file, the
-Action's always, never does: a renamed account keeps no redirect from its old
+nothing and the state file holds no id for it, which a new state file never
+does, nor one 2.11.0 or earlier wrote, and the Action's is new unless it is
+restored with `actions/cache`: a renamed account keeps no redirect from its old
 login. `GET /user/{id}` with the account's id names its login now.
 
 **`every.families.<name>: unknown collector`.** The name is not a family. The

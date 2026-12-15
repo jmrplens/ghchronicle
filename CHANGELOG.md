@@ -38,15 +38,19 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   the shape it holds, so the upgrade doubles nothing however long it waits,
   and the panels that name a column that changed read it in either shape in
   InfluxDB and PostgreSQL;
-  Elasticsearch reads the new field alone, so a document written before the
-  upgrade is grouped under `(before 2.12.0)` or shows an empty value there
-  until it is reshaped. What a start does on its own, under `migrate: auto`,
+  Elasticsearch reads the new field alone, so until the reshape a document
+  written before the upgrade is grouped under `(before 2.12.0)`, shows an
+  empty value, or, in "Commits by author", is left out. What a start does on its own, under `migrate: auto`,
   the default, is the container versions in InfluxDB 3, PostgreSQL and
   Elasticsearch, since that loses nothing: a one-shot run on a new state file,
   which is the Action's, does not. Every start also asks GitHub which account
   each configured login is, one GraphQL point, records the ids, follows a
   renamed one with a warning and refuses a login GitHub has given to another
-  account; and it says what is owed, with the command that plans it and the
+  account. A configured login GitHub no longer knows stops the first start
+  too, where 2.11.0 went on, since no id is on record yet to follow it by: an
+  organization renamed before the upgrade is one. Set the login it has now,
+  which `GET /user/{id}` or `/organizations/{id}` names. And the start says
+  what is owed, with the command that plans it and the
   one that applies it. Graphite and InfluxDB 2, which cannot rewrite a row,
   keep the old shape of every reshape, and the Prometheus labels keep their
   names. With the Action, dispatch one run with `mode: migrate`, the state
@@ -293,8 +297,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   logins now names somebody else. The login is a field in every one of them
   (`stargazer`, `forked_by`, `author_login`, `reviewer_login`,
   `actor_login`, `mentioned_login`, `requested_reviewer_login`,
-  `review_requester_login`, `party`), with the account's GitHub id beside it
-  wherever the answer carries one, and items are told apart by what GitHub
+  `review_requester_login`, `party`), with the account's GitHub id beside it,
+  except on workflow runs and repository activity, whose rows carry the login
+  alone, and items are told apart by what GitHub
   names them by: their number or id, a review's own instant inside its
   second, and for stars, forks, issue events and sponsorships, which stored
   rows give no id, one row per second that counts them and names every login

@@ -119,8 +119,9 @@ file (`account_ids`):
   `/organizations/{id}`), the run collects under it, every start warns to set
   the setting to it, and the rename is recorded for `-migrate`, which removes
   the rows both logins hold and leaves the old login's other rows as history.
-- A login GitHub no longer knows on a new state file, as the Action's always
-  is, refuses the start: nothing on record says which account it was, and the
+- A login GitHub no longer knows on a new state file, as the Action's is unless
+  its state file is restored with `actions/cache`, or on one 2.11.0 or earlier
+  wrote, refuses the start: nothing on record says which account it was, and the
   message names `GET /user/{id}` as the way to find the new login.
 
 A failure to ask, GitHub down, refuses nothing: it is warned of and asked again

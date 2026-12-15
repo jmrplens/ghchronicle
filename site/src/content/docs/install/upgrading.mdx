@@ -1334,7 +1334,8 @@ it a second time beside the first: six accounts in production, four stars,
 three forks and an issue, and one of the old logins, AntFi03, names another
 account since 2026-11-06. Since 2.12.0 each login is a field, written on every
 row with the word the tag held where GitHub names nobody, with the account's
-GitHub id beside it where the answer carries one, and items are told apart by
+GitHub id beside it, except on workflow runs and repository activity, whose
+rows carry the login alone, and items are told apart by
 what GitHub names them by: their number or id, a review's own instant inside
 its second, and for stars, forks, issue events and sponsorships one row per
 second that counts them and names every login of the second (the measurements
@@ -1383,6 +1384,10 @@ GitHub now gives another account refuses to start, and one GitHub renamed is
 followed by its id, collected under the new login with a warning to update the
 setting, and recorded for `-migrate`, which removes the rows both logins hold
 (see [A renamed account](/ghchronicle/configuration/targets/#a-renamed-account)).
+A login GitHub no longer knows stops the first start after the upgrade, where
+2.11.0 went on, since no id is on record yet to follow it by: an organization
+renamed before the upgrade is one. Set the login it has now, which
+`GET /user/{id}` or `/organizations/{id}` names, and start again.
 
 <Aside type="note" title="What else changed">
   Every release's own notes, with what was measured and what was not, are in
