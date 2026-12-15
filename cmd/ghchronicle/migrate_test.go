@@ -308,6 +308,38 @@ func TestAStartAppliesTheSafeOnesBeforeItsFirstSweep(t *testing.T) {
 	}
 }
 
+// TestAStartRefusedForAnotherAccountSetsNothingAside: a configured login the
+// state file holds under one id, which GitHub now gives to another account,
+// refuses the start before a migration that loses nothing is applied on its
+// own: the comments InfluxDB holds in the old shape stay where they are, and
+// nothing is written. The refusal used to come at the first sweep, after the
+// table had been set aside, and the refill's sweep refused to read it back.
+func TestAStartRefusedForAnotherAccountSetsNothingAside(t *testing.T) {
+	gh := fakegh.New(t, fixtures)
+	store := &oldComments{users: []string{fakegh.Login}}
+	ways := &recordingWays{}
+	ways.install(t)
+	dir := t.TempDir()
+	cfg := upgradedConfig(t, dir, gh.URL(), store.start(t), "")
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), fmt.Appendf(nil,
+		`{"last_run":{"repo":"2026-09-27T10:00:00Z"},"account_ids":{%q:%d}}`, fakegh.Login, fakegh.AccountID+1),
+		0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runCommand(t, "-config", cfg, "-once")
+	if got.status != 1 || !strings.Contains(got.stderr, fmt.Sprintf("is now account %d, not %d",
+		fakegh.AccountID, fakegh.AccountID+1)) {
+		t.Fatalf("-once = %d, want it refused for the other account:\n%s", got.status, got.stderr)
+	}
+	if len(ways.applied) != 0 || len(ways.refilled) != 0 || !store.wrote.IsZero() {
+		t.Errorf("a refused start applied %v, read again %v and wrote at %v", ways.applied, ways.refilled,
+			store.wrote)
+	}
+	if strings.Contains(got.stderr, `msg="migration applied"`) || strings.Contains(got.stderr, "refill starting") {
+		t.Errorf("a refused start applied a migration:\n%s", got.stderr)
+	}
+}
+
 // TestAStartAppliesNothingItMayNot: under migrate: warn nothing is applied
 // and the safe item is warned about with the setting as the reason; a store
 // holding another account's rows is never applied by a start, and its

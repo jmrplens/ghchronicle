@@ -55,6 +55,9 @@ type migration struct {
 	fresh bool
 	// retry is -backfill-retry, which a refill honors as a backfill does.
 	retry time.Duration
+	// accounts checks the configured accounts once a process, before a
+	// start changes a store: nil where nothing is checked.
+	accounts func(context.Context) error
 }
 
 // storeWays is how this build brings each store along, by the sink's name,
@@ -148,7 +151,7 @@ func purging(m migration, ask bool) migrate.Purging {
 //
 // It returns the plan it decided on, which is also what says which stores
 // receive each run and job at its own instant (see migrate.Instants).
-func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan {
+func migrateOnStart(ctx context.Context, m migration, service bool) (migrate.Plan, error) {
 	ways, refill := storeWays(m)
 	in := migrate.Input{
 		Config: m.cfg, State: m.state, Release: version, Now: time.Now(),
@@ -182,7 +185,16 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 	}
 	purge := purging(m, m.fresh)
 	if len(chosen) == 0 && len(owed) == 0 && !purge.Owed() {
-		return start.Plan
+		return start.Plan, nil
+	}
+	// A configured login GitHub has given to another account refuses the
+	// run, which the first sweep says; asked here first, before a table is
+	// set aside that the refill's own sweep would then refuse to read back,
+	// leaving the store short of it until a start that is not refused.
+	if len(chosen)+len(owed) > 0 && m.accounts != nil {
+		if err := m.accounts(ctx); err != nil {
+			return start.Plan, err
+		}
 	}
 	// The service holds the state file for as long as it runs. A one-shot
 	// run takes it for as long as it applies or purges, and does neither
@@ -194,7 +206,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 			reason := "the state file is not this run's to change: " + err.Error()
 			start.Held(chosen, reason)
 			sayOwed(m.log, owed, reason, start.Apply, service)
-			return start.Plan
+			return start.Plan, nil
 		}
 		defer func() { _ = lock.Release() }()
 	}
@@ -216,7 +228,7 @@ func migrateOnStart(ctx context.Context, m migration, service bool) migrate.Plan
 	}
 	purge.Now = time.Now()
 	purge.Run(ctx)
-	return start.Plan
+	return start.Plan, nil
 }
 
 // settleStores tells the run's sinks the instants and the shape each store

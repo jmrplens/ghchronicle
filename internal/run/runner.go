@@ -459,6 +459,22 @@ const discoverFamily = "discover"
 // it came for, which is what TestStarsAndForksAreBatchedOnceWalked walked into.
 func (r *Runner) PrimeAgain() { r.primed = false }
 
+// CheckAccountsOnce is CheckAccounts once a process: the start calls it
+// before it applies any migration, since a login GitHub has given to another
+// account refuses the run, and a refusal after a store's table was set aside
+// would leave the store short until a start that is not refused; the first
+// sweep calls it too, and asks nothing again. A refusal is asked again.
+func (r *Runner) CheckAccountsOnce(ctx context.Context) error {
+	if r.accountsChecked {
+		return nil
+	}
+	if err := r.CheckAccounts(ctx); err != nil {
+		return err
+	}
+	r.accountsChecked = true
+	return nil
+}
+
 // Once runs every family whose interval has elapsed.
 //
 // A family that fails is logged and skipped; the sweep continues. One
@@ -469,11 +485,8 @@ func (r *Runner) Once(ctx context.Context) error {
 	// Before anything is collected, once a process: a configured login
 	// GitHub now gives another account refuses the run, and one GitHub
 	// renamed is collected under its new login from the first sweep.
-	if !r.accountsChecked {
-		if err := r.CheckAccounts(ctx); err != nil {
-			return err
-		}
-		r.accountsChecked = true
+	if err := r.CheckAccountsOnce(ctx); err != nil {
+		return err
 	}
 	now := r.clock()
 	r.loadCache(now)

@@ -504,7 +504,10 @@ GitHub's login with a warning at every start, and recorded as a
 `run.AccountRename`, whose `Key` is `account/<id>/<from>`, beside and never
 colliding with a repository's `rename/<id>/<from>`; with no id on record it
 refuses, naming the lookup. An answer that names neither, or a failure, refuses
-nothing. Every other account a row names is remembered by the id beside its
+nothing. A start that is about to apply a migration or a refill on its own asks
+the same question first (`CheckAccountsOnce`, `migration.accounts`), so a
+refused login stops it before a table is set aside, never after, when the
+refill's own sweep would refuse to read it back. Every other account a row names is remembered by the id beside its
 login (`accounts_seen`, forgotten after 180 days unseen): `learnAccounts`, run
 on the points `emit` hands the sinks, before `Settle`, warns once a process of
 a known id under another login, and two spellings that differ by a trailing

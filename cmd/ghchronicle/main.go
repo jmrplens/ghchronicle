@@ -418,7 +418,12 @@ func execute(args []string, stdout, stderr io.Writer) {
 	publishOnStart(ctx, cfg, o, logger)
 
 	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
-	stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry})
+	if err = stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger,
+		retry: o.retry}); err != nil {
+		closeSinks()
+		fatal(stderr, err)
+		return
+	}
 	switch {
 	case o.backfill:
 		err = runBackfill(ctx, runner, cfg, accumulator, &o, logger)
@@ -470,11 +475,15 @@ func execute(args []string, stdout, stderr io.Writer) {
 //
 // Then each store is told whether it receives each run and job at its own
 // instant, which the plan the start made decides, before anything is written.
-func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) {
+//
+// The one failure it returns is the configured accounts' check, which the
+// start runs before it applies anything (see migrateOnStart).
+func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o *options, m migration) error {
 	if o.cardOnly {
-		return
+		return nil
 	}
 	m.cfg, m.state, m.configPath, m.fresh = cfg, runner.State, o.path, runner.State.Fresh()
+	m.accounts = runner.CheckAccountsOnce
 	// Before Stamp, which settles the difference it looks for.
 	runner.Retargeted = migrate.Retargeted(runner.State, cfg)
 	for _, store := range runner.Retargeted {
@@ -487,11 +496,15 @@ func stampStores(ctx context.Context, runner *run.Runner, cfg *config.Config, o 
 	// Before anything is written: a migration applied by an earlier run has
 	// to be forgotten by this run's ledger too.
 	saltLedger(m.ledger, runner.State)
-	plan := migrateOnStart(ctx, m, !o.oneShot())
+	plan, err := migrateOnStart(ctx, m, !o.oneShot())
+	if err != nil {
+		return err
+	}
 	moveStores(m.sinks, migrate.Instants(plan, runner.State), m.log)
 	shapeStores(m.sinks, migrate.Shapes(plan, runner.State), m.log)
 	holdStores(m.sinks, migrate.Undecided(plan, runner.State), askAgain(m.cfg),
 		migrate.Unanswered(plan, runner.State), m.log)
+	return nil
 }
 
 // shapeStores tells each store behind sink.Settle which tags of an old shape
