@@ -11,6 +11,9 @@ const (
 	planningPullRequests = "Pull requests"
 	planningPushedTo     = "Pushed to"
 	planningPushedAfter  = "Pushed after"
+	planningCommentsEach = "Comments each"
+	planningUpvotesEach  = "Upvotes each"
+	planningAccepted     = "Accepted answers"
 )
 
 // ── Planning and community ──────────────────────────────────────────────────
@@ -300,8 +303,8 @@ func discussionAndComments(b *builder) []Panel {
 			{"category.keyword", "Category"},
 			{"has_answer", "Answered"},
 			{"n", "Discussions"},
-			{"c", "Comments each"},
-			{"u", "Upvotes each"},
+			{"c", planningCommentsEach},
+			{"u", planningUpvotesEach},
 		}, []string{ESF})
 
 	// Both of these are mostly other people's repositories, so the row names
@@ -324,7 +327,7 @@ func discussionAndComments(b *builder) []Panel {
 			},
 			PromTF: merged(map[string]string{
 				"category": "Category", "has_answer": "Answered", panelValueA: "Discussions",
-				panelValueB: "Comments each", panelValueC: "Upvotes each",
+				panelValueB: planningCommentsEach, panelValueC: planningUpvotesEach,
 			}, nil),
 
 			Opts:     Opts{"sort": "Discussions"},
@@ -332,7 +335,7 @@ func discussionAndComments(b *builder) []Panel {
 			PromDesc: sinceStart + " " + lastSweep,
 			Overrides: []any{
 				width("Answered", 80), barCell("Discussions", "short", 110),
-				width("Comments each", 108), width("Upvotes each", 102),
+				width(planningCommentsEach, 108), width(planningUpvotesEach, 102),
 			},
 			// Every store but Graphite, whose Answered is a share of the
 			// category and would read a whole one as yes.
@@ -489,7 +492,7 @@ func answersGiven(b *builder, perItem, grPerItem string) []Panel {
 		panel("table", "Discussion answers", box{W: 10, H: 8, X: 0, Y: 32}, []Target{sqlT(answersSQL)}, &P{
 			Prom:   []Target{promTbl("topk(20, sum by (full_name) (increase(github_discussion_comments_total[$__range])))")},
 			PromTF: []any{organize(map[string]string{"full_name": "Repository", "Value": "Comments"}, nil)},
-			Opts:   Opts{"sort": "Accepted answers"},
+			Opts:   Opts{"sort": planningAccepted},
 			Desc: "Discussions are the one surface where the work is almost entirely in other " +
 				"people's repositories: gh_discussion sees three rows inside this account, " +
 				"and this sees sixty six across twenty six repositories. Each comment counts " +
@@ -497,7 +500,7 @@ func answersGiven(b *builder, perItem, grPerItem string) []Panel {
 			PromDesc: sinceStart + " The exporter keeps the mean answers and upvotes of a " +
 				"comment and not their sum, so there is no Accepted answers or Upvotes column.",
 			Overrides: []any{
-				width("Accepted answers", 145), barCell("Comments", "short", 100), width("Upvotes", 90),
+				width(planningAccepted, 145), barCell("Comments", "short", 100), width("Upvotes", 90),
 				fullNameColumn(),
 			},
 			GR: answersGR, GRTF: answersGRtf,
@@ -584,7 +587,7 @@ func perRepositoryFromComments() []any {
 				"Repository": 0, "Accepted (sum)": 1, "Comment (count)": 2, "Up (sum)": 3,
 			},
 			"renameByName": map[string]any{
-				"Accepted (sum)": "Accepted answers", "Comment (count)": "Comments", "Up (sum)": "Upvotes",
+				"Accepted (sum)": planningAccepted, "Comment (count)": "Comments", "Up (sum)": "Upvotes",
 			},
 		}},
 	}

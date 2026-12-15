@@ -102,7 +102,7 @@ func orgTables(b *builder) []Panel {
 				"of its members. The outside collaborators, the invitations, Copilot and "+
 				"two-factor answer an owner alone, and are empty for an organization the "+
 				"account is only a member of.",
-			nil, nil),
+			nil),
 		orgTable(b, "gh_org", "Organizations: machinery", 5, machinery,
 			"What the organization's owners set up, newest row in the range: its "+
 				"repositories, its self-hosted runners, the Actions secrets and variables "+
@@ -110,7 +110,7 @@ func orgTables(b *builder) []Panel {
 				"its projects, and what all its repositories hold in the Actions cache "+
 				"together. Each repository's own are in their sections. Every column but "+
 				"the repositories and the projects answers an owner alone.",
-			[]any{unitOf("Actions cache", "bytes", 130)}, nil),
+			[]any{unitOf("Actions cache", "bytes", 130)}),
 		orgTable(b, "gh_org_policy", "Organizations: policy", 10, policy,
 			"What each organization allows, newest row in the range: which of its "+
 				"repositories may run Actions and which actions, whether an action has to "+
@@ -122,11 +122,7 @@ func orgTables(b *builder) []Panel {
 				"code security configuration a new repository gets. GitHub dates none of "+
 				"these changes, so the row is a daily snapshot. Every part answers an owner "+
 				"alone, and an organization the account is only a member of has no row.",
-			[]any{dayCount("Retention")},
-			// Organization is held narrow only where Fork approval is drawn to
-			// take the rest: Prometheus carries no text, so there it is the
-			// column left free, or every column it draws would be fixed.
-			[]any{width("Organization", 126)}),
+			[]any{dayCount("Retention")}),
 	}
 }
 
@@ -135,9 +131,8 @@ func orgTables(b *builder) []Panel {
 var promValues = []string{panelValueA, panelValueB, panelValueC, panelValueD, panelValueE, panelValueF, panelValueG}
 
 // orgTable is one table of the newest rows of an organization's measurement,
-// gh_org or gh_org_policy, one row per organization. withText are the
-// overrides of the stores that draw its text columns, SQL and Elasticsearch.
-func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string, overrides, withText []any) Panel {
+// gh_org or gh_org_policy, one row per organization.
+func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string, overrides []any) Panel {
 	var query strings.Builder
 	query.WriteString(`SELECT org AS "Organization"`)
 	var prom []Target
@@ -198,11 +193,25 @@ func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string,
 		Desc:      desc,
 		Opts:      Opts{"sort": "Organization"},
 		Overrides: append(overrides, linkOn("Organization")),
-		SQLOver:   withText,
-		ESOver:    withText,
+		SQLOver:   textTakesTheRest(cols),
+		ESOver:    textTakesTheRest(cols),
 		ES:        esT, ESTF: esTF,
 		ESDesc: "Elasticsearch reads the newest document of each organization in the range.",
 	})
+}
+
+// textTakesTheRest holds Organization at its heading where a text column
+// without a width is drawn to take the rest, Fork approval in "Organizations:
+// policy", so that the columns fit the panel. Only the stores that draw text
+// take it: Prometheus carries none, and there Organization is the column left
+// free, or every column it draws would be fixed (2.12.0 review).
+func textTakesTheRest(cols []orgColumn) []any {
+	for _, c := range cols {
+		if c.text && c.w == 0 {
+			return []any{width("Organization", headingWidth("Organization", true))}
+		}
+	}
+	return nil
 }
 
 // orgNewestDay is, as a FROM clause, the rows of a daily snapshot that lists
