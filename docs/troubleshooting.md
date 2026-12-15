@@ -130,8 +130,9 @@ from another state file and other stores. The same for `targets.orgs`, with
 account](https://docs.jmrp.io/ghchronicle/configuration/targets/#a-renamed-account).
 
 **`targets.user X is no account GitHub knows`.** The configured login answers
-nothing and the state file holds no id for it, which a new state file, the
-Action's always, never does: a renamed account keeps no redirect from its old
+nothing and the state file holds no id for it, which a new state file never
+does, nor one 2.11.0 or earlier wrote, and the Action's is new unless it is
+restored with `actions/cache`: a renamed account keeps no redirect from its old
 login. `GET /user/{id}` with the account's id names its login now.
 
 **`every.families.<name>: unknown collector`.** The name is not a family. The
@@ -343,15 +344,17 @@ A family that is not due yet simply does not appear.
 
 > **Deleting the state file costs quota, and fourteen things more**
 >
-> It remembers twenty-two things, and eight of them cost only quota when they go:
-> what is collected again is keyed by measurement, tags and timestamp and
+> It remembers twenty-two things, and eight of them cost only quota when they
+> go: what is collected again is keyed by measurement, tags and timestamp and
 > overwrites. `last_head` is the commit each dependency diff started from, and
 > without it the next sweep has the photograph and no diff. `reported` holds
 > repositories that only an inbox thread since gone had named, and the fixes
 > whose merge is read upstream once the advisory's fork is deleted.
 > `commit_head` holds which commits were written: without it the last thirty
-> days are written again, and one whose branch, author or signature changed gets
-> a second row. `stores` is what the file records of each store, a refill a
+> days are written again, and one whose signature changed gets a second row, as
+> does one whose branch or author changed in a store still in the shape before
+> 2.12.0 (Graphite and InfluxDB 2 for good, any other until `-migrate -yes`
+> reshapes it). `stores` is what the file records of each store, a refill a
 > migration still owes among it, and without it nothing reads that history back
 > until a `-backfill -families` does. `open_alerts` holds the Dependabot alerts
 > last seen open: one GitHub withdraws while the file is gone is never asked
@@ -367,15 +370,14 @@ A family that is not due yet simply does not appear.
 > while the file is gone keeps on its row the tags it last carried.
 > `accepted_answers` are the accepted discussion answers last listed: one whose
 > acceptance is taken back while the file is gone, once older than the newest
-> hundred comments, stays an answer in the stores.
-> `account_ids` is the id of each configured login: without it a login GitHub
-> renamed meanwhile refuses the start rather than being followed, and one it
-> gave another account is not caught. `accounts_seen` is every other account
-> rows named, by id, and costs only the warning of a rename. `account_renames`
-> is the configured account's renames: without them the rows both logins hold
-> stay until removed by hand. See [the state
-> file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file beside it costs
-> quota and nothing more: see [the cache beside
+> hundred comments, stays an answer in the stores. `account_ids` is the id of
+> each configured login: without it a login GitHub renamed meanwhile refuses the
+> start rather than being followed, and one it gave another account is not
+> caught. `accounts_seen` is every other account rows named, by id, and costs
+> only the warning of a rename. `account_renames` is the configured account's
+> renames: without them the rows both logins hold stay until removed by hand.
+> See [the state file](https://docs.jmrp.io/ghchronicle/configuration/#state_file). The cache file
+> beside it costs quota and nothing more: see [the cache beside
 > it](https://docs.jmrp.io/ghchronicle/configuration/#the-cache-beside-it).
 
 ## Why does Loki drop entries?

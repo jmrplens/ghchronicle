@@ -468,13 +468,14 @@ where a per-item url has no row to sit on: `gh_pull_request_review`,
 `gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
 `gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, and the account-wide
 `gh_account`, `gh_account_total`, `gh_contributions_total` and
-`gh_sponsors_listing`. And five carry a url no table links:
+`gh_sponsors_listing`. And six carry a url no table links:
 `gh_release_published`, which _Tags_ reads only to say whether a tag was
 released, since the releases table links each release from `gh_release`; `gh_upstream_repo`, which _Work elsewhere_ joins
 for its Stars while each of its rows links the item rather than the repository;
 `gh_rule_suite`, since _Rules bypassed_ links each rule from `gh_rule_failure`;
-and `gh_org_ai_credit_usage` and `gh_org_premium_request_usage`, which no panel
-reads yet.
+`gh_org_installation`, the day each app was installed, since the _Apps_ table
+reads `gh_org_app` and the installation is otherwise a line in Loki; and `gh_org_ai_credit_usage` and
+`gh_org_premium_request_usage`, which no panel reads yet.
 
 A tag GitHub leaves empty is written as `(none)`, one spelling on every
 measurement, and the same `(none)` goes into a few string fields that say
@@ -522,6 +523,9 @@ rows in place, keeping the private row of a doubled day, and the next pass
 that reads the day again rewrites it with today's value. A store that keeps
 the old shape, Graphite and InfluxDB 2 for good and any other until the
 reshape is applied there, still receives the tag and still doubles those days.
+The inbox's `gh_notification.private` is `repo_private` for the same reason: a
+thread of a repository made public, read again, was a second row at its
+instant (4 seconds in production on 2026-12-15).
 `gh_milestone.state` is `milestone_state`: the row is a daily snapshot
 rewritten all day, and a milestone closed after the day's first pass was
 written under both states at one instant.
@@ -1651,10 +1655,11 @@ and only an entry that carries its rows over from the copy it set aside keeps
 it. GitHub has announced the same archiving for the other alert types, each
 with sixty days' notice.
 
-`alerts` is not the same number for both features. For code scanning it is the
-repository's total: when the page comes back full it is the last page GitHub
-declares for a page of one alert, which on one repository read 1,393 where the
-page had said 100. Dependabot's list pages by cursor and declares no last page,
+`alerts` is not the same number for every feature. For code scanning and
+secret scanning it is the repository's total: when the page comes back full it
+is the last page GitHub declares for a page of one alert, which on one
+repository read 1,393 where the page had said 100, and where GitHub declares
+none it is the hundred read. Dependabot's list pages by cursor and declares no last page,
 so there `alerts` is what the sweep read: 100 on a sweep means a hundred or
 more, and a backfill that walks the whole list writes the total. The two item
 measurements are the alerts the walk read either way, and complete after a
@@ -2090,10 +2095,10 @@ earlier release wrote there; see the 2.7.2 notes for clearing it.
 
 ### Activity
 
-| Measurement       | Dated              | Tags                                | Fields                                                  |
-| ----------------- | ------------------ | ----------------------------------- | ------------------------------------------------------- |
-| `gh_event`        | dated              | `type`, `action`, `ref_type`        | `events`, `public`, `commits`, `url`                    |
-| `gh_notification` | dated, last update | `reason`, `private`, `subject_type` | `is_unread`, `notifications`, `title`, `url`, `repo_id` |
+| Measurement       | Dated              | Tags                         | Fields                                                                  |
+| ----------------- | ------------------ | ---------------------------- | ----------------------------------------------------------------------- |
+| `gh_event`        | dated              | `type`, `action`, `ref_type` | `events`, `public`, `commits`, `url`                                    |
+| `gh_notification` | dated, last update | `reason`, `subject_type`     | `is_unread`, `notifications`, `repo_private`, `title`, `url`, `repo_id` |
 
 Both are windows, not histories. GitHub keeps the last three hundred events
 of the past thirty days, and drops notifications after three months unless they

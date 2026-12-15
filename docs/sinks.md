@@ -1452,9 +1452,12 @@ single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
 writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
 quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
 `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` and
-`gh_notification`; `run_id` on a run, a job or an artifact, `suite_id` on a
-rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
-always had.
+`gh_notification`, nor do the ids 2.12.0 adds: the account id beside each
+login it made a field, `party_id` on `gh_sponsors_activity`, `repo_id` on
+`gh_agent_task` and `app_id` on `gh_org_installation`; `run_id` on a run, a job
+or an artifact, `suite_id` on a rule suite, `actor_id` on a rule suite and a
+ruleset version, and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths
+they always had.
 
 A reshape, tags a release made fields, is not applied here either, and
 nothing needs it: Graphite keeps the old shape of every reshape, each such tag
@@ -2101,7 +2104,13 @@ reshape does in each
 store](https://docs.jmrp.io/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)):
 `-migrate -yes` prints the `DO` block that rewrites the table in a PostgreSQL
 behind it, and records the reshape applied as soon as it runs, taking that as
-your word. Until then Telegraf is sent each old tag back from its field, so the
+your word. The block fits the table Telegraf's `outputs.postgresql` makes, with
+no key and every write appended: it keeps the last row appended of each old
+identity, so that a fold counts an item once and not once a write, then one row
+of each new identity, drops the old tags' columns and adds no key, which would
+refuse Telegraf's next write of a row already stored. A table whose tags
+Telegraf keeps in a table of their own (`tags_as_foreign_keys`) is not
+covered: the block refuses it, and such a store is rewritten by hand. Until then Telegraf is sent each old tag back from its field, so the
 store behind it keeps taking the rows in the shape it holds. Run the block
 there first, with the service stopped.
 

@@ -160,8 +160,10 @@ Twenty-two things, and deleting the file costs a different one for each:
   that head or an earlier one. It is how a push is noticed whatever its commits
   are dated, and how the next push writes only its own. Without it the last
   thirty days of every repository that has commits in them are read and written
-  once more, and a commit whose branch, author or signature changed since it was
-  first written gets a second row. A repository renamed or transferred keeps
+  once more, and a commit whose signature changed since it was first written gets a
+  second row, as does one whose branch or author changed in a store still in
+  the shape before 2.12.0 (Graphite and InfluxDB 2 for good, any other until
+  `-migrate -yes` reshapes it). A repository renamed or transferred keeps
   its entry, which follows its id (`repo_ids` below). Nothing is recorded until every sink took
   the rows, so while one refuses them a repository without it is read and
   offered again on every pass.
@@ -934,8 +936,9 @@ file (`account_ids`):
   `/organizations/{id}`), the run collects under it, every start warns to set
   the setting to it, and the rename is recorded for `-migrate`, which removes
   the rows both logins hold and leaves the old login's other rows as history.
-- A login GitHub no longer knows on a new state file, as the Action's always
-  is, refuses the start: nothing on record says which account it was, and the
+- A login GitHub no longer knows on a new state file, as the Action's is unless
+  its state file is restored with `actions/cache`, or on one 2.11.0 or earlier
+  wrote, refuses the start: nothing on record says which account it was, and the
   message names `GET /user/{id}` as the way to find the new login.
 
 A failure to ask, GitHub down, refuses nothing: it is warned of and asked again

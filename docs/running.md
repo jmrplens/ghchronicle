@@ -2964,7 +2964,7 @@ earlier release keyed by the old tags.
 | [Elasticsearch](https://docs.jmrp.io/ghchronicle/sinks/elasticsearch/#what-a-migration-does-here) | Clones the index to `<index>-<instant>`, writes the one document of each new identity before it deletes the documents it came from, by the `_id` each was read with, and counts that none holds an old tag; ghchronicle deletes the clone 24 hours later                                                                                                                                                     |
 | SQL file                                                                      | Writes one `DO` block into the file that rewrites the table where it is replayed, and does nothing where the table, or every old tag's column, is not there                                                                                                                                                                                                                                                  |
 | [Graphite](https://docs.jmrp.io/ghchronicle/sinks/graphite/#what-a-migration-does-here)           | Nothing: a note. It keeps the old shape, whose paths every panel and its history read, so the store keeps receiving the old tags                                                                                                                                                                                                                                                                             |
-| Telegraf                                                                      | Prints the block that rewrites a PostgreSQL behind it, and records the reshape as applied as soon as it runs: run it there first                                                                                                                                                                                                                                                                             |
+| Telegraf                                                                      | Prints the block that rewrites a PostgreSQL behind it, made for the keyless table Telegraf makes, where every write is appended, and adds no key; records the reshape as applied as soon as it runs: run it there first                                                                                                                                                                                      |
 
 `-migrate -yes` applies the reshapes after the clears and the moves and before
 the prunes and the removal of a renamed repository's doubles, which compare
@@ -3870,6 +3870,18 @@ row. "Commits the profile hides" reads the field, and the tag of a row that
 lacks it, in InfluxDB, PostgreSQL and Elasticsearch in either shape. Graphite's
 panel is unchanged.
 
+The inbox had the same tag. `gh_notification` tagged each thread with whether
+its repository was private, on a row dated at the thread's last update, so a
+thread of a repository made public, read again, was a second row at the same
+instant: production held 4 such seconds on 2026-12-15, 3 of them of one
+repository, each two rows counting one thread. It is the field `repo_private`
+too, and the reshape `2.12.0/gh_notification/private` rewrites the stored rows
+in place, store by store as above. The two rows of a doubled second are one
+thread, and the one row they become counts it twice, as the store counted the
+two: a thread still in the window GitHub lists is rewritten with one by the
+next `notifs` pass that reads it, and an older one keeps the count. No panel
+reads the field or the tag.
+
 #### A milestone's state is a field
 
 `gh_milestone` is a daily snapshot, its row rewritten by every `planning` pass
@@ -3967,7 +3979,8 @@ it a second time beside the first: six accounts in production, four stars,
 three forks and an issue, and one of the old logins, AntFi03, names another
 account since 2026-11-06. Since 2.12.0 each login is a field, written on every
 row with the word the tag held where GitHub names nobody, with the account's
-GitHub id beside it where the answer carries one, and items are told apart by
+GitHub id beside it, except on workflow runs and repository activity, whose
+rows carry the login alone, and items are told apart by
 what GitHub names them by: their number or id, a review's own instant inside
 its second, and for stars, forks, issue events and sponsorships one row per
 second that counts them and names every login of the second (the measurements
@@ -4016,6 +4029,10 @@ GitHub now gives another account refuses to start, and one GitHub renamed is
 followed by its id, collected under the new login with a warning to update the
 setting, and recorded for `-migrate`, which removes the rows both logins hold
 (see [A renamed account](https://docs.jmrp.io/ghchronicle/configuration/targets/#a-renamed-account)).
+A login GitHub no longer knows stops the first start after the upgrade, where
+2.11.0 went on, since no id is on record yet to follow it by: an organization
+renamed before the upgrade is one. Set the login it has now, which
+`GET /user/{id}` or `/organizations/{id}` names, and start again.
 
 > **What else changed**
 >
