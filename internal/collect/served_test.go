@@ -278,12 +278,19 @@ func TestServedCertificatesABrowserRefuses(t *testing.T) {
 // and the family does not fail.
 func TestServedHostThatRefuses(t *testing.T) {
 	t.Parallel()
-	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// Linux refuses a dial to port 0 (measured on 2026-12-15), so nothing can
+	// answer it. A port a listener here freed, which the other systems are
+	// given, can be taken by another test's server before the dial, as it was
+	// on CI for TestServedProxyThatCannotBeReached.
+	address := "127.0.0.1:0"
+	if runtime.GOOS != "linux" {
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		address = l.Addr().String()
+		_ = l.Close()
 	}
-	address := l.Addr().String()
-	_ = l.Close()
 	p := servedRow(t, &ServedSites{}, "https://"+address+"/", "2027-01-12", "docs.example.com")
 	if p.Fields["served_valid"] != false {
 		t.Errorf("a host that refused wrote %v", p.Fields)
@@ -677,12 +684,10 @@ func TestServedSocksProxyThatRefuses(t *testing.T) {
 // unreachable, not as a host that refused, since nothing reached it.
 func TestServedProxyThatCannotBeReached(t *testing.T) {
 	t.Parallel()
-	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gone := l.Addr().String()
-	_ = l.Close()
+	// Port 0 is dialed nowhere, on every system: a port freed by a listener
+	// of this test could be taken by another test's server before the dial,
+	// which on CI answered the CONNECT as a refusal.
+	const gone = "127.0.0.1:0"
 	// An https:// proxy whose certificate the machine does not trust is not
 	// reached either, and what it presented is not the site's.
 	untrusted := newSiteServer(t, leaf(t, nil, []string{"127.0.0.1"}, servedFrom, servedUntil))
