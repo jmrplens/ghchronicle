@@ -375,23 +375,30 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `-migrate -yes` creates none, and a store that refuses is warned of and
   written to as before. Not done: the SQL file and Telegraf, whose stores
   this cannot ask.
-- **Every table fits its panel, and no heading is cut.** Measured on the
-  2.12.0 review at 1,600 pixels: Tags and Outside contributors fixed every
-  column's width and drew 615 and 440 pixels of about 1,530, with Repository
-  cut at 110; "Organizations: policy" asked for 1,570 pixels of fixed columns
-  and pushed Security default off the edge; Discussions and Discussion
-  answers cut their headings ("ments each", "pvotes", "pted answers"), as
-  they did before 2.12.0, and so did other tables ("Numbei", "elete on
-  merge", "Community prof"). A column given a width is now never
+- **Tables fit their panels, and no heading is cut.** Measured on the
+  2.12.0 review at 1,600 pixels, where a full-width table has 1,526: Tags and
+  Outside contributors fixed every column's width and drew 615 and 440 pixels,
+  with Repository cut at 110; "Organizations: policy" asked for 1,570 pixels
+  of fixed columns and pushed Security default off the edge; Discussions and
+  Discussion answers cut their headings ("ments each", "pvotes", "pted
+  answers"), as they did before 2.12.0, and so did other tables ("Numbei",
+  "elete on merge", "Community prof"). A column given a width is now never
   narrower than its heading, measured in Grafana's own font with the arrow of
-  the column a table is sorted by, every table leaves the column that names its
-  rows to take what the others leave, and none is wider than its panel, which
-  seven rows get by sharing their width otherwise ("Largest merged pull
+  the column a table is sorted by. Every table of every store leaves a column
+  to take what the others leave: where the widths of the SQL stores leave none
+  in a store that draws fewer columns, the widest is freed, which gives
+  Prometheus' "Organizations: policy" its Organization column back and
+  Prometheus' and Elasticsearch's "Gists", which fixed 634 pixels in 556,
+  their Gist column. No table of the SQL stores is wider than its panel,
+  which seven rows get by sharing their width otherwise ("Largest merged pull
   requests", "Discussions", "Discussion answers", "Commits by author" and
   "Force pushes", "Community profile", "Time to resolve an alert",
-  "Deployments by environment"). In "Organizations: policy" the approval
-  column reads "Approves PRs", Fork approval takes the rest, and the log
-  retention reads in days, "90 days" where it read "12.9 weeks".
+  "Deployments by environment") and four by a narrower column ("Open the
+  longest", "Packages", "Deployments by environment", "Organizations:
+  budgets"). "Open the longest" fits with Title and Labels at their minimum,
+  so a long title is still cut there. In "Organizations: policy" Fork
+  approval takes the rest, the approval column reads "Approves PRs", and the
+  log retention reads in days, "90 days" where it read "12.9 weeks".
 - **Built with Go 1.27.5**, which fixes GO-2026-7038, GO-2026-7049,
   GO-2026-7051 and GO-2026-7052 in the standard library that govulncheck
   reported in Go 1.27.4.

@@ -791,7 +791,11 @@ func stillOpen(b *builder) []Panel {
 				"Reviews are the means over the same pull requests, and there is no Number, " +
 				"Title, Author or Labels column. " + noRepoFlagsHere,
 			Overrides: []any{
-				repoColumn(), width("Number", 60), width("Author", 90),
+				// Repository at 100 and not repoWidth is what lets nine
+				// columns fit 750 pixels, Title and Labels at their minimum;
+				// at 80, Author cut piotr-nowak where Repository at 100 still
+				// holds edge-cache (2.12.0 review).
+				width("Repository", 100), width("Number", 60), width("Author", 90),
 				unitOf(flowOpenAge, "s", 100),
 				width("Comments", 80), width("Reviews", 70), width("Fork", 50),
 				linkOn("Number"),

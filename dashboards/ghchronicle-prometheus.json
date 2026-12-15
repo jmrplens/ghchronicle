@@ -1351,10 +1351,6 @@
                         }
                       ]
                     }
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 200
                   }
                 ]
               }
@@ -4702,7 +4698,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -4739,10 +4735,6 @@
                   {
                     "id": "unit",
                     "value": "s"
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 100
                   }
                 ]
               },
@@ -11152,7 +11144,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -11168,7 +11160,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -12858,10 +12850,6 @@
                   {
                     "id": "unit",
                     "value": "s"
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 125
                   }
                 ]
               },
@@ -12874,10 +12862,6 @@
                   {
                     "id": "unit",
                     "value": "s"
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 170
                   }
                 ]
               },
@@ -16060,18 +16044,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Organization"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 126
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Actions in"
                 },
                 "properties": [
@@ -16970,7 +16942,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 125
+                    "value": 110
                   }
                 ]
               },
@@ -18615,10 +18587,6 @@
                         }
                       ]
                     }
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 120
                   }
                 ]
               }
@@ -19744,7 +19712,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 95
+                    "value": 90
                   }
                 ]
               },
@@ -19756,7 +19724,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -19934,18 +19902,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Files"
                 },
                 "properties": [
@@ -20010,18 +19966,6 @@
                         "type": "value"
                       }
                     ]
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 300
                   }
                 ]
               }
@@ -21017,18 +20961,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "File"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 135
                   }
                 ]
               },

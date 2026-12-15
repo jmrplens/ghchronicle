@@ -404,7 +404,7 @@ func whatTheyPublish(b *builder) []Panel {
 				"Tagged counts the versions that carry a tag a person can name, past the " +
 				"newest 500 a pass reads once a backfill has read the whole list.",
 			Overrides: []any{
-				width("Owner", 95), width("Type", 100), width("Versions", 90), width("Tagged", 80),
+				width("Owner", 90), width("Type", 90), width("Versions", 90), width("Tagged", 80),
 				unitOf("Idle", "d", 70), linkOn("Package"),
 			},
 			GR: pkgGR, GRTF: pkgGRtf,

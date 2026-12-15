@@ -7,18 +7,22 @@ import (
 	"testing"
 )
 
-// The widths a desktop draws a table at, measured on the captures of the
-// 2.12.0 review (2026-12-15): at 1,600 pixels a panel of the full 24 columns is
-// 1,568 wide, 780 at 12 and 516 at 8, and a table draws inside eight pixels of
-// padding, a border and a scroll bar. That is the width the documentation's
-// images are taken at, and the narrowest of the common desktop ones but 1,366.
+// The widths a desktop draws a table at, measured in the DOM of the capture
+// Grafana (13.3.2, kiosk, 1,600 by 1,200) on the 2.12.0 review (2026-12-15):
+// the grid spans 1,552 pixels with eight between panels, so a panel of the
+// full 24 columns is 1,544 wide, and a table's grid is 18 narrower than its
+// panel, which measured 1,526 at 24, 879 at 14, 750 at 12 and 556 at 9. That
+// is the width the documentation's images are taken at, and the narrowest of
+// the common desktop ones but 1,366. A first reckoning of 1,576 and 26 passed
+// three tables that scroll there by 3 to 10 pixels.
 const (
-	desktopGrid    = 1576
-	desktopPadding = 26
+	desktopGrid    = 1552
+	desktopGap     = 8
+	desktopPadding = 18
 )
 
 // tableInside is how many pixels a table of grid width w has for its columns.
-func tableInside(w int) int { return w*desktopGrid/24 - desktopPadding }
+func tableInside(w int) int { return w*desktopGrid/24 - desktopGap - desktopPadding }
 
 // sortedColumns is every column a rendered table opens sorted by.
 func sortedColumns(p map[string]any) map[string]bool {
@@ -143,6 +147,46 @@ func describe(cols []string, widths map[string]int, free []string) string {
 		fmt.Fprintf(&out, "%s %d%s", c, widths[c], mark)
 	}
 	return out.String()
+}
+
+// TestEveryStoreLeavesATableAColumnFree holds the tables of every store to
+// the first rule above, those whose transformations draw the columns
+// included: "Organizations: policy" fixed Organization to make room for
+// Fork approval, the column left free, and Prometheus, which carries no text
+// and so no Fork approval, drew five fixed columns in 528 pixels of 1,526.
+func TestEveryStoreLeavesATableAColumnFree(t *testing.T) {
+	t.Parallel()
+	for _, store := range AllStores() {
+		held := 0
+		for _, p := range renderedPanels(t, store.Name) {
+			if p["type"] != "table" || len(panelTargets(p)) == 0 {
+				continue
+			}
+			var cols []string
+			if p["transformations"] == nil && store.Name != "graphite" && store.Name != "elasticsearch" && store.Name != "prometheus" {
+				cols = visibleSelected(p)
+			} else {
+				for c := range drawnColumns(p) {
+					cols = append(cols, c)
+				}
+			}
+			if len(cols) == 0 {
+				continue
+			}
+			held++
+			if !slices.ContainsFunc(cols, func(c string) bool {
+				_, fixed := overrideProperty(p, c, panelWidthField).(int)
+				return !fixed
+			}) {
+				slices.Sort(cols)
+				t.Errorf("%s: %q fixes the width of every column it draws (%s): leave one free to take the rest",
+					store.Name, p["title"], strings.Join(cols, ", "))
+			}
+		}
+		if held < 40 {
+			t.Errorf("%s: only %d tables were held, too few for this to have held the dashboard", store.Name, held)
+		}
+	}
 }
 
 // TestTheRetentionReadsInDays: an organization keeps its logs for a number of

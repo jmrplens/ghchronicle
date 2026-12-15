@@ -913,8 +913,8 @@ func deploymentsToEnvironments(b *builder) []Panel {
 			// Short headings, so Pending is inside a half-width panel.
 			Overrides: []any{
 				width("Environment", 110), barCell("Deployments", "short", 110),
-				unitOf(deliveryTimeToStatus, "s", 85), unitOf(deliveryTimeWaited, "s", 75),
-				unitOf(deliveryTimeQueued, "s", 75), unitOf(deliveryTimeLive, "s", 85),
+				unitOf(deliveryTimeToStatus, "s", 85), unitOf(deliveryTimeWaited, "s", 70),
+				unitOf(deliveryTimeQueued, "s", 70), unitOf(deliveryTimeLive, "s", 85),
 				width("Successes", 85), width("Pending", 75),
 				ownerLinkOn("Environment", "the deployments"), linkColumnAs("Live", "Open the environment"),
 			},

@@ -1814,18 +1814,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Path"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Views"
                 },
                 "properties": [
@@ -3288,10 +3276,6 @@
                         }
                       ]
                     }
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 150
                   }
                 ]
               }
@@ -4880,7 +4864,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -11644,7 +11628,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -11660,7 +11644,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -11994,18 +11978,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Asset"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Size"
                 },
                 "properties": [
@@ -12182,18 +12154,6 @@
                   {
                     "id": "custom.width",
                     "value": 120
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Asset"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
                   }
                 ]
               },
@@ -16433,7 +16393,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 125
+                    "value": 110
                   }
                 ]
               },
@@ -18870,7 +18830,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 95
+                    "value": 90
                   }
                 ]
               },
@@ -18882,7 +18842,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -19031,18 +18991,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Files"
                 },
                 "properties": [
@@ -19107,18 +19055,6 @@
                         "type": "value"
                       }
                     ]
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 300
                   }
                 ]
               }

@@ -4491,7 +4491,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -10947,7 +10947,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -10963,7 +10963,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 75
+                    "value": 70
                   }
                 ]
               },
@@ -15922,18 +15922,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Organization"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 126
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Actions in"
                 },
                 "properties": [
@@ -16174,6 +16162,18 @@
                         "url": "${__data.fields.Link}"
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 126
                   }
                 ]
               },
@@ -16698,7 +16698,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 125
+                    "value": 110
                   }
                 ]
               },
@@ -19170,7 +19170,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 95
+                    "value": 90
                   }
                 ]
               },
@@ -19182,7 +19182,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },

@@ -102,7 +102,7 @@ func orgTables(b *builder) []Panel {
 				"of its members. The outside collaborators, the invitations, Copilot and "+
 				"two-factor answer an owner alone, and are empty for an organization the "+
 				"account is only a member of.",
-			nil),
+			nil, nil),
 		orgTable(b, "gh_org", "Organizations: machinery", 5, machinery,
 			"What the organization's owners set up, newest row in the range: its "+
 				"repositories, its self-hosted runners, the Actions secrets and variables "+
@@ -110,7 +110,7 @@ func orgTables(b *builder) []Panel {
 				"its projects, and what all its repositories hold in the Actions cache "+
 				"together. Each repository's own are in their sections. Every column but "+
 				"the repositories and the projects answers an owner alone.",
-			[]any{unitOf("Actions cache", "bytes", 130)}),
+			[]any{unitOf("Actions cache", "bytes", 130)}, nil),
 		orgTable(b, "gh_org_policy", "Organizations: policy", 10, policy,
 			"What each organization allows, newest row in the range: which of its "+
 				"repositories may run Actions and which actions, whether an action has to "+
@@ -122,7 +122,11 @@ func orgTables(b *builder) []Panel {
 				"code security configuration a new repository gets. GitHub dates none of "+
 				"these changes, so the row is a daily snapshot. Every part answers an owner "+
 				"alone, and an organization the account is only a member of has no row.",
-			[]any{dayCount("Retention"), width("Organization", 126)}),
+			[]any{dayCount("Retention")},
+			// Organization is held narrow only where Fork approval is drawn to
+			// take the rest: Prometheus carries no text, so there it is the
+			// column left free, or every column it draws would be fixed.
+			[]any{width("Organization", 126)}),
 	}
 }
 
@@ -131,8 +135,9 @@ func orgTables(b *builder) []Panel {
 var promValues = []string{panelValueA, panelValueB, panelValueC, panelValueD, panelValueE, panelValueF, panelValueG}
 
 // orgTable is one table of the newest rows of an organization's measurement,
-// gh_org or gh_org_policy, one row per organization.
-func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string, overrides []any) Panel {
+// gh_org or gh_org_policy, one row per organization. withText are the
+// overrides of the stores that draw its text columns, SQL and Elasticsearch.
+func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string, overrides, withText []any) Panel {
 	var query strings.Builder
 	query.WriteString(`SELECT org AS "Organization"`)
 	var prom []Target
@@ -193,6 +198,8 @@ func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string,
 		Desc:      desc,
 		Opts:      Opts{"sort": "Organization"},
 		Overrides: append(overrides, linkOn("Organization")),
+		SQLOver:   withText,
+		ESOver:    withText,
 		ES:        esT, ESTF: esTF,
 		ESDesc: "Elasticsearch reads the newest document of each organization in the range.",
 	})
@@ -540,7 +547,7 @@ func orgBudgets(b *builder, y int) Panel {
 			"organization's cost panels below. Only an organization's owners may read its budgets.",
 		Opts: Opts{"sort": "Organization"},
 		Overrides: []any{
-			width("Product", 125), width("Scope", 95), width("Budget", 90),
+			width("Product", 110), width("Scope", 95), width("Budget", 90),
 			onOff(orgStopsUsage, 110), onOff("Alerts", 90), linkOn("Organization"),
 		},
 		Prom: []Target{

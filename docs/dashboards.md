@@ -718,7 +718,7 @@ a status; the cell is empty on a row a release before 2.12.0 wrote. Graphite,
 which keeps no string beside a number, has no Status column, and Prometheus,
 which holds no single issue, has no such table.
 
-![The Pull requests and issues section: a tile group reading 463 pull requests merged, 9.59 hours to merge, 9.81 hours to a first review, 150 issues closed, 1.93 days to close one and 78 lines per pull request, pull requests and issues per day split by state, time to merge and pull request size over time, the largest merged pull requests with their titles, associations and labels, pull requests by author, the per repository table, the reviewer table led by lukas-berg at 185 reviews, reviews per day, the two open the longest tables, review threads per day split into bot and human, and the review debt table](../site/src/assets/dashboards/pull-requests-and-issues.png)
+![The Pull requests and issues section: a tile group reading 462 pull requests merged, 9.60 hours to merge, 9.81 hours to a first review, 150 issues closed, 1.93 days to close one and 77.5 lines per pull request, pull requests and issues per day split by state, time to merge and pull request size over time, the largest merged pull requests with their titles, associations and labels, pull requests by author, the per repository table, the reviewer table led by lukas-berg at 185 reviews, reviews per day, the two open the longest tables, review threads per day split into bot and human, and the review debt table](../site/src/assets/dashboards/pull-requests-and-issues.png)
 
 > **Read the review wait carefully**
 >
@@ -1010,7 +1010,7 @@ Under those, the configured webhooks, the environments, the stale branches, the
 branch protection rules, each ruleset's rules with who may bypass them, when
 each ruleset was changed, and the deployments over time and by environment.
 
-![The Delivery and access section: a 21.4 percent webhook failure rate gauge, deliveries by status code over time, the endpoint table showing legacy.example.net failing most of its deliveries, the rulesets table, the deploy keys table, the text panel about failed job output and where to switch it on, the configured webhooks, the environments and stale branches tables, branch protection rules per repository, ruleset rules with their bypasses, ruleset changes, deployments per day by environment, and the deployments by environment table](../site/src/assets/dashboards/delivery-and-access.png)
+![The Delivery and access section: a 21.2 percent webhook failure rate gauge, deliveries by status code over time, the endpoint table showing legacy.example.net failing most of its deliveries, the rulesets table, the deploy keys table, the text panel about failed job output and where to switch it on, the configured webhooks, the environments and stale branches tables, branch protection rules per repository, ruleset rules with their bypasses, ruleset changes, deployments per day by environment, and the deployments by environment table](../site/src/assets/dashboards/delivery-and-access.png)
 
 Webhooks fail silently. Measured, one hook had been answering 403 for
 seventy-eight of its last hundred deliveries and nothing anywhere said so. Only
