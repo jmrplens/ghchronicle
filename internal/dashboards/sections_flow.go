@@ -424,24 +424,24 @@ func pullsAndReviewers(b *builder) []Panel {
 		[]string{ESF})
 
 	return append([]Panel{
-		panel("table", "Largest merged pull requests", box{W: 16, H: 9, X: 0, Y: 20}, []Target{sqlT(biggest)}, &P{
+		panel("table", "Largest merged pull requests", box{W: 18, H: 9, X: 0, Y: 20}, []Target{sqlT(biggest)}, &P{
 			PromNote: cannot("the twenty-five largest merged pull requests, with author, "+
 				"files, reviews and time to merge.",
 				"The exporter reduces pull requests to a count and means per "+
 					"repository and state; no individual pull request survives."),
 			Opts: Opts{"sort": flowChurn},
 			Overrides: []any{
-				when("Closed"), repoColumn(), width("Number", 80),
-				width("Author", 120), width("Association", 110),
+				when("Closed"), repoColumn(), width("Number", 60),
+				width("Author", 85), width("Association", 95),
 				barCell(flowChurn, "short", 120),
-				width("Files", 70), width("Reviews", 85),
-				unitOf(flowMergeTime, "s", 130), linkOn("Number"),
+				width("Files", 55), width("Reviews", 70),
+				unitOf(flowMergeTime, "s", 110), linkOn("Number"),
 			},
 			GR: biggestGR, GRTF: biggestGRtf,
 			GRDesc: "Graphite names each row repository, number and author from the path. " + grRows,
 			ES:     biggestES, ESTF: biggestEStf, ESDesc: esNewest + " " + esLoginNote,
 		}),
-		panel("barchart", "Pull requests by author", box{W: 8, H: 9, X: 16, Y: 20}, []Target{sqlT(authors)}, &P{
+		panel("barchart", "Pull requests by author", box{W: 6, H: 9, X: 18, Y: 20}, []Target{sqlT(authors)}, &P{
 			PromNote: cannot("pull requests per author over the range.",
 				"The exporter keeps only the repository and `state` on pull requests: "+
 					"an author label would be a series per contributor per state."),
@@ -631,7 +631,7 @@ func reviewDebt(b *builder) []Panel {
 					"request survives the reduction to be a row here."),
 			Opts: Opts{"sort": "Unresolved"},
 			Overrides: []any{
-				repoColumn(), width(flowPullColumn, 100), width("Threads", 90),
+				repoColumn(), width("Threads", 90),
 				barCell("Unresolved", "short", 120), width("Outdated", 100),
 				width("Comments", 110),
 			},
@@ -791,9 +791,9 @@ func stillOpen(b *builder) []Panel {
 				"Reviews are the means over the same pull requests, and there is no Number, " +
 				"Title, Author or Labels column. " + noRepoFlagsHere,
 			Overrides: []any{
-				repoColumn(), width("Number", 80), width("Author", 120),
-				unitOf(flowOpenAge, "s", 130),
-				width("Comments", 100), width("Reviews", 90), width("Fork", 70),
+				repoColumn(), width("Number", 60), width("Author", 90),
+				unitOf(flowOpenAge, "s", 100),
+				width("Comments", 80), width("Reviews", 70), width("Fork", 50),
 				linkOn("Number"),
 			},
 			GR: openGR, GRTF: openGRtf, GRDesc: grRows + " " + stillOpenNote + " " + noRepoFlagsHere,
@@ -817,8 +817,8 @@ func stillOpen(b *builder) []Panel {
 				"closed inside the range is not here any more. " + archivedLeftOut +
 				" A fork's issues stay, and Fork says which they are.",
 			Overrides: []any{
-				unitOf(flowOpenAge, "s", 130), width("Number", 80), width("Status", 110),
-				width("Comments", 110), width("Labels", 160), width("Fork", 70),
+				unitOf(flowOpenAge, "s", 100), width("Number", 60), width("Status", 110),
+				width("Comments", 80), width("Labels", 140), width("Fork", 50),
 				linkOn("Number"),
 			},
 			GR: openIssuesGR, GRTF: openIssuesGRtf,

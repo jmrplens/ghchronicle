@@ -754,7 +754,7 @@ func profileStanding(b *builder) []Panel {
 				"read the age of a message beside a flag that was off. GitHub says when " +
 				"none of the badges was granted, so there is no date for the others to fill.",
 			Overrides: []any{
-				width("Flag", 150), profileBool("Enabled", 100), linkOn("Flag"),
+				profileBool("Enabled", 100), linkOn("Flag"),
 			},
 			GR: flagGR, GRTF: flagGRtf,
 			GRDesc: "Graphite carries all eight booleans. " + grRows,

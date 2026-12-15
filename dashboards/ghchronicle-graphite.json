@@ -1997,7 +1997,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   }
                 ]
               },
@@ -4234,7 +4234,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4246,7 +4246,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 85
                   }
                 ]
               },
@@ -4258,7 +4258,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 98
                   }
                 ]
               },
@@ -4297,7 +4297,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 138
                   }
                 ]
               },
@@ -4309,7 +4309,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 55
                   }
                 ]
               },
@@ -4321,7 +4321,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 73
                   }
                 ]
               },
@@ -4337,7 +4337,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 116
                   }
                 ]
               }
@@ -4345,7 +4345,7 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 16,
+            "w": 18,
             "x": 0,
             "y": 169
           },
@@ -4434,8 +4434,8 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 8,
-            "x": 16,
+            "w": 6,
+            "x": 18,
             "y": 169
           },
           "id": 44,
@@ -4892,7 +4892,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4904,7 +4904,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 90
                   }
                 ]
               },
@@ -4920,7 +4920,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -4932,7 +4932,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 89
                   }
                 ]
               },
@@ -4944,7 +4944,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 73
                   }
                 ]
               },
@@ -4956,7 +4956,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               }
@@ -5060,7 +5060,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -5072,7 +5072,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -5096,7 +5096,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 89
                   }
                 ]
               },
@@ -5108,7 +5108,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 160
+                    "value": 140
                   }
                 ]
               },
@@ -5120,7 +5120,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               }
@@ -5307,18 +5307,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Pull request"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
                   }
                 ]
               },
@@ -6546,7 +6534,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 95
                   }
                 ]
               },
@@ -7750,7 +7738,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 135
                   }
                 ]
               }
@@ -7758,7 +7746,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 11,
             "x": 0,
             "y": 295
           },
@@ -7852,7 +7840,7 @@
           "gridPos": {
             "h": 8,
             "w": 6,
-            "x": 12,
+            "x": 11,
             "y": 295
           },
           "id": 73,
@@ -7984,8 +7972,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 6,
-            "x": 18,
+            "w": 7,
+            "x": 17,
             "y": 295
           },
           "id": 74,
@@ -8378,18 +8366,6 @@
                   {
                     "id": "custom.width",
                     "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -9054,24 +9030,12 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Category"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Answered"
                 },
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               },
@@ -9110,7 +9074,31 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 119
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Comments each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 128
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 112
                   }
                 ]
               },
@@ -9126,7 +9114,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               }
@@ -9134,7 +9122,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 344
           },
@@ -9336,8 +9324,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 344
           },
           "id": 85,
@@ -9623,6 +9611,18 @@
               {
                 "matcher": {
                   "id": "byName",
+                  "options": "Accepted answers"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 167
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
                   "options": "Comments"
                 },
                 "properties": [
@@ -9655,7 +9655,19 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
                   }
                 ]
               },
@@ -9675,7 +9687,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 360
           },
@@ -9839,8 +9851,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 360
           },
           "id": 89,
@@ -10794,18 +10806,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Branch"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Default"
                 },
                 "properties": [
@@ -11516,7 +11516,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 426
           },
@@ -11573,7 +11573,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 110
                   }
                 ]
               },
@@ -11612,7 +11612,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 127
                   }
                 ]
               },
@@ -11628,7 +11628,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -11644,7 +11644,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 75
                   }
                 ]
               },
@@ -11660,7 +11660,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 75
                   }
                 ]
               },
@@ -11676,7 +11676,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -11700,7 +11700,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 75
                   }
                 ]
               }
@@ -11708,8 +11708,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 426
           },
           "id": 104,
@@ -12322,18 +12322,6 @@
                   {
                     "id": "custom.width",
                     "value": 135
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -13217,7 +13205,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 8,
             "x": 0,
             "y": 483
           },
@@ -13476,7 +13464,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 120
                   }
                 ]
               },
@@ -13500,7 +13488,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -13516,7 +13504,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 125
                   }
                 ]
               }
@@ -13524,8 +13512,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 16,
+            "x": 8,
             "y": 483
           },
           "id": 119,
@@ -14569,7 +14557,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -16041,7 +16029,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 102
                   }
                 ]
               },
@@ -16256,18 +16244,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Secret"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 180
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Last rotated"
                 },
                 "properties": [
@@ -16277,7 +16253,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -16457,7 +16433,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 140
+                    "value": 125
                   }
                 ]
               },
@@ -16469,7 +16445,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 95
                   }
                 ]
               },
@@ -17472,7 +17448,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 128
                   }
                 ]
               }
@@ -18026,7 +18002,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 735
           },
@@ -18134,7 +18110,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 165
                   }
                 ]
               },
@@ -18182,7 +18158,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18230,7 +18206,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18278,7 +18254,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 103
                   }
                 ]
               },
@@ -18326,7 +18302,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18338,7 +18314,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 135
+                    "value": 129
                   }
                 ]
               },
@@ -18386,7 +18362,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 121
                   }
                 ]
               },
@@ -18442,8 +18418,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 735
           },
           "id": 163,
@@ -18526,18 +18502,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -18806,7 +18770,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 123
                   }
                 ]
               }
@@ -18906,7 +18870,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 95
                   }
                 ]
               },
@@ -18930,7 +18894,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 96
                   }
                 ]
               },
@@ -19079,18 +19043,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Description"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Files"
                 },
                 "properties": [
@@ -19108,7 +19060,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 89
                   }
                 ]
               },
@@ -19494,7 +19446,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 132
                   }
                 ]
               },
@@ -20147,7 +20099,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 135
                   }
                 ]
               },
@@ -20196,18 +20148,6 @@
                   {
                     "id": "custom.width",
                     "value": 80
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Path"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
                   }
                 ]
               },
@@ -20315,18 +20255,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Ecosystem"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 130
                   }
                 ]
               },
@@ -21571,18 +21499,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Flag"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Enabled"
                 },
                 "properties": [
@@ -22802,7 +22718,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 103
                   }
                 ]
               }

@@ -234,7 +234,7 @@ func commitsAndChurn(b *builder) []Panel {
 			GR:       []Target{grq(perBucket(act, gn(ra, "activity"), "1h"))},
 			ES:       []Target{b.esDaily(ra, b.mSum("events"), "activity", "1h", []string{ESF}, "")},
 		}),
-		panel("table", "Commits by author", box{W: 12, H: 8, X: 0, Y: 12}, []Target{sqlT(perAuthor)}, &P{
+		panel("table", "Commits by author", box{W: 11, H: 8, X: 0, Y: 12}, []Target{sqlT(perAuthor)}, &P{
 			Prom: func() []Target {
 				rank := fmt.Sprintf("sum by (author) (increase(%s[$__range]))", totalM)
 				return []Target{
@@ -270,7 +270,7 @@ func commitsAndChurn(b *builder) []Panel {
 			ES: authorES, ESTF: authorEStf,
 			ESDesc: authorESDesc,
 		}),
-		panel("barchart", "Commits by signature", box{W: 6, H: 8, X: 12, Y: 12}, []Target{sqlT(sigs)}, &P{
+		panel("barchart", "Commits by signature", box{W: 6, H: 8, X: 11, Y: 12}, []Target{sqlT(sigs)}, &P{
 			Opts:     bounded(),
 			Desc:     commitBound,
 			Prom:     []Target{promTbl(fmt.Sprintf("sum by (signature) (increase(%s[$__range]))", totalM))},
@@ -279,7 +279,7 @@ func commitsAndChurn(b *builder) []Panel {
 			GR:       sigsGR, GRTF: sigsGRtf,
 			ES: sigsES, ESTF: sigsEStf,
 		}),
-		panel("table", codeForcePushes, box{W: 6, H: 8, X: 18, Y: 12}, []Target{sqlT(force)}, &P{
+		panel("table", codeForcePushes, box{W: 7, H: 8, X: 17, Y: 12}, []Target{sqlT(force)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				`sum by (full_name, repo) (increase(github_repo_activities_total{activity="force_push",%s}[$__range])) > 0`, PF,
 			))},
@@ -540,7 +540,7 @@ func contributorsTable(b *builder) Panel {
 			"The login is a label here, a value of the series and not its key, so a renamed " +
 			"account is listed under its newest login from the first sweep that lists it.",
 		Overrides: []any{
-			width("Contributor", 200), repoColumn(), barCell("Commits", "short", 130),
+			width("Contributor", 200), barCell("Commits", "short", 130),
 			linkOn("Contributor"),
 		},
 		GR: peopleGR, GRTF: peopleGRtf,

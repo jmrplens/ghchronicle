@@ -138,14 +138,21 @@ func repositoryList(b *builder) []Panel {
 	)
 	healthRename[inventoryValueCol+"F"] = inventoryIssueTemplates
 	healthRename[inventoryValueCol+"G"] = inventoryPRTemplate
-	healthOver := []any{barCell(inventoryCommunityScore, "percent", 120)}
+	// Eight columns in half the width, so each box is as narrow as its
+	// heading: at ninety pixels each the table was 805 wide in 762 and cut
+	// the Repository that names the row (2.12.0 review).
+	healthOver := []any{barCell(inventoryCommunityScore, "percent", 110)}
 	for _, n := range healthNames {
-		healthOver = append(healthOver, profileBool(n, 90))
+		w := 80
+		if n == "Contributing" {
+			w = 100
+		}
+		healthOver = append(healthOver, profileBool(n, w))
 	}
 	// The count where a store can join it, the flag where it cannot: each
 	// override matches its own column by name and is inert on the other.
-	healthOver = append(healthOver, width(inventoryIssueTemplates, 135),
-		profileBool("Issue template", 110), profileBool(inventoryPRTemplate, 100), linkOn("Repository"))
+	healthOver = append(healthOver, width(inventoryIssueTemplates, 125),
+		profileBool("Issue template", 110), profileBool(inventoryPRTemplate, 95), linkOn("Repository"))
 	healthGR, healthGRtf := gTbl(rowsOf(rp(rc, "health_percentage"), gn(rc, "repo")),
 		"Repository", []col{{"lastNotNull", inventoryCommunityScore}})
 	// One `max` per column and no top_metrics anywhere, which is what the six
@@ -206,7 +213,7 @@ func repositoryList(b *builder) []Panel {
 		[]string{ESF}, hideColumns(panelFullNameField))
 
 	return []Panel{
-		panel("barchart", "Code by language", box{W: 12, H: 8, X: 0, Y: 0}, []Target{sqlT(langs)}, &P{
+		panel("barchart", "Code by language", box{W: 10, H: 8, X: 0, Y: 0}, []Target{sqlT(langs)}, &P{
 			Prom: []Target{promTbl(fmt.Sprintf(
 				"topk(12, sum by (language) (github_repo_language_bytes{%s}))", PF,
 			))},
@@ -217,7 +224,7 @@ func repositoryList(b *builder) []Panel {
 			GR:   langsGR, GRTF: langsGRtf,
 			ES: langsES, ESTF: langsEStf,
 		}),
-		panel("table", inventoryCommunityScore, box{W: 12, H: 8, X: 12, Y: 0}, []Target{sqlT(health)}, &P{
+		panel("table", inventoryCommunityScore, box{W: 14, H: 8, X: 10, Y: 0}, []Target{sqlT(health)}, &P{
 			Prom:      healthProm,
 			PromTF:    merged(healthRename, nil),
 			Opts:      Opts{"sort": inventoryCommunityScore},
@@ -248,7 +255,7 @@ func repositoryList(b *builder) []Panel {
 			PromTF: merged(reposRename, nil),
 			Opts:   Opts{"sort": "Stars"},
 			Overrides: []any{
-				repoColumn(), width("Language", 110),
+				width("Language", 110),
 				width("Stars", 90), width("Forks", 80), width("Network", 90),
 				width("Open issues", 105), width("Watchers", 95),
 				unitOf("Size", "deckbytes", 95), unitOf("Age", "d", 80),
@@ -397,7 +404,7 @@ func whatTheyPublish(b *builder) []Panel {
 				"Tagged counts the versions that carry a tag a person can name, past the " +
 				"newest 500 a pass reads once a backfill has read the whole list.",
 			Overrides: []any{
-				width("Owner", 110), width("Type", 100), width("Versions", 90), width("Tagged", 80),
+				width("Owner", 95), width("Type", 100), width("Versions", 90), width("Tagged", 80),
 				unitOf("Idle", "d", 70), linkOn("Package"),
 			},
 			GR: pkgGR, GRTF: pkgGRtf,
@@ -418,7 +425,7 @@ func whatTheyPublish(b *builder) []Panel {
 
 			PromDesc: "Prometheus carries no description: it is text.",
 			Overrides: []any{
-				width("Gist", 100), width("Description", 190), width("Files", 65),
+				width("Gist", 100), width("Files", 65),
 				width("Comments", 85), unitOf("Size", "bytes", 80),
 				unitOf("Idle", "d", 65), linkOn("Gist"),
 			},
@@ -701,7 +708,7 @@ func settingsAndKeys(b *builder) []Panel {
 				"renamed, archived, made private, relicensed or had its default branch moved. " +
 				"Identity counts distinct repo_id values, which is how a rename is told from a " +
 				"new repository, since GitHub publishes no rename history at all.",
-			Overrides: []any{repoColumn(), linkOn("Repository")},
+			Overrides: []any{repoColumn(), width("Default branch", 120), linkOn("Repository")},
 		}),
 	}
 }
@@ -977,8 +984,8 @@ func policyAndDependencies(b *builder) []Panel {
 				"would otherwise vanish as you narrow the range.",
 			PromDesc: "Prometheus keeps the two counters and not the path, which is a string.",
 			Overrides: []any{
-				repoColumn(), width("File", 100), profileBool("Present", 80),
-				width("Path", 190), width("Changes", 90), linkOn("File"),
+				repoColumn(), width("File", 135), profileBool("Present", 80),
+				width("Changes", 90), linkOn("File"),
 			},
 			GR: policyGR, GRTF: policyGRtf,
 			GRDesc: "Graphite has no path either: it is a string. " + grRows + " " + grRange,
@@ -1006,8 +1013,7 @@ func policyAndDependencies(b *builder) []Panel {
 				"ones here; the dependabot row beside it in Policy files, with Present at " +
 				"zero, is what says so.",
 			Overrides: []any{
-				repoColumn(), width("Ecosystem", 130),
-				width("Interval", 100), barCell("Blocks", "short", 110),
+				repoColumn(), width("Interval", 100), barCell("Blocks", "short", 110),
 			},
 			GR: ecoGR, GRTF: ecoGRtf,
 			GRDesc: grRows + " " + grRange + " Neither can it read one version of a file: a " +

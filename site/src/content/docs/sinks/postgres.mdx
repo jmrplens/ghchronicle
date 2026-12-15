@@ -128,6 +128,16 @@ second `lock_timeout` refused it, and a `SELECT` behind it waited three seconds.
 A statement the server refuses is sent again on the next write rather than
 taken as done.
 
+The connecting sink also declares, at every start of the service, a `-once`
+or a backfill, each table the database does not have yet, the way the first
+row of it would: the key of its tags, then a column per field, typed as its
+rows will be. A dashboard panel over a measurement nothing has written yet,
+one a new release adds or one of a family the configuration leaves off, then
+answers nothing until rows come, where PostgreSQL refused the whole query with
+`relation ... does not exist`. A table that exists is never touched, and
+`-migrate -yes` declares none. The file sink does not: it cannot ask the
+database what it holds.
+
 A tag is different, because it is part of the key. One first seen after the
 table was declared, in the same file or the same process, cannot join the
 primary key without rewriting it, so it becomes a plain column. That only

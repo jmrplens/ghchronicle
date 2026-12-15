@@ -316,7 +316,7 @@ func discussionAndComments(b *builder) []Panel {
 		[]named{{panelFullNameField, "Repository"}, {"n", "Comments"}}, nil)
 
 	return append([]Panel{
-		panel("table", "Discussions", box{W: 8, H: 8, X: 0, Y: 16}, []Target{sqlT(disc)}, &P{
+		panel("table", "Discussions", box{W: 10, H: 8, X: 0, Y: 16}, []Target{sqlT(disc)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf("sum by (category, has_answer) (increase(github_discussions_total{%s}[$__range]))", PF), "A"),
 				promTbl(fmt.Sprintf("avg by (category, has_answer) (github_discussions_comments_mean{%s})", PF), "B"),
@@ -331,22 +331,22 @@ func discussionAndComments(b *builder) []Panel {
 			Desc:     "Discussions opened in the range, by category and whether they were answered.",
 			PromDesc: sinceStart + " " + lastSweep,
 			Overrides: []any{
-				width("Category", 150), width("Answered", 100),
-				barCell("Discussions", "short", 120),
+				width("Answered", 80), barCell("Discussions", "short", 110),
+				width("Comments each", 108), width("Upvotes each", 102),
 			},
 			// Every store but Graphite, whose Answered is a share of the
 			// category and would read a whole one as yes.
-			SQLOver:  []any{profileBool("Answered", 100)},
-			PromOver: []any{profileBool("Answered", 100)},
-			ESOver:   []any{profileBool("Answered", 100)},
+			SQLOver:  []any{profileBool("Answered", 80)},
+			PromOver: []any{profileBool("Answered", 80)},
+			ESOver:   []any{profileBool("Answered", 80)},
 			GR:       discGR, GRTF: discGRtf,
-			GROver: []any{unitOf("Answered", "percentunit", 100)},
+			GROver: []any{unitOf("Answered", "percentunit", 80)},
 			GRDesc: "Graphite keeps no strings and cannot group by the answered flag, so each " +
 				"category is one row and Answered is the share of its discussions that have " +
 				"an answer. " + grRows,
 			ES: discES, ESTF: discEStf,
 		}),
-		panel("table", "Latest discussions", box{W: 16, H: 8, X: 8, Y: 16}, []Target{sqlT(latest)}, &P{
+		panel("table", "Latest discussions", box{W: 14, H: 8, X: 10, Y: 16}, []Target{sqlT(latest)}, &P{
 			PromNote: cannot("the newest fifty discussions one by one, with their category, "+
 				"comment count, whether they were answered, and a link to each.", perItem),
 			GRDesc: "Graphite names each row repository, number and category from the path " +
@@ -486,7 +486,7 @@ func answersGiven(b *builder, perItem, grPerItem string) []Panel {
 			{"u", "Up"},
 		}, nil, perRepositoryFromComments()...)
 	return []Panel{
-		panel("table", "Discussion answers", box{W: 8, H: 8, X: 0, Y: 32}, []Target{sqlT(answersSQL)}, &P{
+		panel("table", "Discussion answers", box{W: 10, H: 8, X: 0, Y: 32}, []Target{sqlT(answersSQL)}, &P{
 			Prom:   []Target{promTbl("topk(20, sum by (full_name) (increase(github_discussion_comments_total[$__range])))")},
 			PromTF: []any{organize(map[string]string{"full_name": "Repository", "Value": "Comments"}, nil)},
 			Opts:   Opts{"sort": "Accepted answers"},
@@ -496,14 +496,17 @@ func answersGiven(b *builder, perItem, grPerItem string) []Panel {
 				"once, however many rows a store holds of it, which Answers elsewhere explains.",
 			PromDesc: sinceStart + " The exporter keeps the mean answers and upvotes of a " +
 				"comment and not their sum, so there is no Accepted answers or Upvotes column.",
-			Overrides: []any{barCell("Comments", "short", 120), fullNameColumn()},
-			GR:        answersGR, GRTF: answersGRtf,
+			Overrides: []any{
+				width("Accepted answers", 145), barCell("Comments", "short", 100), width("Upvotes", 90),
+				fullNameColumn(),
+			},
+			GR: answersGR, GRTF: answersGRtf,
 			GRDesc: grRows,
 			ES:     answersES, ESTF: answersEStf,
 			ESDesc: "In Elasticsearch each comment is a bucket inside its repository's, " +
 				"a thousand at most per repository, and the table adds the buckets up.",
 		}),
-		panel("table", "Answers elsewhere", box{W: 16, H: 8, X: 8, Y: 32}, []Target{sqlT(elsewhere)}, &P{
+		panel("table", "Answers elsewhere", box{W: 14, H: 8, X: 10, Y: 32}, []Target{sqlT(elsewhere)}, &P{
 			PromNote: cannot("the newest fifty comments this account left in other people's "+
 				"discussions, whether each was accepted as the answer, and a link to each.",
 				perItem),

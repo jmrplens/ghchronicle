@@ -401,6 +401,18 @@ implemented"); measured on 2026-12-09, and the [panels
 page](https://docs.jmrp.io/ghchronicle/dashboards/panels/) says which. The sink itself, and what a
 migration does, work from 3.0.0, as the section below says.
 
+A panel over a table the database does not have is refused whole, and a table
+exists in InfluxDB 3 once a row of it is written. So every start of the
+service, a `-once` or a backfill creates each table the database lacks through
+`/api/v3/configure/table`, with its tags and its fields typed as its rows will
+be, and a panel over a measurement nothing has written yet, one a new release
+adds or one of a family the configuration leaves off, answers nothing until
+rows come. After the upgrade to 2.12.0 those panels were red until each
+family first ran, up to three hours in production. A table that exists is
+never touched, `-migrate -yes` creates none, a token that may not create
+tables leaves a warning in the log, and InfluxDB 2, which has no such API, is
+asked nothing more.
+
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'
 ```
@@ -1039,6 +1051,16 @@ an `ADD COLUMN IF NOT EXISTS` for a column already there waited until a one
 second `lock_timeout` refused it, and a `SELECT` behind it waited three seconds.
 A statement the server refuses is sent again on the next write rather than
 taken as done.
+
+The connecting sink also declares, at every start of the service, a `-once`
+or a backfill, each table the database does not have yet, the way the first
+row of it would: the key of its tags, then a column per field, typed as its
+rows will be. A dashboard panel over a measurement nothing has written yet,
+one a new release adds or one of a family the configuration leaves off, then
+answers nothing until rows come, where PostgreSQL refused the whole query with
+`relation ... does not exist`. A table that exists is never touched, and
+`-migrate -yes` declares none. The file sink does not: it cannot ask the
+database what it holds.
 
 A tag is different, because it is part of the key. One first seen after the
 table was declared, in the same file or the same process, cannot join the

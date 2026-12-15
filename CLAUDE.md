@@ -37,7 +37,9 @@ internal/collect    one file per family of metrics, Walk (the pagination bound),
 internal/sink       Point, line protocol, twelve sink types, the Unchanged wrapper
                     that holds the write ledger, Settle (the fold, one point per
                     identity, and each item's own instant once a store is
-                    moved), and the Reducer that makes gauges. The published count is eleven: stdout in two formats
+                    moved), the tables InfluxDB 3 and PostgreSQL are told of
+                    before their first row (tables.json, Declare), and the
+                    Reducer that makes gauges. The published count is eleven: stdout in two formats
                     is one destination to configure, which is what
                     site/scripts/gen-stats.mjs counts
 internal/render     the SVG card: thirteen layouts in two families, and the accumulator sink
@@ -1416,7 +1418,14 @@ each measurement it writes in `internal/migrate/identity.json`, written by
 `go test ./internal/migrate -run TestEveryChangeOfIdentityIsRegistered -update`
 once the fake answers it, in `fakegh.EveryMeasurement` when the suites' own
 account has none of it, which `TestIdentityHoldsEveryMeasurementACollectorWrites`
-fails without. A login of another account is a field with its id field in
+fails without; and its table in `internal/sink/tables.json`, the tags and each
+field's kind the InfluxDB 3 and PostgreSQL sinks create a table with at start
+when the store has none (`sink.Declare`, so that a panel over it answers
+nothing rather than an error before its first row), written by
+`go test ./internal/migrate -run TestEveryTableAStoreIsToldOfIsWhatTheSweepWrites -update`,
+which a new field on an existing measurement owes as well.
+`TestEveryTableAPanelReadsIsDeclared` fails on a table a panel reads that the
+file lacks. A login of another account is a field with its id field in
 `collect.LoginFields`, never a tag, and every tag name goes on `tagLogins`.
 An account family's measurement that names a repository in `full_name` goes in `accountWide` (`internal/migrate/renames.go`), or
 `-migrate` never finds a rename only it names:
@@ -1430,8 +1439,9 @@ is derived from `config.Families()`, so a new family is collected the moment it
 has a cadence; what does not derive is whether the fake answers anything it
 asks for. A family whose routes are missing runs, four-oh-fours, files that as
 "this account has none" and writes no point, and the only symptom is a table
-the stores never create, which surfaces three screens later as a handful of
-dashboard panels rejected for naming something that does not exist.
+the stores hold empty, which surfaces three screens later as a handful of
+dashboard panels that draw nothing (rejected for naming a table that does not
+exist, before the sinks declared every table at start).
 `TestTheSweepCollectedEveryFamily` and `assertEveryFamilyIsRepresented` are
 what turn that into one failure naming the family.
 

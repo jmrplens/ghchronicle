@@ -42,9 +42,10 @@ func orgNewest(m string) string {
 }
 
 // orgColumn is one column of an organization's table: the field, its heading,
-// the width it is drawn in, whether it is text, which Prometheus does not
-// carry and Elasticsearch buckets on rather than measures, and whether it is
-// a 0 or 1 drawn as on or off rather than at the width of a count.
+// the width it is drawn in (none for the one that takes the rest), whether it
+// is text, which Prometheus does not carry and Elasticsearch buckets on rather
+// than measures, and whether it is a 0 or 1 drawn as on or off rather than at
+// the width of a count.
 type orgColumn struct {
 	field, name string
 	w           int
@@ -76,17 +77,21 @@ func orgTables(b *builder) []Panel {
 		{field: "actions_cache_bytes", name: "Actions cache", w: 130},
 	}
 	policy := []orgColumn{
-		{field: "actions_repositories", name: "Actions in", w: 100, text: true},
-		{field: "allowed_actions", name: "Allowed actions", w: 130, text: true},
-		{field: "sha_pinning_required", name: "SHA pinning", w: 110, onOff: true},
-		{field: "workflow_permissions", name: "Workflow token", w: 130, text: true},
-		{field: "can_approve_pr", name: securityCanApprovePR, w: 200, onOff: true},
-		{field: "fork_pr_approval", name: "Fork approval", w: 200, text: true},
-		{field: "fork_pr_secrets", name: "Fork secrets", w: 110, onOff: true},
-		{field: "retention_days", name: "Retention", w: 100},
-		{field: "immutable_releases", name: "Immutable releases", w: 160, text: true},
-		{field: "dependabot_access", name: "Dependabot access", w: 150, text: true},
-		{field: "security_default", name: "Security default", w: 180, text: true},
+		{field: "actions_repositories", name: "Actions in", w: 90, text: true},
+		{field: "allowed_actions", name: "Allowed actions", w: 125, text: true},
+		{field: "sha_pinning_required", name: "SHA pinning", w: 100, onOff: true},
+		{field: "workflow_permissions", name: "Workflow token", w: 120, text: true},
+		// Shorter than securityCanApprovePR, a heading of two hundred pixels
+		// for an on or off, which twelve columns cannot spare.
+		{field: "can_approve_pr", name: "Approves PRs", w: 111, onOff: true},
+		// The one column left to take what the others leave: its values
+		// are the longest, all_external_contributors among them.
+		{field: "fork_pr_approval", name: "Fork approval", text: true},
+		{field: "fork_pr_secrets", name: "Fork secrets", w: 100, onOff: true},
+		{field: "retention_days", name: "Retention", w: 90},
+		{field: "immutable_releases", name: "Immutable releases", w: 150, text: true},
+		{field: "dependabot_access", name: "Dependabot access", w: 140, text: true},
+		{field: "security_default", name: "Security default", w: 160, text: true},
 	}
 	return []Panel{
 		orgTable(b, "gh_org", "Organizations: people", 0, people,
@@ -117,7 +122,7 @@ func orgTables(b *builder) []Panel {
 				"code security configuration a new repository gets. GitHub dates none of "+
 				"these changes, so the row is a daily snapshot. Every part answers an owner "+
 				"alone, and an organization the account is only a member of has no row.",
-			[]any{unitOf("Retention", "d", 100)}),
+			[]any{dayCount("Retention"), width("Organization", 126)}),
 	}
 }
 
@@ -153,9 +158,10 @@ func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string,
 		if !c.text {
 			metrics = append(metrics, b.mMax(c.field))
 		}
-		if c.onOff {
+		switch {
+		case c.onOff:
 			overrides = append(overrides, onOff(c.name, c.w))
-		} else {
+		case c.w > 0:
 			overrides = append(overrides, width(c.name, c.w))
 		}
 	}
@@ -329,7 +335,7 @@ func orgSecretsTable(b *builder, y int) Panel {
 			"already; the values never leave GitHub. An owner's to read alone.",
 		Opts: Opts{"sort": securityLastRotated},
 		Overrides: []any{
-			width("Secret", 180), unitOf(securityLastRotated, "d", 120), unitOf("Age", "d", 90),
+			unitOf(securityLastRotated, "d", 120), unitOf("Age", "d", 90),
 			width("Organization", 140), width("Kind", 110), width("Visibility", 100), linkOn("Secret"),
 		},
 		GR: grT, GRTF: grTF, GRDesc: grRows,
@@ -534,7 +540,7 @@ func orgBudgets(b *builder, y int) Panel {
 			"organization's cost panels below. Only an organization's owners may read its budgets.",
 		Opts: Opts{"sort": "Organization"},
 		Overrides: []any{
-			width("Product", 140), width("Scope", 120), width("Budget", 90),
+			width("Product", 125), width("Scope", 95), width("Budget", 90),
 			onOff(orgStopsUsage, 110), onOff("Alerts", 90), linkOn("Organization"),
 		},
 		Prom: []Target{
