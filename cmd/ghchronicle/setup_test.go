@@ -226,7 +226,7 @@ func TestItWillNotReplaceAServiceThatIsAlreadyThere(t *testing.T) {
 	dir := t.TempDir()
 	existing := filepath.Join(dir, "ghchronicle.service")
 	const mine = "[Service]\nExecStart=/usr/local/bin/ghchronicle -config /etc/ghchronicle/config.yaml\n"
-	if err := os.WriteFile(existing, []byte(mine), serviceMode); err != nil {
+	if err := os.WriteFile(existing, []byte(mine), serviceMode); err != nil { //nolint:gosec // the mode -setup writes a service file with, which this test reproduces
 		t.Fatal(err)
 	}
 	var said strings.Builder

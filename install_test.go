@@ -624,7 +624,7 @@ func cosignStub(t *testing.T, status int, version string) (dir, record string) {
 			"if not %d==0 echo %s 1>&2\r\n"+
 			"exit /b %d\r\n", version, record, status, cosignSays, status)
 	}
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), stubMode); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), stubMode); err != nil { //nolint:gosec // a stand-in the script under test runs, which 0600 is not
 		t.Fatal(err)
 	}
 	return dir, record

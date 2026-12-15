@@ -46,11 +46,12 @@ type File struct {
 // be tailed. See open and rotate: whatever mode the file ends up with is the
 // mode the next one is created with.
 //
-// It has to be a constant, since the value reaches os.OpenFile through
-// createMode and gosec only reads literals. That means gosec is not the thing
-// keeping this at 0600 any more: TestFileIsCreatedForTheOwnerAlone is. The
-// directory mode below is written at its call site for the opposite reason,
-// so that G301 goes on checking it, the way it does in unchanged.go.
+// The value reaches os.OpenFile through createMode, whose result gosec does
+// not read: 0644 here passes golangci-lint 2.16.0, whose gosec does read a
+// constant at the call. So gosec is not the thing keeping this at 0600 any
+// more: TestFileIsCreatedForTheOwnerAlone is. The directory mode below is
+// written at its call site for the opposite reason, so that G301 goes on
+// checking it, the way it does in unchanged.go.
 //
 // On Windows none of this is in the mode, and the sink cannot promise it
 // there. A Windows file mode carries the owner's write bit and nothing else,
