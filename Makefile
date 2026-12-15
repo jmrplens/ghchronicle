@@ -64,8 +64,11 @@ E2E_DOCKER_TAG     := dockere2e
 E2E_DOCKER_PROJECT := ghchronicle-e2e
 E2E_DOCKER_COMPOSE := docker compose -p $(E2E_DOCKER_PROJECT) -f $(E2E_DOCKER_DIR)/docker-compose.yml
 # Bringing nine containers up cold is minutes, not seconds, and Elasticsearch
-# and InfluxDB are most of it.
-E2E_DOCKER_TIMEOUT := 30m
+# and InfluxDB are most of it. 45 minutes since 2.12.0, whose migrations added
+# a dozen tests against the real stores: its suite passed 85 of 93 tests in the
+# 30 it had, on a development machine other containers kept at a load of 10 to
+# 40 (2026-12-15).
+E2E_DOCKER_TIMEOUT := 45m
 # The containerized suite runs without the maintainer's GitHub token, as the
 # release and the scheduled job run it: a test that read GITHUB_TOKEN from the
 # environment passed on the machine that had one and stopped the 2.6.2

@@ -76,8 +76,8 @@ jobs:
     name: E2E (Docker stores)
     runs-on: ubuntu-latest
     # Generous against the image pull, which is the part that varies: the suite
-    # itself has a 30m bound of its own inside the Makefile target.
-    timeout-minutes: 45
+    # itself has a 45m bound of its own inside the Makefile target.
+    timeout-minutes: 60
 
     steps:
       - name: Check out the repository

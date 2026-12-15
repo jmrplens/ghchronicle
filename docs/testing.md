@@ -318,7 +318,7 @@ leaves it running.
 2. Run the suite, or one test of it, as many times as it takes.
 
     ```sh
-    go test -count=1 -tags dockere2e -timeout 30m -v ./test/e2e/docker/
+    go test -count=1 -tags dockere2e -timeout 45m -v ./test/e2e/docker/
     ```
 
     `GHCHRONICLE_E2E_KEEP=1` also stops the test binary tearing down a stack it

@@ -394,7 +394,10 @@ func forkPoint(f ForkSeen, repo Repo, listed bool) sink.Point {
 	if listed && (f.Hidden == nil || !*f.Hidden) {
 		counted = 1
 	}
-	fields := map[string]any{"forks": counted, "stars": f.Stars, "listed": listed}
+	// forked is the fork itself, 1, as every item Settle folds carries its
+	// count: the fold sums it into the row, and Loki, OTLP and the
+	// exporters, handed each fork unfolded, read it as it is.
+	fields := map[string]any{"forked": 1, "forks": counted, "stars": f.Stars, "listed": listed}
 	if f.Hidden != nil {
 		fields["hidden"] = *f.Hidden
 	}

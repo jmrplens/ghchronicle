@@ -100,7 +100,9 @@ func TestOTLPKeepsTheDateOfTheEvent(t *testing.T) {
 		// underscores Prometheus wants, because a receiver exporting onward
 		// to Prometheus converts them itself and going the other way it
 		// cannot.
-		d := otlpOne(t, have, "github.star.starred", starGivenAt, map[string]string{"user": "alice"})
+		// The stargazer is a field since 2.12.0, so no attribute names alice:
+		// the instant does.
+		d := otlpOne(t, have, "github.star.starred", starGivenAt, map[string]string{"repo": "hello-world"})
 		if d.value != 1 {
 			t.Errorf("the star reads %v, want 1", d.value)
 		}

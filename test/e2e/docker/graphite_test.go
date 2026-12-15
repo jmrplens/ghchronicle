@@ -74,19 +74,27 @@ func graphiteCarries() map[string]map[string]string {
 // sink's Settle runs, so the paths it computes are the paths carbon holds.
 func graphitePointsByMeasurement(tb testing.TB, sweep *pushSweep) map[string][]sqlStoresPoint {
 	tb.Helper()
-	carries := graphiteCarries()
-	out := pushPointsByMeasurement(tb, sweep)
-	for measurement, list := range out {
-		carry := carries[measurement]
-		if len(carry) == 0 {
-			continue
-		}
-		for i, p := range list {
-			shaped := sink.ShapedBack(sink.Point{Measurement: p.Measurement, Tags: p.Tags, Fields: p.Fields}, carry)
-			list[i].Tags = shaped.Tags
-		}
+	out := map[string][]sqlStoresPoint{}
+	for _, p := range oldShapedPoints(tb, sweep) {
+		out[p.Measurement] = append(out[p.Measurement], p)
 	}
 	return out
+}
+
+// oldShapedPoints is the oracle as a store that keeps the old shape of every
+// reshape receives it: Graphite for good, and the SQL file and Telegraf until
+// -migrate -yes records each reshape applied there, which no run of this
+// suite's sweep has.
+func oldShapedPoints(tb testing.TB, sweep *pushSweep) []sqlStoresPoint {
+	tb.Helper()
+	carries := graphiteCarries()
+	points := pushPoints(tb, sweep)
+	for i, p := range points {
+		if carry := carries[p.Measurement]; len(carry) > 0 {
+			points[i].Tags = sink.ShapedBack(sink.Point{Measurement: p.Measurement, Tags: p.Tags, Fields: p.Fields}, carry).Tags
+		}
+	}
+	return points
 }
 
 func TestGraphiteTagsMatchTheTableTheDashboardsIndexFrom(t *testing.T) {

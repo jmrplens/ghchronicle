@@ -136,7 +136,7 @@ func TestAudienceWritesTheRowsTheRESTWalksWrote(t *testing.T) {
 	}
 }
 
-// withoutForkState is the line protocol of the fork rows without the two
+// withoutForkState is the line protocol of the fork rows without the three
 // fields 2.12.0 added, which the golden file, recorded before them, lacks.
 func withoutForkState(points []sink.Point) []sink.Point {
 	out := make([]sink.Point, 0, len(points))
@@ -144,6 +144,7 @@ func withoutForkState(points []sink.Point) []sink.Point {
 		fields := maps.Clone(p.Fields)
 		delete(fields, "listed")
 		delete(fields, "hidden")
+		delete(fields, "forked")
 		p.Fields = fields
 		out = append(out, p)
 	}
