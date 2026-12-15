@@ -174,7 +174,8 @@ the upgrade: `commit_author` is the label `author` and `milestone_state` the
 label `state`. Until `-migrate -yes` reshapes a store, its rows from before the
 upgrade hold the old tag alone and the table may lack the new field, so a SQL
 panel reads the two together (`commitsRead` and `commitAuthor`, as `runsRead`
-does for `jobless`), and Elasticsearch's terms, which read one field, leave
+does for `jobless`, and Milestones `milestone_state` beside `state` through
+`loginsRead` and `loginOf`), and Elasticsearch's terms, which read one field, leave
 those rows out. And an existing measurement gains fields, not tags: a tag
 changes every row's identity, and PostgreSQL keys each table on the tags it was
 created with. A tag a later release adds to a table an earlier release made gets no
