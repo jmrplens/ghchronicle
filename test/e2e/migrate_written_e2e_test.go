@@ -256,7 +256,7 @@ func appliedByHand(t *testing.T, u *upgraded) {
 		// aside, and the refill writes the new shape.
 		"  applied     2.12.0/gh_discussion_comment/author in influxdb: the store held no row of " +
 			"gh_discussion_comment in the old shape any more",
-		"\n27 applied.\n",
+		"\n28 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s", want, stdout)

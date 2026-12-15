@@ -118,7 +118,6 @@ var tagLogins = map[string]tagLogin{
 	"pattern":      {kind: notALogin, why: "a branch protection's pattern"},
 	"permissions":  {kind: notALogin, why: "an Actions policy's permissions"},
 	"prerelease":   {kind: notALogin, why: "whether a release is a pre-release"},
-	"private":      {kind: notALogin, why: "whether an inbox thread's repository is private"},
 	"product":      {kind: notALogin, why: "a billing product"},
 	"provider":     {kind: notALogin, why: "a social account's provider"},
 	"public":       {kind: notALogin, why: "whether a key or a gist is public"},

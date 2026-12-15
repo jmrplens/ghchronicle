@@ -169,6 +169,9 @@ rows in place, keeping the private row of a doubled day, and the next pass
 that reads the day again rewrites it with today's value. A store that keeps
 the old shape, Graphite and InfluxDB 2 for good and any other until the
 reshape is applied there, still receives the tag and still doubles those days.
+The inbox's `gh_notification.private` is `repo_private` for the same reason: a
+thread of a repository made public, read again, was a second row at its
+instant (4 seconds in production on 2026-12-15).
 `gh_milestone.state` is `milestone_state`: the row is a daily snapshot
 rewritten all day, and a milestone closed after the day's first pass was
 written under both states at one instant.
@@ -1737,10 +1740,10 @@ earlier release wrote there; see the 2.7.2 notes for clearing it.
 
 ## Activity
 
-| Measurement       | Dated              | Tags                                | Fields                                                  |
-| ----------------- | ------------------ | ----------------------------------- | ------------------------------------------------------- |
-| `gh_event`        | dated              | `type`, `action`, `ref_type`        | `events`, `public`, `commits`, `url`                    |
-| `gh_notification` | dated, last update | `reason`, `private`, `subject_type` | `is_unread`, `notifications`, `title`, `url`, `repo_id` |
+| Measurement       | Dated              | Tags                         | Fields                                                                  |
+| ----------------- | ------------------ | ---------------------------- | ----------------------------------------------------------------------- |
+| `gh_event`        | dated              | `type`, `action`, `ref_type` | `events`, `public`, `commits`, `url`                                    |
+| `gh_notification` | dated, last update | `reason`, `subject_type`     | `is_unread`, `notifications`, `repo_private`, `title`, `url`, `repo_id` |
 
 Both are windows, not histories. GitHub keeps the last three hundred events
 of the past thirty days, and drops notifications after three months unless they

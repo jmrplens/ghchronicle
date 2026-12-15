@@ -1225,6 +1225,18 @@ row. "Commits the profile hides" reads the field, and the tag of a row that
 lacks it, in InfluxDB, PostgreSQL and Elasticsearch in either shape. Graphite's
 panel is unchanged.
 
+The inbox had the same tag. `gh_notification` tagged each thread with whether
+its repository was private, on a row dated at the thread's last update, so a
+thread of a repository made public, read again, was a second row at the same
+instant: production held 4 such seconds on 2026-12-15, 3 of them of one
+repository, each two rows counting one thread. It is the field `repo_private`
+too, and the reshape `2.12.0/gh_notification/private` rewrites the stored rows
+in place, store by store as above. The two rows of a doubled second are one
+thread, and the one row they become counts it twice, as the store counted the
+two: a thread still in the window GitHub lists is rewritten with one by the
+next `notifs` pass that reads it, and an older one keeps the count. No panel
+reads the field or the tag.
+
 ### A milestone's state is a field
 
 `gh_milestone` is a daily snapshot, its row rewritten by every `planning` pass

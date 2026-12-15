@@ -177,6 +177,9 @@ vuelve a leer el día lo reescribe con el valor de hoy. Un almacén que conserva
 la forma antigua, Graphite e InfluxDB 2 para siempre y cualquier otro hasta que
 la reforma se aplica en él, sigue recibiendo la etiqueta y sigue duplicando
 esos días.
+`gh_notification.private`, de la bandeja de entrada, es `repo_private` por lo
+mismo: un hilo de un repositorio hecho público, leído de nuevo, era una segunda
+fila en su instante (4 segundos en producción el 2026-12-15).
 `gh_milestone.state` es `milestone_state`: la fila es una foto diaria que se
 reescribe todo el día, y un milestone cerrado después de la primera pasada del
 día quedaba escrito con los dos estados en el mismo instante.
@@ -1840,10 +1843,10 @@ las notas de la 2.7.2 para limpiarlo.
 
 ## Actividad
 
-| Medida            | Fechado                       | Etiquetas                           | Campos                                                  |
-| ----------------- | ----------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| `gh_event`        | fechado                       | `type`, `action`, `ref_type`        | `events`, `public`, `commits`, `url`                    |
-| `gh_notification` | fechado, última actualización | `reason`, `private`, `subject_type` | `is_unread`, `notifications`, `title`, `url`, `repo_id` |
+| Medida            | Fechado                       | Etiquetas                    | Campos                                                                  |
+| ----------------- | ----------------------------- | ---------------------------- | ----------------------------------------------------------------------- |
+| `gh_event`        | fechado                       | `type`, `action`, `ref_type` | `events`, `public`, `commits`, `url`                                    |
+| `gh_notification` | fechado, última actualización | `reason`, `subject_type`     | `is_unread`, `notifications`, `repo_private`, `title`, `url`, `repo_id` |
 
 Ambas son ventanas, no historias. GitHub guarda los últimos trescientos eventos
 de los últimos treinta días, y descarta las notificaciones a los tres meses

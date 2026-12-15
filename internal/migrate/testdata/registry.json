@@ -22,6 +22,7 @@
   {"id":"2.12.0/gh_issue/author","release":"2.12.0","measurement":"gh_issue","kind":5,"old_tags":["author"]},
   {"id":"2.12.0/gh_issue_event/logins","release":"2.12.0","measurement":"gh_issue_event","kind":5,"old_tags":["actor","mentioned","requested_reviewer","review_requester"]},
   {"id":"2.12.0/gh_milestone/state","release":"2.12.0","measurement":"gh_milestone","kind":5,"old_tags":["state"]},
+  {"id":"2.12.0/gh_notification/private","release":"2.12.0","measurement":"gh_notification","kind":5,"old_tags":["private"]},
   {"id":"2.12.0/gh_package/tagged_versions","release":"2.12.0","measurement":"gh_package","kind":2,"old_tags":null},
   {"id":"2.12.0/gh_package_version/tag_visibility","release":"2.12.0","measurement":"gh_package_version","kind":1,"old_tags":["tag","visibility"]},
   {"id":"2.12.0/gh_pull_request/author","release":"2.12.0","measurement":"gh_pull_request","kind":5,"old_tags":["author"]},

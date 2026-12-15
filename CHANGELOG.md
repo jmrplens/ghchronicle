@@ -16,11 +16,11 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
 ## 2.12.0 - 2026-12-14
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
-  start it again.** 2.12.0 adds twenty-one entries to the registry. Seventeen
+  start it again.** 2.12.0 adds twenty-two entries to the registry. Eighteen
   are reshapes, a new kind that rewrites each stored row where it is and turns
   a tag into a field: `2.12.0/gh_commit/author_branch`,
-  `2.12.0/gh_contribution_day_repo/private`, `2.12.0/gh_milestone/state` and
-  the fourteen of the logins, `2.12.0/gh_star/user` to
+  `2.12.0/gh_contribution_day_repo/private`, `2.12.0/gh_milestone/state`,
+  `2.12.0/gh_notification/private` and the fourteen of the logins, `2.12.0/gh_star/user` to
   `2.12.0/gh_sponsorship/sponsorable` (each below). One is a move,
   `2.12.0/gh_pull_request_review/instant`, each review to an instant of its
   own inside its second, which the reshape of the reviews waits for. One is
@@ -127,7 +127,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   (`2.12.0/gh_contribution_day_repo/private`), keeping the private row of a
   doubled day, which the next `history` pass rewrites with today's value
   wherever GitHub still lists it. Graphite and InfluxDB 2 keep the old shape,
-  and "Commits the profile hides" is unchanged there.
+  and "Commits the profile hides" is unchanged there. The inbox had the same
+  tag: `gh_notification` wrote a thread of a repository made public, read
+  again, beside its row at the same instant (4 seconds here, 3 of them of the
+  same repository), and its `repo_private` is a field too
+  (`2.12.0/gh_notification/private`). The two rows of such a second are one
+  thread, which the folded row counts twice, as the store did, until a pass
+  reads that thread again.
 - **A milestone closed during the day is one row.** `gh_milestone` is a
   daily snapshot rewritten by every pass, and its `state` was a tag, so a
   milestone closed after the day's first pass was written that day as open

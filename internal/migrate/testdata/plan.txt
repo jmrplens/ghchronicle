@@ -51,6 +51,7 @@ influxdb  url=http://influx:8181 org=default bucket=github  (InfluxDB 3 Core 3.1
   not needed  2.12.0/gh_issue/author: the store holds no gh_issue
   not needed  2.12.0/gh_issue_event/logins: the store holds no gh_issue_event
   not needed  2.12.0/gh_milestone/state: the store holds no gh_milestone
+  not needed  2.12.0/gh_notification/private: the store holds no gh_notification
   not needed  2.12.0/gh_package/tagged_versions: the store holds no gh_package
   not needed  2.12.0/gh_package_version/tag_visibility: the store holds no gh_package_version
   not needed  2.12.0/gh_pull_request/author: the store holds no gh_pull_request
@@ -351,6 +352,34 @@ UPDATE "gh_milestone" SET "milestone_state" = COALESCE(NULLIF("milestone_state",
 DELETE FROM "gh_milestone" d WHERE EXISTS (SELECT 1 FROM "gh_milestone" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."milestone" IS NOT DISTINCT FROM d."milestone" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."repo" IS NOT DISTINCT FROM d."repo" AND ROW((COALESCE(b."state", '') = ''), CASE COALESCE(b."state", '') WHEN 'OPEN' THEN 1 WHEN 'CLOSED' THEN 2 ELSE 0 END, COALESCE(b."state", '') COLLATE "C") > ROW((COALESCE(d."state", '') = ''), CASE COALESCE(d."state", '') WHEN 'OPEN' THEN 1 WHEN 'CLOSED' THEN 2 ELSE 0 END, COALESCE(d."state", '') COLLATE "C"));
 DELETE FROM "gh_milestone" d WHERE EXISTS (SELECT 1 FROM "gh_milestone" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."milestone" IS NOT DISTINCT FROM d."milestone" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b.ctid > d.ctid);
 ALTER TABLE "gh_milestone" DROP COLUMN IF EXISTS "state";
+END
+$ghchronicle_reshape$;
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
+  pending     2.12.0/gh_notification/private
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_notification that carry private, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: private was a tag, and a repository whose visibility changes writes every thread of it read again under the other value, both kept at one instant (4 seconds here, 3 of jmrplens/portainer-mcp); it is the field repo_private now, each row rewritten where it is, since the inbox no longer lists a thread past three months
+              nothing is sent: in the store behind Telegraf, rewrite gh_notification with private as repo_private (the rows of one new identity are one, which counts them all), which in a PostgreSQL written by Telegraf's outputs.postgresql is the block below: it keeps the last row Telegraf appended of each old identity, adds no key, and refuses a table whose tags are kept apart (tags_as_foreign_keys). Then apply this to record it:
+                DO $ghchronicle_reshape$
+BEGIN
+IF to_regclass('"gh_notification"') IS NULL THEN RETURN; END IF;
+IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'gh_notification' AND column_name IN ('tag_id')) THEN RAISE EXCEPTION 'a reshape of gh_notification found its tags in a table of their own (tags_as_foreign_keys), which this block does not rewrite'; END IF;
+IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'gh_notification' AND column_name IN ('private')) THEN RETURN; END IF;
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "private" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "full_name" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "owner" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "reason" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "repo" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "subject_type" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "repo_private" BOOLEAN;
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "notifications" BIGINT;
+ALTER TABLE "gh_notification" ADD COLUMN IF NOT EXISTS "is_unread" BOOLEAN;
+IF EXISTS (SELECT 1 FROM "gh_notification" WHERE COALESCE("private", '') NOT IN ('', 'true', 'false') LIMIT 1) THEN RAISE EXCEPTION 'a reshape of gh_notification found a value a boolean field cannot carry'; END IF;
+DELETE FROM "gh_notification" d WHERE EXISTS (SELECT 1 FROM "gh_notification" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."reason" IS NOT DISTINCT FROM d."reason" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b."subject_type" IS NOT DISTINCT FROM d."subject_type" AND b."private" IS NOT DISTINCT FROM d."private" AND b.ctid > d.ctid);
+UPDATE "gh_notification" SET "repo_private" = COALESCE("repo_private", CASE "private" WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE END);
+UPDATE "gh_notification" w SET "notifications" = (SELECT SUM(COALESCE(m."notifications", 1)) FROM "gh_notification" m WHERE m."time" = w."time" AND m."full_name" IS NOT DISTINCT FROM w."full_name" AND m."owner" IS NOT DISTINCT FROM w."owner" AND m."reason" IS NOT DISTINCT FROM w."reason" AND m."repo" IS NOT DISTINCT FROM w."repo" AND m."subject_type" IS NOT DISTINCT FROM w."subject_type"), "is_unread" = COALESCE((SELECT bool_or(m."is_unread") FROM "gh_notification" m WHERE m."time" = w."time" AND m."full_name" IS NOT DISTINCT FROM w."full_name" AND m."owner" IS NOT DISTINCT FROM w."owner" AND m."reason" IS NOT DISTINCT FROM w."reason" AND m."repo" IS NOT DISTINCT FROM w."repo" AND m."subject_type" IS NOT DISTINCT FROM w."subject_type"), w."is_unread") WHERE NOT EXISTS (SELECT 1 FROM "gh_notification" b WHERE b."time" = w."time" AND b."full_name" IS NOT DISTINCT FROM w."full_name" AND b."owner" IS NOT DISTINCT FROM w."owner" AND b."reason" IS NOT DISTINCT FROM w."reason" AND b."repo" IS NOT DISTINCT FROM w."repo" AND b."subject_type" IS NOT DISTINCT FROM w."subject_type" AND ROW((COALESCE(b."private", '') = ''), COALESCE(b."private", '') COLLATE "C") > ROW((COALESCE(w."private", '') = ''), COALESCE(w."private", '') COLLATE "C"));
+DELETE FROM "gh_notification" d WHERE EXISTS (SELECT 1 FROM "gh_notification" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."reason" IS NOT DISTINCT FROM d."reason" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b."subject_type" IS NOT DISTINCT FROM d."subject_type" AND ROW((COALESCE(b."private", '') = ''), COALESCE(b."private", '') COLLATE "C") > ROW((COALESCE(d."private", '') = ''), COALESCE(d."private", '') COLLATE "C"));
+DELETE FROM "gh_notification" d WHERE EXISTS (SELECT 1 FROM "gh_notification" b WHERE b."time" = d."time" AND b."full_name" IS NOT DISTINCT FROM d."full_name" AND b."owner" IS NOT DISTINCT FROM d."owner" AND b."reason" IS NOT DISTINCT FROM d."reason" AND b."repo" IS NOT DISTINCT FROM d."repo" AND b."subject_type" IS NOT DISTINCT FROM d."subject_type" AND b.ctid > d.ctid);
+ALTER TABLE "gh_notification" DROP COLUMN IF EXISTS "private";
 END
 $ghchronicle_reshape$;
               needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
@@ -706,6 +735,10 @@ graphite  addr=graphite:2003 prefix=github
               Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
               why: state was a tag on a row rewritten all day, so a milestone closed after the day's first pass was written under both states at one 00:00 (7 days here); it is the field milestone_state now, each row rewritten where it is and a doubled day kept as closed, since GitHub serves today's state and no day's
               nothing is changed: it keeps receiving state back from milestone_state as tags, so what the reshape fixes stays there
+  note        2.12.0/gh_notification/private
+              Graphite keeps the old shape of every reshape: a path is a node per tag, so the new shape would be a path one node shallower for each old tag, and every panel would lose the history at the old depth
+              why: private was a tag, and a repository whose visibility changes writes every thread of it read again under the other value, both kept at one instant (4 seconds here, 3 of jmrplens/portainer-mcp); it is the field repo_private now, each row rewritten where it is, since the inbox no longer lists a thread past three months
+              nothing is changed: it keeps receiving private back from repo_private as tags, so what the reshape fixes stays there
   note        2.12.0/gh_package/tagged_versions
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: tagged_versions counted container tags, latest included, and only on the versions the pass's walk reached, so a package past five hundred versions read one count in a sweep and another in a backfill (35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the rows before it are kept as they are
@@ -867,6 +900,11 @@ sql  path=<dir>/points.sql
               why: state was a tag on a row rewritten all day, so a milestone closed after the day's first pass was written under both states at one 00:00 (7 days here); it is the field milestone_state now, each row rewritten where it is and a doubled day kept as closed, since GitHub serves today's state and no day's
               write into the file one DO block that rewrites gh_milestone with state as milestone_state wherever the file is replayed (two rows of one new identity are one, the one whose old tags rank last as the entry orders them)
               needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
+  pending     2.12.0/gh_notification/private
+              this store cannot be asked, and what it is replayed into or feeds may hold rows of gh_notification that carry private, whoever first wrote it: only the reshape recorded as applied says otherwise
+              why: private was a tag, and a repository whose visibility changes writes every thread of it read again under the other value, both kept at one instant (4 seconds here, 3 of jmrplens/portainer-mcp); it is the field repo_private now, each row rewritten where it is, since the inbox no longer lists a thread past three months
+              write into the file one DO block that rewrites gh_notification with private as repo_private wherever the file is replayed (the rows of one new identity are one, which counts them all)
+              needs your word: a reshape rewrites the table, and only -migrate -yes applies one: the store's own rows are the only copy of what GitHub no longer serves, so nothing rewrites them unasked
   note        2.12.0/gh_package/tagged_versions
               written before the state file kept a record of which release first wrote it, so it may hold rows written before 2.12.0; this store cannot be asked
               why: tagged_versions counted container tags, latest included, and only on the versions the pass's walk reached, so a package past five hundred versions read one count in a sweep and another in a backfill (35 and 67 here); since 2.12.0 it counts versions that carry a tag, remembered past the walk, and the rows before it are kept as they are
@@ -973,6 +1011,7 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
   not needed  2.12.0/gh_issue/author: the store holds no gh_issue
   not needed  2.12.0/gh_issue_event/logins: the store holds no gh_issue_event
   not needed  2.12.0/gh_milestone/state: the store holds no gh_milestone
+  not needed  2.12.0/gh_notification/private: the store holds no gh_notification
   not needed  2.12.0/gh_package/tagged_versions: the store holds no gh_package
   not needed  2.12.0/gh_package_version/tag_visibility: the store holds no gh_package_version
   not needed  2.12.0/gh_pull_request/author: the store holds no gh_pull_request
@@ -990,4 +1029,4 @@ postgres  host=db port=5432 database=gh  (PostgreSQL 18.6)
 elasticsearch  url=http://es:9200 prefix=ghchronicle
   unreachable it did not answer, so what it holds is not known: 401 Unauthorized: missing authentication
 
-63 pending, 45 noted, elasticsearch did not answer. Nothing was changed.
+65 pending, 46 noted, elasticsearch did not answer. Nothing was changed.

@@ -298,7 +298,7 @@ func TestAStoreThatDoesNotAnswerIsHeldNotGuessed(t *testing.T) {
 	for store, want := range map[string][]string{
 		"postgres": {
 			"gh_commit", "gh_contribution_day_repo", "gh_discussion", "gh_discussion_comment", "gh_fork",
-			"gh_issue", "gh_issue_event", "gh_milestone", "gh_pull_request", "gh_pull_request_review",
+			"gh_issue", "gh_issue_event", "gh_milestone", "gh_notification", "gh_pull_request", "gh_pull_request_review",
 			"gh_repo_activity", "gh_review_thread", "gh_rule_failure", "gh_rule_suite", "gh_sponsorship", "gh_star",
 			"gh_workflow_job", "gh_workflow_run",
 		},

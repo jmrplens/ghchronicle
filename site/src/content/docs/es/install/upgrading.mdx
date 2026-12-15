@@ -1308,6 +1308,19 @@ conserva la fila privada. "Commits the profile hides" lee el campo, y la
 etiqueta de una fila que no lo tiene, en InfluxDB, PostgreSQL y Elasticsearch
 con cualquiera de las dos formas. El panel de Graphite no cambia.
 
+La bandeja de entrada tenía la misma etiqueta. `gh_notification` etiquetaba
+cada hilo con si su repositorio era privado, en una fila fechada en la última
+actualización del hilo, así que un hilo de un repositorio hecho público, leído
+de nuevo, era una segunda fila en el mismo instante: producción tenía 4 segundos
+así el 2026-12-15, 3 de ellos de un mismo repositorio, cada uno con dos filas
+que contaban un hilo. También es el campo `repo_private`, y la reforma
+`2.12.0/gh_notification/private` reescribe las filas guardadas en su sitio,
+almacén por almacén como arriba. Las dos filas de un segundo doble son un
+hilo, y la única fila en que se convierten lo cuenta dos veces, como el almacén
+contaba las dos: un hilo aún dentro de la ventana que lista GitHub lo reescribe
+con uno la siguiente pasada de `notifs` que lo lee, y uno más antiguo conserva
+la cuenta. Ningún panel lee el campo ni la etiqueta.
+
 ### El estado de un milestone es un campo
 
 `gh_milestone` es una foto diaria, cuya fila reescribe cada pasada de

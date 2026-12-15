@@ -154,9 +154,14 @@ func TestNotifications(t *testing.T) {
 	}
 	mention := find(t, points, "gh_notification", map[string]string{"reason": "mention"})
 	if mention.Tags["subject_type"] != "Issue" || mention.Tags["full_name"] != "octocat/hello-world" ||
-		mention.Tags["owner"] != "octocat" || mention.Tags["repo"] != "hello-world" ||
-		mention.Tags["private"] != "false" {
+		mention.Tags["owner"] != "octocat" || mention.Tags["repo"] != "hello-world" {
 		t.Errorf("mention tags = %v", mention.Tags)
+	}
+	// A repository made public would write the thread again beside its row
+	// if its visibility were a tag.
+	if _, isTag := mention.Tags["private"]; isTag || mention.Fields["repo_private"] != false {
+		t.Errorf("the repository's visibility is %v as a tag and %v as a field, want the field false",
+			mention.Tags["private"], mention.Fields["repo_private"])
 	}
 	// Reading a thread does not move its updated_at, so as a tag the read
 	// row sat beside the unread one at the same instant for ever.
@@ -176,7 +181,7 @@ func TestNotifications(t *testing.T) {
 		t.Errorf("notification stamped %s, want updated_at %s", mention.Time, want)
 	}
 	review := find(t, points, "gh_notification", map[string]string{"reason": "review_requested"})
-	if review.Fields["is_unread"] != false || review.Tags["private"] != "true" {
+	if review.Fields["is_unread"] != false || review.Fields["repo_private"] != true {
 		t.Errorf("review = %v %v", review.Tags, review.Fields)
 	}
 }

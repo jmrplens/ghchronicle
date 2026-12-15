@@ -40,7 +40,7 @@ func TestExecuteMigratePlansWhatItCannotCompareToo(t *testing.T) {
 	got := runCommand(t, "-config", cfg, "-migrate")
 	if got.status != notExited || !strings.Contains(got.stdout, "the repository list was not read (") ||
 		!strings.Contains(got.stdout, "401 Unauthorized") ||
-		!strings.Contains(got.stdout, "\n21 pending. Nothing was changed.\n") {
+		!strings.Contains(got.stdout, "\n22 pending. Nothing was changed.\n") {
 		t.Errorf("-migrate against a refusing GitHub = %d:\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
@@ -735,10 +735,10 @@ func TestMigrateYesKeepsStandardOutputForTheSQLStream(t *testing.T) {
 		t.Errorf("-migrate -yes = %d, and wrote to the stream it was handed:\n%s", got.status, got.stdout)
 	}
 	// The comments of 2.6.1, the alerts of 2.9.0, the stars and the two
-	// moves of 2.10.0, the prune of 2.11.0, the seventeen reshapes, the move
+	// moves of 2.10.0, the prune of 2.11.0, the eighteen reshapes, the move
 	// of the reviews and the package versions of 2.12.0, all owed by a file
 	// 2.6.0 wrote, which cannot be asked.
-	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n25 applied.\n") {
+	if !strings.Contains(got.stderr, "what this release would change") || !strings.Contains(got.stderr, "\n26 applied.\n") {
 		t.Errorf("the plan and the report are not on standard error:\n%s", got.stderr)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(sql), `DROP TABLE IF EXISTS "gh_discussion_comment";`) ||

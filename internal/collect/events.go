@@ -288,11 +288,14 @@ func (n *Notifications) threadPoint(it *inboxThread) sink.Point {
 	// Every thread of a folded row is of one repository, so the id the fold
 	// keeps, the newest member's, is that repository's.
 	withRepoID(fields, it.Repository.ID)
+	// Whether the repository is private is a field for the same reason:
+	// as the tag private, a repository made public wrote every thread of
+	// it read again beside the row it had (2.12.0/gh_notification/private).
+	fields["repo_private"] = it.Repository.Private
 	return sink.Point{
 		Measurement: "gh_notification",
 		Tags: merge(fullNameTags(it.Repository.FullName), map[string]string{
-			"reason": it.Reason, "private": boolTag(it.Repository.Private),
-			"subject_type": it.Subject.Type,
+			"reason": it.Reason, "subject_type": it.Subject.Type,
 		}),
 		Fields: fields,
 		Time:   it.UpdatedAt,

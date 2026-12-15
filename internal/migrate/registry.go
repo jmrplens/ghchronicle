@@ -493,6 +493,26 @@ var Registry = []Migration{
 	// ghchronicle counted 23 for its 22 tagged versions, and
 	// gitlab-mcp-server, 735 versions, read 35 in a sweep and 67 in the
 	// backfill of that morning.
+	// The same tag on the inbox: whether a thread's repository is private,
+	// on a row dated at the thread's last update, so a repository made
+	// public wrote every thread of it read again under the other value.
+	// Measured on 2026-12-15 against production: 4 seconds stored twice,
+	// once each way, 3 of jmrplens/portainer-mcp (the repository of the
+	// days above) and 1 of kleidos-dev/boards, 8 rows each counting one
+	// thread. Current, since the inbox lists a thread for three months only.
+	// The two rows of a doubled second are one thread, and the fold that
+	// makes them one row counts both, as the store counted them before: a
+	// thread read again in the window rewrites its second with one.
+	{
+		ID: "2.12.0/gh_notification/private", Release: release2120,
+		Measurement: "gh_notification", Kind: Reshape,
+		OldTags: []string{"private"}, Families: []string{"notifs"}, Account: "owner", Reach: Current,
+		Carry: map[string]string{"private": "repo_private"}, CarryBool: []string{"repo_private"},
+		Why: "private was a tag, and a repository whose visibility changes writes every thread of it read " +
+			"again under the other value, both kept at one instant (4 seconds here, 3 of " +
+			"jmrplens/portainer-mcp); it is the field repo_private now, each row rewritten where it is, " +
+			"since the inbox no longer lists a thread past three months",
+	},
 	{
 		ID: "2.12.0/gh_package/tagged_versions", Release: release2120,
 		Measurement: "gh_package", Kind: Value,

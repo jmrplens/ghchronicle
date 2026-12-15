@@ -305,7 +305,7 @@ func TestAFreshInstallHasNothingToMigrate(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.Print(&out)
-	if !strings.HasSuffix(out.String(), "42 pending, 17 noted. Nothing was changed.\n") {
+	if !strings.HasSuffix(out.String(), "44 pending, 18 noted. Nothing was changed.\n") {
 		t.Errorf("a fresh install's plan ends:\n%s", out.String())
 	}
 }

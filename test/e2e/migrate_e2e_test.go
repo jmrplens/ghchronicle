@@ -291,18 +291,19 @@ func TestMigrateOnAFreshInstallHasNothingToDo(t *testing.T) {
 	}
 	plan := string(out)
 	// The two moves of 2.10.0, the prune of 2.11.0, and of 2.12.0 the move
-	// of the reviews and its seventeen reshapes: three of 2.12.0's items
+	// of the reviews and its eighteen reshapes: four of 2.12.0's items
 	// before it, and the fourteen logins of other accounts.
-	if !strings.Contains(plan, "\n21 pending, 17 noted. Nothing was changed.\n") ||
+	if !strings.Contains(plan, "\n22 pending, 18 noted. Nothing was changed.\n") ||
 		strings.Count(plan, "  pending     2.10.0/gh_workflow_") != 2 ||
 		strings.Count(plan, "  pending     2.11.0/gh_workflow_run/superseded\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_commit/author_branch\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_contribution_day_repo/private\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_milestone/state\n") != 1 ||
+		strings.Count(plan, "  pending     2.12.0/gh_notification/private\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_pull_request_review/instant\n") != 1 ||
 		strings.Count(plan, "  pending     2.12.0/gh_star/user\n") != 1 ||
-		strings.Count(plan, "  pending     ") != 21 {
-		t.Errorf("a fresh install's plan, want the SQL file's three moves, prune and seventeen reshapes pending "+
+		strings.Count(plan, "  pending     ") != 22 {
+		t.Errorf("a fresh install's plan, want the SQL file's three moves, prune and eighteen reshapes pending "+
 			"and nothing else:\n%s", out)
 	}
 	if _, sqlFile, _ := strings.Cut(plan, "\nsql  "); strings.Count(sqlFile, "  pending     2.10.0/gh_workflow_") != 2 ||
@@ -501,7 +502,7 @@ func TestMigrateYesSaysWhatTelegrafNeedsAndRecordsIt(t *testing.T) {
 		"2.12.0/gh_contribution_day_repo/private", "2.12.0/gh_milestone/state",
 		"2.12.0/gh_package_version/tag_visibility",
 	}
-	if !strings.HasSuffix(stdout, "\n25 applied.\n") || !saysEach(stdout, "  applied     %s in telegraf: ", later) {
+	if !strings.HasSuffix(stdout, "\n26 applied.\n") || !saysEach(stdout, "  applied     %s in telegraf: ", later) {
 		t.Errorf("-migrate -yes says:\n%s", stdout)
 	}
 	if n := telegraf.Count(); n != 0 {
@@ -603,7 +604,7 @@ func TestMigrateYesClearsOnlyTheMeasurementItNames(t *testing.T) {
 		// And in InfluxDB the reshape of the comments' author, which the old
 		// table holds as a tag.
 		"  applied     2.12.0/gh_discussion_comment/author in influxdb: ",
-		"\n27 applied.\n",
+		"\n28 applied.\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("-migrate -yes does not say %q:\n%s\n%s", want, stdout, stderr)
@@ -772,6 +773,7 @@ func refilledAfterTheDrops(t *testing.T, sql, earlier string, comments int) {
 		{"gh_issue", []string{"author"}},
 		{"gh_issue_event", []string{"actor", "mentioned", "requested_reviewer", "review_requester"}},
 		{"gh_milestone", []string{"state"}},
+		{"gh_notification", []string{"private"}},
 		{"gh_pull_request", []string{"author"}},
 		{"gh_pull_request_review", []string{"author", "reviewer"}},
 		{"gh_repo_activity", []string{"actor"}},
