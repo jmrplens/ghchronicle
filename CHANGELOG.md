@@ -373,7 +373,10 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   typescript-eslint parses no `.astro` file with it. An override moves the
   site's css-what to 8.1.0 for its three advisories of 2026-12-10;
   `pnpm audit` keeps one moderate advisory, on the glob 7 under pa11y-ci,
-  which no 7.x fixes. None of the advisories named was in the binary.
+  which no 7.x fixes. None of the advisories named was in the binary. YAML
+  is read through go.yaml.in/yaml/v3 3.0.6 in place of gopkg.in/yaml.v3,
+  whose repository is archived and which the YAML organization continues
+  under the new path with the same API.
 - No family's cadence changed; eleven families' descriptions of what a pass
   costs did, `outbound` among them.
 
