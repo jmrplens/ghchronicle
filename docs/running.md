@@ -1565,7 +1565,7 @@ services:
       retries: 30
 
   grafana:
-    image: grafana/grafana:13.3
+    image: grafana/grafana:13.4
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-ghchronicle}
     ports:
@@ -1736,7 +1736,7 @@ services:
       retries: 30
 
   grafana:
-    image: grafana/grafana:13.3
+    image: grafana/grafana:13.4
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-ghchronicle}
     ports:
