@@ -121,8 +121,9 @@ func TestTheReshaperRewritesEveryRowInItsNewShape(t *testing.T) {
 }
 
 // TestTheReshapeFoldAgreesAgainstTheSuitesPostgres runs the agreement of the
-// fold in Go and in SQL, and the PostgreSQL Reshaper and the SQL file's block,
-// against this suite's PostgreSQL, through the teardown package's own tests.
+// fold in Go and in SQL, the PostgreSQL Reshaper, the SQL file's block and the
+// block handed for the store behind Telegraf, against this suite's PostgreSQL,
+// through the teardown package's own tests.
 func TestTheReshapeFoldAgreesAgainstTheSuitesPostgres(t *testing.T) {
 	s := Start(t)
 	goTool, err := exec.LookPath("go")
@@ -131,11 +132,12 @@ func TestTheReshapeFoldAgreesAgainstTheSuitesPostgres(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), goTool, "test", "-count=1", "-run",
 		"TestTheReshapeFoldAgreesInGoAndSQL|TestAPostgreSQLReshapeIsOneTransactionAfterACopy|"+
-			"TestTheReshapeBlockRunsWhereTheFileIsReplayed", "-v", "./internal/teardown")
+			"TestTheReshapeBlockRunsWhereTheFileIsReplayed|TestTheTelegrafBlockFitsTheTableTelegrafMakes", "-v",
+		"./internal/teardown")
 	cmd.Dir = filepath.Join("..", "..", "..")
 	cmd.Env = append(os.Environ(), "GHC_TEST_POSTGRES="+pgSinkDSN(s))
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.Contains(string(out), "--- SKIP") || strings.Count(string(out), "--- PASS") != 3 {
+	if err != nil || strings.Contains(string(out), "--- SKIP") || strings.Count(string(out), "--- PASS") != 4 {
 		t.Errorf("the agreement against PostgreSQL: %v\n%s", err, out)
 	}
 }

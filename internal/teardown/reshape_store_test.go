@@ -350,3 +350,123 @@ func TestTheMilestoneBlockKeepsTheClosedDay(t *testing.T) {
 		t.Errorf("the table is keyed by %s", key)
 	}
 }
+
+// TestTheTelegrafBlockFitsTheTableTelegrafMakes replays the block handed for
+// the store behind Telegraf where Telegraf's outputs.postgresql made the
+// tables: no key, nullable tag columns, every write appended, so a daily row
+// rewritten through the day is several rows of one identity. The block keeps
+// one row a day at the closed reading, counts a star appended twice once,
+// leaves no key that would refuse Telegraf's next write of a stored identity,
+// runs twice as a replayed file would, and refuses a table whose tags are
+// kept in a table of their own rather than passing it over.
+func TestTheTelegrafBlockFitsTheTableTelegrafMakes(t *testing.T) {
+	t.Parallel()
+	dsn := os.Getenv("GHC_TEST_POSTGRES")
+	if dsn == "" {
+		t.Skip("GHC_TEST_POSTGRES names no PostgreSQL")
+	}
+	ctx := t.Context()
+	schema := fmt.Sprintf("ghc_reshape_telegraf_%d", time.Now().UnixNano())
+	admin, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close(context.WithoutCancel(ctx)) }()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+schema+" CASCADE") })
+	conn, err := pgx.Connect(ctx, withSearchPath(dsn, schema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	milestones, err := TelegrafReshapeBlock(ReshapeSpec{
+		Measurement: "gh_milestone", OldTags: []string{"state"}, Carry: map[string]string{"state": "milestone_state"},
+		Order: map[string][]string{"state": {"OPEN", "CLOSED"}},
+		Tags:  []string{"full_name", "milestone", "owner", "repo"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stars, err := TelegrafReshapeBlock(agreementSpecs()[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(milestones, "PRIMARY KEY") || strings.Contains(milestones, "DROP CONSTRAINT") {
+		t.Errorf("the Telegraf block changes a key:\n%s", milestones)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, execErr := conn.Exec(ctx, q); execErr != nil {
+			t.Fatalf("%.80s: %v", q, execErr)
+		}
+	}
+	exec(milestones)
+	for _, q := range []string{
+		`CREATE TABLE gh_milestone ("time" timestamp without time zone, full_name text, milestone text, owner text, ` +
+			`repo text, state text, progress double precision, issues bigint, seconds_to_close bigint)`,
+		`INSERT INTO gh_milestone VALUES ` +
+			`('2026-11-14 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'OPEN', 60, 124, NULL), ` +
+			`('2026-11-14 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'OPEN', 62.5, 125, NULL), ` +
+			`('2026-11-14 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49, 1373999), ` +
+			`('2026-11-15 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49, 1373999), ` +
+			`('2026-11-15 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49, 1373999)`,
+		`CREATE TABLE gh_star ("time" timestamp without time zone, full_name text, stargazer text, size bigint)`,
+		`INSERT INTO gh_star VALUES ('2026-11-14 08:00:00', 'o/r', 'ana', 1), ('2026-11-14 08:00:00', 'o/r', 'ana', 1), ` +
+			`('2026-11-14 08:00:00', 'o/r', 'ben', 2)`,
+		`CREATE TABLE gh_kept ("time" timestamp without time zone, state text)`,
+		`INSERT INTO gh_kept VALUES ('2026-11-14 00:00:00', 'OPEN'), ('2026-11-14 00:00:00', 'OPEN')`,
+		milestones, milestones, stars, stars,
+		// Telegraf's next write of an identity already stored is appended.
+		`INSERT INTO gh_milestone ("time", full_name, milestone, owner, repo, milestone_state, progress, issues) ` +
+			`VALUES ('2026-11-15 00:00:00', 'o/r', '3.5.0', 'o', 'r', 'CLOSED', 100, 49)`,
+	} {
+		exec(q)
+	}
+	var got []string
+	rows, err := conn.Query(ctx, `SELECT to_char("time", 'MM-DD') || ' ' || milestone_state || ' ' || progress || `+
+		`' ' || issues FROM gh_milestone ORDER BY "time", ctid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var line string
+		if err = rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, line)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := "[11-14 CLOSED 100 49 11-15 CLOSED 100 49 11-15 CLOSED 100 49]"; fmt.Sprint(got) != want {
+		t.Errorf("after the block and one more write the table holds %v, want %s", got, want)
+	}
+	var starred, size, kept, constraints int
+	var state string
+	if err = conn.QueryRow(ctx, `SELECT (SELECT starred FROM gh_star), (SELECT size FROM gh_star), `+
+		`(SELECT count(*) FROM gh_kept), `+
+		`(SELECT count(*) FROM pg_constraint WHERE conrelid IN ('gh_milestone'::regclass, 'gh_star'::regclass)), `+
+		`(SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name IN `+
+		`('state', 'stargazer') AND table_name <> 'gh_kept')::text`).Scan(&starred, &size, &kept, &constraints,
+		&state); err != nil {
+		t.Fatal(err)
+	}
+	if starred != 2 || size != 3 || kept != 2 || constraints != 0 || state != "0" {
+		t.Errorf("gh_star counts %d stars of size %d, gh_kept holds %d rows, %d constraints, %s old columns",
+			starred, size, kept, constraints, state)
+	}
+
+	exec(`CREATE TABLE gh_issue ("time" timestamp without time zone, tag_id bigint, comments bigint)`)
+	foreign, err := TelegrafReshapeBlock(ReshapeSpec{
+		Measurement: "gh_issue", OldTags: []string{"state"}, Carry: map[string]string{"state": "issue_state"},
+		Tags: []string{"full_name"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, foreign); err == nil || !strings.Contains(err.Error(), "tags_as_foreign_keys") {
+		t.Errorf("a table with its tags kept apart gave %v, want it refused", err)
+	}
+}

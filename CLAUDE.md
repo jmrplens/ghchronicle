@@ -345,7 +345,15 @@ spool of its own, `<state>-reshape-<measurement>.lp.gz` (`config.ReshapeFile`),
 whose state records its kind, so a move or a prune never finishes it; PostgreSQL
 in one transaction after a copy, held to one row per new identity of the copy;
 Elasticsearch writing each identity's one document before it deletes the ones
-it came from; the SQL file and Telegraf one guarded `teardown.ReshapeBlock`.
+it came from; the SQL file one guarded `teardown.ReshapeBlock`, and Telegraf
+`teardown.TelegrafReshapeBlock`, which fits the table Telegraf's
+`outputs.postgresql` makes: no key, nullable tags, every write appended. It
+keeps the last row appended of each old identity before the fold, so an item
+written twice is counted once, keeps one of any tie left by `ctid`, and adds no
+key, since a key on the new identity failed on two appended rows of one and,
+where it held, refused Telegraf's next write of any stored identity (measured
+on PostgreSQL 17). It refuses a table with `tag_id`, whose tags
+`tags_as_foreign_keys` keeps apart.
 InfluxDB 2 and Graphite keep the old shape for good, a note. Until a store is
 reshaped it holds the old shape, and `sink.Settled.Shape` hands it each old tag
 back from its field, before the fold, so two items of one second stay two rows

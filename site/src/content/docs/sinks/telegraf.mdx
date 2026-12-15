@@ -121,7 +121,13 @@ reshape does in each
 store](/ghchronicle/install/upgrading/#what-a-reshape-does-in-each-store)):
 `-migrate -yes` prints the `DO` block that rewrites the table in a PostgreSQL
 behind it, and records the reshape applied as soon as it runs, taking that as
-your word. Until then Telegraf is sent each old tag back from its field, so the
+your word. The block fits the table Telegraf's `outputs.postgresql` makes, with
+no key and every write appended: it keeps the last row appended of each old
+identity, so that a fold counts an item once and not once a write, then one row
+of each new identity, drops the old tags' columns and adds no key, which would
+refuse Telegraf's next write of a row already stored. A table whose tags
+Telegraf keeps in a table of their own (`tags_as_foreign_keys`) is not
+covered: the block refuses it, and such a store is rewritten by hand. Until then Telegraf is sent each old tag back from its field, so the
 store behind it keeps taking the rows in the shape it holds. Run the block
 there first, with the service stopped.
 

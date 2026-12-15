@@ -191,12 +191,14 @@ func reshapeAction(cfg *config.Config, st store, server string, m Migration) (wh
 		return "write into the file one DO block that rewrites " + m.Measurement + " with " + carriedAs(m) +
 			" wherever the file is replayed (" + folded + ")", nil
 	case "telegraf":
-		block, err := teardown.ReshapeBlock(m.reshapeSpec(nil))
+		block, err := teardown.TelegrafReshapeBlock(m.reshapeSpec(nil))
 		if err != nil {
 			return "nothing is sent, and no statement could be written: " + err.Error(), nil
 		}
 		return "nothing is sent: in the store behind Telegraf, rewrite " + m.Measurement + " with " + carriedAs(m) +
-			" (" + folded + "), which in PostgreSQL is the block below, then apply this to record it:", []string{block}
+			" (" + folded + "), which in a PostgreSQL written by Telegraf's outputs.postgresql is the block below: " +
+			"it keeps the last row Telegraf appended of each old identity, adds no key, and refuses a table whose " +
+			"tags are kept apart (tags_as_foreign_keys). Then apply this to record it:", []string{block}
 	}
 	return "", nil
 }

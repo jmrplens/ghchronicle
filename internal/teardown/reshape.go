@@ -573,14 +573,31 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 }
 
 // ReshapeBlock is a reshape of one measurement as one PostgreSQL statement,
-// for the SQL file and for whoever runs the store behind Telegraf: a DO block
-// is one transaction, and it does nothing where the table is not there or
-// holds no old tag's column. Every statement inside names the measurement
-// alone, which onlyTable holds it to before the block is written: these are
-// this release's own statements, and the check is against its own mistakes.
-// The new key is the time and the tags this release writes, since nothing
-// here can ask the table what its key is.
-func ReshapeBlock(spec ReshapeSpec) (string, error) {
+// for the SQL file: a DO block is one transaction, and it does nothing where
+// the table is not there or holds no old tag's column. Every statement inside
+// names the measurement alone, which onlyTable holds it to before the block
+// is written: these are this release's own statements, and the check is
+// against its own mistakes. The new key is the time and the tags this
+// release writes, since nothing here can ask the table what its key is.
+func ReshapeBlock(spec ReshapeSpec) (string, error) { return reshapeBlock(spec, false) }
+
+// TelegrafReshapeBlock is the reshape of one measurement for a PostgreSQL
+// behind Telegraf, whose outputs.postgresql makes a table with no key and
+// nullable tag columns, and appends every write: a daily row rewritten four
+// times a day is four rows. ReshapeBlock's last step, a primary key on the
+// new identity, failed there on two appended rows of one identity, and where
+// it succeeded refused Telegraf's next write of any identity already stored,
+// which drops its whole batch. So this block adds no key and drops none: it
+// first keeps one row of each old identity, the last appended (the largest
+// ctid, since Telegraf only appends), so that the fold counts an item once
+// and not once a write; then carries, folds and keeps the winner of each new
+// identity as the SQL file's block does; then keeps one of whatever ties
+// remain, and drops the old tags' columns. A table whose tags Telegraf keeps
+// in a table of their own (tags_as_foreign_keys) holds a tag_id column and
+// no tag's, and is refused rather than passed over as reshaped.
+func TelegrafReshapeBlock(spec ReshapeSpec) (string, error) { return reshapeBlock(spec, true) }
+
+func reshapeBlock(spec ReshapeSpec, telegraf bool) (string, error) {
 	if err := clearable(spec.Measurement); err != nil {
 		return "", err
 	}
@@ -592,7 +609,16 @@ func ReshapeBlock(spec ReshapeSpec) (string, error) {
 		return slices.Contains(spec.OldTags, t)
 	})
 	sql := reshapeStatements(table, spec, key)
-	statements := slices.Concat(sql.declare, []string{sql.check}, sql.rewrite, []string{sql.drop, sql.key})
+	var before, after []string
+	if telegraf {
+		before = []string{"DELETE FROM " + table + " d WHERE EXISTS (SELECT 1 FROM " + table + " b WHERE " +
+			sqlKeyEqual("b", "d", slices.Concat(key, spec.OldTags)) + " AND b.ctid > d.ctid)"}
+		after = []string{"DELETE FROM " + table + " d WHERE EXISTS (SELECT 1 FROM " + table + " b WHERE " +
+			sqlKeyEqual("b", "d", key) + " AND b.ctid > d.ctid)"}
+		sql.key = ""
+	}
+	statements := slices.Concat(sql.declare, []string{sql.check}, before, sql.rewrite, after,
+		[]string{sql.drop, sql.key})
 	for _, s := range statements {
 		if s == "" {
 			continue
@@ -605,12 +631,19 @@ func ReshapeBlock(spec ReshapeSpec) (string, error) {
 	for i, t := range spec.OldTags {
 		olds[i] = sqlString(t)
 	}
+	column := func(names string) string {
+		return "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() " +
+			"AND table_name = " + sqlString(spec.Measurement) + " AND column_name IN (" + names + ")"
+	}
 	var b strings.Builder
 	b.WriteString("DO $ghchronicle_reshape$\nBEGIN\n")
 	b.WriteString("IF to_regclass(" + sqlString(table) + ") IS NULL THEN RETURN; END IF;\n")
-	b.WriteString("IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() " +
-		"AND table_name = " + sqlString(spec.Measurement) + " AND column_name IN (" + strings.Join(olds, ", ") +
-		")) THEN RETURN; END IF;\n")
+	if telegraf {
+		b.WriteString("IF EXISTS (" + column("'tag_id'") + ") THEN RAISE EXCEPTION " +
+			sqlString("a reshape of "+spec.Measurement+" found its tags in a table of their own "+
+				"(tags_as_foreign_keys), which this block does not rewrite") + "; END IF;\n")
+	}
+	b.WriteString("IF NOT EXISTS (" + column(strings.Join(olds, ", ")) + ") THEN RETURN; END IF;\n")
 	for _, s := range sql.declare {
 		b.WriteString(s + ";\n")
 	}
@@ -618,18 +651,22 @@ func ReshapeBlock(spec ReshapeSpec) (string, error) {
 		b.WriteString("IF EXISTS (" + sql.check + ") THEN RAISE EXCEPTION " +
 			sqlString("a reshape of "+spec.Measurement+" found a value a boolean field cannot carry") + "; END IF;\n")
 	}
-	for _, s := range sql.rewrite {
+	for _, s := range slices.Concat(before, sql.rewrite, after) {
 		b.WriteString(s + ";\n")
 	}
-	// The primary key goes by its own name, which only the catalog knows:
-	// an old tag outside the key would otherwise leave it, and the new key
-	// beside it is refused.
-	b.WriteString("IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(" + sqlString(table) +
-		") AND contype = 'p') THEN EXECUTE (SELECT 'ALTER TABLE ' || " + sqlString(table) +
-		" || ' DROP CONSTRAINT ' || quote_ident(conname) FROM pg_constraint WHERE conrelid = to_regclass(" +
-		sqlString(table) + ") AND contype = 'p'); END IF;\n")
+	if !telegraf {
+		// The primary key goes by its own name, which only the catalog
+		// knows: an old tag outside the key would otherwise leave it, and
+		// the new key beside it is refused.
+		b.WriteString("IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass(" + sqlString(table) +
+			") AND contype = 'p') THEN EXECUTE (SELECT 'ALTER TABLE ' || " + sqlString(table) +
+			" || ' DROP CONSTRAINT ' || quote_ident(conname) FROM pg_constraint WHERE conrelid = to_regclass(" +
+			sqlString(table) + ") AND contype = 'p'); END IF;\n")
+	}
 	b.WriteString(sql.drop + ";\n")
-	b.WriteString(sql.key + ";\n")
+	if sql.key != "" {
+		b.WriteString(sql.key + ";\n")
+	}
 	b.WriteString("END\n$ghchronicle_reshape$;")
 	return b.String(), nil
 }
