@@ -120,12 +120,14 @@ una url por ítem no tiene fila en la que sentarse: `gh_pull_request_review`,
 `gh_issue_comment`, `gh_billing_usage`, `gh_ai_credit_usage`,
 `gh_premium_request_usage`, `gh_dependabot_alert`, `gh_code_scanning_alert`, y las de toda la cuenta
 `gh_account`, `gh_account_total`, `gh_contributions_total` y
-`gh_sponsors_listing`. Y cinco llevan una url que ninguna tabla enlaza:
+`gh_sponsors_listing`. Y seis llevan una url que ninguna tabla enlaza:
 `gh_release_published`, que _Tags_ lee solo para decir si un tag tuvo release,
 porque la tabla de releases enlaza cada release desde `gh_release`; `gh_upstream_repo`, que _Work
 elsewhere_ une para su columna Stars mientras cada una de sus filas enlaza el
 ítem y no el repositorio; `gh_rule_suite`, porque _Rules bypassed_ enlaza cada
-regla desde `gh_rule_failure`; y `gh_org_ai_credit_usage` y
+regla desde `gh_rule_failure`; `gh_org_installation`, el día en que se instaló cada app,
+porque la tabla _Apps_ lee `gh_org_app` y la instalación es, si no, una línea en
+Loki; y `gh_org_ai_credit_usage` y
 `gh_org_premium_request_usage`, que todavía no lee ningún panel.
 
 Una etiqueta que GitHub deja vacía se escribe como `(none)`, una sola grafía en
