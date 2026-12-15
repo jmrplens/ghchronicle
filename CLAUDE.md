@@ -728,7 +728,9 @@ every login of the second joined, sorted bytewise, in its field (nothing a fold
 drops is a login), and the newest member's
 other fields; `sink.Key`, the identity at the item's own instant and its
 member, is what `sink.Distinct` and the Reducer count by, so two members are
-two. Loki is handed every item unfolded. A listing that stops with more to read
+two. Loki is handed every item unfolded, as OTLP and the exporters are, so
+each item carries its count as 1 (`TestEveryFoldedItemCountsItselfOnce`): a
+fork without `forked` reached them with nothing to count. A listing that stops with more to read
 (a page cap on a full page, `Walk.past`, an error after page one) leaves its
 oldest second out of the fold (`withoutEdge`): a fold of part of it would
 overwrite a whole row with a smaller count. The windowed inbox read asks
