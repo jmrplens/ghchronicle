@@ -303,7 +303,7 @@ func TestAWindowAtAHundredRepositoriesIsAskedInHalves(t *testing.T) {
 	mustUnmarshal(t, mustJSON(t, splitBreakdown(from, to)), &first)
 	var warned []string
 	warn := func(msg string, args ...any) { warned = append(warned, fmt.Sprint(append([]any{msg}, args...)...)) }
-	repos, beyond, err := commitDaysOf(ctx(t), f.Client, "octocat", from, to, first, "2026", warn)
+	repos, beyond, err := commitDaysOf(ctx(t), f.Client, "octocat", commitWindow{from, to, "2026"}, first, warn)
 	if err != nil {
 		t.Fatal(err)
 	}

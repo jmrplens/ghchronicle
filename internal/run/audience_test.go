@@ -223,7 +223,7 @@ func TestTheForksBatchAsksOnlyRepositoriesWithForksOrAMemory(t *testing.T) {
 		t.Fatalf("wrote %d fork rows, want alice's and carol's", len(rows))
 	}
 	for _, p := range rows {
-		if listed := p.Fields["forked_by"] == "alice"; p.Fields["listed"] != listed {
+		if p.Fields["listed"] != (p.Fields["forked_by"] == "alice") {
 			t.Errorf("%s's fork is listed %v", p.Fields["forked_by"], p.Fields["listed"])
 		}
 	}

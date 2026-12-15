@@ -714,6 +714,10 @@ type Keys struct {
 	Login string
 }
 
+// keysPage is where the account manages every kind of key Keys reads, so it
+// is the url of each.
+const keysPage = "https://github.com/settings/keys"
+
 func (k Keys) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
 	var points []sink.Point
 	day := now.UTC().Truncate(24 * time.Hour)
@@ -737,7 +741,7 @@ func (k Keys) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]si
 				fields["never_used"] = 1
 			}
 			fields["age_days"] = int(now.Sub(key.CreatedAt).Hours() / 24)
-			fields["url"] = "https://github.com/settings/keys"
+			fields["url"] = keysPage
 			points = append(points, sink.Point{
 				Measurement: "gh_key",
 				Tags:        map[string]string{"user": k.Login, "kind": "ssh", "key": key.Title},
@@ -774,7 +778,7 @@ func (k Keys) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]si
 				fields["days_to_expiry"] = int(key.ExpiresAt.Sub(now).Hours() / 24)
 			}
 			fields["age_days"] = int(now.Sub(key.CreatedAt).Hours() / 24)
-			fields["url"] = "https://github.com/settings/keys"
+			fields["url"] = keysPage
 			points = append(points, sink.Point{
 				Measurement: "gh_key",
 				Tags:        map[string]string{"user": k.Login, "kind": "gpg", "key": key.KeyID},
@@ -819,7 +823,7 @@ func (k Keys) signingKeys(ctx context.Context, c *ghapi.Client, day, now time.Ti
 			Fields: map[string]any{
 				"keys":     1,
 				"age_days": int(now.Sub(key.CreatedAt).Hours() / 24),
-				"url":      "https://github.com/settings/keys",
+				"url":      keysPage,
 			},
 			Time: day,
 		})

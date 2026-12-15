@@ -22,7 +22,7 @@ func TestEveryFoldedItemCountsItselfOnce(t *testing.T) {
 			continue
 		}
 		seen[p.Measurement]++
-		if got := fmt.Sprint(p.Fields[count]); got != "1" {
+		if fmt.Sprint(p.Fields[count]) != "1" {
 			t.Errorf("an item of %s carries %s = %v, want 1", p.Measurement, count, p.Fields[count])
 		}
 	}

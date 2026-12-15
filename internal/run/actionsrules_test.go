@@ -21,10 +21,10 @@ func TestAFailedPolicyReadKeepsTheRulesetsFamilysOtherRows(t *testing.T) {
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatalf("Once: %v\n%s", err, log)
 	}
-	if n := store.measured("gh_ruleset_version"); n == 0 {
+	if store.measured("gh_ruleset_version") == 0 {
 		t.Errorf("no changelog row reached the sink:\n%s", log)
 	}
-	if n := store.measured("gh_rule_suite"); n == 0 {
+	if store.measured("gh_rule_suite") == 0 {
 		t.Errorf("no rule suite reached the sink:\n%s", log)
 	}
 	if n := store.measured("gh_ruleset"); n != 0 {

@@ -60,7 +60,7 @@ const commitAuthor = "COALESCE(commit_author, author)"
 func forcePushes() string {
 	return `SELECT repo AS "Repository", time AS "When", ref_name AS "Branch",` +
 		` ` + loginOf("gh_repo_activity", actorLogin) + ` AS "By" FROM ` + loginsRead("gh_repo_activity", actorLogin) +
-		" WHERE $__timeFilter(time) AND " + RF + ` AND activity = 'force_push' ORDER BY time DESC, full_name, "By" LIMIT 25`
+		codeInRange + RF + ` AND activity = 'force_push' ORDER BY time DESC, full_name, "By" LIMIT 25`
 }
 
 // code is the commit record and then the gates the commits went through.
@@ -82,7 +82,7 @@ func commitsAndChurn(b *builder) []Panel {
 	perAuthor := codeSelect + commitAuthor + ` AS "Author", COUNT(*) AS "Commits",` +
 		` SUM(additions) AS "Added", SUM(deletions) AS "Removed",` +
 		` median(CAST(churn AS DOUBLE)) AS "Lines per commit"` +
-		" FROM " + commitsRead + " AS gh_commit WHERE $__timeFilter(time) AND " + RF +
+		ciFrom + commitsRead + " AS gh_commit WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20"
 	sigs := `SELECT signature AS "Signature", COUNT(*) AS "Commits" FROM gh_commit` +
 		codeInRange + RF + " GROUP BY 1 ORDER BY 2 DESC, 1"
@@ -329,7 +329,7 @@ func failedRunsPerCommit() string {
 		" ROW_NUMBER() OVER (PARTITION BY full_name, head_sha ORDER BY time DESC, run_id DESC) AS rn" +
 		" FROM (SELECT r.full_name, r.run_id, head_sha, url, run_number, time," +
 		" ROW_NUMBER() OVER (PARTITION BY r.full_name, r.run_id ORDER BY time DESC) AS newest" +
-		" FROM " + runsRead + " r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM " + ciJob +
+		ciFrom + runsRead + " r LEFT JOIN (SELECT DISTINCT full_name, run_id FROM " + ciJob +
 		codeInRange + RF + " AND conclusion IN ('failure', 'timed_out')) j" +
 		" ON j.full_name = r.full_name AND j.run_id = r.run_id" +
 		codeInRange + "r." + RF +
@@ -442,7 +442,7 @@ func commitChecks(b *builder) []Panel {
 				// the repository it came from hold the same commits, and two
 				// owners' repositories of one name met on the short name.
 				"SELECT full_name, repo, " + commitAuthor + " AS commit_author, time, oid, headline, url" +
-				" FROM " + commitsRead + " AS gh_commit" + codeInRange + RF + " AND gate = 'FAILURE') c" +
+				ciFrom + commitsRead + " AS gh_commit" + codeInRange + RF + " AND gate = 'FAILURE') c" +
 				" JOIN (" + failedRunsPerCommit() + ") r" +
 				" ON c.full_name = r.full_name AND c.oid = r.head_sha AND r.rn = 1" +
 				// Newest first: the cap is 25 rows, and ordered by the first

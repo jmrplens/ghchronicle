@@ -113,6 +113,17 @@ const (
 // snapshots are read by queries that differ in little else.
 const securityFrom = " FROM "
 
+// securityEverSince reads an alert table whatever the date of its rows: an
+// alert is dated when it was opened, which may be long before the range.
+const securityEverSince = " WHERE " + wholeHistory
+
+// securityNoneOpen is what an empty alert count reads as, and
+// securityTheAlert the page a row of an alert table links to.
+const (
+	securityNoneOpen = "none open"
+	securityTheAlert = "the alert"
+)
+
 // securitySetupBy keeps the identity of a code scanning setup on the
 // Prometheus side: three queries group by the same four labels so the merge
 // lines their columns up on one row per repository.
@@ -327,8 +338,8 @@ func openAlerts(b *builder) []Panel {
 				// The collector writes a row per group of alerts it read, 0 for
 				// one with none open, so no row at all is a range in which
 				// GitHub served no alert to count.
-				noValueOf("Dependabot", "none open"), noValueOf(securityCodeScanning, "none open"),
-				noValueOf(securitySecretScanning, "none open"),
+				noValueOf("Dependabot", securityNoneOpen), noValueOf(securityCodeScanning, securityNoneOpen),
+				noValueOf(securitySecretScanning, securityNoneOpen),
 			},
 		}),
 		panel("barchart", "Alerts by severity", box{W: 6, H: 4, X: 12, Y: 0}, []Target{sqlT(bySev)}, &P{
@@ -508,7 +519,7 @@ func scanningAndResolution(b *builder) []Panel {
 	csi := "gh_code_scanning_alert_item"
 	scanResolve := `SELECT severity AS "Severity", COUNT(*) AS "Alerts",` +
 		` median(CAST(seconds_to_resolve AS DOUBLE)) AS "Time to resolve"` +
-		securityFrom + csi + " WHERE " + wholeHistory + " AND " + RF + resolvedInRange +
+		securityFrom + csi + securityEverSince + " AND " + RF + resolvedInRange +
 		" GROUP BY 1 ORDER BY 2 DESC, 1"
 	an, di := "gh_code_scanning_analysis", "gh_dependabot_alert_item"
 	// The alerts still open, oldest first, from both families in one list:
@@ -525,7 +536,7 @@ func scanningAndResolution(b *builder) []Panel {
 	// wrote it, on to a row dated months earlier; this reads the row's own
 	// date and is right at the moment the panel is drawn. date_part over an
 	// interval is the one spelling both SQL stores take.
-	openAlerts := " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'"
+	openAlerts := securityEverSince + " AND " + RF + " AND alert_state = 'open'"
 	openFor := `date_part('epoch', now() - time) AS "Open for"`
 	oldest := `SELECT package AS "What", time AS "Raised", 'dependabot' AS "Kind",` +
 		` repo AS "Repository", alert_severity AS "Severity", summary AS "Detail",` +
@@ -651,7 +662,7 @@ func scanningAndResolution(b *builder) []Panel {
 			Overrides: []any{
 				when(securityResolved), when("Raised"), repoColumn(), width("Severity", 90),
 				width("Package", 130), width(securityCVSS, 70), width(securityOutcome, 110),
-				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", "the alert"),
+				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", securityTheAlert),
 			},
 			PromOver: []any{
 				unitOf(securityResolveTime, "s", 170), barCell("Alerts", "short", 130),
@@ -676,7 +687,7 @@ func scanningAndResolution(b *builder) []Panel {
 			Overrides: []any{
 				when("Raised"), width("Kind", 110), repoColumn(),
 				width("Severity", 90), width("What", 160), unitOf("Open for", "s", 110),
-				ownerLinkOn("What", "the alert"),
+				ownerLinkOn("What", securityTheAlert),
 			},
 			ES: oldestES, ESTF: oldestEStf,
 			ESDesc: "Elasticsearch lists the Dependabot alerts alone, the two families " +
@@ -721,7 +732,7 @@ func secretAlerts(b *builder) Panel {
 	rows := `SELECT secret_name AS "Secret", time AS "Raised", repo AS "Repository",` +
 		` validity AS "Validity", CAST(publicly_leaked AS INT) AS "Public",` +
 		` CAST(push_protection_bypassed AS INT) AS "Bypassed", resolution AS "Resolution", url AS "Link"` +
-		" FROM (SELECT *" + securityFrom + ss + " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'" +
+		" FROM (SELECT *" + securityFrom + ss + securityEverSince + " AND " + RF + " AND alert_state = 'open'" +
 		" UNION ALL SELECT *" + securityFrom + ss + " WHERE $__timeFilter(time) AND " + RF + " AND alert_state <> 'open') a" +
 		" ORDER BY CASE WHEN alert_state = 'open' THEN 0 ELSE 1 END, time DESC, full_name, number LIMIT 50"
 	grT, grTF := gTbl(rowsOf(rp(ss, "locations"), gn(ss, "repo"), gn(ss, "secret_type"), gn(ss, "number")),
@@ -748,7 +759,7 @@ func secretAlerts(b *builder) Panel {
 			"Raised date, Repository, Public, Bypassed or Resolution survives the exporter. " + sweepCount,
 		Overrides: []any{
 			when("Raised"), repoColumn(), width("Validity", 90), alarmFlag("Public", 80),
-			alarmFlag("Bypassed", 90), width("Resolution", 120), ownerLinkOn("Secret", "the alert"),
+			alarmFlag("Bypassed", 90), width("Resolution", 120), ownerLinkOn("Secret", securityTheAlert),
 		},
 		PromOver: []any{width("State", 110), width("Validity", 110)},
 		GR:       grT, GRTF: grTF,

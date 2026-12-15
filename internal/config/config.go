@@ -1014,6 +1014,10 @@ func (c *Config) BackfillProgressFile() string {
 	return strings.TrimSuffix(c.StateFile, ".json") + "-progress.json"
 }
 
+// spoolSuffix ends the name of every spool a rewrite of InfluxDB 3 writes
+// beside the state file: gzipped line protocol.
+const spoolSuffix = ".lp.gz"
+
 // MoveFile is where a move of InfluxDB 3's rows to their own instants writes
 // every row of the measurement before it sets the table aside: beside the
 // state file, since the state file is what a run that resumes the move reads.
@@ -1022,7 +1026,7 @@ func (c *Config) MoveFile(measurement string) string {
 	if c.StateFile == "" {
 		return ""
 	}
-	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + ".lp.gz"
+	return strings.TrimSuffix(c.StateFile, ".json") + "-move-" + measurement + spoolSuffix
 }
 
 // RewriteFile is where InfluxDB 3 writes every row of the measurement it keeps
@@ -1034,7 +1038,7 @@ func (c *Config) RewriteFile(measurement string) string {
 	if c.StateFile == "" {
 		return ""
 	}
-	return strings.TrimSuffix(c.StateFile, ".json") + "-rewrite-" + measurement + ".lp.gz"
+	return strings.TrimSuffix(c.StateFile, ".json") + "-rewrite-" + measurement + spoolSuffix
 }
 
 // ReshapeFile is where InfluxDB 3 writes every row of the measurement, each
@@ -1046,7 +1050,7 @@ func (c *Config) ReshapeFile(measurement string) string {
 	if c.StateFile == "" {
 		return ""
 	}
-	return strings.TrimSuffix(c.StateFile, ".json") + "-reshape-" + measurement + ".lp.gz"
+	return strings.TrimSuffix(c.StateFile, ".json") + "-reshape-" + measurement + spoolSuffix
 }
 
 // RefillProgressFile is where the refill of a migration keeps its checkpoint:

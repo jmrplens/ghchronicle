@@ -313,7 +313,7 @@ func whatTheyPublish(b *builder) []Panel {
 	// column.
 	tags := `SELECT package AS "Package", time AS "Published", version_tags AS "Tags",` +
 		` user AS "Owner", url AS "Link"` +
-		" FROM " + versionsRead + " AS " + packageVersions + " WHERE $__timeFilter(time) AND tag_count > 0" +
+		ciFrom + versionsRead + " AS " + packageVersions + " WHERE $__timeFilter(time) AND tag_count > 0" +
 		" ORDER BY time DESC, package LIMIT 30"
 	rt, pk, gs, pv := "gh_repo_topic", "gh_package", "gh_gist", packageVersions
 
@@ -848,7 +848,7 @@ func policyAndDependencies(b *builder) []Panel {
 		" ROW_NUMBER() OVER (PARTITION BY full_name, file ORDER BY time DESC) AS rn" +
 		// The missing files first: ordered by repository the table showed six
 		// rows of whichever repository sorts first, out of 228.
-		" FROM " + pf + " " + everSince + ") x WHERE rn = 1 ORDER BY 3, 1, 2, full_name"
+		ciFrom + pf + " " + everSince + ") x WHERE rn = 1 ORDER BY 3, 1, 2, full_name"
 	// `interval` is a type name in PostgreSQL and a keyword in DataFusion, so
 	// the tag is quoted here rather than left to toPG, whose list of reserved
 	// words this one is not on.
@@ -866,7 +866,7 @@ func policyAndDependencies(b *builder) []Panel {
 		` "interval" AS "Interval" FROM (` +
 		`SELECT repo, full_name, ecosystem, "interval", blocks, time,` +
 		" MAX(time) OVER (PARTITION BY full_name) AS newest" +
-		" FROM " + de + " " + everSince + ") x WHERE time = newest ORDER BY 1, 2, full_name, 3, 4"
+		ciFrom + de + " " + everSince + ") x WHERE time = newest ORDER BY 1, 2, full_name, 3, 4"
 	packages := `SELECT ecosystem AS "Ecosystem", SUM(packages) AS "Packages" FROM (` +
 		"SELECT ecosystem, packages, ROW_NUMBER() OVER (PARTITION BY full_name, ecosystem" +
 		" ORDER BY time DESC) AS rn FROM " + dep +

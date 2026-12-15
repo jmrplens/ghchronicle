@@ -17,6 +17,7 @@ const (
 	profileOneTime    = "One-time"
 	profileLastAdded  = "Last added"
 	profileMeanAmount = "Mean amount"
+	profileOtherParty = "Other party"
 )
 
 // ── Profile and sponsorship ─────────────────────────────────────────────────
@@ -78,7 +79,7 @@ func sponsorsActivity(b *builder) Panel {
 		{"@timestamp", "Date"},
 		{"action", "Action"},
 		{"direction", "Direction"},
-		{"party", "Other party"},
+		{"party", profileOtherParty},
 		{"tier", "Tier"},
 		{"amount_cents", "Amount (cents)"},
 		{"url", "Link"},
@@ -89,7 +90,7 @@ func sponsorsActivity(b *builder) Panel {
 		PromTF: []any{organize(map[string]string{
 			"direction": "Direction", "action": "Action", "Value": "Activities",
 		}, []string{"user"})},
-		PromAt: map[string]string{"Activities": "Other party"},
+		PromAt: map[string]string{"Activities": profileOtherParty},
 		Desc: "Every sponsorship started, canceled, moved to another tier, refunded or " +
 			"changed, in either direction, dated when it happened, newest first. The " +
 			"Sponsorships table says whether a sponsorship is active and since when; " +
@@ -108,7 +109,7 @@ func sponsorsActivity(b *builder) Panel {
 			"them from sponsorships: Amount is not in this table. " + sweepCount,
 		Overrides: []any{
 			when("Date"), width("Action", 190), width("Direction", 100),
-			unitOf("Amount", "currencyUSD", 90), linkOn("Other party"),
+			unitOf("Amount", "currencyUSD", 90), linkOn(profileOtherParty),
 		},
 		GR: grT, GRTF: grTF,
 		GRDesc: "Graphite has no way to list by date, and the other party is a field rather " +

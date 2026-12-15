@@ -435,17 +435,25 @@ func sqlKeyEqual(a, b string, key []string) string {
 	return strings.Join(parts, " AND ")
 }
 
+// sqlCoalesce opens a COALESCE, and sqlSetCoalesce the assignment of one in
+// an UPDATE's SET, which keeps the value a row already has where the other
+// side is NULL.
+const (
+	sqlCoalesce    = "COALESCE("
+	sqlSetCoalesce = " = " + sqlCoalesce
+)
+
 // sqlOrderOf is the row of values a row aliased x is compared by, as
 // compare compares two rows: whether it is in the new shape, then each old
 // tag's rank, where the tag has an order, and its value bytewise.
 func (spec ReshapeSpec) sqlOrderOf(x string) string {
 	var empty []string
 	for _, t := range spec.OldTags {
-		empty = append(empty, "COALESCE("+x+"."+quoteIdent(t)+", '') = ''")
+		empty = append(empty, sqlCoalesce+x+"."+quoteIdent(t)+", '') = ''")
 	}
 	parts := []string{"(" + strings.Join(empty, " AND ") + ")"}
 	for _, t := range spec.OldTags {
-		col := "COALESCE(" + x + "." + quoteIdent(t) + ", '')"
+		col := sqlCoalesce + x + "." + quoteIdent(t) + ", '')"
 		if values := spec.Order[t]; len(values) > 0 {
 			var rank strings.Builder
 			rank.WriteString("CASE " + col)
@@ -506,8 +514,8 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	for _, t := range spec.OldTags {
 		field, tag := quoteIdent(spec.Carry[t]), quoteIdent(t)
 		if spec.isBool(spec.Carry[t]) {
-			bad = append(bad, "COALESCE("+tag+", '') NOT IN ('', 'true', 'false')")
-			sets = append(sets, field+" = COALESCE("+field+", CASE "+tag+" WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE END)")
+			bad = append(bad, sqlCoalesce+tag+", '') NOT IN ('', 'true', 'false')")
+			sets = append(sets, field+sqlSetCoalesce+field+", CASE "+tag+" WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE END)")
 			continue
 		}
 		sets = append(sets, field+" = COALESCE(NULLIF("+field+", ''), NULLIF("+tag+", ''))")
@@ -519,8 +527,7 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	if spec.Fold.any() {
 		out.rewrite = append(out.rewrite, spec.foldStatement(table, key))
 	}
-	out.rewrite = append(out.rewrite, "DELETE FROM "+table+" d WHERE EXISTS (SELECT 1 FROM "+table+" b WHERE "+
-		sqlKeyEqual("b", "d", key)+" AND "+spec.sqlBeats("b", "d")+")")
+	out.rewrite = append(out.rewrite, deleteBeaten(table, sqlKeyEqual("b", "d", key)+" AND "+spec.sqlBeats("b", "d")))
 	var drops []string
 	for _, t := range spec.OldTags {
 		drops = append(drops, "DROP COLUMN IF EXISTS "+quoteIdent(t))
@@ -532,6 +539,12 @@ func reshapeStatements(table string, spec ReshapeSpec, key []string) reshapeSQL 
 	}
 	out.key = "ALTER TABLE " + table + " ADD PRIMARY KEY (" + strings.Join(cols, ", ") + ")"
 	return out
+}
+
+// deleteBeaten deletes from table every row d that another row b of the same
+// table beats by the condition given, which names the two by those aliases.
+func deleteBeaten(table, beats string) string {
+	return "DELETE FROM " + table + " d WHERE EXISTS (SELECT 1 FROM " + table + " b WHERE " + beats + ")"
 }
 
 // foldStatement writes into the row each new identity keeps the fold of
@@ -553,7 +566,7 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 		sets = append(sets, quoteIdent(l)+" = "+over("MAX(m."+quoteIdent(l)+")"))
 	}
 	for _, b := range f.AnyTrue {
-		sets = append(sets, quoteIdent(b)+" = COALESCE("+over("bool_or(m."+quoteIdent(b)+")")+", w."+quoteIdent(b)+")")
+		sets = append(sets, quoteIdent(b)+sqlSetCoalesce+over("bool_or(m."+quoteIdent(b)+")")+", w."+quoteIdent(b)+")")
 	}
 	for _, j := range f.Joined {
 		values := "array_remove(ARRAY(SELECT DISTINCT unnest(string_to_array(m." + quoteIdent(j) + ", ',')) " +
@@ -566,7 +579,7 @@ func (spec ReshapeSpec) foldStatement(table string, key []string) string {
 	for _, c := range f.Concat {
 		by := `COALESCE(m.` + quoteIdent(f.ConcatBy) + `, '') COLLATE "C"`
 		all := over("string_agg(NULLIF(m." + quoteIdent(c) + ", ''), ',' ORDER BY " + by + ", m." + quoteIdent(c) + ` COLLATE "C")`)
-		sets = append(sets, quoteIdent(c)+" = COALESCE("+all+", w."+quoteIdent(c)+")")
+		sets = append(sets, quoteIdent(c)+sqlSetCoalesce+all+", w."+quoteIdent(c)+")")
 	}
 	return "UPDATE " + table + " w SET " + strings.Join(sets, ", ") + " WHERE NOT EXISTS (SELECT 1 FROM " + table +
 		" b WHERE " + sqlKeyEqual("b", "w", key) + " AND " + spec.sqlBeats("b", "w") + ")"
@@ -611,10 +624,8 @@ func reshapeBlock(spec ReshapeSpec, telegraf bool) (string, error) {
 	sql := reshapeStatements(table, spec, key)
 	var before, after []string
 	if telegraf {
-		before = []string{"DELETE FROM " + table + " d WHERE EXISTS (SELECT 1 FROM " + table + " b WHERE " +
-			sqlKeyEqual("b", "d", slices.Concat(key, spec.OldTags)) + " AND b.ctid > d.ctid)"}
-		after = []string{"DELETE FROM " + table + " d WHERE EXISTS (SELECT 1 FROM " + table + " b WHERE " +
-			sqlKeyEqual("b", "d", key) + " AND b.ctid > d.ctid)"}
+		before = []string{deleteBeaten(table, sqlKeyEqual("b", "d", slices.Concat(key, spec.OldTags))+" AND b.ctid > d.ctid")}
+		after = []string{deleteBeaten(table, sqlKeyEqual("b", "d", key)+" AND b.ctid > d.ctid")}
 		sql.key = ""
 	}
 	statements := slices.Concat(sql.declare, []string{sql.check}, before, sql.rewrite, after,

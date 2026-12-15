@@ -164,7 +164,7 @@ func flowRates(b *builder) []Panel {
 	closedIssues := "SELECT COUNT(*) AS value FROM gh_issue WHERE $__timeFilter(time)" +
 		" AND " + RF + " AND " + identified + " AND state = 'CLOSED'"
 	issueClose := "SELECT median(CAST(seconds_to_close AS DOUBLE)) AS value FROM gh_issue" +
-		" WHERE $__timeFilter(time) AND " + RF + " AND state = 'CLOSED'"
+		ciInRange + RF + " AND state = 'CLOSED'"
 	// A closed pull request is one row dated when it closed; an open one is a
 	// row per day at midnight while it stays open, and those rows are not
 	// retired when it closes. So the open series counts distinct numbers per
@@ -342,7 +342,7 @@ func pullsAndReviewers(b *builder) []Panel {
 	// hangs on.
 	// The author is a field since 2.12.0, read in either shape (loginsRead).
 	pullAuthor := loginOf("gh_pull_request", authorLogin)
-	fromPullsByAuthor := " FROM " + loginsRead("gh_pull_request", authorLogin) + " WHERE $__timeFilter(time) AND "
+	fromPullsByAuthor := ciFrom + loginsRead("gh_pull_request", authorLogin) + ciInRange
 	biggest := `SELECT number AS "Number", churn AS "Lines changed", repo AS "Repository",` +
 		` title AS "Title", time AS "Closed", ` + pullAuthor + ` AS "Author",` +
 		` author_association AS "Association", label_names AS "Labels",` +
@@ -369,7 +369,7 @@ func pullsAndReviewers(b *builder) []Panel {
 		" THEN " + reviewer + " || ' (bot)' ELSE " + reviewer + " END"
 	reviewers := `SELECT ` + who + ` AS "Reviewer", COUNT(*) AS "Reviews",` +
 		` median(CAST(seconds_to_review AS DOUBLE)) AS "Wait"` +
-		" FROM " + reviews + " WHERE $__timeFilter(time) AND " + RF +
+		ciFrom + reviews + ciInRange + RF +
 		" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20"
 	reviewsDay := flowSelect + timeBin + ", " + who + flowSeriesAlias +
 		" COUNT(*) AS reviews FROM " + reviews + " WHERE $__timeFilter(time)" +
@@ -675,7 +675,7 @@ func stillOpen(b *builder) []Panel {
 		` x.comments AS "Comments", x.reviews AS "Reviews", f.fork AS "Fork",` +
 		` x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
-		" FROM " + loginsRead("gh_pull_request", authorLogin) + " WHERE $__timeFilter(time) AND " + RF + " AND " +
+		ciFrom + loginsRead("gh_pull_request", authorLogin) + ciInRange + RF + " AND " +
 		identified + ") x" + repoFlagsJoin("x") +
 		" WHERE x.rn = 1 AND x.state = 'OPEN' AND " + notArchived +
 		fmt.Sprintf(" ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT %d", openLongest)
@@ -689,7 +689,7 @@ func stillOpen(b *builder) []Panel {
 		` x.status AS "Status", ` + loginOf("x", authorLogin) + ` AS "Author", x.comments AS "Comments",` +
 		` x.label_names AS "Labels", f.fork AS "Fork", x.url AS "Link" FROM (` +
 		"SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name, number ORDER BY time DESC) AS rn" +
-		" FROM " + issuesRead + " AS gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
+		ciFrom + issuesRead + " AS gh_issue WHERE $__timeFilter(time) AND " + RF + " AND " + identified +
 		") x" + repoFlagsJoin("x") +
 		" WHERE x.rn = 1 AND x.state = 'OPEN' AND " + notArchived +
 		fmt.Sprintf(" ORDER BY x.seconds_open DESC, x.full_name, x.number LIMIT %d", openLongest)

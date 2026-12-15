@@ -183,6 +183,13 @@ func moreCommitDays(ctx context.Context, c *ghapi.Client, login string, from, to
 	}
 }
 
+// commitWindow is the window commitDaysOf reads, and the label a warning
+// about it names it by.
+type commitWindow struct {
+	from, to time.Time
+	label    string
+}
+
 // commitDaysOf is every repository's commit days in the window from to to,
 // whose first page is first, as whichever query asked for it answered.
 //
@@ -193,9 +200,10 @@ func moreCommitDays(ctx context.Context, c *ghapi.Client, login string, from, to
 // still has its days dated: those come back in beyond, with no total, since
 // the whole window's total of a repository it did not list is not known.
 // warn is told, once per label.
-func commitDaysOf(ctx context.Context, c *ghapi.Client, login string, from, to time.Time, first commitContributionRepos,
-	label string, warn func(string, ...any),
+func commitDaysOf(ctx context.Context, c *ghapi.Client, login string, w commitWindow, first commitContributionRepos,
+	warn func(string, ...any),
 ) (repos, beyond commitContributionRepos, err error) {
+	from, to, label := w.from, w.to, w.label
 	if len(first) < maxContributionRepos {
 		repos, err = moreCommitDays(ctx, c, login, from, to, first)
 		return repos, nil, err

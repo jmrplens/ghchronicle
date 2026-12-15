@@ -81,7 +81,7 @@ func TestAServerWithoutIssueStatusesIsAskedAgainWithoutThem(t *testing.T) {
 		if cursors[0] != cursors[1] {
 			t.Errorf("open %v: the retry moved the cursor from %v to %v", open, cursors[0], cursors[1])
 		}
-		if got := strings.Contains(queries[1], "states: OPEN"); got != open {
+		if strings.Contains(queries[1], "states: OPEN") != open {
 			t.Errorf("open %v: the retry asked another set of items", open)
 		}
 		checkUnavailable(t, points)

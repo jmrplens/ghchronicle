@@ -94,19 +94,21 @@ func (r billingReport) premiumPoint(tags map[string]string, fields map[string]an
 }
 
 func (b Billing) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([]sink.Point, error) {
+	own := "/users/" + b.Login + "/settings/billing/"
 	reports := []billingReport{{
 		who:         b.Login,
-		path:        "/users/" + b.Login + "/settings/billing/usage",
-		aiPath:      "/users/" + b.Login + "/settings/billing/ai_credit/usage",
-		premiumPath: "/users/" + b.Login + "/settings/billing/premium_request/usage",
+		path:        own + "usage",
+		aiPath:      own + "ai_credit/usage",
+		premiumPath: own + "premium_request/usage",
 		page:        "https://github.com/settings/billing/summary",
 	}}
 	for _, org := range b.Orgs {
+		billing := "/organizations/" + org + "/settings/billing/"
 		reports = append(reports, billingReport{
 			who: org, org: true,
-			path:        "/organizations/" + org + "/settings/billing/usage",
-			aiPath:      "/organizations/" + org + "/settings/billing/ai_credit/usage",
-			premiumPath: "/organizations/" + org + "/settings/billing/premium_request/usage",
+			path:        billing + "usage",
+			aiPath:      billing + "ai_credit/usage",
+			premiumPath: billing + "premium_request/usage",
 			page:        githubPage("organizations", org, "settings", "billing", "summary"),
 		})
 	}

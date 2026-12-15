@@ -26,12 +26,19 @@ func organizations(b *builder) []Panel {
 	return append(panels, orgSpend(b, 30)...)
 }
 
+// orgField is the organization column of an Elasticsearch table, and
+// orgStopsUsage the budget column a panel and its twins must name alike.
+const (
+	orgField      = "org.keyword"
+	orgStopsUsage = "Stops usage"
+)
+
 // orgNewest is the newest row of each organization inside the range of one of
 // its measurements, as a FROM clause: a count can go down, and the largest of
 // the range would keep a member who left, or a setting since switched off.
 func orgNewest(m string) string {
 	return "(SELECT *, ROW_NUMBER() OVER (PARTITION BY org ORDER BY time DESC) AS rn" +
-		" FROM " + m + " WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org"
+		ciFrom + m + " WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org"
 }
 
 // orgColumn is one column of an organization's table: the field, its heading,
@@ -127,7 +134,7 @@ func orgTable(b *builder, m, title string, y int, cols []orgColumn, desc string,
 	var promLacks, promText []string
 	rename := map[string]string{"org": "Organization"}
 	buckets := []any{b.tm("org", 50), b.newestDoc()}
-	names := []named{{"org.keyword", "Organization"}}
+	names := []named{{orgField, "Organization"}}
 	var metrics []any
 	for _, c := range cols {
 		fmt.Fprintf(&query, `, %s AS %q`, c.field, c.name)
@@ -212,7 +219,7 @@ func orgApps(b *builder, y int) Panel {
 		` webhook_events AS "Events", selection AS "Selection", repositories AS "Repositories",` +
 		` suspended AS "Suspended",` +
 		` org AS "Organization", age_days AS "Age", days_since_update AS "Last changed", url AS "Link"` +
-		" FROM " + orgNewestDay(oa) + " ORDER BY 2 DESC, 1, org"
+		ciFrom + orgNewestDay(oa) + " ORDER BY 2 DESC, 1, org"
 	numbers := []named{
 		{"permissions_write", orgCanWrite},
 		{"permissions_held", "Permissions"},
@@ -235,7 +242,7 @@ func orgApps(b *builder, y int) Panel {
 		metrics = append(metrics, b.mMax(n.From))
 	}
 	names := []named{
-		{"org.keyword", "Organization"},
+		{orgField, "Organization"},
 		{"app.keyword", "App"},
 		{"selection.keyword", "Selection"},
 		{panelURLField, "Link"},
@@ -286,7 +293,7 @@ func orgSecretsTable(b *builder, y int) Panel {
 	os := "gh_org_secret"
 	query := `SELECT secret AS "Secret", days_since_rotation AS "Last rotated", age_days AS "Age",` +
 		` org AS "Organization", kind AS "Kind", visibility AS "Visibility", url AS "Link"` +
-		" FROM " + orgNewestDay(os) + " ORDER BY 2 DESC, 1, 4, 5"
+		ciFrom + orgNewestDay(os) + " ORDER BY 2 DESC, 1, 4, 5"
 	grT, grTF := gTbl(rowsOf(gp(os, "days_since_rotation"), gn(os, "org"), gn(os, "kind"), gn(os, "secret")),
 		"Organization, kind, secret", []col{{"lastNotNull", securityLastRotated}})
 	// The newest reading, with a top_metrics, for the reason written over the
@@ -296,7 +303,7 @@ func orgSecretsTable(b *builder, y int) Panel {
 		[]any{b.tm("org", 50), b.tm("kind", 5), b.tm("secret", 500), b.tmURL("visibility"), b.tmURL()},
 		[]any{b.mNewest("age_days", "days_since_rotation")},
 		[]named{
-			{"org.keyword", "Organization"},
+			{orgField, "Organization"},
 			{"kind.keyword", "Kind"},
 			{"secret.keyword", "Secret"},
 			{"visibility.keyword", "Visibility"},
@@ -508,13 +515,13 @@ func orgBudgets(b *builder, y int) Panel {
 		b.tm("org", 50), b.newestDoc(), b.tm("budget", 100), b.tm("product", 1), b.tm("scope", 1),
 		b.tm("entity", 1), b.tmURL(),
 	}, []any{b.mMax("amount"), b.mMax("prevent_further_usage"), b.mMax("alerting")}, []named{
-		{"org.keyword", "Organization"},
+		{orgField, "Organization"},
 		{"product.keyword", "Product"},
 		{"scope.keyword", "Scope"},
 		{"entity.keyword", "Applies to"},
 		{panelURLField, "Link"},
 		{"amount", "Budget"},
-		{"prevent_further_usage", "Stops usage"},
+		{"prevent_further_usage", orgStopsUsage},
 		{"alerting", "Alerts"},
 	}, nil, hideColumns(panelESTime, "budget.keyword"), keepsValue("Budget"))
 	return panel("table", "Organizations: budgets", box{W: 12, H: 7, X: 12, Y: y}, []Target{sqlT(query)}, &P{
@@ -528,7 +535,7 @@ func orgBudgets(b *builder, y int) Panel {
 		Opts: Opts{"sort": "Organization"},
 		Overrides: []any{
 			width("Product", 140), width("Scope", 120), width("Budget", 90),
-			onOff("Stops usage", 110), onOff("Alerts", 90), linkOn("Organization"),
+			onOff(orgStopsUsage, 110), onOff("Alerts", 90), linkOn("Organization"),
 		},
 		Prom: []Target{
 			promTbl(fmt.Sprintf("max by (%s) (github_org_budget_amount)", by), "A"),
@@ -537,7 +544,7 @@ func orgBudgets(b *builder, y int) Panel {
 		},
 		PromTF: merged(map[string]string{
 			"org": "Organization", "product": "Product", "scope": "Scope", "entity": "Applies to",
-			panelValueA: "Budget", panelValueB: "Stops usage", panelValueC: "Alerts",
+			panelValueA: "Budget", panelValueB: orgStopsUsage, panelValueC: "Alerts",
 		}, nil),
 		PromDesc: "Prometheus holds each budget's last value pushed, and the exporter drops a deleted " +
 			"budget a day after the last sweep that listed it.",

@@ -373,6 +373,10 @@ func sqlQuoted(qs []Target) []Target {
 // when the query names one.
 var pgJobless = regexp.MustCompile(`\b(?:(\w+)\.)?jobless IS TRUE`)
 
+// pgToJSONB opens the read of one column of a row through to_jsonb, which
+// answers NULL where the table has no such column.
+const pgToJSONB = "(to_jsonb("
+
 // pgRunsRead reads the run table as runsRead does, for PostgreSQL: the table
 // itself, and jobless through to_jsonb of the row, NULL where the table has no
 // such column. IS TRUE stays, so that under NOT a run without the column is
@@ -384,7 +388,7 @@ func pgRunsRead(s string) string {
 		if row == "" {
 			row = ciRun
 		}
-		return "(to_jsonb(" + row + ") ->> 'jobless')::boolean IS TRUE"
+		return pgToJSONB + row + ") ->> 'jobless')::boolean IS TRUE"
 	})
 }
 
@@ -411,8 +415,8 @@ var pgVersionColumns = []struct {
 	re   *regexp.Regexp
 	cast string
 }{
-	{regexp.MustCompile(`\btag_count\b`), "(to_jsonb(" + packageVersions + ") ->> 'tag_count')::numeric"},
-	{regexp.MustCompile(`\bversion_tags\b`), "(to_jsonb(" + packageVersions + ") ->> 'version_tags')"},
+	{regexp.MustCompile(`\btag_count\b`), pgToJSONB + packageVersions + ") ->> 'tag_count')::numeric"},
+	{regexp.MustCompile(`\bversion_tags\b`), pgToJSONB + packageVersions + ") ->> 'version_tags')"},
 }
 
 // pgVersionsRead reads the container versions as versionsRead does, for

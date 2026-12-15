@@ -621,8 +621,8 @@ func (a Account) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 	base := map[string]string{"user": u.Login}
 	shade, shadeErr := shadesOf(ctx, c, a.Login, calendarYears(u))
 	days, unshaded := contributionDayPoints(u, shade, base)
-	commits, beyond, commitsErr := commitDaysOf(ctx, c, a.Login, from, to, u.CommitDays.ByRepository,
-		"trailing year", a.Warn)
+	commits, beyond, commitsErr := commitDaysOf(ctx, c, a.Login, commitWindow{from, to, "trailing year"},
+		u.CommitDays.ByRepository, a.Warn)
 	created, createdErr := moreCreated(ctx, c, a.Login, from, to, u.Created.RepositoryContributions)
 	activities, activitiesCut, activitiesErr := moreSponsorsActivities(ctx, c, a.Login, a.Walk, u.SponsorsActivities)
 
@@ -1429,8 +1429,8 @@ func (h History) Collect(ctx context.Context, c *ghapi.Client, now time.Time) ([
 		// into. A page that fails ends the walk with the year's rows read so
 		// far and goes on to the next year, since each year's pages are its
 		// own; the failure is handed up with every year's rows.
-		commits, beyond, commitsErr := commitDaysOf(ctx, c, h.Login, from, to, cc.ByRepository,
-			strconv.Itoa(year), h.Warn)
+		commits, beyond, commitsErr := commitDaysOf(ctx, c, h.Login, commitWindow{from, to, strconv.Itoa(year)},
+			cc.ByRepository, h.Warn)
 		created, createdErr := moreCreated(ctx, c, h.Login, from, to, cc.Created)
 		points = append(points, commitDayPoints(slices.Concat(commits, beyond), h.Login)...)
 		// As with the calendar's days, a creation is written from its own

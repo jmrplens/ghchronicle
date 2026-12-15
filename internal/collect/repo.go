@@ -112,7 +112,7 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 			Status string `json:"status"`
 		} `json:"security_and_analysis"`
 	}
-	if _, _, err := c.GetJSON(ctx, "/repos/"+repo.FullName, &r, ""); err != nil {
+	if _, _, err := c.GetJSON(ctx, repoPathPrefix+repo.FullName, &r, ""); err != nil {
 		if isSkippable(err) {
 			return nil, nil
 		}
@@ -194,7 +194,7 @@ func (rc RepoCore) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now 
 		Health int            `json:"health_percentage"`
 		Files  map[string]any `json:"files"`
 	}
-	if _, _, err := rc.Refusals.GetJSON(ctx, c, "/repos/"+repo.FullName+"/community/profile", &community, ""); err == nil {
+	if _, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/community/profile", &community, ""); err == nil {
 		f := map[string]any{"health_percentage": community.Health}
 		setNonEmpty(f, "url", pageURL(r.HTMLURL, "community"))
 		for _, key := range []string{"code_of_conduct", "contributing", "license", "readme", "issue_template", "pull_request_template"} {
@@ -259,7 +259,7 @@ func (rc RepoCore) reportingAndImmutable(ctx context.Context, c *ghapi.Client, r
 		var pvr struct {
 			Enabled bool `json:"enabled"`
 		}
-		_, _, err := rc.Refusals.GetJSON(ctx, c, "/repos/"+repo.FullName+"/private-vulnerability-reporting", &pvr, "")
+		_, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/private-vulnerability-reporting", &pvr, "")
 		if status, ok := settingStatus(err, pvr.Enabled); ok {
 			points = append(points, settingRow(base, "private_vulnerability_reporting", status, now))
 		} else {
@@ -270,7 +270,7 @@ func (rc RepoCore) reportingAndImmutable(ctx context.Context, c *ghapi.Client, r
 		Enabled         bool `json:"enabled"`
 		EnforcedByOwner bool `json:"enforced_by_owner"`
 	}
-	_, _, err := rc.Refusals.GetJSON(ctx, c, "/repos/"+repo.FullName+"/immutable-releases", &immutable, "")
+	_, _, err := rc.Refusals.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/immutable-releases", &immutable, "")
 	if status, ok := settingStatus(err, immutable.Enabled); ok {
 		row := settingRow(base, "immutable_releases", status, now)
 		if err == nil {

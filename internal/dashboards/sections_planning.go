@@ -30,7 +30,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		` issues AS "Issues", pull_requests AS "Pull requests", url AS "Link" FROM (` +
 		"SELECT repo, full_name, label, used, issues, pull_requests, url, ROW_NUMBER() OVER (" +
 		"PARTITION BY full_name, label ORDER BY time DESC) AS rn FROM gh_label" +
-		" WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
+		ciInRange + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
 	// The state is a field since 2.12.0 and read in either shape, as a login
 	// is (loginsRead): a store -migrate -yes has not reshaped holds it only
@@ -42,7 +42,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		` pull_requests AS "Pull requests", url AS "Link" FROM (` +
 		"SELECT *, " + loginOf("gh_milestone", milestoneState) + " AS shown_state," +
 		" ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
-		" FROM " + loginsRead("gh_milestone", milestoneState) + " WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
+		" FROM " + loginsRead("gh_milestone", milestoneState) + ciInRange + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
 	forks := topRepoSeries(forksReadAs, "forks", "forks", RF+" AND "+forkCounted)
 	// Idle is computed rather than stored: the row is dated when the fork was
@@ -56,7 +56,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		` advanced AS "` + planningPushedTo + `", ` + forkIdle + `,` +
 		` url AS "Link"` +
 		" FROM " + loginsReadWith("gh_fork", []string{"CAST(NULL AS BOOLEAN) AS listed"}, forkedBy) +
-		" WHERE $__timeFilter(time) AND " + RF + " AND " + forkListed +
+		ciInRange + RF + " AND " + forkListed +
 		" ORDER BY time DESC, full_name, 1 LIMIT 25"
 	// seconds_to_answer is a field only once a discussion has been answered:
 	// InfluxDB creates the column on first write, and naming it before then
@@ -254,7 +254,7 @@ func discussionAndComments(b *builder) []Panel {
 	disc := `SELECT category AS "Category", COUNT(*) AS "Discussions",` +
 		` CAST(has_answer AS INT) AS "Answered", AVG(comments) AS "Comments each",` +
 		` AVG(upvotes) AS "Upvotes each" FROM gh_discussion` +
-		" WHERE $__timeFilter(time) AND " + RF + " GROUP BY 1, 3 ORDER BY 2 DESC, 1, 3"
+		ciInRange + RF + " GROUP BY 1, 3 ORDER BY 2 DESC, 1, 3"
 	dc := "gh_discussion"
 	// The discussions one by one, whatever the range: an account has a
 	// handful and a thirty day range hid all but one of them under a row

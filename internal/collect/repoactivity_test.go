@@ -393,7 +393,7 @@ func TestABackfillThatFailsPastThePageItReadKeepsThoseContributors(t *testing.T)
 	if n := len(byMeasurement(points)["gh_contributor"]); n != 100 {
 		t.Errorf("got %d contributors with the error, want the first page's 100", n)
 	}
-	if n := len(byMeasurement(points)["gh_commits_week"]); n == 0 {
+	if len(byMeasurement(points)["gh_commits_week"]) == 0 {
 		t.Error("the weeks read before the contributors list were dropped")
 	}
 }

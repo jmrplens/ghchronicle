@@ -346,7 +346,7 @@ func TestAFailedAskingAfterTheAnswersLeavesTheIssueComments(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "INTERNAL") {
 		t.Fatalf("err = %v, want the by-id read's failure", err)
 	}
-	if got := len(only(t, points, "gh_issue_comment")); got == 0 {
+	if len(only(t, points, "gh_issue_comment")) == 0 {
 		t.Error("no gh_issue_comment, want the issue comments read past the failure")
 	}
 	if len(only(t, points, "gh_discussion_comment")) == 0 {
