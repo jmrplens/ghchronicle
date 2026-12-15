@@ -509,3 +509,22 @@ func TestAnAppsDiscussionGoesBackAsTheOldShapeSpelledIt(t *testing.T) {
 		}
 	}
 }
+
+// ShapedBack is what Graphite, which keeps the old shape of every reshape, is
+// handed: the tag put back from its field as the release before spelled it,
+// a boolean as true or false, the field kept, and nothing for a field the
+// point lacks.
+func TestShapedBackIsTheOldShapeSettleHands(t *testing.T) {
+	t.Parallel()
+	p := ShapedBack(Point{
+		Measurement: "gh_discussion",
+		Tags:        map[string]string{"repo": "r"},
+		Fields:      map[string]any{"author_login": "renovate[bot]", "private": true},
+	}, map[string]string{"author": "author_login", "visibility": "private", "state": "milestone_state"})
+	if p.Tags["author"] != "renovate" || p.Tags["visibility"] != "true" || p.Fields["author_login"] != "renovate[bot]" {
+		t.Errorf("handed %v %v", p.Tags, p.Fields)
+	}
+	if _, has := p.Tags["state"]; has {
+		t.Errorf("a field the point lacks put a tag back: %v", p.Tags)
+	}
+}

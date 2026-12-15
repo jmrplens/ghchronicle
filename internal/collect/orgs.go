@@ -356,8 +356,11 @@ func orgInstallations(ctx context.Context, c *ghapi.Client, m *Refusals, org str
 			}
 		}
 		f := withURL(map[string]any{
-			"selection":         orNone(in.Selection),
-			"permissions":       len(in.Permissions),
+			"selection": orNone(in.Selection),
+			// Not `permissions`, which gh_actions_policy holds as a
+			// tag: Elasticsearch maps that one as text in its index, and a
+			// max over the pattern failed on that shard whatever the query.
+			"permissions_held":  len(in.Permissions),
 			"permissions_write": writes,
 			// Not `events`, the marker gh_event and the count reduction
 			// keep that name for: this one counts something.

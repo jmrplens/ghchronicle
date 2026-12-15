@@ -275,6 +275,13 @@ func shapedBack(p Point, carry map[string]string) Point {
 	return p
 }
 
+// ShapedBack is what a store that keeps an old shape is handed of p: each tag
+// of carry put back from the field it became, as Settle hands it. Graphite
+// keeps the old shape of every reshape for good, so its paths, and the
+// containerised suite's reading of them, are the collector's points through
+// this.
+func ShapedBack(p Point, carry map[string]string) Point { return shapedBack(p, carry) }
+
 // spelledBefore is a value as the release before its reshape spelled the
 // tag, where the field spells it otherwise. 2.12.0 spells an app that wrote a
 // discussion or a discussion comment with the [bot] REST gives it, as the pull

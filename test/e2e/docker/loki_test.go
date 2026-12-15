@@ -110,7 +110,7 @@ func TestLokiKeepsTheNanosecondTheEventHappened(t *testing.T) {
 		// in logfmt so the same line is queryable without a second copy.
 		for _, want := range []string{
 			"alice starred octocat/hello-world",
-			`user="alice"`, `repo="hello-world"`, "starred=1",
+			`stargazer="alice"`, `repo="hello-world"`, "starred=1",
 		} {
 			if !strings.Contains(entry, want) {
 				t.Errorf("the line does not carry %q:\n%s", want, entry)

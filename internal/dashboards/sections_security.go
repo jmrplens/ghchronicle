@@ -711,14 +711,18 @@ const securitySecretDesc = "Every secret scanning alert still open, whatever the
 func secretAlerts(b *builder) Panel {
 	ss := "gh_secret_scanning_alert_item"
 	// Every alert still open, however long ago it was raised, and every alert
-	// raised in the range. A CASE and not `alert_state = 'open' OR ...`: an
-	// OR beside another filter is what InfluxDB 3 Enterprise 3.12.3 was
-	// measured answering wrong (see failedRunsPerCommit).
+	// raised in the range, as two branches of one table. Not
+	// `alert_state = 'open' OR ...`: an OR beside another filter is what
+	// InfluxDB 3 Enterprise 3.12.3 was measured answering wrong (see
+	// failedRunsPerCommit). Nor a CASE holding the time filter, which 3.4.0,
+	// the oldest the dashboard answers on, refuses: "unable to analyze
+	// provided filters for a boundary on the time column" (measured
+	// 2026-12-15).
 	rows := `SELECT secret_name AS "Secret", time AS "Raised", repo AS "Repository",` +
 		` validity AS "Validity", CAST(publicly_leaked AS INT) AS "Public",` +
 		` CAST(push_protection_bypassed AS INT) AS "Bypassed", resolution AS "Resolution", url AS "Link"` +
-		securityFrom + ss + " WHERE " + wholeHistory + " AND " + RF +
-		" AND CASE WHEN alert_state = 'open' THEN true ELSE $__timeFilter(time) END" +
+		" FROM (SELECT *" + securityFrom + ss + " WHERE " + wholeHistory + " AND " + RF + " AND alert_state = 'open'" +
+		" UNION ALL SELECT *" + securityFrom + ss + " WHERE $__timeFilter(time) AND " + RF + " AND alert_state <> 'open') a" +
 		" ORDER BY CASE WHEN alert_state = 'open' THEN 0 ELSE 1 END, time DESC, full_name, number LIMIT 50"
 	grT, grTF := gTbl(rowsOf(rp(ss, "locations"), gn(ss, "repo"), gn(ss, "secret_type"), gn(ss, "number")),
 		"Repository, secret type, number", []col{{"lastNotNull", "Locations"}})

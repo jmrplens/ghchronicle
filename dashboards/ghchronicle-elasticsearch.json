@@ -26949,7 +26949,7 @@
                   "type": "max"
                 },
                 {
-                  "field": "permissions",
+                  "field": "permissions_held",
                   "id": "630",
                   "type": "max"
                 },
@@ -26994,7 +26994,7 @@
                 "renameByName": {
                   "Max age_days": "Age",
                   "Max days_since_update": "Last changed",
-                  "Max permissions": "Permissions",
+                  "Max permissions_held": "Permissions",
                   "Max permissions_write": "Can write",
                   "Max repositories": "Repositories",
                   "Max suspended": "Suspended",

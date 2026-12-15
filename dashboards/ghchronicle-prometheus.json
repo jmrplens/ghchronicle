@@ -16658,7 +16658,7 @@
             {
               "datasource": "${DS_PROMETHEUS}",
               "editorMode": "code",
-              "expr": "max by (org, app) (github_org_app_permissions)",
+              "expr": "max by (org, app) (github_org_app_permissions_held)",
               "format": "table",
               "instant": true,
               "range": false,

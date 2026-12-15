@@ -1410,7 +1410,7 @@ func TestAnOrganizationsAppsCountAndItsSnapshotsKeepTheNewest(t *testing.T) {
 	app := Point{
 		Measurement: "gh_org_app",
 		Tags:        map[string]string{"org": "acme", "app": "greptile-apps"},
-		Fields:      map[string]any{"selection": "selected", "permissions": 14, "permissions_write": 6, "webhook_events": 7},
+		Fields:      map[string]any{"selection": "selected", "permissions_held": 14, "permissions_write": 6, "webhook_events": 7},
 		Time:        day,
 	}
 	policy := Point{

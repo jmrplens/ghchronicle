@@ -208,14 +208,14 @@ func orgNewestDay(m string) string {
 // rows of gh_org_app of the day of each organization's newest reading.
 func orgApps(b *builder, y int) Panel {
 	oa := "gh_org_app"
-	query := `SELECT app AS "App", permissions_write AS "Can write", permissions AS "Permissions",` +
+	query := `SELECT app AS "App", permissions_write AS "Can write", permissions_held AS "Permissions",` +
 		` webhook_events AS "Events", selection AS "Selection", repositories AS "Repositories",` +
 		` suspended AS "Suspended",` +
 		` org AS "Organization", age_days AS "Age", days_since_update AS "Last changed", url AS "Link"` +
 		" FROM " + orgNewestDay(oa) + " ORDER BY 2 DESC, 1, org"
 	numbers := []named{
 		{"permissions_write", orgCanWrite},
-		{"permissions", "Permissions"},
+		{"permissions_held", "Permissions"},
 		{"webhook_events", "Events"},
 		{"repositories", "Repositories"},
 		{"suspended", "Suspended"},

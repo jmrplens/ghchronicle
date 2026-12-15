@@ -316,7 +316,12 @@ func esScanCommittedDashboard(ctx context.Context, t *testing.T, s *Stack) {
 // without anyone noticing.
 func esWantThePanelAnswers(ctx context.Context, t *testing.T, s *Stack) {
 	t.Helper()
-	body := map[string]any{"size": 0, "aggs": map[string]any{
+	// The panel's own query names its index, as every panel's does: other
+	// measurements carry a provider too (a secret scanning alert's), and
+	// over the pattern unfiltered they were rows of their own.
+	body := map[string]any{"size": 0, "query": map[string]any{"query_string": map[string]any{
+		"query": "_index:" + esIndex(s, "gh_social_account"),
+	}}, "aggs": map[string]any{
 		"by": map[string]any{
 			"terms": map[string]any{"field": "provider.keyword", "size": 20},
 			"aggs": map[string]any{

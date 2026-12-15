@@ -288,7 +288,10 @@ func aSweepAfterTheMoveWritesNoSecondRow(ctx context.Context, t *testing.T, s *S
 	before := instantsJobsHeld(ctx, t, s)
 	again := oldJobsAndTwin(at)[0]
 	again.Own = movedRun
-	again.Fields = map[string]any{"run_id": movedRun, "duration_seconds": twinDuration}
+	// Read again by 2.12.0, whose actor is a field: the same -migrate -yes
+	// reshaped the table, and PostgreSQL's has no actor column since.
+	delete(again.Tags, "actor")
+	again.Fields = map[string]any{"run_id": movedRun, "duration_seconds": twinDuration, "actor_login": "o"}
 	for name, w := range map[string]sink.Sink{
 		"influxdb":      sink.NewInflux(s.InfluxURL, s.InfluxToken, "", instantsJobsNamespace, 10, 10*time.Second),
 		"postgres":      sink.NewPostgres(cfg.Sinks.Postgres.DSN, 10),

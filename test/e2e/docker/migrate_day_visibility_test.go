@@ -130,7 +130,16 @@ func TestACommitDayStoredUnderBothVisibilitiesIsOneRowAfterMigrateYes(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(file), "DO $ghchronicle_reshape$"); n != 1 {
-		t.Errorf("the SQL file holds %d reshapes after a second -migrate -yes, want the one", n)
+	// The file gets a block for every reshape, since it cannot be asked
+	// whether it holds the table: what the second -migrate -yes must not do
+	// is write this one again.
+	blocks := 0
+	for _, block := range strings.Split(string(file), "DO $ghchronicle_reshape$")[1:] {
+		if strings.Contains(block, `"gh_contribution_day_repo"`) {
+			blocks++
+		}
+	}
+	if blocks != 1 {
+		t.Errorf("the SQL file holds %d reshapes of gh_contribution_day_repo after a second -migrate -yes, want the one", blocks)
 	}
 }

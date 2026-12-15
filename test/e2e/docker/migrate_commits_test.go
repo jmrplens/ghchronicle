@@ -296,7 +296,9 @@ func commitsByAuthor(ctx context.Context, t *testing.T, n *panelsNS) {
 // commits it counts by author.
 func commitsByAuthorIn(ctx context.Context, t *testing.T, n *panelsNS, store string) map[string]float64 {
 	t.Helper()
-	pics := n.drawnPanels(ctx, t, store, []string{"Commits by author"}, "commit", nil)
+	// The repository picked by name: InfluxDB's dashboard has no All value,
+	// and a picker holding nothing is "repo IN ()", which DataFusion refuses.
+	pics := n.drawnPanels(ctx, t, store, []string{"Commits by author"}, "commit", []string{"hello-world"})
 	authors := map[string]float64{}
 	var names, counts []any
 	for _, col := range pics["Commits by author"].Columns {

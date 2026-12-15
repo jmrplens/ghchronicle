@@ -167,6 +167,8 @@ sinks:
     prefix: %s
 every:
   default: 0
+  families:
+    planning: 1m
 state_file: %s
 log:
   level: debug
@@ -201,7 +203,7 @@ func (n *panelsNS) onlyTheMilestonesAside(ctx context.Context, t *testing.T) {
 func (n *panelsNS) wantMilestone(ctx context.Context, t *testing.T, store, when string) {
 	t.Helper()
 	err := WaitUntil(ctx, store+" drawing the milestone", 2*time.Minute, func(ctx context.Context) error {
-		pic := n.drawnPanels(ctx, t, store, []string{"Milestones"}, "milestone", []string{"o/r"})["Milestones"]
+		pic := n.drawnPanels(ctx, t, store, []string{"Milestones"}, "milestone", []string{"r"})["Milestones"]
 		if rows, states := milestoneRows(pic); rows != 1 || !slices.Equal(states, []string{"CLOSED"}) {
 			return fmt.Errorf("%d rows, states %v", rows, states)
 		}

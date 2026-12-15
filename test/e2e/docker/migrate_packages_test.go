@@ -124,6 +124,8 @@ func TestAStartBringsTheContainerVersionsAlong(t *testing.T) {
 	want := []string{
 		digestDeleted + "|0.9.0|", digestLatest + "|1.2.0,latest|2", digestOlder + "|1.1.0|1",
 	}
+	// In packageVersionRows' order, which sorts by digest.
+	slices.Sort(want)
 	for _, store := range []string{"influxdb", "postgres", "elasticsearch"} {
 		if got := packageVersionRows(ctx, t, ns, store); !slices.Equal(got, want) {
 			t.Errorf("%s holds %v after the start, want %v", store, got, want)
@@ -167,8 +169,10 @@ func packageVersionRows(ctx context.Context, t *testing.T, ns *panelsNS, store s
 			out = append(out, r.Digest+"|"+tags+"|"+count)
 		}
 	case "postgres":
-		columns := ns.psql(ctx, t, "SELECT string_agg(column_name, ' ') FROM information_schema.columns "+
-			"WHERE table_schema = 'public' AND table_name = 'gh_package_version'")
+		// Spaced at both ends whatever psql ends its answer with: the last
+		// column came back with the newline, and " tag_count " missed it.
+		columns := strings.Join(strings.Fields(ns.psql(ctx, t, "SELECT string_agg(column_name, ' ') FROM information_schema.columns "+
+			"WHERE table_schema = 'public' AND table_name = 'gh_package_version'")), " ")
 		tags, count := "''", "''"
 		switch {
 		case strings.Contains(" "+columns+" ", " version_tags "):

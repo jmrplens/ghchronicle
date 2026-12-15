@@ -219,7 +219,7 @@ func checkOrgApps(t *testing.T, points []sink.Point) {
 	}
 	for field, want := range map[string]int64{
 		// administration's admin counts as a write, with the two writes.
-		"permissions": 5, "permissions_write": 3, "webhook_events": 2, "suspended": 0, "repositories": 3,
+		"permissions_held": 5, "permissions_write": 3, "webhook_events": 2, "suspended": 0, "repositories": 3,
 		// 2026-08-22T18:27:20Z to the day's 00:00 is 16 days and some hours;
 		// 2026-09-01T09:00Z is 6 days and some.
 		"age_days": 16, "days_since_update": 6,

@@ -13266,7 +13266,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT secret_name AS \"Secret\", time AS \"Raised\", repo AS \"Repository\", validity AS \"Validity\", CAST(publicly_leaked AS INT) AS \"Public\", CAST(push_protection_bypassed AS INT) AS \"Bypassed\", resolution AS \"Resolution\", url AS \"Link\" FROM gh_secret_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND CASE WHEN alert_state = 'open' THEN true ELSE $__timeFilter(time) END ORDER BY CASE WHEN alert_state = 'open' THEN 0 ELSE 1 END, time DESC, full_name, number LIMIT 50",
+              "rawSql": "SELECT secret_name AS \"Secret\", time AS \"Raised\", repo AS \"Repository\", validity AS \"Validity\", CAST(publicly_leaked AS INT) AS \"Public\", CAST(push_protection_bypassed AS INT) AS \"Bypassed\", resolution AS \"Resolution\", url AS \"Link\" FROM (SELECT * FROM gh_secret_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND alert_state = 'open' UNION ALL SELECT * FROM gh_secret_scanning_alert_item WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND alert_state \u003c\u003e 'open') a ORDER BY CASE WHEN alert_state = 'open' THEN 0 ELSE 1 END, time DESC, full_name, number LIMIT 50",
               "refId": "A"
             }
           ],
@@ -16371,7 +16371,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT app AS \"App\", permissions_write AS \"Can write\", permissions AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, org",
+              "rawSql": "SELECT app AS \"App\", permissions_write AS \"Can write\", permissions_held AS \"Permissions\", webhook_events AS \"Events\", selection AS \"Selection\", repositories AS \"Repositories\", suspended AS \"Suspended\", org AS \"Organization\", age_days AS \"Age\", days_since_update AS \"Last changed\", url AS \"Link\" FROM (SELECT *, MAX(time) OVER (PARTITION BY org) AS newest FROM gh_org_app WHERE $__timeFilter(time)) x JOIN (SELECT org AS read_org, MAX(time) AS read_at FROM gh_org WHERE $__timeFilter(time) GROUP BY org) r ON r.read_org = x.org WHERE x.time = x.newest AND r.read_at \u003c x.newest + INTERVAL '24 hours' ORDER BY 2 DESC, 1, org",
               "refId": "A"
             }
           ],
