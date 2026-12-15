@@ -183,8 +183,12 @@ func servedProblem(err error, chain []*x509.Certificate, now time.Time) string {
 		dns      *net.DNSError
 		netErr   net.Error
 		proxy    *httpx.ProxyRefusedError
+		away     *httpx.ProxyUnreachableError
 	)
 	switch {
+	case errors.As(err, &away):
+		// Whatever the proxy answered, the site was never reached.
+		return "proxy unreachable"
 	case errors.As(err, &unknown):
 		return "unknown authority"
 	case errors.As(err, &hostname):

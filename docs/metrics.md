@@ -2170,13 +2170,20 @@ since 2026-10-14. So since 2.12.0 the inventory family also shakes hands with
 each site's host on 443, once a pass per host, with no request after the
 handshake and no token, and writes what the host served. The handshake goes
 the way a browser on the same machine would: straight to the host, or through
-a CONNECT tunnel of the proxy `HTTPS_PROXY` names for it, honoring `NO_PROXY`,
-as the API's requests do. `served_valid` is whether that certificate verifies
-for the host against the system's roots, as a browser would; `served_error` is
-why not, in a few fixed words (`unknown authority`, `expired`, `not valid yet`,
-`not valid for this host`, `invalid certificate`, `connection refused`, `no
-such host`, `timed out`, `proxy refused`, `handshake failed`), and a host that
-does not answer is written so on the row and fails nothing. `served_issuer` is the issuing organization, `served_issuer_cn` the
+a tunnel of the proxy `HTTPS_PROXY` names for it, honoring `NO_PROXY`, as the
+API's requests do, a CONNECT of an `http://` or `https://` proxy and a SOCKS5
+CONNECT of a `socks5://` or `socks5h://` one, which is handed the host's name
+to resolve. A proxy that inspects TLS, presenting a certificate of its own
+under a root the machine trusts, is what a browser there is served too, so it
+is what is read: `served_by_github` is then false, and a `cert_state` GitHub no
+longer renews from reads as the proxy's doing. `served_valid` is whether that
+certificate verifies for the host against the system's roots, as a browser
+would; `served_error` is why not, in a few fixed words (`unknown authority`,
+`expired`, `not valid yet`, `not valid for this host`, `invalid certificate`,
+`connection refused`, `no such host`, `timed out`, `proxy refused`, `proxy
+unreachable`, `handshake failed`), the last but one where the proxy itself
+could not be reached, which says nothing of the site, and a host that does not
+answer is written so on the row and fails nothing. `served_issuer` is the issuing organization, `served_issuer_cn` the
 issuer's common name, `served_domains` the names the certificate covers and
 `served_days_left` its days left, counted as `cert_days_left` is.
 `served_by_github` says whether it is GitHub's own, expiring on the day GitHub

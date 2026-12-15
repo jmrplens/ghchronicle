@@ -240,10 +240,13 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   `bad_authz` above is the account site's domain behind Cloudflare. So the
   inventory family shakes hands with each site's host, once a pass per host,
   with no request after it and no token, straight or through the proxy
-  `HTTPS_PROXY` names as the API's requests go, and writes on `gh_pages` what
-  the host served: `served_valid` (verified for the host against the system's
-  roots), `served_error`, `served_issuer`, `served_issuer_cn`,
-  `served_domains`, `served_days_left` and `served_by_github`. A host that does
+  `HTTPS_PROXY` names as the API's requests go (a CONNECT of an HTTP or HTTPS
+  proxy, a SOCKS5 CONNECT of a SOCKS5 one; a proxy that cannot be reached is
+  written as `proxy unreachable`, not as every host failing), and writes on
+  `gh_pages` what the host served: `served_valid` (verified for the host
+  against the system's roots), `served_error`, `served_issuer`,
+  `served_issuer_cn`, `served_domains`, `served_days_left` and
+  `served_by_github`. A host that does
   not answer is written so and fails nothing. Pages sites puts every fault
   first, under a Status that flags one only when what visitors get is refused,
   has fewer than 14 days left, or is GitHub's own certificate in a state GitHub

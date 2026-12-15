@@ -51,7 +51,11 @@ internal/run        the sweep scheduler, its state file, the cache file that
                     backfill resumable
 internal/grafana    the little Grafana client, and the panel run both the
                     dashboard checker and the containerised suite use
-internal/httpx      a connection pool per client, never http.DefaultTransport's
+internal/httpx      a connection pool per client, never http.DefaultTransport's,
+                    and Handshake, the Pages certificate's own connection,
+                    which never carries a token and goes straight or through
+                    a CONNECT or SOCKS5 tunnel of the proxy the environment
+                    names, as the API's requests do
 internal/teardown   what -uninstall drops from each store, what a migration
                     asks it and sets aside there, found by asking the store,
                     the Movers that move runs and jobs to their own instants,

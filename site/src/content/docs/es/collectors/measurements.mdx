@@ -1923,14 +1923,22 @@ detrás de Cloudflare desde el 2026-10-14. Así que desde 2.12.0 la familia
 inventory también hace un handshake con el host de cada sitio en el 443, una
 vez por pasada y host, sin ninguna petición después del handshake y sin token,
 y escribe lo que sirvió el host. El handshake va por donde iría un navegador en
-la misma máquina: directo al host, o por un túnel CONNECT del proxy que
-`HTTPS_PROXY` nombre para él, respetando `NO_PROXY`, como van las peticiones a
-la API. `served_valid` dice si ese certificado se verifica para el host contra
-las raíces del sistema, como lo haría un navegador; `served_error` dice por qué
-no, en unas pocas palabras fijas (`unknown authority`, `expired`, `not valid
-yet`, `not valid for this host`, `invalid certificate`, `connection refused`,
-`no such host`, `timed out`, `proxy refused`, `handshake failed`), y un host
-que no responde queda así escrito en la fila y no hace fallar nada. `served_issuer` es la organización emisora,
+la misma máquina: directo al host, o por un túnel del proxy que `HTTPS_PROXY`
+nombre para él, respetando `NO_PROXY`, como van las peticiones a la API, un
+CONNECT de un proxy `http://` o `https://` y un CONNECT de SOCKS5 de uno
+`socks5://` o `socks5h://`, al que se le pasa el nombre del host para que lo
+resuelva. Un proxy que inspecciona TLS, presentando un certificado propio bajo
+una raíz en la que la máquina confía, es lo que recibe también un navegador
+allí, así que es lo que se lee: `served_by_github` es entonces falso, y un
+`cert_state` desde el que GitHub ya no renueva se lee como cosa del proxy.
+`served_valid` dice si ese certificado se verifica para el host contra las
+raíces del sistema, como lo haría un navegador; `served_error` dice por qué no,
+en unas pocas palabras fijas (`unknown authority`, `expired`, `not valid yet`,
+`not valid for this host`, `invalid certificate`, `connection refused`, `no
+such host`, `timed out`, `proxy refused`, `proxy unreachable`, `handshake
+failed`), la penúltima cuando no se pudo llegar al propio proxy, lo que no dice
+nada del sitio, y un host que no responde queda así escrito en la fila y no
+hace fallar nada. `served_issuer` es la organización emisora,
 `served_issuer_cn` el nombre común del emisor, `served_domains` los nombres que
 cubre el certificado y `served_days_left` los días que le quedan, contados como
 `cert_days_left`. `served_by_github` dice si es el propio de GitHub, que caduca

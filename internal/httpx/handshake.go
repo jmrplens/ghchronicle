@@ -22,10 +22,13 @@ import (
 // The connection is its own, as every client of this program's is, and never
 // carries a token, which is the API's alone. It goes the way a browser on the
 // same machine would: straight to the host, or, where proxy names one, through
-// a CONNECT tunnel of that proxy, the way the API client goes through the
-// proxy the environment names (ProxyFor). On a network whose only way out is
-// a proxy, a direct dial reached no site, and every site was written as one
-// whose host did not answer.
+// a tunnel of that proxy, a CONNECT of an http:// or https:// proxy and a
+// SOCKS5 CONNECT of a socks5:// or socks5h:// one, the schemes the API
+// client's transport takes from the environment (ProxyFor). On a network
+// whose only way out is a proxy, a direct dial reached no site, and every site
+// was written as one whose host did not answer. A proxy that cannot be reached
+// is a *ProxyUnreachableError, so that it is not read as every site's host
+// refusing or not answering.
 //
 // The certificate is verified as a browser would, for serverName against
 // roots (nil is the system's) at the instant at hands it, so a verdict is
@@ -68,6 +71,23 @@ type ProxyRefusedError struct{ Reason string }
 
 func (e *ProxyRefusedError) Error() string { return "the proxy refused the tunnel: " + e.Reason }
 
+// ProxyUnreachableError is a proxy the handshake could not reach, or, for an
+// https:// one, could not shake hands with: nothing was asked of any site, so
+// it says nothing about one.
+//
+// It does not unwrap to what failed, on purpose: the certificate an https://
+// proxy presented and a machine does not trust would otherwise be read as the
+// site's, its issuer and its fault written on the site's row.
+type ProxyUnreachableError struct{ Err error }
+
+func (e *ProxyUnreachableError) Error() string {
+	return "the proxy could not be reached: " + e.Err.Error()
+}
+
+// proxyPorts is the port each scheme a tunnel is asked of listens on when its
+// address names none, as the API client's transport assumes.
+var proxyPorts = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}
+
 // reach is a connection that leads to address: dialed, or tunneled through
 // proxy.
 func reach(ctx context.Context, proxy *url.URL, address string) (net.Conn, error) {
@@ -75,30 +95,32 @@ func reach(ctx context.Context, proxy *url.URL, address string) (net.Conn, error
 	if proxy == nil {
 		return dialer.DialContext(ctx, "tcp", address)
 	}
-	port := proxy.Port()
-	switch {
-	case proxy.Scheme != "http" && proxy.Scheme != "https":
-		// A SOCKS proxy is not a CONNECT, and dialing around it would be the
+	port, known := proxyPorts[proxy.Scheme]
+	if !known {
+		// Dialing around a proxy this tunnel cannot speak would be the
 		// direct route the environment says is not there.
 		return nil, &ProxyRefusedError{Reason: "scheme " + proxy.Scheme + " is not one a tunnel is asked of"}
-	case port == "" && proxy.Scheme == "https":
-		port = "443"
-	case port == "":
-		port = "80"
+	}
+	if proxy.Port() != "" {
+		port = proxy.Port()
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(proxy.Hostname(), port))
 	if err != nil {
-		return nil, err
+		return nil, &ProxyUnreachableError{Err: err}
 	}
 	if proxy.Scheme == "https" {
 		toProxy := tls.Client(conn, &tls.Config{ServerName: proxy.Hostname(), MinVersion: tls.VersionTLS12})
 		if refused := toProxy.HandshakeContext(ctx); refused != nil {
 			_ = conn.Close()
-			return nil, refused
+			return nil, &ProxyUnreachableError{Err: refused}
 		}
 		conn = toProxy
 	}
-	if refused := connect(ctx, conn, proxy, address); refused != nil {
+	ask := connect
+	if proxy.Scheme == "socks5" || proxy.Scheme == "socks5h" {
+		ask = socksConnect
+	}
+	if refused := ask(ctx, conn, proxy, address); refused != nil {
 		_ = conn.Close()
 		return nil, refused
 	}

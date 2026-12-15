@@ -17,11 +17,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jmrplens/ghchronicle/v2/internal/httpx"
 	"github.com/jmrplens/ghchronicle/v2/internal/sink"
 )
 
@@ -366,29 +371,49 @@ func TestNoServedReaderAsksNoHost(t *testing.T) {
 type connectProxy struct {
 	addr   string
 	status int
-	mu     sync.Mutex
-	asked  []string
-	auth   []string
+	// to is where the tunnel leads whatever host it was asked for, empty
+	// for that host: a name no resolver here knows reaches a test's site.
+	to    string
+	mu    sync.Mutex
+	asked []string
+	auth  []string
 }
 
-func newConnectProxy(t *testing.T, status int) *connectProxy {
+func newConnectProxy(t *testing.T, status int, to string) *connectProxy {
+	t.Helper()
+	p := &connectProxy{status: status, to: to}
+	p.addr = listen(t, p.serve)
+	return p
+}
+
+// listen serves each connection to a new address of the loopback with serve,
+// and is that address.
+func listen(t *testing.T, serve func(net.Conn)) string {
 	t.Helper()
 	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	p := &connectProxy{addr: l.Addr().String(), status: status}
 	go func() {
 		for {
 			conn, acceptErr := l.Accept()
 			if acceptErr != nil {
 				return
 			}
-			go p.serve(conn)
+			go serve(conn)
 		}
 	}()
-	return p
+	return l.Addr().String()
+}
+
+// tunnel carries bytes both ways between conn and target until either side
+// stops.
+func tunnel(conn, target net.Conn) {
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(target, conn); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(conn, target); done <- struct{}{} }()
+	<-done
 }
 
 func (p *connectProxy) serve(conn net.Conn) {
@@ -405,17 +430,18 @@ func (p *connectProxy) serve(conn net.Conn) {
 		_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d Refused\r\nContent-Length: 0\r\n\r\n", p.status)
 		return
 	}
-	target, err := (&net.Dialer{}).Dial("tcp", req.Host)
+	to := req.Host
+	if p.to != "" {
+		to = p.to
+	}
+	target, err := (&net.Dialer{}).Dial("tcp", to)
 	if err != nil {
 		_, _ = io.WriteString(conn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
 		return
 	}
 	defer func() { _ = target.Close() }()
 	_, _ = io.WriteString(conn, "HTTP/1.1 200 Connection established\r\n\r\n")
-	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(target, conn); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(conn, target); done <- struct{}{} }()
-	<-done
+	tunnel(conn, target)
 }
 
 func (p *connectProxy) requests() ([]string, []string) {
@@ -432,7 +458,7 @@ func TestServedHandshakeGoesThroughTheProxy(t *testing.T) {
 	t.Parallel()
 	ca := newTestCA(t)
 	site := newSiteServer(t, leaf(t, &ca, []string{"localhost"}, servedFrom, servedUntil))
-	proxy := newConnectProxy(t, http.StatusOK)
+	proxy := newConnectProxy(t, http.StatusOK, "")
 	address := "localhost:" + site.port()
 	var named []string
 	served := &ServedSites{Roots: ca.pool, Proxy: func(a string) (*url.URL, error) {
@@ -463,7 +489,7 @@ func TestServedHandshakeGoesThroughTheProxy(t *testing.T) {
 // and nothing fails.
 func TestServedProxyThatRefuses(t *testing.T) {
 	t.Parallel()
-	proxy := newConnectProxy(t, http.StatusProxyAuthRequired)
+	proxy := newConnectProxy(t, http.StatusProxyAuthRequired, "")
 	served := &ServedSites{Proxy: func(string) (*url.URL, error) {
 		return &url.URL{Scheme: "http", Host: proxy.addr}, nil
 	}}
@@ -473,5 +499,246 @@ func TestServedProxyThatRefuses(t *testing.T) {
 	}
 	if asked, _ := proxy.requests(); len(asked) != 1 || asked[0] != "CONNECT docs.example.com:443" {
 		t.Errorf("the proxy was asked %q, want a CONNECT to the site's host on 443", asked)
+	}
+}
+
+// socksProxy is a SOCKS5 proxy that asks for user and password when user is
+// not empty, opens the tunnel to to, or answers reply instead when it is not
+// 0, and keeps what each request asked and each login it was handed.
+type socksProxy struct {
+	addr           string
+	user, password string
+	reply          byte
+	to             string
+	mu             sync.Mutex
+	asked          []string
+	logins         []string
+}
+
+func newSocksProxy(t *testing.T, user, password string, reply byte, to string) *socksProxy {
+	t.Helper()
+	p := &socksProxy{user: user, password: password, reply: reply, to: to}
+	p.addr = listen(t, p.serve)
+	return p
+}
+
+// field reads one length-prefixed field of a SOCKS5 message.
+func field(conn net.Conn) (string, error) {
+	var n [1]byte
+	if _, err := io.ReadFull(conn, n[:]); err != nil {
+		return "", err
+	}
+	b := make([]byte, n[0])
+	_, err := io.ReadFull(conn, b)
+	return string(b), err
+}
+
+func (p *socksProxy) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	var hello [1]byte
+	if _, err := io.ReadFull(conn, hello[:]); err != nil || hello[0] != 5 {
+		return
+	}
+	methods, err := field(conn)
+	if err != nil {
+		return
+	}
+	method := byte(0)
+	if p.user != "" {
+		method = 2
+		if !strings.ContainsRune(methods, 2) {
+			_, _ = conn.Write([]byte{5, 0xff})
+			return
+		}
+	}
+	_, _ = conn.Write([]byte{5, method})
+	if method == 2 {
+		var version [1]byte
+		if _, err = io.ReadFull(conn, version[:]); err != nil {
+			return
+		}
+		name, nameErr := field(conn)
+		password, passwordErr := field(conn)
+		if nameErr != nil || passwordErr != nil {
+			return
+		}
+		p.mu.Lock()
+		p.logins = append(p.logins, name+":"+password)
+		p.mu.Unlock()
+		if name != p.user || password != p.password {
+			_, _ = conn.Write([]byte{1, 1})
+			return
+		}
+		_, _ = conn.Write([]byte{1, 0})
+	}
+	var req [4]byte
+	if _, err = io.ReadFull(conn, req[:]); err != nil {
+		return
+	}
+	var host string
+	switch req[3] {
+	case 3:
+		if host, err = field(conn); err != nil {
+			return
+		}
+	case 1, 4:
+		ip := make([]byte, map[byte]int{1: 4, 4: 16}[req[3]])
+		if _, err = io.ReadFull(conn, ip); err != nil {
+			return
+		}
+		host = net.IP(ip).String()
+	}
+	var port [2]byte
+	if _, err = io.ReadFull(conn, port[:]); err != nil {
+		return
+	}
+	p.mu.Lock()
+	p.asked = append(p.asked, fmt.Sprintf("%d %s", req[1],
+		net.JoinHostPort(host, strconv.Itoa(int(port[0])<<8|int(port[1])))))
+	p.mu.Unlock()
+	if p.reply != 0 {
+		_, _ = conn.Write([]byte{5, p.reply, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	target, err := (&net.Dialer{}).Dial("tcp", p.to)
+	if err != nil {
+		_, _ = conn.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	defer func() { _ = target.Close() }()
+	// The address it bound, by name, which the reader has to read past.
+	_, _ = conn.Write(append(append([]byte{5, 0, 0, 3, 13}, "bound.example"...), 0x04, 0x38))
+	tunnel(conn, target)
+}
+
+func (p *socksProxy) requests() ([]string, []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.asked...), append([]string(nil), p.logins...)
+}
+
+// TestServedHandshakeGoesThroughASocksProxy is the same network with a SOCKS5
+// proxy, which the API client's transport takes from HTTPS_PROXY too: the
+// tunnel is asked of it by the site's name, which only the proxy may resolve,
+// with the credentials its address carries.
+func TestServedHandshakeGoesThroughASocksProxy(t *testing.T) {
+	t.Parallel()
+	ca := newTestCA(t)
+	site := newSiteServer(t, leaf(t, &ca, []string{"site.example"}, servedFrom, servedUntil))
+	for _, scheme := range []string{"socks5", "socks5h"} {
+		proxy := newSocksProxy(t, "me", "secret", 0, site.srv.Listener.Addr().String())
+		served := &ServedSites{Roots: ca.pool, Proxy: func(string) (*url.URL, error) {
+			return &url.URL{Scheme: scheme, Host: proxy.addr, User: url.UserPassword("me", "secret")}, nil
+		}}
+		address := "site.example:" + site.port()
+		p := servedRow(t, served, "https://"+address+"/", "")
+		if p.Fields["served_valid"] != true || fieldInt(t, p, "served_days_left") != servedDaysLeft {
+			t.Errorf("%s: a site reached through the proxy wrote %v", scheme, p.Fields)
+		}
+		asked, logins := proxy.requests()
+		if len(asked) != 1 || asked[0] != "1 "+address {
+			t.Errorf("%s: the proxy was asked %q, want one CONNECT to %s by name", scheme, asked, address)
+		}
+		if len(logins) != 1 || logins[0] != "me:secret" {
+			t.Errorf("%s: the proxy was handed %q, want the credentials its address carries", scheme, logins)
+		}
+	}
+	if got := site.asked(); len(got) != 2 || got[0] != "site.example" || got[1] != "site.example" {
+		t.Errorf("the handshakes through the tunnels presented %q, want the site's host", got)
+	}
+}
+
+// TestServedSocksProxyThatRefuses is a SOCKS5 proxy that will not open the
+// tunnel, for the site or for the credentials it was handed: proxy refused, as
+// for an HTTP proxy.
+func TestServedSocksProxyThatRefuses(t *testing.T) {
+	t.Parallel()
+	for name, proxy := range map[string]*socksProxy{
+		"refused":     newSocksProxy(t, "", "", 5, ""),
+		"credentials": newSocksProxy(t, "me", "secret", 0, ""),
+		"no login":    newSocksProxy(t, "me", "secret", 0, ""),
+	} {
+		user := url.UserPassword("me", "wrong")
+		if name != "credentials" {
+			user = nil
+		}
+		served := &ServedSites{Proxy: func(string) (*url.URL, error) {
+			return &url.URL{Scheme: "socks5", Host: proxy.addr, User: user}, nil
+		}}
+		p := servedRow(t, served, "https://docs.example.com/", "")
+		if p.Fields["served_valid"] != false || p.Fields["served_error"] != "proxy refused" {
+			t.Errorf("%s: a SOCKS5 proxy that refused wrote %v", name, p.Fields)
+		}
+	}
+}
+
+// TestServedProxyThatCannotBeReached is a proxy that is not there: the
+// network's refusal is the proxy's, and the site is written as proxy
+// unreachable, not as a host that refused, since nothing reached it.
+func TestServedProxyThatCannotBeReached(t *testing.T) {
+	t.Parallel()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := l.Addr().String()
+	_ = l.Close()
+	// An https:// proxy whose certificate the machine does not trust is not
+	// reached either, and what it presented is not the site's.
+	untrusted := newSiteServer(t, leaf(t, nil, []string{"127.0.0.1"}, servedFrom, servedUntil))
+	for scheme, at := range map[string]string{
+		"http": gone, "https": gone, "socks5": gone,
+		"https untrusted": untrusted.srv.Listener.Addr().String(),
+	} {
+		served := &ServedSites{Proxy: func(string) (*url.URL, error) {
+			return &url.URL{Scheme: strings.Fields(scheme)[0], Host: at}, nil
+		}}
+		p := servedRow(t, served, "https://docs.example.com/", "")
+		if p.Fields["served_valid"] != false || p.Fields["served_error"] != "proxy unreachable" ||
+			hasField(p, "served_issuer") {
+			t.Errorf("%s: a proxy that could not be reached wrote %v", scheme, p.Fields)
+		}
+	}
+}
+
+// servedChild says the test is the process TestServedSitesAskTheEnvironment
+// started, with an environment of its own.
+const servedChild = "GHC_TEST_SERVED_CHILD"
+
+// TestServedSitesAskTheEnvironment: a reader given no Proxy goes through the
+// one HTTPS_PROXY names, honoring NO_PROXY. net/http reads the environment
+// once per process, at its first request, and the fixtures of other tests
+// have made one by now, so the test runs again in a process of its own,
+// which sets the environment before anything asks.
+func TestServedSitesAskTheEnvironment(t *testing.T) {
+	if os.Getenv(servedChild) == "" {
+		t.Parallel()
+		cmd := exec.CommandContext(t.Context(), os.Args[0], //nolint:gosec // this test's own binary
+			"-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), servedChild+"=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()) {
+			t.Fatalf("the test in a process of its own: %v\n%s", err, out)
+		}
+		return
+	}
+	ca := newTestCA(t)
+	site := newSiteServer(t, leaf(t, &ca, []string{"site.example"}, servedFrom, servedUntil))
+	proxy := newConnectProxy(t, http.StatusOK, site.srv.Listener.Addr().String())
+	for _, name := range []string{"HTTP_PROXY", "http_proxy", "https_proxy", "no_proxy"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("HTTPS_PROXY", "http://"+proxy.addr)
+	t.Setenv("NO_PROXY", "direct.example")
+	address := "site.example:" + site.port()
+	p := servedRow(t, &ServedSites{Roots: ca.pool}, "https://"+address+"/", "")
+	if p.Fields["served_valid"] != true {
+		t.Errorf("a site behind the proxy the environment names wrote %v", p.Fields)
+	}
+	if asked, _ := proxy.requests(); len(asked) != 1 || asked[0] != "CONNECT "+address {
+		t.Errorf("the proxy the environment names was asked %q, want one CONNECT to %s", asked, address)
+	}
+	if through, err := httpx.ProxyFor("direct.example:443"); err != nil || through != nil {
+		t.Errorf("a host NO_PROXY names goes through %v (%v), want straight", through, err)
 	}
 }
