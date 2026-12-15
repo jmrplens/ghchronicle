@@ -477,6 +477,28 @@ func pgDeploymentsRead(s string) string {
 	return pgDeployments.Replace(s)
 }
 
+// pgPagesServed is each served_ column as pgPagesRead reads it, through
+// to_jsonb of the row, NULL where the table has no such column, under its own
+// name so the outer query reads it as it does in InfluxDB.
+var pgPagesServed = strings.Join([]string{
+	"CAST(to_jsonb(gh_pages) ->> 'served_valid' AS BOOLEAN) AS served_valid",
+	"(to_jsonb(gh_pages) ->> 'served_error') AS served_error",
+	"(to_jsonb(gh_pages) ->> 'served_issuer') AS served_issuer",
+	"CAST(to_jsonb(gh_pages) ->> 'served_days_left' AS BIGINT) AS served_days_left",
+	"CAST(to_jsonb(gh_pages) ->> 'served_by_github' AS BOOLEAN) AS served_by_github",
+}, ", ")
+
+// pgPagesRead reads gh_pages as pagesRead does, for PostgreSQL: the table
+// itself, and the served_ columns where the inner query lists them
+// (pagesServed). Only the query that reads pagesRead is touched.
+func pgPagesRead(s string) string {
+	read := pagesRead + " AS gh_pages"
+	if !strings.Contains(s, read) {
+		return s
+	}
+	return strings.NewReplacer(read, "gh_pages", pagesServed, pgPagesServed).Replace(s)
+}
+
 // pgStatus is a row's status as issuesRead names it.
 var pgStatus = regexp.MustCompile(`\b(\w+)\.status\b`)
 
@@ -501,7 +523,7 @@ func pgIssuesRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgDeploymentsRead(pgForksRead(pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q)))))))
+	s := pgPagesRead(pgDeploymentsRead(pgForksRead(pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q))))))))
 	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".

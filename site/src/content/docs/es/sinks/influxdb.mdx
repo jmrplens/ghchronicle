@@ -176,6 +176,21 @@ paneles](/ghchronicle/es/dashboards/panels/) dice cuáles. El destino en sí, y
 lo que hace una migración, funcionan desde 3.0.0, como dice la sección
 siguiente.
 
+Un panel sobre una tabla que la base de datos no tiene se rechaza entero, y una
+tabla existe en InfluxDB 3 cuando se escribe una fila suya. Así que cada
+arranque del servicio, de un `-once` o de un backfill crea cada tabla que le
+falta a la base de datos mediante `/api/v3/configure/table`, con sus tags y sus
+campos con el tipo que tendrán sus filas, y un panel sobre una medida que nada
+ha escrito todavía, una que añade una versión nueva o una de una familia que la
+configuración deja apagada, responde vacío hasta que llegan filas. Tras
+actualizar a 2.12.0 esos paneles estuvieron en rojo hasta la primera pasada de
+cada familia, hasta tres horas en producción. Una tabla que existe no se toca
+nunca, `-migrate -yes` no crea ninguna, un token que no puede crear tablas deja
+un aviso en el log, y a InfluxDB 2, que no tiene esa API, no se le pregunta
+nada más. Tampoco se crea una medida que este destino excluye, porque nunca
+llega una fila suya, así que un panel sobre ella sigue rechazado; ningún panel
+lee `gh_job_log`, la única excluida por defecto.
+
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'
 ```

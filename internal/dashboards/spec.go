@@ -825,6 +825,9 @@ func materialize(id *ids, p *Panel, storeName string, ds, logs any, y0 int) map[
 	// Every kind takes the shared overrides and the store's own: a stat of
 	// several values names them through overrides as much as a table does.
 	opts["overrides"] = namingFirst(append(append([]any{}, p.Overrides...), st.Overrides...))
+	if p.Kind == "table" {
+		opts["overrides"] = leaveOneFree(hideLinkedFrom(optList(opts, "overrides")), columnsDrawn(st))
+	}
 
 	// Every kind is placed and identified the same way, so the arguments are
 	// built once and the switch chooses nothing but the builder.
@@ -1173,4 +1176,110 @@ func Count() int {
 		n += len(sec.Build(b))
 	}
 	return n
+}
+
+// columnsDrawn is every column a store's table draws: what its statement
+// selects, or, where transformations shape the table, what they name and do
+// not exclude.
+func columnsDrawn(st *store) []string {
+	var cols []string
+	if len(st.TF) == 0 {
+		cols = selectedColumns(st.Q)
+	} else {
+		named := namesGiven(st.TF)
+		for _, raw := range st.TF {
+			t, _ := raw.(map[string]any)
+			options, _ := t["options"].(map[string]any)
+			exclude, _ := options["excludeByName"].(map[string]any)
+			for name, gone := range exclude {
+				if gone == true {
+					delete(named, name)
+				}
+			}
+		}
+		cols = slices.Sorted(maps.Keys(named))
+	}
+	return cols
+}
+
+// leaveOneFree frees the widest column of a table whose every drawn column
+// has a width of its own, so that one takes what the others leave. A width
+// is set for the columns the SQL stores draw, and a store that draws fewer
+// can be left with nothing but fixed ones: "Gists" in Prometheus and
+// Elasticsearch fixed 634 pixels in a table of 556, and Graphite's "Top
+// paths" drew two columns in 1,526 (2.12.0 review). The overrides are copied,
+// since one list is handed to every store's panel.
+func leaveOneFree(overrides []any, drawn []string) []any {
+	widest := widestIfAllFixed(overrides, drawn)
+	if widest == "" {
+		return overrides
+	}
+	out := make([]any, 0, len(overrides))
+	for _, raw := range overrides {
+		o, _ := raw.(map[string]any)
+		if overrideName(o) != widest || propertyOf(o, panelWidthField) == nil {
+			out = append(out, raw)
+			continue
+		}
+		props, _ := o["properties"].([]any)
+		kept := slices.DeleteFunc(slices.Clone(props), func(raw any) bool {
+			prop, _ := raw.(map[string]any)
+			return prop["id"] == panelWidthField
+		})
+		if len(kept) > 0 {
+			out = append(out, map[string]any{"matcher": o["matcher"], "properties": kept})
+		}
+	}
+	return out
+}
+
+// widestIfAllFixed is the widest of the columns drawn that are not hidden,
+// when every one of them has a width, and "" when one has none.
+func widestIfAllFixed(overrides []any, drawn []string) string {
+	widths := map[string]int{}
+	hidden := map[string]bool{}
+	for _, raw := range overrides {
+		o, _ := raw.(map[string]any)
+		if w, ok := propertyOf(o, panelWidthField).(int); ok {
+			widths[overrideName(o)] = w
+		}
+		if hiddenColumn(o) {
+			hidden[overrideName(o)] = true
+		}
+	}
+	widest := ""
+	for _, c := range drawn {
+		w, fixed := widths[c]
+		switch {
+		case hidden[c]:
+		case !fixed:
+			return ""
+		case widest == "" || w > widths[widest]:
+			widest = c
+		}
+	}
+	return widest
+}
+
+// overrideName is the column a byName override matches, or "".
+func overrideName(o map[string]any) string {
+	matcher, _ := o["matcher"].(map[string]any)
+	if matcher["id"] != "byName" {
+		return ""
+	}
+	name, _ := matcher["options"].(string)
+	return name
+}
+
+// propertyOf is the value an override gives a property, the last it gives,
+// as Grafana applies them, or nil.
+func propertyOf(o map[string]any, id string) any {
+	var v any
+	props, _ := o["properties"].([]any)
+	for _, raw := range props {
+		if prop, _ := raw.(map[string]any); prop["id"] == id {
+			v = prop["value"]
+		}
+	}
+	return v
 }

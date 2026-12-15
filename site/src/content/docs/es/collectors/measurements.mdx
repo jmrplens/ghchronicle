@@ -1888,7 +1888,7 @@ adivinarla, así que buena parte de las filas no llevan enlace.
 | `gh_policy_file`          | fechado, cuando la ruta cambió por última vez        | `file` (dependabot, codeowners, security, funding)                          | `present`, `bytes`, `changes`, `path`, `blocks`, `ecosystems`, `url`                                                                                                                                                                                                                                                                                                                                                                                              |
 | `gh_dependabot_ecosystem` | fechado, cuando dependabot.yml cambió por última vez | `ecosystem`, `interval`                                                     | `blocks`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_environment`          | diario                                               | `environment`                                                               | `environments`, `days_since_change`, `age_days`, `protection_rules`, `has_branch_policy`, `protected_branches`, `custom_branch_policies`, `can_admins_bypass`, `url`                                                                                                                                                                                                                                                                                              |
-| `gh_pages`                | diario                                               |                                                                             | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `url`                                                                                                                                                                                                                                                                                                          |
+| `gh_pages`                | diario                                               |                                                                             | `pages`, `domain`, `build_type`, `status`, `cname`, `https_enforced`, `public`, `protected_domain`, `cert_state`, `cert_domain`, `cert_days_left`, `served_valid`, `served_error`, `served_issuer`, `served_issuer_cn`, `served_domains`, `served_days_left`, `served_by_github`, `url`                                                                                                                                                                           |
 | `gh_deploy_key`           | diario                                               | `key`, `read_only`                                                          | `keys`, `days_since_use`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gh_repo_policy`          | ahora                                                |                                                                             | `security_policy`, `forking_allowed`, `discussions`, `issues`, `wiki`, `sponsorships`, `blank_issues`, `auto_merge`, `delete_branch_on_merge`, `merge_commit`, `rebase_merge`, `squash_merge`, `funding_links`, `issue_templates`, `pull_request_templates`, `branch_protection_rules`, `codeowners`, `codeowners_errors`, `vulnerability_alerts`, `url`                                                                                                          |
 | `gh_repo_total`           | ahora                                                | `visibility`, `archived`, `fork`                                            | `commits`, `stars`, `forks`, `watchers`, `issues`, `issues_open`, `issues_closed`, `pulls`, `pulls_open`, `pulls_merged`, `pulls_closed`, `releases`, `discussions`, `labels`, `milestones`, `branches`, `tags`, `size_kb`, `repo_id`, `age_days`, `days_since_push`, `url`                                                                                                                                                                                       |
@@ -1914,6 +1914,43 @@ sitios que cuelgan de él: el 2026-12-14 el certificado del sitio de la cuenta d
 aquí estaba en `bad_authz`, un estado del que GitHub no renueva, con 29 días por
 delante, y diez sitios de proyecto decían lo mismo. `status` solo se escribe
 cuando GitHub lo envía, que solo hizo con el sitio de la cuenta.
+
+El certificado de GitHub no siempre es el que recibe un visitante. A un sitio
+cuyo dominio se sirve a través de un proxy, como el de Cloudflare, se le sirve
+el certificado del proxy, y GitHub no puede renovar el suyo, porque el reto
+ACME llega al proxy: aquel `bad_authz` era el dominio del sitio de la cuenta,
+detrás de Cloudflare desde el 2026-10-14. Así que desde 2.12.0 la familia
+inventory también hace un handshake con el host de cada sitio en el 443, una
+vez por pasada y host, sin ninguna petición después del handshake y sin token,
+y escribe lo que sirvió el host. El handshake va por donde iría un navegador en
+la misma máquina: directo al host, o por un túnel del proxy que `HTTPS_PROXY`
+nombre para él, respetando `NO_PROXY`, como van las peticiones a la API, un
+CONNECT de un proxy `http://` o `https://` y un CONNECT de SOCKS5 de uno
+`socks5://` o `socks5h://`, al que se le pasa el nombre del host para que lo
+resuelva. Un proxy que inspecciona TLS, presentando un certificado propio bajo
+una raíz en la que la máquina confía, es lo que recibe también un navegador
+allí, así que es lo que se lee: `served_by_github` es entonces falso, y un
+`cert_state` desde el que GitHub ya no renueva se lee como cosa del proxy.
+`served_valid` dice si ese certificado se verifica para el host contra las
+raíces del sistema, como lo haría un navegador; `served_error` dice por qué no,
+en unas pocas palabras fijas (`unknown authority`, `expired`, `not valid yet`,
+`not valid for this host`, `invalid certificate`, `connection refused`, `no
+such host`, `timed out`, `proxy refused`, `proxy unreachable`, `handshake
+failed`), la penúltima cuando no se pudo llegar al propio proxy o este colgó
+antes de abrir el túnel, lo que no dice nada del sitio, y un host que no responde queda así escrito en la fila y no
+hace fallar nada. `served_issuer` es la organización emisora,
+`served_issuer_cn` el nombre común del emisor, `served_domains` los nombres que
+cubre el certificado y `served_days_left` los días que le quedan, contados como
+`cert_days_left`. `served_by_github` dice si es el propio de GitHub, que caduca
+el día que GitHub nombra y cubre todos los dominios que lista, y solo se
+escribe donde GitHub nombra un certificado: donde se cumple, un `cert_state`
+desde el que GitHub ya no renueva es un certificado que reciben los visitantes
+hasta el día en que caduca, y donde no, es cosa del proxy. Medido el 2026-12-15, los doce
+sitios de aquí eran dos hosts, ambos detrás de Cloudflare y ambos servidos con
+el WE1 de Google Trust Services, válido, con 63 y 68 días por delante, mientras
+GitHub nombraba el suyo con 28 (`bad_authz`) y 35 (`approved`); tres sitios
+públicos servidos con el certificado propio de GitHub, jekyllrb.com,
+blog.rust-lang.org y mermaid.js.org, coincidían con él al día.
 
 Un `gh_deployment` se lee con sus estados desde 2.12.0, del más antiguo al más
 reciente, y los estados de un mismo segundo en el orden en que un despliegue

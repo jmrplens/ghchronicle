@@ -13,6 +13,7 @@ package dashboards
 
 import (
 	"maps"
+	"math"
 	"strings"
 )
 
@@ -93,6 +94,21 @@ func optFloat(o Opts, key string, def float64) float64 {
 func optAny(o Opts, key string) (any, bool) {
 	v, ok := o[key]
 	return v, ok
+}
+
+// leadingSorts is the columns a table is sorted by ascending ahead of `sort`:
+// `sort_leading`, one name or a list of them.
+func leadingSorts(o Opts) []string {
+	if s := optString(o, "sort_leading", ""); s != "" {
+		return []string{s}
+	}
+	var out []string
+	for _, v := range optList(o, "sort_leading") {
+		if s, ok := v.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func optList(o Opts, key string) []any {
@@ -306,7 +322,7 @@ func table(a panelArgs, o Opts) map[string]any {
 			"align": "auto", "cellOptions": map[string]any{"type": "auto"}, "filterable": false,
 			"minWidth": tableMinWidth,
 		}},
-		"overrides": hideLinkedFrom(overridesOf(o)),
+		"overrides": roomForHeadings(hideLinkedFrom(overridesOf(o)), o),
 	}
 	footer := any(map[string]any{"show": false, "reducer": []any{"sum"}, "countRows": false})
 	if v, ok := optAny(o, "footer"); ok {
@@ -322,9 +338,10 @@ func table(a panelArgs, o Opts) map[string]any {
 	// where the title promises they are. A store whose frame has no such
 	// column is not left unsorted: measured on Grafana 13.2.1, a sort key
 	// naming a column that is not there is skipped and the next one still
-	// sorts.
+	// sorts. So a list of leading columns names each store's own, where the
+	// stores draw one verdict under different names (Pages sites).
 	sortBy := []any{}
-	if s := optString(o, "sort_leading", ""); s != "" {
+	for _, s := range leadingSorts(o) {
 		sortBy = append(sortBy, map[string]any{"displayName": s, "desc": false})
 	}
 	if s := optString(o, "sort", ""); s != "" {
@@ -577,6 +594,78 @@ func colorOf(name, color string) any {
 	}})
 }
 
+// roomForHeadings widens every column a table gives a width to the width its
+// heading needs, the arrow of a column it is sorted by included. A width is
+// chosen for what the column holds, and the heading is what a reader reads it
+// by: the 2.12.0 review found "Number" drawn as "Numbei", "Delete on merge" as
+// "elete on merge" and "Community profile" as "Community prof", each a width
+// set below its own heading. The overrides are copied, since one list is
+// handed to every store's panel.
+func roomForHeadings(overrides []any, o Opts) []any {
+	sorted := map[string]bool{optString(o, "sort", ""): true}
+	for _, s := range leadingSorts(o) {
+		sorted[s] = true
+	}
+	out := make([]any, len(overrides))
+	for i, raw := range overrides {
+		out[i] = raw
+		ov, _ := raw.(map[string]any)
+		matcher, _ := ov["matcher"].(map[string]any)
+		name, _ := matcher["options"].(string)
+		props, _ := ov["properties"].([]any)
+		if matcher["id"] != "byName" || name == "" {
+			continue
+		}
+		need := headingWidth(name, sorted[name])
+		var widened []any
+		for j, rawProp := range props {
+			prop, _ := rawProp.(map[string]any)
+			if w, ok := prop["value"].(int); ok && prop["id"] == panelWidthField && w < need {
+				if widened == nil {
+					widened = append([]any{}, props...)
+				}
+				widened[j] = map[string]any{"id": panelWidthField, "value": need}
+			}
+		}
+		if widened != nil {
+			out[i] = map[string]any{"matcher": matcher, "properties": widened}
+		}
+	}
+	return out
+}
+
+// headingWidth is what a column's heading needs not to be cut. Grafana 13.3
+// draws a heading in Inter at 14 pixels, weight 500, spaced 0.15 pixels a
+// character, inside six pixels of padding each side, and the arrow of the
+// column a table is sorted by takes twenty more: measured on the capture
+// Grafana of the 2.12.0 review (2026-12-15), whose canvas gave the width of
+// each character below, against what it drew: "Number" cut at 60 pixels,
+// where this asks for 68.
+func headingWidth(name string, sorted bool) int {
+	w := 12.0
+	for _, r := range name {
+		c, ok := interWidths[r]
+		if !ok {
+			c = 9
+		}
+		w += c + 0.15
+	}
+	if sorted {
+		w += 20
+	}
+	return int(math.Ceil(w))
+}
+
+// interWidths is Inter's advance at 14 pixels, weight 500, in pixels.
+var interWidths = map[rune]float64{
+	'0': 9, '1': 6, '2': 9, '3': 9, '4': 10, '5': 8, '6': 9, '7': 9, '8': 9, '9': 9,
+	'a': 9, 'b': 9, 'c': 8, 'd': 9, 'e': 9, 'f': 7, 'g': 9, 'h': 9, 'i': 4, 'j': 4, 'k': 8, 'l': 4, 'm': 12,
+	'n': 9, 'o': 9, 'p': 9, 'q': 9, 'r': 5, 's': 8, 't': 6, 'u': 9, 'v': 8, 'w': 12, 'x': 8, 'y': 8, 'z': 8,
+	'A': 10, 'B': 9, 'C': 10, 'D': 10, 'E': 8, 'F': 8, 'G': 11, 'H': 10, 'I': 4, 'J': 9, 'K': 9, 'L': 8, 'M': 13,
+	'N': 11, 'O': 11, 'P': 9, 'Q': 11, 'R': 9, 'S': 9, 'T': 10, 'U': 10, 'V': 10, 'W': 14, 'X': 10, 'Y': 10,
+	'Z': 9, ' ': 4, '(': 5, ')': 5, '-': 7, '.': 4, ',': 4, '\'': 4, '/': 5, ':': 4, '%': 13,
+}
+
 // dayWidth is the narrowest a column of days may be. Grafana renders the
 // unit as words, "6.43 years" and "3.9 weeks", and at seventy pixels those
 // read ".43 years" and ".9 weeks".
@@ -646,6 +735,15 @@ func unitOf(name, unit string, w int) any {
 		}})
 	}
 	return override(name, props)
+}
+
+// dayCount is a column of a number of days that is a setting rather than a
+// span of time, such as how long an organization keeps its logs: in Grafana's
+// unit of days, 90 read "12.9 weeks" (Organizations: policy, 2.12.0 review),
+// where the setting a reader compares it with is 90 days. The width is the
+// column's own, set beside it.
+func dayCount(name string) any {
+	return override(name, []any{map[string]any{"id": "unit", "value": "suffix: days"}})
 }
 
 // Every link column shares one data link: the cell's own raw value, opened

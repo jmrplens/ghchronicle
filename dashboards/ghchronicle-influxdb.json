@@ -1863,7 +1863,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   }
                 ]
               },
@@ -3899,7 +3899,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -3911,7 +3911,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 85
                   }
                 ]
               },
@@ -3923,7 +3923,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 98
                   }
                 ]
               },
@@ -3962,7 +3962,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 138
                   }
                 ]
               },
@@ -3974,7 +3974,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 55
                   }
                 ]
               },
@@ -3986,7 +3986,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 73
                   }
                 ]
               },
@@ -4002,7 +4002,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 116
                   }
                 ]
               },
@@ -4040,7 +4040,7 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 16,
+            "w": 18,
             "x": 0,
             "y": 169
           },
@@ -4095,8 +4095,8 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 8,
-            "x": 16,
+            "w": 6,
+            "x": 18,
             "y": 169
           },
           "id": 44,
@@ -4443,7 +4443,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -4455,7 +4455,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4467,7 +4467,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 90
                   }
                 ]
               },
@@ -4483,7 +4483,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -4495,7 +4495,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 89
                   }
                 ]
               },
@@ -4507,7 +4507,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 73
                   }
                 ]
               },
@@ -4519,7 +4519,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               },
@@ -4619,7 +4619,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -4631,7 +4631,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4655,7 +4655,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 89
                   }
                 ]
               },
@@ -4667,7 +4667,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 160
+                    "value": 140
                   }
                 ]
               },
@@ -4679,7 +4679,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               },
@@ -4836,18 +4836,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Pull request"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
                   }
                 ]
               },
@@ -5982,7 +5970,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 95
                   }
                 ]
               },
@@ -6332,7 +6320,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 150
+                    "value": 171
                   }
                 ]
               },
@@ -7261,7 +7249,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 135
                   }
                 ]
               }
@@ -7269,7 +7257,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 11,
             "x": 0,
             "y": 295
           },
@@ -7326,7 +7314,7 @@
           "gridPos": {
             "h": 8,
             "w": 6,
-            "x": 12,
+            "x": 11,
             "y": 295
           },
           "id": 73,
@@ -7396,8 +7384,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 6,
-            "x": 18,
+            "w": 7,
+            "x": 17,
             "y": 295
           },
           "id": 74,
@@ -7880,18 +7868,6 @@
                   {
                     "id": "custom.width",
                     "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -8524,24 +8500,12 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Category"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Answered"
                 },
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               },
@@ -8580,7 +8544,31 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 119
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Comments each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 128
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 112
                   }
                 ]
               },
@@ -8628,7 +8616,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               }
@@ -8636,7 +8624,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 344
           },
@@ -8831,8 +8819,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 344
           },
           "id": 85,
@@ -9049,6 +9037,18 @@
               {
                 "matcher": {
                   "id": "byName",
+                  "options": "Accepted answers"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 167
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
                   "options": "Comments"
                 },
                 "properties": [
@@ -9081,7 +9081,19 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
                   }
                 ]
               },
@@ -9101,7 +9113,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 360
           },
@@ -9261,8 +9273,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 360
           },
           "id": 89,
@@ -10068,18 +10080,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Branch"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Default"
                 },
                 "properties": [
@@ -10716,7 +10716,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 426
           },
@@ -10771,7 +10771,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 110
                   }
                 ]
               },
@@ -10810,7 +10810,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 127
                   }
                 ]
               },
@@ -10826,7 +10826,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -10842,7 +10842,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 70
                   }
                 ]
               },
@@ -10858,7 +10858,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 70
                   }
                 ]
               },
@@ -10874,7 +10874,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -10898,7 +10898,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 75
                   }
                 ]
               },
@@ -10977,8 +10977,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 426
           },
           "id": 104,
@@ -11594,18 +11594,6 @@
                   {
                     "id": "custom.width",
                     "value": 135
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -12438,7 +12426,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 8,
             "x": 0,
             "y": 483
           },
@@ -12658,7 +12646,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 120
                   }
                 ]
               },
@@ -12682,7 +12670,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -12698,7 +12686,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 125
                   }
                 ]
               },
@@ -12736,8 +12724,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 16,
+            "x": 8,
             "y": 483
           },
           "id": 119,
@@ -13743,7 +13731,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -15784,25 +15772,7 @@
                 "properties": [
                   {
                     "id": "unit",
-                    "value": "d"
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  },
-                  {
-                    "id": "mappings",
-                    "value": [
-                      {
-                        "options": {
-                          "0": {
-                            "index": 0,
-                            "text": "today"
-                          }
-                        },
-                        "type": "value"
-                      }
-                    ]
+                    "value": "suffix: days"
                   }
                 ]
               },
@@ -15814,7 +15784,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -15826,7 +15796,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 129
                   }
                 ]
               },
@@ -15874,7 +15844,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -15886,14 +15856,14 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 128
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Can approve pull requests"
+                  "options": "Approves PRs"
                 },
                 "properties": [
                   {
@@ -15934,19 +15904,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Fork approval"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
+                    "value": 111
                   }
                 ]
               },
@@ -15994,7 +15952,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 101
                   }
                 ]
               },
@@ -16006,7 +15964,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -16018,7 +15976,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 160
+                    "value": 154
                   }
                 ]
               },
@@ -16030,7 +15988,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 150
+                    "value": 157
                   }
                 ]
               },
@@ -16042,7 +16000,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 180
+                    "value": 160
                   }
                 ]
               },
@@ -16061,6 +16019,18 @@
                         "url": "${__data.fields.Link}"
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Organization"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 126
                   }
                 ]
               },
@@ -16107,7 +16077,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT org AS \"Organization\", actions_repositories AS \"Actions in\", allowed_actions AS \"Allowed actions\", sha_pinning_required AS \"SHA pinning\", workflow_permissions AS \"Workflow token\", can_approve_pr AS \"Can approve pull requests\", fork_pr_approval AS \"Fork approval\", fork_pr_secrets AS \"Fork secrets\", retention_days AS \"Retention\", immutable_releases AS \"Immutable releases\", dependabot_access AS \"Dependabot access\", security_default AS \"Security default\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY org ORDER BY time DESC) AS rn FROM gh_org_policy WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org",
+              "rawSql": "SELECT org AS \"Organization\", actions_repositories AS \"Actions in\", allowed_actions AS \"Allowed actions\", sha_pinning_required AS \"SHA pinning\", workflow_permissions AS \"Workflow token\", can_approve_pr AS \"Approves PRs\", fork_pr_approval AS \"Fork approval\", fork_pr_secrets AS \"Fork secrets\", retention_days AS \"Retention\", immutable_releases AS \"Immutable releases\", dependabot_access AS \"Dependabot access\", security_default AS \"Security default\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY org ORDER BY time DESC) AS rn FROM gh_org_policy WHERE $__timeFilter(time)) x WHERE rn = 1 ORDER BY org",
               "refId": "A"
             }
           ],
@@ -16186,7 +16156,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 102
                   }
                 ]
               },
@@ -16397,18 +16367,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Secret"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 180
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Last rotated"
                 },
                 "properties": [
@@ -16418,7 +16376,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -16594,7 +16552,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 140
+                    "value": 110
                   }
                 ]
               },
@@ -16606,7 +16564,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 95
                   }
                 ]
               },
@@ -17536,7 +17494,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 128
                   }
                 ]
               }
@@ -18215,7 +18173,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 735
           },
@@ -18300,7 +18258,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 165
                   }
                 ]
               },
@@ -18348,7 +18306,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18396,7 +18354,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18444,7 +18402,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 103
                   }
                 ]
               },
@@ -18492,7 +18450,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18504,7 +18462,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 135
+                    "value": 129
                   }
                 ]
               },
@@ -18552,7 +18510,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 121
                   }
                 ]
               },
@@ -18638,8 +18596,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 735
           },
           "id": 163,
@@ -18688,18 +18646,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -18964,7 +18910,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 123
                   }
                 ]
               },
@@ -19060,7 +19006,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 90
                   }
                 ]
               },
@@ -19072,7 +19018,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -19084,7 +19030,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 96
                   }
                 ]
               },
@@ -19229,18 +19175,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Description"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Files"
                 },
                 "properties": [
@@ -19258,7 +19192,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 89
                   }
                 ]
               },
@@ -19586,7 +19520,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 132
                   }
                 ]
               },
@@ -19703,7 +19637,7 @@
         },
         {
           "datasource": "${DS_INFLUXDB}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, every fault first, then the certificate its visitors are served that expires soonest. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; renewal failing, where visitors are served GitHub's own certificate and GitHub has stopped renewing it (bad_authz, errored, authorization_revoked or destroy_pending), which keeps serving until the day it expires; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` there is expected, not a fault, which Status tells apart (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19717,6 +19651,164 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Status"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "red",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "expiring": {
+                            "color": "orange",
+                            "index": 1,
+                            "text": "expiring"
+                          },
+                          "not read": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "not read"
+                          },
+                          "valid": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Valid"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "invalid"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "invalid"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Serves GitHub's"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 128
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Served by"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -19744,13 +19836,41 @@
                         "type": "value"
                       }
                     ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "text",
+                          "value": 14
+                        }
+                      ]
+                    }
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Certificate"
+                  "options": "GitHub's certificate"
                 },
                 "properties": [
                   {
@@ -19788,7 +19908,37 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 156
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GitHub's expiry"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 123
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
                   }
                 ]
               },
@@ -19904,6 +20054,14 @@
             "sortBy": [
               {
                 "desc": false,
+                "displayName": "Status"
+              },
+              {
+                "desc": false,
+                "displayName": "Valid"
+              },
+              {
+                "desc": false,
                 "displayName": "Expires in"
               }
             ]
@@ -19913,7 +20071,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT repo AS \"Repository\", domain AS \"Domain\", cert_state AS \"Certificate\", cert_days_left AS \"Expires in\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 AND time = newest ORDER BY cert_days_left, full_name",
+              "rawSql": "SELECT repo AS \"Repository\", CASE WHEN served_valid IS NULL THEN 'not read' WHEN NOT served_valid THEN COALESCE(served_error, 'invalid') WHEN served_by_github AND cert_state IN ('bad_authz', 'errored', 'authorization_revoked', 'destroy_pending') THEN 'renewal failing' WHEN served_days_left \u003c 14 THEN 'expiring' ELSE 'valid' END AS \"Status\", domain AS \"Domain\", served_issuer AS \"Served by\", served_days_left AS \"Expires in\", cert_state AS \"GitHub's certificate\", cert_days_left AS \"GitHub's expiry\", CAST(https_enforced AS INT) AS \"HTTPS\", build_type AS \"Build\", url AS \"Link\" FROM (SELECT repo, full_name, time, domain, cert_state, cert_days_left, https_enforced, build_type, url, served_valid, served_error, served_issuer, served_days_left, served_by_github, ROW_NUMBER() OVER (PARTITION BY full_name ORDER BY time DESC) AS rn, MAX(time) OVER () AS newest FROM (SELECT * FROM gh_pages UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS served_valid, CAST(NULL AS VARCHAR) AS served_error, CAST(NULL AS VARCHAR) AS served_issuer, CAST(NULL AS BIGINT) AS served_days_left, CAST(NULL AS BOOLEAN) AS served_by_github WHERE false) AS gh_pages WHERE $__timeFilter(time) AND repo IN (${repo:singlequote})) x WHERE rn = 1 AND time = newest ORDER BY \"Status\", served_days_left, cert_days_left, full_name",
               "refId": "A"
             }
           ],
@@ -20164,6 +20322,18 @@
               {
                 "matcher": {
                   "id": "byName",
+                  "options": "Default branch"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 122
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
                   "options": "Repository"
                 },
                 "properties": [
@@ -20260,7 +20430,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 135
                   }
                 ]
               },
@@ -20309,18 +20479,6 @@
                   {
                     "id": "custom.width",
                     "value": 80
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Path"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
                   }
                 ]
               },
@@ -20424,18 +20582,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Ecosystem"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 130
                   }
                 ]
               },
@@ -21567,18 +21713,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Flag"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -22741,7 +22875,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 103
                   }
                 ]
               }

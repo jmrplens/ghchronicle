@@ -312,7 +312,9 @@ func TestDiscussionsAreListedOneByOne(t *testing.T) {
 	if !strings.Contains(mappings, `"match":"null+nan"`) {
 		t.Errorf("an unanswerable discussion reads as an empty cell: %s", mappings)
 	}
-	if p := mustPanel(t, panels, "Discussions"); p["gridPos"].(map[string]any)["w"] != 8 {
+	// A third of the row at first, ten columns of twenty-four since the
+	// 2.12.0 review, so that its five headings are not cut.
+	if p := mustPanel(t, panels, "Discussions"); p["gridPos"].(map[string]any)["w"] != 10 {
 		t.Errorf("the count by category still takes the whole row")
 	}
 }

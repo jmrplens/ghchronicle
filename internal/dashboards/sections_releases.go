@@ -249,7 +249,7 @@ func releases(b *builder) []Panel {
 				"is listed where it was before; a deleted tag is still listed, since GitHub " +
 				"says nothing of it. Forks are left out: their tags are the upstream project's.",
 			Overrides: []any{
-				width("Tag", 160), when("Tagged"), repoColumn(), profileBool("Annotated", 110),
+				width("Tag", 160), when("Tagged"), profileBool("Annotated", 110),
 				profileBool("Released", 100), linkOn("Tag"),
 			},
 			GR: tagsGR, GRTF: tagsGRtf,

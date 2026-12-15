@@ -73,7 +73,7 @@
     {
       "section": "Pull requests and issues",
       "image": "pull-requests-and-issues.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-15",
       "shown": [
         "Merged and closed in range",
         "Pull requests over time",
@@ -118,7 +118,7 @@
     {
       "section": "Code",
       "image": "code.png",
-      "captured": "2026-09-15",
+      "captured": "2026-12-15",
       "shown": [
         "Commits",
         "Lines changed over time",
@@ -153,12 +153,13 @@
         "Discussion answers",
         "Answers elsewhere"
       ],
-      "missing": []
+      "missing": [],
+      "stale": "Discussions and Discussion answers are drawn ten columns wide since the 2.12.0 review, beside tables four narrower, so that no heading is cut, where the image shows them at eight; retake it once the demonstration account has the rows its four refused panels read"
     },
     {
       "section": "Delivery and access",
       "image": "delivery-and-access.png",
-      "captured": "2026-12-08",
+      "captured": "2026-12-15",
       "shown": [
         "Webhook failure rate",
         "Deliveries by status code",
@@ -223,7 +224,8 @@
           "title": "Secret scanning alerts",
           "why": "added in 2.12.0, after the image was taken; the third value of Open alerts is not in it either"
         }
-      ]
+      ],
+      "stale": "Code scanning runs and Time to resolve an alert share their row eight and sixteen since the 2.12.0 review, where the image shows twelve and twelve; retake it once the demonstration account has a secret scanning alert"
     },
     {
       "section": "Cost",
@@ -321,7 +323,8 @@
           "title": "Pages sites",
           "why": "added in 2.12.0, after the image was taken; every panel below Repository settings sits seven rows lower since"
         }
-      ]
+      ],
+      "stale": "Code by language and Community profile share their row ten and fourteen since the 2.12.0 review, and Repositories, Gists, Policy files and Dependabot ecosystems leave a column to take the rest, and Packages draws Owner and Type narrower; retake it once the demonstration account has a Pages site"
     },
     {
       "section": "Profile and sponsorship",
@@ -340,7 +343,8 @@
       "missing": [
         {"title": "Sponsorship activity", "why": "added in 2.12.0, after the image was taken"},
         {"title": "Private side", "why": "added in 2.12.0, after the image was taken"}
-      ]
+      ],
+      "stale": "Profile flags leaves its Flag column to take the rest since the 2.12.0 review; retake it once the demonstration account has the rows its refused panels read"
     },
     {
       "section": "The collector itself",

@@ -21,6 +21,9 @@
 //   - "@WEEK_EPOCH_n@" becomes the Unix second of Sunday 00:00 UTC n weeks
 //     before the current week's, which is how the daily star history labels
 //     its weeks; see weekEpochMarker.
+//   - "@PAGES_SITE@" becomes the address of a TLS server that stands for the
+//     host of the Pages site, which the inventory family shakes hands with
+//     for the certificate it serves; see PagesSite.
 //
 // It prices what it answers the way api.github.com does, so a suite can say
 // what a sweep cost and hold the number: every REST fixture carries one ETag,
@@ -46,6 +49,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -1137,7 +1141,42 @@ func (s *Server) resolve(body []byte) []byte {
 	out = strings.ReplaceAll(out, "@SOON_EPOCH@", strconv.FormatInt(soon.Unix(), 10))
 	out = strings.ReplaceAll(out, "@SOON@", soon.Format(time.RFC3339))
 	out = weekEpochMarker.ReplaceAllStringFunc(out, s.weekEpoch)
+	if strings.Contains(out, pagesSiteMarker) {
+		out = strings.ReplaceAll(out, pagesSiteMarker, PagesSite())
+	}
 	return []byte(daysAgoMarker.ReplaceAllStringFunc(out, s.agoDate))
+}
+
+// pagesSiteMarker is the token a fixture names the Pages site's host by.
+const pagesSiteMarker = "@PAGES_SITE@"
+
+// pagesSite is the TLS server PagesSite names, one per test binary.
+var pagesSite struct {
+	once    sync.Once
+	address string
+}
+
+// PagesSite is the address, 127.0.0.1 and a port, of the TLS server the
+// fixtures name as the host of the account's Pages site, so that the handshake
+// the inventory family makes with that host never leaves the machine. It
+// presents the certificate net/http/httptest presents, which no system trusts:
+// a sweep writes the site as served a certificate of unknown authority, issued
+// by Acme Co, the same on every machine.
+//
+// One for the whole test binary and never closed, as the rate limits' reset is
+// one instant per binary: the address is part of the site's url and domain,
+// and the three sweeps behind the containerised suite's stores, each with its
+// own fake, have to write the same ones.
+func PagesSite() string {
+	pagesSite.once.Do(func() {
+		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+		// The collector hangs up after the handshake and refuses the
+		// certificate, which the server would otherwise print every sweep.
+		srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+		srv.StartTLS()
+		pagesSite.address = srv.Listener.Addr().String()
+	})
+	return pagesSite.address
 }
 
 // daysAgoMarker matches "@DAYS_AGO_12@" and "@DAYS_AHEAD_90@", which become

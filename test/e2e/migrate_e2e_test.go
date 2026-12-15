@@ -57,11 +57,14 @@ func (s *oldInflux) start(t *testing.T) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		q := r.URL.Query().Get("q")
+		q := sqlAsked(r, body)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.sent = append(s.sent, r.Method+" "+r.URL.Path+" "+q+string(body))
 		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v3/configure/table":
+			// A table declared, which the model holds no row of and so
+			// answers nothing about.
 		case r.URL.Path == "/ping":
 			_, _ = io.WriteString(w, `{"product_name":"InfluxDB 3 Core","version":"3.11.2"}`)
 		case r.URL.Path == "/api/v2/write":
@@ -90,6 +93,18 @@ func (s *oldInflux) start(t *testing.T) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// sqlAsked is the statement a request to InfluxDB 3 asks: in the query
+// string, or, for the listing a start asks for the tables it would create
+// (sink.Influx.Declare), in the JSON it posts.
+func sqlAsked(r *http.Request, body []byte) string {
+	if r.Method != http.MethodPost || r.URL.Path != "/api/v3/query_sql" {
+		return r.URL.Query().Get("q")
+	}
+	var asked struct{ Q string }
+	_ = json.Unmarshal(body, &asked)
+	return asked.Q
 }
 
 // oldColumns is the catalog of the table 2.6.0 wrote.
@@ -451,8 +466,13 @@ func TestUnderWarnAStartOnlyAsks(t *testing.T) {
 	for _, r := range store.requests() {
 		method, rest, _ := strings.Cut(r, " ")
 		path, q, _ := strings.Cut(rest, " ")
-		read := method == http.MethodGet && (q == "" || strings.HasPrefix(q, "SELECT "))
-		if !read && (method != http.MethodPost || path != "/api/v2/write") {
+		read := (method == http.MethodGet || path == "/api/v3/query_sql") && (q == "" || strings.HasPrefix(q, "SELECT "))
+		// Creating a table the store holds no row of, which every start
+		// does (sink.Influx.Declare), changes no row; one it holds is
+		// never named.
+		declared := method == http.MethodPost && path == "/api/v3/configure/table" &&
+			!strings.Contains(r, `"table":"gh_discussion_comment"`) && !strings.Contains(r, `"table":"gh_repo"`)
+		if !read && !declared && (method != http.MethodPost || path != "/api/v2/write") {
 			t.Errorf("a start under warn sent the store %.200s", r)
 		}
 	}

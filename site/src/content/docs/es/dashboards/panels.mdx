@@ -413,7 +413,7 @@ una versión anterior a 2.12.0. Graphite, que no guarda texto junto a un número
 no tiene columna Status, y Prometheus, que no guarda ninguna issue suelta, no
 tiene esa tabla.
 
-![La sección Pull requests and issues: un grupo de tarjetas con 467 pull requests fusionadas, 10,3 horas hasta fusionar, 9,81 horas hasta la primera revisión, 137 issues cerradas, 1,75 días hasta cerrar una y 75 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por review-bot con 209 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
+![La sección Pull requests and issues: un grupo de tarjetas con 462 pull requests fusionadas, 9,60 horas hasta fusionar, 9,81 horas hasta la primera revisión, 150 issues cerradas, 1,93 días hasta cerrar una y 77,5 líneas por pull request; pull requests e issues por día separados por estado; tiempo hasta fusionar y tamaño de la pull request en el tiempo; las fusionadas más grandes con su título, asociación y etiquetas; pull requests por autor; la tabla por repositorio; la tabla de revisores encabezada por lukas-berg con 185 revisiones; revisiones por día; las dos tablas de los que llevan más tiempo abiertos; hilos de revisión por día separados en bot y humano; y la tabla de deuda de revisión](../../../../assets/dashboards/pull-requests-and-issues.png)
 
 <Aside type="caution" title="Cuidado al leer la espera de revisión">
   El panel cuenta la primera revisión de alguien que no es el autor ni un bot,
@@ -623,7 +623,7 @@ cambiadas en el tiempo, actividad del repositorio por tipo, commits por autor y
 por firma, los force push con quién los hizo y en qué rama, y quién más
 contribuyó.
 
-![La sección Code: un grupo de tarjetas con 752 commits, 49,0 mil líneas añadidas, 20,0 mil eliminadas y un 55,6 por ciento firmados en los últimos 90 días; líneas añadidas y eliminadas por día; actividad del repositorio por tipo; la tabla de commits por autor; commits por firma; la tabla de force push; commits por día según el estado de la puerta de CI; la tabla de checks que no son de Actions; y la tabla de commits que quedan detrás de una rama en rojo](../../../../assets/dashboards/code.png)
+![La sección Code: un grupo de tarjetas con 729 commits, 47,1 mil líneas añadidas, 19,1 mil eliminadas y un 58,4 por ciento firmados en los últimos 90 días; líneas añadidas y eliminadas por día; actividad del repositorio por tipo; la tabla de commits por autor; commits por firma; la tabla de force push; commits por día según el estado de la puerta de CI; la tabla de checks que no son de Actions; y la tabla de commits que quedan detrás de una rama en rojo](../../../../assets/dashboards/code.png)
 
 `signature` distingue `unsigned`, que significa que no había firma en absoluto,
 de una firma que no se pudo verificar. Son hechos distintos y el gráfico de
@@ -726,7 +726,7 @@ entornos, las ramas estancadas, las reglas de protección de rama, las reglas de
 cada ruleset con quién puede saltárselas, cuándo cambió cada ruleset, y los
 despliegues en el tiempo y por entorno.
 
-![La sección Delivery and access: un medidor con 21,8 por ciento de fallo de webhooks, entregas por hora según el código de estado, la tabla de endpoints con legacy.example.net fallando la mayoría de sus entregas, la tabla de rulesets, la de claves de despliegue, el panel de texto sobre la salida de los jobs fallidos y dónde activarla, los webhooks configurados, las tablas de entornos y de ramas estancadas, las reglas de protección de rama por repositorio, las reglas de ruleset con sus excepciones, los cambios de ruleset, los despliegues por día y entorno, y la tabla de despliegues por entorno](../../../../assets/dashboards/delivery-and-access.png)
+![La sección Delivery and access: un medidor con 21,2 por ciento de fallo de webhooks, entregas en el tiempo según el código de estado, la tabla de endpoints con legacy.example.net fallando la mayoría de sus entregas, la tabla de rulesets, la de claves de despliegue, el panel de texto sobre la salida de los jobs fallidos y dónde activarla, los webhooks configurados, las tablas de entornos y de ramas estancadas, las reglas de protección de rama por repositorio, las reglas de ruleset con sus excepciones, los cambios de ruleset, los despliegues por día y entorno, y la tabla de despliegues por entorno](../../../../assets/dashboards/delivery-and-access.png)
 
 Los webhooks fallan en silencio. Medido, un hook llevaba respondiendo 403 en
 setenta y ocho de sus últimas cien entregas y no había nada en ninguna parte
@@ -1195,11 +1195,25 @@ pueden unir dos medidas en un panel y conservan la bandera de la API,
 diciéndolo. La tabla de ajustes es la misma idea para lo que permite un repositorio, y
 `codeowners_errors` es la entrada que falla en silencio, porque un fichero
 CODEOWNERS roto deja de pedir revisiones y no dice nada. "Pages sites" lista el
-sitio de GitHub Pages de cada repositorio según lo pronto que caduca su
-certificado: un sitio de proyecto se sirve bajo el dominio del sitio de la
-cuenta y repite su certificado, así que una renovación que GitHub no puede hacer
-se ve en todos los sitios que cuelgan de él, que el 2026-12-14 era la del sitio
-de la cuenta, en estado `bad_authz` con 29 días por delante. La tabla de claves de la
+sitio de GitHub Pages de cada repositorio según lo pronto que caduca el
+certificado que se sirve a sus visitantes, primero cada fallo, que lee un
+handshake TLS con el host del sitio, y Status es el veredicto sobre él: valid,
+expiring por debajo de 14 días, donde un certificado de 90 días renovado
+treinta días antes lleva dos semanas de retraso, renewal failing donde a los
+visitantes se les sirve el certificado propio de GitHub y GitHub ha dejado de
+renovarlo, o el motivo por el que un navegador lo rechazaría. El certificado de
+GitHub y su caducidad van al lado, y solo Status señala un fallo: a un dominio
+detrás de un proxy como el de Cloudflare se le sirve el certificado del proxy,
+la renovación de GitHub no llega a él y ahí `bad_authz` es lo esperado, como lo
+era el 2026-12-15 en los once sitios bajo el dominio del sitio de la cuenta,
+servidos con un certificado válido con 63 días por delante, mientras que el
+mismo `bad_authz` en un sitio servido con el certificado propio de GitHub es
+renewal failing. Un sitio de proyecto se sirve bajo el dominio del sitio de la
+cuenta, así que un fallo se ve en todos los sitios que cuelgan de él.
+Prometheus y Elasticsearch dibujan Valid en su lugar, valid o invalid sin el
+motivo, y Serves GitHub's a su lado, si los visitantes reciben el certificado
+que renueva GitHub, y Graphite solo guarda los días que le quedan al
+certificado servido. La tabla de claves de la
 cuenta es donde aparece una clave SSH que no se ha usado nunca, y donde queda
 apuntada la caducidad de la que firma todos los commits; una clave de firma SSH
 aparece sin ninguna de las dos cosas, porque GitHub no sirve su último uso.

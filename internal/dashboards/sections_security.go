@@ -600,7 +600,7 @@ func scanningAndResolution(b *builder) []Panel {
 		}, []string{ESF, "alert_state:open"}, hideColumns(panelFullNameField))
 
 	return []Panel{
-		panel("timeseries", "Code scanning runs", box{W: 12, H: 8, X: 0, Y: 12}, []Target{sqlTS(analyses)}, &P{
+		panel("timeseries", "Code scanning runs", box{W: 8, H: 8, X: 0, Y: 12}, []Target{sqlTS(analyses)}, &P{
 			Prom: []Target{daily(promOtherOverTime(fmt.Sprintf(
 				"sum by (tool) (increase(github_code_scanning_analyses_total{%s}[1d]))", PF,
 			), "tool", "tool"), "{{tool}}")},
@@ -636,7 +636,7 @@ func scanningAndResolution(b *builder) []Panel {
 				GR:        scanResGR, GRTF: scanResGRtf, GRDesc: raisedInRange("Graphite") + " " + grSlot,
 				ES: scanResES, ESTF: scanResEStf, ESDesc: raisedInRange("Elasticsearch"),
 			}),
-		panel("table", "Time to resolve an alert", box{W: 12, H: 8, X: 12, Y: 12}, []Target{sqlT(resolve)}, &P{
+		panel("table", "Time to resolve an alert", box{W: 16, H: 8, X: 8, Y: 12}, []Target{sqlT(resolve)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf("sum by (alert_severity) (increase(github_dependabot_alerts_total{%s}[$__range]))", resolvedDep), "A"),
 				promTbl(fmt.Sprintf("max by (alert_severity) (github_dependabot_alerts_cvss_mean{%s})", resolvedDep), "B"),
@@ -661,8 +661,8 @@ func scanningAndResolution(b *builder) []Panel {
 				sinceStart + " " + lastSweep,
 			Overrides: []any{
 				when(securityResolved), when("Raised"), repoColumn(), width("Severity", 90),
-				width("Package", 130), width(securityCVSS, 70), width(securityOutcome, 110),
-				unitOf(securityResolveTime, "s", 130), ownerLinkOn("Package", securityTheAlert),
+				width("Package", 120), width(securityCVSS, 70), width(securityOutcome, 100),
+				unitOf(securityResolveTime, "s", 125), ownerLinkOn("Package", securityTheAlert),
 			},
 			PromOver: []any{
 				unitOf(securityResolveTime, "s", 170), barCell("Alerts", "short", 130),
