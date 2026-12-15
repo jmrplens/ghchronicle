@@ -1936,8 +1936,8 @@ raíces del sistema, como lo haría un navegador; `served_error` dice por qué n
 en unas pocas palabras fijas (`unknown authority`, `expired`, `not valid yet`,
 `not valid for this host`, `invalid certificate`, `connection refused`, `no
 such host`, `timed out`, `proxy refused`, `proxy unreachable`, `handshake
-failed`), la penúltima cuando no se pudo llegar al propio proxy, lo que no dice
-nada del sitio, y un host que no responde queda así escrito en la fila y no
+failed`), la penúltima cuando no se pudo llegar al propio proxy o este colgó
+antes de abrir el túnel, lo que no dice nada del sitio, y un host que no responde queda así escrito en la fila y no
 hace fallar nada. `served_issuer` es la organización emisora,
 `served_issuer_cn` el nombre común del emisor, `served_domains` los nombres que
 cubre el certificado y `served_days_left` los días que le quedan, contados como

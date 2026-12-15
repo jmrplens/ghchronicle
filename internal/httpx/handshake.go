@@ -71,9 +71,10 @@ type ProxyRefusedError struct{ Reason string }
 
 func (e *ProxyRefusedError) Error() string { return "the proxy refused the tunnel: " + e.Reason }
 
-// ProxyUnreachableError is a proxy the handshake could not reach, or, for an
-// https:// one, could not shake hands with: nothing was asked of any site, so
-// it says nothing about one.
+// ProxyUnreachableError is a proxy the handshake could not reach, could not
+// shake hands with when it is an https:// one, or that hung up or went quiet
+// before it opened the tunnel: nothing was asked of any site, so it says
+// nothing about one.
 //
 // It does not unwrap to what failed, on purpose: the certificate an https://
 // proxy presented and a machine does not trust would otherwise be read as the
@@ -120,9 +121,14 @@ func reach(ctx context.Context, proxy *url.URL, address string) (net.Conn, error
 	if proxy.Scheme == "socks5" || proxy.Scheme == "socks5h" {
 		ask = socksConnect
 	}
-	if refused := ask(ctx, conn, proxy, address); refused != nil {
+	if failed := ask(ctx, conn, proxy, address); failed != nil {
 		_ = conn.Close()
-		return nil, refused
+		// A proxy that hung up or went quiet before the tunnel opened is
+		// as unreached as one that never answered: no site was asked yet.
+		if _, refused := errors.AsType[*ProxyRefusedError](failed); !refused {
+			failed = &ProxyUnreachableError{Err: failed}
+		}
+		return nil, failed
 	}
 	return conn, nil
 }

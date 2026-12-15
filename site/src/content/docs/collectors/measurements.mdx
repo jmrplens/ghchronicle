@@ -1829,8 +1829,9 @@ would; `served_error` is why not, in a few fixed words (`unknown authority`,
 `expired`, `not valid yet`, `not valid for this host`, `invalid certificate`,
 `connection refused`, `no such host`, `timed out`, `proxy refused`, `proxy
 unreachable`, `handshake failed`), the last but one where the proxy itself
-could not be reached, which says nothing of the site, and a host that does not
-answer is written so on the row and fails nothing. `served_issuer` is the issuing organization, `served_issuer_cn` the
+could not be reached or hung up before it opened the tunnel, which says nothing
+of the site, and a host that does not answer is written so on the row and fails
+nothing. `served_issuer` is the issuing organization, `served_issuer_cn` the
 issuer's common name, `served_domains` the names the certificate covers and
 `served_days_left` its days left, counted as `cert_days_left` is.
 `served_by_github` says whether it is GitHub's own, expiring on the day GitHub

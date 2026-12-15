@@ -352,7 +352,10 @@ func (inv RepoInventory) pagesOf(ctx context.Context, c *ghapi.Client, repo Repo
 		Fields: withURL(fields, site.HTMLURL),
 		Time:   day,
 	}
-	return []sink.Point{p}, nil
+	// A pass stopped during the handshake wrote the row without what the
+	// host served: the error keeps the repository out of a backfill's
+	// checkpoint, so that a resumed one asks the host again.
+	return []sink.Point{p}, ctx.Err()
 }
 
 // servedFields writes on a Pages row what the site's host served its

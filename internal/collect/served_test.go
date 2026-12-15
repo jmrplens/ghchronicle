@@ -2,6 +2,7 @@ package collect
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -278,25 +280,16 @@ func TestServedCertificatesABrowserRefuses(t *testing.T) {
 // and the family does not fail.
 func TestServedHostThatRefuses(t *testing.T) {
 	t.Parallel()
-	// Linux refuses a dial to port 0 (measured on 2026-12-15), so nothing can
-	// answer it. A port a listener here freed, which the other systems are
-	// given, can be taken by another test's server before the dial, as it was
-	// on CI for TestServedProxyThatCannotBeReached.
-	address := "127.0.0.1:0"
-	if runtime.GOOS != "linux" {
-		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address = l.Addr().String()
-		_ = l.Close()
-	}
-	p := servedRow(t, &ServedSites{}, "https://"+address+"/", "2027-01-12", "docs.example.com")
+	// Port 0 is connected to on no system, so nothing can answer it, where a
+	// port a listener here freed can be taken by another test's server before
+	// the dial, as one was on CI for TestServedProxyThatCannotBeReached.
+	p := servedRow(t, &ServedSites{}, "https://127.0.0.1:0/", "2027-01-12", "docs.example.com")
 	if p.Fields["served_valid"] != false {
 		t.Errorf("a host that refused wrote %v", p.Fields)
 	}
-	// Windows names the refusal with an error of its own.
-	if want := "connection refused"; runtime.GOOS != "windows" && p.Fields["served_error"] != want {
+	// Linux answers port 0 with the refusal itself (measured on 2026-12-15);
+	// the other systems name it with errors of their own.
+	if want := "connection refused"; runtime.GOOS == "linux" && p.Fields["served_error"] != want {
 		t.Errorf("served_error = %v, want %q", p.Fields["served_error"], want)
 	}
 	for _, absent := range []string{"served_issuer", "served_days_left", "served_domains", "served_by_github"} {
@@ -691,9 +684,13 @@ func TestServedProxyThatCannotBeReached(t *testing.T) {
 	// An https:// proxy whose certificate the machine does not trust is not
 	// reached either, and what it presented is not the site's.
 	untrusted := newSiteServer(t, leaf(t, nil, []string{"127.0.0.1"}, servedFrom, servedUntil))
+	// A proxy that hangs up before it answers the tunnel's request has not
+	// reached any site either.
+	hangsUp := listen(t, func(conn net.Conn) { _ = conn.Close() })
 	for scheme, at := range map[string]string{
 		"http": gone, "https": gone, "socks5": gone,
 		"https untrusted": untrusted.srv.Listener.Addr().String(),
+		"http hangs up":   hangsUp, "socks5 hangs up": hangsUp,
 	} {
 		served := &ServedSites{Proxy: func(string) (*url.URL, error) {
 			return &url.URL{Scheme: strings.Fields(scheme)[0], Host: at}, nil
@@ -745,5 +742,48 @@ func TestServedSitesAskTheEnvironment(t *testing.T) {
 	}
 	if through, err := httpx.ProxyFor("direct.example:443"); err != nil || through != nil {
 		t.Errorf("a host NO_PROXY names goes through %v (%v), want straight", through, err)
+	}
+}
+
+// TestServedProblemTellsATimedOutLookupFromAMissingName: a lookup that timed
+// out says nothing of whether the name exists, and is written as timed out.
+func TestServedProblemTellsATimedOutLookupFromAMissingName(t *testing.T) {
+	t.Parallel()
+	for want, err := range map[string]error{
+		"timed out":    &net.OpError{Op: "dial", Err: &net.DNSError{Name: "docs.example.com", IsTimeout: true}},
+		"no such host": &net.OpError{Op: "dial", Err: &net.DNSError{Name: "docs.example.com", IsNotFound: true}},
+	} {
+		if got := servedProblem(err, nil, testNow); got != want {
+			t.Errorf("%v was written as %q, want %q", err, got, want)
+		}
+	}
+}
+
+// TestAPassStoppedDuringTheHandshakeSaysSo: a pass stopped while a host was
+// being asked writes the row without what the host served and returns the
+// stop, so that a backfill does not record the repository as done and a
+// resumed one asks the host again.
+func TestAPassStoppedDuringTheHandshakeSaysSo(t *testing.T) {
+	t.Parallel()
+	c, cancel := context.WithCancel(ctx(t))
+	defer cancel()
+	// A host that takes the connection and stops the pass instead of
+	// answering it.
+	host := listen(t, func(conn net.Conn) {
+		cancel()
+		<-c.Done()
+		_ = conn.Close()
+	})
+	f := newFixtureServer(t)
+	inventoryRoutes(f)
+	pagesAt(t, f, "https://"+host+"/", "")
+	repo := testRepo
+	repo.HasPages = true
+	points, err := RepoInventory{Served: &ServedSites{}}.Collect(c, f.Client, repo, testNow)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("a pass stopped during the handshake returned %v, want the stop", err)
+	}
+	if rows := only(t, points, "gh_pages"); hasField(rows[0], "served_valid") {
+		t.Errorf("a host not heard from wrote %v", rows[0].Fields)
 	}
 }

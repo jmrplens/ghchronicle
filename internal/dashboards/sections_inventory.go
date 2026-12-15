@@ -881,8 +881,10 @@ func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
 		GRDesc: grRows + " Graphite keeps numbers alone, so of each site it keeps the days " +
 			"the certificate its visitors are served has left, red under " + strconv.Itoa(servedSoon) +
 			" days: Status, Served by, the Domain, GitHub's certificate and GitHub's expiry, " +
-			"HTTPS and the Build are not here, a site whose host did not answer has no days " +
-			"and sorts last, and a site switched off keeps its last row.",
+			"HTTPS and the Build are not here. A read whose host did not answer writes no days, " +
+			"so a site keeps the days of the last answer its host gave, which hides a host that " +
+			"has stopped answering since; a site never answered has none and sorts last, and a " +
+			"site switched off keeps its last row.",
 		ES: es, ESTF: esTF,
 		ESDesc: "Elasticsearch reads each repository's newest document, so a site switched off " +
 			"keeps its last row for the range, and has no Status: Valid says whether the " +

@@ -225,10 +225,9 @@ type Runner struct {
 	// refusalsFor.
 	refusals map[string]*collect.Refusals
 
-	// served is what each Pages host served in the inventory pass dated
-	// servedAt, kept only for that pass: see servedSites.
-	served   *collect.ServedSites
-	servedAt time.Time
+	// served is what each Pages host served in this sweep's inventory pass,
+	// a new one each sweep: see servedSites.
+	served *collect.ServedSites
 
 	// health is what this sweep has learned about its own collectors, which
 	// it writes as gh_collector_family on the way out. Per sweep: see
@@ -512,6 +511,7 @@ func (r *Runner) Once(ctx context.Context) error {
 	if r.OnSweep != nil {
 		r.OnSweep(now)
 	}
+	r.served = &collect.ServedSites{}
 	r.openProgress(now)
 	r.beginHealth()
 	// headsRead with them: a sweep canceled between reading a repository and
@@ -1580,14 +1580,13 @@ func (r *Runner) learnDeployed(deployed map[string]bool) {
 	r.undeployed = next
 }
 
-// servedSites is the reader of the certificates Pages hosts serve for the pass
-// dated now: one for every repository of the pass, so a host is asked once
-// whatever the number of sites under it, and a new one for the next pass,
-// since a certificate is renewed between two.
-func (r *Runner) servedSites(now time.Time) *collect.ServedSites {
-	if r.served == nil || !r.servedAt.Equal(now) {
-		r.served, r.servedAt = &collect.ServedSites{}, now
-	}
+// servedSites is the reader of the certificates Pages hosts serve for this
+// sweep: one for every repository of its pass, so a host is asked once
+// whatever the number of sites under it. Each sweep makes a new one as it
+// starts, since a certificate is renewed between two passes, and two sweeps
+// of a frozen clock, or of a backfill resumed in the same process, share an
+// instant and nothing else. Nil, outside a sweep, asks no host.
+func (r *Runner) servedSites() *collect.ServedSites {
 	return r.served
 }
 
@@ -1647,7 +1646,7 @@ func (r *Runner) repoFamily(ctx context.Context, family string, repo collect.Rep
 		// And a TLS handshake with the host of each Pages site, once a pass
 		// whatever the number of sites it serves, for the certificate its
 		// visitors get: no request to the API and none after the handshake.
-		return collect.RepoInventory{Refusals: r.refusalsFor(family), Served: r.servedSites(now)}.Collect(ctx, r.API, repo, now)
+		return collect.RepoInventory{Refusals: r.refusalsFor(family), Served: r.servedSites()}.Collect(ctx, r.API, repo, now)
 	case "settings":
 		return r.settings().Collect(ctx, r.API, repo, now)
 	case "rulesets":
