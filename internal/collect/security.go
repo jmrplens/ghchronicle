@@ -447,8 +447,8 @@ func (sc Security) codeScanning(ctx context.Context, c *ghapi.Client, repo Repo,
 	}
 	total := len(rows)
 	if more {
-		path := fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName)
-		if total, err = alertTotal[scanRow](ctx, c, path, total); err != nil {
+		one := fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName)
+		if total, err = alertTotal[scanRow](ctx, c, one, total); err != nil {
 			return points, err
 		}
 	}

@@ -184,8 +184,8 @@ func (sc Security) secretScanning(ctx context.Context, c *ghapi.Client, repo Rep
 	// that cannot be read is the hundred read, which says a hundred or more.
 	total := len(rows)
 	if more {
-		path := fmt.Sprintf("/repos/%s/secret-scanning/alerts?per_page=1&hide_secret=true", repo.FullName)
-		if total, err = alertTotal[secretRow](ctx, c, path, total); err != nil {
+		one := fmt.Sprintf("/repos/%s/secret-scanning/alerts?per_page=1&hide_secret=true", repo.FullName)
+		if total, err = alertTotal[secretRow](ctx, c, one, total); err != nil {
 			return points, errors.Join(unlocated, err)
 		}
 	}

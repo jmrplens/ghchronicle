@@ -132,12 +132,12 @@ func TestTheReshapeFoldAgreesAgainstTheSuitesPostgres(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), goTool, "test", "-count=1", "-run",
 		"TestTheReshapeFoldAgreesInGoAndSQL|TestAPostgreSQLReshapeIsOneTransactionAfterACopy|"+
-			"TestTheReshapeBlockRunsWhereTheFileIsReplayed|TestTheTelegrafBlockFitsTheTableTelegrafMakes", "-v",
-		"./internal/teardown")
+			"TestTheReshapeBlockRunsWhereTheFileIsReplayed|TestTheTelegrafBlockFitsTheTableTelegrafMakes|"+
+			"TestTheTelegrafBlockRefusesTagsKeptApart", "-v", "./internal/teardown")
 	cmd.Dir = filepath.Join("..", "..", "..")
 	cmd.Env = append(os.Environ(), "GHC_TEST_POSTGRES="+pgSinkDSN(s))
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.Contains(string(out), "--- SKIP") || strings.Count(string(out), "--- PASS") != 4 {
+	if err != nil || strings.Contains(string(out), "--- SKIP") || strings.Count(string(out), "--- PASS") != 5 {
 		t.Errorf("the agreement against PostgreSQL: %v\n%s", err, out)
 	}
 }

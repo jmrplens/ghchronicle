@@ -418,17 +418,42 @@ func execute(args []string, stdout, stderr io.Writer) {
 	publishOnStart(ctx, cfg, o, logger)
 
 	runner := sweepRunner(cfg, api, sinks, ledger, state, logger, &o)
-	if err = stampStores(ctx, runner, cfg, &o, migration{api: api, sinks: sinks, ledger: ledger, log: logger,
-		retry: o.retry}); err != nil {
+	m := migration{api: api, sinks: sinks, ledger: ledger, log: logger, retry: o.retry}
+	if err = stampStores(ctx, runner, cfg, &o, m); err != nil {
 		closeSinks()
 		fatal(stderr, err)
 		return
 	}
+	err = runMode(ctx, runner, cfg, accumulator, &o, logger)
+	// Before the error is looked at, because a sweep that failed or was
+	// stopped still learned what it asked, and the next start pays for
+	// whatever is not written here.
+	if saveErr := runner.SaveCache(); saveErr != nil {
+		logger.Warn("cache file not saved", "file", cfg.CacheFile(), "err", saveErr)
+	}
+	if err != nil {
+		// Closed first for the same reason, which fatal's exit would skip:
+		// closing is what saves the write ledger, and a -once stopped by a
+		// signal or a timer, or one a failure ended, has recorded every row
+		// a store took up to there. Left unsaved, the next run sent them all
+		// again, which on InfluxDB 3 Core is a file per partition.
+		closeSinks()
+		fatal(stderr, err)
+	}
+}
+
+// runMode runs what the command line asked for once the stores are stamped: a
+// backfill's walk, a one-shot sweep or card, or the service's loop until its
+// context ends.
+func runMode(ctx context.Context, runner *run.Runner, cfg *config.Config, accumulator *render.Accumulator,
+	o *options, logger *slog.Logger,
+) error {
+	var err error
 	switch {
 	case o.backfill:
-		err = runBackfill(ctx, runner, cfg, accumulator, &o, logger)
+		err = runBackfill(ctx, runner, cfg, accumulator, o, logger)
 	case o.once || o.card != "":
-		err = runSweep(ctx, runner, accumulator, &o, logger)
+		err = runSweep(ctx, runner, accumulator, o, logger)
 	case ctx.Err() != nil:
 		// A service stopped while a migration read back what it cleared,
 		// which can take minutes: what it wrote is in the stores and its
@@ -449,21 +474,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 			err = nil
 		}
 	}
-	// Before the error is looked at, because a sweep that failed or was
-	// stopped still learned what it asked, and the next start pays for
-	// whatever is not written here.
-	if saveErr := runner.SaveCache(); saveErr != nil {
-		logger.Warn("cache file not saved", "file", cfg.CacheFile(), "err", saveErr)
-	}
-	if err != nil {
-		// Closed first for the same reason, which fatal's exit would skip:
-		// closing is what saves the write ledger, and a -once stopped by a
-		// signal or a timer, or one a failure ended, has recorded every row
-		// a store took up to there. Left unsaved, the next run sent them all
-		// again, which on InfluxDB 3 Core is a file per partition.
-		closeSinks()
-		fatal(stderr, err)
-	}
+	return err
 }
 
 // stampStores brings the state file's record of each store up to date before

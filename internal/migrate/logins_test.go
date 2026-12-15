@@ -348,11 +348,16 @@ func TestEveryNewIDIsAGraphiteIdentifier(t *testing.T) {
 	if sink.Identifier("gh_rule_suite", "actor_id") {
 		t.Error("gh_rule_suite.actor_id, a path since 2.9.0, is left out of Graphite")
 	}
-	// Every id a measurement new in 2.12.0 writes, whatever names it: no
-	// path of one was ever written, so none has a history to keep, and as a
-	// path each is a whisper file of meaningless values, repo_id one written
-	// as 1.23456789e+08. gh_agent_task's repo_id and gh_org_installation's
-	// app_id were missed while the list above was all of it.
+}
+
+// TestEveryIDOfAMeasurement2120AddsIsAGraphiteIdentifier: every id a
+// measurement new in 2.12.0 writes, whatever names it. No path of one was ever
+// written, so none has a history to keep, and as a path each is a whisper file
+// of meaningless values, repo_id one written as 1.23456789e+08.
+// gh_agent_task's repo_id and gh_org_installation's app_id were missed while
+// the login ids were all the test above held.
+func TestEveryIDOfAMeasurement2120AddsIsAGraphiteIdentifier(t *testing.T) {
+	t.Parallel()
 	for _, p := range sweptPoints(t) {
 		if !slices.Contains(newIn2120, p.Measurement) {
 			continue

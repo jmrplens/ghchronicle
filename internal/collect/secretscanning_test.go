@@ -441,26 +441,7 @@ func TestSecretScanningTotalIsTheLists(t *testing.T) {
 			t.Parallel()
 			f := newFixtureServer(t)
 			dependabotAndCodeScanningOff(f)
-			var asked atomic.Int32
-			f.handle(secretAlertsPath, func(w http.ResponseWriter, r *http.Request) {
-				q := r.URL.Query()
-				switch {
-				case q.Get("state") == "open":
-					encodeJSON(w, secretPage(250, 2, "open", testNow))
-				case q.Get("per_page") == "1":
-					asked.Add(1)
-					if q.Get("hide_secret") != "true" {
-						t.Error("the total was asked without hide_secret=true")
-					}
-					if tc.last != "" {
-						w.Header().Set("Link", tc.last)
-					}
-					encodeJSON(w, secretPage(250, 1, "open", testNow))
-				default:
-					w.Header().Set("Link", `<https://api.github.com/repositories/1/secret-scanning/alerts?per_page=100&page=2>; rel="next"`)
-					encodeJSON(w, secretPage(250, 100, "resolved", testNow))
-				}
-			})
+			asked := secretListOf250(t, f, tc.last)
 			points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
 			if err != nil {
 				t.Fatal(err)
@@ -477,6 +458,34 @@ func TestSecretScanningTotalIsTheLists(t *testing.T) {
 			}
 		})
 	}
+}
+
+// secretListOf250 serves a secret scanning list of 250 alerts, two of them
+// open, a full first page of a hundred and, at per_page=1, the Link last
+// given, counting how often the total is asked.
+func secretListOf250(t *testing.T, f *fixtureServer, last string) *atomic.Int32 {
+	t.Helper()
+	var asked atomic.Int32
+	f.handle(secretAlertsPath, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case q.Get("state") == "open":
+			encodeJSON(w, secretPage(250, 2, "open", testNow))
+		case q.Get("per_page") == "1":
+			asked.Add(1)
+			if q.Get("hide_secret") != "true" {
+				t.Error("the total was asked without hide_secret=true")
+			}
+			if last != "" {
+				w.Header().Set("Link", last)
+			}
+			encodeJSON(w, secretPage(250, 1, "open", testNow))
+		default:
+			w.Header().Set("Link", `<https://api.github.com/repositories/1/secret-scanning/alerts?per_page=100&page=2>; rel="next"`)
+			encodeJSON(w, secretPage(250, 100, "resolved", testNow))
+		}
+	})
+	return &asked
 }
 
 // secretFeatureOf is the secret scanning feature row among points, or nil.
