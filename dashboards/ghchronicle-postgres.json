@@ -2334,7 +2334,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:sqlstring}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__timeGroupAlias(time, $__interval), SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND listed IS NOT NULL GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) a GROUP BY 1) x ORDER BY time",
+              "rawSql": "SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:sqlstring}) AND to_jsonb(gh_fork) -\u003e\u003e 'listed' IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__timeGroupAlias(time, $__interval), SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND to_jsonb(gh_fork) -\u003e\u003e 'listed' IS NOT NULL GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) a GROUP BY 1) x ORDER BY time",
               "refId": "A"
             }
           ],
@@ -8461,7 +8461,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS metric, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name COLLATE \"C\") AS rk FROM (SELECT $__timeGroupAlias(time, $__interval), full_name, name, SUM(forks) AS v, SUM(SUM(forks)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name COLLATE \"C\") OVER (PARTITION BY repo) = MAX(full_name COLLATE \"C\") OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name, forks FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND listed IS NOT NULL) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS metric, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name COLLATE \"C\") AS rk FROM (SELECT $__timeGroupAlias(time, $__interval), full_name, name, SUM(forks) AS v, SUM(SUM(forks)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name COLLATE \"C\") OVER (PARTITION BY repo) = MAX(full_name COLLATE \"C\") OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name, forks FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND to_jsonb(gh_fork) -\u003e\u003e 'listed' IS NOT NULL) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -8585,7 +8585,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT COALESCE(to_jsonb(gh_fork) -\u003e\u003e 'forked_by', to_jsonb(gh_fork) -\u003e\u003e 'by') COLLATE \"C\" AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND listed = true AND forks \u003e 0 ORDER BY time DESC, full_name COLLATE \"C\", 1 LIMIT 25",
+              "rawSql": "SELECT COALESCE(to_jsonb(gh_fork) -\u003e\u003e 'forked_by', to_jsonb(gh_fork) -\u003e\u003e 'by') COLLATE \"C\" AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND (to_jsonb(gh_fork) -\u003e\u003e 'listed')::boolean AND forks \u003e 0 ORDER BY time DESC, full_name COLLATE \"C\", 1 LIMIT 25",
               "refId": "A"
             }
           ],
@@ -11110,7 +11110,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT environment COLLATE \"C\" AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_status) AS \"To status\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_waiting) AS \"Waited\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_queued) AS \"Queued\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_live) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url COLLATE \"C\") AS \"Link\", MAX(environment_url COLLATE \"C\") AS \"Live\" FROM gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\"",
+              "rawSql": "SELECT environment COLLATE \"C\" AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_status) AS \"To status\", percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) -\u003e\u003e 'seconds_waiting')::double precision) AS \"Waited\", percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) -\u003e\u003e 'seconds_queued')::double precision) AS \"Queued\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_live) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url COLLATE \"C\") AS \"Link\", MAX(environment_url COLLATE \"C\") AS \"Live\" FROM gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name COLLATE \"C\"",
               "refId": "A"
             }
           ],

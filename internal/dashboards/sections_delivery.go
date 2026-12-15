@@ -814,6 +814,17 @@ func deploymentsES(b *builder, dp string) (targets []Target, tf []any) {
 // the status moves, so counting rows over the range is the honest reading, and
 // the newest-row-per-series subquery that the three panels above need would
 // throw away every deployment but the last.
+// deploymentsRead is gh_deployment as Deployments by environment reads it:
+// with seconds_waiting and seconds_queued whether or not the table has them,
+// as runsRead reads the runs and for the same reason. 2.12.0 adds both, and a
+// store holding only the rows 2.11.0 wrote refused the table whole ("No field
+// named seconds_waiting", measured against production's InfluxDB 3
+// Enterprise and on PostgreSQL 18) until the first deployments pass after
+// the upgrade. PostgreSQL reads both through to_jsonb of the row instead
+// (pgDeploymentsRead).
+const deploymentsRead = "(SELECT * FROM gh_deployment UNION ALL BY NAME SELECT CAST(NULL AS BIGINT) AS" +
+	" seconds_waiting, CAST(NULL AS BIGINT) AS seconds_queued WHERE false)"
+
 func deploymentsToEnvironments(b *builder) []Panel {
 	dp := "gh_deployment"
 
@@ -825,7 +836,8 @@ func deploymentsToEnvironments(b *builder) []Panel {
 		` median(CAST(seconds_to_status AS DOUBLE)) AS "To status",` +
 		// Both read from the deployment's own statuses since 2.12.0, and
 		// written on every deployment that concluded, 0 for a phase it never
-		// went through, so the columns are there from the first pass.
+		// went through, so the columns are there from the first pass of
+		// 2.12.0; before it, deploymentsRead gives them.
 		` median(CAST(seconds_waiting AS DOUBLE)) AS "Waited",` +
 		` median(CAST(seconds_queued AS DOUBLE)) AS "Queued",` +
 		` median(CAST(seconds_live AS DOUBLE)) AS "Live for",` +
@@ -837,7 +849,7 @@ func deploymentsToEnvironments(b *builder) []Panel {
 		// The deployments page is one per repository; the environment's own
 		// url is what the newest deployment put live, when it put anything.
 		` MAX(url) AS "Link", MAX(environment_url) AS "Live"` +
-		" FROM gh_deployment WHERE $__timeFilter(time) AND " + RF +
+		" FROM " + deploymentsRead + " AS gh_deployment WHERE $__timeFilter(time) AND " + RF +
 		" GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name"
 
 	// The outcome is a bucket in Elasticsearch, so the pending deployments

@@ -44,7 +44,7 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 		" ROW_NUMBER() OVER (PARTITION BY full_name, milestone ORDER BY time DESC) AS rn" +
 		" FROM " + loginsRead("gh_milestone", milestoneState) + " WHERE $__timeFilter(time) AND " + RF + planningNewestRow +
 		" ORDER BY 2 DESC, full_name, 1 LIMIT 25"
-	forks := topRepoSeries("gh_fork", "forks", "forks", RF+" AND "+forkCounted)
+	forks := topRepoSeries(forksReadAs, "forks", "forks", RF+" AND "+forkCounted)
 	// Idle is computed rather than stored: the row is dated when the fork was
 	// created and `seconds_to_push` says how long after that its last push
 	// came, so the time since that push is the row's own age less that. The
@@ -55,7 +55,8 @@ func labelsMilestonesAndForks(b *builder) []Panel {
 	forkTbl := `SELECT ` + loginOf("gh_fork", forkedBy) + ` AS "By", time AS "Forked", repo AS "Repository",` +
 		` advanced AS "` + planningPushedTo + `", ` + forkIdle + `,` +
 		` url AS "Link"` +
-		" FROM " + loginsRead("gh_fork", forkedBy) + " WHERE $__timeFilter(time) AND " + RF + " AND " + forkListed +
+		" FROM " + loginsReadWith("gh_fork", []string{"CAST(NULL AS BOOLEAN) AS listed"}, forkedBy) +
+		" WHERE $__timeFilter(time) AND " + RF + " AND " + forkListed +
 		" ORDER BY time DESC, full_name, 1 LIMIT 25"
 	// seconds_to_answer is a field only once a discussion has been answered:
 	// InfluxDB creates the column on first write, and naming it before then

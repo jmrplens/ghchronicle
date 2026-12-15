@@ -879,18 +879,22 @@ func TestASummedClimbStartsFromZeroRatherThanNull(t *testing.T) {
 // statement is pinned.
 func TestTheForkClimbCountsTheForksGitHubCounts(t *testing.T) {
 	t.Parallel()
+	// The table is read through forksRead in InfluxDB, which gives listed to
+	// a table 2.12.0 has not written to yet, and listed through to_jsonb of
+	// the row in PostgreSQL, for the same reason.
+	pgCounted := "to_jsonb(gh_fork) ->> 'listed' IS NOT NULL"
 	want := map[string]string{
-		"influxdb": `SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time < $__timeFrom() ` +
+		"influxdb": `SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM ` + forksReadAs + ` WHERE time < $__timeFrom() ` +
 			`AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
 			`(SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, SUM(forks) AS n ` +
-			`FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 ` +
+			`FROM ` + forksReadAs + ` WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 ` +
 			`UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ` +
 			`ORDER BY time`,
 		"postgres": `SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time < $__timeFrom() ` +
-			`AND repo IN (${repo:sqlstring}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
+			`AND repo IN (${repo:sqlstring}) AND ` + pgCounted + `) + SUM(n) OVER (ORDER BY time) AS "Forks" FROM ` +
 			`(SELECT time, SUM(n) AS n FROM (SELECT $__timeGroupAlias(time, $__interval), ` +
-			`SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND listed IS NOT NULL ` +
-			`GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) ` +
+			`SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) AND ` + pgCounted +
+			` GROUP BY 1 UNION ALL SELECT $__unixEpochFrom(), 0 UNION ALL SELECT $__unixEpochTo(), 0) ` +
 			`a GROUP BY 1) x ORDER BY time`,
 	}
 	for store, sql := range want {
@@ -902,8 +906,15 @@ func TestTheForkClimbCountsTheForksGitHubCounts(t *testing.T) {
 	// filter on a field: the curve adds forks up over the rows that say
 	// whether a fork is listed, and the table lists the rows of a fork
 	// GitHub counts.
-	for _, store := range []string{"influxdb", "postgres"} {
-		for title, filter := range map[string]string{"Forks gained over time": forkCounted, "Forks": forkListed} {
+	filters := map[string]map[string]string{
+		"influxdb": {"Forks gained over time": forkCounted, "Forks": forkListed},
+		"postgres": {
+			"Forks gained over time": pgCounted,
+			"Forks":                  "(to_jsonb(gh_fork) ->> 'listed')::boolean AND forks > 0",
+		},
+	}
+	for store, byTitle := range filters {
+		for title, filter := range byTitle {
 			if sql := sqlOf(t, mustPanel(t, rendered(t, store), title)); !strings.Contains(sql, filter) {
 				t.Errorf("%s: %s counts forks GitHub does not: %s", store, title, sql)
 			}

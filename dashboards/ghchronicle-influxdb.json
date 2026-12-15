@@ -2312,7 +2312,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, SUM(forks) AS n FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
+              "rawSql": "SELECT time, (SELECT COALESCE(SUM(forks), 0) FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS listed WHERE false) AS gh_fork WHERE time \u003c $__timeFrom() AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) + SUM(n) OVER (ORDER BY time) AS \"Forks\" FROM (SELECT time, SUM(n) AS n FROM (SELECT $__dateBin(time) AS time, SUM(forks) AS n FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS listed WHERE false) AS gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL GROUP BY 1 UNION ALL SELECT $__timeFrom(), 0 UNION ALL SELECT $__timeTo(), 0) a GROUP BY 1) x ORDER BY time",
               "refId": "A"
             }
           ],
@@ -8375,7 +8375,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(forks) AS v, SUM(SUM(forks)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name, forks FROM gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
+              "rawSql": "SELECT time, CASE WHEN rk \u003c= 8 THEN name ELSE 'other' END AS series, SUM(v) AS forks FROM (SELECT time, name, v, DENSE_RANK() OVER (ORDER BY total DESC, full_name) AS rk FROM (SELECT $__dateBin(time) AS time, full_name, name, SUM(forks) AS v, SUM(SUM(forks)) OVER (PARTITION BY full_name) AS total FROM (SELECT time, full_name, CASE WHEN MIN(full_name) OVER (PARTITION BY repo) = MAX(full_name) OVER (PARTITION BY repo) THEN repo ELSE full_name END AS name, forks FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS listed WHERE false) AS gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed IS NOT NULL) n GROUP BY 1, 2, 3) y) x GROUP BY 1, 2 HAVING SUM(v) \u003e 0 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -8498,7 +8498,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT COALESCE(gh_fork.forked_by, gh_fork.\"by\") AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS forked_by, CAST(NULL AS VARCHAR) AS \"by\" WHERE false) AS gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks \u003e 0 ORDER BY time DESC, full_name, 1 LIMIT 25",
+              "rawSql": "SELECT COALESCE(gh_fork.forked_by, gh_fork.\"by\") AS \"By\", time AS \"Forked\", repo AS \"Repository\", advanced AS \"Pushed to\", date_part('epoch', now() - time) - seconds_to_push AS \"Idle\", url AS \"Link\" FROM (SELECT * FROM gh_fork UNION ALL BY NAME SELECT CAST(NULL AS BOOLEAN) AS listed, CAST(NULL AS VARCHAR) AS forked_by, CAST(NULL AS VARCHAR) AS \"by\" WHERE false) AS gh_fork WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) AND listed = true AND forks \u003e 0 ORDER BY time DESC, full_name, 1 LIMIT 25",
               "refId": "A"
             }
           ],
@@ -11004,7 +11004,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT environment AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", median(CAST(seconds_to_status AS DOUBLE)) AS \"To status\", median(CAST(seconds_waiting AS DOUBLE)) AS \"Waited\", median(CAST(seconds_queued AS DOUBLE)) AS \"Queued\", median(CAST(seconds_live AS DOUBLE)) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url) AS \"Link\", MAX(environment_url) AS \"Live\" FROM gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name",
+              "rawSql": "SELECT environment AS \"Environment\", COUNT(*) AS \"Deployments\", repo AS \"Repository\", median(CAST(seconds_to_status AS DOUBLE)) AS \"To status\", median(CAST(seconds_waiting AS DOUBLE)) AS \"Waited\", median(CAST(seconds_queued AS DOUBLE)) AS \"Queued\", median(CAST(seconds_live AS DOUBLE)) AS \"Live for\", SUM(CASE WHEN success THEN 1 ELSE 0 END) AS \"Successes\", SUM(CASE WHEN outcome = 'pending' THEN 1 ELSE 0 END) AS \"Pending\", MAX(url) AS \"Link\", MAX(environment_url) AS \"Live\" FROM (SELECT * FROM gh_deployment UNION ALL BY NAME SELECT CAST(NULL AS BIGINT) AS seconds_waiting, CAST(NULL AS BIGINT) AS seconds_queued WHERE false) AS gh_deployment WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, full_name, 3 ORDER BY 2 DESC, 1, full_name",
               "refId": "A"
             }
           ],

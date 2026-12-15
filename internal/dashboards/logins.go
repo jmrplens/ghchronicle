@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"slices"
 	"strings"
 	"sync"
 )
@@ -42,7 +43,14 @@ var pgLogins sync.Map
 // loginsRead is a measurement as a query that names its logins reads it: each
 // login's field and tag whatever the table holds.
 func loginsRead(measurement string, cols ...loginCol) string {
-	var nulls []string
+	return loginsReadWith(measurement, nil, cols...)
+}
+
+// loginsReadWith is loginsRead with more typed NULLs in the union, each
+// "CAST(NULL AS <type>) AS <column>", for a column besides the logins that a
+// table may lack: gh_fork's listed (see forksRead).
+func loginsReadWith(measurement string, more []string, cols ...loginCol) string {
+	nulls := slices.Clone(more)
 	for _, c := range cols {
 		nulls = append(nulls, "CAST(NULL AS VARCHAR) AS "+c.field, `CAST(NULL AS VARCHAR) AS "`+c.tag+`"`)
 	}

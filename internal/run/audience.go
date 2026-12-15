@@ -74,7 +74,9 @@ func (r *Runner) forkList(repo collect.Repo) (collect.ForkList, bool) {
 // family due whatever its cadence: the first sweep after upgrading, and a
 // repository newly collected or newly forked, write listed at once rather
 // than at the next turn of twelve hours. Until a fork row carries listed, the
-// SQL panels, which count only listed forks, leave it out.
+// SQL panels, which count only listed forks, leave that fork out; they read
+// the column through a union by name (forksRead), so a table no row of which
+// carries it yet answers, counting none.
 func (r *Runner) forksOwed() bool {
 	for _, repo := range r.repos {
 		if repo.Forks == 0 || r.forkTried[heldKey(repo)] {

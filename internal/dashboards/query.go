@@ -433,6 +433,46 @@ func pgVersionsRead(s string) string {
 	})
 }
 
+// pgForks reads gh_fork as forksRead does, for PostgreSQL: the table itself,
+// and listed through to_jsonb of the row, NULL where the table has no such
+// column. Every query that reads forksRead names listed only through
+// forkCounted and forkListed.
+var pgForks = strings.NewReplacer(
+	forksReadAs, "gh_fork",
+	forkListed, "(to_jsonb(gh_fork) ->> 'listed')::boolean AND forks > 0",
+	forkCounted, "to_jsonb(gh_fork) ->> 'listed' IS NOT NULL",
+)
+
+// pgForksRead is pgForks on a query that reads gh_fork through forksRead or
+// through loginsReadWith, which pgLoginsRead has made the table already.
+func pgForksRead(s string) string {
+	if !strings.Contains(s, "gh_fork") || !strings.Contains(s, forkCounted) && !strings.Contains(s, forkListed) {
+		return s
+	}
+	return pgForks.Replace(s)
+}
+
+// pgDeployments reads gh_deployment as deploymentsRead does, for PostgreSQL:
+// the table itself, and each median of the two columns 2.12.0 added through
+// to_jsonb of the row, NULL where the table has no such column. Written
+// whole, since the median's own translation reads a bare column alone.
+var pgDeployments = strings.NewReplacer(
+	deploymentsRead+" AS gh_deployment", "gh_deployment",
+	"median(CAST(seconds_waiting AS DOUBLE))",
+	"percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) ->> 'seconds_waiting')::double precision)",
+	"median(CAST(seconds_queued AS DOUBLE))",
+	"percentile_cont(0.5) WITHIN GROUP (ORDER BY (to_jsonb(gh_deployment) ->> 'seconds_queued')::double precision)",
+)
+
+// pgDeploymentsRead is pgDeployments on the one query that reads
+// deploymentsRead.
+func pgDeploymentsRead(s string) string {
+	if !strings.Contains(s, deploymentsRead) {
+		return s
+	}
+	return pgDeployments.Replace(s)
+}
+
 // pgStatus is a row's status as issuesRead names it.
 var pgStatus = regexp.MustCompile(`\b(\w+)\.status\b`)
 
@@ -457,7 +497,7 @@ func pgIssuesRead(s string) string {
 // The `number` tag is never NULL in PostgreSQL (a tag column is TEXT NOT NULL
 // DEFAULT ”), so the identity test compares against the empty string.
 func toPG(q string) string {
-	s := pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q)))))
+	s := pgDeploymentsRead(pgForksRead(pgIssuesRead(pgVersionsRead(pgDayRepoRead(pgRunsRead(pgLoginsRead(q)))))))
 	s = strings.ReplaceAll(strings.ReplaceAll(s, commitsRead, "gh_commit"), commitAuthor, pgCommitAuthor)
 	// A dollar in a replacement is a group reference, so the macros' own
 	// dollars are doubled or the output reads "(time, )".
