@@ -457,10 +457,15 @@ func dashboardPromScalar(ctx context.Context, s *Stack, expr string) (float64, e
 // creates is the sink's own business (one per numeric field per tag set,
 // booleans included) and restating it here would be a second copy of that rule,
 // wrong the first time either changed.
+//
+// Six minutes, where three were enough up to 2.11.0: 2.12.0's sweep makes
+// about 1,300 leaves, and on a machine other containers held at a load of 55
+// carbon was still creating them three minutes after the sweep (2026-12-15),
+// which failed every dashboard test of the run as never drawn.
 func dashboardAwaitGraphite(ctx context.Context, s *Stack) error {
 	const quiet = 32 // WaitUntil polls every 250ms, so eight seconds without a new leaf
 	last, stable := -1, 0
-	return WaitUntil(ctx, "carbon to finish writing the sweep to whisper", 3*time.Minute,
+	return WaitUntil(ctx, "carbon to finish writing the sweep to whisper", 6*time.Minute,
 		func(ctx context.Context) error {
 			now := time.Now()
 			points, err := graphiteRender(ctx, s, "countSeries(github.**)", now.Add(-time.Hour), now)
