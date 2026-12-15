@@ -33,11 +33,12 @@ import (
 // measurement and the fields the fixtures leave out, and the run panels over
 // a table with jobless and one without.
 //
-// The second is what reaches every target. Over the suite's own sweep the
-// panels of dashboardMissing are refused for a table or a field nothing wrote,
-// and a server refuses a FROM it has no table for before it plans a column or
-// a function of the query, so a bare reserved word in one of those panels
-// would never be asked about there.
+// The second is what reaches every target. Over the suite's own sweep a panel
+// of a table or a field nothing wrote answers nothing, since the binary
+// creates every table at start, and a server plans no column or function of
+// an empty table it is not asked to read, so a bare reserved word in one of
+// those panels would never be asked about there. Before 2.12.0's review the
+// same panels were refused for the table, before the planner reached either.
 
 // floorRunsAt is where the rows below are dated, and floorFrom to floorTo the
 // range the run panels are asked over: fixed, since no sweep reads them back.

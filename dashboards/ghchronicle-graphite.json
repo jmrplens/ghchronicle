@@ -1814,18 +1814,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Path"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Views"
                 },
                 "properties": [
@@ -1997,7 +1985,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   }
                 ]
               },
@@ -3288,10 +3276,6 @@
                         }
                       ]
                     }
-                  },
-                  {
-                    "id": "custom.width",
-                    "value": 150
                   }
                 ]
               }
@@ -4234,7 +4218,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4246,7 +4230,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 85
                   }
                 ]
               },
@@ -4258,7 +4242,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 98
                   }
                 ]
               },
@@ -4297,7 +4281,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 138
                   }
                 ]
               },
@@ -4309,7 +4293,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 55
                   }
                 ]
               },
@@ -4321,7 +4305,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 73
                   }
                 ]
               },
@@ -4337,7 +4321,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 116
                   }
                 ]
               }
@@ -4345,7 +4329,7 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 16,
+            "w": 18,
             "x": 0,
             "y": 169
           },
@@ -4434,8 +4418,8 @@
           },
           "gridPos": {
             "h": 9,
-            "w": 8,
-            "x": 16,
+            "w": 6,
+            "x": 18,
             "y": 169
           },
           "id": 44,
@@ -4880,7 +4864,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -4892,7 +4876,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -4904,7 +4888,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 90
                   }
                 ]
               },
@@ -4920,7 +4904,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -4932,7 +4916,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 89
                   }
                 ]
               },
@@ -4944,7 +4928,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 73
                   }
                 ]
               },
@@ -4956,7 +4940,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               }
@@ -5060,7 +5044,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 100
                   }
                 ]
               },
@@ -5072,7 +5056,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 68
                   }
                 ]
               },
@@ -5096,7 +5080,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 89
                   }
                 ]
               },
@@ -5108,7 +5092,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 160
+                    "value": 140
                   }
                 ]
               },
@@ -5120,7 +5104,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 70
+                    "value": 50
                   }
                 ]
               }
@@ -5307,18 +5291,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Pull request"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
                   }
                 ]
               },
@@ -6546,7 +6518,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 95
                   }
                 ]
               },
@@ -7750,7 +7722,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 135
                   }
                 ]
               }
@@ -7758,7 +7730,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 11,
             "x": 0,
             "y": 295
           },
@@ -7852,7 +7824,7 @@
           "gridPos": {
             "h": 8,
             "w": 6,
-            "x": 12,
+            "x": 11,
             "y": 295
           },
           "id": 73,
@@ -7984,8 +7956,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 6,
-            "x": 18,
+            "w": 7,
+            "x": 17,
             "y": 295
           },
           "id": 74,
@@ -8378,18 +8350,6 @@
                   {
                     "id": "custom.width",
                     "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -9054,24 +9014,12 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Category"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Answered"
                 },
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               },
@@ -9110,7 +9058,31 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 119
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Comments each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 128
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes each"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 112
                   }
                 ]
               },
@@ -9126,7 +9098,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 85
                   }
                 ]
               }
@@ -9134,7 +9106,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 344
           },
@@ -9336,8 +9308,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 344
           },
           "id": 85,
@@ -9623,6 +9595,18 @@
               {
                 "matcher": {
                   "id": "byName",
+                  "options": "Accepted answers"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 167
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
                   "options": "Comments"
                 },
                 "properties": [
@@ -9655,7 +9639,19 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Upvotes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
                   }
                 ]
               },
@@ -9675,7 +9671,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 10,
             "x": 0,
             "y": 360
           },
@@ -9839,8 +9835,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 16,
-            "x": 8,
+            "w": 14,
+            "x": 10,
             "y": 360
           },
           "id": 89,
@@ -10794,18 +10790,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Branch"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Default"
                 },
                 "properties": [
@@ -11516,7 +11500,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 426
           },
@@ -11573,7 +11557,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 110
                   }
                 ]
               },
@@ -11612,7 +11596,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 127
                   }
                 ]
               },
@@ -11628,7 +11612,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -11644,7 +11628,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 70
                   }
                 ]
               },
@@ -11660,7 +11644,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 70
                   }
                 ]
               },
@@ -11676,7 +11660,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 85
                   }
                 ]
               },
@@ -11700,7 +11684,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 80
+                    "value": 75
                   }
                 ]
               }
@@ -11708,8 +11692,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 426
           },
           "id": 104,
@@ -11994,18 +11978,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Asset"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Size"
                 },
                 "properties": [
@@ -12188,18 +12160,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Asset"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 200
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Tag"
                 },
                 "properties": [
@@ -12322,18 +12282,6 @@
                   {
                     "id": "custom.width",
                     "value": 135
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
                   }
                 ]
               },
@@ -13217,7 +13165,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 8,
             "x": 0,
             "y": 483
           },
@@ -13476,7 +13424,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 120
                   }
                 ]
               },
@@ -13500,7 +13448,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 100
                   }
                 ]
               },
@@ -13516,7 +13464,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 130
+                    "value": 125
                   }
                 ]
               }
@@ -13524,8 +13472,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 16,
+            "x": 8,
             "y": 483
           },
           "id": 119,
@@ -14569,7 +14517,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -16041,7 +15989,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 102
                   }
                 ]
               },
@@ -16256,18 +16204,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Secret"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 180
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Last rotated"
                 },
                 "properties": [
@@ -16277,7 +16213,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 122
                   },
                   {
                     "id": "mappings",
@@ -16457,7 +16393,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 140
+                    "value": 110
                   }
                 ]
               },
@@ -16469,7 +16405,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 95
                   }
                 ]
               },
@@ -17472,7 +17408,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 128
                   }
                 ]
               }
@@ -18026,7 +17962,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
+            "w": 10,
             "x": 0,
             "y": 735
           },
@@ -18134,7 +18070,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 165
                   }
                 ]
               },
@@ -18182,7 +18118,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18230,7 +18166,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18278,7 +18214,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 103
                   }
                 ]
               },
@@ -18326,7 +18262,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 80
                   }
                 ]
               },
@@ -18338,7 +18274,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 135
+                    "value": 129
                   }
                 ]
               },
@@ -18386,7 +18322,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 121
                   }
                 ]
               },
@@ -18442,8 +18378,8 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 12,
-            "x": 12,
+            "w": 14,
+            "x": 10,
             "y": 735
           },
           "id": 163,
@@ -18526,18 +18462,6 @@
               "fieldMinMax": true
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Repository"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 110
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -18806,7 +18730,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 123
                   }
                 ]
               }
@@ -18906,7 +18830,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 110
+                    "value": 90
                   }
                 ]
               },
@@ -18918,7 +18842,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 90
                   }
                 ]
               },
@@ -18930,7 +18854,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 90
+                    "value": 96
                   }
                 ]
               },
@@ -19067,30 +18991,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 100
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Description"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Files"
                 },
                 "properties": [
@@ -19108,7 +19008,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 85
+                    "value": 89
                   }
                 ]
               },
@@ -19155,18 +19055,6 @@
                         "type": "value"
                       }
                     ]
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Gist"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 300
                   }
                 ]
               }
@@ -19494,7 +19382,7 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 132
                   }
                 ]
               },
@@ -19615,7 +19503,7 @@
         },
         {
           "datasource": "${DS_GRAPHITE}",
-          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, the certificate that expires soonest first. A project site is served under the account site's domain and carries its certificate, so one renewal that fails shows on every site under it. A certificate GitHub cannot renew stays valid until it expires: on 2026-12-14 the account site's was `bad_authz` with 29 days left. Graphite has no rows: each series is reduced over the range to one number, Expires in, so Domain, Certificate, HTTPS and Build are not in this table. Graphite keeps numbers alone, so of each site it keeps the days its certificate has left: the domain, the certificate's state and how the site is built are text it does not hold, and a site switched off keeps its last row. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
+          "description": "Each GitHub Pages site of these repositories as the newest daily read found it, every fault first, then the certificate its visitors are served that expires soonest. Status is the verdict on that certificate, read by a TLS handshake with the site's host: valid; expiring, under 14 days, where a 90-day certificate renewed thirty days ahead is two weeks late; renewal failing, where visitors are served GitHub's own certificate and GitHub has stopped renewing it (bad_authz, errored, authorization_revoked or destroy_pending), which keeps serving until the day it expires; or the reason a browser would refuse it. GitHub's certificate is the one GitHub holds for the domain and its renewal: behind a proxy such as Cloudflare's, visitors are served the proxy's certificate, GitHub's renewal cannot reach the domain, and `bad_authz` there is expected, not a fault, which Status tells apart (on 2026-12-15, the eleven sites under docs.jmrp.io). A project site is served under the account site's domain, so one fault shows on every site under it. Graphite has no rows: each series is reduced over the range to one number, Expires in, so Status, Domain, Served by, GitHub's certificate, GitHub's expiry, HTTPS and Build are not in this table. Graphite keeps numbers alone, so of each site it keeps the days the certificate its visitors are served has left, red under 14 days: Status, Served by, the Domain, GitHub's certificate and GitHub's expiry, HTTPS and the Build are not here. A read whose host did not answer writes no days, so a site keeps the days of the last answer its host gave, which hides a host that has stopped answering since; a site never answered has none and sorts last, and a site switched off keeps its last row. Graphite keeps no string beside a number, so the Link column of the InfluxDB dashboard is absent here.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -19629,6 +19517,164 @@
               "fieldMinMax": true
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Status"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "red",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "expiring": {
+                            "color": "orange",
+                            "index": 1,
+                            "text": "expiring"
+                          },
+                          "not read": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "not read"
+                          },
+                          "valid": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Valid"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "invalid"
+                          },
+                          "1": {
+                            "color": "green",
+                            "index": 0,
+                            "text": "valid"
+                          },
+                          "false": {
+                            "color": "red",
+                            "index": 3,
+                            "text": "invalid"
+                          },
+                          "true": {
+                            "color": "green",
+                            "index": 2,
+                            "text": "valid"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 90
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Serves GitHub's"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "color": "text",
+                            "index": 1,
+                            "text": "no"
+                          },
+                          "1": {
+                            "color": "text",
+                            "index": 0,
+                            "text": "yes"
+                          },
+                          "false": {
+                            "color": "text",
+                            "index": 3,
+                            "text": "no"
+                          },
+                          "true": {
+                            "color": "text",
+                            "index": 2,
+                            "text": "yes"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 128
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Served by"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 150
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -19656,13 +19702,41 @@
                         "type": "value"
                       }
                     ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "red",
+                          "value": null
+                        },
+                        {
+                          "color": "text",
+                          "value": 14
+                        }
+                      ]
+                    }
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Certificate"
+                  "options": "GitHub's certificate"
                 },
                 "properties": [
                   {
@@ -19700,7 +19774,37 @@
                   },
                   {
                     "id": "custom.width",
-                    "value": 120
+                    "value": 156
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GitHub's expiry"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "d"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 123
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "options": {
+                          "0": {
+                            "index": 0,
+                            "text": "today"
+                          }
+                        },
+                        "type": "value"
+                      }
+                    ]
                   }
                 ]
               },
@@ -19787,6 +19891,14 @@
             "sortBy": [
               {
                 "desc": false,
+                "displayName": "Status"
+              },
+              {
+                "desc": false,
+                "displayName": "Valid"
+              },
+              {
+                "desc": false,
                 "displayName": "Expires in"
               }
             ]
@@ -19795,7 +19907,7 @@
             {
               "datasource": "${DS_GRAPHITE}",
               "refId": "A",
-              "target": "removeEmptySeries(aliasByNode(keepLastValue(github.pages.*.*.$repo.cert_days_left), 4))",
+              "target": "removeEmptySeries(aliasByNode(keepLastValue(github.pages.*.*.$repo.served_days_left), 4))",
               "textEditor": true
             }
           ],
@@ -20147,7 +20259,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 135
                   }
                 ]
               },
@@ -20196,18 +20308,6 @@
                   {
                     "id": "custom.width",
                     "value": 80
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Path"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 190
                   }
                 ]
               },
@@ -20315,18 +20415,6 @@
                   {
                     "id": "custom.width",
                     "value": 110
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Ecosystem"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 130
                   }
                 ]
               },
@@ -21571,18 +21659,6 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Flag"
-                },
-                "properties": [
-                  {
-                    "id": "custom.width",
-                    "value": 150
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "Enabled"
                 },
                 "properties": [
@@ -22802,7 +22878,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 100
+                    "value": 103
                   }
                 ]
               }

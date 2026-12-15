@@ -291,6 +291,14 @@ func newCapture(t *testing.T, reply func(body []byte) (int, string)) *capture {
 	t.Helper()
 	c := &capture{}
 	c.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// What InfluxDB 2 answers the POSTs a start sends InfluxDB 3 for the
+		// tables it would create there (sink.Influx.Declare), which ask
+		// nothing more of it after this answer: a capture is a receiver of
+		// writes, and its record is what was written.
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v3/") {
+			http.Error(w, `{"code":"not found","message":"path not found"}`, http.StatusNotFound)
+			return
+		}
 		body := readAll(r)
 		status, payload := http.StatusNoContent, ""
 		if reply != nil {

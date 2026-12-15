@@ -809,31 +809,19 @@ func dashboardFrameAnswer(frame map[string]any) (values int, numbers []float64) 
 //     switches the family on has the tables from its first sweep.
 //
 // The last two are real: on InfluxDB and PostgreSQL a panel about something you
-// do not have is an error message, not an empty panel. Graphite and
-// Elasticsearch answer the same panels with nothing at all, which is the
-// difference the three assertions here are for.
+// do not have was an error message, not an empty panel, and still is in a
+// PostgreSQL loaded from the SQL file. Graphite and Elasticsearch answer the
+// same panels with nothing at all, and since 2.12.0's review so does a store
+// the binary writes to, which creates every table at start: InfluxDB's list
+// is empty, and its panels are held to what they draw below instead.
 var dashboardMissing = map[string]map[int]string{
-	"influxdb": {
-		7:   "gh_repo_created",
-		8:   "gh_repo_archived",
-		51:  "gh_workflow.url",
-		55:  "gh_workflow.url",
-		58:  "gh_workflow.url",
-		69:  "gh_commit.url gh_workflow_run.url",
-		71:  "gh_label.url",
-		72:  "gh_milestone.url",
-		77:  "gh_issue_event",
-		88:  "gh_environment.url",
-		97:  "gh_release_asset.url",
-		98:  "gh_release_asset.url",
-		106: "gh_code_scanning_alert_item.seconds_to_resolve",
-		150: "gh_package.url",
-		151: "gh_gist.url",
-		155: "gh_key",
-		156: "gh_dependency_license",
-		161: "gh_dependency",
-		162: "gh_dependency_change",
-	},
+	// Every panel above was refused here until 2.12.0's review: the binary
+	// now creates at start each table the store lacks, with every column
+	// internal/sink/tables.json declares (sink.Declare), so a panel over a
+	// table or a field nothing wrote answers nothing, as Graphite and
+	// Elasticsearch always did. PostgreSQL is loaded from the SQL file, which
+	// declares only what it writes, and keeps its entries.
+	"influxdb": {},
 	"postgres": {
 		7:   "gh_repo_created",
 		8:   "gh_repo_archived",
@@ -1019,6 +1007,11 @@ var dashboardKnownEmpty = map[string]map[int]string{
 		73:  forksEmpty,
 		74:  forksEmpty,
 		158: "one sweep is one snapshot, and the panel counts the values that changed between two",
+		// Refused until the binary created every table at start, and now
+		// empty for the reasons the other stores are.
+		69:  "no commit in the fixture shares a sha with a failed run",
+		98:  "one sweep is one snapshot, and the panel is the difference between two download counts",
+		106: "every code scanning alert here is open, so no seconds_to_resolve was ever written",
 		// The good case, and the one the panel is built to draw rather than
 		// be refused for: the family rows of gh_collector_family are written
 		// every sweep whether or not anything failed, so the measurement and

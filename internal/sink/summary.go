@@ -478,7 +478,12 @@ var promRules = map[string]rule{
 	// renewal moving bad_authz to approved, and as labels of a gauge each
 	// change opened a second series the OTLP sink republishes beside the new
 	// one until the process restarts, and the exporter for a day: the site
-	// listed twice, once with the alarm already cleared.
+	// listed twice, once with the alarm already cleared. So does the
+	// certificate the site's host serves: its issuer changes with a renewal
+	// through another authority or a proxy put in front of the site, and the
+	// days it has left change every day, so served_days_left, served_valid
+	// and served_by_github are values and served_issuer is text the exporter
+	// does not carry.
 	// TestAReadingKeptCarriesNoLabelThatMoves holds every keepLast rule to it.
 	"gh_pages": {mode: keepLast, keep: []string{"owner", "repo", "full_name"}},
 	// A repository's contributors list, a daily snapshot: each contributor's

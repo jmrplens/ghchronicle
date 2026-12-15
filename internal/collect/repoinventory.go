@@ -35,6 +35,10 @@ type RepoInventory struct {
 	// administer, paid once a day rather than on every sweep. Nil asks every
 	// time.
 	Refusals *Refusals
+	// Served reads the certificate each Pages site serves its visitors, one
+	// handshake per host and pass, so the runner hands every repository of a
+	// pass the same one. Nil asks no host.
+	Served *ServedSites
 }
 
 func (inv RepoInventory) Collect(ctx context.Context, c *ghapi.Client, repo Repo, now time.Time) ([]sink.Point, error) {
@@ -90,7 +94,7 @@ func (inv RepoInventory) Collect(ctx context.Context, c *ghapi.Client, repo Repo
 	points = append(points, setup...)
 
 	if repo.HasPages {
-		site, pagesErr := pagesOf(ctx, c, inv.Refusals, repo, base, day)
+		site, pagesErr := inv.pagesOf(ctx, c, repo, base, now)
 		points = append(points, site...)
 		if pagesErr != nil {
 			return points, pagesErr
@@ -279,22 +283,25 @@ func codeScanningSetup(ctx context.Context, c *ghapi.Client, m *Refusals, repo R
 // authorization is in a bad state. We need to start over.") with 29 days
 // left, and the ten project sites under it said the same. A certificate GitHub
 // cannot renew keeps serving until the day it expires, and nothing else says
-// so before then.
-func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base map[string]string, day time.Time) ([]sink.Point, error) {
+// so before then. Unless the site is served through a proxy, which GitHub's
+// answer cannot say: what the site's host really serves is read beside it
+// (ServedSites). A state GitHub no longer renews from is a fault where
+// visitors are served GitHub's own certificate (served_by_github), which
+// keeps serving until the day it expires, and the proxy's doing where they
+// are not; there the fault is a certificate a browser refuses or one near its
+// end.
+func (inv RepoInventory) pagesOf(ctx context.Context, c *ghapi.Client, repo Repo, base map[string]string, now time.Time) ([]sink.Point, error) {
+	m, served, day := inv.Refusals, inv.Served, now.UTC().Truncate(24*time.Hour)
 	var site struct {
 		// A null decodes as the empty string, which setNonEmpty leaves out.
-		Status          string `json:"status"`
-		CNAME           string `json:"cname"`
-		HTMLURL         string `json:"html_url"`
-		BuildType       string `json:"build_type"`
-		Public          bool   `json:"public"`
-		HTTPSEnforced   bool   `json:"https_enforced"`
-		ProtectedDomain string `json:"protected_domain_state"`
-		Certificate     *struct {
-			State     string   `json:"state"`
-			Domains   []string `json:"domains"`
-			ExpiresAt string   `json:"expires_at"`
-		} `json:"https_certificate"`
+		Status          string            `json:"status"`
+		CNAME           string            `json:"cname"`
+		HTMLURL         string            `json:"html_url"`
+		BuildType       string            `json:"build_type"`
+		Public          bool              `json:"public"`
+		HTTPSEnforced   bool              `json:"https_enforced"`
+		ProtectedDomain string            `json:"protected_domain_state"`
+		Certificate     *namedCertificate `json:"https_certificate"`
 	}
 	if _, _, err := m.GetJSON(ctx, c, repoPathPrefix+repo.FullName+"/pages", &site, ""); err != nil {
 		if isSkippable(err) {
@@ -336,6 +343,7 @@ func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base 
 			fields["cert_days_left"] = int(expires.Sub(day).Hours() / 24)
 		}
 	}
+	servedFields(ctx, served, fields, site.HTMLURL, site.Certificate, now, day)
 	p := sink.Point{
 		Measurement: "gh_pages",
 		Tags:        merge(base),
@@ -344,7 +352,35 @@ func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, repo Repo, base 
 		Fields: withURL(fields, site.HTMLURL),
 		Time:   day,
 	}
-	return []sink.Point{p}, nil
+	// A pass stopped during the handshake wrote the row without what the
+	// host served: the error keeps the repository out of a backfill's
+	// checkpoint, so that a resumed one asks the host again.
+	return []sink.Point{p}, ctx.Err()
+}
+
+// servedFields writes on a Pages row what the site's host served its
+// visitors (ServedSites): whether that certificate is valid for the host, why
+// not, who issued it, the names it covers, the days it has left counted as
+// cert_days_left is, and whether it is the certificate GitHub names. A host
+// that was not asked writes none of them, and one that presented no
+// certificate only the first two.
+func servedFields(ctx context.Context, served *ServedSites, fields map[string]any, siteURL string, named *namedCertificate, now, day time.Time) {
+	got, asked := served.read(ctx, siteURL, now)
+	if asked {
+		fields["served_valid"] = got.err == nil
+	}
+	if asked && got.err != nil {
+		fields["served_error"] = servedProblem(got.err, got.chain, now)
+	}
+	if leaf := got.leaf(); leaf != nil {
+		setNonEmpty(fields, "served_issuer", issuerOf(leaf))
+		setNonEmpty(fields, "served_issuer_cn", leaf.Issuer.CommonName)
+		setNonEmpty(fields, "served_domains", strings.Join(servedNames(leaf), ","))
+		fields["served_days_left"] = int(leaf.NotAfter.UTC().Truncate(24*time.Hour).Sub(day).Hours() / 24)
+		if expires, ok := expiryDay(named.expiry()); ok && len(named.domains()) > 0 {
+			fields["served_by_github"] = isNamed(leaf, named.Domains, expires)
+		}
+	}
 }
 
 // expiryDay reads a certificate's expiry, which GitHub sends as a date and is

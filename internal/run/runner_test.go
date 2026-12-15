@@ -1188,3 +1188,23 @@ func TestAfterSweepFollowsEverySweepTheLoopRuns(t *testing.T) {
 		}
 	})
 }
+
+// TestEachSweepAsksThePagesHostsAgain: the reader of the certificates Pages
+// hosts serve lasts one sweep. Two sweeps of one instant, as a frozen clock
+// or a backfill resumed in the same process makes them, are still two passes,
+// and the second asks each host again rather than repeating the first's
+// answers.
+func TestEachSweepAsksThePagesHostsAgain(t *testing.T) {
+	t.Parallel()
+	r := sweepRunner(t, http.NotFound)
+	now := time.Now().UTC().Truncate(time.Second)
+	sweepAt(t, r, now)
+	first := r.servedSites()
+	if first == nil {
+		t.Fatal("a sweep made no reader of the Pages hosts")
+	}
+	sweepAt(t, r, now)
+	if r.servedSites() == first {
+		t.Error("the second sweep of one instant kept the first's reader, and its answers")
+	}
+}

@@ -235,15 +235,40 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   how soon their certificate expires: measured on 2026-12-14, the account
   site's certificate, which ten project sites share, was in a state GitHub
   cannot renew from, 29 days before it expires.
+- **The certificate a Pages site really serves.** GitHub's state is its own
+  certificate's, and a domain behind a proxy is served the proxy's: the
+  `bad_authz` above is the account site's domain behind Cloudflare. So the
+  inventory family shakes hands with each site's host, once a pass per host,
+  with no request after it and no token, straight or through the proxy
+  `HTTPS_PROXY` names as the API's requests go (a CONNECT of an HTTP or HTTPS
+  proxy, a SOCKS5 CONNECT of a SOCKS5 one; a proxy that cannot be reached is
+  written as `proxy unreachable`, not as every host failing), and writes on
+  `gh_pages` what the host served: `served_valid` (verified for the host
+  against the system's roots), `served_error`, `served_issuer`,
+  `served_issuer_cn`, `served_domains`, `served_days_left` and
+  `served_by_github`. A host that does
+  not answer is written so and fails nothing. Pages sites puts every fault
+  first, under a Status that flags one only when what visitors get is refused,
+  has fewer than 14 days left, or is GitHub's own certificate in a state GitHub
+  no longer renews from (renewal failing), so a `bad_authz` behind a proxy reads
+  valid and the same state on a site GitHub serves does not. A table a build
+  without these columns made answers its rows as not read until the next pass
+  writes them. Measured on 2026-12-15: the twelve sites were two hosts, both
+  served Google Trust Services' WE1, valid with 63 and 68 days left, while
+  GitHub named its own with 28 (`bad_authz`) and 35 (`approved`).
 - **How long a deployment waited for approval, for a runner and to run.**
   `gh_deployment` reads each deployment's oldest statuses and writes
   `seconds_waiting` (held by the environment's rules), `seconds_queued` (for
   a runner) and `seconds_running`, and `seconds_to_status` from the status
   that concluded it rather than from the last, so a deployment first read
-  after a newer one superseded it gets one: 1,428 of 3,384 successful
-  deployments here had none, and GitHub still serves every one, so the first
-  pass after the upgrade walks each repository's whole list once. The chain
-  reproduced every stored value it could be checked against, 88 of 88.
+  after a newer one superseded it gets one where GitHub still serves its
+  statuses. Of the 3,386 successful deployments here on 2026-12-14, 1,428 had
+  none; the first pass after the upgrade walks each repository's whole list
+  once and gave one to 127 of them. The other 1,301 are superseded and older
+  than about 90 days, and GitHub serves such a deployment with its INACTIVE
+  status alone, so they keep none: after that pass production held 3,405
+  successful deployments, 2,104 with a time to status. The chain gave the
+  stored value for every deployment it could be checked against.
   "Deployments by environment" shows the median wait and queue.
 - **What GitHub stopped keeping, said where it shows.** Since 2026-10-01
   GitHub deletes workflow runs at the repository's retention, so the run
@@ -358,6 +383,43 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   holds, so a 2.12.0 binary that runs before the migration doubles nothing.
   Graphite and InfluxDB 2, which cannot rewrite a row, keep the old shape for
   good.
+- **A panel over a table no row has made yet answers nothing, not an error.**
+  InfluxDB 3 and PostgreSQL refuse a whole query that names a table they do
+  not have, and a table exists there once its first row is written, so after
+  the upgrade every panel of a measurement 2.12.0 adds (Tags, Outside
+  contributors, Pages sites and the rest) was red until its family first ran,
+  up to about three hours in production, and for good where the configuration
+  leaves the family off. Every start of the service, a `-once` and a backfill
+  now creates, through the same sinks, each table the store lacks, with its
+  tags and its fields typed as its rows will be (`internal/sink/tables.json`,
+  held to a sweep of the fake GitHub). A table that exists is never touched,
+  `-migrate -yes` creates none, and a store that refuses is warned of and
+  written to as before. Not done: the SQL file and Telegraf, whose stores
+  this cannot ask.
+- **Tables fit their panels, and no heading is cut.** Measured on the
+  2.12.0 review at 1,600 pixels, where a full-width table has 1,526: Tags and
+  Outside contributors fixed every column's width and drew 615 and 440 pixels,
+  with Repository cut at 110; "Organizations: policy" asked for 1,570 pixels
+  of fixed columns and pushed Security default off the edge; Discussions and
+  Discussion answers cut their headings ("ments each", "pvotes", "pted
+  answers"), as they did before 2.12.0, and so did other tables ("Numbei",
+  "elete on merge", "Community prof"). A column given a width is now never
+  narrower than its heading, measured in Grafana's own font with the arrow of
+  the column a table is sorted by. Every table of every store leaves a column
+  to take what the others leave: where the widths of the SQL stores leave none
+  in a store that draws fewer columns, the widest is freed, which gives
+  Prometheus' "Organizations: policy" its Organization column back and
+  Prometheus' and Elasticsearch's "Gists", which fixed 634 pixels in 556,
+  their Gist column. No table of the SQL stores is wider than its panel,
+  which seven rows get by sharing their width otherwise ("Largest merged pull
+  requests", "Discussions", "Discussion answers", "Commits by author" and
+  "Force pushes", "Community profile", "Time to resolve an alert",
+  "Deployments by environment") and four by a narrower column ("Open the
+  longest", "Packages", "Deployments by environment", "Organizations:
+  budgets"). "Open the longest" fits with Title and Labels at their minimum,
+  so a long title is still cut there. In "Organizations: policy" Fork
+  approval takes the rest, the approval column reads "Approves PRs", and the
+  log retention reads in days, "90 days" where it read "12.9 weeks".
 - **Built with Go 1.27.5**, which fixes GO-2026-7038, GO-2026-7049,
   GO-2026-7051 and GO-2026-7052 in the standard library that govulncheck
   reported in Go 1.27.4.

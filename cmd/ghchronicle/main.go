@@ -425,6 +425,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 		fatal(stderr, err)
 		return
 	}
+	declareTables(ctx, sinks, logger)
 	err = runMode(ctx, runner, cfg, accumulator, &o, logger)
 	// Before the error is looked at, because a sweep that failed or was
 	// stopped still learned what it asked, and the next start pays for

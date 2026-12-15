@@ -44,6 +44,9 @@ internal/migrate/identity.json
 # the same -update, checked by the same test: one registry entry a line, so
 # a change to an entry already pinned is a one-line diff the test refuses
 internal/migrate/testdata/registry.json
+# the same sweep's -update, checked by TestEveryTableAStoreIsToldOfIsWhatTheSweepWrites:
+# one table a line, so a field a measurement gains is a one-line diff
+internal/sink/tables.json
 
 # --- Fixtures: what GitHub actually answered ---
 # API responses kept as they arrived, so that a diff against what GitHub sends

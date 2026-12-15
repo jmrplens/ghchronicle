@@ -575,7 +575,7 @@ func branchesAndProtections(b *builder) []Panel {
 				"measured, 1,083 were a fork's and those are the rows this leaves out.",
 			SQLDesc: newestBranchList,
 			Overrides: []any{
-				repoColumn(), width("Branch", 200), width("Default", 90),
+				repoColumn(), width("Default", 90),
 				unitOf("Idle", "d", 100),
 			},
 			GR: branchGR, GRTF: branchGRtf,
@@ -862,7 +862,7 @@ func deploymentsToEnvironments(b *builder) []Panel {
 	depES, depEStf := deploymentsES(b, dp)
 
 	return []Panel{
-		panel("timeseries", "Deployments over time", box{W: 12, H: 8, X: 0, Y: 56},
+		panel("timeseries", "Deployments over time", box{W: 10, H: 8, X: 0, Y: 56},
 			[]Target{sqlTS(deploysPerDay)}, &P{
 				Prom: []Target{daily(fmt.Sprintf(
 					"sum by (environment) (increase(github_deployments_total{%s}[1d]))", PF,
@@ -877,7 +877,7 @@ func deploymentsToEnvironments(b *builder) []Panel {
 				GR:       []Target{grq(perBucket(nonNull(rp(dp, "deployments")), gn(dp, "environment")))},
 				ES:       []Target{b.esDaily(dp, b.mCount(), "environment", "", []string{ESF}, "")},
 			}),
-		panel("table", "Deployments by environment", box{W: 12, H: 8, X: 12, Y: 56}, []Target{sqlT(deploys)}, &P{
+		panel("table", "Deployments by environment", box{W: 14, H: 8, X: 10, Y: 56}, []Target{sqlT(deploys)}, &P{
 			Prom: []Target{
 				promTbl(fmt.Sprintf("sum by (full_name, repo, environment) (increase(github_deployments_total{%s}[$__range]))", PF), "A"),
 				promTbl(fmt.Sprintf("avg by (full_name, repo, environment) (github_deployments_seconds_to_status_mean{%s})", PF), "B"),
@@ -912,10 +912,10 @@ func deploymentsToEnvironments(b *builder) []Panel {
 			PromDesc: sinceStart + " " + lastSweep,
 			// Short headings, so Pending is inside a half-width panel.
 			Overrides: []any{
-				width("Environment", 120), barCell("Deployments", "short", 110),
-				unitOf(deliveryTimeToStatus, "s", 90), unitOf(deliveryTimeWaited, "s", 80),
-				unitOf(deliveryTimeQueued, "s", 80), unitOf(deliveryTimeLive, "s", 90),
-				width("Successes", 90), width("Pending", 80),
+				width("Environment", 110), barCell("Deployments", "short", 110),
+				unitOf(deliveryTimeToStatus, "s", 85), unitOf(deliveryTimeWaited, "s", 70),
+				unitOf(deliveryTimeQueued, "s", 70), unitOf(deliveryTimeLive, "s", 85),
+				width("Successes", 85), width("Pending", 75),
 				ownerLinkOn("Environment", "the deployments"), linkColumnAs("Live", "Open the environment"),
 			},
 			GR: depGR, GRTF: depGRtf,

@@ -113,7 +113,7 @@ func offsetFor(at time.Time) string {
 // away reading "@DAYS_AGO_5@" as the zero time.
 func TestEveryMarkerInTheFixturesIsOneTheFakeResolves(t *testing.T) {
 	t.Parallel()
-	known := []string{"@NOW@", "@TODAY@", "@SOON@", "@SOON_EPOCH@"}
+	known := []string{"@NOW@", "@TODAY@", "@SOON@", "@SOON_EPOCH@", pagesSiteMarker}
 	marker := regexp.MustCompile(`@[A-Z0-9_]+@`)
 	for name, body := range everyFixture(t) {
 		for _, m := range marker.FindAllString(string(body), -1) {
