@@ -204,9 +204,12 @@ necesario. Los ids que la 2.10.0 escribe por primera vez, el `job_id` de un job
 y el `run_id` de un paso, no tienen ruta, porque un id no es una cantidad, y
 tampoco el `repo_id` que la 2.11.0 añade a `gh_star_given`,
 `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` y
-`gh_notification`; `run_id` en una ejecución, un job o un artefacto, `suite_id`
-en una suite de reglas y `repo_id` en `gh_repo` y `gh_repo_total` conservan las
-rutas que siempre tuvieron.
+`gh_notification`, ni los ids que añade la 2.12.0: el id de cuenta junto a cada
+login que hizo campo, `party_id` en `gh_sponsors_activity`, `repo_id` en
+`gh_agent_task` y `app_id` en `gh_org_installation`; `run_id` en una ejecución,
+un job o un artefacto, `suite_id` en una suite de reglas, `actor_id` en una
+suite de reglas y una versión de ruleset, y `repo_id` en `gh_repo` y
+`gh_repo_total` conservan las rutas que siempre tuvieron.
 
 Una reforma, etiquetas que una versión hizo campos, tampoco se aplica aquí,
 ni hace falta: Graphite conserva la forma antigua de toda reforma, cada una de

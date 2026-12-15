@@ -189,9 +189,12 @@ single run from Graphite, so it is recorded as not needed. The ids 2.10.0 first
 writes, a job's `job_id` and a step's `run_id`, get no path, since an id is no
 quantity, and so does the `repo_id` 2.11.0 adds to `gh_star_given`,
 `gh_external_contribution`, `gh_upstream_repo`, `gh_discussion_comment` and
-`gh_notification`; `run_id` on a run, a job or an artifact, `suite_id` on a
-rule suite and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths they
-always had.
+`gh_notification`, nor do the ids 2.12.0 adds: the account id beside each
+login it made a field, `party_id` on `gh_sponsors_activity`, `repo_id` on
+`gh_agent_task` and `app_id` on `gh_org_installation`; `run_id` on a run, a job
+or an artifact, `suite_id` on a rule suite, `actor_id` on a rule suite and a
+ruleset version, and `repo_id` on `gh_repo` and `gh_repo_total` keep the paths
+they always had.
 
 A reshape, tags a release made fields, is not applied here either, and
 nothing needs it: Graphite keeps the old shape of every reshape, each such tag
