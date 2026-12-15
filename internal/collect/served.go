@@ -200,8 +200,9 @@ func servedProblem(err error, chain []*x509.Certificate, now time.Time) string {
 		return "expired"
 	case errors.As(err, &invalid):
 		return "invalid certificate"
-	case errors.As(err, &dns) && !dns.IsTimeout:
-		// A lookup that timed out says nothing of whether the name exists.
+	case errors.As(err, &dns) && dns.IsNotFound:
+		// Only the resolver's answer that the name does not exist: a lookup
+		// that timed out or a server that failed says nothing of the name.
 		return "no such host"
 	case errors.As(err, &proxy):
 		return "proxy refused"

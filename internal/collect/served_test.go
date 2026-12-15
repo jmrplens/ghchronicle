@@ -745,13 +745,18 @@ func TestServedSitesAskTheEnvironment(t *testing.T) {
 	}
 }
 
-// TestServedProblemTellsATimedOutLookupFromAMissingName: a lookup that timed
-// out says nothing of whether the name exists, and is written as timed out.
+// TestServedProblemTellsATimedOutLookupFromAMissingName: only the resolver's
+// answer that the name does not exist is no such host. A lookup that timed
+// out is written as timed out, and a resolver that failed otherwise, which
+// says nothing of the name either, as the handshake that failed.
 func TestServedProblemTellsATimedOutLookupFromAMissingName(t *testing.T) {
 	t.Parallel()
 	for want, err := range map[string]error{
 		"timed out":    &net.OpError{Op: "dial", Err: &net.DNSError{Name: "docs.example.com", IsTimeout: true}},
 		"no such host": &net.OpError{Op: "dial", Err: &net.DNSError{Name: "docs.example.com", IsNotFound: true}},
+		"handshake failed": &net.OpError{Op: "dial", Err: &net.DNSError{
+			Name: "docs.example.com", Err: "server misbehaving", IsTemporary: true,
+		}},
 	} {
 		if got := servedProblem(err, nil, testNow); got != want {
 			t.Errorf("%v was written as %q, want %q", err, got, want)
