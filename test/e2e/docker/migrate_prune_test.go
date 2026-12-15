@@ -141,32 +141,37 @@ func reshapedByMigrateYes(points []sink.Point) []sink.Point {
 	out := make([]sink.Point, len(points))
 	for i, p := range points {
 		for _, m := range migrate.Registry {
-			if m.Kind != migrate.Reshape || m.Measurement != p.Measurement {
-				continue
-			}
-			for tag, field := range m.Carry {
-				value, ok := p.Tags[tag]
-				if !ok {
-					continue
-				}
-				p.Tags, p.Fields = maps.Clone(p.Tags), maps.Clone(p.Fields)
-				if p.Fields == nil {
-					p.Fields = map[string]any{}
-				}
-				delete(p.Tags, tag)
-				if _, held := p.Fields[field]; held {
-					continue
-				}
-				if slices.Contains(m.CarryBool, field) {
-					p.Fields[field] = value == "true"
-				} else {
-					p.Fields[field] = value
-				}
+			if m.Kind == migrate.Reshape && m.Measurement == p.Measurement {
+				p = carriedToFields(p, m)
 			}
 		}
 		out[i] = p
 	}
 	return out
+}
+
+// carriedToFields is p with each tag m carries moved to its field.
+func carriedToFields(p sink.Point, m migrate.Migration) sink.Point {
+	for tag, field := range m.Carry {
+		value, ok := p.Tags[tag]
+		if !ok {
+			continue
+		}
+		p.Tags, p.Fields = maps.Clone(p.Tags), maps.Clone(p.Fields)
+		if p.Fields == nil {
+			p.Fields = map[string]any{}
+		}
+		delete(p.Tags, tag)
+		if _, held := p.Fields[field]; held {
+			continue
+		}
+		if slices.Contains(m.CarryBool, field) {
+			p.Fields[field] = value == "true"
+		} else {
+			p.Fields[field] = value
+		}
+	}
+	return p
 }
 
 func pointsAsSet(t *testing.T, points []sink.Point) pointset.Set {

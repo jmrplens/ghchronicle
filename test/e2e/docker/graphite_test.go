@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -62,9 +63,7 @@ func graphiteCarries() map[string]map[string]string {
 		if out[m.Measurement] == nil {
 			out[m.Measurement] = map[string]string{}
 		}
-		for tag, field := range m.Carry {
-			out[m.Measurement][tag] = field
-		}
+		maps.Copy(out[m.Measurement], m.Carry)
 	}
 	return out
 }
