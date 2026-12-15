@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/dashboards"
 	"github.com/jmrplens/ghchronicle/v2/internal/ghapi"

@@ -10,7 +10,7 @@ the shorter, repository-side version of it.
 ## What this is, in one paragraph
 
 One static Go binary with no runtime dependencies. Its direct dependencies are
-`gopkg.in/yaml.v3`, the PostgreSQL driver `github.com/jackc/pgx/v5`,
+`go.yaml.in/yaml/v3`, the PostgreSQL driver `github.com/jackc/pgx/v5`,
 `golang.org/x/term` so that `-setup` can read a secret without echoing it, and
 `golang.org/x/sys`, which `x/term` builds on and which takes the lock beside the
 state file (`flock` on Unix, `LockFileEx` on Windows); `go.mod` is the list. It sweeps the GitHub
