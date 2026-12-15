@@ -80,7 +80,9 @@ import (
 //     its commits are dated, and the commits of the last thirty days that
 //     reached the stores. Absent reads the repository's last thirty days once
 //     and writes them all again, which leaves a second row of a commit whose
-//     branch, author or signature is another than when it was first written.
+//     signature is another than when it was first written, and of one whose
+//     branch or author is in a store still in the shape before 2.12.0, where
+//     both were tags.
 //     A repository renamed or transferred has its entry carried to its new
 //     name when a sweep's listing finds the rename, as every mark kept by
 //     name is (see Runner.followRenames); one renamed before its id was on

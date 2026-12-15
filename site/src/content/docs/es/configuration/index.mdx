@@ -175,8 +175,11 @@ Veintidós cosas, y borrar el fichero cuesta una distinta por cada una:
   almacenes, con esa cabeza o con una anterior. Es como se nota un push, sea
   cual sea la fecha de sus commits, y como el siguiente push escribe solo los
   suyos. Sin él se vuelven a leer y a escribir una vez los últimos treinta días
-  de cada repositorio que tiene commits en ellos, y un commit cuya rama, autor o
-  firma haya cambiado desde que se escribió tiene una segunda fila. Un
+  de cada repositorio que tiene commits en ellos, y un commit cuya firma haya
+  cambiado desde que se escribió tiene una segunda fila, como la tiene uno cuya
+  rama o autor haya cambiado en un almacén aún con la forma anterior a 2.12.0
+  (Graphite e InfluxDB 2 para siempre, cualquier otro hasta que `-migrate -yes`
+  lo reforme). Un
   repositorio renombrado o transferido conserva su entrada, que sigue a su id
   (`repo_ids`, más abajo). Nada se anota hasta que todos los destinos aceptan las filas, así que
   mientras uno las rechace, un repositorio que no lo tiene se lee y se ofrece

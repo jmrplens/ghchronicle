@@ -371,36 +371,37 @@ Una familia a la que aún no le toca sencillamente no aparece.
   `reported` guarda repositorios que solo nombró un hilo de la bandeja que ya no
   está, y los arreglos cuyo merge se lee en el repositorio cuando se borra el
   fork del advisory. `commit_head` guarda qué commits se escribieron: sin él se
-  escriben otra vez los de los últimos treinta días, y uno cuya rama, autor o
-  firma haya cambiado tiene una segunda fila. `stores` es lo que el fichero
-  registra de cada almacén, entre ello una relectura que una migración aún debe,
-  y sin él nada vuelve a leer ese historial hasta que lo haga un `-backfill
-  -families`. `open_alerts` guarda las alertas de Dependabot vistas abiertas por
-  última vez: una que GitHub retire mientras falta el fichero no se pregunta
-  nunca por número, y su fila sigue abierta. `repo_ids` y `renames` son el id de
-  cada repositorio y los renombrados encontrados: un repositorio renombrado
-  mientras falta el fichero se lee como uno nuevo con su nombre nuevo, y una
-  entrada de `exclude` que nombra su nombre antiguo deja de excluirlo.
-  `held_runs` son las ejecuciones que esperan aprobación y los fallos que
-  esperan su listado de jobs: una aprobada o cerrada mientras falta el fichero
-  no recibe fila. `fork_lists` guarda los forks listados la última vez de cada
-  repositorio: uno borrado mientras falta el fichero nunca se escribe como
-  desaparecido, y los paneles de forks lo siguen contando. `package_tags` guarda
-  las versiones de contenedor escritas con un tag: una de la que se van todos
-  sus tags, o que se borra, mientras falta el fichero conserva en su fila los
-  tags que llevaba. `accepted_answers` son las respuestas aceptadas en
+  escriben otra vez los de los últimos treinta días, y uno cuya firma haya
+  cambiado tiene una segunda fila, como la tiene uno cuya rama o autor haya
+  cambiado en un almacén aún con la forma anterior a 2.12.0 (Graphite e InfluxDB
+  2 para siempre, cualquier otro hasta que `-migrate -yes` lo reforme). `stores`
+  es lo que el fichero registra de cada almacén, entre ello una relectura que
+  una migración aún debe, y sin él nada vuelve a leer ese historial hasta que lo
+  haga un `-backfill -families`. `open_alerts` guarda las alertas de Dependabot
+  vistas abiertas por última vez: una que GitHub retire mientras falta el
+  fichero no se pregunta nunca por número, y su fila sigue abierta. `repo_ids` y
+  `renames` son el id de cada repositorio y los renombrados encontrados: un
+  repositorio renombrado mientras falta el fichero se lee como uno nuevo con su
+  nombre nuevo, y una entrada de `exclude` que nombra su nombre antiguo deja de
+  excluirlo. `held_runs` son las ejecuciones que esperan aprobación y los fallos
+  que esperan su listado de jobs: una aprobada o cerrada mientras falta el
+  fichero no recibe fila. `fork_lists` guarda los forks listados la última vez
+  de cada repositorio: uno borrado mientras falta el fichero nunca se escribe
+  como desaparecido, y los paneles de forks lo siguen contando. `package_tags`
+  guarda las versiones de contenedor escritas con un tag: una de la que se van
+  todos sus tags, o que se borra, mientras falta el fichero conserva en su fila
+  los tags que llevaba. `accepted_answers` son las respuestas aceptadas en
   discusiones listadas por última vez: una cuya aceptación se retira mientras
   falta el fichero, una vez más antigua que los cien comentarios más recientes,
   sigue siendo respuesta en los almacenes. `account_ids` es el id de cada login
   configurado: sin él un login que GitHub renombró entretanto impide arrancar en
   vez de seguirse, y uno que dio a otra cuenta no se detecta. `accounts_seen` es
   cada otra cuenta que nombraron las filas, por id, y cuesta solo el aviso de un
-  renombrado.
-  `account_renames` son los renombrados de la propia cuenta: sin ellos las filas
-  que tienen los dos logins se quedan hasta quitarlas a mano. Ver [el fichero de
-  estado](/ghchronicle/es/configuration/#state_file). El fichero de caché que
-  hay a su lado cuesta cuota y nada más: ver [la caché que hay a su
-  lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
+  renombrado. `account_renames` son los renombrados de la propia cuenta: sin
+  ellos las filas que tienen los dos logins se quedan hasta quitarlas a mano.
+  Ver [el fichero de estado](/ghchronicle/es/configuration/#state_file). El
+  fichero de caché que hay a su lado cuesta cuota y nada más: ver [la caché que
+  hay a su lado](/ghchronicle/es/configuration/#la-caché-que-hay-a-su-lado).
 </Aside>
 
 ## ¿Por qué Loki descarta entradas?
