@@ -126,8 +126,10 @@ que tendrán sus filas. Un panel del dashboard sobre una medida que nada ha
 escrito todavía, una que añade una versión nueva o una de una familia que la
 configuración deja apagada, responde entonces vacío hasta que llegan filas,
 donde PostgreSQL rechazaba la consulta entera con `relation ... does not
-exist`. Una tabla que existe no se toca nunca, y `-migrate -yes` no declara
-ninguna. El destino de fichero no lo hace: no puede preguntar a la base de
+exist`. Cada tabla se declara en una transacción, así que un arranque detenido
+a medias no deja ninguna tabla sin sus campos, que el siguiente arranque
+tomaría por una que existe. Una tabla que existe no se toca nunca, y
+`-migrate -yes` no declara ninguna. El destino de fichero no lo hace: no puede preguntar a la base de
 datos qué tiene.
 
 El sink que conecta no envía todos esos `ALTER TABLE`. Pregunta al catálogo qué

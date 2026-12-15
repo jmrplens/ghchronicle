@@ -187,7 +187,9 @@ actualizar a 2.12.0 esos paneles estuvieron en rojo hasta la primera pasada de
 cada familia, hasta tres horas en producción. Una tabla que existe no se toca
 nunca, `-migrate -yes` no crea ninguna, un token que no puede crear tablas deja
 un aviso en el log, y a InfluxDB 2, que no tiene esa API, no se le pregunta
-nada más.
+nada más. Tampoco se crea una medida que este destino excluye, porque nunca
+llega una fila suya, así que un panel sobre ella sigue rechazado; ningún panel
+lee `gh_job_log`, la única excluida por defecto.
 
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'

@@ -177,7 +177,9 @@ rows come. After the upgrade to 2.12.0 those panels were red until each
 family first ran, up to three hours in production. A table that exists is
 never touched, `-migrate -yes` creates none, a token that may not create
 tables leaves a warning in the log, and InfluxDB 2, which has no such API, is
-asked nothing more.
+asked nothing more. A measurement this sink excludes is not created either,
+since no row of it ever comes, so a panel over one stays refused; no panel
+reads `gh_job_log`, the one excluded by default.
 
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'

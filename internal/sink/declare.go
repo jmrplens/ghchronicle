@@ -231,10 +231,20 @@ func (p *Postgres) Declare(ctx context.Context) ([]string, error) {
 	}
 	var declared []string
 	for _, m := range missingTables(have, func(string) bool { return false }) {
-		for _, stmt := range declaredStatements(m, Tables()[m]) {
-			if _, err = p.pool.Exec(ctx, stmt); err != nil {
-				return declared, fmt.Errorf("postgres declare: %s: %w", strings.TrimSuffix(stmt, ";"), err)
+		// One transaction a table: a CREATE that committed before its fields
+		// were added would be listed at the next start, and a table that
+		// exists is never touched, so its columns would wait for a row that
+		// a family left off never writes.
+		err = pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+			for _, stmt := range declaredStatements(m, Tables()[m]) {
+				if _, execErr := tx.Exec(ctx, stmt); execErr != nil {
+					return fmt.Errorf("postgres declare: %s: %w", strings.TrimSuffix(stmt, ";"), execErr)
+				}
 			}
+			return nil
+		})
+		if err != nil {
+			return declared, err
 		}
 		declared = append(declared, m)
 	}

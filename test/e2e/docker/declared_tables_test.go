@@ -4,6 +4,8 @@ package docker
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,4 +129,66 @@ func seededWhole(measurement string) sink.Point {
 	}
 	p.Fields["url"] = "https://github.com/o/r"
 	return p
+}
+
+// TestATableDeclaredHalfWayIsRolledBack: a start that stopped between a
+// table's CREATE and its fields left a table of the time and the tags alone,
+// which the next start listed and, never touching a table that exists, left
+// so: a panel naming a field read an error for as long as the family wrote no
+// row (2.12.0 review). Each table is now declared in one transaction, so a
+// refused ALTER takes its CREATE with it, and the next start makes it whole.
+func TestATableDeclaredHalfWayIsRolledBack(t *testing.T) {
+	ctx := t.Context()
+	s := Start(t)
+	const db = "declared_tx"
+	psql := func(statement string) string {
+		t.Helper()
+		out, err := s.Exec(ctx, "postgres", "psql", "--username", postgresUser, "--dbname", db,
+			"--no-align", "--tuples-only", "--quiet", "--command", statement)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", statement, err, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	for _, stmt := range []string{"DROP DATABASE IF EXISTS " + db + " WITH (FORCE)", "CREATE DATABASE " + db} {
+		if out, err := s.Psql(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v\n%s", stmt, err, out)
+		}
+	}
+	t.Cleanup(func() { _, _ = s.Psql(context.WithoutCancel(ctx), "DROP DATABASE IF EXISTS "+db+" WITH (FORCE)") })
+	psql(`CREATE FUNCTION refuse_alter() RETURNS event_trigger LANGUAGE plpgsql AS $$` +
+		` BEGIN RAISE EXCEPTION 'no ALTER here'; END $$`)
+	psql(`CREATE EVENT TRIGGER refuse_alter ON ddl_command_start WHEN TAG IN ('ALTER TABLE')` +
+		` EXECUTE FUNCTION refuse_alter()`)
+	dsn := strings.Replace(pgSinkDSN(s), "/"+s.PostgresDatabase+"?", "/"+db+"?", 1)
+
+	w := sink.NewPostgres(dsn, 100)
+	if declared, _, err := sink.Declare(ctx, w); err == nil {
+		t.Fatalf("the ALTERs were refused and Declare answered %d tables and no error", len(declared))
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if left := psql(`SELECT string_agg(table_name, ',') FROM information_schema.tables` +
+		` WHERE table_schema = 'public'`); left != "" {
+		t.Errorf("a refused ALTER left the table %s in the store, its fields missing", left)
+	}
+
+	psql("DROP EVENT TRIGGER refuse_alter")
+	w = sink.NewPostgres(dsn, 100)
+	declared, ok, err := sink.Declare(ctx, w)
+	if !ok || err != nil {
+		t.Fatalf("the next start: %v, %v", ok, err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(declared) != len(sink.Tables()) {
+		t.Errorf("the next start declared %d tables, want all %d", len(declared), len(sink.Tables()))
+	}
+	tag := sink.Tables()["gh_tag"]
+	want := 1 + len(tag.Tags) + len(tag.Fields)
+	if got := psql(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'gh_tag'`); got != strconv.Itoa(want) {
+		t.Errorf("gh_tag has %s columns, want %d: the time, its tags and its fields", got, want)
+	}
 }

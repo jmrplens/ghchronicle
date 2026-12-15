@@ -411,7 +411,9 @@ rows come. After the upgrade to 2.12.0 those panels were red until each
 family first ran, up to three hours in production. A table that exists is
 never touched, `-migrate -yes` creates none, a token that may not create
 tables leaves a warning in the log, and InfluxDB 2, which has no such API, is
-asked nothing more.
+asked nothing more. A measurement this sink excludes is not created either,
+since no row of it ever comes, so a panel over one stays refused; no panel
+reads `gh_job_log`, the one excluded by default.
 
 ```sql
 SELECT time, "count" FROM gh_traffic WHERE kind = 'views' AND repo = 'ghchronicle'
@@ -1058,8 +1060,10 @@ row of it would: the key of its tags, then a column per field, typed as its
 rows will be. A dashboard panel over a measurement nothing has written yet,
 one a new release adds or one of a family the configuration leaves off, then
 answers nothing until rows come, where PostgreSQL refused the whole query with
-`relation ... does not exist`. A table that exists is never touched, and
-`-migrate -yes` declares none. The file sink does not: it cannot ask the
+`relation ... does not exist`. Each table is declared in one transaction, so
+a start stopped part way leaves no table without its fields, which the next
+start would take for one that exists. A table that exists is never touched,
+and `-migrate -yes` declares none. The file sink does not: it cannot ask the
 database what it holds.
 
 A tag is different, because it is part of the key. One first seen after the
