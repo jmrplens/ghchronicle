@@ -94,7 +94,7 @@ func (inv RepoInventory) Collect(ctx context.Context, c *ghapi.Client, repo Repo
 	points = append(points, setup...)
 
 	if repo.HasPages {
-		site, pagesErr := pagesOf(ctx, c, inv.Refusals, inv.Served, repo, base, now, day)
+		site, pagesErr := inv.pagesOf(ctx, c, repo, base, now)
 		points = append(points, site...)
 		if pagesErr != nil {
 			return points, pagesErr
@@ -290,7 +290,8 @@ func codeScanningSetup(ctx context.Context, c *ghapi.Client, m *Refusals, repo R
 // keeps serving until the day it expires, and the proxy's doing where they
 // are not; there the fault is a certificate a browser refuses or one near its
 // end.
-func pagesOf(ctx context.Context, c *ghapi.Client, m *Refusals, served *ServedSites, repo Repo, base map[string]string, now, day time.Time) ([]sink.Point, error) {
+func (inv RepoInventory) pagesOf(ctx context.Context, c *ghapi.Client, repo Repo, base map[string]string, now time.Time) ([]sink.Point, error) {
+	m, served, day := inv.Refusals, inv.Served, now.UTC().Truncate(24*time.Hour)
 	var site struct {
 		// A null decodes as the empty string, which setNonEmpty leaves out.
 		Status          string            `json:"status"`

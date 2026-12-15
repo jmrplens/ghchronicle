@@ -734,6 +734,9 @@ const (
 // to act.
 const servedSoon = 14
 
+// cellColorText is the cell type of a column drawn in its value's color.
+const cellColorText = "color-text"
+
 // pagesRead is gh_pages as Pages sites reads it: with the served_ columns
 // whether or not the table has them, as runsRead reads the runs and for the
 // same reason. They came after the table, within 2.12.0's own validation, and
@@ -895,7 +898,7 @@ func pagesSites(gr []Target, grTF []any, es []Target, esTF []any) Panel {
 // the reason a browser would refuse it, in red.
 func servedStatus() any {
 	return override(inventoryStatus, []any{
-		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": cellColorText}},
 		map[string]any{"id": "color", "value": map[string]any{"mode": "fixed", "fixedColor": "red"}},
 		map[string]any{"id": "mappings", "value": []any{map[string]any{
 			"type": "value", "options": map[string]any{
@@ -914,7 +917,7 @@ func servedStatus() any {
 // proxy's doing.
 func servesGitHubs() any {
 	return override(inventoryGitHubs, []any{
-		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": cellColorText}},
 		map[string]any{"id": "mappings", "value": []any{map[string]any{
 			"type": "value", "options": map[string]any{
 				"1":     map[string]any{"text": "yes", "color": "text", "index": 0},
@@ -933,7 +936,7 @@ func servesGitHubs() any {
 // stores that draw one column differently disagree about the site.
 func servedValid() any {
 	return override(inventoryValid, []any{
-		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": cellColorText}},
 		map[string]any{"id": "mappings", "value": []any{map[string]any{
 			"type": "value", "options": map[string]any{
 				"1":     map[string]any{"text": "valid", "color": "green", "index": 0},
@@ -953,7 +956,7 @@ func servedDays() any {
 	m, _ := ov.(map[string]any)
 	props, _ := m["properties"].([]any)
 	m["properties"] = append(append([]any{}, props...),
-		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": cellColorText}},
 		map[string]any{"id": "color", "value": map[string]any{"mode": "thresholds"}},
 		map[string]any{"id": "thresholds", "value": map[string]any{"mode": "absolute", "steps": []any{
 			map[string]any{"color": "red", "value": nil},
@@ -970,7 +973,7 @@ func servedDays() any {
 // it is what visitors are served: Status says renewal failing there.
 func certificateStates() any {
 	return override(inventoryCertificate, []any{
-		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": "color-text"}},
+		map[string]any{"id": panelCellOptionsField, "value": map[string]any{"type": cellColorText}},
 		map[string]any{"id": "color", "value": map[string]any{"mode": "fixed", "fixedColor": "orange"}},
 		map[string]any{"id": "mappings", "value": []any{map[string]any{
 			"type": "value", "options": map[string]any{
