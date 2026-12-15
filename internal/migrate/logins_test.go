@@ -348,6 +348,34 @@ func TestEveryNewIDIsAGraphiteIdentifier(t *testing.T) {
 	if sink.Identifier("gh_rule_suite", "actor_id") {
 		t.Error("gh_rule_suite.actor_id, a path since 2.9.0, is left out of Graphite")
 	}
+	// Every id a measurement new in 2.12.0 writes, whatever names it: no
+	// path of one was ever written, so none has a history to keep, and as a
+	// path each is a whisper file of meaningless values, repo_id one written
+	// as 1.23456789e+08. gh_agent_task's repo_id and gh_org_installation's
+	// app_id were missed while the list above was all of it.
+	for _, p := range sweptPoints(t) {
+		if !slices.Contains(newIn2120, p.Measurement) {
+			continue
+		}
+		for f, v := range p.Fields {
+			switch v.(type) {
+			case int, int64, float64:
+			default:
+				continue
+			}
+			if strings.HasSuffix(f, "_id") && !sink.Identifier(p.Measurement, f) {
+				t.Errorf("%s.%s is an id and Graphite writes it as a path", p.Measurement, f)
+			}
+		}
+	}
+}
+
+// newIn2120 is every measurement 2.12.0 adds, which main's identity.json
+// lacks.
+var newIn2120 = []string{
+	"gh_agent_task", "gh_contributor", "gh_org_app", "gh_org_budget", "gh_org_installation", "gh_org_policy",
+	"gh_org_premium_request_usage", "gh_org_secret", "gh_pages", "gh_premium_request_usage",
+	"gh_secret_scanning_alert_item", "gh_sponsors_activity", "gh_tag",
 }
 
 // TestAccountAndRepositoryRenameKeysDoNotCollide: a store's record holds the
