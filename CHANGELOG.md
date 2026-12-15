@@ -218,8 +218,9 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
   the alert. `gh_security_setting` gains private vulnerability reporting and
   immutable releases, `gh_release_published` whether each release was
   published immutable, and `gh_dependabot_alert_item` the version the
-  manifest asks for. Not proven: the conditional answer of an alert's
-  locations, and a repository with more than a hundred alerts.
+  manifest asks for. Past a page of a hundred, the feature's `alerts` is the
+  list's total, read from its last page as code scanning's is. Not proven: a
+  repository with more than a hundred alerts.
 - **Environment secrets and Pages sites.** A deployment environment's
   secrets are `gh_secret` rows of kind `environment`, named
   `environment:secret`, since one repository here holds the same name in two

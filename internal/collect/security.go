@@ -447,7 +447,8 @@ func (sc Security) codeScanning(ctx context.Context, c *ghapi.Client, repo Repo,
 	}
 	total := len(rows)
 	if more {
-		if total, err = codeScanningTotal(ctx, c, repo, total); err != nil {
+		path := fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName)
+		if total, err = alertTotal[scanRow](ctx, c, path, total); err != nil {
 			return points, err
 		}
 	}
@@ -517,19 +518,24 @@ func openAlerts[T any](ctx context.Context, c *ghapi.Client, path string, read [
 	return open, read, nil
 }
 
-// codeScanningTotal is how many alerts the code scanning list holds, for a
-// walk that stopped before its end; read is what it read, and stands when the
-// list will not say.
+// alertTotal is how many alerts a list that pages by number holds, for a
+// walk that stopped before its end, asked at path with per_page=1; read is
+// what it read, and stands when the list will not say.
 //
-// The list pages by number, so a page of one alert declares the total as its
-// last page. Measured on 2026-09-26 on jmrplens/Cloudflare-DNS-Updater:
+// A page of one alert declares the total as its last page. Measured on
+// 2026-09-26 on jmrplens/Cloudflare-DNS-Updater: the code scanning list at
 // per_page=1 answers page=1393 under rel="last", the 1,393 distinct alerts a
-// backfill read, where a sweep had been writing 100. GitHub's 304 carries no
-// Link at all, and the client replays the one its 200 came with, so a total
-// that did not move is read for nothing.
-func codeScanningTotal(ctx context.Context, c *ghapi.Client, repo Repo, read int) (int, error) {
-	var one []scanRow
-	link, _, err := c.GetJSON(ctx, fmt.Sprintf("/repos/%s/code-scanning/alerts?per_page=1", repo.FullName), &one, "")
+// backfill read, where a sweep had been writing 100. The secret scanning list
+// pages the same way: on 2026-12-15 page 2 of a list of one alert at
+// per_page=1 answered rel="last" at page 1. GitHub's 304 carries no Link at
+// all, and the client replays the one its 200 came with, so a total that did
+// not move is read for nothing.
+//
+// T is the type the list's own walk decodes into, so the answer is cached
+// under the same shape it always was.
+func alertTotal[T any](ctx context.Context, c *ghapi.Client, path string, read int) (int, error) {
+	var one []T
+	link, _, err := c.GetJSON(ctx, path, &one, "")
 	if err != nil {
 		if isSkippable(err) {
 			// Past the refusal memory for the reason openAlerts gives.

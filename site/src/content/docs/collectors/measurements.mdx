@@ -1301,10 +1301,11 @@ and only an entry that carries its rows over from the copy it set aside keeps
 it. GitHub has announced the same archiving for the other alert types, each
 with sixty days' notice.
 
-`alerts` is not the same number for both features. For code scanning it is the
-repository's total: when the page comes back full it is the last page GitHub
-declares for a page of one alert, which on one repository read 1,393 where the
-page had said 100. Dependabot's list pages by cursor and declares no last page,
+`alerts` is not the same number for every feature. For code scanning and
+secret scanning it is the repository's total: when the page comes back full it
+is the last page GitHub declares for a page of one alert, which on one
+repository read 1,393 where the page had said 100, and where GitHub declares
+none it is the hundred read. Dependabot's list pages by cursor and declares no last page,
 so there `alerts` is what the sweep read: 100 on a sweep means a hundred or
 more, and a backfill that walks the whole list writes the total. The two item
 measurements are the alerts the walk read either way, and complete after a

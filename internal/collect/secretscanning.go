@@ -179,8 +179,18 @@ func (sc Security) secretScanning(ctx context.Context, c *ghapi.Client, repo Rep
 			n++
 		}
 	}
+	// A sweep reads one page of a hundred, so past it the total is the
+	// list's own, read from its last page as code scanning's is; a total
+	// that cannot be read is the hundred read, which says a hundred or more.
+	total := len(rows)
+	if more {
+		path := fmt.Sprintf("/repos/%s/secret-scanning/alerts?per_page=1&hide_secret=true", repo.FullName)
+		if total, err = alertTotal[secretRow](ctx, c, path, total); err != nil {
+			return points, errors.Join(unlocated, err)
+		}
+	}
 	return append(points, securityFeaturePoint(base, "secret_scanning",
-		githubPage(repo.FullName, "security", "secret-scanning"), enabled, n, len(rows), now)), unlocated
+		githubPage(repo.FullName, "security", "secret-scanning"), enabled, n, total, now)), unlocated
 }
 
 // secretScanningItems renders one point per alert, in whatever state, and

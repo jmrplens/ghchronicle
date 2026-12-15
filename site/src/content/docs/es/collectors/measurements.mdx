@@ -1383,10 +1383,11 @@ entrada que trae sus filas desde la copia que apartó la conserva. GitHub ha
 anunciado el mismo archivado para los demás tipos de alerta, cada uno con
 sesenta días de aviso.
 
-`alerts` no es el mismo número en las dos funciones. En code scanning es el
-total del repositorio: cuando la página vuelve llena es la última página que
-GitHub declara para una página de una sola alerta, que en un repositorio dio
-1.393 donde la página decía 100. La lista de Dependabot pagina por cursor y no
+`alerts` no es el mismo número en todas las funciones. En code scanning y en
+secret scanning es el total del repositorio: cuando la página vuelve llena es
+la última página que GitHub declara para una página de una sola alerta, que en
+un repositorio dio 1.393 donde la página decía 100, y donde GitHub no declara
+ninguna es el centenar leído. La lista de Dependabot pagina por cursor y no
 declara última página, así que ahí `alerts` es lo que leyó la pasada: 100 en una
 pasada quiere decir cien o más, y un backfill que recorre la lista entera
 escribe el total. Las dos medidas de ítem son las alertas que leyó el recorrido

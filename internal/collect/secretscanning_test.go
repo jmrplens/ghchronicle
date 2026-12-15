@@ -421,6 +421,64 @@ func TestSecretScanningOpenCount(t *testing.T) {
 	}
 }
 
+// TestSecretScanningTotalIsTheLists: a sweep reads one page of a hundred, so
+// a list longer than that is counted from its last page at per_page=1, as
+// code scanning's is, and not written as the hundred read; a list that names
+// no last page leaves the hundred, which says a hundred or more.
+func TestSecretScanningTotalIsTheLists(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		last string
+		want int64
+	}{
+		{"named", `<https://api.github.com/repositories/1/secret-scanning/alerts?per_page=1&hide_secret=true&page=2>; ` +
+			`rel="next", <https://api.github.com/repositories/1/secret-scanning/alerts?per_page=1&hide_secret=true&page=250>; ` +
+			`rel="last"`, 250},
+		{"not named", "", 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureServer(t)
+			dependabotAndCodeScanningOff(f)
+			var asked atomic.Int32
+			f.handle(secretAlertsPath, func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				switch {
+				case q.Get("state") == "open":
+					encodeJSON(w, secretPage(250, 2, "open", testNow))
+				case q.Get("per_page") == "1":
+					asked.Add(1)
+					if q.Get("hide_secret") != "true" {
+						t.Error("the total was asked without hide_secret=true")
+					}
+					if tc.last != "" {
+						w.Header().Set("Link", tc.last)
+					}
+					encodeJSON(w, secretPage(250, 1, "open", testNow))
+				default:
+					w.Header().Set("Link", `<https://api.github.com/repositories/1/secret-scanning/alerts?per_page=100&page=2>; rel="next"`)
+					encodeJSON(w, secretPage(250, 100, "resolved", testNow))
+				}
+			})
+			points, err := Security{}.Collect(ctx(t), f.Client, testRepo, testNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			feature := secretFeatureOf(points)
+			if feature == nil {
+				t.Fatal("no feature row")
+			}
+			if got := fieldInt(t, *feature, "alerts"); got != tc.want || asked.Load() != 1 {
+				t.Errorf("alerts = %d after %d total reads, want %d after one", got, asked.Load(), tc.want)
+			}
+			if got := fieldInt(t, *feature, "open_alerts"); got != 2 {
+				t.Errorf("open_alerts = %d, want the two the open walk read", got)
+			}
+		})
+	}
+}
+
 // secretFeatureOf is the secret scanning feature row among points, or nil.
 func secretFeatureOf(points []sink.Point) *sink.Point {
 	for i := range points {
@@ -499,7 +557,8 @@ func TestSecretScanningReadsByUpdate(t *testing.T) {
 	f := newFixtureServer(t)
 	dependabotAndCodeScanningOff(f)
 	f.handle(secretAlertsPath, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("state") == "open" {
+		if r.URL.Query().Get("state") == "open" || r.URL.Query().Get("per_page") == "1" {
+			// The open walk, and the total a walk that stopped early asks.
 			_, _ = w.Write([]byte("[]"))
 			return
 		}
@@ -519,6 +578,9 @@ func TestSecretScanningReadsByUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range f.calls(secretAlertsPath) {
+		if r.Query["per_page"] == "1" {
+			continue
+		}
 		if r.Query["sort"] != "updated" || r.Query["direction"] != "desc" {
 			t.Errorf("asked %v, want the list newest updated first", r.Query)
 		}
