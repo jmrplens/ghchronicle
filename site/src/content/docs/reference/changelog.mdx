@@ -20,8 +20,12 @@ says what changed in each release, why, the measurement behind it, and the
 part nobody verified. Where a claim in it was measured, it says on what. It has
 one section per version, newest first, each headed by the version and the day
 its tag was pushed, and from 2.5.1 on a release's section is its notes on
-GitHub word for word; the release page adds the pull and verification commands
-and a link to the commits. One section has no tag behind it: 2.5.2 was never
+GitHub, with each paragraph and list item on one line, since GitHub breaks a
+release's lines wherever the file wraps them. From 2.12.0 on a release page
+opens with a short summary, what is new and the steps the upgrade needs, kept
+in [`.github/release-notes/`](https://github.com/jmrplens/ghchronicle/tree/main/.github/release-notes),
+and the section follows it folded away under "Full changelog". The page adds
+the pull and verification commands and a link to the commits. One section has no tag behind it: 2.5.2 was never
 released on its own, and its changes shipped in 2.6.0. It is in English, like
 the whole repository outside this site.
 

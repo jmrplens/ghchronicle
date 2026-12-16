@@ -4,8 +4,11 @@ What changed in each release, why, and what was left unproven.
 
 Each section says what changed, the reason it changed, the measurement behind
 it, and the part nobody verified. Where a claim here was measured, it says on
-what. From 2.5.1 on, a release's section is its notes on GitHub word for word,
-so every link in one is absolute; the release page adds the pull and
+what. From 2.5.1 on, a release's section is its notes on GitHub, each paragraph
+and list item put on one line, so every link in one is absolute; from 2.12.0 on
+the page opens with a short summary kept in
+[`.github/release-notes/`](https://github.com/jmrplens/ghchronicle/tree/main/.github/release-notes)
+and folds the section away under it, and the release page adds the pull and
 verification commands and a link to the commits.
 
 Versions follow [semantic versioning](https://semver.org/). The dates are the
@@ -13,7 +16,7 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
-## 2.12.0 - 2026-12-14
+## 2.12.0 - 2026-12-16
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again.** 2.12.0 adds twenty-two entries to the registry. Eighteen

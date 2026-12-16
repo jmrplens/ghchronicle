@@ -21,15 +21,33 @@ is not.
       for its structured data and its release history page, and the site build
       stops when VERSION has no heading to read.
 
-      The section under it is the release notes, word for word: the release
-      workflow's preflight job cuts it out, from the heading to the next `## `
-      one, and GoReleaser publishes it above the pull, verification and
-      compare lines of `release.footer` in `.goreleaser.yaml`. There is no
-      list of commits; the compare link is where they are. The preflight job
-      refuses a tag whose section is missing or empty, and one whose section
-      has a relative link, inline, as a reference definition or in an HTML
-      `href` or `src`, which the release page would resolve against
-      `/releases/tag/`. Links there are absolute, or `mailto:`.
+      The section under it is the full text of the release notes, from the
+      heading to the next `## ` one, and the release page carries it with
+      each paragraph and list item put on one line, since GitHub breaks a
+      release body's lines wherever the file is wrapped.
+
+- [ ] `.github/release-notes/X.Y.Z.md` is the release page's summary, which
+      every version from 2.12.0 on has: `## What's new` in a few plain
+      bullets, and `## Upgrading` in numbered steps when the upgrade asks for
+      anything. [The directory's README](release-notes/README.md) has the
+      shape. The release workflow's preflight job builds the page with
+      `cmd/release_notes`: the summary, then the section folded away under
+      "Full changelog", and GoReleaser publishes it above the pull,
+      verification and compare lines of `release.footer` in
+      `.goreleaser.yaml`. There is no list of commits; the compare link is
+      where they are. The preflight job refuses a tag whose section is missing
+      or empty, whose summary is missing or not of that shape, whose page
+      would pass the 125,000 characters GitHub accepts in a release with the
+      footer, and one with a relative link in either, inline, as a reference
+      definition or in an HTML `href` or `src`, which the release page would
+      resolve against `/releases/tag/`. Links there are absolute, or
+      `mailto:`. `make check-release-notes`, a step of CI, holds every version
+      in `CHANGELOG.md` from 2.12.0 on to the same before there is a tag, and
+      the page is seen before it is published with:
+
+      ```sh
+      go run ./cmd/release_notes -version X.Y.Z
+      ```
 
 - [ ] `VERSION` and the tag agree. The release workflow's preflight job refuses
       the tag otherwise, and it is the first thing it checks.
@@ -51,7 +69,7 @@ is not.
 
       ```sh
       make build vet test-race golangci-lint
-      make check-dashboards check-gallery check-layouts check-config-options check-compose check-config-cases
+      make check-dashboards check-gallery check-layouts check-config-options check-compose check-config-cases check-release-notes
       make check-docs mdlint check-doc-links
       ```
 
@@ -164,7 +182,7 @@ GoReleaser, which builds the binaries for the three operating systems and two
 architectures, signs the checksums and the SBOMs with cosign keylessly, pushes
 the image to `ghcr.io`, pushes it to Docker Hub when the two Docker Hub secrets
 are set, signs each pushed image with the same keyless identity, and publishes
-the release with the `CHANGELOG.md` section as its notes. GoReleaser pushes
+the release with the summary and the `CHANGELOG.md` section as its notes. GoReleaser pushes
 only the version tag. The job then verifies each image's signature against that
 identity at this exact tag, runs the image on both architectures, checking on
 each that a new volume mounted at `/var/lib/ghchronicle` belongs to the
@@ -176,8 +194,9 @@ the previous release. A prerelease never moves `latest`.
 ## After the tag
 
 - [ ] The release page lists the archives, the checksums, the signatures and
-      the SBOMs, and its notes are the `CHANGELOG.md` section followed by the
-      pull, verification and compare lines.
+      the SBOMs, and its notes are the summary, the `CHANGELOG.md` section
+      under "Full changelog", and the pull, verification and compare lines,
+      with no sentence broken across lines.
 - [ ] `docker run --rm ghcr.io/jmrplens/ghchronicle:vX.Y.Z -version` prints the
       version. The workflow checks this too, and it is worth seeing once.
 - [ ] The image verifies the way a user is told to verify it, from outside the

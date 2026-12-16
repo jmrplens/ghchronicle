@@ -1,0 +1,109 @@
+A paragraph wrapped over three lines.
+
+- An item wrapped over two lines, with `code span` and a [link text](https://example.com/a).
+  - A nested item wrapped.
+    1. Ordered nested wrapped.
+  - Second nested.
+- Item with a hard break  
+  after it, and a backslash\
+  too.
+
+  A second paragraph of the item wrapped.
+
+      indented code in the item
+      stays
+
+- Item with code:
+
+  ```go
+  func main() {
+      fmt.Println("x")
+  }
+  ```
+
+The year 2026. That year was wrapped. A setext heading, the dash under it:
+- 
+under it.
+
+| a | b |
+| - | - |
+| one
+| two | three |
+
+Para before table
+| x | y |
+|---|---|
+| 1 | 2 |
+
+> A quote wrapped over lines lazily continued.
+>
+> - quoted list wrapped
+>
+> ```
+> code in
+> quote
+> ```
+
+<details>
+<summary>More</summary>
+kept as
+it is
+</details>
+
+Setext heading wrapped
+---
+
+Another
+===
+
+### A heading
+Text after a heading wrapped.
+
+    indented code
+    block
+
+~~~
+tilde fence
+## not a heading
+~~~
+
+* star item wrapped
++ plus item wrapped
+
+1) paren item wrapped
+2) second
+
+Text with <span>inline html</span> joined.
+
+***
+
+Para one
+- item interrupts and wraps Para two
+1. ordered interrupts and wraps Para three
+# heading interrupts
+Para four
+<!-- a comment
+
+over lines -->
+Para five
+> quote interrupts
+> > nested quote wrapped back Para six
+```
+fence interrupts
+```
+-     code in item
+      more
+- item	with tab continued with tab
+- [ ] task wrapped
+* * *
+10. ten wrapped
+11. eleven
+
+<pre>
+raw
+
+kept
+</pre>
+Escaped \\ line two Trailing spaces then end  
+
+Last <br> line

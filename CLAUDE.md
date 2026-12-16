@@ -79,7 +79,11 @@ cmd/                the development utilities: gen_dashboards and its checkers
                     (check_dashboards, check_prometheus, check_postgres),
                     publish_dashboard, gen_config (the configuration page's
                     data), gen_compose (the Docker page's compose files),
-                    gen_layouts and gen_brand
+                    gen_layouts, gen_brand and release_notes (a release
+                    page's body: the version's summary under
+                    .github/release-notes/, required from 2.12.0 on, then its
+                    CHANGELOG section with each paragraph on one line, since
+                    GitHub draws every newline of a release body)
 internal/dashboards the dashboard specification, built in memory: what the
                     generators write out and what the binary publishes
 dashboards/         one specification rendered into a Grafana dashboard per store
@@ -1382,6 +1386,7 @@ the other two what the documentation is held to:
 
 ```sh
 make check-dashboards check-gallery check-layouts check-config-options check-compose check-config-cases
+make check-release-notes
 make check-docs mdlint check-doc-links
 cd site && pnpm run build && pnpm run lint
 ```

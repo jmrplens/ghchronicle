@@ -89,9 +89,9 @@ signs:
       - --yes
     artifacts: sbom
 
-# The release notes are the section of CHANGELOG.md for the tag: the release
-# workflow cuts it out and passes it as --release-notes, and GoReleaser then
-# generates no list of commits at all. That list is dropped on purpose. The
+# The release notes are the tag's summary and its section of CHANGELOG.md: the
+# release workflow builds them with cmd/release_notes and passes them as
+# --release-notes, and GoReleaser then generates no list of commits at all. That list is dropped on purpose. The
 # repository squashes every pull request into one commit, so it was the pull
 # request titles again, under an "Other" heading because none of them carries
 # a conventional prefix, each behind a forty-character SHA; the section says

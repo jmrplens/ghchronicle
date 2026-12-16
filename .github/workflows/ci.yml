@@ -186,6 +186,13 @@ jobs:
       - name: The committed builder cases match what the page writes
         run: make check-config-cases
 
+      # Every version in CHANGELOG.md from 2.12.0 on has the summary its
+      # release page opens with, of the shape the release workflow takes, and
+      # a page that workflow would publish. Without this a missing summary is
+      # found at the tag, after the version is merged, dated and announced.
+      - name: Every release from 2.12.0 on has its summary
+        run: make check-release-notes
+
   sonarcloud:
     name: SonarCloud
     runs-on: ubuntu-latest
