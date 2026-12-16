@@ -6,7 +6,7 @@ Context for AI agents working in this repository.
 
 `ghchronicle` collects every metric GitHub exposes about an account and writes
 each observation as a point dated when the thing happened. Go, single static
-binary. Its direct dependencies are `gopkg.in/yaml.v3`, the PostgreSQL driver
+binary. Its direct dependencies are `go.yaml.in/yaml/v3`, the PostgreSQL driver
 `github.com/jackc/pgx/v5`, `golang.org/x/term` so that `-setup` can read a
 secret without echoing it, and `golang.org/x/sys`, which `x/term` builds on and
 which takes the lock beside the state file (`flock` on Unix, `LockFileEx` on

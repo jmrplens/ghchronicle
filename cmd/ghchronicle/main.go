@@ -371,6 +371,7 @@ func execute(args []string, stdout, stderr io.Writer) {
 	}
 	warnFrozen(logger)
 	for _, w := range append(envWarnings, cfg.Warnings()...) {
+		//#nosec G706 -- each warning is built from the operator's own configuration and environment, never from an answer of GitHub's
 		logger.Warn(w)
 	}
 	logSelection(cfg, logger)
@@ -629,6 +630,7 @@ func holdLedgerAndOpenState(ctx context.Context, cfg *config.Config, o *options,
 	if busy, ok := errors.AsType[*ledgerBusyError](err); ok {
 		// Nothing is lost by ending here: what is due now is still due at
 		// the next start, which a schedule makes soon.
+		//#nosec G706 -- fixed text, this configuration's own lock path, and the holder another ghchronicle wrote there
 		logger.Warn(busy.Error(), "holder", busy.held.Holder.String(), "lock", busy.held.Path,
 			"waited", busy.waited.Round(time.Second).String())
 		return nil, false, nil, false

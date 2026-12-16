@@ -252,6 +252,7 @@ linters:
           - revive
           - unparam
           - dupl
+          - errchkjson
 
       # Test fixtures intentionally use fake tokens, passwords, and keys.
       - path: "_test\\.go"
