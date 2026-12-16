@@ -126,6 +126,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"[a]: https://example.com\nSee [guide](\ndocs/guide2.md).",                                      // 77
 		"> [g]:\n>   https://example.com/guide",                                                         // 81
 		"> [h]:\n>   docs/h.md",                                                                         // 84
+		"The literal href=\"https://example.com ends here.  \nSee [late](docs/late.md).",                // 87
+		"> [a]: https://example.com\n> See [quotedwrap](\n> docs/quotedwrap.md).",                       // 90
 	}
 	text := strings.Join(samples, "\n\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
@@ -151,6 +153,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:75: [initem]: docs/initem.md",
 		"N.md:78: ]( docs/guide2.md",
 		"N.md:85: [h]: docs/h.md",
+		"N.md:88: ](docs/late.md",
+		"N.md:91: ]( docs/quotedwrap.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))

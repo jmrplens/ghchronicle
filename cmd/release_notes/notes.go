@@ -37,11 +37,12 @@ var (
 	// its bracket follows it after a space. A footnote definition, [^1]:, is
 	// not a link.
 	links = regexp.MustCompile(`\][ \t]*\([ \t]*<?[^)>\s]+` +
-		`|(?i)\b(?:href|src)[ \t]*=[ \t]*(?:"[^"]*|'[^']*|[^\s"'=<>` + "`" + `]+)`)
+		`|(?i)\b(?:href|src)[ \t]*=[ \t]*(?:"[^"\s]*|'[^'\s]*|[^\s"'=<>` + "`" + `]+)`)
 	// definition is a link reference definition, read at the start of a
 	// line once containerMarks, the quote markers and list markers it sits
 	// inside, are set aside.
 	definition     = regexp.MustCompile(`^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*<?[^>\s]+`)
+	quoteMarks     = regexp.MustCompile(`^(?:[ \t]{0,3}>[ \t]?)+`)
 	bareDefinition = regexp.MustCompile(`^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*$`)
 	containerMarks = regexp.MustCompile(`^(?:[ \t]{0,3}(?:>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+))*`)
 	// absolute is a link that resolves the same from the release page as
@@ -223,14 +224,16 @@ func relativeLinks(s source) []string {
 	j := walk(s.lines)
 	report := func(n, at int, link string) {
 		if !absolute.MatchString(link) {
-			found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[n].lineAt(at), strings.TrimSpace(link)))
+			found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[n].lineAt(at),
+				strings.Join(strings.Fields(link), " ")))
 		}
 	}
 	for _, r := range stretches(j) {
 		text, starts := r.read(j)
-		for _, at := range links.FindAllStringIndex(text, -1) {
+		inline := withoutQuoteMarks(text, starts)
+		for _, at := range links.FindAllStringIndex(inline, -1) {
 			n, off := r.lineOf(starts, at[0])
-			report(n, off, text[at[0]:at[1]])
+			report(n, off, inline[at[0]:at[1]])
 		}
 		for i, start := range starts {
 			n := r.first + i
@@ -276,6 +279,20 @@ func (r stretch) read(j *joiner) (text string, starts []int) {
 		whole.WriteString(j.out[n])
 	}
 	return withoutCodeSpans(whole.String()), starts
+}
+
+// withoutQuoteMarks blanks the quote markers at the start of every line of
+// a stretch but its first, so a link wrapped inside a quote reads as one,
+// and every offset holds. The first keeps its markers, which come before
+// any link, and the definitions are read from the text as it was.
+func withoutQuoteMarks(text string, starts []int) string {
+	b := []byte(text)
+	for _, start := range starts[1:] {
+		for n := len(quoteMarks.FindString(text[start:])); n > 0; n-- {
+			b[start+n-1] = ' '
+		}
+	}
+	return string(b)
 }
 
 // lineOf is the line put out that the text at offset at of the stretch came
