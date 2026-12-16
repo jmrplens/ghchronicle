@@ -37,8 +37,12 @@ var (
 	// its bracket follows it after a space. A footnote definition, [^1]:, is
 	// not a link.
 	links = regexp.MustCompile(`\][ \t]*\([ \t]*<?[^)>\s]+` +
-		`|^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*<?[^>\s]+` +
 		`|(?i)\b(?:href|src)[ \t]*=[ \t]*(?:"[^"]*|'[^']*|[^\s"'=<>` + "`" + `]+)`)
+	// definition is a link reference definition, read at the start of a
+	// line once containerMarks, the quote markers and list markers it sits
+	// inside, are set aside.
+	definition     = regexp.MustCompile(`^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*<?[^>\s]+`)
+	containerMarks = regexp.MustCompile(`^(?:[ \t]{0,3}(?:>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+))*`)
 	// absolute is a link that resolves the same from the release page as
 	// from the repository.
 	absolute = regexp.MustCompile(`(?i)(?:\]\(\s*<?|\]:\s*<?|(?:href|src)\s*=\s*["']?)(?:https?://|mailto:)`)
@@ -184,6 +188,9 @@ func checkSummary(s source) error {
 		for _, line := range joinLines(held[p.heading]) {
 			switch {
 			case strings.TrimSpace(line) == "":
+			case p.item.MatchString(line) && opensBlock(listItem.FindStringSubmatch(line)[4]):
+				problems = append(problems, fmt.Sprintf("%s: under %q, %q opens a heading, a list or another block "+
+					"inside the item, and an item is plain text", s.path, p.heading, line))
 			case p.item.MatchString(line):
 				items[p.heading]++
 			default:
@@ -220,7 +227,12 @@ func relativeLinks(s source) []string {
 		// A joined line is one paragraph, item, heading or line of a table
 		// or of HTML, so a code span or a wrapped destination lies within it.
 		text := withoutCodeSpans(line)
-		for _, at := range links.FindAllStringIndex(text, -1) {
+		spans := links.FindAllStringIndex(text, -1)
+		lead := len(containerMarks.FindString(text))
+		if at := definition.FindStringIndex(text[lead:]); at != nil {
+			spans = append([][]int{{lead + at[0], lead + at[1]}}, spans...)
+		}
+		for _, at := range spans {
 			link := text[at[0]:at[1]]
 			if !absolute.MatchString(link) {
 				found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[k].lineAt(at[0]), link))

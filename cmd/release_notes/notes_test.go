@@ -119,6 +119,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"   ~~~\n    ~~~\n[still code](not/a/link.md)\n~~~",                                             // 54: four columns close no top-level fence
 		"[first]: https://example.com/ok\n[second]: docs/second.md",                                     // 59
 		"-\t-\t~~~\n\t\t[in a tabbed fence](not/a/link.md)\n\t\t~~~\n\t\tSee [tabbed](docs/tabbed.md).", // 62
+		"> [quoted]: docs/quoted.md",                                                                    // 67
+		"- [listed]: docs/listed.md",                                                                    // 69
 	}
 	text := strings.Join(samples, "\n\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
@@ -138,6 +140,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:50: ](docs/guide.md",
 		"N.md:60: [second]: docs/second.md",
 		"N.md:65: ](docs/tabbed.md",
+		"N.md:67: [quoted]: docs/quoted.md",
+		"N.md:69: [listed]: docs/listed.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
@@ -161,6 +165,9 @@ func TestASummaryHasItsShape(t *testing.T) {
 		"## What's new\n\n- a\n\nprose after\n":                                 `"prose after" is not a "- " bullet`,
 		"## What's new\n\n- a\n  ## nested\n":                                   `"  ## nested" is not a "- " bullet`,
 		"## What's new\n\n- a\n  - nested\n":                                    `"  - nested" is not a "- " bullet`,
+		"## What's new\n\n- # Nested heading\n":                                 `"- # Nested heading" opens a heading`,
+		"## What's new\n\n- - Nested\n":                                         `"- - Nested" opens a heading`,
+		"## What's new\n\n- a\n\n## Upgrading\n\n1. > quoted\n":                 `"1. > quoted" opens a heading`,
 	}
 	for text, want := range cases {
 		err := checkSummary(source{path: "S.md", first: 1, lines: strings.Split(strings.TrimSuffix(text, "\n"), "\n")})

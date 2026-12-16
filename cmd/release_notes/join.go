@@ -18,7 +18,9 @@ import (
 // reads as a different block would change the page, not only its wrapping.
 
 var (
-	// fenceOpen is a code fence: three or more backticks or tildes.
+	// fenceOpen is a code fence: three or more backticks or tildes, after
+	// spaces that fenceAt measures. A backtick fence is one only when its
+	// info string holds no backtick, which fenceAt checks too.
 	fenceOpen = regexp.MustCompile("^( *)(`{3,}|~{3,})")
 	// heading is an ATX heading, which is one line by definition.
 	heading = regexp.MustCompile(`^#{1,6}(?:[ \t]|$)`)
@@ -46,10 +48,10 @@ var (
 	// destination is on its line, which ends it unless a title follows on the
 	// next line: the line after it is not joined onto it, since a definition
 	// with more text after its destination is no definition.
-	refDef     = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:`)
-	refDest    = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\S`)
-	titleStart = regexp.MustCompile(`^[ \t]*["'(]`)
-	htmlTag    = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
+	refDef  = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:`)
+	refDest = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\S`)
+	title   = regexp.MustCompile(`^[ \t]*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))[ \t]*$`)
+	htmlTag = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
 )
 
 // fence is an open code fence: the character, how many of it opened it, and
@@ -235,7 +237,7 @@ func (j *joiner) block(lines []string, i int) int {
 		j.item(line, m)
 		return 1
 	}
-	if j.open && (!j.defEnds || titleStart.MatchString(line)) {
+	if j.open && (!j.defEnds || title.MatchString(line)) {
 		last := len(j.out) - 1
 		joined := strings.TrimRight(j.out[last], " \t") + " "
 		j.meta[last].from = append(j.meta[last].from, mark{len(joined), i})
@@ -291,10 +293,10 @@ func (j *joiner) leaf(lines []string, i int) int {
 	switch {
 	case strings.HasPrefix(trimmed, ">"):
 		return j.quote(lines, i)
-	case fenceOpen.MatchString(line):
-		m := fenceOpen.FindStringSubmatch(line)
-		j.held = j.container(len(m[1]))
-		j.fenced = &fence{char: m[2][0], count: len(m[2]), indent: j.held + 3}
+	case fenceAt(trimmed) != nil && indentOf(line)-j.container(indentOf(line)) <= 3:
+		f := fenceAt(trimmed)
+		j.held = j.container(indentOf(line))
+		j.fenced = &fence{char: f[2][0], count: len(f[2]), indent: j.held + 3}
 		j.emitCode(line)
 		return 1
 	case heading.MatchString(trimmed):
@@ -351,8 +353,8 @@ func (j *joiner) item(line string, m []string) {
 		// or with a block of HTML, up to the blank line or tag that ends it.
 		j.emitCode(line)
 		j.code = width + 4
-	case fenceOpen.MatchString(content):
-		f := fenceOpen.FindStringSubmatch(content)
+	case fenceAt(content) != nil:
+		f := fenceAt(content)
 		j.emitCode(line)
 		j.fenced = &fence{char: f[2][0], count: len(f[2]), indent: width + 3}
 		j.held = width
@@ -470,8 +472,22 @@ func opensBlock(s string) bool {
 // startsBlock says whether text at the left margin starts a block other than
 // a table row, which is what ends a table without a blank line.
 func startsBlock(s string) bool {
-	return fenceOpen.MatchString(s) || heading.MatchString(s) || thematic.MatchString(s) ||
+	return fenceAt(s) != nil || heading.MatchString(s) || thematic.MatchString(s) ||
 		htmlBlock.MatchString(s) || htmlEnd(s) != "" || strings.HasPrefix(s, ">") || listItem.MatchString(s)
+}
+
+// fenceAt is the opening fence text at the left margin starts with, nil when
+// it starts none: a backtick fence whose info string holds a backtick is
+// inline code, as "```x```" is.
+func fenceAt(s string) []string {
+	m := fenceOpen.FindStringSubmatch(s)
+	if len(m) < 3 {
+		return nil
+	}
+	if m[2][0] == '`' && strings.Contains(s[len(m[0]):], "`") {
+		return nil
+	}
+	return m
 }
 
 // closesFence says whether a line closes the fence: indented no further than

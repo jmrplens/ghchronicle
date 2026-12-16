@@ -323,7 +323,7 @@ check-layouts: ## Fail if the committed layout facts no longer match the registr
 # 2.12.0 on the release workflow refuses a tag without the summary; this finds
 # it missing in the pull request that adds the section rather than at the tag.
 release-notes: ## Print the release page of VERSION, or of RELEASE=X.Y.Z (cmd/release_notes)
-	go run ./cmd/release_notes -version $(or $(RELEASE),$(VERSION))
+	@go run ./cmd/release_notes -version $(or $(RELEASE),$(VERSION))
 
 check-release-notes: ## Fail if a version from 2.12.0 on lacks its release summary, or its page would be refused (offline)
 	@echo "=== every release from 2.12.0 on has its summary ==="

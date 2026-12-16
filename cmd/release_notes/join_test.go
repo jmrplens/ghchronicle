@@ -102,6 +102,11 @@ func TestJoining(t *testing.T) {
 		{"a fence an item opens ends with the item", "- ```\n  a\n\nout\nmore", "- ```\n  a\n\nout more"},
 		{"two definitions stay apart", "[a]: https://x\n[b]: y\n\nSee [a] and [b].", "[a]: https://x\n[b]: y\n\nSee [a] and [b]."},
 		{"a definition is not joined to the text after it", "[a]: https://x\nSee [a]\nmore", "[a]: https://x\nSee [a] more"},
+		{"backticks with a backtick after them are inline code", "```x```\n## H\nx\ny", "```x```\n## H\nx y"},
+		{"a tilde fence may hold a backtick in its info", "~~~ a`b\nc\nd\n~~~", "~~~ a`b\nc\nd\n~~~"},
+		{"a fence indented by a tab in an item", "- Intro\n\n\t~~~\n\ta\n\tb\n\t~~~", "- Intro\n\n\t~~~\n\ta\n\tb\n\t~~~"},
+		{"a line that opens like a title and goes on is prose", "[a]: https://x\n\"T\" is the label.\nSee [a].", "[a]: https://x\n\"T\" is the label. See [a]."},
+		{"a whole title joins its definition", "[a]: https://x\n\"T\"\nSee [a].", "[a]: https://x \"T\"\nSee [a]."},
 		{"a wrapped definition takes its destination and title", "[a]:\n  https://x\n  \"t\"\nnext\nline", "[a]: https://x \"t\"\nnext line"},
 		{"a tab indents as four", "- a\n\tb", "- a b"},
 	}
@@ -143,10 +148,11 @@ func TestEverySectionKeepsEveryWord(t *testing.T) {
 		if !slices.Equal(before, after) {
 			t.Errorf("%s: joining changed the words", v)
 		}
-		// The sections hold paragraphs and bullets alone, so an indented line
-		// right under another line is a continuation that was not joined.
+		// Outside code, an indented line right under another line that is
+		// not an item of its own is a continuation that was not joined.
+		j := walk(sec.lines)
 		for i, line := range joined {
-			if i > 0 && joined[i-1] != "" && strings.HasPrefix(line, " ") &&
+			if i > 0 && joined[i-1] != "" && strings.HasPrefix(line, " ") && !j.meta[i].code &&
 				!strings.HasPrefix(strings.TrimLeft(line, " "), "- ") {
 				t.Errorf("%s: a continuation was left on a line of its own: %q", v, line)
 			}
