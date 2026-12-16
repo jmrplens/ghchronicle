@@ -253,11 +253,13 @@ func relativeLinks(s source) []string {
 // withoutCodeSpans blanks every code span of the text, backticks included,
 // keeping its newlines, so what is quoted as code is not read as a link and
 // every line keeps its number. A span is closed by a run of exactly as many
-// backticks within its paragraph; a run that finds none is literal.
+// backticks within its paragraph; a run that finds none is literal, and so is
+// a backtick escaped with a backslash, which opens nothing. Inside a span a
+// backslash is literal, so the closing run is not checked for one.
 func withoutCodeSpans(text string) string {
 	b := []byte(text)
 	for i := 0; i < len(b); {
-		if b[i] != '`' {
+		if b[i] != '`' || escaped(b, i) {
 			i++
 			continue
 		}
@@ -275,6 +277,16 @@ func withoutCodeSpans(text string) string {
 		i = end
 	}
 	return string(b)
+}
+
+// escaped says whether the character at i follows an odd number of
+// backslashes, the last of which escapes it.
+func escaped(b []byte, i int) bool {
+	n := 0
+	for k := i - 1; k >= 0 && b[k] == '\\'; k-- {
+		n++
+	}
+	return n%2 == 1
 }
 
 // backticks is how many backticks start at i.

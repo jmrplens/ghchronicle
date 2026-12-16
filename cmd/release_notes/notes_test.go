@@ -117,6 +117,7 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"```",
 		"[in a longer fence](not/a/link.md)",
 		"````",
+		"Escaped \\` before [escaped](e.md), then `code`; \\\\`[in code](c.md)` after an escaped backslash.",
 	}, "\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
 	want := []string{
@@ -130,6 +131,7 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:23: href=../bare",
 		`N.md:23: href = "../spaced`,
 		"N.md:24: ](z.md",
+		"N.md:29: ](e.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
