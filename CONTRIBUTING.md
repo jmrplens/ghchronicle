@@ -69,12 +69,12 @@ still what these pages generate, and that the markdown twin of every page still
 builds; `pnpm run build` is where every internal link and anchor is resolved,
 by the validator plugin, and an unresolved one fails it.
 
-For a change to the Go code, the six checks of CI's Generated artifacts job,
+For a change to the Go code, the checks of CI's Generated artifacts job,
 which regenerates nothing and fails on anything committed that the code no
-longer produces:
+longer produces, or that a release would lack:
 
 ```sh
-make check-dashboards check-gallery check-layouts check-config-options check-compose check-config-cases
+make check-dashboards check-gallery check-layouts check-config-options check-compose check-config-cases check-release-notes
 ```
 
 Each is fixed by the same target without `check-`, and the dashboards by
@@ -84,7 +84,10 @@ under `site/src/assets/`, `site/src/data/layouts.json`,
 `internal/config/testdata/config-cases.json` are generated and never
 hand-edited. `config-cases.json` is written from `config-options.json`, so
 run `make config-options` before `make config-cases`; a new setting or a
-changed cadence moves both.
+changed cadence moves both. `check-release-notes` has nothing to regenerate: it
+fails on a version in `CHANGELOG.md`, from 2.12.0 on, whose release summary in
+`.github/release-notes/` is missing or not of the shape
+[its README](.github/release-notes/README.md) gives.
 
 ## What a change owes
 

@@ -84,58 +84,41 @@ jobs:
           echo "version=${TAG_V}" >> "$GITHUB_OUTPUT"
           echo "releasing ${TAG_V}, VERSION, tag and module path agree"
 
-      # The release page carries CHANGELOG.md's section for the version, the
-      # part written for people, and not a list of commits. The GoReleaser job
-      # receives it through this job's output, so what it publishes is exactly
-      # the text checked here.
-      - name: Take the release notes from CHANGELOG.md
+      # The release page opens with the version's summary,
+      # .github/release-notes/X.Y.Z.md, required from 2.12.0 on, and carries
+      # CHANGELOG.md's section for it below, collapsed: the part written for
+      # people, and not a list of commits. cmd/release_notes puts each
+      # paragraph and list item on one line, since GitHub breaks a release
+      # body's lines wherever CHANGELOG.md is wrapped, and refuses a missing
+      # or empty section, a missing summary, a relative link and a body past
+      # what GitHub accepts. The GoReleaser job receives the body through this
+      # job's output, so what it publishes is exactly the text checked here.
+      # No cache: the job is a minute, and the builder's one dependency is
+      # checked against go.sum.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Write the release notes from the summary and CHANGELOG.md
         id: notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           notes="${RUNNER_TEMP}/release-notes.md"
-          # From the "## X.Y.Z - YYYY-MM-DD" heading to the next "## " heading
-          # outside a code fence. The heading itself stays behind, since the
-          # release is already titled vX.Y.Z and GitHub dates it, and so do the
-          # blank lines at either end.
-          awk -v v="${VERSION}" '
-            /^[[:space:]]*(```|~~~)/ { fence = !fence }
-            !fence && /^## / {
-              if (on) exit
-              if (index($0, "## " v " - ") == 1 && $0 ~ / - [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { on = 1; next }
-            }
-            on { line[++n] = $0 }
-            END {
-              first = 1
-              while (first <= n && line[first] ~ /^[[:space:]]*$/) first++
-              last = n
-              while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
-              for (i = first; i <= last; i++) print line[i]
-            }
-          ' CHANGELOG.md > "${notes}"
-          if [ ! -s "${notes}" ]; then
-            echo "::error::CHANGELOG.md has no section under '## ${VERSION} - YYYY-MM-DD', or an empty one, and that section is the release notes. Write it, or tag the version it was written for."
+          errors="${RUNNER_TEMP}/release-notes.err"
+          # Every line of a refusal is whole on its own, so each becomes an
+          # annotation: a summary of the wrong shape and three relative links
+          # are four, all on the run's summary page.
+          if ! go run ./cmd/release_notes -version "${VERSION}" -out "${notes}" 2> "${errors}"; then
+            while IFS= read -r line; do echo "::error::${line}"; done < "${errors}"
             exit 1
           fi
-          # A relative link on the release page resolves against
-          # /releases/tag/, where nothing in this repository lives. Markdown
-          # has three ways to write one: inline, a reference definition, and
-          # an HTML href or src, and all three are looked at. A footnote
-          # definition, [^1]:, is not a link. A bare #fragment stays refused:
-          # it points into CHANGELOG.md, not into the release page.
-          link='\]\(<?[^)>[:space:]]+'
-          definition='^[[:space:]]{0,3}\[[^]^][^]]*\]:[[:space:]]*<?[^>[:space:]]+'
-          attribute="(href|src)=(\"[^\"]*|'[^']*)"
-          absolute="(\]\(<?|\]:[[:space:]]*<?|(href|src)=[\"'])(https?://|mailto:)"
-          if grep -noE "${link}|${definition}|${attribute}" "${notes}" | grep -vE "${absolute}"; then
-            echo "::error::the ${VERSION} section of CHANGELOG.md has the relative links listed above, which the release page would resolve against /releases/tag/. Make them absolute."
-            exit 1
-          fi
-          # A random delimiter, so no line of the section can end the value early.
+          # A random delimiter, so no line of the body can end the value early.
           delim="NOTES_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           { echo "notes<<${delim}"; cat "${notes}"; echo "${delim}"; } >> "$GITHUB_OUTPUT"
-          echo "release notes: $(wc -l < "${notes}") lines from the ${VERSION} section of CHANGELOG.md"
 
   # The same workflow a maintainer runs by hand, called rather than copied, so
   # there is one harness and a fix to it cannot land in one copy and not the

@@ -1,6 +1,6 @@
 # Makefile for ghchronicle. Running `make` with no arguments lists the targets.
 #
-# The project is one binary plus ten development utilities under cmd/, and the
+# The project is one binary plus eleven development utilities under cmd/, and the
 # utilities are most of the reason this file exists: each wants a different
 # combination of positional arguments, a live Grafana, a token or a local
 # PostgreSQL, and reading that back out of the source every time is work nobody
@@ -15,7 +15,7 @@
 	test test-short test-race test-e2e coverage cover-check \
 	coverage-conditions coverage-mutants \
 	test-e2e-docker test-e2e-docker-race e2e-docker-up e2e-docker-down e2e-docker-logs \
-	gallery check-gallery layouts check-layouts \
+	gallery check-gallery layouts check-layouts release-notes check-release-notes \
 	config-options check-config-options config-cases check-config-cases \
 	fmt fmt-check vet tidy lint golangci-lint govulncheck analyze analyze-fix sonar \
 	mdlint mdlint-fix check-doc-links docs check-docs \
@@ -145,6 +145,7 @@ DS     ?=
 RANGE  ?=
 DUMP   ?=
 SCHEMA ?=
+RELEASE ?=
 BRAND_DIR ?= brand
 
 ##@ General
@@ -315,6 +316,17 @@ check-layouts: ## Fail if the committed layout facts no longer match the registr
 	@echo "=== site/src/data/layouts.json up to date ==="
 	go run ./cmd/gen_layouts -check
 
+# A release page is a version's summary, .github/release-notes/X.Y.Z.md, and its
+# CHANGELOG.md section, which cmd/release_notes joins into one body. From
+# 2.12.0 on the release workflow refuses a tag without the summary; this finds
+# it missing in the pull request that adds the section rather than at the tag.
+release-notes: ## Print the release page of VERSION, or of RELEASE=X.Y.Z (cmd/release_notes)
+	go run ./cmd/release_notes -version $(or $(RELEASE),$(VERSION))
+
+check-release-notes: ## Fail if a version from 2.12.0 on lacks its release summary, or its page would be refused (offline)
+	@echo "=== every release from 2.12.0 on has its summary ==="
+	go run ./cmd/release_notes -check
+
 # site/src/data/config-options.json is every setting a configuration file may
 # carry, as the builder on the documentation site offers it: the key, the kind,
 # whether it is required or a credential, an example, and the default the
@@ -460,20 +472,22 @@ check-docs: ## Fail if docs/ no longer matches the pages it is generated from
 # gofmt with more rules, and golangci-lint's govet runs every analyzer go vet
 # runs and more, so both would repeat a question the linter already answered.
 # check-dashboards, check-gallery, check-layouts, check-config-options,
-# check-compose, check-config-cases and check-docs are in the list because a
-# dashboard that no longer matches its specification, a card picture that no
-# longer matches the renderer, a layout fact the site states that the registry
-# no longer holds, a configuration setting the builder offers that the binary
-# no longer has, a compose file the Docker page offers that the generator no
-# longer writes, a configuration the builder writes that the round-trip test no
-# longer loads, or a file under docs/ that no longer matches the page it is
-# generated from, is the same kind of defect as a lint finding: something
-# committed that the source no longer produces. Each is also a step of CI, all
-# but check-docs in its Generated artifacts job, and a check missing here is one
-# a local run passes and CI then fails, which check-compose was until 2.6.1.
-# shellcheck is here for the same reason. What CI runs that this does not:
-# actionlint and hadolint, which have no target here, the site's own lint,
-# which needs its build first, and go vet under the other GOOS and GOARCH.
+# check-compose, check-config-cases, check-release-notes and check-docs are in
+# the list because a dashboard that no longer matches its specification, a
+# card picture that no longer matches the renderer, a layout fact the site
+# states that the registry no longer holds, a configuration setting the
+# builder offers that the binary no longer has, a compose file the Docker page
+# offers that the generator no longer writes, a configuration the builder
+# writes that the round-trip test no longer loads, a version whose tag the
+# release workflow would refuse for its missing summary, or a file under docs/
+# that no longer matches the page it is generated from, is the same kind of
+# defect as a lint finding: something committed that the source no longer
+# produces. Each is also a step of CI, all but check-docs in its Generated
+# artifacts job, and a check missing here is one a local run passes and CI
+# then fails, which check-compose was until 2.6.1. shellcheck is here for the
+# same reason. What CI runs that this does not: actionlint and hadolint, which
+# have no target here, the site's own lint, which needs its build first, and
+# go vet under the other GOOS and GOARCH.
 analyze: ## Run the whole static-analysis suite and report every failure at once
 	@analysis_status=0; \
 	run_check() { \
@@ -498,20 +512,21 @@ analyze: ## Run the whole static-analysis suite and report every failure at once
 	echo "Go analysis packages: $(PKGS)"; \
 	echo "Go analysis build tags: $(E2E_DOCKER_TAG)"; \
 	echo ""; \
-	run_check "[1/14] golangci-lint config verify" golangci-lint config verify; \
-	run_check "[2/14] golangci-lint fmt" golangci-lint fmt --diff $(FMT_PATHS); \
-	run_check "[3/14] golangci-lint run" golangci-lint run $(PKGS); \
-	run_check "[4/14] govulncheck" $(MAKE) --no-print-directory govulncheck; \
-	run_check "[5/14] markdownlint" $(MAKE) --no-print-directory mdlint; \
-	run_check "[6/14] documentation local links" $(MAKE) --no-print-directory check-doc-links; \
-	run_check "[7/14] dashboards up to date" $(MAKE) --no-print-directory check-dashboards; \
-	run_check "[8/14] card gallery up to date" $(MAKE) --no-print-directory check-gallery; \
-	run_check "[9/14] layout facts up to date" $(MAKE) --no-print-directory check-layouts; \
-	run_check "[10/14] configuration surface up to date" $(MAKE) --no-print-directory check-config-options; \
-	run_check "[11/14] compose files up to date" $(MAKE) --no-print-directory check-compose; \
-	run_check "[12/14] builder cases up to date" $(MAKE) --no-print-directory check-config-cases; \
-	run_check "[13/14] docs/ up to date" $(MAKE) --no-print-directory check-docs; \
-	run_check "[14/14] shellcheck" $(MAKE) --no-print-directory shellcheck; \
+	run_check "[1/15] golangci-lint config verify" golangci-lint config verify; \
+	run_check "[2/15] golangci-lint fmt" golangci-lint fmt --diff $(FMT_PATHS); \
+	run_check "[3/15] golangci-lint run" golangci-lint run $(PKGS); \
+	run_check "[4/15] govulncheck" $(MAKE) --no-print-directory govulncheck; \
+	run_check "[5/15] markdownlint" $(MAKE) --no-print-directory mdlint; \
+	run_check "[6/15] documentation local links" $(MAKE) --no-print-directory check-doc-links; \
+	run_check "[7/15] dashboards up to date" $(MAKE) --no-print-directory check-dashboards; \
+	run_check "[8/15] card gallery up to date" $(MAKE) --no-print-directory check-gallery; \
+	run_check "[9/15] layout facts up to date" $(MAKE) --no-print-directory check-layouts; \
+	run_check "[10/15] configuration surface up to date" $(MAKE) --no-print-directory check-config-options; \
+	run_check "[11/15] compose files up to date" $(MAKE) --no-print-directory check-compose; \
+	run_check "[12/15] builder cases up to date" $(MAKE) --no-print-directory check-config-cases; \
+	run_check "[13/15] release summaries present" $(MAKE) --no-print-directory check-release-notes; \
+	run_check "[14/15] docs/ up to date" $(MAKE) --no-print-directory check-docs; \
+	run_check "[15/15] shellcheck" $(MAKE) --no-print-directory shellcheck; \
 	echo "============================================================"; \
 	if [ "$$analysis_status" -ne 0 ]; then \
 		echo "Analysis failed. Review the findings above."; \

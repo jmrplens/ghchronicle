@@ -1,0 +1,358 @@
+package main
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// CHANGELOG.md is wrapped at about eighty columns so that it reads in a
+// terminal and diffs a sentence at a time, and GitHub renders every newline of
+// a release body as a line break of its own. So the body is the same Markdown
+// with each paragraph and each list item put back on one line, and everything
+// whose newlines mean something (a code block, a table, a block of HTML, a
+// heading, a hard break) left exactly as it was. The rules below are
+// CommonMark's for where a paragraph ends, since a joined line that GitHub
+// reads as a different block would change the page, not only its wrapping.
+
+var (
+	// fenceOpen is a code fence: three or more backticks or tildes.
+	fenceOpen = regexp.MustCompile("^( *)(`{3,}|~{3,})")
+	// heading is an ATX heading, which is one line by definition.
+	heading = regexp.MustCompile(`^#{1,6}(?:[ \t]|$)`)
+	// thematic is a thematic break, or under a paragraph a setext underline
+	// made of dashes.
+	thematic = regexp.MustCompile(`^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`)
+	// setext is a setext underline, which is one only under a paragraph,
+	// where a single dash is one too and not an empty list item.
+	setext = regexp.MustCompile(`^(?:=+|-+)[ \t]*$`)
+	// listItem is a bullet or an ordered marker and what follows it.
+	listItem = regexp.MustCompile(`^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$`)
+	// delimiterRow is the second line of a table, the one that makes the
+	// line above it a header.
+	delimiterRow = regexp.MustCompile(`^ *\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$`)
+	// htmlRaw opens a block of HTML that runs to its closing tag, blank
+	// lines included.
+	htmlRaw = regexp.MustCompile(`(?i)^<(pre|script|style|textarea)(?:[ \t>]|$)`)
+	// htmlBlock opens a block of HTML that a blank line ends: one of the
+	// block-level tags CommonMark lists. Inline HTML is text.
+	htmlBlock = regexp.MustCompile(`(?i)^</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)`)
+)
+
+// fence is an open code fence: the character, how many of it opened it, and
+// nothing else, since a closing fence needs no more than that.
+type fence struct {
+	char  byte
+	count int
+}
+
+// joiner walks the lines once, keeping what CommonMark needs to know about
+// the block it is in.
+type joiner struct {
+	out []string
+	// open says the last line out is paragraph text that the next line, if
+	// it starts no block of its own, continues.
+	open bool
+	// afterBlank says the line before this one was blank, which is the one
+	// place an indented code block can start.
+	afterBlank bool
+	// verbatim is a table or a block of HTML, copied line for line until a
+	// blank line ends it, or the line holding until when that is set.
+	verbatim bool
+	until    string
+	// fenced is the code fence the lines are inside, if any.
+	fenced *fence
+	// code is the indentation an indented code block holds its lines to,
+	// zero outside one.
+	code int
+	// items is the content indentation of every list item the lines are
+	// nested in, outermost first.
+	items []int
+}
+
+// joinLines returns the lines with each paragraph and list item on one line.
+func joinLines(lines []string) []string {
+	j := &joiner{afterBlank: true}
+	for i := 0; i < len(lines); {
+		i += j.line(lines, i)
+	}
+	return j.out
+}
+
+func (j *joiner) emit(line string, open bool) {
+	j.out = append(j.out, line)
+	j.open = open
+}
+
+// line takes the line at i and says how many lines it took: one, or every
+// line of a block quote, which is joined as a whole.
+func (j *joiner) line(lines []string, i int) int {
+	line := lines[i]
+	blank := strings.TrimSpace(line) == ""
+	n := 1
+	if !j.take(line, blank) {
+		n = j.block(lines, i)
+	}
+	j.afterBlank = blank
+	return n
+}
+
+// take copies a line inside a block that is kept as it is, and a blank line,
+// which ends a table or a block of HTML, and says whether it did. Anything
+// else it leaves to block, having closed an indented code block the line is
+// not part of.
+func (j *joiner) take(line string, blank bool) bool {
+	switch {
+	case j.fenced != nil:
+		j.emit(line, false)
+		if closesFence(line, *j.fenced) {
+			j.fenced = nil
+		}
+	case j.code > 0 && (blank || indentOf(line) >= j.code):
+		j.emit(line, false)
+	case j.code > 0:
+		j.code = 0
+		return j.take(line, blank)
+	case j.verbatim && j.until != "":
+		j.emit(line, false)
+		j.verbatim = !strings.Contains(strings.ToLower(line), j.until)
+	case blank:
+		j.emit("", false)
+		j.verbatim = false
+	case j.verbatim:
+		j.emit(line, false)
+	default:
+		return false
+	}
+	return true
+}
+
+// block takes a line that starts a block or continues a paragraph.
+func (j *joiner) block(lines []string, i int) int {
+	line := lines[i]
+	if j.indentedCode(line) {
+		return 1
+	}
+	if n := j.leaf(lines, i); n > 0 {
+		return n
+	}
+	if m := listItem.FindStringSubmatch(line); m != nil && j.startsItem(m) {
+		j.item(line, m)
+		return 1
+	}
+	if j.open {
+		last := len(j.out) - 1
+		j.out[last] = strings.TrimRight(j.out[last], " \t") + " " + strings.TrimLeft(line, " \t")
+		j.open = !hardBreak(line)
+		return 1
+	}
+	j.emit(line, !hardBreak(line))
+	return 1
+}
+
+// indentedCode takes a line that opens an indented code block, and says
+// whether it did. A line that does not continue a paragraph belongs to the
+// list items it is indented into and to no deeper one, and four columns past
+// the innermost of them, after a blank line, it is code.
+func (j *joiner) indentedCode(line string) bool {
+	if j.open {
+		return false
+	}
+	indent := indentOf(line)
+	for len(j.items) > 0 && indent < j.items[len(j.items)-1] {
+		j.items = j.items[:len(j.items)-1]
+	}
+	base := 0
+	if len(j.items) > 0 {
+		base = j.items[len(j.items)-1]
+	}
+	if !j.afterBlank || indent < base+4 {
+		return false
+	}
+	j.code = base + 4
+	j.emit(line, false)
+	return true
+}
+
+// leaf takes a line that opens a block no paragraph continues into, and says
+// how many lines it took, none when the line opens no such block.
+func (j *joiner) leaf(lines []string, i int) int {
+	line := lines[i]
+	trimmed := strings.TrimLeft(line, " \t")
+	next := ""
+	if i+1 < len(lines) {
+		next = lines[i+1]
+	}
+	switch {
+	case strings.HasPrefix(trimmed, ">"):
+		return j.quote(lines, i)
+	case fenceOpen.MatchString(line):
+		m := fenceOpen.FindStringSubmatch(line)
+		j.fenced = &fence{char: m[2][0], count: len(m[2])}
+	case heading.MatchString(trimmed),
+		j.open && setext.MatchString(trimmed),
+		thematic.MatchString(trimmed):
+	case htmlBlock.MatchString(trimmed),
+		strings.Contains(line, "|") && strings.Contains(next, "-") && delimiterRow.MatchString(next):
+		j.verbatim, j.until = true, ""
+	case htmlEnd(trimmed) != "":
+		j.until = htmlEnd(trimmed)
+		j.verbatim = !strings.Contains(strings.ToLower(trimmed[1:]), j.until)
+	default:
+		return 0
+	}
+	j.emit(line, false)
+	return 1
+}
+
+// item takes a line that starts a list item.
+func (j *joiner) item(line string, m []string) {
+	width := len(m[1]) + len(m[2]) + len(m[3])
+	if len(m[3]) > 4 || m[4] == "" {
+		// Past four spaces the content is indented code inside the item,
+		// and the item's own indentation is one space.
+		width = len(m[1]) + len(m[2]) + 1
+	}
+	for len(j.items) > 0 && j.items[len(j.items)-1] > len(m[1]) {
+		j.items = j.items[:len(j.items)-1]
+	}
+	j.items = append(j.items, width)
+	// An item that opens with code, a heading or another block has no
+	// paragraph for the next line to continue.
+	j.emit(line, m[4] != "" && len(m[3]) <= 4 && !opensBlock(m[4]) && !hardBreak(line))
+}
+
+// quote takes a block quote whole: its lines without their marker are joined
+// as a document of their own and given the marker back, so a quote keeps its
+// paragraphs, lists and code as the rest of the body does. A line without the
+// marker that follows quoted text, a lazy continuation, is part of it.
+func (j *joiner) quote(lines []string, i int) int {
+	prefix := lines[i][:indentPrefix(lines[i])] + ">"
+	var inner []string
+	n := 0
+	for k := i; k < len(lines); k++ {
+		line := lines[k]
+		trimmed := strings.TrimLeft(line, " \t")
+		switch {
+		case strings.HasPrefix(trimmed, ">"):
+			inner = append(inner, strings.TrimPrefix(trimmed[1:], " "))
+		case trimmed != "" && n > 0 && inner[n-1] != "" && !opensBlock(trimmed):
+			inner = append(inner, trimmed)
+		default:
+			return j.quoted(prefix, inner)
+		}
+		n++
+	}
+	return j.quoted(prefix, inner)
+}
+
+// quoted puts the joined lines of a quote out under its marker, and says how
+// many lines the quote took.
+func (j *joiner) quoted(prefix string, inner []string) int {
+	for _, out := range joinLines(inner) {
+		if out == "" {
+			j.out = append(j.out, prefix)
+		} else {
+			j.out = append(j.out, prefix+" "+out)
+		}
+	}
+	j.open = false
+	return len(inner)
+}
+
+// startsItem says whether a line with a list marker starts an item. Inside
+// the paragraph it would interrupt, it does only if the item has content, and
+// an ordered one only if it counts from 1: CommonMark's rule, so that "2026.
+// That year" wrapped onto a line of its own stays in its sentence. A marker
+// left of the item the paragraph is in starts a sibling, which no rule holds.
+func (j *joiner) startsItem(m []string) bool {
+	if !j.open || len(j.items) > 0 && len(m[1]) < j.items[len(j.items)-1] {
+		return true
+	}
+	if m[4] == "" {
+		return false
+	}
+	marker := m[2]
+	if c := marker[len(marker)-1]; c == '.' || c == ')' {
+		n, err := strconv.Atoi(marker[:len(marker)-1])
+		return err == nil && n == 1
+	}
+	return true
+}
+
+// htmlEnd is what ends a block of HTML that the line opens and a blank line
+// does not end: a comment, a processing instruction, a declaration, CDATA, or
+// a tag whose content is raw. It is empty for a line that opens none.
+func htmlEnd(s string) string {
+	switch {
+	case strings.HasPrefix(s, "<!--"):
+		return "-->"
+	case strings.HasPrefix(s, "<?"):
+		return "?>"
+	case strings.HasPrefix(s, "<![CDATA["):
+		return "]]>"
+	case len(s) > 2 && strings.HasPrefix(s, "<!") && unicode.IsLetter(rune(s[2])):
+		return ">"
+	}
+	if m := htmlRaw.FindStringSubmatch(s); m != nil {
+		return "</" + strings.ToLower(m[1]) + ">"
+	}
+	return ""
+}
+
+// opensBlock says whether text at the left margin starts a block that a
+// paragraph cannot continue into.
+func opensBlock(s string) bool {
+	if fenceOpen.MatchString(s) || heading.MatchString(s) || thematic.MatchString(s) ||
+		htmlBlock.MatchString(s) || htmlEnd(s) != "" || strings.HasPrefix(s, ">") || strings.HasPrefix(s, "|") {
+		return true
+	}
+	return listItem.MatchString(s)
+}
+
+// closesFence says whether a line closes the fence: the same character, at
+// least as many of it, and nothing after them but spaces.
+func closesFence(line string, f fence) bool {
+	s := strings.TrimLeft(line, " ")
+	n := 0
+	for n < len(s) && s[n] == f.char {
+		n++
+	}
+	return n >= f.count && strings.TrimSpace(s[n:]) == ""
+}
+
+// hardBreak says whether a line ends in one of Markdown's two hard breaks:
+// two spaces, or a backslash that is not itself escaped.
+func hardBreak(line string) bool {
+	if strings.HasSuffix(line, "  ") {
+		return true
+	}
+	n := 0
+	for i := len(line) - 1; i >= 0 && line[i] == '\\'; i-- {
+		n++
+	}
+	return n%2 == 1
+}
+
+// indentPrefix is the length of a line's leading spaces and tabs.
+func indentPrefix(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " \t"))
+}
+
+// indentOf counts a line's indentation in columns, a tab to the next stop
+// of four as CommonMark counts it.
+func indentOf(line string) int {
+	col := 0
+	for _, r := range line {
+		switch r {
+		case ' ':
+			col++
+		case '\t':
+			col += 4 - col%4
+		default:
+			return col
+		}
+	}
+	return col
+}
