@@ -16,7 +16,7 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
-## 2.12.0 - 2026-12-14
+## 2.12.0 - 2026-12-16
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
   start it again.** 2.12.0 adds twenty-two entries to the registry. Eighteen
