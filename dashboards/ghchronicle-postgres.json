@@ -4399,7 +4399,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') || ' (bot)' ELSE COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') END COLLATE \"C\" AS \"Reviewer\", COUNT(*) AS \"Reviews\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_review) AS \"Wait\" FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
+              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' AND COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') NOT LIKE '%[bot]' THEN COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') || ' (bot)' ELSE COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') END COLLATE \"C\" AS \"Reviewer\", COUNT(*) AS \"Reviews\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_review) AS \"Wait\" FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -4460,7 +4460,7 @@
               "editorMode": "code",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') || ' (bot)' ELSE COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') END AS metric, COUNT(*) AS reviews FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval), CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' AND COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') NOT LIKE '%[bot]' THEN COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') || ' (bot)' ELSE COALESCE(to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer_login', to_jsonb(gh_pull_request_review) -\u003e\u003e 'reviewer') END AS metric, COUNT(*) AS reviews FROM gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:sqlstring}) GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -12680,7 +12680,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT severity COLLATE \"C\" AS \"Severity\", COUNT(*) AS \"Alerts\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_resolve) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() GROUP BY 1 ORDER BY 2 DESC, 1",
+              "rawSql": "SELECT severity COLLATE \"C\" AS \"Severity\", COUNT(*) AS \"Alerts\", percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds_to_resolve) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND alert_state \u003c\u003e 'open' AND alert_state \u003c\u003e 'withdrawn' AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() GROUP BY 1 ORDER BY 2 DESC, 1",
               "refId": "A"
             }
           ],
@@ -12873,7 +12873,7 @@
               "editorMode": "code",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time + seconds_to_resolve * INTERVAL '1 second' AS \"Resolved\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() ORDER BY 2 DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
+              "rawSql": "SELECT package AS \"Package\", time + seconds_to_resolve * INTERVAL '1 second' AS \"Resolved\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:sqlstring}) AND seconds_to_resolve IS NOT NULL AND alert_state \u003c\u003e 'open' AND alert_state \u003c\u003e 'withdrawn' AND time + seconds_to_resolve * INTERVAL '1 second' \u003e= $__timeFrom() AND time + seconds_to_resolve * INTERVAL '1 second' \u003c= $__timeTo() ORDER BY 2 DESC, full_name COLLATE \"C\", number COLLATE \"C\" LIMIT 25",
               "refId": "A"
             }
           ],

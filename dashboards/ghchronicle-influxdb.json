@@ -4352,7 +4352,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS \"Reviewer\", COUNT(*) AS \"Reviews\", median(CAST(seconds_to_review AS DOUBLE)) AS \"Wait\" FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
+              "rawSql": "SELECT CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' AND COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") NOT LIKE '%[bot]' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS \"Reviewer\", COUNT(*) AS \"Reviews\", median(CAST(seconds_to_review AS DOUBLE)) AS \"Wait\" FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20",
               "refId": "A"
             }
           ],
@@ -4412,7 +4412,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "time_series",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS series, COUNT(*) AS reviews FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' AND COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") NOT LIKE '%[bot]' THEN COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") || ' (bot)' ELSE COALESCE(gh_pull_request_review.reviewer_login, gh_pull_request_review.\"reviewer\") END AS series, COUNT(*) AS reviews FROM (SELECT * FROM gh_pull_request_review UNION ALL BY NAME SELECT CAST(NULL AS VARCHAR) AS reviewer_login, CAST(NULL AS VARCHAR) AS \"reviewer\" WHERE false) AS gh_pull_request_review WHERE $__timeFilter(time) AND repo IN (${repo:singlequote}) GROUP BY 1, 2 ORDER BY 1",
               "refId": "A"
             }
           ],
@@ -12559,7 +12559,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT severity AS \"Severity\", COUNT(*) AS \"Alerts\", median(CAST(seconds_to_resolve AS DOUBLE)) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003e= $__timeFrom() AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003c= $__timeTo() GROUP BY 1 ORDER BY 2 DESC, 1",
+              "rawSql": "SELECT severity AS \"Severity\", COUNT(*) AS \"Alerts\", median(CAST(seconds_to_resolve AS DOUBLE)) AS \"Time to resolve\" FROM gh_code_scanning_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL AND alert_state \u003c\u003e 'open' AND alert_state \u003c\u003e 'withdrawn' AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003e= $__timeFrom() AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003c= $__timeTo() GROUP BY 1 ORDER BY 2 DESC, 1",
               "refId": "A"
             }
           ],
@@ -12751,7 +12751,7 @@
               "datasource": "${DS_INFLUXDB}",
               "format": "table",
               "rawQuery": true,
-              "rawSql": "SELECT package AS \"Package\", time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') AS \"Resolved\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003e= $__timeFrom() AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003c= $__timeTo() ORDER BY 2 DESC, full_name, number LIMIT 25",
+              "rawSql": "SELECT package AS \"Package\", time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') AS \"Resolved\", time AS \"Raised\", repo AS \"Repository\", alert_severity AS \"Severity\", summary AS \"Advisory\", COALESCE(cvss_v4, cvss) AS \"CVSS\", alert_state AS \"Outcome\", seconds_to_resolve AS \"Time to resolve\", url AS \"Link\" FROM gh_dependabot_alert_item WHERE time \u003e now() - INTERVAL '30 years' AND repo IN (${repo:singlequote}) AND seconds_to_resolve IS NOT NULL AND alert_state \u003c\u003e 'open' AND alert_state \u003c\u003e 'withdrawn' AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003e= $__timeFrom() AND time + arrow_cast(seconds_to_resolve * 1000000000, 'Duration(Nanosecond)') \u003c= $__timeTo() ORDER BY 2 DESC, full_name, number LIMIT 25",
               "refId": "A"
             }
           ],

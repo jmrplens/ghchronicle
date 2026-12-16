@@ -498,8 +498,18 @@ func scanningAndResolution(b *builder) []Panel {
 	// 30 days, and 1,297 of its 1,636 code scanning alerts. Thirty days then
 	// held 33 resolutions against 26 raised and resolved, and 113 against 108,
 	// read in 0.04 and 0.07 s.
+	//
+	// The state is asked as well as the time. An alert reopened after it was
+	// resolved is written again with no time to resolve, and InfluxDB 3 and
+	// PostgreSQL keep a field the newer row leaves out, so its old time stays
+	// on a row that says open: Dependabot closed jmrplens/mikroscope#13 itself
+	// in the second it raised it and opened it again five hours later, and it
+	// was listed here as resolved in 0 s (2026-12-16). Elasticsearch replaces
+	// the document whole, and Graphite, which cannot read the state, keeps
+	// the old point.
 	resolvedAt := laterSQL("time", "seconds_to_resolve")
-	resolvedInRange := " AND seconds_to_resolve IS NOT NULL AND " + resolvedAt + " >= $__timeFrom()" +
+	resolvedInRange := " AND seconds_to_resolve IS NOT NULL AND alert_state <> 'open'" +
+		" AND alert_state <> 'withdrawn' AND " + resolvedAt + " >= $__timeFrom()" +
 		" AND " + resolvedAt + " <= $__timeTo()"
 	resolve := `SELECT package AS "Package", ` + resolvedAt + ` AS "` + securityResolved + `",` +
 		` time AS "Raised", repo AS "Repository",` +

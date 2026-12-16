@@ -16,6 +16,25 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.12.1 - 2026-12-16
+
+- **An alert reopened after it was resolved is no longer listed as
+  resolved.** Time to resolve an alert and Scanning alerts resolved kept every
+  row with a time to resolve, and a reopened alert keeps the one it had: the
+  collector writes it again without the field, and InfluxDB 3 and PostgreSQL
+  keep a field the newer row leaves out. Dependabot closed
+  jmrplens/mikroscope#13 itself in the second it raised it, on 2026-12-14, and
+  opened it again five hours later; both stores listed it as resolved in 0 s,
+  with Outcome `open`. The two SQL tables now keep only an alert whose state is
+  neither `open` nor `withdrawn`, which the exporter's tables already did.
+  Elasticsearch replaces a document whole and never kept the old time.
+  Graphite, which cannot read the state, still averages it in. It was the one
+  such row in production's three alert tables on 2026-12-16.
+- **A bot is named once in Reviewers.** Every bot's login already ends in
+  `[bot]` (9,554 of 9,554 bot reviews in production), and the table added
+  the word `(bot)` after it, as in `coderabbitai[bot] (bot)`, since before 2.12.0. The
+  mark is now added only to a bot login without it.
+
 ## 2.12.0 - 2026-12-16
 
 - **Upgrading: stop the service, run `-migrate` and then `-migrate -yes`, and
