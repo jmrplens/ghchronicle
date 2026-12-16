@@ -365,8 +365,11 @@ func pullsAndReviewers(b *builder) []Panel {
 	// The reviewer is a field since 2.12.0, read in either shape.
 	reviewer := loginOf("gh_pull_request_review", reviewerName)
 	reviews := loginsRead("gh_pull_request_review", reviewerName)
-	who := "CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true'" +
-		" THEN " + reviewer + " || ' (bot)' ELSE " + reviewer + " END"
+	// A bot's login already ends in [bot] (9,554 of 9,554 bot reviews in
+	// production, 2026-12-16), so the mark is added only to one that does
+	// not, where "coderabbitai[bot] (bot)" said it twice.
+	who := "CASE WHEN self = 'true' THEN 'own pull request' WHEN bot = 'true' AND " + reviewer +
+		" NOT LIKE '%[bot]' THEN " + reviewer + " || ' (bot)' ELSE " + reviewer + " END"
 	reviewers := `SELECT ` + who + ` AS "Reviewer", COUNT(*) AS "Reviews",` +
 		` median(CAST(seconds_to_review AS DOUBLE)) AS "Wait"` +
 		ciFrom + reviews + ciInRange + RF +
