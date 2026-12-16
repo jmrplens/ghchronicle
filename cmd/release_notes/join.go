@@ -41,16 +41,16 @@ var (
 	// htmlBlock opens a block of HTML that a blank line ends: one of the
 	// block-level tags CommonMark lists. Inline HTML is text.
 	htmlBlock = regexp.MustCompile(`(?i)^</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)`)
+	// refDef opens a link reference definition, once itemMarks, the list
+	// markers in front of it on the line, are set aside. A paragraph that
+	// opens with one is kept as it was written: whether its next line is a
+	// title, the next definition or text after it decides what the page
+	// renders, and the source's own lines render as written.
+	refDef    = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:`)
+	itemMarks = regexp.MustCompile(`^(?:[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)*`)
 	// htmlTag is a line that is one complete tag of any other name and
 	// nothing else. It opens a block of HTML too, but one that cannot
 	// interrupt a paragraph, so the same tag under paragraph text is text.
-	// refDef opens a link reference definition, and refDest is one whose
-	// destination is on its line, which ends it unless a title follows on the
-	// next line: the line after it is not joined onto it, since a definition
-	// with more text after its destination is no definition.
-	refDef  = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:`)
-	refDest = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\S`)
-	title   = regexp.MustCompile(`^[ \t]*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))[ \t]*$`)
 	htmlTag = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
 )
 
@@ -84,6 +84,8 @@ type meta struct {
 	code bool
 	// heading says the line is an ATX heading.
 	heading bool
+	// text says the line is paragraph text, an item's included.
+	text bool
 	// from says where in the line each source line joined into it starts,
 	// and which source line that was, in order.
 	from []mark
@@ -128,9 +130,9 @@ type joiner struct {
 	// or the verbatim block, zero at the margin: a line indented less ends
 	// the item, and the block with it.
 	held int
-	// def says the paragraph out is a link reference definition, and
-	// defEnds that its destination is there, so only a title may follow.
-	def, defEnds bool
+	// def says the paragraph out opened with a link reference definition,
+	// so none of its lines is joined.
+	def bool
 	// code is the indentation an indented code block holds its lines to,
 	// zero outside one.
 	code int
@@ -160,7 +162,7 @@ func (j *joiner) emit(line string, open bool) {
 	j.meta = append(j.meta, meta{from: []mark{{0, j.at}}})
 	j.open = open
 	j.para = open
-	j.def, j.defEnds = false, false
+	j.def = false
 }
 
 // emitCode puts out a line of a code block.
@@ -174,7 +176,8 @@ func (j *joiner) emitCode(line string) {
 func (j *joiner) text(line string) {
 	j.emit(line, !hardBreak(line))
 	j.para = true
-	j.def, j.defEnds = refDef.MatchString(line), refDest.MatchString(line)
+	j.meta[len(j.meta)-1].text = true
+	j.def = refDef.MatchString(line[len(itemMarks.FindString(line)):])
 }
 
 // line takes the line at i and says how many lines it took: one, or every
@@ -237,13 +240,17 @@ func (j *joiner) block(lines []string, i int) int {
 		j.item(line, m)
 		return 1
 	}
-	if j.open && (!j.defEnds || title.MatchString(line)) {
+	if j.def {
+		j.text(line)
+		j.def = true
+		return 1
+	}
+	if j.open {
 		last := len(j.out) - 1
 		joined := strings.TrimRight(j.out[last], " \t") + " "
 		j.meta[last].from = append(j.meta[last].from, mark{len(joined), i})
 		j.out[last] = joined + strings.TrimLeft(line, " \t")
 		j.open = !hardBreak(line)
-		j.defEnds = j.def && refDest.MatchString(j.out[last])
 		return 1
 	}
 	j.text(line)

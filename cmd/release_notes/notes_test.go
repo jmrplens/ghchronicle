@@ -121,6 +121,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"-\t-\t~~~\n\t\t[in a tabbed fence](not/a/link.md)\n\t\t~~~\n\t\tSee [tabbed](docs/tabbed.md).", // 62
 		"> [quoted]: docs/quoted.md",                                                                    // 67
 		"- [listed]: docs/listed.md",                                                                    // 69
+		"[wrappedref]:\n  docs/wrappedref.md",                                                           // 71
+		"- [ok]: https://example.com/ok\n  [initem]: docs/initem.md",                                    // 74
 	}
 	text := strings.Join(samples, "\n\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
@@ -142,6 +144,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:65: ](docs/tabbed.md",
 		"N.md:67: [quoted]: docs/quoted.md",
 		"N.md:69: [listed]: docs/listed.md",
+		"N.md:72: [wrappedref]: docs/wrappedref.md",
+		"N.md:75: [initem]: docs/initem.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
@@ -167,6 +171,7 @@ func TestASummaryHasItsShape(t *testing.T) {
 		"## What's new\n\n- a\n  - nested\n":                                    `"  - nested" is not a "- " bullet`,
 		"## What's new\n\n- # Nested heading\n":                                 `"- # Nested heading" opens a heading`,
 		"## What's new\n\n- - Nested\n":                                         `"- - Nested" opens a heading`,
+		"## What's new\n\n- | is now accepted as a separator.\n":                "",
 		"## What's new\n\n- a\n\n## Upgrading\n\n1. > quoted\n":                 `"1. > quoted" opens a heading`,
 	}
 	for text, want := range cases {
