@@ -95,6 +95,14 @@ func TestJoining(t *testing.T) {
 		{"an item that opens with pre", "- <pre>\n  a\n  b\n  </pre>\nc\nd", "- <pre>\n  a\n  b\n  </pre>\nc d"},
 		{"an item that opens with a complete tag", "- <span>\n  a\n  b\n\nc\nd", "- <span>\n  a\n  b\n\nc d"},
 		{"an item that opens with a thematic break", "- * * *\nb", "- * * *\nb"},
+		{"a heading ends a table", "| a |\n|---|\n| 1 |\n## H\ntext\nmore", "| a |\n|---|\n| 1 |\n## H\ntext more"},
+		{"a row without a pipe stays in the table", "| a |\n|---|\nb\nc", "| a |\n|---|\nb\nc"},
+		{"tabs after nested markers count in columns", "-\t-\t~~~\n\t\ta\n\t\tb\n\t\t~~~\n\t\tc\n\t\td", "-\t-\t~~~\n\t\ta\n\t\tb\n\t\t~~~\n\t\tc d"},
+		{"a block an item opens ends with the item", "- <pre>\n  a\n\n## H\nx\ny", "- <pre>\n  a\n\n## H\nx y"},
+		{"a fence an item opens ends with the item", "- ```\n  a\n\nout\nmore", "- ```\n  a\n\nout more"},
+		{"two definitions stay apart", "[a]: https://x\n[b]: y\n\nSee [a] and [b].", "[a]: https://x\n[b]: y\n\nSee [a] and [b]."},
+		{"a definition is not joined to the text after it", "[a]: https://x\nSee [a]\nmore", "[a]: https://x\nSee [a] more"},
+		{"a wrapped definition takes its destination and title", "[a]:\n  https://x\n  \"t\"\nnext\nline", "[a]: https://x \"t\"\nnext line"},
 		{"a tab indents as four", "- a\n\tb", "- a b"},
 	}
 	for _, c := range cases {

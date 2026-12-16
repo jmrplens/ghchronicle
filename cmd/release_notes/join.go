@@ -42,7 +42,14 @@ var (
 	// htmlTag is a line that is one complete tag of any other name and
 	// nothing else. It opens a block of HTML too, but one that cannot
 	// interrupt a paragraph, so the same tag under paragraph text is text.
-	htmlTag = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
+	// refDef opens a link reference definition, and refDest is one whose
+	// destination is on its line, which ends it unless a title follows on the
+	// next line: the line after it is not joined onto it, since a definition
+	// with more text after its destination is no definition.
+	refDef     = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:`)
+	refDest    = regexp.MustCompile(`^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\S`)
+	titleStart = regexp.MustCompile(`^[ \t]*["'(]`)
+	htmlTag    = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
 )
 
 // fence is an open code fence: the character, how many of it opened it, and
@@ -52,6 +59,20 @@ type fence struct {
 	char   byte
 	count  int
 	indent int
+}
+
+// columnsAfter is the column text that starts at column from ends at, a tab
+// to the next stop of four as CommonMark counts it.
+func columnsAfter(text string, from int) int {
+	col := from
+	for _, r := range text {
+		if r == '\t' {
+			col += 4 - col%4
+		} else {
+			col++
+		}
+	}
+	return col
 }
 
 // meta is what the joiner knows of a line it put out, which the checks of a
@@ -94,11 +115,20 @@ type joiner struct {
 	// break: the one block an indented code block cannot follow directly.
 	para bool
 	// verbatim is a table or a block of HTML, copied line for line until a
-	// blank line ends it, or the line holding until when that is set.
+	// blank line ends it, or the line holding until when that is set. A
+	// table also ends where another block starts.
 	verbatim bool
+	table    bool
 	until    string
 	// fenced is the code fence the lines are inside, if any.
 	fenced *fence
+	// held is the content indentation of the list item that holds the fence
+	// or the verbatim block, zero at the margin: a line indented less ends
+	// the item, and the block with it.
+	held int
+	// def says the paragraph out is a link reference definition, and
+	// defEnds that its destination is there, so only a title may follow.
+	def, defEnds bool
 	// code is the indentation an indented code block holds its lines to,
 	// zero outside one.
 	code int
@@ -128,6 +158,7 @@ func (j *joiner) emit(line string, open bool) {
 	j.meta = append(j.meta, meta{from: []mark{{0, j.at}}})
 	j.open = open
 	j.para = open
+	j.def, j.defEnds = false, false
 }
 
 // emitCode puts out a line of a code block.
@@ -141,6 +172,7 @@ func (j *joiner) emitCode(line string) {
 func (j *joiner) text(line string) {
 	j.emit(line, !hardBreak(line))
 	j.para = true
+	j.def, j.defEnds = refDef.MatchString(line), refDest.MatchString(line)
 }
 
 // line takes the line at i and says how many lines it took: one, or every
@@ -159,6 +191,12 @@ func (j *joiner) line(lines []string, i int) int {
 // else it leaves to block, having closed an indented code block the line is
 // not part of.
 func (j *joiner) take(line string, blank bool) bool {
+	if !blank && (j.fenced != nil || j.verbatim) && indentOf(line) < j.held {
+		j.fenced, j.verbatim, j.table, j.until = nil, false, false, ""
+	}
+	if j.table && !blank && startsBlock(strings.TrimLeft(line, " \t")) {
+		j.verbatim, j.table = false, false
+	}
 	switch {
 	case j.fenced != nil:
 		j.emitCode(line)
@@ -175,7 +213,7 @@ func (j *joiner) take(line string, blank bool) bool {
 		j.verbatim = !strings.Contains(strings.ToLower(line), j.until)
 	case blank:
 		j.emit("", false)
-		j.verbatim = false
+		j.verbatim, j.table = false, false
 	case j.verbatim:
 		j.emit(line, false)
 	default:
@@ -197,12 +235,13 @@ func (j *joiner) block(lines []string, i int) int {
 		j.item(line, m)
 		return 1
 	}
-	if j.open {
+	if j.open && (!j.defEnds || titleStart.MatchString(line)) {
 		last := len(j.out) - 1
 		joined := strings.TrimRight(j.out[last], " \t") + " "
 		j.meta[last].from = append(j.meta[last].from, mark{len(joined), i})
 		j.out[last] = joined + strings.TrimLeft(line, " \t")
 		j.open = !hardBreak(line)
+		j.defEnds = j.def && refDest.MatchString(j.out[last])
 		return 1
 	}
 	j.text(line)
@@ -254,7 +293,8 @@ func (j *joiner) leaf(lines []string, i int) int {
 		return j.quote(lines, i)
 	case fenceOpen.MatchString(line):
 		m := fenceOpen.FindStringSubmatch(line)
-		j.fenced = &fence{char: m[2][0], count: len(m[2]), indent: j.container(len(m[1])) + 3}
+		j.held = j.container(len(m[1]))
+		j.fenced = &fence{char: m[2][0], count: len(m[2]), indent: j.held + 3}
 		j.emitCode(line)
 		return 1
 	case heading.MatchString(trimmed):
@@ -268,10 +308,12 @@ func (j *joiner) leaf(lines []string, i int) int {
 		// line holding only <pre> is a complete tag too.
 		j.until = htmlEnd(trimmed)
 		j.verbatim = !strings.Contains(strings.ToLower(trimmed[1:]), j.until)
+		j.held = j.container(indentOf(line))
 	case htmlBlock.MatchString(trimmed),
-		!j.para && htmlTag.MatchString(trimmed),
-		strings.Contains(line, "|") && strings.Contains(next, "-") && delimiterRow.MatchString(next):
-		j.verbatim, j.until = true, ""
+		!j.para && htmlTag.MatchString(trimmed):
+		j.verbatim, j.until, j.held = true, "", j.container(indentOf(line))
+	case strings.Contains(line, "|") && strings.Contains(next, "-") && delimiterRow.MatchString(next):
+		j.verbatim, j.table, j.until, j.held = true, true, "", j.container(indentOf(line))
 	default:
 		return 0
 	}
@@ -281,18 +323,20 @@ func (j *joiner) leaf(lines []string, i int) int {
 
 // item takes a line that starts a list item.
 func (j *joiner) item(line string, m []string) {
-	width := len(m[1]) + len(m[2]) + len(m[3])
-	if len(m[3]) > 4 || m[4] == "" {
-		// Past four spaces the content is indented code inside the item,
-		// and the item's own indentation is one space.
-		width = len(m[1]) + len(m[2]) + 1
+	markerEnd := len(m[1]) + len(m[2])
+	gap := columnsAfter(m[3], markerEnd) - markerEnd
+	width := markerEnd + gap
+	if gap > 4 || m[4] == "" {
+		// Past four columns the content is indented code inside the item,
+		// and the item's own indentation is one column.
+		width = markerEnd + 1
 	}
 	for len(j.items) > 0 && j.items[len(j.items)-1] > len(m[1]) {
 		j.items = j.items[:len(j.items)-1]
 	}
 	j.items = append(j.items, width)
 	content := m[4]
-	if content != "" && len(m[3]) <= 4 && !thematic.MatchString(content) {
+	if content != "" && gap <= 4 && !thematic.MatchString(content) {
 		// "- - x" is an item that opens with an item of its own, whose
 		// content is what the line opens.
 		if inner := listItem.FindStringSubmatch(strings.Repeat(" ", width) + content); inner != nil {
@@ -301,7 +345,7 @@ func (j *joiner) item(line string, m []string) {
 		}
 	}
 	switch {
-	case len(m[3]) > 4 && content != "":
+	case gap > 4 && content != "":
 		// An item that opens with code keeps the code's lines as they are,
 		// and so does one that opens with a fence, up to the fence's end,
 		// or with a block of HTML, up to the blank line or tag that ends it.
@@ -311,13 +355,15 @@ func (j *joiner) item(line string, m []string) {
 		f := fenceOpen.FindStringSubmatch(content)
 		j.emitCode(line)
 		j.fenced = &fence{char: f[2][0], count: len(f[2]), indent: width + 3}
+		j.held = width
 	case htmlEnd(content) != "":
 		j.emit(line, false)
 		j.until = htmlEnd(content)
 		j.verbatim = !strings.Contains(strings.ToLower(content[1:]), j.until)
+		j.held = width
 	case htmlBlock.MatchString(content), htmlTag.MatchString(content):
 		j.emit(line, false)
-		j.verbatim, j.until = true, ""
+		j.verbatim, j.until, j.held = true, "", width
 	case content == "" || opensBlock(content):
 		// An item that opens with a heading or another block has no
 		// paragraph for the next line to continue.
@@ -416,13 +462,16 @@ func htmlEnd(s string) string {
 }
 
 // opensBlock says whether text at the left margin starts a block that a
-// paragraph cannot continue into.
+// paragraph cannot continue into, a table row included.
 func opensBlock(s string) bool {
-	if fenceOpen.MatchString(s) || heading.MatchString(s) || thematic.MatchString(s) ||
-		htmlBlock.MatchString(s) || htmlEnd(s) != "" || strings.HasPrefix(s, ">") || strings.HasPrefix(s, "|") {
-		return true
-	}
-	return listItem.MatchString(s)
+	return startsBlock(s) || strings.HasPrefix(s, "|")
+}
+
+// startsBlock says whether text at the left margin starts a block other than
+// a table row, which is what ends a table without a blank line.
+func startsBlock(s string) bool {
+	return fenceOpen.MatchString(s) || heading.MatchString(s) || thematic.MatchString(s) ||
+		htmlBlock.MatchString(s) || htmlEnd(s) != "" || strings.HasPrefix(s, ">") || listItem.MatchString(s)
 }
 
 // closesFence says whether a line closes the fence: indented no further than

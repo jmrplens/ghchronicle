@@ -115,8 +115,10 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"Escaped \\` before [escaped](e.md), then `code`; \\\\`[in code](c.md)` after an escaped backslash.", // 41
 		"- ~~~\n  [in an item's fence](not/a/link.md)\n  ~~~\n\n- After it, [item](docs/item.md)",            // 43
 		"- A literal ` marker.\n- See [guide](docs/guide.md) and `code`.",                                    // 49
-		"Out of the list again.",                            // 52
-		"   ~~~\n    ~~~\n[still code](not/a/link.md)\n~~~", // 54: four columns close no top-level fence
+		"Out of the list again.",                                                                        // 52
+		"   ~~~\n    ~~~\n[still code](not/a/link.md)\n~~~",                                             // 54: four columns close no top-level fence
+		"[first]: https://example.com/ok\n[second]: docs/second.md",                                     // 59
+		"-\t-\t~~~\n\t\t[in a tabbed fence](not/a/link.md)\n\t\t~~~\n\t\tSee [tabbed](docs/tabbed.md).", // 62
 	}
 	text := strings.Join(samples, "\n\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
@@ -134,6 +136,8 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:41: ](e.md",
 		"N.md:47: ](docs/item.md",
 		"N.md:50: ](docs/guide.md",
+		"N.md:60: [second]: docs/second.md",
+		"N.md:65: ](docs/tabbed.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
@@ -400,10 +404,11 @@ func TestAFenceClosesWhereCommonMarkClosesIt(t *testing.T) {
 	t.Parallel()
 	lines := strings.Split(changelogOf(
 		"## 2.1.0 - 2026-09-19\n\n   ~~~\n    ~~~\n## 9.9.9 - 2026-12-13\n~~~\n\n- ~~~\n  ## 9.9.8 - 2026-12-13\n  ~~~\n",
-		"## 2.0.0 - 2026-09-18\n\n- older\n",
+		"## 2.0.0 - 2026-09-18\n\n- <pre>\n  older\n\n| a |\n|---|\n| 1 |",
+		"## 1.0.0 - 2026-09-15\n\n- oldest\n",
 	), "\n")
-	if got := versions(lines); strings.Join(got, " ") != "2.1.0 2.0.0" {
-		t.Errorf("versions = %q, want the two headings outside the fences", got)
+	if got := versions(lines); strings.Join(got, " ") != "2.1.0 2.0.0 1.0.0" {
+		t.Errorf("versions = %q, want the headings outside the fences, and each after an item's block or a table", got)
 	}
 	sec, err := section("CHANGELOG.md", lines, "2.1.0")
 	if err != nil || sec.lines[len(sec.lines)-1] != "  ~~~" {
