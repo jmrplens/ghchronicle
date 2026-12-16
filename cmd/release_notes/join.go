@@ -54,10 +54,39 @@ type fence struct {
 	indent int
 }
 
+// meta is what the joiner knows of a line it put out, which the checks of a
+// release body read instead of parsing the text again their own way.
+type meta struct {
+	// code says the line belongs to a code block, its fences included.
+	code bool
+	// heading says the line is an ATX heading.
+	heading bool
+	// from says where in the line each source line joined into it starts,
+	// and which source line that was, in order.
+	from []mark
+}
+
+// mark is where a source line starts in a line put out.
+type mark struct{ at, line int }
+
+// lineAt is the source line the text at offset at came from.
+func (m meta) lineAt(at int) int {
+	line := m.from[0].line
+	for _, f := range m.from {
+		if f.at <= at {
+			line = f.line
+		}
+	}
+	return line
+}
+
 // joiner walks the lines once, keeping what CommonMark needs to know about
 // the block it is in.
 type joiner struct {
-	out []string
+	out  []string
+	meta []meta
+	// at is the index of the source line being taken.
+	at int
 	// open says the last line out is paragraph text that the next line, if
 	// it starts no block of its own, continues.
 	open bool
@@ -96,8 +125,15 @@ func walk(lines []string) *joiner {
 // only paragraph text allows.
 func (j *joiner) emit(line string, open bool) {
 	j.out = append(j.out, line)
+	j.meta = append(j.meta, meta{from: []mark{{0, j.at}}})
 	j.open = open
 	j.para = open
+}
+
+// emitCode puts out a line of a code block.
+func (j *joiner) emitCode(line string) {
+	j.emit(line, false)
+	j.meta[len(j.meta)-1].code = true
 }
 
 // text puts out a line of paragraph text, which a hard break leaves closed
@@ -111,6 +147,7 @@ func (j *joiner) text(line string) {
 // line of a block quote, which is joined as a whole.
 func (j *joiner) line(lines []string, i int) int {
 	line := lines[i]
+	j.at = i
 	if j.take(line, strings.TrimSpace(line) == "") {
 		return 1
 	}
@@ -124,12 +161,12 @@ func (j *joiner) line(lines []string, i int) int {
 func (j *joiner) take(line string, blank bool) bool {
 	switch {
 	case j.fenced != nil:
-		j.emit(line, false)
+		j.emitCode(line)
 		if closesFence(line, *j.fenced) {
 			j.fenced = nil
 		}
 	case j.code > 0 && (blank || indentOf(line) >= j.code):
-		j.emit(line, false)
+		j.emitCode(line)
 	case j.code > 0:
 		j.code = 0
 		return j.take(line, blank)
@@ -162,7 +199,9 @@ func (j *joiner) block(lines []string, i int) int {
 	}
 	if j.open {
 		last := len(j.out) - 1
-		j.out[last] = strings.TrimRight(j.out[last], " \t") + " " + strings.TrimLeft(line, " \t")
+		joined := strings.TrimRight(j.out[last], " \t") + " "
+		j.meta[last].from = append(j.meta[last].from, mark{len(joined), i})
+		j.out[last] = joined + strings.TrimLeft(line, " \t")
 		j.open = !hardBreak(line)
 		return 1
 	}
@@ -186,7 +225,7 @@ func (j *joiner) indentedCode(line string) bool {
 		return false
 	}
 	j.code = j.container(indent) + 4
-	j.emit(line, false)
+	j.emitCode(line)
 	return true
 }
 
@@ -216,8 +255,13 @@ func (j *joiner) leaf(lines []string, i int) int {
 	case fenceOpen.MatchString(line):
 		m := fenceOpen.FindStringSubmatch(line)
 		j.fenced = &fence{char: m[2][0], count: len(m[2]), indent: j.container(len(m[1])) + 3}
-	case heading.MatchString(trimmed),
-		j.open && setext.MatchString(trimmed),
+		j.emitCode(line)
+		return 1
+	case heading.MatchString(trimmed):
+		j.emit(line, false)
+		j.meta[len(j.meta)-1].heading = true
+		return 1
+	case j.open && setext.MatchString(trimmed),
 		thematic.MatchString(trimmed):
 	case htmlEnd(trimmed) != "":
 		// Before the tags a blank line ends, as CommonMark orders them: a
@@ -247,17 +291,34 @@ func (j *joiner) item(line string, m []string) {
 		j.items = j.items[:len(j.items)-1]
 	}
 	j.items = append(j.items, width)
+	content := m[4]
+	if content != "" && len(m[3]) <= 4 && !thematic.MatchString(content) {
+		// "- - x" is an item that opens with an item of its own, whose
+		// content is what the line opens.
+		if inner := listItem.FindStringSubmatch(strings.Repeat(" ", width) + content); inner != nil {
+			j.item(line, inner)
+			return
+		}
+	}
 	switch {
-	case len(m[3]) > 4 && m[4] != "":
+	case len(m[3]) > 4 && content != "":
 		// An item that opens with code keeps the code's lines as they are,
-		// and so does one that opens with a fence, up to the fence's end.
-		j.emit(line, false)
+		// and so does one that opens with a fence, up to the fence's end,
+		// or with a block of HTML, up to the blank line or tag that ends it.
+		j.emitCode(line)
 		j.code = width + 4
-	case fenceOpen.MatchString(m[4]):
-		f := fenceOpen.FindStringSubmatch(m[4])
-		j.emit(line, false)
+	case fenceOpen.MatchString(content):
+		f := fenceOpen.FindStringSubmatch(content)
+		j.emitCode(line)
 		j.fenced = &fence{char: f[2][0], count: len(f[2]), indent: width + 3}
-	case m[4] == "" || opensBlock(m[4]):
+	case htmlEnd(content) != "":
+		j.emit(line, false)
+		j.until = htmlEnd(content)
+		j.verbatim = !strings.Contains(strings.ToLower(content[1:]), j.until)
+	case htmlBlock.MatchString(content), htmlTag.MatchString(content):
+		j.emit(line, false)
+		j.verbatim, j.until = true, ""
+	case content == "" || opensBlock(content):
 		// An item that opens with a heading or another block has no
 		// paragraph for the next line to continue.
 		j.emit(line, false)
@@ -284,23 +345,29 @@ func (j *joiner) quote(lines []string, i int) int {
 		case trimmed != "" && n > 0 && !opensBlock(trimmed) && walk(inner).para:
 			inner = append(inner, trimmed)
 		default:
-			return j.quoted(prefix, inner)
+			return j.quoted(prefix, inner, i)
 		}
 		n++
 	}
-	return j.quoted(prefix, inner)
+	return j.quoted(prefix, inner, i)
 }
 
 // quoted puts the joined lines of a quote out under its marker, and says how
-// many lines the quote took.
-func (j *joiner) quoted(prefix string, inner []string) int {
+// many lines the quote took. first is the index of the quote's first line.
+func (j *joiner) quoted(prefix string, inner []string, first int) int {
 	in := walk(inner)
-	for _, out := range in.out {
+	for k, out := range in.out {
+		marker := prefix + " "
 		if out == "" {
-			j.out = append(j.out, prefix)
-		} else {
-			j.out = append(j.out, prefix+" "+out)
+			marker = prefix
 		}
+		m := in.meta[k]
+		from := make([]mark, len(m.from))
+		for n, f := range m.from {
+			from[n] = mark{f.at + len(marker), f.line + first}
+		}
+		j.out = append(j.out, marker+out)
+		j.meta = append(j.meta, meta{code: m.code, heading: m.heading, from: from})
 	}
 	// A quote that ends in paragraph text, its own or a nested quote's,
 	// still takes a lazy line, so the quote around it does too.

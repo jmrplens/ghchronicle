@@ -97,41 +97,43 @@ func TestAMissingOrEmptySectionIsRefused(t *testing.T) {
 
 func TestEveryRelativeLinkIsRefused(t *testing.T) {
 	t.Parallel()
-	text := strings.Join([]string{
-		"[inline](docs/page.md) and [fragment](#anchor)",
+	// Each sample is a block of its own, as it would be in a section: a
+	// reference definition under paragraph text is text, not a definition.
+	samples := []string{
+		"[inline](docs/page.md) and [fragment](#anchor)", // 10
 		"[absolute](https://example.com/x) and [mail](mailto:a@example.com) and [plain](http://example.com)",
-		"[angle](<docs/a b.md>)",
+		"[angle](<docs/a b.md>)", // 14
 		"[ref]: docs/ref.md",
 		"   [ref2]: <https://example.com/ok>",
 		"[^1]: a footnote, not a link",
-		`<a href="docs/x.html">x</a> <img src='img/y.png'> <a href="https://example.com/">ok</a>`,
-		"```",
-		"[in a fence](not/a/link.md)",
-		"```",
-		"See [wrapped](",
-		"  docs/wrapped.md) and [also](",
-		"  https://example.com/ok).",
+		`<a href="docs/x.html">x</a> <img src='img/y.png'> <a href="https://example.com/">ok</a>`, // 22
+		"```\n[in a fence](not/a/link.md)\n```",
+		"See [wrapped](\n  docs/wrapped.md) and [also](\n  https://example.com/ok).", // 28
 		"<a href=../bare>x</a> <a href = \"../spaced\">y</a> <a href=https://example.com/>ok</a>",
 		"`[code](docs/code.md)` and ``a `[x](y.md)` b`` are code; a lone ` is not, [after](z.md)",
-		"````",
-		"```",
-		"[in a longer fence](not/a/link.md)",
-		"````",
-		"Escaped \\` before [escaped](e.md), then `code`; \\\\`[in code](c.md)` after an escaped backslash.",
-	}, "\n")
+		"````\n```\n[in a longer fence](not/a/link.md)\n````",
+		"Escaped \\` before [escaped](e.md), then `code`; \\\\`[in code](c.md)` after an escaped backslash.", // 41
+		"- ~~~\n  [in an item's fence](not/a/link.md)\n  ~~~\n\n- After it, [item](docs/item.md)",            // 43
+		"- A literal ` marker.\n- See [guide](docs/guide.md) and `code`.",                                    // 49
+		"Out of the list again.",                            // 52
+		"   ~~~\n    ~~~\n[still code](not/a/link.md)\n~~~", // 54: four columns close no top-level fence
+	}
+	text := strings.Join(samples, "\n\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
 	want := []string{
 		"N.md:10: ](docs/page.md",
 		"N.md:10: ](#anchor",
-		"N.md:12: ](<docs/a",
-		"N.md:13: [ref]: docs/ref.md",
-		`N.md:16: href="docs/x.html`,
-		"N.md:16: src='img/y.png",
-		"N.md:20: ]( docs/wrapped.md",
-		"N.md:23: href=../bare",
-		`N.md:23: href = "../spaced`,
-		"N.md:24: ](z.md",
-		"N.md:29: ](e.md",
+		"N.md:14: ](<docs/a",
+		"N.md:16: [ref]: docs/ref.md",
+		`N.md:22: href="docs/x.html`,
+		"N.md:22: src='img/y.png",
+		"N.md:28: ]( docs/wrapped.md",
+		"N.md:32: href=../bare",
+		`N.md:32: href = "../spaced`,
+		"N.md:34: ](z.md",
+		"N.md:41: ](e.md",
+		"N.md:47: ](docs/item.md",
+		"N.md:50: ](docs/guide.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
@@ -387,5 +389,24 @@ func TestAShorterFenceInsideALongerOneClosesNothing(t *testing.T) {
 	sec, err := section("CHANGELOG.md", lines, "2.1.0")
 	if err != nil || sec.lines[len(sec.lines)-1] != "end" {
 		t.Errorf("section = %q, %v, want it to run past the fence to its last line", sec.lines, err)
+	}
+}
+
+// TestAFenceClosesWhereCommonMarkClosesIt holds the cut to the fences the page
+// has: a closer indented four columns is a line of the code whatever the
+// opener's indentation, and a fence a list item opens is closed by its own
+// closer, so what follows is outside it.
+func TestAFenceClosesWhereCommonMarkClosesIt(t *testing.T) {
+	t.Parallel()
+	lines := strings.Split(changelogOf(
+		"## 2.1.0 - 2026-09-19\n\n   ~~~\n    ~~~\n## 9.9.9 - 2026-12-13\n~~~\n\n- ~~~\n  ## 9.9.8 - 2026-12-13\n  ~~~\n",
+		"## 2.0.0 - 2026-09-18\n\n- older\n",
+	), "\n")
+	if got := versions(lines); strings.Join(got, " ") != "2.1.0 2.0.0" {
+		t.Errorf("versions = %q, want the two headings outside the fences", got)
+	}
+	sec, err := section("CHANGELOG.md", lines, "2.1.0")
+	if err != nil || sec.lines[len(sec.lines)-1] != "  ~~~" {
+		t.Errorf("section = %q, %v, want it to run past both fences", sec.lines, err)
 	}
 }

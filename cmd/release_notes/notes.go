@@ -32,12 +32,12 @@ var (
 	// was pushed.
 	versionHeading = regexp.MustCompile(`^## (\d+\.\d+\.\d+\S*) - \d{4}-\d{2}-\d{2}$`)
 	// links is every way Markdown writes a link: inline, as a reference
-	// definition, and as an HTML href or src, quoted or not. A destination
-	// may start on the line after its bracket, so the text is matched whole
-	// and one line ending is allowed there. A footnote definition, [^1]:, is
+	// definition, and as an HTML href or src, quoted or not. It is matched
+	// against joined lines, where a destination wrapped onto the line after
+	// its bracket follows it after a space. A footnote definition, [^1]:, is
 	// not a link.
-	links = regexp.MustCompile(`\][ \t]*\([ \t]*\n?[ \t]*<?[^)>\s]+` +
-		`|(?m)^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*\n?[ \t]*<?[^>\s]+` +
+	links = regexp.MustCompile(`\][ \t]*\([ \t]*<?[^)>\s]+` +
+		`|^[ \t]{0,3}\[[^]^][^]]*\]:[ \t]*<?[^>\s]+` +
 		`|(?i)\b(?:href|src)[ \t]*=[ \t]*(?:"[^"]*|'[^']*|[^\s"'=<>` + "`" + `]+)`)
 	// absolute is a link that resolves the same from the release page as
 	// from the repository.
@@ -69,57 +69,37 @@ func readLines(path string) ([]string, error) {
 }
 
 // versions lists the versions CHANGELOG.md has a section for, newest first as
-// the file keeps them.
+// the file keeps them. A heading is one only where the joiner found one, so a
+// line inside a code block, in a list item or in a quote is not.
 func versions(changelog []string) []string {
 	var out []string
-	var f fences
-	for _, line := range changelog {
-		if m := versionHeading.FindStringSubmatch(line); !f.inside(line) && m != nil {
+	j := walk(changelog)
+	for k, line := range j.out {
+		if m := versionHeading.FindStringSubmatch(line); m != nil && j.meta[k].heading {
 			out = append(out, m[1])
 		}
 	}
 	return out
 }
 
-// fences follows the code fences of a text line by line, so that a heading or
-// a link written inside one is not taken for one. A fence is closed only by
-// the same character, as many of it, indented as joinLines allows; with no
-// list to measure from here, that is three columns past the opening fence.
-type fences struct{ open *fence }
-
-// inside says whether the line belongs to a code fence, the lines that open
-// and close it included.
-func (f *fences) inside(line string) bool {
-	if f.open != nil {
-		if closesFence(line, *f.open) {
-			f.open = nil
-		}
-		return true
-	}
-	if m := fenceOpen.FindStringSubmatch(line); m != nil {
-		f.open = &fence{char: m[2][0], count: len(m[2]), indent: len(m[1]) + 3}
-		return true
-	}
-	return false
-}
-
 // section cuts the version's section out of CHANGELOG.md: from its heading to
-// the next "## " heading outside a code fence. The heading stays behind,
+// the next "## " heading, as the joiner finds headings. The heading stays behind,
 // since the release is already titled vX.Y.Z and GitHub dates it, and so do
 // the blank lines at either end.
 func section(path string, changelog []string, version string) (source, error) {
 	start, end := -1, len(changelog)
-	var f fences
-	for i, line := range changelog {
-		if f.inside(line) || !strings.HasPrefix(line, "## ") {
+	j := walk(changelog)
+	for k, line := range j.out {
+		if !j.meta[k].heading || !strings.HasPrefix(line, "## ") {
 			continue
 		}
+		at := j.meta[k].from[0].line
 		if start >= 0 {
-			end = i
+			end = at
 			break
 		}
 		if m := versionHeading.FindStringSubmatch(line); len(m) > 1 && m[1] == version {
-			start = i + 1
+			start = at + 1
 		}
 	}
 	if start < 0 {
@@ -231,33 +211,33 @@ func checkSummary(s source) error {
 // #fragment points into the file it was written in, not into the release
 // page, so both are refused.
 func relativeLinks(s source) []string {
-	kept := make([]string, len(s.lines))
-	var f fences
-	for i, line := range s.lines {
-		if !f.inside(line) {
-			kept[i] = line
-		}
-	}
-	text := withoutCodeSpans(strings.Join(kept, "\n"))
 	var found []string
-	for _, at := range links.FindAllStringIndex(text, -1) {
-		link := text[at[0]:at[1]]
-		if !absolute.MatchString(link) {
-			found = append(found, fmt.Sprintf("%s:%d: %s", s.path,
-				s.first+strings.Count(text[:at[0]], "\n"), strings.Join(strings.Fields(link), " ")))
+	j := walk(s.lines)
+	for k, line := range j.out {
+		if j.meta[k].code {
+			continue
+		}
+		// A joined line is one paragraph, item, heading or line of a table
+		// or of HTML, so a code span or a wrapped destination lies within it.
+		text := withoutCodeSpans(line)
+		for _, at := range links.FindAllStringIndex(text, -1) {
+			link := text[at[0]:at[1]]
+			if !absolute.MatchString(link) {
+				found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[k].lineAt(at[0]), link))
+			}
 		}
 	}
 	return found
 }
 
-// withoutCodeSpans blanks every code span of the text, backticks included,
-// keeping its newlines, so what is quoted as code is not read as a link and
-// every line keeps its number. A span is closed by a run of exactly as many
-// backticks within its paragraph; a run that finds none is literal, and so is
-// a backtick escaped with a backslash, which opens nothing. Inside a span a
-// backslash is literal, so the closing run is not checked for one.
-func withoutCodeSpans(text string) string {
-	b := []byte(text)
+// withoutCodeSpans blanks every code span of a line, backticks included, so
+// what is quoted as code is not read as a link and every offset holds. A
+// span is closed by a run of exactly as many backticks; a run that finds
+// none is literal, and so is a backtick escaped with a backslash, which opens
+// nothing. Inside a span a backslash is literal, so the closing run is not
+// checked for one.
+func withoutCodeSpans(line string) string {
+	b := []byte(line)
 	for i := 0; i < len(b); {
 		if b[i] != '`' || escaped(b, i) {
 			i++
@@ -270,9 +250,7 @@ func withoutCodeSpans(text string) string {
 			continue
 		}
 		for k := i; k < end; k++ {
-			if b[k] != '\n' {
-				b[k] = ' '
-			}
+			b[k] = ' '
 		}
 		i = end
 	}
@@ -299,33 +277,20 @@ func backticks(b []byte, i int) int {
 }
 
 // closingRun is where the run of exactly n backticks that closes a span
-// opened before from ends, or -1 when a blank line comes first or none does.
+// opened before from ends, or -1 when none does.
 func closingRun(b []byte, from, n int) int {
 	for k := from; k < len(b); {
-		switch {
-		case b[k] == '\n' && blankFrom(b, k+1):
-			return -1
-		case b[k] == '`':
-			m := backticks(b, k)
-			if m == n {
-				return k + m
-			}
-			k += m
-		default:
+		if b[k] != '`' {
 			k++
+			continue
 		}
+		m := backticks(b, k)
+		if m == n {
+			return k + m
+		}
+		k += m
 	}
 	return -1
-}
-
-// blankFrom says whether the line that starts at i holds nothing but spaces.
-func blankFrom(b []byte, i int) bool {
-	for ; i < len(b) && b[i] != '\n'; i++ {
-		if b[i] != ' ' && b[i] != '\t' {
-			return false
-		}
-	}
-	return true
 }
 
 // owesSummary says whether version is summaryFrom or later. A pre-release

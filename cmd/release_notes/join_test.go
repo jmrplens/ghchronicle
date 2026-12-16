@@ -90,6 +90,11 @@ func TestJoining(t *testing.T) {
 		{"a line after a quoted heading is outside", "> # H\noutside\nnext", "> # H\noutside next"},
 		{"a line after a quoted fence is outside", "> ```\n> a\nb\nc", "> ```\n> a\nb c"},
 		{"a lazy line joins a nested quote", "> > a\nb", "> > a b"},
+		{"an item that opens with an item that opens with a fence", "- - ~~~\n    a\n    b\n    ~~~\n\nc\nd", "- - ~~~\n    a\n    b\n    ~~~\n\nc d"},
+		{"an item that opens with an item", "- - a\n    b", "- - a b"},
+		{"an item that opens with pre", "- <pre>\n  a\n  b\n  </pre>\nc\nd", "- <pre>\n  a\n  b\n  </pre>\nc d"},
+		{"an item that opens with a complete tag", "- <span>\n  a\n  b\n\nc\nd", "- <span>\n  a\n  b\n\nc d"},
+		{"an item that opens with a thematic break", "- * * *\nb", "- * * *\nb"},
 		{"a tab indents as four", "- a\n\tb", "- a b"},
 	}
 	for _, c := range cases {
