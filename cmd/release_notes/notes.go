@@ -221,37 +221,88 @@ func checkSummary(s source) error {
 func relativeLinks(s source) []string {
 	var found []string
 	j := walk(s.lines)
-	for k, line := range j.out {
-		if j.meta[k].code {
-			continue
+	report := func(n, at int, link string) {
+		if !absolute.MatchString(link) {
+			found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[n].lineAt(at), strings.TrimSpace(link)))
 		}
-		// A joined line is one paragraph, item, heading or line of a table
-		// or of HTML, so a code span or a wrapped destination lies within it.
-		text := withoutCodeSpans(line)
-		spans := links.FindAllStringIndex(text, -1)
-		lead := len(containerMarks.FindString(text))
-		if at := definition.FindStringIndex(text[lead:]); at != nil {
-			spans = append([][]int{{lead + at[0], lead + at[1]}}, spans...)
+	}
+	for _, r := range stretches(j) {
+		text, starts := r.read(j)
+		for _, at := range links.FindAllStringIndex(text, -1) {
+			n, off := r.lineOf(starts, at[0])
+			report(n, off, text[at[0]:at[1]])
 		}
-		for _, at := range spans {
-			link := text[at[0]:at[1]]
-			if !absolute.MatchString(link) {
-				found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[k].lineAt(at[0]),
-					strings.TrimSpace(link)))
-			}
-		}
-		// A definition is kept as written, so a destination wrapped onto
-		// the next line is read from there.
-		if bareDefinition.MatchString(text[lead:]) && k+1 < len(j.out) && !j.meta[k+1].code {
-			if dest := strings.Fields(j.out[k+1]); len(dest) > 0 {
-				link := strings.TrimSpace(text[lead:]) + " " + dest[0]
-				if !absolute.MatchString(link) {
-					found = append(found, fmt.Sprintf("%s:%d: %s", s.path, s.first+j.meta[k+1].lineAt(0), link))
-				}
-			}
+		for i, start := range starts {
+			n := r.first + i
+			definitions(j, n, text[start:start+len(j.out[n])], report)
 		}
 	}
 	return found
+}
+
+// stretch is lines put out that the link check reads as one: a line, and the
+// lines after it that go on its paragraph kept apart from it, after a hard
+// break or under a definition, so a code span or a destination wrapped onto
+// the next line lies within what is read. A joined line is already one
+// paragraph, item, heading or line of a table or of HTML.
+type stretch struct{ first, end int }
+
+// stretches lists the stretches of every line put out but code.
+func stretches(j *joiner) []stretch {
+	var out []stretch
+	for k := 0; k < len(j.out); {
+		end := k + 1
+		for end < len(j.out) && j.meta[end].cont {
+			end++
+		}
+		if !j.meta[k].code {
+			out = append(out, stretch{k, end})
+		}
+		k = end
+	}
+	return out
+}
+
+// read is the stretch's lines with a space between each, code spans blanked,
+// and where in it each line starts.
+func (r stretch) read(j *joiner) (text string, starts []int) {
+	var whole strings.Builder
+	starts = make([]int, 0, r.end-r.first)
+	for n := r.first; n < r.end; n++ {
+		if n > r.first {
+			whole.WriteByte(' ')
+		}
+		starts = append(starts, whole.Len())
+		whole.WriteString(j.out[n])
+	}
+	return withoutCodeSpans(whole.String()), starts
+}
+
+// lineOf is the line put out that the text at offset at of the stretch came
+// from, and the offset in that line.
+func (r stretch) lineOf(starts []int, at int) (n, offset int) {
+	i := len(starts) - 1
+	for i > 0 && starts[i] > at {
+		i--
+	}
+	return r.first + i, at - starts[i]
+}
+
+// definitions reports the destination of a reference definition on line n,
+// read past the quote and list markers it sits in, and one wrapped onto the
+// line after it.
+func definitions(j *joiner, n int, line string, report func(n, at int, link string)) {
+	lead := len(containerMarks.FindString(line))
+	if at := definition.FindStringIndex(line[lead:]); at != nil {
+		report(n, lead+at[0], line[lead+at[0]:lead+at[1]])
+	}
+	if !bareDefinition.MatchString(line[lead:]) || n+1 >= len(j.out) || j.meta[n+1].code {
+		return
+	}
+	next := j.out[n+1]
+	if dest := strings.Fields(next[len(containerMarks.FindString(next)):]); len(dest) > 0 {
+		report(n+1, 0, strings.TrimSpace(line[lead:])+" "+dest[0])
+	}
 }
 
 // withoutCodeSpans blanks every code span of a line, backticks included, so

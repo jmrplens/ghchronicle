@@ -84,8 +84,10 @@ type meta struct {
 	code bool
 	// heading says the line is an ATX heading.
 	heading bool
-	// text says the line is paragraph text, an item's included.
-	text bool
+	// text says the line is paragraph text, an item's included, and cont
+	// that it goes on the paragraph of the line before, kept apart from it
+	// after a hard break or in a paragraph that opens with a definition.
+	text, cont bool
 	// from says where in the line each source line joined into it starts,
 	// and which source line that was, in order.
 	from []mark
@@ -243,6 +245,7 @@ func (j *joiner) block(lines []string, i int) int {
 	if j.def {
 		j.text(line)
 		j.def = true
+		j.meta[len(j.meta)-1].cont = true
 		return 1
 	}
 	if j.open {
@@ -253,7 +256,9 @@ func (j *joiner) block(lines []string, i int) int {
 		j.open = !hardBreak(line)
 		return 1
 	}
+	cont := j.para
 	j.text(line)
+	j.meta[len(j.meta)-1].cont = cont
 	return 1
 }
 
@@ -422,7 +427,7 @@ func (j *joiner) quoted(prefix string, inner []string, first int) int {
 			from[n] = mark{f.at + len(marker), f.line + first}
 		}
 		j.out = append(j.out, marker+out)
-		j.meta = append(j.meta, meta{code: m.code, heading: m.heading, from: from})
+		j.meta = append(j.meta, meta{code: m.code, heading: m.heading, text: m.text, cont: m.cont, from: from})
 	}
 	// A quote that ends in paragraph text, its own or a nested quote's,
 	// still takes a lazy line, so the quote around it does too.
