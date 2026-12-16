@@ -137,7 +137,7 @@ func decoy(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range []string{"ghchronicle", "ghchronicle.exe"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 0\n"), stubMode); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 0\n"), stubMode); err != nil { //nolint:gosec // a stand-in the script under test runs, which 0600 is not
 			t.Fatal(err)
 		}
 	}

@@ -172,7 +172,7 @@ func TestTheCredentialsAreKeptBesideAServiceLeftAlone(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(servicePath()), configDirMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(servicePath(), []byte("mine\n"), serviceMode); err != nil {
+	if err := os.WriteFile(servicePath(), []byte("mine\n"), serviceMode); err != nil { //nolint:gosec // the mode -setup writes a service file with, which this test reproduces
 		t.Fatal(err)
 	}
 	setupWith(t, "ghp_atoken\n\n5\ny\nn\n")
@@ -192,7 +192,7 @@ func TestACredentialsFileIsNotReplacedWithoutBeingAsked(t *testing.T) {
 	if err := os.WriteFile(env, []byte("MINE=keep\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(env, serviceMode); err != nil {
+	if err := os.Chmod(env, serviceMode); err != nil { //nolint:gosec // the mode -setup writes a service file with, which this test reproduces
 		t.Fatal(err)
 	}
 	var said strings.Builder
@@ -354,7 +354,7 @@ func TestALeftoverTemporaryFileOpensNothing(t *testing.T) {
 	if err := os.WriteFile(env+".tmp", []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(env+".tmp", serviceMode); err != nil {
+	if err := os.Chmod(env+".tmp", serviceMode); err != nil { //nolint:gosec // the mode -setup writes a service file with, which this test reproduces
 		t.Fatal(err)
 	}
 	setupWith(t, "ghp_atoken\n\n5\n"+serviceAnswer("n"))

@@ -426,6 +426,22 @@ release stopped at the containerised suite, and its changes shipped in 2.6.3.
 - **Built with Go 1.27.5**, which fixes GO-2026-7038, GO-2026-7049,
   GO-2026-7051 and GO-2026-7052 in the standard library that govulncheck
   reported in Go 1.27.4.
+- Dependencies are at their latest releases: golang.org/x/sys 0.51.0, x/term
+  0.49.0 and x/text 0.45.0, govulncheck 1.11.0, golangci-lint 2.16.0,
+  GoReleaser 2.20.6 (GHSA-9r5f-rcwj-xjr9, GHSA-79fr-fm79-p6hc and
+  GHSA-5gw7-cgm7-rvfg, three ways a secret reached the release job's log),
+  CodeQL's action 4.39.7 (GHSA-r4rr-x8p7-qv2x), Node 26.15.0, pnpm 12.29.0,
+  the site's packages, the build image on Alpine 3.25, and the containerised
+  suite's Elasticsearch 9.6.0, Prometheus 3.17.0, OpenTelemetry collector
+  0.167.0 and Grafana 13.4.0, which the compose files the Docker page offers
+  now name. TypeScript stays at 6: `astro check` refuses 7.0 by name, and
+  typescript-eslint parses no `.astro` file with it. An override moves the
+  site's css-what to 8.1.0 for its three advisories of 2026-12-10;
+  `pnpm audit` keeps one moderate advisory, on the glob 7 under pa11y-ci,
+  which no 7.x fixes. None of the advisories named was in the binary. YAML
+  is read through go.yaml.in/yaml/v3 3.0.6 in place of gopkg.in/yaml.v3,
+  whose repository is archived and which the YAML organization continues
+  under the new path with the same API.
 - No family's cadence changed; eleven families' descriptions of what a pass
   costs did, `outbound` among them.
 

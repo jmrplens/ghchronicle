@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/jmrplens/ghchronicle/v2/internal/config"
 	"github.com/jmrplens/ghchronicle/v2/internal/render"
@@ -71,11 +71,10 @@ func TestTheActionsDefaultConfigLeavesPrivateRepositoriesOut(t *testing.T) {
 	}
 }
 
-// stubMode is the ghchronicle stand-in's permission. It has to be a named
-// constant, since gosec only reads literals: the script under test runs
-// ghchronicle by name off PATH, not through bash, so the stand-in needs its
-// executable bit to be found at all, the same reasoning internal/sink/file.go
-// documents for its own dumpMode constant.
+// stubMode is the ghchronicle stand-in's permission: the script under test
+// runs ghchronicle by name off PATH, not through bash, so the stand-in needs
+// its executable bit to be found at all. gosec reads a named constant since
+// 2.30.0, so each write that uses it says so where it is.
 const stubMode = 0o755
 
 // writeGHChronicleStub puts a stand-in ghchronicle on a PATH directory of its
@@ -89,7 +88,7 @@ func writeGHChronicleStub(t *testing.T) (pathDir, record string) {
 	record = filepath.Join(pathDir, "record")
 	stub := filepath.Join(pathDir, "ghchronicle")
 	body := "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$RECORD\"\n"
-	if err := os.WriteFile(stub, []byte(body), stubMode); err != nil {
+	if err := os.WriteFile(stub, []byte(body), stubMode); err != nil { //nolint:gosec // a stand-in the script under test runs, which 0600 is not
 		t.Fatal(err)
 	}
 	return pathDir, record
@@ -1142,7 +1141,7 @@ if [ -n "$out" ]; then cat "$body" > "$out"; else cat "$body"; fi
 `,
 	}
 	for name, body := range stubs {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), stubMode); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), stubMode); err != nil { //nolint:gosec // a stand-in the script under test runs, which 0600 is not
 			t.Fatal(err)
 		}
 	}
@@ -1202,7 +1201,7 @@ func TestTheActionsRunStepAnnotatesAPendingMigrationAndKeepsTheStatus(t *testing
 	owed := `level=ERROR msg="refill did not finish, and is still owed" sinks=influxdb`
 	body := "#!/usr/bin/env bash\necho 'level=INFO msg=\"sweep finished\"'\necho '" + pending + "' >&2\n" +
 		"echo '" + applying + "' >&2\necho '" + owed + "' >&2\nexit 3\n"
-	if err = os.WriteFile(filepath.Join(stubDir, "ghchronicle"), []byte(body), stubMode); err != nil {
+	if err = os.WriteFile(filepath.Join(stubDir, "ghchronicle"), []byte(body), stubMode); err != nil { //nolint:gosec // a stand-in the script under test runs, which 0600 is not
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "bash", script)

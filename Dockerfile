@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # Every base image is pinned by version and by digest. The version says what a
 # reader is looking at; the digest is what makes a rebuild of the same commit
@@ -9,7 +9,7 @@
 # build would run the whole Go toolchain under emulation for every foreign
 # architecture, which is slower by an order of magnitude and buys nothing: the
 # binary is pure Go and compiles the same either way.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 
 WORKDIR /src
 

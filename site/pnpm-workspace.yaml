@@ -2,10 +2,14 @@ packages:
   - .
 
 overrides:
-  # TypeScript stays on 6.x. The 7.0 compiler is the native one and does not
-  # expose the programmatic API `astro check` is built on, so `pnpm run lint`
-  # stops at "does not expose the programmatic API" the moment 7 is installed.
-  # Astro tracks it at withastro/roadmap#1321; lift this when that closes.
+  # TypeScript stays on 6.x. The 7.0 compiler is the native one and ships no
+  # programmatic API, which both of the site's TypeScript consumers are built
+  # on: with 7.0.2 installed (2026-12-15) `astro check` stops at "astro check
+  # does not currently support TypeScript 7.0. To continue using astro check,
+  # install TypeScript 6 instead.", and typescript-eslint, whose peer range ends
+  # below 6.1, fails to parse every .astro file. Lift this once a stable 7.1
+  # brings an API that typescript-eslint and a successor to `astro check`
+  # (Astro points at @astrojs/ts-content-mapper) both run on.
   typescript: 6.0.3
   lodash: 4.18.1
   # One yaml across the tree, at the release package.json names. It came with a
@@ -17,34 +21,40 @@ overrides:
   # update of yaml changed no file and failed its run with NoChangeError.
   yaml: 2.9.1
   # brace-expansion ReDoS (GHSA-3jxr-9vmj-r5cp), unbounded-expansion DoS
-  # (GHSA-mh99-v99m-4gvg, GHSA-rgw5-rvv9-x895), and the three DoS advisories of
-  # 2026-09-30 (GHSA-6j4f-fj2g-mc7p, GHSA-qhr7-859c-m2p7, GHSA-q2hr-2g5m-vwhr,
-  # fixed in 1.1.21 and 5.0.12); dev/build deps only. The 1.x line has fixed
-  # releases on its 1.x tag, so both branches can be pinned to a patched
-  # version and neither needs an audit exception. Do not force 5.x onto a 1.x
-  # consumer: v1 exported the expand function directly where v5 exports an
-  # object.
-  "brace-expansion@<1.1.21": 1.1.21
-  "brace-expansion@>=3.0.0 <5.0.12": 5.0.12
-  # js-yaml quadratic CPU consumption in !!omap resolution (GHSA-5p4m-2wfm-xmqj,
-  # CVE-2026-59870), and then maxTotalMergeKeys not bounding CPU for empty
-  # merge sources (GHSA-2883-xcg3-v3hh), which 4.3.1 is itself vulnerable to.
-  # Build deps only (@astrojs/internal-helpers and friends). 4.3.2 is the
-  # v4-legacy tag: the 4.x line is what Astro depends on, and pinning 5.x onto
-  # it is a major bump an advisory fix should not drag in.
-  "js-yaml@>=4.0.0 <4.3.2": 4.3.2
-  # htmlhint's own glob and the minimatch under it (GHSA-c859-jr93-m5j4 and
-  # the advisory on glob 13.0.5 to 14.0.5), and the katex mermaid renders math
-  # with (GHSA-238p-pmpm-9mq7). Lint and build tools only, and each is the
-  # first fixed release; a newer htmlhint or mermaid that asks for it makes the
-  # line match nothing and it can go.
-  "glob@>=13.0.5 <14.0.6": 14.0.6
-  "minimatch@>=7.0.0 <11.0.8": 11.0.8
-  "katex@<0.18.2": 0.18.2
-
-peerDependencyRules:
-  allowedVersions:
-    typescript: ">=6.0.0"
+  # (GHSA-mh99-v99m-4gvg, GHSA-rgw5-rvv9-x895), and the three DoS advisories
+  # of 2026-09-30 (GHSA-6j4f-fj2g-mc7p, GHSA-qhr7-859c-m2p7,
+  # GHSA-q2hr-2g5m-vwhr, fixed in 1.1.21 and 5.0.12, and pinned at the newest
+  # of each line); dev/build deps only. The 1.x line has fixed releases on its
+  # 1.x tag, so both branches can be pinned to a patched version and neither
+  # needs an audit exception. Do not force 5.x onto a 1.x consumer: v1
+  # exported the expand function directly where v5 exports an object.
+  "brace-expansion@<1.1.22": 1.1.22
+  "brace-expansion@>=3.0.0 <5.1.4": 5.1.4
+  # htmlhint's own glob and the minimatch under it and under typescript-eslint
+  # (GHSA-c859-jr93-m5j4, the advisory on glob 13.0.5 to 14.0.5, and
+  # GHSA-3924-r96c-gp9w on minimatch 11.0.6 to 11.0.9, which the 11.0.8 this
+  # line used to name was inside), and the katex mermaid renders math with
+  # (GHSA-238p-pmpm-9mq7). Lint and build tools only. htmlhint asks for glob
+  # 13, and no 13.x is patched, so glob is held at the newest 14.x, which
+  # htmlhint runs on; minimatch and katex are at the newest release of the
+  # line their consumers ask for: katex 0.18.11 is deprecated as published
+  # with breaking changes, and 0.19 is a major mermaid-isomorphic does not ask
+  # for. A newer htmlhint or mermaid that asks for these makes the line match
+  # nothing and it can go.
+  "glob@>=13.0.5 <14.0.9": 14.0.9
+  "minimatch@>=7.0.0 <11.0.13": 11.0.13
+  "katex@<0.18.10": 0.18.10
+  # css-what under svgo (astro's, at build time) and under cheerio
+  # (pa11y-ci's): GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff and
+  # GHSA-4x64-245j-54h4, all of 2026-12-10 and fixed only in 8.1.0. Their
+  # consumers ask for 6 and 7. 8.0 only went ESM-only, which css-select's
+  # require() loads on the Node this site needs, and 8.1.0 adds the fixes and
+  # stricter escaping; pnpm run build, lint and pa11y pass on it (2026-12-15).
+  "css-what@<8.1.0": 8.1.0
+  # Left as it is: GHSA-c6wh-w8c3-cv3g (moderate, an absolute ignore pattern
+  # bypassed when cwd holds braces) on glob 7.2.3, which pa11y-ci's globby
+  # ~7.1.1 asks for. No 7.x is patched and globby 7 calls glob 7's API, so
+  # nothing can be forced onto it; pa11y-ci globs the site's own built pages.
 
 allowBuilds:
   esbuild: true

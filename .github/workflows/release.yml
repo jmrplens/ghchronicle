@@ -32,7 +32,7 @@ env:
   # and the step below downloads syft, into the job that holds the signing
   # identity, so pinning the action and letting the tool float leaves the code
   # that actually runs unpinned.
-  GORELEASER_VERSION: "v2.20.3"
+  GORELEASER_VERSION: "v2.20.6"
   SYFT_VERSION: "v1.57.2"
 
 jobs:

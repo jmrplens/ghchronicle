@@ -119,10 +119,12 @@ LDFLAGS    := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.
 # GOLANGCI_LINT_VERSION is the release CI installs, read back from here by
 # .github/workflows/ci.yml so the version lives in one place. Deliberately not
 # a go.mod `tool` directive: golangci-lint advises against building it from
-# source (slower, and results can vary with the compiling Go). It is the
-# release gitlab-mcp-server runs, because the two repositories share one lint
-# standard and a different linter release is a different standard.
-GOLANGCI_LINT_VERSION := v2.15.0
+# source (slower, and results can vary with the compiling Go). It is meant to
+# be the release gitlab-mcp-server runs, because the two repositories share one
+# lint standard and a different linter release is a different standard. On
+# 2026-12-15 this one moved first, to v2.16.0 (gosec 2.30, errchkjson 0.5),
+# and gitlab-mcp-server, still on v2.15.0, owes the same move.
+GOLANGCI_LINT_VERSION := v2.16.0
 
 # govulncheck is the opposite case: a `tool` directive in go.mod. `go install
 # golang.org/x/vuln/cmd/govulncheck` without @version installs the release
@@ -387,7 +389,7 @@ coverage-conditions: ## Report the boolean conditions of PKG never evaluated bot
 
 coverage-mutants: ## Mutation-test PKG with gremlins, INVERT_LOGICAL on (gate: Lived 0, Not covered 0)
 	@test -n "$(PKG)" || { echo "usage: make coverage-mutants PKG=./cmd/gen_dashboards"; exit 2; }
-	go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0 unleash --invert-logical --workers 4 $(GREMLINS_FLAGS) $(PKG)
+	go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.0 unleash --invert-logical --workers 4 $(GREMLINS_FLAGS) $(PKG)
 
 ##@ Static analysis
 
