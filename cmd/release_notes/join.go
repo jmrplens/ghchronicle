@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -38,13 +39,19 @@ var (
 	// htmlBlock opens a block of HTML that a blank line ends: one of the
 	// block-level tags CommonMark lists. Inline HTML is text.
 	htmlBlock = regexp.MustCompile(`(?i)^</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)`)
+	// htmlTag is a line that is one complete tag of any other name and
+	// nothing else. It opens a block of HTML too, but one that cannot
+	// interrupt a paragraph, so the same tag under paragraph text is text.
+	htmlTag = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>` + "`" + `]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$`)
 )
 
 // fence is an open code fence: the character, how many of it opened it, and
-// nothing else, since a closing fence needs no more than that.
+// how far a closing fence may be indented, three columns past the block it is
+// in, since a fence indented further is a line of the code.
 type fence struct {
-	char  byte
-	count int
+	char   byte
+	count  int
+	indent int
 }
 
 // joiner walks the lines once, keeping what CommonMark needs to know about
@@ -54,9 +61,9 @@ type joiner struct {
 	// open says the last line out is paragraph text that the next line, if
 	// it starts no block of its own, continues.
 	open bool
-	// afterBlank says the line before this one was blank, which is the one
-	// place an indented code block can start.
-	afterBlank bool
+	// para says the last line out is paragraph text, open or ended by a hard
+	// break: the one block an indented code block cannot follow directly.
+	para bool
 	// verbatim is a table or a block of HTML, copied line for line until a
 	// blank line ends it, or the line holding until when that is set.
 	verbatim bool
@@ -73,29 +80,41 @@ type joiner struct {
 
 // joinLines returns the lines with each paragraph and list item on one line.
 func joinLines(lines []string) []string {
-	j := &joiner{afterBlank: true}
+	return walk(lines).out
+}
+
+// walk joins the lines and hands back the joiner as the last line left it.
+func walk(lines []string) *joiner {
+	j := &joiner{}
 	for i := 0; i < len(lines); {
 		i += j.line(lines, i)
 	}
-	return j.out
+	return j
 }
 
+// emit puts a line out. open says the next line may be joined onto it, which
+// only paragraph text allows.
 func (j *joiner) emit(line string, open bool) {
 	j.out = append(j.out, line)
 	j.open = open
+	j.para = open
+}
+
+// text puts out a line of paragraph text, which a hard break leaves closed
+// to joining and still a paragraph.
+func (j *joiner) text(line string) {
+	j.emit(line, !hardBreak(line))
+	j.para = true
 }
 
 // line takes the line at i and says how many lines it took: one, or every
 // line of a block quote, which is joined as a whole.
 func (j *joiner) line(lines []string, i int) int {
 	line := lines[i]
-	blank := strings.TrimSpace(line) == ""
-	n := 1
-	if !j.take(line, blank) {
-		n = j.block(lines, i)
+	if j.take(line, strings.TrimSpace(line) == "") {
+		return 1
 	}
-	j.afterBlank = blank
-	return n
+	return j.block(lines, i)
 }
 
 // take copies a line inside a block that is kept as it is, and a blank line,
@@ -147,32 +166,39 @@ func (j *joiner) block(lines []string, i int) int {
 		j.open = !hardBreak(line)
 		return 1
 	}
-	j.emit(line, !hardBreak(line))
+	j.text(line)
 	return 1
 }
 
 // indentedCode takes a line that opens an indented code block, and says
 // whether it did. A line that does not continue a paragraph belongs to the
 // list items it is indented into and to no deeper one, and four columns past
-// the innermost of them, after a blank line, it is code.
+// the innermost of them it is code, after any block but a paragraph.
 func (j *joiner) indentedCode(line string) bool {
-	if j.open {
+	if j.para {
 		return false
 	}
 	indent := indentOf(line)
 	for len(j.items) > 0 && indent < j.items[len(j.items)-1] {
 		j.items = j.items[:len(j.items)-1]
 	}
-	base := 0
-	if len(j.items) > 0 {
-		base = j.items[len(j.items)-1]
-	}
-	if !j.afterBlank || indent < base+4 {
+	if indent < j.container(indent)+4 {
 		return false
 	}
-	j.code = base + 4
+	j.code = j.container(indent) + 4
 	j.emit(line, false)
 	return true
+}
+
+// container is the content indentation of the innermost list item a line
+// indented this far belongs to, zero outside every item.
+func (j *joiner) container(indent int) int {
+	for _, width := range slices.Backward(j.items) {
+		if width <= indent {
+			return width
+		}
+	}
+	return 0
 }
 
 // leaf takes a line that opens a block no paragraph continues into, and says
@@ -189,16 +215,19 @@ func (j *joiner) leaf(lines []string, i int) int {
 		return j.quote(lines, i)
 	case fenceOpen.MatchString(line):
 		m := fenceOpen.FindStringSubmatch(line)
-		j.fenced = &fence{char: m[2][0], count: len(m[2])}
+		j.fenced = &fence{char: m[2][0], count: len(m[2]), indent: j.container(len(m[1])) + 3}
 	case heading.MatchString(trimmed),
 		j.open && setext.MatchString(trimmed),
 		thematic.MatchString(trimmed):
-	case htmlBlock.MatchString(trimmed),
-		strings.Contains(line, "|") && strings.Contains(next, "-") && delimiterRow.MatchString(next):
-		j.verbatim, j.until = true, ""
 	case htmlEnd(trimmed) != "":
+		// Before the tags a blank line ends, as CommonMark orders them: a
+		// line holding only <pre> is a complete tag too.
 		j.until = htmlEnd(trimmed)
 		j.verbatim = !strings.Contains(strings.ToLower(trimmed[1:]), j.until)
+	case htmlBlock.MatchString(trimmed),
+		!j.para && htmlTag.MatchString(trimmed),
+		strings.Contains(line, "|") && strings.Contains(next, "-") && delimiterRow.MatchString(next):
+		j.verbatim, j.until = true, ""
 	default:
 		return 0
 	}
@@ -218,15 +247,30 @@ func (j *joiner) item(line string, m []string) {
 		j.items = j.items[:len(j.items)-1]
 	}
 	j.items = append(j.items, width)
-	// An item that opens with code, a heading or another block has no
-	// paragraph for the next line to continue.
-	j.emit(line, m[4] != "" && len(m[3]) <= 4 && !opensBlock(m[4]) && !hardBreak(line))
+	switch {
+	case len(m[3]) > 4 && m[4] != "":
+		// An item that opens with code keeps the code's lines as they are,
+		// and so does one that opens with a fence, up to the fence's end.
+		j.emit(line, false)
+		j.code = width + 4
+	case fenceOpen.MatchString(m[4]):
+		f := fenceOpen.FindStringSubmatch(m[4])
+		j.emit(line, false)
+		j.fenced = &fence{char: f[2][0], count: len(f[2]), indent: width + 3}
+	case m[4] == "" || opensBlock(m[4]):
+		// An item that opens with a heading or another block has no
+		// paragraph for the next line to continue.
+		j.emit(line, false)
+	default:
+		j.text(line)
+	}
 }
 
 // quote takes a block quote whole: its lines without their marker are joined
 // as a document of their own and given the marker back, so a quote keeps its
 // paragraphs, lists and code as the rest of the body does. A line without the
-// marker that follows quoted text, a lazy continuation, is part of it.
+// marker that continues the quote's paragraph, a lazy continuation, is part
+// of it; after a heading, a fence or anything else it is outside.
 func (j *joiner) quote(lines []string, i int) int {
 	prefix := lines[i][:indentPrefix(lines[i])] + ">"
 	var inner []string
@@ -237,7 +281,7 @@ func (j *joiner) quote(lines []string, i int) int {
 		switch {
 		case strings.HasPrefix(trimmed, ">"):
 			inner = append(inner, strings.TrimPrefix(trimmed[1:], " "))
-		case trimmed != "" && n > 0 && inner[n-1] != "" && !opensBlock(trimmed):
+		case trimmed != "" && n > 0 && !opensBlock(trimmed) && walk(inner).para:
 			inner = append(inner, trimmed)
 		default:
 			return j.quoted(prefix, inner)
@@ -250,14 +294,17 @@ func (j *joiner) quote(lines []string, i int) int {
 // quoted puts the joined lines of a quote out under its marker, and says how
 // many lines the quote took.
 func (j *joiner) quoted(prefix string, inner []string) int {
-	for _, out := range joinLines(inner) {
+	in := walk(inner)
+	for _, out := range in.out {
 		if out == "" {
 			j.out = append(j.out, prefix)
 		} else {
 			j.out = append(j.out, prefix+" "+out)
 		}
 	}
-	j.open = false
+	// A quote that ends in paragraph text, its own or a nested quote's,
+	// still takes a lazy line, so the quote around it does too.
+	j.open, j.para = false, in.para
 	return len(inner)
 }
 
@@ -311,10 +358,14 @@ func opensBlock(s string) bool {
 	return listItem.MatchString(s)
 }
 
-// closesFence says whether a line closes the fence: the same character, at
-// least as many of it, and nothing after them but spaces.
+// closesFence says whether a line closes the fence: indented no further than
+// the fence allows, the same character, at least as many of it, and nothing
+// after them but spaces.
 func closesFence(line string, f fence) bool {
-	s := strings.TrimLeft(line, " ")
+	if indentOf(line) > f.indent {
+		return false
+	}
+	s := strings.TrimLeft(line, " \t")
 	n := 0
 	for n < len(s) && s[n] == f.char {
 		n++

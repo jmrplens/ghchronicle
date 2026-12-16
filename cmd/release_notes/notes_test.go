@@ -108,6 +108,15 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"```",
 		"[in a fence](not/a/link.md)",
 		"```",
+		"See [wrapped](",
+		"  docs/wrapped.md) and [also](",
+		"  https://example.com/ok).",
+		"<a href=../bare>x</a> <a href = \"../spaced\">y</a> <a href=https://example.com/>ok</a>",
+		"`[code](docs/code.md)` and ``a `[x](y.md)` b`` are code; a lone ` is not, [after](z.md)",
+		"````",
+		"```",
+		"[in a longer fence](not/a/link.md)",
+		"````",
 	}, "\n")
 	found := relativeLinks(source{path: "N.md", first: 10, lines: strings.Split(text, "\n")})
 	want := []string{
@@ -117,6 +126,10 @@ func TestEveryRelativeLinkIsRefused(t *testing.T) {
 		"N.md:13: [ref]: docs/ref.md",
 		`N.md:16: href="docs/x.html`,
 		"N.md:16: src='img/y.png",
+		"N.md:20: ]( docs/wrapped.md",
+		"N.md:23: href=../bare",
+		`N.md:23: href = "../spaced`,
+		"N.md:24: ](z.md",
 	}
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relative links =\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
@@ -128,13 +141,18 @@ func TestASummaryHasItsShape(t *testing.T) {
 	cases := map[string]string{
 		"## What's new\n\n- one\n": "",
 		summaryText:                "",
-		"## What's new\n\n- a\n\n## Upgrading\n\n- not a step\n": `"## Upgrading" has no step`,
-		"## What's new\n\nprose alone\n":                         `"## What's new" lists nothing`,
-		"Intro\n\n## What's new\n\n- a\n":                        `text before "## What's new"`,
-		"- a\n":                                                  `has no "## What's new" heading`,
-		"## Upgrading\n\n1. a\n":                                 `"## Upgrading" is not where a summary has a heading`,
-		"## What's new\n\n- a\n\n### Detail\n":                   `"### Detail" is not where`,
-		"## What's new\n\n- a\n\n## What's new\n\n- b\n":         `"## What's new" is not where`,
+		"## What's new\n\n- a\n\n## Upgrading\n\n- not a step\n":                `"## Upgrading" has no step`,
+		"## What's new\n\nprose alone\n":                                        `"## What's new" lists nothing`,
+		"Intro\n\n## What's new\n\n- a\n":                                       `text before "## What's new"`,
+		"- a\n":                                                                 `has no "## What's new" heading`,
+		"## Upgrading\n\n1. a\n":                                                `"## Upgrading" is not where a summary has a heading`,
+		"## What's new\n\n- a\n\n### Detail\n":                                  `"### Detail" is not where`,
+		"## What's new\n\n- a\n\n## What's new\n\n- b\n":                        `"## What's new" is not where`,
+		"## What's new\n\n- one\n  wrapped\n- two\nlazy\n":                      "",
+		"## What's new\n\n- a\n\n## Upgrading\n\n1. Stop.\n\n- Another step.\n": `"- Another step." is not a numbered step`,
+		"## What's new\n\n- a\n\nprose after\n":                                 `"prose after" is not a "- " bullet`,
+		"## What's new\n\n- a\n  ## nested\n":                                   `"  ## nested" is not a "- " bullet`,
+		"## What's new\n\n- a\n  - nested\n":                                    `"  - nested" is not a "- " bullet`,
 	}
 	for text, want := range cases {
 		err := checkSummary(source{path: "S.md", first: 1, lines: strings.Split(strings.TrimSuffix(text, "\n"), "\n")})
@@ -349,5 +367,23 @@ func TestTheCheckNeedsTheDirectory(t *testing.T) {
 	r.p.summaries = filepath.Join(t.TempDir(), "none")
 	if _, err := check(r.p); err == nil {
 		t.Error("check passed without a summary directory")
+	}
+}
+
+// TestAShorterFenceInsideALongerOneClosesNothing holds the cut to the fence
+// that opened: a line of three backticks inside a block of four is code, and
+// the headings after the block's own close are sections again.
+func TestAShorterFenceInsideALongerOneClosesNothing(t *testing.T) {
+	t.Parallel()
+	lines := strings.Split(changelogOf(
+		"## 2.1.0 - 2026-09-19\n\n````\n```\n## 2.0.9 - 2026-09-18\n````\nend\n",
+		"## 2.0.0 - 2026-09-18\n\n- older\n",
+	), "\n")
+	if got := versions(lines); strings.Join(got, " ") != "2.1.0 2.0.0" {
+		t.Errorf("versions = %q, want the two headings outside the fence", got)
+	}
+	sec, err := section("CHANGELOG.md", lines, "2.1.0")
+	if err != nil || sec.lines[len(sec.lines)-1] != "end" {
+		t.Errorf("section = %q, %v, want it to run past the fence to its last line", sec.lines, err)
 	}
 }

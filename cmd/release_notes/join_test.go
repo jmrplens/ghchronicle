@@ -78,8 +78,18 @@ func TestJoining(t *testing.T) {
 		{"a lazy line joins the quote", "> a\nb", "> a b"},
 		{"a quote interrupts", "a\n> b\n> c", "a\n> b c"},
 		{"a fence in a quote is kept", "> ```\n> a\n> b\n> ```", "> ```\n> a\n> b\n> ```"},
-		{"an item that opens with code", "-     code\n      more", "-     code\n      more"},
+		{"an item that opens with code", "-     code\n      more\n      still", "-     code\n      more\n      still"},
 		{"an item that opens with a fence", "- ```\n  a\n  ```", "- ```\n  a\n  ```"},
+		{"an item that opens with a tilde fence", "- ~~~\n  a\n  b\n  ~~~\nc\nd", "- ~~~\n  a\n  b\n  ~~~\nc d"},
+		{"indented code after a heading", "# H\n    a\n    b", "# H\n    a\n    b"},
+		{"indented code after a fence", "```\nx\n```\n    a\n    b", "```\nx\n```\n    a\n    b"},
+		{"indentation after a hard break is a continuation", "one  \n    two\n    three", "one  \n    two three"},
+		{"a complete tag alone opens a block of HTML", "<span>\na\nb\n\nc\nd", "<span>\na\nb\n\nc d"},
+		{"a complete tag under a paragraph is text", "p\n<span>\nq", "p <span> q"},
+		{"a fence indented four columns does not close", "~~~\na\n    ~~~\nb\nc\n~~~\nd\ne", "~~~\na\n    ~~~\nb\nc\n~~~\nd e"},
+		{"a line after a quoted heading is outside", "> # H\noutside\nnext", "> # H\noutside next"},
+		{"a line after a quoted fence is outside", "> ```\n> a\nb\nc", "> ```\n> a\nb c"},
+		{"a lazy line joins a nested quote", "> > a\nb", "> > a b"},
 		{"a tab indents as four", "- a\n\tb", "- a b"},
 	}
 	for _, c := range cases {
@@ -95,7 +105,9 @@ func TestJoining(t *testing.T) {
 
 // TestEverySectionKeepsEveryWord joins every section of the real CHANGELOG.md
 // and holds it to the one thing joining may change, the whitespace between
-// words: the same words in the same order, and fewer lines.
+// words: the same words in the same order. Whether a section gets shorter is
+// not asked, since one written a line an item has nothing to join; that the
+// wrapped lines are joined is held line by line below and by the cases above.
 func TestEverySectionKeepsEveryWord(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join("..", "..", "CHANGELOG.md")
@@ -117,9 +129,6 @@ func TestEverySectionKeepsEveryWord(t *testing.T) {
 		after := strings.Fields(strings.Join(joined, "\n"))
 		if !slices.Equal(before, after) {
 			t.Errorf("%s: joining changed the words", v)
-		}
-		if len(joined) >= len(sec.lines) && len(sec.lines) > 3 {
-			t.Errorf("%s: %d lines joined into %d", v, len(sec.lines), len(joined))
 		}
 		// The sections hold paragraphs and bullets alone, so an indented line
 		// right under another line is a continuation that was not joined.

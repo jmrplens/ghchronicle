@@ -79,7 +79,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if *out == "" {
-		fmt.Fprint(stdout, body)
+		if _, err = fmt.Fprint(stdout, body); err != nil {
+			// A body cut short in a redirection is a release page cut short.
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
 		return 0
 	}
 	//#nosec G703 -- the path is this command's own -out flag, given by whoever runs it

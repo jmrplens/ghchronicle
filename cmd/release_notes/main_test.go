@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,5 +86,23 @@ func TestTheFlagsAreHeldToOneTask(t *testing.T) {
 		if status, _, _ := notes(t, r, c.args...); status != c.status {
 			t.Errorf("%q = %d, want %d", c.args, status, c.status)
 		}
+	}
+}
+
+// refusing is a stdout that takes nothing, as a full disk or a closed pipe.
+type refusing struct{}
+
+func (refusing) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func TestABodyStdoutRefusesIsAFailure(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, changelogOf(newSection, oldSection))
+	var errOut strings.Builder
+	status := run([]string{
+		"release_notes", "-changelog", r.p.changelog, "-summaries", r.p.summaries,
+		"-goreleaser", r.p.goreleaser, "-version", "2.1.0",
+	}, refusing{}, &errOut)
+	if status != 1 || !strings.Contains(errOut.String(), "no space left") {
+		t.Errorf("status = %d, stderr %q, want 1 and the write's failure", status, errOut.String())
 	}
 }
