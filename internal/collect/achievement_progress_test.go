@@ -97,6 +97,42 @@ func TestAchievementProgressFromTheCounts(t *testing.T) {
 	}
 }
 
+// TestGalaxyBrainNeverFallsBelowTheTierGitHubGave: an answer whose acceptance
+// was taken back leaves the API's list and not the badge, so the tier the page
+// shows is the least the count can be. The other counts are read as they are,
+// and a count above the page's tier is never lowered to it.
+func TestGalaxyBrainNeverFallsBelowTheTierGitHubGave(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		slug               string
+		count, page        int
+		want, tier, agrees int
+		next, percent      any
+	}{
+		"one taken back at the top tier":   {"galaxy-brain", 31, 4, 32, 4, 1, 0, float64(100)},
+		"one taken back on the way":        {"galaxy-brain", 7, 2, 8, 2, 1, 16, float64(50)},
+		"more than the tier asks":          {"galaxy-brain", 40, 4, 40, 4, 1, 0, float64(100)},
+		"not on the page yet":              {"galaxy-brain", 1, 0, 1, 0, 1, 2, float64(50)},
+		"the page is behind the count":     {"galaxy-brain", 9, 1, 9, 2, 0, nil, nil},
+		"a tier the rule does not know":    {"galaxy-brain", 31, 5, 31, 3, 0, nil, nil},
+		"stars lost are a count that fell": {"starstruck", 120, 2, 120, 1, 0, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			counts := achievementCounts{Answers: tc.count, TopStars: tc.count}
+			earned := []achievement{{Slug: tc.slug, Tier: tc.page}}
+			points := Achievements{Login: "jmrplens"}.progressPoints(earned, counts, testNow)
+			p := find(t, points, "gh_achievement_progress", map[string]string{"achievement": tc.slug})
+			if p.Fields["count"] != tc.want || p.Fields["tier_number"] != tc.tier || p.Fields["agrees"] != tc.agrees {
+				t.Errorf("fields = %v, want count %d, tier %d, agrees %d", p.Fields, tc.want, tc.tier, tc.agrees)
+			}
+			if p.Fields["next_threshold"] != tc.next || p.Fields["percent"] != tc.percent {
+				t.Errorf("fields = %v, want next %v, percent %v", p.Fields, tc.next, tc.percent)
+			}
+		})
+	}
+}
+
 // progressRow is what one row of gh_achievement_progress should read.
 type progressRow struct {
 	count, tier, next, pageTier, agrees int64
@@ -478,7 +514,7 @@ func TestAchievementsWriteTheBadgesWhenTheCountsFail(t *testing.T) {
 			_, _ = w.Write([]byte(`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`))
 		},
 		"the counts without the user": func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1},"answers":{"discussionCount":0},"user":null}}`))
+			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1},"answers":{"repositoryDiscussionComments":{"totalCount":0}},"user":null}}`))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -584,7 +620,7 @@ func tallyServer(t *testing.T, walk string) (*fixtureServer, func() []string) {
 	var asked []string
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, vars map[string]any) {
 		if strings.Contains(query, "query achievementCounts(") {
-			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1847},"answers":{"discussionCount":6},"user":{"createdAt":"2026-09-01T09:00:00Z","repositories":{"nodes":[{"stargazerCount":113}]}}}}`))
+			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1847},"answers":{"repositoryDiscussionComments":{"totalCount":6}},"user":{"createdAt":"2026-09-01T09:00:00Z","repositories":{"nodes":[{"stargazerCount":113}]}}}}`))
 			return
 		}
 		q, _ := vars["query"].(string)

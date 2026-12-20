@@ -1153,6 +1153,15 @@ Verified, so nobody spends an afternoon on it again:
   nothing else (measured 2026-12-14), so `gh_event.commits` is never written
   there; GitHub Enterprise Server's documentation of 3.19 still lists both. A
   push's commits are `gh_commit`'s.
+- Every accepted answer through search. `answered-by:` leaves threads out of its
+  index: on 2026-12-19 it held 29 of the account's answers where
+  `repositoryDiscussionComments(onlyAnswers: true)` listed 31, and between
+  2026-10-11 and 19 it fell from 21 to 17 and came back. Nor does that list hold
+  what the Galaxy Brain badge counted: the badge's detail page names
+  requarks/wiki#8078 as the 32nd accepted answer, and two days after the tier
+  was given that thread had no answer. So `gh_achievement_progress` counts the
+  list and never goes below the threshold of the tier the page shows
+  (`achievementRule.reached`).
 - Search serves 1,000 results of any query and no more, without an error. Its
   default order is newest created first, `sort:updated-desc` is honoured, a
   `merged:` range is of UTC days, and the index's `updatedAt` can lag the

@@ -1619,7 +1619,7 @@ func accountProgressServer(t *testing.T, walkPage string) *fixtureServer {
 	achievementsPage(f, "jmrplens", func() string { return recordedAchievements(t) })
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, query string, _ map[string]any) {
 		if strings.Contains(query, "query achievementCounts(") {
-			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1847},"answers":{"discussionCount":6},"user":{"createdAt":"2026-09-08T09:00:00Z","repositories":{"nodes":[{"stargazerCount":113}]}}}}`))
+			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1847},"answers":{"repositoryDiscussionComments":{"totalCount":6}},"user":{"createdAt":"2026-09-08T09:00:00Z","repositories":{"nodes":[{"stargazerCount":113}]}}}}`))
 			return
 		}
 		_, _ = w.Write([]byte(walkPage))
@@ -1663,7 +1663,7 @@ func TestAchievementCountsWithNoRepositoryReadNoStars(t *testing.T) {
 	t.Parallel()
 	f := newFixtureServer(t)
 	f.graphQL(func(w http.ResponseWriter, _ *http.Request, _ string, _ map[string]any) {
-		_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":3},"answers":{"discussionCount":1},"user":{"createdAt":"2020-01-01T00:00:00Z","repositories":{"nodes":[]}}}}`))
+		_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":3},"answers":{"repositoryDiscussionComments":{"totalCount":1}},"user":{"createdAt":"2020-01-01T00:00:00Z","repositories":{"nodes":[]}}}}`))
 	})
 	counts, err := Achievements{Login: "o"}.counts(ctx(t), f.Client)
 	if err != nil {

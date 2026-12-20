@@ -307,6 +307,12 @@ var graphQL = []struct{ marker, fixture string }{
 	// it: the comment AnswerTakenBack, its answer taken back, and
 	// AnswerDeleted, which GitHub serves nowhere, in that order.
 	{"nodes(ids:", "graphql_discussion_nodes.json"},
+	// The two queries of the achievements family are named, so the name is
+	// the marker: the counts also search ISSUE and ask how many accepted
+	// answers there are, and the walk also pages a search, and neither may
+	// fall through to those.
+	{"query achievementCounts(", "graphql_achievement_counts.json"},
+	{"query coauthoredPulls(", "graphql_coauthored_pulls.json"},
 	// The accepted answers are the comments connection filtered, so the
 	// filter is the marker, and it has to come before the connection's.
 	{"onlyAnswers: true", "graphql_discussion_answers.json"},
@@ -316,11 +322,6 @@ var graphQL = []struct{ marker, fixture string }{
 	// repository's "discussions(", which the capital D keeps it from
 	// spelling anyway.
 	{"repositoryDiscussions(first:", "graphql_discussions_elsewhere.json"},
-	// The two queries of the achievements family are named, so the name is
-	// the marker: the counts also search ISSUE and the walk also pages a
-	// search, and neither may fall through to those.
-	{"query achievementCounts(", "graphql_achievement_counts.json"},
-	{"query coauthoredPulls(", "graphql_coauthored_pulls.json"},
 	{"issueComments(", "graphql_issue_comments.json"},
 	// The account query mentions starredRepositories too, as a count; the
 	// argument list is what only the starred walk carries. Likewise the

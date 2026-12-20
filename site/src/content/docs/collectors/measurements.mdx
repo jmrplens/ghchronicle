@@ -1574,8 +1574,11 @@ earned by nor the count it has reached, so the count is recomputed from the API
 and the thresholds are the community's, the Tiers table of
 [Schweinepriester/github-profile-achievements](https://github.com/Schweinepriester/github-profile-achievements)
 as read on 2026-09-12: Pull Shark counts merged pull requests anywhere and its
-tiers begin at 2, 16, 128 and 1024; Galaxy Brain counts the discussions whose
-accepted answer the account wrote, at 2, 8, 16 and 32; Starstruck takes the
+tiers begin at 2, 16, 128 and 1024; Galaxy Brain counts the accepted answers the
+account wrote, at 2, 8, 16 and 32, read from the account's own list of them and
+not from a search, whose index leaves threads out (29 against 31 on
+2026-12-19), and never below the threshold of the tier the page shows, since an
+acceptance taken back leaves that list and GitHub keeps the badge; Starstruck takes the
 stars on the most starred repository of the account's own, forks left out, at
 16, 128, 512 and 4096; Pair Extraordinaire counts merged pull requests in
 public repositories with a co-authored commit, one per pull request, at 1, 10,
