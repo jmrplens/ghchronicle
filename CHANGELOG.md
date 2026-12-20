@@ -16,6 +16,25 @@ day the tag was pushed, with two exceptions: 2.5.2 has a section and no tag,
 and its changes shipped in 2.6.0; 2.6.2 has a tag and no release, since its
 release stopped at the containerised suite, and its changes shipped in 2.6.3.
 
+## 2.12.2 - 2026-12-20
+
+- **Galaxy Brain counts every accepted answer.** Achievement progress read the
+  count from GitHub's `answered-by:` search, whose index leaves threads out: on
+  2026-12-19 it held 29 of jmrplens's accepted answers where the account's own
+  list holds 31, without fosrl/pangolin#3698 and #3792, and in October it fell
+  from 21 to 17 and came back with no acceptance taken back that we know of.
+  The count is now the length of that list, at the same one point. The answers
+  themselves, in `gh_discussion_comment`, were always read from the list and
+  are all there.
+- **An acceptance taken back no longer contradicts the badge.** GitHub gave the
+  account the fourth tier for its 32nd accepted answer, requarks/wiki#8078,
+  whose thread had no accepted answer two days later, and kept the badge. The
+  count is now never below the threshold of the tier the profile page shows, so
+  the row agrees with the page and keeps its bar. It is a floor: where more
+  answers than that were taken back, GitHub does not say how many. The other
+  three badges are counted as before. Rows of past days keep the count they
+  were written with.
+
 ## 2.12.1 - 2026-12-16
 
 - **An alert reopened after it was resolved is no longer listed as

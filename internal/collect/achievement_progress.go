@@ -36,6 +36,27 @@ type achievementRule struct {
 	// Thresholds are the counts at which tiers 1 to 4 begin: the badge
 	// itself, then bronze (x2), silver (x3) and gold (x4).
 	Thresholds [4]int
+	// Kept is a badge whose count the API can give lower than the one GitHub
+	// awarded the tier for, so the page's tier is a floor under it: see
+	// reached.
+	Kept bool
+}
+
+// reached is the count a rule is judged by: the API's, or for a Kept rule the
+// threshold of the tier the page shows where the API's is below it.
+//
+// Galaxy Brain counts every answer that was ever accepted, and the API lists
+// the ones accepted now. On 2026-12-17 GitHub awarded jmrplens the fourth tier
+// and its detail page named requarks/wiki#8078 as the "32nd accepted answer";
+// two days later that acceptance had been taken back, the API listed 31 and
+// the page still showed the tier. The tier is the proof that its threshold was
+// reached, and how many more were taken back GitHub does not say, so the
+// threshold is the least the count can be.
+func (r achievementRule) reached(count, pageTier int) int {
+	if !r.Kept || pageTier < 1 || pageTier > len(r.Thresholds) {
+		return count
+	}
+	return max(count, r.Thresholds[pageTier-1])
 }
 
 // achievementRules are the badges with tiers and their thresholds, in the
@@ -58,7 +79,7 @@ type achievementRule struct {
 // on the shelf or not and nothing more.
 var achievementRules = []achievementRule{
 	{Slug: "pull-shark", Name: "Pull Shark", Thresholds: [4]int{2, 16, 128, 1024}},
-	{Slug: "galaxy-brain", Name: "Galaxy Brain", Thresholds: [4]int{2, 8, 16, 32}},
+	{Slug: "galaxy-brain", Name: "Galaxy Brain", Thresholds: [4]int{2, 8, 16, 32}, Kept: true},
 	{Slug: "starstruck", Name: "Starstruck", Thresholds: [4]int{16, 128, 512, 4096}},
 	{Slug: "pair-extraordinaire", Name: "Pair Extraordinaire", Thresholds: [4]int{1, 10, 24, 48}},
 }
@@ -93,8 +114,12 @@ type achievementCounts struct {
 	// one point rather than read back from a store the collector does not
 	// have.
 	PullsMerged int
-	// Answers is the discussions whose accepted answer the account wrote,
-	// anywhere: the Galaxy Brain count, one discussion search.
+	// Answers is the accepted answers the account wrote, anywhere, that are
+	// still accepted: the Galaxy Brain count, before reached. It is the length
+	// of the list itself and not the search answered-by:, whose index leaves
+	// threads out: on 2026-12-19 the list held 31 and the search 29, without
+	// fosrl/pangolin#3698 and #3792, both answered and open, and between
+	// 2026-10-11 and 19 the search went from 21 down to 17 and back.
 	Answers int
 	// TopStars is the stars on the account's most starred repository of its
 	// own, forks left out: the Starstruck count.
@@ -108,18 +133,15 @@ type achievementCounts struct {
 	CreatedAt time.Time
 }
 
-// achievementCountsQuery is the three counts that search and one connection
-// answer in one query, for one point. The query is named so a fake can tell
-// it from the other searches.
 // achievementCountsQuery is three counts that answer on their own, asked in
 // one query and in parts when GitHub gives up on it (see partedQuery). The
 // operation keeps its name, which is what the fake GitHub knows it by.
 var achievementCountsQuery = partedQuery{
 	name:  "achievementCounts",
-	decls: map[string]string{"login": gqlString, "pulls": gqlString, "answers": gqlString},
+	decls: map[string]string{"login": gqlString, "pulls": gqlString},
 	parts: []queryPart{
 		{selection: `  pulls: search(type: ISSUE, query: $pulls) { issueCount }`, vars: []string{"pulls"}},
-		{selection: `  answers: search(type: DISCUSSION, query: $answers) { discussionCount }`, vars: []string{"answers"}},
+		{selection: `  answers: user(login: $login) { repositoryDiscussionComments(onlyAnswers: true) { totalCount } }`, vars: []string{"login"}},
 		{selection: `  user(login: $login) {
     createdAt
     repositories(first: 1, ownerAffiliations: OWNER, isFork: false, orderBy: {field: STARGAZERS, direction: DESC}) {
@@ -147,25 +169,26 @@ func (a Achievements) counts(ctx context.Context, c *ghapi.Client) (achievementC
 		Pulls struct {
 			IssueCount int `json:"issueCount"`
 		} `json:"pulls"`
-		Answers struct {
-			DiscussionCount int `json:"discussionCount"`
+		Answers *struct {
+			Comments struct {
+				TotalCount int `json:"totalCount"`
+			} `json:"repositoryDiscussionComments"`
 		} `json:"answers"`
 		User *achievementUser `json:"user"`
 	}
 	vars := map[string]any{
-		"login":   a.Login,
-		"pulls":   "type:pr author:" + a.Login + " is:merged",
-		"answers": "answered-by:" + a.Login,
+		"login": a.Login,
+		"pulls": "type:pr author:" + a.Login + " is:merged",
 	}
 	if err := achievementCountsQuery.ask(ctx, c, vars, &res); err != nil {
 		return achievementCounts{}, err
 	}
-	if res.User == nil {
+	if res.User == nil || res.Answers == nil {
 		return achievementCounts{}, fmt.Errorf("achievement counts: no user %q in the answer", a.Login)
 	}
 	out := achievementCounts{
 		PullsMerged: res.Pulls.IssueCount,
-		Answers:     res.Answers.DiscussionCount,
+		Answers:     res.Answers.Comments.TotalCount,
 		CreatedAt:   res.User.CreatedAt,
 	}
 	if len(res.User.Repositories.Nodes) > 0 {
@@ -578,9 +601,9 @@ func (a Achievements) progressPoints(earned []achievement, counts achievementCou
 	}
 	var points []sink.Point
 	for _, rule := range achievementRules {
-		count := rule.count(counts)
-		tier, next := tierOf(count, rule.Thresholds)
 		card, present := onPage[rule.Slug]
+		count := rule.reached(rule.count(counts), card.Tier)
+		tier, next := tierOf(count, rule.Thresholds)
 		name := rule.Name
 		if present {
 			name = card.Name

@@ -4,7 +4,9 @@
       "issueCount": 1
     },
     "answers": {
-      "discussionCount": 1
+      "repositoryDiscussionComments": {
+        "totalCount": 1
+      }
     },
     "user": {
       "createdAt": "2024-03-05T08:00:00Z",

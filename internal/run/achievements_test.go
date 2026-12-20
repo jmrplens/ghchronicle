@@ -91,7 +91,7 @@ func TestAnAchievementDisagreementIsSaidOnce(t *testing.T) {
 			body, _ := io.ReadAll(req.Body)
 			w.Header().Set("Content-Type", "application/json")
 			if bytes.Contains(body, []byte("query achievementCounts(")) {
-				_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1696},"answers":{"discussionCount":0},"user":{"createdAt":"2024-03-05T08:00:00Z","repositories":{"nodes":[{"stargazerCount":4321}]}}}}`))
+				_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1696},"answers":{"repositoryDiscussionComments":{"totalCount":0}},"user":{"createdAt":"2024-03-05T08:00:00Z","repositories":{"nodes":[{"stargazerCount":4321}]}}}}`))
 				return
 			}
 			_, _ = w.Write([]byte(`{"data":{"search":{"issueCount":0,"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[]}}}`))
@@ -161,7 +161,7 @@ func (g *coauthoredGitHub) handler(w http.ResponseWriter, req *http.Request) {
 		body, _ := io.ReadAll(req.Body)
 		w.Header().Set("Content-Type", "application/json")
 		if bytes.Contains(body, []byte("query achievementCounts(")) {
-			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1},"answers":{"discussionCount":0},"user":{"createdAt":"2026-09-01T08:00:00Z","repositories":{"nodes":[{"stargazerCount":4321}]}}}}`))
+			_, _ = w.Write([]byte(`{"data":{"pulls":{"issueCount":1},"answers":{"repositoryDiscussionComments":{"totalCount":0}},"user":{"createdAt":"2026-09-01T08:00:00Z","repositories":{"nodes":[{"stargazerCount":4321}]}}}}`))
 			return
 		}
 		var sent struct {

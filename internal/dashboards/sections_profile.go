@@ -285,8 +285,9 @@ func achievementProgress(b *builder) Panel {
 		Opts: Opts{"cell_height": "lg"},
 		Desc: "How far each tiered badge is from its next tier. Count is what decides " +
 			"the badge today: merged pull requests for Pull Shark, accepted discussion " +
-			"answers for Galaxy Brain, the stars on the most starred repository for " +
-			"Starstruck, and merged pull requests in public repositories with a " +
+			"answers for Galaxy Brain, never below the tier the page shows, since an " +
+			"acceptance taken back leaves the list and not the badge, the stars on the " +
+			"most starred repository for Starstruck, and merged pull requests in public repositories with a " +
 			"co-authored commit for Pair Extraordinaire. That last count is a tally the " +
 			"state file keeps: each hourly pass adds the pull requests merged since the " +
 			"last day it covers, and the whole history is walked again once a week, which " +
