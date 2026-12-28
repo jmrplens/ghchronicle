@@ -9,7 +9,7 @@
 # build would run the whole Go toolchain under emulation for every foreign
 # architecture, which is slower by an order of magnitude and buys nothing: the
 # binary is pure Go and compiles the same either way.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 
 WORKDIR /src
 
